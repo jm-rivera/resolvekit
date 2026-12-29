@@ -7,7 +7,7 @@ import pytest
 
 from resolvekit.core.api import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION, LoadedDataPack
-from resolvekit.core.engine import CandidateSource, PipelineRunner
+from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -25,7 +25,7 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.util import TextNormalizer
 from resolvekit.packs.geo.constraints import GeoContainmentConstraint
-from tests.conftest import MockEntityStore
+from tests.conftest import MockEntityStore, single_pack_runner
 from tests.packs.sources import find_source
 
 # Threshold 0.8 and an inclusive 0.1 gap.
@@ -121,7 +121,7 @@ class MockLowScoreFTSSource(CandidateSource):
 def test_resolver_normalizes_and_resolves():
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
 
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[MockCodeSource()],
@@ -132,7 +132,7 @@ def test_resolver_normalizes_and_resolves():
     result = resolver.resolve("US")
 
     assert result.status == ResolutionStatus.RESOLVED
-    assert result.pack_id is None
+    assert result.pack_id == "test"
     assert result.match_tier == MatchTier.EXACT_CODE
 
 
@@ -149,7 +149,7 @@ def test_resolved_result_includes_pack_and_match_tier():
         codes={("iso2", "us"): ["country/USA"]},
     )
 
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[MockCodeSource()],
@@ -168,7 +168,7 @@ def test_resolved_result_includes_pack_and_match_tier():
 def test_blank_query_returns_explicit_no_match():
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
 
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[MockCodeSource()],
@@ -185,7 +185,7 @@ def test_blank_query_returns_explicit_no_match():
 def test_blank_query_with_explanation_returns_scorecard():
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
 
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[MockCodeSource()],
@@ -230,7 +230,7 @@ def test_ambiguous_results_include_display_metadata():
         ),
     }
     store = MockEntityStore(entities=entities)
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[MockAmbiguousSource()],
@@ -268,7 +268,7 @@ def test_no_match_keeps_recovery_candidates():
         )
     }
     store = MockEntityStore(entities=entities)
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[MockLowScoreFTSSource()],
@@ -657,7 +657,7 @@ class TestGetEntity:
                 )
             },
         )
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=[],
@@ -673,7 +673,7 @@ class TestGetEntity:
 
     def test_get_entity_not_found(self):
         store = MockEntityStore()
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=[],
@@ -687,7 +687,7 @@ class TestGetEntity:
         import pytest
 
         store = MockEntityStore()
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=[],
@@ -824,7 +824,7 @@ class TestCreatePackInstanceCalibratorWiring:
 
 def _make_simple_resolver() -> Resolver:
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[MockCodeSource()],
@@ -923,7 +923,7 @@ class TestResolveIdErrorRaise:
 
     def test_resolve_id_raises_ambiguous(self):
         store = MockEntityStore()
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=[MockAmbiguousSource()],

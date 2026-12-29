@@ -109,15 +109,15 @@ class Ranking:
                 self.said.append((name, "no opinion"))
 
     def _choose(self, name: str, question: Question, reply: Match) -> None:
-        self.said.append((name, f"chose {reply.id!r}"))
+        self.said.append((name, f"chose {reply.id!r}{_because(reply.reason)}"))
         chosen = next(c for c in question.candidates if c.entity_id == reply.id)
         if self.answer is None or self.answer.entity_id != chosen.entity_id:
             self.answer, self.chosen_by = chosen, name
             self.rejected_by, self.reason = None, ""
 
     def _reject(self, name: str, question: Question, reply: Reject) -> None:
-        why = f" ({reply.reason})" if reply.reason else ""
-        self.said.append((name, f"rejected the candidates{why}"))
+        said = f"rejected the candidates{_because(reply.reason)}"
+        self.said.append((name, said))
         others = tuple(c for c in self.candidates if c.pack_id not in question.domains)
         if question.answer is not None or not others:
             self._withdraw(name, reply.reason)
@@ -175,6 +175,10 @@ class Ranking:
             rejected_by=self.rejected_by,
             reason=self.reason,
         )
+
+
+def _because(reason: str) -> str:
+    return f" ({reason})" if reason else ""
 
 
 def _describe(scores: Mapping[str, float | None]) -> str:

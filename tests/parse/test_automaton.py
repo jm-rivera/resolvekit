@@ -32,7 +32,7 @@ from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 @pytest.fixture
 def countries_automaton(countries_store: SQLiteEntityStore) -> PackAutomaton:
     """Build a SMALL geo automaton over the bundled countries data."""
-    from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     return PackAutomaton(
         store=countries_store,
@@ -731,7 +731,7 @@ def test_small_gating_reduces_patterns(
     countries_store: SQLiteEntityStore,
 ) -> None:
     """SMALL build enumerates fewer (or equal) patterns than the full build."""
-    from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     small_automaton = PackAutomaton(
         store=countries_store,
@@ -794,7 +794,7 @@ def test_build_or_get_automaton_caches(
 ) -> None:
     """build_or_get_automaton returns the same object on repeated calls."""
     from resolvekit.core.parse.automaton import build_or_get_automaton, invalidate
-    from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     a1 = build_or_get_automaton(
         store=countries_store,
@@ -969,7 +969,7 @@ def test_resolver_close_evicts_automaton_cache(tmp_path: Path) -> None:
     removes the entry and does not strong-ref the store indefinitely.
     """
     from resolvekit.core.parse.automaton import _AUTOMATON_CACHE, build_or_get_automaton
-    from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     store = _build_synthetic_store(tmp_path)
 

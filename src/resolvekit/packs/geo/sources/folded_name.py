@@ -17,6 +17,7 @@ from resolvekit.core.util.normalization import (
     straighten_punctuation,
 )
 from resolvekit.core.util.string_table import PackedStrings, StringTable
+from resolvekit.packs._places import small_place_scope
 from resolvekit.packs.geo.sources._short_input import (
     _SHORT_ALPHA_MAX_LEN,
     short_input_blocked,
@@ -24,10 +25,6 @@ from resolvekit.packs.geo.sources._short_input import (
 from resolvekit.packs.geo.sources.exact_name import (
     evidence_for_names,
     names_short_place,
-)
-from resolvekit.packs.geo.sources.symspell import (
-    _SMALL_ENTITY_TYPE_PREFIXES,
-    _is_small_only_entity_types,
 )
 
 FOLDED_NAME_SOURCE = "geo_folded_exact_name"
@@ -182,11 +179,7 @@ class GeoFoldedNameSource(CandidateSource):
         folded = fold_to_ascii(text_norm)
         if folded is None:
             return ()
-        prefixes = (
-            _SMALL_ENTITY_TYPE_PREFIXES
-            if not all_types and _is_small_only_entity_types(ctx.context.entity_types)
-            else None
-        )
+        prefixes = None if all_types else small_place_scope(ctx.context.entity_types)
         names = self._folded_names(ctx.store, prefixes, ctx.deadline).names_for(folded)
         # The folded names leave out those that are ASCII as stored.
         if folded != text_norm and ctx.store.lookup_name_exact(folded):

@@ -63,6 +63,10 @@ class ParsePolicy:
     # Other types whose misspelt names must not be read as one of the above:
     # "Northern Irelnd" is a region, so its last word is not Ireland.
     spelling_rivals: frozenset[str] = frozenset()
+    # Entity types whose links are dropped from the output.
+    excluded_types: frozenset[str] = frozenset()
+    # Settles overlapping links of two packs with the same score. The lower wins.
+    tie_rank: int = 99
 
 
 class DomainPack(Protocol):
@@ -225,6 +229,12 @@ def get_pack_factory(pack_id: str) -> type | None:
         Pack class or None if not found
     """
     return _pack_factories.get(pack_id)
+
+
+def pack_type_for(pack_id: str) -> type:
+    """Return the pack class of a domain. An unregistered one uses the generic pack."""
+    _ensure_builtin_factories()
+    return _pack_factories.get(pack_id) or _pack_factories["custom"]
 
 
 def _ensure_builtin_factories() -> None:

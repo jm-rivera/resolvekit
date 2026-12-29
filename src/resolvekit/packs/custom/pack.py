@@ -12,8 +12,9 @@ from resolvekit.core.engine import (
 )
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.model import ConstraintRole
-from resolvekit.core.registry import RoutingHints
+from resolvekit.core.registry import ParsePolicy, RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
+from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
 from resolvekit.packs.custom.decision import CustomDecisionPolicy
 from resolvekit.packs.custom.extractor import CustomFeatureExtractor
 from resolvekit.packs.custom.normalizer import CustomNormalizer
@@ -38,6 +39,12 @@ CUSTOM_NORMALIZATION_PROFILE = NormalizationProfile(
     strip_whitespace=True,
     strip_punctuation=False,
     preserve_digits=True,
+)
+
+_CUSTOM_PARSE_POLICY = ParsePolicy(
+    profile=CUSTOM_NORMALIZATION_PROFILE,
+    index_prefixes=small_place_scope,
+    excluded_types=UNREPORTED_PLACES,
 )
 
 
@@ -74,6 +81,7 @@ class GenericPack:
         domain: The domain that the pack serves.
     """
 
+    parse_policy = _CUSTOM_PARSE_POLICY
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(

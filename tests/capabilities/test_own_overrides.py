@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import Resolver, SentinelBlocklist
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -225,6 +225,130 @@ def test_group_columns_follow_overriding_answers(base):
         africa = resolver.group("Africa", source="OECD")
         with pytest.warns(UserWarning):
             assert africa.contains(["France", "Kenya", "Ghana"]) == [True, False, True]
+
+
+def test_an_overriding_answer_wins_over_the_blocklist(base):
+    reviewed = Reviewed({"unknown": Match(id=KENYA), "n/a": Reject("left empty")})
+    ordinary = Ordinary({"unknown": Match(id=FRANCE), "tbd": Match(id=FRANCE)})
+    search = Searches()
+    selection = [DefaultMatching(), reviewed, ordinary, search]
+    with base.variant(capabilities=selection) as resolver:
+        texts = ["unknown", "n/a", "tbd"]
+        rows = [
+            (KENYA, ReasonCode.CAPABILITY_MATCH),
+            (None, ReasonCode.CAPABILITY_REJECTED),
+            (None, ReasonCode.SENTINEL_BLOCKED),
+        ]
+        bulk = resolver.bulk(values=texts)
+        for text, row, (entity_id, reason) in zip(texts, bulk, rows, strict=True):
+            for result in (row, resolver.resolve(text)):
+                assert (result.entity_id, result.reasons) == (entity_id, (reason,))
+                assert result.explain().reasons == [reason.value]
+        unanswered = [one.resolve("tbd").explain() for one in (resolver, base)]
+        assert unanswered[0] == unanswered[1]
+        assert not ordinary.asked
+        assert not search.asked
+
+
+@pytest.mark.parametrize("domains", [["geo"], ["geo", "org"]])
+def test_an_overriding_answer_wins_over_the_blocklist_in_parse(domains):
+    text = "Kenya, France, Ghana, Uganda, unknown, other"
+    blocklist = SentinelBlocklist(extra={"Kenya", "France", "Ghana"})
+    answers = {
+        "Kenya": Match(id=FRANCE),
+        "France": Reject(),
+        "unknown": Match(id=KENYA),
+    }
+    reviewed = Reviewed(answers)
+    # Only the organization data has names such as "Other".
+    several = len(domains) > 1
+    ordinary = Ordinary({"Ghana": Match(id=FRANCE)})
+    search = Searches()
+    selection = [DefaultMatching(), reviewed, ordinary, search]
+    with Resolver.auto(
+        domains=domains,
+        capabilities=selection,
+        sentinel_blocklist=blocklist,
+        warm=False,
+    ) as resolver:
+        for include_nil in (False, True):
+            parsed = resolver.parse(text, include_nil=include_nil)
+            linked = {one.surface: one.entity_id for one in parsed.entities}
+            expected = {"Kenya": FRANCE, "Uganda": "country/UGA"}
+            assert linked == expected | ({"unknown": KENYA} if several else {})
+            dropped = {(one.surface, one.reason) for one in parsed.dropped_spans}
+            assert dropped == {
+                ("France", "capability_rejected"),
+                ("Ghana", "sentinel"),
+                *([("other", "sentinel")] if several else []),
+            }
+        assert set(ordinary.asked) == {"Uganda"}
+        assert not search.asked
+
+
+def test_a_context_that_matches_nothing_warns_when_a_blocked_text_is_asked(base):
+    reviewed = Reviewed({"unknown": Match(id=KENYA)})
+    context = {"parent_ids": ["Nowhere at all"]}
+    with base.variant(capabilities=[DefaultMatching(), reviewed]) as resolver:
+        with pytest.warns(UserWarning, match="Nowhere at all"):
+            resolver.resolve("unknown", context=context)
+        with pytest.warns(UserWarning, match="Nowhere at all"):
+            resolver.bulk(values=["unknown"], context=context)
+
+
+def test_a_scoped_rejection_of_a_code_or_blocked_text_lists_no_guesses():
+    rejected = ForDomain("geo", [Reviewed({"FRA": Reject(), "Kenya": Reject()})])
+    blocklist = SentinelBlocklist(extra={"Kenya"})
+    with Resolver.auto(
+        domains=["geo", "org"],
+        capabilities=[DefaultMatching(), rejected],
+        sentinel_blocklist=blocklist,
+        warm=False,
+    ) as resolver:
+        for text, system in (("FRA", "iso2"), ("FRA", "iso3"), ("Kenya", None)):
+            result = resolver.resolve(text, from_system=system)
+            assert result.status is NO_MATCH
+            assert not result.candidates
+
+
+def test_an_overriding_answer_wins_over_a_given_code_system(base):
+    @dataclass(frozen=True, eq=False)
+    class ReviewedCodes(Reviewed):
+        def match(self, question):
+            self.asked.append(question.from_system)
+            return self.answers.get(question.text)
+
+    answers = {"FRA": Match(id=KENYA), "GHA": Reject(), "EAC": Match(id=FRANCE)}
+    reviewed = ReviewedCodes(answers)
+    ordinary = Ordinary({"UGA": Match(id=FRANCE)})
+    codes = ["FRA", "GHA", "UGA", "ZZZ"]
+    expected = [KENYA, None, "country/UGA", None]
+    with base.variant(capabilities=[DefaultMatching(), reviewed, ordinary]) as resolver:
+        for row, code, entity_id in zip(
+            resolver.bulk(values=codes, from_system="iso3"),
+            codes,
+            expected,
+            strict=True,
+        ):
+            assert row.entity_id == entity_id
+            result = resolver.resolve(code, from_system="iso3")
+            assert (result.entity_id, result.reasons) == (entity_id, row.reasons)
+        assert set(reviewed.asked) == {"iso3"}
+        assert not ordinary.asked
+        africa = resolver.group("Africa", source="OECD")
+        with pytest.warns(UserWarning):
+            held = africa.contains(["FRA", "GHA", "UGA"], from_system="iso3")
+        assert held == [True, False, True]
+        # The OECD uses this code for a line of its own.
+        assert not africa.contains("EAC", from_system="oecd:dotstat")
+
+
+def test_an_explanation_shows_the_reason_of_a_match(base):
+    reviewed = Reviewed({"Congo": Match(id=KENYA, reason="checked by Ana")})
+    with base.variant(capabilities=[DefaultMatching(), reviewed]) as resolver:
+        [answer] = resolver.resolve("Congo").explain().capability_answers
+        assert KENYA in answer
+        assert "checked by Ana" in answer
 
 
 def test_the_profile_shows_who_overrides(base):

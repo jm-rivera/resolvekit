@@ -332,11 +332,12 @@ def test_fingerprint_covers_what_changes_an_answer():
         identity(replace(MODEL, name="other")),
         identity(replace(MODEL, threshold=0.71)),
         identity(replace(MODEL, version="m/2")),
-        identity(changed(Model, overrides_stored=True)("model")),
         identity(changed(Model, hint_keys=frozenset({"year"}))("model")),
         identity(changed(Model, candidate_limit=9)("model")),
     ]
-    assert len({expected, *others}) == 8
+    assert len({expected, *others}) == 7
+    ordinary = changed(Register, overrides_stored=False)()
+    assert identity(REGISTER) != identity(ordinary)
 
 
 def test_fingerprint_covers_the_domain_of_a_capability():

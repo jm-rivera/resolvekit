@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import sqlite3
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -24,7 +25,15 @@ if any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "skl
         "parse/test_span_metrics.py",
         "release/test_verify_bundled_data_freshness.py",
     ]
-from resolvekit.core.explain import MemoryTraceSink, NullTraceSink
+from resolvekit.core.engine import (
+    CandidateSource,
+    Constraint,
+    DecisionPolicy,
+    FeatureExtractor,
+    MultiPackRunner,
+    Scorer,
+)
+from resolvekit.core.explain import MemoryTraceSink, NullTraceSink, TraceSink
 from resolvekit.core.model import (
     EntityRecord,
     NormalizedText,
@@ -32,6 +41,7 @@ from resolvekit.core.model import (
     ResolutionContext,
 )
 from resolvekit.core.model.entity import CodeRecord
+from resolvekit.core.registry import RoutingHints
 from resolvekit.core.store import EntityStore
 
 
@@ -159,6 +169,61 @@ def make_query(text: str, normalized: str | None = None) -> Query:
     return Query(
         raw_text=text,
         normalized=NormalizedText(original=text, normalized=norm),
+    )
+
+
+@dataclass(kw_only=True)
+class _Pack:
+    """A domain pack made of the given parts."""
+
+    pack_id: str
+    decision_policy: DecisionPolicy
+    sources: list[CandidateSource] = field(default_factory=list)
+    constraints: list[Constraint] = field(default_factory=list)
+    feature_extractor: FeatureExtractor | None = None
+    scorer: Scorer | None = None
+    group_entity_types: frozenset[str] = frozenset()
+    routing_hints: RoutingHints | None = None
+    normalization_profile: None = None
+    merge_normalizer: None = None
+
+    def candidate_ordering_key(self, entity_type: str) -> int | None:
+        return None
+
+
+def single_pack_runner(
+    *,
+    store: EntityStore,
+    decision_policy: DecisionPolicy,
+    pack_id: str = "test",
+    sources: list[CandidateSource] | None = None,
+    constraints: list[Constraint] | None = None,
+    feature_extractor: FeatureExtractor | None = None,
+    scorer: Scorer | None = None,
+    group_entity_types: frozenset[str] = frozenset(),
+    type_prefixes: frozenset[str] = frozenset(),
+    trace_sink: TraceSink | None = None,
+    budget: int = 20,
+) -> MultiPackRunner:
+    """Return the backend of a resolver with one pack, made of the given parts.
+
+    Queries keep the normalized text that they come with.
+    """
+    pack = _Pack(
+        pack_id=pack_id,
+        decision_policy=decision_policy,
+        sources=sources or [],
+        constraints=constraints or [],
+        feature_extractor=feature_extractor,
+        scorer=scorer,
+        group_entity_types=group_entity_types,
+        routing_hints=RoutingHints(type_prefixes=sorted(type_prefixes)),
+    )
+    return MultiPackRunner(
+        packs={pack_id: pack},
+        stores={pack_id: store},
+        trace_sink=trace_sink,
+        budget_per_pack=budget,
     )
 
 

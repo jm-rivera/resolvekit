@@ -19,7 +19,11 @@ from resolvekit.core.model import (
     GenerationContext,
     MatchTier,
 )
-from tests.conftest import MockEntityStore
+from tests.conftest import MockEntityStore, single_pack_runner
+
+_DEFAULT_POLICY = ThresholdDecisionPolicy(
+    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
+)
 
 
 class _MinimalSource(CandidateSource):
@@ -68,11 +72,7 @@ def _make_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=sources or [],
-        decision_policy=ThresholdDecisionPolicy(
-            score_threshold=0.8,
-            min_gap=0.1,
-            gap_inclusive=True,
-        ),
+        decision_policy=_DEFAULT_POLICY,
     )
 
 
@@ -83,7 +83,9 @@ def _make_resolver(
 ) -> Resolver:
     from resolvekit.core.util import TextNormalizer
 
-    runner = _make_runner(sources=sources)
+    runner = single_pack_runner(
+        store=MockEntityStore(), sources=sources, decision_policy=_DEFAULT_POLICY
+    )
     return Resolver(runner=runner, normalizer=TextNormalizer(), warm=warm)
 
 

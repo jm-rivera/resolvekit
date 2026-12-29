@@ -19,7 +19,6 @@ from pydantic import BaseModel, ConfigDict
 
 from resolvekit.capabilities._declarations import check_class_names, settings_of
 from resolvekit.core.errors_base import FingerprintError, ResolverClosedError
-from resolvekit.core.registry import ParsePolicy
 from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
@@ -111,14 +110,7 @@ def _code_parts(domains: Iterable[str]) -> set[str]:
     pack_types = _builtin_pack_types()
     # A domain that is not built in runs the generic pack.
     packs = {domain if domain in pack_types else "custom" for domain in domains}
-    parts = {"shared", *packs}
-    # parse() applies the geo policy to a pack that does not declare its own.
-    if any(
-        not isinstance(getattr(pack_types[pack], "parse_policy", None), ParsePolicy)
-        for pack in packs
-    ):
-        parts.add("geo")
-    return parts
+    return {"shared", *packs}
 
 
 def implementation_identity(domains: Collection[str]) -> ImplementationIdentity:

@@ -10,8 +10,9 @@
 3. ``finish_span`` returns a ``_LinkedSpan`` for a RESOLVED or AMBIGUOUS result.
    A RESOLVED result below the caller's score threshold counts as NO_MATCH.
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
-   and a ``DroppedSpan`` otherwise. Failed lookups, continents and mentions that
-   a custom capability rejects are dropped.
+   and a ``DroppedSpan`` otherwise. Failed lookups, links to a type in
+   ``ParsePolicy.excluded_types`` and mentions that a custom capability rejects are
+   dropped.
 
 A name typed without its accents carries the stored names it stands for. The pack
 links their owners under the caller's scope, whatever else the text as typed would
@@ -40,11 +41,6 @@ if TYPE_CHECKING:
     from resolvekit.core.store.interface import EntityStore
     from resolvekit.core.util.normalization import TextNormalizer
     from resolvekit.core.util.sentinel import SentinelBlocklist
-
-
-# Dropped from parse output, because a text such as "South America" rarely means the
-# continent as a mention.
-_CONTINENT_TYPE = "geo.continent"
 
 
 @runtime_checkable
@@ -95,6 +91,11 @@ class ParseBackend(Protocol):
 
 class MentionCapabilities(Protocol):
     """The custom capabilities of one call, as ``parse_documents`` uses them."""
+
+    @property
+    def overrides(self) -> bool:
+        """Whether an answer can win over the blocklist."""
+        ...
 
     def ask(
         self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
@@ -151,6 +152,7 @@ def gate_span(
     ctx_cache: dict,
     policy: ParsePolicy,
     entity_types: frozenset[str],
+    ask_blocked: bool,
 ) -> ResolutionContext | DroppedSpan:
     """Return the context to link *hit* in, or the gate that rejects it.
 
@@ -163,30 +165,14 @@ def gate_span(
         policy: The parse policy of the hit's pack.
         entity_types: Types of the hit's entities. They let short input pass the
             short-input gate.
+        ask_blocked: Whether a capability can answer for a blocklisted text. Such a
+            text passes every gate, and ``finish_span`` drops it if none did.
     """
-
-    def _dropped(reason: str) -> DroppedSpan:
-        return dropped_span(hit, reason)
-
     blocklist = backend._sentinel_blocklist
-    if blocklist is not None and blocklist.is_blocked(hit.surface):
-        return _dropped("sentinel")
-
-    # All-capital ASCII text may be a code, so it skips the deny list.
-    if _is_ordinary_word(hit.surface):
-        return _dropped("deny_list")
-
-    # A code-shaped name, such as "AND" for Andorra, links only when the text is
-    # all-capital ASCII. "and" and "And" do not.
-    if hit.code_shaped and not (
-        hit.surface.isascii() and hit.surface == hit.surface.upper()
-    ):
-        return _dropped("code_case_mismatch")
-
-    # "found" is the ordinary word. "Found" is how the agency's name is stored.
-    if hit.ordinary_word and not hit.code_shaped:
-        return _dropped("deny_list")
-
+    blocked = blocklist is not None and blocklist.is_blocked(hit.surface)
+    reason = "sentinel" if blocked else _unlinkable(hit)
+    if reason is not None and not (blocked and ask_blocked):
+        return dropped_span(hit, reason)
     ctx = _intern_context(
         base_context=base_context,
         entity_types=entity_types,
@@ -194,10 +180,27 @@ def gate_span(
         pack_ids=frozenset({hit.pack_id}),
         detected_names=hit.stored_names,
     )
-
-    if policy.blocks_short_input and policy.blocks_short_input(hit.surface, ctx):
-        return _dropped("short_input")
+    if (
+        not blocked
+        and policy.blocks_short_input
+        and policy.blocks_short_input(hit.surface, ctx)
+    ):
+        return dropped_span(hit, "short_input")
     return ctx
+
+
+def _unlinkable(hit: _RawHit) -> str | None:
+    """Return why the text of a hit is not read as a name, or None if it is."""
+    # All-capital ASCII text may be a code, so it skips the deny list.
+    if _is_ordinary_word(hit.surface):
+        return "deny_list"
+    # A code-shaped name, such as "AND" for Andorra, links only when the text is
+    # all-capital ASCII. "and" and "And" do not.
+    if hit.code_shaped:
+        capitals = hit.surface.isascii() and hit.surface == hit.surface.upper()
+        return None if capitals else "code_case_mismatch"
+    # "found" is the ordinary word. "Found" is how the agency's name is stored.
+    return "deny_list" if hit.ordinary_word else None
 
 
 def shared_context(
@@ -240,6 +243,7 @@ def finish_span(
     """
     from resolvekit.core.model.result import ReasonCode, ResolutionStatus
     from resolvekit.core.parse.detect import _LinkedSpan
+    from resolvekit.core.registry.parsing import parse_policy_for
 
     def _dropped(reason: str) -> DroppedSpan:
         return dropped_span(hit, reason)
@@ -267,8 +271,12 @@ def finish_span(
             else "lookup_failed"
         )
 
-    if ReasonCode.CAPABILITY_REJECTED in result.reasons:
-        return _dropped("capability_rejected")
+    for reason, dropped_as in (
+        (ReasonCode.CAPABILITY_REJECTED, "capability_rejected"),
+        (ReasonCode.SENTINEL_BLOCKED, "sentinel"),
+    ):
+        if reason in result.reasons:
+            return _dropped(dropped_as)
 
     if refused:
         from resolvekit.core.model.result import ResolutionResult
@@ -295,6 +303,7 @@ def finish_span(
             score=result.score,
             entity_id=None,
             entity_type=None,
+            tie_rank=parse_policy_for(backend, hit.pack_id).tie_rank,
         )
 
     entity_type: str | None = None
@@ -309,7 +318,10 @@ def finish_span(
             None,
         )
 
-    if entity_type == _CONTINENT_TYPE:
+    # Without the domain that detected it, a mention can link to another one.
+    pack_id = result.pack_id or hit.pack_id
+    policy = parse_policy_for(backend, pack_id)
+    if entity_type in policy.excluded_types:
         return _dropped("continent_excluded")
 
     return _LinkedSpan(
@@ -317,12 +329,13 @@ def finish_span(
         end=hit.end,
         surface=hit.surface,
         entity_ids=hit.entity_ids,
-        pack_id=result.pack_id or hit.pack_id,
+        pack_id=pack_id,
         result=result,
         status=result.status,
         score=result.score,
         entity_id=result.entity_id,
         entity_type=entity_type,
+        tie_rank=policy.tie_rank,
         yields_to_place=result._named_after is not None
         and not any(
             has_user_alias_hit(candidate, backend.store_for(hit.pack_id))

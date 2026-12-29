@@ -99,38 +99,35 @@ class ResolveFlow:
         ):
             # The built-in decision stands, so it can come from the cache. The
             # answers stay with this copy, for its explanation.
-            result = self.decide(
-                text,
-                normalized_domain=normalized_domain,
-                context=context,
-                from_system=from_system,
-                deadline=deadline,
-                id_only=id_only,
-                use_capabilities=False,
+            result = (
+                built.model_copy(update={"query_text": text})
+                if built is not None
+                else self.decide(
+                    text,
+                    normalized_domain=normalized_domain,
+                    context=context,
+                    from_system=from_system,
+                    deadline=deadline,
+                    id_only=id_only,
+                    use_capabilities=False,
+                )
             )
             result._capability_answers = capability_answers
             return result
-        capabilities = (
-            self.capabilities if use_capabilities and from_system is None else None
-        )
+        capabilities = self.capabilities if use_capabilities else None
+        if from_system is not None and capabilities and not capabilities.overrides:
+            capabilities = None
         if capabilities is not None:
             capabilities.prepare()
 
         def run() -> ResolutionResult:
-            if from_system is not None:
-                return self._code_lookup.resolve(
-                    text,
-                    from_system,
-                    domains=normalized_domain,
-                    context=self._query_preparer.effective_context(context),
-                    deadline=deadline,
-                )
             if capabilities is not None:
                 return self._resolve_with_capabilities(
                     text,
                     capabilities,
                     normalized_domain=normalized_domain,
                     context=context,
+                    from_system=from_system,
                     deadline=deadline,
                     on_detailed=on_detailed,
                     trace_sink=trace_sink,
@@ -138,6 +135,14 @@ class ResolveFlow:
                     call=capability_call,
                     built=built,
                     policy=policy,
+                )
+            if from_system is not None:
+                return self._look_up_code(
+                    text,
+                    from_system,
+                    normalized_domain=normalized_domain,
+                    context=context,
+                    deadline=deadline,
                 )
             return self._resolve_text(
                 text,
@@ -170,6 +175,23 @@ class ResolveFlow:
             )
         return run()
 
+    def _look_up_code(
+        self,
+        text: str,
+        from_system: str,
+        *,
+        normalized_domain: frozenset[str] | None,
+        context: ResolutionContext | None,
+        deadline: float | None,
+    ) -> ResolutionResult:
+        return self._code_lookup.resolve(
+            text,
+            from_system,
+            domains=normalized_domain,
+            context=self._query_preparer.effective_context(context),
+            deadline=deadline,
+        )
+
     def _resolve_with_capabilities(
         self,
         text: str,
@@ -177,6 +199,7 @@ class ResolveFlow:
         *,
         normalized_domain: frozenset[str] | None,
         context: ResolutionContext | None,
+        from_system: str | None,
         deadline: float | None,
         on_detailed: Callable[[Query, PipelineResult], None] | None,
         trace_sink: TraceSink | None,
@@ -188,21 +211,49 @@ class ResolveFlow:
         """Ask the custom capabilities, run the built-in matching and combine both."""
         from resolvekit.core.util.normalization import NormalizationError
 
+        def match(
+            domains: frozenset[str] | None, trace_sink: TraceSink | None
+        ) -> PipelineResult:
+            """Return what decides the row without capabilities, in some domains."""
+            if built is not None and ReasonCode.SENTINEL_BLOCKED in built.reasons:
+                return PipelineResult(result=built)
+            if from_system is not None:
+                found = self._look_up_code(
+                    text,
+                    from_system,
+                    normalized_domain=domains,
+                    context=context,
+                    deadline=deadline,
+                )
+                return PipelineResult(result=found)
+            return capabilities.match(row, domains, trace_sink, deadline=deadline)
+
         try:
             query, ctx = self._query_preparer.prepare_query(
                 text, context, normalized_domain
             )
         except NormalizationError:
+            if built is not None:
+                return built
+            if from_system is not None:
+                return match(normalized_domain, None).result
             return self._query_preparer.invalid_query_result()
 
         row = (query, ctx)
         trace = trace_sink if trace_sink is not None else capabilities.trace_sink
         try:
-            ask_rerankers = answers is None and capabilities.reranks(policy)
+            ask_rerankers = (
+                answers is None and from_system is None and capabilities.reranks(policy)
+            )
             call = call or capabilities.start()
             if answers is None:
                 (answers,) = capabilities.ask(
-                    [row], policy=policy, deadline=deadline, trace=trace, call=call
+                    [row],
+                    from_system=from_system,
+                    policy=policy,
+                    deadline=deadline,
+                    trace=trace,
+                    call=call,
                 )
             if policy is not None:
                 answers = replace(answers, preferred=policy.preferred)
@@ -215,6 +266,7 @@ class ResolveFlow:
                         row,
                         answers,
                         built=built,
+                        match=match,
                         deadline=deadline,
                         trace_sink=trace_sink,
                     )
@@ -228,7 +280,8 @@ class ResolveFlow:
                 if answers.reranking is not None:
                     details = settle_reranking(details, answers.reranking)
                 check_deadline(deadline)
-                if on_detailed is not None:
+                matched = built is None and from_system is None
+                if on_detailed is not None and (matched or answers.answered):
                     on_detailed(query, details)
                 result = details.result
         except TimeoutError:

@@ -472,6 +472,8 @@ class Resolver:
             code_lookup=self._code_lookup,
             query_preparer=self._query_preparer,
             prefer_group=self._group_api.apply_group_preference_tiebreak,
+            is_blocked=self._is_blocked,
+            overrides=any(bound.capability.overrides_stored for bound in declared),
         )
         self._suggest_flow.capabilities = self._resolve_flow.capabilities
         return self._open_capabilities
@@ -480,6 +482,7 @@ class Resolver:
         self,
         rows: "Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]]",
         *,
+        from_system: str | None = None,
         policy: MatchPolicy | None = None,
         deadline: float | None = None,
         call: "CapabilityCall | None" = None,
@@ -491,6 +494,7 @@ class Resolver:
 
         Args:
             rows: Text, context and domains of each row.
+            from_system: The code system of the texts, or None.
             policy: The rules of the call. With ``min_tier``, only match() is
                 asked, because the call refuses every suggestion.
             deadline: Monotonic time after which no further call starts.
@@ -498,8 +502,8 @@ class Resolver:
 
         Returns:
             The answers in row order. The item is None for a row that is decided
-            without matching, such as blank or blocklisted text, and for every row
-            of a resolver without capabilities.
+            without matching, such as blank text, and for every row of a resolver
+            without capabilities.
 
         Raises:
             TimeoutError: If *deadline* passes.
@@ -510,7 +514,7 @@ class Resolver:
             return asked
         prepared = {}
         for index, (text, context, domains) in enumerate(rows):
-            if not text.strip() or self._sentinel_result(text) is not None:
+            if not text.strip():
                 continue
             with suppress(NormalizationError):
                 prepared[index] = self._query_preparer.prepare_query(
@@ -518,6 +522,7 @@ class Resolver:
                 )
         answers = capabilities.ask_ahead(
             list(prepared.values()),
+            from_system=from_system,
             policy=policy,
             deadline=deadline,
             call=call,
@@ -2092,10 +2097,23 @@ class Resolver:
         budget = self._lookup_timeout(timeout)
         return time.monotonic() + budget if budget is not None else None
 
+    def _is_blocked(self, text: str) -> bool:
+        return (
+            self._sentinel_blocklist is not None
+            and self._sentinel_blocklist.is_blocked(text)
+        )
+
+    def _uses_context(self, text: str, from_system: str | None) -> bool:
+        """Whether the context can change the result for a text or a code."""
+        step = self._resolve_flow.capabilities
+        return (
+            from_system is not None
+            or (step is not None and step.overrides)
+            or not self._is_blocked(text)
+        )
+
     def _sentinel_result(self, text: str) -> ResolutionResult | None:
-        if self._sentinel_blocklist is not None and self._sentinel_blocklist.is_blocked(
-            text
-        ):
+        if self._is_blocked(text):
             return ResolutionResult(
                 status=ResolutionStatus.NO_MATCH,
                 reasons=(ReasonCode.SENTINEL_BLOCKED,),
@@ -2161,7 +2179,7 @@ class Resolver:
                 return result._bind_explanation(weakref.ref(self), source="timeout")
             if on_context is not None:
                 on_context(self._query_preparer.effective_context(typed_context))
-            if from_system is not None or self._sentinel_result(value) is None:
+            if self._uses_context(value, from_system):
                 checked = self._context_checks.warn_unmatchable(
                     typed_context, value, deadline=deadline
                 )
@@ -2242,15 +2260,17 @@ class Resolver:
                     source="invalid_input",
                 )
             )
-        if from_system is None:
-            blocked = self._sentinel_result(text)
-            if blocked is not None:
+        blocked = self._sentinel_result(text) if from_system is None else None
+        if blocked is not None:
+            step = self._resolve_flow.capabilities if use_capabilities else None
+            if step is None or not step.overrides:
                 return blocked._bind_explanation(
                     ref,
                     domain=normalized_domain,
                     context=context,
                     source="sentinel_blocklist",
                 )
+            built = blocked
 
         result = self._resolve_flow.decide(
             text,
@@ -2297,6 +2317,8 @@ class Resolver:
             source = "timeout" if ReasonCode.TIMEOUT in result.reasons else "row_error"
         elif from_system is not None:
             source = f"code.{from_system}"
+        elif ReasonCode.SENTINEL_BLOCKED in result.reasons:
+            source = "sentinel_blocklist"
         if changed:
             result._raw_decision = decision._bind_explanation(
                 ref,
@@ -2917,9 +2939,12 @@ class Resolver:
                 fill_value=fill_value,
                 crosswalk=crosswalk,
                 ask_capabilities=partial(
-                    self._ask_capabilities, policy=rules.get("policy")
+                    self._ask_capabilities,
+                    from_system=from_system,
+                    policy=rules.get("policy"),
                 )
-                if from_system is None and self._resolve_flow.capabilities is not None
+                if (step := self._resolve_flow.capabilities) is not None
+                and (from_system is None or step.overrides)
                 else None,
                 timeout=timeout,
                 **rules,

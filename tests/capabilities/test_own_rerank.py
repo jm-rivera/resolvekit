@@ -21,6 +21,7 @@ from resolvekit.capabilities import (
     Question,
     Reject,
 )
+from resolvekit.core.errors import AmbiguousResolutionError
 from resolvekit.core.model import CandidateSummary, MatchTier, ReasonCode
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Inexact, fixed
@@ -304,6 +305,25 @@ def test_a_preference_applies_to_what_the_rerankers_left(many):
         assert resolver.resolve("Twin", prefer_types="bank").entity_id == "co/T009"
 
 
+def test_blocked_texts_and_codes_are_not_asked_in_any_method():
+    rows = [{"id": n, "name": f"Ferry {n}", "reg": "88"} for n in "ab"]
+    named = Exact("named", lambda qs: [None] * len(qs), overrides_stored=True)
+    looks = Rerank(lambda _: Reject())
+    with Resolver.from_records(
+        rows, id="id", name="name", codes=["reg"], capabilities=[named, looks]
+    ) as resolver:
+        with pytest.raises(AmbiguousResolutionError):
+            resolver.resolve("88", from_system="reg")
+        [row] = resolver.bulk(values=["88"], from_system="reg", on_ambiguous="null")
+        assert row.is_ambiguous
+        for result in (
+            resolver.resolve("unknown"),
+            resolver.bulk(values=["unknown"])[0],
+        ):
+            assert result.reasons == (ReasonCode.SENTINEL_BLOCKED,)
+        assert looks.asked == []
+
+
 def test_every_candidate_of_search_is_passed_on(base):
     found = [
         Candidate(id=c, score=0.5 + n / 100)
@@ -385,9 +405,8 @@ def test_scores_can_come_in_any_ordered_form(base, form):
 
 def test_the_result_explains_the_rerankers_and_can_be_pickled(base):
     chain = [Rerank(first(COG), name="scores"), Rerank(lambda _: None, name="quiet")]
-    with base.variant(
-        capabilities=[*chain, Rerank(choose(COG), name="picks")]
-    ) as resolver:
+    picks = Rerank(lambda _: Match(id=COG, reason="ours"), name="picks")
+    with base.variant(capabilities=[*chain, picks]) as resolver:
         [mention] = resolver.parse("Aid to Congo rose").entities
         for result in (
             resolver.resolve("Congo"),
@@ -397,6 +416,7 @@ def test_the_result_explains_the_rerankers_and_can_be_pickled(base):
             said = result.explain().capability_answers
             assert [line.split(":")[0] for line in said] == ["scores", "quiet", "picks"]
             assert f"{COG} (1)" in said[0]
+            assert "ours" in said[2]
             assert result.explain().primary_source == "picks"
             copy = pickle.loads(pickle.dumps(result))
             assert reviewed(copy) == reviewed(result)

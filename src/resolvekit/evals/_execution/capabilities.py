@@ -172,7 +172,8 @@ def ask_capabilities(
             [
                 replace(method, ask=ask)
                 for method, ask in zip(methods, asks, strict=True)
-            ]
+            ],
+            is_blocked=resolver._is_blocked,
         )
 
     call = start([meter.ask for meter in meters])
@@ -196,15 +197,17 @@ def _ask_about_lookups(
     asked: AskedCapabilities,
 ) -> None:
     # The rules of a case say which methods it asks.
-    rows: dict[MatchPolicy | None, dict] = {}
+    rows: dict[tuple[MatchPolicy | None, str | None], dict] = {}
     for case in cases:
-        if not isinstance(case, Case) or case.from_system is not None:
+        if not isinstance(case, Case):
             continue
         # A case that cannot be prepared raises again in its own lookup.
         with suppress(Exception):
             text = coerce_lookup_input(case.input)
             if text is not None:
-                domains = resolver._validate_lookup_options(case._call_domain, None)
+                domains = resolver._validate_lookup_options(
+                    case._call_domain, case.from_system
+                )
                 context = coerce_context(
                     case.context, resolver=resolver, domains=domains
                 )
@@ -213,11 +216,14 @@ def _ask_about_lookups(
                     case.prefer_types,
                     default=resolver._preferred_types,
                 )
-                chosen = rows.setdefault(rules.get("policy"), {})
+                chosen = rows.setdefault((rules.get("policy"), case.from_system), {})
                 chosen[case.id] = (text, context, domains)
-    for policy, chosen in rows.items():
+    for (policy, from_system), chosen in rows.items():
         replies = resolver._ask_capabilities(
-            list(chosen.values()), policy=policy, call=call
+            list(chosen.values()),
+            from_system=from_system,
+            policy=policy,
+            call=call,
         )
         for case_id, answers in zip(chosen, replies, strict=True):
             if answers is not None:

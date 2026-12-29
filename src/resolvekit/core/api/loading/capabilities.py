@@ -147,6 +147,9 @@ class OpenCapabilities:
                 f"open() of {bound.path} must yield a Capability, "
                 f"got {type(opened).__name__}"
             )
+        kinds = _written(type(opened), bound.path)
+        if bound.capability.overrides_stored and "match" not in kinds:
+            raise TypeError(f"{bound.path} sets overrides_stored without a match()")
         return [
             BoundMethod(
                 bound,
@@ -155,7 +158,7 @@ class OpenCapabilities:
                     read_replies, bound.label, kind, getattr(opened, f"{kind}_bulk")
                 ),
             )
-            for kind in _written(type(opened), bound.path)
+            for kind in kinds
         ]
 
     def close(self) -> None:

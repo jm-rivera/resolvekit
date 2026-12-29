@@ -4,11 +4,11 @@ A capability adds your own matching to a resolver. Write a class that inherits f
 
 | Method | Answers | Asked about |
 | --- | --- | --- |
-| `match(question)` | Which entity the text names, for certain | Every text |
+| `match(question)` | Which entity the text names, for certain | Every text that is not blocklisted or a code given with `from_system=` |
 | `search(question)` | Which entities the text may mean, with scores | Texts that are not a stored name or code, and that no `match()` answered |
 | `rerank(question)` | In which order to list the candidates, or which one is the answer | Texts that are still open and have candidates, and every text in `suggest()` |
 
-ResolveKit looks each answer up in the loaded data, applies the filters of the row and combines it with its own matching. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them ask capabilities. `suggest()` asks only `rerank()`. `snap()` and lookups with `from_system=` ask none of them.
+ResolveKit looks each answer up in the loaded data, applies the filters of the row and combines it with its own matching. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them ask capabilities. `suggest()` asks only `rerank()`, and `snap()` asks none of them. Only a class with [`overrides_stored`](#add-settings) is asked about a code given with `from_system=`, or about a blocklisted text such as "unknown".
 
 This page covers `match()` and `search()`. [Rerank candidates](rerank-candidates.md) covers `rerank()`.
 
@@ -84,7 +84,7 @@ with Resolver.auto(domains=["geo"], capabilities=[reviewed]) as resolver:
     print(resolver.resolve_id("Congo"))  # country/COD
 ```
 
-An answer from `match()` that contradicts a stored name gives an ambiguous result. With `overrides_stored = True`, the answers of the class win over stored names and over other capabilities. Set it only for answers that a person has checked.
+An answer from `match()` that contradicts a stored name gives an ambiguous result. With `overrides_stored = True`, the answers of the class win over stored names and over other capabilities. Such a class is also asked about blocklisted texts, and about codes given with `from_system=`, whose system is in `question.from_system`. Set it only for answers that a person has checked. `Match(id=..., reason="...")` keeps the reason for `result.explain()`.
 
 These class attributes describe the capability. Set them in the class body, without an annotation, so that they do not become fields:
 

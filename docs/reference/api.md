@@ -1445,7 +1445,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 | `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
 | `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. `suggest()` reads at most 500 names of each domain. |
 | `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
-| `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. |
+| `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. |
 
 The fields of a dataclass are its settings. A recipe or a bundle stores them, so they must then hold values that JSON can store.
 
@@ -1473,6 +1473,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 | `text` | `str` | The text to match. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
+| `from_system` | `str \| None` | The code system given with `from_system=`. Only a class with `overrides_stored` is asked about such a text. |
 | `candidates` | `tuple[CandidateSummary, ...]` | For `rerank()`: what was found, best first. Empty for the other methods. |
 | `answer` | `CandidateSummary \| None` | For `rerank()`: the candidate that is the answer so far. |
 | `is_prefix` | `bool` | Whether the question comes from `suggest()`, where the text may be half typed. |
@@ -1500,13 +1501,14 @@ An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it f
 
 ### `Match` { #match }
 
-The entity that a text names, from `match()` or `rerank()`. In `rerank()`, set the `id` of a candidate. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one, or `ValueError` is raised.
+The entity that a text names, from `match()` or `rerank()`. In `rerank()`, set the `id` of a candidate. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one of `id`, `code` and `name`, or `ValueError` is raised.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str \| None` | Full entity ID, e.g. `"country/KEN"`. |
 | `code` | `tuple[str, str] \| None` | Code system and value, e.g. `("iso3", "KEN")`. |
 | `name` | `str \| None` | A stored name of the entity. `PreferTypes` and `prefer_types` settle a name that several entities share. |
+| `reason` | `str` | Why, for the person who reads the result. `explain()` shows it. |
 
 ---
 
@@ -1586,7 +1588,7 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 from resolvekit import SentinelBlocklist
 ```
 
-Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`. `parse()` lists a blocked mention in `dropped_spans` with the reason `sentinel`.
+Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them. `parse()` lists a blocked mention without such an answer in `dropped_spans` with the reason `sentinel`.
 
 The default set covers common placeholders (`"unknown"`, `"n/a"`, `"null"`, `"tbd"`, …), junk strings (`"qwerty"`, `"lorem"`, …), pure-punctuation sequences (`"---"`, `"..."`, …), and specific pure-digit strings (`"000"`, `"999"`).
 

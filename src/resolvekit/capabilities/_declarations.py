@@ -76,8 +76,9 @@ class Capability:
             reads. A call with any other hint raises. Several capabilities can read
             one key, and all of them get the same value.
         overrides_stored: Whether the answers of :meth:`match` win over stored names
-            and over capabilities that do not set it. Set it only for answers that a
-            person has checked.
+            and over capabilities that do not set it. Such a class is also asked about
+            blocklisted texts and about codes given with ``from_system=``. Set it only
+            for answers that a person has checked.
     """
 
     __slots__ = ()
@@ -119,9 +120,10 @@ class Capability:
     def match(self, question: Question, /) -> Match | Reject | Fail | None:
         """Say for certain which entity the text names.
 
-        The resolver asks about every text. An answer beats an inexact built-in
-        match. If the text is also a stored name or code of another entity, the
-        result is ambiguous, unless the class sets ``overrides_stored``.
+        The resolver asks about every text, except blocklisted ones and codes given
+        with ``from_system=``. An answer beats an inexact built-in match. If the text
+        is also a stored name or code of another entity, the result is ambiguous,
+        unless the class sets ``overrides_stored``.
         """
         return None
 
@@ -335,6 +337,8 @@ class Question:
         text: The text to match.
         context: The filters and hints of the row, or of the call. Do not change it.
         domains: The domains in which the answer counts.
+        from_system: The code system that the caller says the text is from, or None.
+            Only a class with ``overrides_stored`` is asked about such a text.
         candidates: What was found for the text, best first. Only
             :meth:`Capability.rerank` receives candidates.
         answer: The one of ``candidates`` that is the answer so far, or None if the
@@ -346,6 +350,7 @@ class Question:
     text: str
     context: ResolutionContext = field(default_factory=ResolutionContext)
     domains: frozenset[str] = frozenset()
+    from_system: str | None = None
     candidates: tuple[CandidateSummary, ...] = ()
     answer: CandidateSummary | None = None
     is_prefix: bool = False
@@ -369,7 +374,7 @@ class Question:
     def _key(self) -> tuple[Hashable, ...]:
         """Return what makes a question distinct."""
         # The context has no hash of its own.
-        key = self.text, self.context._cache_key(), self.domains
+        key = self.text, self.context._cache_key(), self.domains, self.from_system
         if not self.candidates:
             return key
         found = tuple((c.entity_id, c.match_tier, c.score) for c in self.candidates)
@@ -437,6 +442,7 @@ class Match:
         id: The full entity ID, such as ``"country/KEN"``.
         code: A code system and a value, such as ``("iso3", "KEN")``.
         name: A stored name of the entity.
+        reason: Why, for the person who reads the result. ``explain()`` shows it.
 
     Raises:
         ValueError: If not exactly one reference is set, or a value is not valid.
@@ -445,6 +451,7 @@ class Match:
     id: str | None = None
     code: tuple[str, str] | None = None
     name: str | None = None
+    reason: str = ""
 
     def __post_init__(self) -> None:
         given = [

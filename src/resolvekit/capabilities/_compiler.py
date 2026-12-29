@@ -416,9 +416,10 @@ def compile_capabilities(
                 "available",
                 bool(custom),
                 "Used by resolve(), bulk(), parse(), parse_bulk() and the methods "
-                "built on them. suggest(), snap(), "
-                "from_system= lookups, diagnostics, group labels and country= names "
-                "in a context never use one",
+                "built on them. suggest() uses only rerank(). snap(), diagnostics, "
+                "group labels and country= names in a context never use one. "
+                "from_system= lookups and blocklisted texts use only those that "
+                "override stored names",
             ),
         ),
         custom,

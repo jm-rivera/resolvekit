@@ -48,7 +48,7 @@ class OurCountries(Capability):
 | --- | --- |
 | a score for each candidate | Order them, highest first. |
 | `None` in place of a score | Take this candidate out. |
-| `Match(id=...)` | This candidate is the answer. |
+| `Match(id=..., reason=...)` | This candidate is the answer. The reason is optional, and `result.explain()` shows it. |
 | `Reject(reason)` | None of the candidates is the answer. |
 | `None` | No opinion. |
 

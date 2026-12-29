@@ -17,6 +17,7 @@ from resolvekit.core.linking import Normalizer
 from resolvekit.core.registry import ParsePolicy, RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
+from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit.packs.geo.constraints import (
     GeoContainmentConstraint,
@@ -40,10 +41,6 @@ from resolvekit.packs.geo.sources import (
     GeoSymSpellSource,
 )
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
-from resolvekit.packs.geo.sources.symspell import (
-    _SMALL_ENTITY_TYPE_PREFIXES,
-    _is_small_only_entity_types,
-)
 from resolvekit.shared.constraints import AttributeConstraint
 from resolvekit.shared.sources.selection import select_sources
 
@@ -64,23 +61,13 @@ GEO_NORMALIZATION_PROFILE = NormalizationProfile(
 )
 
 
-def _parse_index_prefixes(
-    entity_types: frozenset[str] | None,
-) -> frozenset[str] | None:
-    return (
-        _SMALL_ENTITY_TYPE_PREFIXES
-        if _is_small_only_entity_types(entity_types)
-        else None
-    )
-
-
 def _parse_short_input_blocked(surface: str, context: ResolutionContext) -> bool:
     return short_input_blocked(surface, surface.strip().casefold(), context)
 
 
 _GEO_PARSE_POLICY = ParsePolicy(
     profile=GEO_NORMALIZATION_PROFILE,
-    index_prefixes=_parse_index_prefixes,
+    index_prefixes=small_place_scope,
     blocks_short_input=_parse_short_input_blocked,
     compatible_types=lambda t: _GEO_TYPE_COMPATIBILITY.get(t, frozenset()),
     spelling_types=frozenset({"geo.country"}),
@@ -93,6 +80,9 @@ _GEO_PARSE_POLICY = ParsePolicy(
             "geo.subregion",
         }
     ),
+    excluded_types=UNREPORTED_PLACES,
+    # Geo has a calibrator and org does not.
+    tie_rank=0,
 )
 
 
