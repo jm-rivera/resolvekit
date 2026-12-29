@@ -193,7 +193,7 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 Opening a bundle always checks its data files and settings, and an invalid bundle raises
 `resolvekit.errors.BundleError`. Bundles, recipes and comparisons that an earlier
-development version saved still open, except those with a `SourceCapability`.
+development version saved still open, except those with a `SourceCapability` and bundles with overlays.
 If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
 Pass `strict=True` to raise `BundleError` instead.
 

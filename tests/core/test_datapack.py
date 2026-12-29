@@ -310,7 +310,7 @@ class TestMinResolveKitVersionField:
 
 
 class TestEntitySchemaVersion:
-    @pytest.mark.parametrize("version", ["2.0", "0.9"])
+    @pytest.mark.parametrize("version", ["2.0", "0.9", "2"])
     @pytest.mark.parametrize("extra", [{}, {"later": True}])
     def test_another_major_version_is_refused(
         self, tmp_path: Path, version: str, extra: dict[str, bool]

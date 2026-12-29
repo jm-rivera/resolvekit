@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, fields, is_dataclass
 from enum import StrEnum
 from html import escape
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
@@ -68,6 +68,20 @@ class _Evidence(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+def _fields_in_use(label: object) -> object:
+    """Leave out default values, so that a field added later keeps the digest."""
+    if isinstance(label, tuple):
+        return tuple(map(_fields_in_use, label))
+    if not is_dataclass(label):
+        return label
+    return {
+        field.name: _fields_in_use(value)
+        for field in fields(label)
+        if (value := getattr(label, field.name)) != field.default
+        or field.name == "kind"
+    }
+
+
 class Contract(_Evidence):
     """Independent fingerprints of the selected cohort and evaluation inputs."""
 
@@ -88,7 +102,7 @@ class Contract(_Evidence):
             cohort=identity(tuple(case_id for case_id, *_ in rows)),
             labels=identity(
                 tuple(
-                    (case_id, asdict(label), projection)
+                    (case_id, _fields_in_use(label), projection)
                     for case_id, label, projection, _, _ in rows
                 )
             ),
@@ -351,7 +365,8 @@ class Report(_Evidence):
         # The ID covers the fields that existed when the report was saved.
         saved = {name: item for name, item in value.items() if name != "evidence_id"}
         if report.evidence_id == identity(to_jsonable_python(saved)):
-            return report._seal()
+            # Report(**saved) keeps this instance and would drop a copy.
+            object.__setattr__(report, "evidence_id", report._evidence_id())
         return report
 
     @property

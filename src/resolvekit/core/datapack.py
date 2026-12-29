@@ -81,7 +81,8 @@ def _check_versions(
 
     Raises:
         DataPackRuntimeVersionError: The pack requires a later resolvekit.
-        IncompatibleVersionError: The entity schema has another major version.
+        IncompatibleVersionError: The entity schema version has another major
+            number or another form.
     """
     if min_resolvekit_version is not None and _is_version_below(
         installed, min_resolvekit_version
@@ -91,9 +92,14 @@ def _check_versions(
             installed_version=installed,
             module_id=module_id,
         )
-    if not check_version_compatibility(
-        ENTITY_SCHEMA_VERSION, entity_schema_version
-    ).compatible:
+    try:
+        readable = check_version_compatibility(
+            ENTITY_SCHEMA_VERSION, entity_schema_version
+        ).compatible
+    except ValueError:
+        # A version in another form comes from an unknown builder.
+        readable = False
+    if not readable:
         raise IncompatibleVersionError(
             module_id=module_id,
             field="entity_schema_version",

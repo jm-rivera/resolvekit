@@ -24,7 +24,7 @@ from resolvekit.core.datapack import (
     DataPackMetadata,
     RemoteArtifactSpec,
 )
-from resolvekit.core.errors import DataPackNotAvailableError
+from resolvekit.core.errors import DataPackError, DataPackNotAvailableError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -221,7 +221,7 @@ def _verify_generation(path: Path, metadata: DataPackMetadata) -> None:
 def _generation_is_verified(path: Path, metadata: DataPackMetadata) -> bool:
     try:
         _verify_generation(path, metadata)
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, DataPackError):
         return False
     return True
 

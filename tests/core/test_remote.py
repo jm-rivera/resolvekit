@@ -976,6 +976,16 @@ def test_changed_files_are_not_served_from_the_cache(
     assert not is_cached(remote_metadata_multi)
 
 
+def test_a_cached_copy_from_a_later_version_is_not_served(
+    remote_metadata: DataPackMetadata, fake_downloads: list[str]
+) -> None:
+    published = download_module_data(remote_metadata)
+    later = remote_metadata.model_dump() | {"later": True}
+    later["min_resolvekit_version"] = "999.0"
+    (published / "metadata.json").write_text(json.dumps(later))
+    assert not is_cached(remote_metadata)
+
+
 def test_published_path_opens_as_shipped_data_from_any_cache(
     remote_metadata: DataPackMetadata,
     fake_downloads: list[str],

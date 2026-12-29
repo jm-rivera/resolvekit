@@ -2,6 +2,7 @@
 
 import json
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,16 @@ from resolvekit.capabilities import (
 from resolvekit.core.catalogue import bundle
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.errors import BundleError
-from resolvekit.evals import Case, Comparison, Dataset, IncompleteEvidenceError, Report
+from resolvekit.evals import (
+    Blocked,
+    Case,
+    Comparison,
+    Dataset,
+    IncompleteEvidenceError,
+    NoMatch,
+    Report,
+    Resolved,
+)
 from resolvekit.evals._cli import main
 from tests.fixtures.saved.write import INPUTS
 
@@ -64,8 +74,9 @@ def test_saved_bundle_and_dataset_reproduce_the_saved_report(tmp_path):
 
 def test_report_without_a_later_field_keeps_its_evidence():
     # This report was saved before reports had a version or custom matchers.
-    path = FIXTURES / "evals/report_without_matchers.json"
-    report = Report.model_validate_json(path.read_bytes())
+    saved = (FIXTURES / "evals/report_without_matchers.json").read_bytes()
+    Report(**json.loads(saved)).assert_passed()
+    report = Report.model_validate_json(saved)
     report.assert_passed()
     again = Report.model_validate_json(report.to_json(full=True))
     again.assert_passed()
@@ -102,6 +113,22 @@ def test_a_later_metadata_field_keeps_the_digest_that_overlays_record():
     assert LoadedDataPack(LaterMetadata(**raw), path).content == current
     changed = LoadedDataPack(LaterMetadata(**raw, later="x"), path).content
     assert changed != current
+
+
+def test_labels_without_a_later_field_stay_comparable():
+    @dataclass(frozen=True, kw_only=True)
+    class LaterResolved(Resolved):
+        later: str | None = None
+
+    def contract(label):
+        cases = [Case("x", expected=label, id="x")]
+        return Dataset(cases=cases).contract
+
+    ids = {"pack_id": "custom", "entity_id": "custom/17"}
+    current = contract(Resolved(**ids))
+    assert contract(LaterResolved(**ids)) == current
+    assert contract(LaterResolved(**ids, later="y")) != current
+    assert contract(NoMatch()) != contract(Blocked())
 
 
 def test_case_context_records_only_the_fields_in_use():
