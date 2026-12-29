@@ -211,6 +211,8 @@ Unverifiable inputs raise `resolvekit.errors.FingerprintError`.
 opening resolver configuration from dictionaries or JSON. Construction uses the
 existing module and datapack loaders, with Python arguments for runtime objects.
 
+**Added.** `ResolverSpec` accepts `sentinel_blocklist` and saves it in the recipe, so a blocked name stays blocked when the recipe is reopened. It used to be lost without a warning. A recipe without the field opens with the default blocklist, and `null` blocks nothing. `sentinel_blocklist=` on `Resolver.from_spec()` replaces the saved one. `SentinelBlocklist` objects that block the same texts now compare equal.
+
 **Added.** `with rk.override(resolver):` temporarily uses an existing resolver
 for module-level lookups in the current Python context.
 

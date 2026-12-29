@@ -1524,7 +1524,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: Literal[False] = False,
     ) -> "Resolver": ...
 
@@ -1539,7 +1539,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: Literal[True],
     ) -> "dict[str, AugmentResult]": ...
 
@@ -1553,7 +1553,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: bool = False,
     ) -> "Resolver | dict[str, AugmentResult]":
         """Open a resolver from validated configuration or a mapping.
@@ -1561,9 +1561,9 @@ class Resolver:
         ``inputs`` supplies named tables for a record source or ordered overlays.
         ``matchers`` supplies the custom matchers that the recipe names, because a
         recipe does not hold their functions.
-        ``trace`` overrides the spec's trace setting when supplied. Pass a
-        custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
-        here and use ``sentinel_blocklist=None`` to disable the default blocklist.
+        ``trace`` and ``sentinel_blocklist`` override the spec's settings when
+        supplied. ``sentinel_blocklist=None`` disables the blocklist. Pass a custom
+        ``normalizer`` or ``sqlite_tuning`` here, because a recipe holds neither.
         The returned resolver owns its stores and supports context management.
 
         ``return_report=True`` returns an :class:`AugmentResult` for each overlay,
@@ -1593,7 +1593,9 @@ class Resolver:
             cache_size=spec.cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=spec.default_timeout,
-            sentinel_blocklist=sentinel_blocklist,
+            sentinel_blocklist=spec.sentinel_blocklist
+            if isinstance(sentinel_blocklist, _Unset)
+            else sentinel_blocklist,
             default_to=spec.default_to,
             on_missing=spec.on_missing,
             warm=spec.warm,

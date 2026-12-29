@@ -27,6 +27,8 @@ In Python, selectors take lists or tuples and are stored as tuples. JSON uses ar
 
 Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capabilities are saved by type, with their settings. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding. To set a threshold, pass `capabilities=[DefaultMatching(), ConfidenceThreshold(0.85)]`.
 
+A recipe also stores the texts that `resolve()` and `bulk()` do not match. A text of more than 20 characters is never blocked. Set them with `sentinel_blocklist=SentinelBlocklist(extra={"missing", "see note"})`, or pass `None` to block nothing. `parse()` always uses the default blocklist. JSON holds the full list of blocked texts, or `null`. A recipe without the field opens with the default blocklist of the installed version.
+
 ## Rebind named tables
 
 Use `RecordSource` to name a base input and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities and output fields once, after applying the last overlay. A default output can therefore use a code system added by an overlay. Overlays require one selected domain, so filter a multi-domain base to one domain in the recipe.

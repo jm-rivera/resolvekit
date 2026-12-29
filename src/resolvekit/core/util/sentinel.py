@@ -175,6 +175,15 @@ class SentinelBlocklist:
             return False
         return self.is_blocked(item)
 
+    def __eq__(self, other: object) -> bool:
+        """Compare the blocked forms of two blocklists of the same type."""
+        if type(other) is not type(self):
+            return NotImplemented
+        return self._blocked == other._blocked
+
+    def __hash__(self) -> int:
+        return hash(self._blocked)
+
     def __repr__(self) -> str:
         return f"SentinelBlocklist(size={len(self._blocked)})"
 
