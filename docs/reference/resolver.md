@@ -110,7 +110,7 @@ resolver.close()
 
 Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
-`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `ValueError` if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `MatcherBindingError`, also a `ValueError`, if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
 

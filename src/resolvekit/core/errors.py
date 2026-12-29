@@ -368,15 +368,18 @@ class DownloadError(DataPackError):
 
     Attributes:
         module_id: The module whose data was requested.
-        url: The address of the file that failed.
+        url: The address of the file that failed, without a user name or
+            password. None if no single file is at fault, for example when the
+            cache directory is not writable.
     """
 
     code = "download_failed"
 
-    def __init__(self, *, module_id: str, url: str, reason: str) -> None:
+    def __init__(self, *, module_id: str, url: str | None, reason: str) -> None:
         self.module_id = module_id
         self.url = url
-        super().__init__(f"cannot download module {module_id!r} from {url}: {reason}")
+        source = f" from {url}" if url is not None else ""
+        super().__init__(f"cannot download module {module_id!r}{source}: {reason}")
 
 
 class CrosswalkError(ResolverError):

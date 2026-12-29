@@ -167,7 +167,7 @@ RESOLVEKIT_AUTO_DOWNLOAD=1
 
 `RESOLVEKIT_AUTO_DOWNLOAD` and `RESOLVEKIT_OFFLINE` accept `1`, `true`, `yes` and `on`, or `0`, `false`, `no` and `off`, in any letter case. An empty value counts as unset. Any other value raises `EnvironmentVariableError`, a `ValueError`, when the variable is read. A value passed to `rk.configure(auto_download=...)` takes precedence over `RESOLVEKIT_AUTO_DOWNLOAD`.
 
-A download that fails or arrives corrupt raises [`DownloadError`](../reference/api.md#downloaderror), which names the module and the URL.
+A download that fails or arrives corrupt raises [`DownloadError`](../reference/api.md#downloaderror), which names the module and, if one file is at fault, its URL.
 
 ## Clear the cache
 

@@ -45,6 +45,9 @@ def test_snapshot_outlives_temporary_base_and_overlay():
     with first:
         assert first.resolve_id("Sunbird") == "custom/0"
     assert all(not path.exists() for path in retained_paths)
+    for use_closed in (first.snapshot, first.fingerprint):
+        with pytest.raises(ResolverClosedError):
+            use_closed()
 
 
 def test_concurrent_snapshot_opens_get_independent_stores():

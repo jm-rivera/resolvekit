@@ -35,7 +35,7 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 
     Raises:
         DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
-        DownloadError: If a file cannot be fetched or arrives corrupt.
+        DownloadError: If the download fails for any reason.
     """
     return _download_modules(_resolve_download_targets(target), force=force)
 

@@ -7,10 +7,10 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import time
-import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -159,16 +159,27 @@ def _local_filename(metadata: DataPackMetadata, artifact_type: str) -> str:
     return (metadata.artifacts or {})[artifact_type]
 
 
+def _artifact_url(spec: RemoteArtifactSpec) -> str:
+    """Return the address to fetch, on the mirror if one is configured."""
+    mirror = get_release_base_url()
+    if mirror is None:
+        return spec.url
+    return mirror + _asset_fname(spec)
+
+
+def _without_userinfo(text: str) -> str:
+    """Remove the user name and password from each URL in *text*."""
+    return re.sub(r"(?<=://)[^/?#\s]*@", "", text)
+
+
 def _make_fetcher(spec: RemoteArtifactSpec, *, path: Path) -> pooch.Pooch:
     """Verify wire bytes and keep all Pooch output in the writer's staging area."""
     import pooch
 
     fname = _asset_fname(spec)
-    override = get_release_base_url()
-    base_url = override if override is not None else spec.url[: -len(fname)]
     return pooch.create(
         path=path,
-        base_url=base_url,
+        base_url=_artifact_url(spec).removesuffix(fname),
         registry={fname: f"sha256:{spec.gz_sha256}"},
     )
 
@@ -294,7 +305,8 @@ def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> 
 
     Raises:
         DataPackNotAvailableError: If downloads are off.
-        DownloadError: If a file cannot be fetched or arrives corrupt.
+        DownloadError: If the download fails for any reason, such as a file that
+            cannot be fetched or arrives corrupt, or a cache that is not writable.
     """
     if not metadata.remote_artifacts:
         raise ValueError(f"Module {metadata.module_id!r} has no remote artifacts")
@@ -303,30 +315,42 @@ def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> 
             module_ids=[metadata.module_id],
             total_size_mb=metadata.download_size_mb,
         )
-    remove_abandoned_stages(metadata.module_id)
-    if not force and (path := cached_module_path(metadata)) is not None:
-        return path
+    url = None
+    try:
+        remove_abandoned_stages(metadata.module_id)
+        if not force and (path := cached_module_path(metadata)) is not None:
+            return path
 
-    root = _generations_dir(metadata)
-    root.mkdir(parents=True, exist_ok=True)
-    if force:
-        _forget_digests(root)
-    logger.info(
-        "Downloading %s (%s MB total across %d artifact(s))...",
-        metadata.module_id,
-        metadata.download_size_mb or "?",
-        len(metadata.remote_artifacts),
-    )
-    with tempfile.TemporaryDirectory(dir=root, prefix=_STAGE_PREFIX) as directory:
-        # The temporary directory is private to this user. Publish a child made
-        # with the normal umask so other users of a shared cache can read it.
-        stage = Path(directory) / "pack"
-        stage.mkdir()
-        for artifact_type, spec in metadata.remote_artifacts.items():
-            _download_one_artifact(metadata, artifact_type, spec, stage)
-        metadata.to_file(stage / "metadata.json")
-        _verify_generation(stage, metadata)
-        published = _publish_generation(stage, root, metadata)
+        root = _generations_dir(metadata)
+        root.mkdir(parents=True, exist_ok=True)
+        if force:
+            _forget_digests(root)
+        logger.info(
+            "Downloading %s (%s MB total across %d artifact(s))...",
+            metadata.module_id,
+            metadata.download_size_mb or "?",
+            len(metadata.remote_artifacts),
+        )
+        with tempfile.TemporaryDirectory(dir=root, prefix=_STAGE_PREFIX) as directory:
+            # The temporary directory is private to this user. Publish a child made
+            # with the normal umask so other users of a shared cache can read it.
+            stage = Path(directory) / "pack"
+            stage.mkdir()
+            for artifact_type, spec in metadata.remote_artifacts.items():
+                url = _artifact_url(spec)
+                _download_one_artifact(metadata, artifact_type, spec, stage)
+            url = None
+            metadata.to_file(stage / "metadata.json")
+            _verify_generation(stage, metadata)
+            published = _publish_generation(stage, root, metadata)
+    except Exception as error:
+        # The libraries that fetch and unpack share no base class: ftplib.Error,
+        # zlib.error and EOFError are not OSErrors.
+        raise DownloadError(
+            module_id=metadata.module_id,
+            url=None if url is None else _without_userinfo(url),
+            reason=_without_userinfo(str(error)),
+        ) from error
     logger.info("Downloaded %s successfully.", metadata.module_id)
     return published
 
@@ -391,11 +415,7 @@ def _download_one_artifact(
     spec: RemoteArtifactSpec,
     stage: Path,
 ) -> None:
-    """Fetch one wire artifact and place the expanded file in private staging.
-
-    Raises:
-        DownloadError: If the file cannot be fetched or arrives corrupt.
-    """
+    """Fetch one wire artifact and place the expanded file in private staging."""
     import pooch
 
     target = stage / _local_filename(metadata, artifact_type)
@@ -406,28 +426,20 @@ def _download_one_artifact(
     processor = pooch.Decompress() if fname.endswith(".gz") else None
     with tempfile.TemporaryDirectory(dir=stage, prefix=".fetch-") as directory:
         fetcher = _make_fetcher(spec, path=Path(directory))
-        try:
-            downloaded = fetcher.fetch(
-                fname, progressbar=_progressbar_available(), processor=processor
+        downloaded = fetcher.fetch(
+            fname, progressbar=_progressbar_available(), processor=processor
+        )
+        if processor is None:
+            # Pooch leaves an uncompressed download readable only by its owner.
+            shutil.copyfile(downloaded, target)
+        else:
+            shutil.move(downloaded, target)
+        expected = spec.sha256.lower()
+        if (digest := _file_digest(target, expected=expected)) != expected:
+            raise ValueError(
+                f"Checksum mismatch for {artifact_type}: "
+                f"expected {expected}, got {digest}"
             )
-            if processor is None:
-                # Pooch leaves an uncompressed download readable only by its owner.
-                shutil.copyfile(downloaded, target)
-            else:
-                shutil.move(downloaded, target)
-            expected = spec.sha256.lower()
-            if (digest := _file_digest(target, expected=expected)) != expected:
-                raise ValueError(
-                    f"Checksum mismatch for {artifact_type}: "
-                    f"expected {expected}, got {digest}"
-                )
-        except (OSError, ValueError, EOFError, zlib.error) as error:
-            # Errors of requests are OSErrors. A damaged archive raises the last two.
-            raise DownloadError(
-                module_id=metadata.module_id,
-                url=fetcher.get_url(fname),
-                reason=str(error),
-            ) from error
 
 
 def clear_module_cache(module_id: str) -> None:

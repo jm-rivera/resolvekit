@@ -87,6 +87,12 @@ class BundleError(ResolverError):
     code = "bundle_error"
 
 
+class MatcherBindingError(ResolverError, ValueError):
+    """The ``matchers=`` differ from those that a recipe or bundle declares."""
+
+    code = "matcher_binding"
+
+
 class ExplainNotAvailableError(ResolverError):
     """Raised when ``result.explain()`` is called on a detached result.
 

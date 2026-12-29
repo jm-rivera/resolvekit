@@ -143,6 +143,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "IncompatibleVersionError",
         "InvalidKeyError",
         "LinkError",
+        "MatcherBindingError",
         "MissingModuleDependencyError",
         "ModuleConflictError",
         "ModuleRegistryError",

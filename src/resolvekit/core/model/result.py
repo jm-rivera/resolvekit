@@ -21,14 +21,24 @@ if TYPE_CHECKING:
 class Cause:
     """The exception behind an error result, kept so that an error can name it.
 
-    It takes no part in comparing results, and is left out when they are pickled.
-    The traceback is dropped, because its frames would keep the resolver alive.
+    It takes no part in comparing results, and is left out when they are pickled or
+    deep-copied. The tracebacks of the exception and of its explicit causes are
+    dropped, and so are implicitly chained exceptions, because their frames would
+    keep the resolver alive.
     """
 
     __slots__ = ("error",)
 
     def __init__(self, error: Exception | None = None) -> None:
-        self.error = error.with_traceback(None) if error is not None else None
+        self.error = error
+        seen: set[int] = set()
+        linked: BaseException | None = error
+        while linked is not None and id(linked) not in seen:
+            seen.add(id(linked))
+            linked.__traceback__ = None
+            # The implicit chain can end at an exception the caller is handling.
+            linked.__context__ = None
+            linked = linked.__cause__
 
     def __eq__(self, other: object) -> bool:
         return other is None or isinstance(other, Cause)

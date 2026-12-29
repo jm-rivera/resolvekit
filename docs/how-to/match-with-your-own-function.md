@@ -233,7 +233,7 @@ with Resolver.from_spec(
     print(resolver.resolve_id("reg:777"))  # custom/A17
 ```
 
-`Resolver.from_bundle(path, matchers=[...])` works the same way. Opening raises `ValueError` if a matcher is missing or if its settings differ from the saved ones.
+`Resolver.from_bundle(path, matchers=[...])` works the same way. Opening raises `MatcherBindingError`, also a `ValueError`, if a matcher is missing or if its settings differ from the saved ones.
 
 Set `version` to identify the model, rules or data behind the function, and change it when they change. `fingerprint()` and `snapshot()` need it and raise `FingerprintError` without it, so a [bundle](deploy-a-resolver.md) needs it too.
 

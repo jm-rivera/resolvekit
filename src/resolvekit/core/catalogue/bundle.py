@@ -25,11 +25,7 @@ from resolvekit.capabilities._declarations import (
     Matcher,
     Selection,
 )
-from resolvekit.capabilities._saved import (
-    MatcherBindingError,
-    matchers_by_name,
-    restore_matchers,
-)
+from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
 from resolvekit.core.catalogue.identity import (
     ImplementationIdentity,
     canonical_json,
@@ -45,7 +41,12 @@ from resolvekit.core.catalogue.retained import (
 )
 from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.engine import RoutingMode
-from resolvekit.core.errors_base import BundleError, FingerprintError, ResolvekitWarning
+from resolvekit.core.errors_base import (
+    BundleError,
+    FingerprintError,
+    MatcherBindingError,
+    ResolvekitWarning,
+)
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit.core.util.sentinel import SentinelBlocklist

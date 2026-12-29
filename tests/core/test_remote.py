@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ftplib
 import gzip
 import hashlib
 import json
@@ -347,6 +348,8 @@ class TestDownloadModuleData:
             requests.HTTPError("404"),
             ValueError("SHA256 hash of downloaded file does not match"),
             EOFError("truncated archive"),
+            ftplib.error_perm("530 Login incorrect"),
+            requests.HTTPError("404 for url: https://me:sekret@mirror.example/data/"),
         ],
         ids=lambda cause: type(cause).__name__,
     )
@@ -361,7 +364,9 @@ class TestDownloadModuleData:
             raise cause
 
         monkeypatch.setattr(pooch.Pooch, "fetch", fail)
-        monkeypatch.setenv("RESOLVEKIT_RELEASE_BASE_URL", "https://mirror.example/data")
+        monkeypatch.setenv(
+            "RESOLVEKIT_RELEASE_BASE_URL", "https://me:sekret@mirror.example/data"
+        )
         monkeypatch.setenv("RESOLVEKIT_AUTO_DOWNLOAD", "1")
         with pytest.raises(DownloadError) as caught:
             ensure_datapack_ready(remote_metadata, package_dir)
@@ -370,7 +375,20 @@ class TestDownloadModuleData:
             caught.value.url
             == "https://mirror.example/data/geo-cities-entities.sqlite.gz"
         )
+        assert "sekret" not in str(caught.value)
         assert caught.value.__cause__ is cause
+
+    def test_unusable_cache_directory_is_a_download_error(
+        self, remote_metadata: DataPackMetadata, tmp_path: Path
+    ) -> None:
+        blocked = tmp_path / "file"
+        blocked.touch()
+        configure(cache_dir=blocked)
+        with pytest.raises(DownloadError) as caught:
+            download_module_data(remote_metadata)
+        assert caught.value.module_id == "geo.cities"
+        assert caught.value.url is None
+        assert isinstance(caught.value.__cause__, OSError)
 
     def test_downloads_every_remote_artifact(
         self,
@@ -440,9 +458,14 @@ class TestDownloadModuleData:
 
         with (
             patch.object(pooch.Pooch, "fetch", flaky_fetch),
-            pytest.raises(RuntimeError, match="simulated"),
+            pytest.raises(DownloadError) as caught,
         ):
             download_module_data(remote_metadata_multi)
+        assert isinstance(caught.value.__cause__, RuntimeError)
+        assert remote_metadata_multi.remote_artifacts
+        assert (
+            caught.value.url == remote_metadata_multi.remote_artifacts["symspell"].url
+        )
 
         cache_dir = _module_cache_dir(remote_metadata_multi.module_id)
         assert not is_cached(remote_metadata_multi)
@@ -688,7 +711,7 @@ def test_failed_publisher_leaves_verified_peer(
             assert is_cached(remote_metadata_multi)
         finally:
             winner_published.set()
-        with pytest.raises(RuntimeError, match="interrupted second download"):
+        with pytest.raises(DownloadError):
             failed.result(timeout=5)
 
     assert ensure_datapack_ready(remote_metadata_multi, tmp_path) == published

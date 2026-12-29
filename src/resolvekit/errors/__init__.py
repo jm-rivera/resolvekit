@@ -1,7 +1,10 @@
 """Public exceptions.
 
-Every exception and warning class of resolvekit is re-exported here. Catch from
-this namespace to stay independent of internal paths.
+The exception and warning classes that the resolver, its data packs and the
+module-level functions raise are re-exported here. Catch from this namespace to
+stay independent of internal paths. Import the errors of evaluation, such as
+``EvaluationError``, from ``resolvekit.evals``. The errors of the data build tools
+stay in ``resolvekit.builder``, and ``NormalizationError`` in ``resolvekit.core.util``.
 
 Example::
 
@@ -48,6 +51,7 @@ from resolvekit.core.errors_base import (
     EnvironmentVariableError,
     ExplainNotAvailableError,
     FingerprintError,
+    MatcherBindingError,
     ResolvekitWarning,
     ResolverClosedError,
     ResolverError,
@@ -76,6 +80,7 @@ __all__ = [
     "IncompatibleVersionError",
     "InvalidKeyError",
     "LinkError",
+    "MatcherBindingError",
     "MissingModuleDependencyError",
     "ModuleConflictError",
     "ModuleRegistryError",

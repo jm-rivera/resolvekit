@@ -14,7 +14,7 @@ from resolvekit.capabilities import (
     Matcher,
     PreferTypes,
 )
-from resolvekit.errors import FingerprintError
+from resolvekit.errors import FingerprintError, MatcherBindingError
 from resolvekit.specs import RecordSource
 
 ROWS = [{"key": "A17", "name": "Aster Marine"}, {"key": "B28", "name": "Beetle Tools"}]
@@ -137,7 +137,7 @@ def test_round_trip(reopen):
 )
 def test_supplied_matchers_must_equal_the_saved_ones(reopen, matchers, message):
     # The message must name the matcher and the field, so it is part of the contract.
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(MatcherBindingError, match=message):
         reopen(matchers)
 
 

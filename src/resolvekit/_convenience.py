@@ -663,7 +663,7 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 
     Raises:
         DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
-        DownloadError: If a file cannot be fetched or arrives corrupt.
+        DownloadError: If the download fails for any reason.
     """
     load_core()
     from resolvekit.core.download_api import download as _download
@@ -682,7 +682,7 @@ def download_all(*, force: bool = False) -> dict[str, Path]:
 
     Raises:
         DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
-        DownloadError: If a file cannot be fetched or arrives corrupt.
+        DownloadError: If the download fails for any reason.
     """
     load_core()
     from resolvekit.core.download_api import download_all as _download_all

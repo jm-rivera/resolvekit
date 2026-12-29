@@ -1,7 +1,9 @@
 """Automatic routing keeps the pack that holds the query as an exact name."""
 
+import gc
 import pickle
 import sqlite3
+import weakref
 from collections.abc import Iterator
 from contextlib import closing
 from importlib.resources import files
@@ -18,6 +20,7 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.errors import ResolutionError
 from resolvekit.specs import EntityType
 
@@ -681,3 +684,28 @@ def test_failing_custom_domain_can_hold_any_type(monkeypatch):
             "Franceville", context={"entity_types": ["geo.country"]}
         )
         assert result.status is ResolutionStatus.ERROR
+
+
+def test_error_result_does_not_keep_the_resolver_alive(monkeypatch):
+    def fail(*args, **kwargs):
+        try:
+            raise OSError("disk")
+        except OSError as inner:
+            outer = sqlite3.DatabaseError("read")
+            inner.__cause__ = outer  # A cycle must not hang the call.
+            raise outer from inner
+
+    resolver = Resolver.from_records([{"name": "Copper Finch"}], name="name")
+    with monkeypatch.context() as patch:
+        patch.setattr(SQLiteEntityStore, "lookup_name_exact", fail)
+        try:
+            raise KeyError("caller")
+        except KeyError as handled:
+            result = resolver.resolve("Copper Finch")
+            assert handled.__traceback__ is not None
+    assert result.status is ResolutionStatus.ERROR
+    resolver.close()
+    alive = weakref.ref(resolver)
+    del resolver
+    gc.collect()
+    assert alive() is None

@@ -1604,6 +1604,7 @@ A subclass that does not set its own `code` has its parent's.
 | `IncompatibleVersionError` | `incompatible_version` |
 | `InvalidKeyError` | `invalid_key` |
 | `LinkError` | `link_error` |
+| `MatcherBindingError` | `matcher_binding` |
 | `MissingModuleDependencyError` | `missing_module_dependency` |
 | `ModuleConflictError` | `module_conflict` |
 | `ModuleRegistryError` | `module_registry_error` |
@@ -1650,12 +1651,12 @@ Raised when a resolver, store, snapshot or catalogue is used after it was closed
 
 ### `DownloadError(DataPackError)` { #downloaderror }
 
-Raised when the data of a remote module cannot be downloaded or arrives corrupt. `.__cause__` is the original exception. When downloads are off, missing data raises `DataPackNotAvailableError` instead.
+Raised when a download fails for any reason: a file cannot be fetched, it arrives corrupt, or the cache directory is not writable. `.__cause__` is the original exception. When downloads are off, missing data raises `DataPackNotAvailableError` instead.
 
 | Attribute | Type | Meaning |
 |---|---|---|
 | `.module_id` | `str` | The module whose data was requested. |
-| `.url` | `str` | The address of the file that failed. |
+| `.url` | `str \| None` | The address of the file that failed, without a user name or password. `None` when no single file is at fault, for example when the cache directory is not writable. |
 
 ### `EnvironmentVariableError(ResolverError, ValueError)` { #environmentvariableerror }
 
