@@ -4,7 +4,6 @@ import dataclasses
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from resolvekit.core.engine import RoutingMode
 from resolvekit.core.model import ResolutionStatus
 from scripts.benchmark.benchmark_common import (
     BenchmarkRunInputs,
@@ -19,9 +18,8 @@ from scripts.benchmark.benchmark_resolver import (
 )
 
 
-def test_domains_are_accepted_with_automatic_routing(tmp_path: Path) -> None:
+def test_domains_are_accepted(tmp_path: Path) -> None:
     inputs = BenchmarkRunInputs(datapacks=[tmp_path], modules=None, domains=["geo"])
-    assert inputs.routing_mode is RoutingMode.AUTO
     assert validate_inputs(inputs=inputs) == [tmp_path]
 
 

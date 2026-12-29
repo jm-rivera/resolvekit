@@ -9,12 +9,9 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine import Router, RoutingDecision, RoutingMode
 from resolvekit.core.model import (
     MatchTier,
-    Query,
     ReasonCode,
-    ResolutionContext,
     ResolutionStatus,
 )
 from resolvekit.errors import ResolutionError
@@ -29,13 +26,14 @@ _NAMES = {
     "Bancoland": "usa",
     "Republique tcheque": "rtq",
 }
+_CODES = ["a7", "xab", "c-1", "c-2", "c-3"]
 
 
 @pytest.fixture(scope="module")
 def custom() -> Iterator[Resolver]:
     """The caller's own organizations beside the bundled countries."""
     rows = [
-        {"id": f"mine/{i}", "name": name, "alias": alias}
+        {"id": f"mine/{i}", "name": name, "alias": alias, "sku": _CODES[i]}
         for i, (name, alias) in enumerate(_NAMES.items())
     ]
     with (
@@ -45,6 +43,7 @@ def custom() -> Iterator[Resolver]:
             name="name",
             id="id",
             aliases="alias",
+            codes=["sku"],
             cache=False,
             warm=False,
         ) as orgs,
@@ -74,6 +73,11 @@ def test_custom_org_is_found_by_every_name_and_alias(custom, text):
         f"org/mine/{i}" for i, item in enumerate(_NAMES.items()) if text in item
     )
     assert custom.resolve_id(text) == owner
+
+
+@pytest.mark.parametrize("text", ["a7", "xab"])
+def test_custom_org_is_found_by_a_short_code_in_lowercase(custom, text):
+    assert custom.resolve_id(text) == f"org/mine/{_CODES.index(text)}"
 
 
 def test_custom_alias_equal_to_a_code_stays_ambiguous(custom):
@@ -159,24 +163,15 @@ def test_country_name_within_itself_is_not_its_agency(bundled, text, context, ex
     assert bundled.resolve_id(text, context=context) == expected
 
 
-@pytest.mark.parametrize(
-    ("text", "answers"),
-    [
-        ("Russia", {None}),
-        # Automatic routing searches both domains for a name this short.
-        ("Malta", {"org/oecd:agency:MLT:1"}),
-    ],
-)
-def test_naming_both_domains_keeps_the_country_rule_for_exact_names(
-    bundled, text, answers
-):
+# "Greenland" is part of the name of a company.
+@pytest.mark.parametrize("text", ["Russia", "Malta", "Greenland"])
+def test_nothing_stands_in_for_a_country_the_context_rules_out(bundled, text):
     france = {"country": "FR"}
     assert {
         bundled.resolve_id(text, context=france, domain=domain)
         for domain in (None, ["geo", "org"])
-    } == answers
-    agency = bundled.resolve_id(text, context=france, domain="org")
-    assert agency is not None and agency.startswith("org/oecd:agency:")
+    } == {None}
+    assert bundled.resolve_id(text, context=france, domain="org") is not None
 
 
 def test_user_alias_of_a_national_agency_still_ties_with_the_code():
@@ -587,21 +582,6 @@ def test_search_hits_carry_the_flag(bundled):
     assert hits[0].match_tier is MatchTier.FUZZY
 
 
-class _GeoOnlyRouter(Router):
-    def route(self, query: Query, context: ResolutionContext) -> RoutingDecision:
-        return RoutingDecision(target_packs=["geo"])
-
-
-def test_custom_router_decision_is_kept(bundled, monkeypatch):
-    monkeypatch.setattr(bundled._runner, "_router", _GeoOnlyRouter())
-    details = bundled._runner.resolve_detailed(
-        bundled._query_preparer.prepare_query("ECOWAS", None, None)[0],
-        ResolutionContext(),
-    )
-    assert details.result.entity_id != "Economic_Community_of_West_African_States"
-    assert [pack for pack, _ in details._pack_normalizations] == ["geo"]
-
-
 def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
     def fail(*args, **kwargs):
         raise OSError("disk")
@@ -613,7 +593,7 @@ def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
     assert result.status is ResolutionStatus.ERROR
     assert result.reasons == (ReasonCode.INTERNAL_ERROR,)
 
-    # The router sends this name to both domains, and geo can answer it.
+    # Geo alone can answer this name.
     text = "Burkina Faso"
     assert bundled.resolve(text).status is ResolutionStatus.ERROR
     for lookup in (
@@ -635,7 +615,6 @@ def test_failing_domain_matters_only_if_it_can_hold_the_type(broken, monkeypatch
     typed = {"entity_types": ["geo.country"]}
     with Resolver.from_modules(
         module_ids=["geo.countries", "org.providers"],
-        routing_mode=RoutingMode.HYBRID,
         warm=False,
     ) as resolver:
         monkeypatch.setattr(resolver._runner._stores[broken], "lookup_name_exact", fail)
@@ -664,7 +643,6 @@ def test_failing_custom_domain_can_hold_any_type(monkeypatch):
         ) as records,
         Resolver.from_datapacks(
             datapack_paths=[_COUNTRIES, records._selection.bases[0].load_path],
-            routing_mode=RoutingMode.HYBRID,
             warm=False,
         ) as resolver,
     ):

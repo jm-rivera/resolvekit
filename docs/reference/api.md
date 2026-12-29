@@ -1474,7 +1474,6 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `routing_mode` | `RoutingMode` | How queries are dispatched across domains. |
 | `max_query_length` | `int` | Length at which a query is truncated. |
 | `default_timeout` | `float \| None` | Time budget of a call without `timeout=`, in seconds. |
 | `default_to` | `str \| tuple[str, ...] \| None` | Output of a call without `to=`. A tuple is a fallback chain. |

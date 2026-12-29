@@ -532,7 +532,6 @@ def test_exact_match_survives_truncated_fulltext_in_another_pack():
         records("org", companies) as org,
         Resolver.from_datapacks(
             datapack_paths=[r._selection.bases[0].load_path for r in (geo, org)],
-            routing_mode="hybrid",
             warm=False,
         ) as resolver,
     ):

@@ -240,16 +240,13 @@ def test_resolve_on_error_default_is_raise():
 def test_lazy_expression_captures_context_and_domains(mode, monkeypatch):
     import resolvekit.polars  # noqa: F401
     from resolvekit import Resolver
-    from resolvekit.types import RoutingMode
 
     context = {} if mode == "empty" else {"entity_types": {"geo.country"}}
     if mode == "mixed":
         context["as_of"] = pl.col("when")
         context["country"] = pl.col("hint")
 
-    with Resolver.from_modules(
-        module_ids=["geo.countries"], routing_mode=RoutingMode.EXPLICIT, warm=False
-    ) as resolver:
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         monkeypatch.setattr("resolvekit._convenience._get_default", lambda: resolver)
         domains = ["geo"]
         frame = pl.LazyFrame(

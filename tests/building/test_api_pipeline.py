@@ -40,7 +40,7 @@ from resolvekit.builder.sources.datacommons.models import (
 )
 from resolvekit.builder.sources.seed.continents import CONTINENTS as _CONTINENT_SEED
 from resolvekit.builder.state import RunStateStore
-from resolvekit.core.api import Resolver, RoutingMode
+from resolvekit.core.api import Resolver
 from resolvekit.core.datapack import DataPackLoader, DataPackMetadata
 from resolvekit.core.model import ResolutionStatus
 
@@ -1042,7 +1042,6 @@ def test_multi_module_plan_outputs_loadable_packs(monkeypatch, tmp_path: Path) -
 
     with Resolver.from_datapacks(
         datapack_paths=[outputs["geo.countries"], outputs["org.igos"]],
-        routing_mode=RoutingMode.EXPLICIT,
     ) as resolver:
         us = resolver.resolve("United States", domain="geo")
         eu = resolver.resolve("European Union", domain="org")

@@ -881,7 +881,6 @@ def main(*, inputs: AutocompleteRunInputs) -> None:
 
     config = WorkerConfig(
         datapacks=datapacks,
-        routing_mode=inputs.routing_mode,
         packs=inputs.packs,
         domains=domains,
     )

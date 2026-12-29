@@ -164,29 +164,25 @@ rk.download("geo")          # all geo remote modules
 !!! note
     `rk.modules()` lists every module with its `distribution`, `is_available`,
     `size_mb`, and `download_size_mb` fields, so you can inspect what's ready
-    before routing queries to those packs.
+    before you query those packs.
 
 ## How the resolver picks a module
 
-The default `Resolver.auto()` loads all installed modules except `org.channels` and routes each query
-based on entity type signals detected in the input. This is the AUTO routing
-mode. You don't specify which module to use; the router does it. Pass
-`domain="geo"` or `domain="org"` to search only that domain.
+The default `Resolver.auto()` loads all installed modules except `org.channels`.
+Each query is looked up in every loaded domain, and the strongest match wins. Your
+own records are searched in the same way. Pass `domain="geo"` or `domain="org"` to
+search only that domain, or `entity_types` in the context to search the domains
+that hold those types.
 
 ```python
-rk.resolve_id("United States")  # routes to geo.countries -> "country/USA"
-rk.resolve_id("Republic of Korea")  # -> "country/KOR"
-```
-
-The router also includes any domain that holds the query as an exact name, so an
-organization is found even when its name reads like a place:
-
-```python
+rk.resolve_id("United States")  # -> "country/USA"
 rk.resolve_id("Bank of Thailand")  # -> "org/oecd:agency:THA:22"
 ```
 
-Lowercase and title-case text of up to three letters, such as "in" or "Aus",
-adds a domain this way only when the name comes from your own data.
+There is one exception. The short names of organizations are abbreviations in
+capitals, so lowercase and title-case text of up to three letters, such as "in" or
+"Aus", is not looked up in the organizations. It is if your own data has it as a
+name or a code, or if you pass `domain="org"` or organization types.
 
 Some donors report aid under the name of the country itself. `"Russia"` resolves
 to the country, and the agency follows it in `candidates`.

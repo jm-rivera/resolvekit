@@ -121,12 +121,9 @@ class GenericPack:
             else CustomDecisionPolicy()
         )
 
-        # Constant scoring prevents starvation of custom queries when mixed with
-        # geo/org packs. A standalone custom resolver has unambiguous routing.
         self._routing_hints = RoutingHints(
             type_prefixes=["custom"],
             holds_other_types=True,
-            scoring_fn=lambda text, text_lower: 0.05,
         )
 
         self._merge_normalizer: Normalizer = CustomNormalizer()

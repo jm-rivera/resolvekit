@@ -230,7 +230,6 @@ def _policy_identity(resolver: Resolver) -> dict[str, Any]:
             hint="open the resolver with trace=True or trace=False",
         )
     return {
-        "routing": options.routing_mode,
         "max_query_length": options.max_query_length,
         "default_timeout": _number(options.default_timeout),
         "output": asdict(resolver._output_spec)

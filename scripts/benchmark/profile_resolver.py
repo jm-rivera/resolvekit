@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import TypedDict
 
 from resolvekit.core.api import Resolver
-from resolvekit.core.engine.router import RoutingMode
 from scripts.benchmark.benchmark_common import (
     build_resolver,
     load_query_cases,
@@ -136,7 +135,7 @@ def run(*, settings: ProfileSettings) -> None:
         modules=list(settings.modules),
         build_root=Path("data/build"),
     )
-    resolver = build_resolver(datapacks, routing_mode=RoutingMode.AUTO, packs=None)
+    resolver = build_resolver(datapacks, packs=None)
     init_s = time.perf_counter() - t0
     print(f"Init: {init_s:.3f}s")
 

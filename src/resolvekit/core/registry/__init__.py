@@ -18,22 +18,15 @@ if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.util.normalization import NormalizationProfile
 
-# Scoring function type for pack-declared routing heuristics.
-# The router calls scorer(text, text_lower).
-type PackScoringFn = Callable[[str, str], float]
-
 
 class RoutingHints(BaseModel):
-    """Routing metadata that packs declare about themselves.
+    """The entity types that a pack holds, for choosing the packs to search.
 
     ``type_prefixes`` is ordered. ``country_relation_prefixes`` is a set of
     relation-target prefixes, such as ``frozenset({'country/'})``.
-
-    Two instances with a ``scoring_fn`` are equal only if they hold the same
-    function object.
     """
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True)
 
     type_prefixes: list[str] = Field(default_factory=list)
     holds_other_types: bool = Field(
@@ -43,11 +36,12 @@ class RoutingHints(BaseModel):
             "type_prefixes does not list all it can hold."
         ),
     )
-    supported_languages: list[str] | None = Field(default=None)
-    keywords: list[str] = Field(default_factory=list)
-    scoring_fn: PackScoringFn | None = Field(
-        default=None,
-        description="Pack-declared routing scorer; args are (text, text_lower).",
+    abbreviations_in_capitals: bool = Field(
+        default=False,
+        description=(
+            "Whether the pack's short names are abbreviations written in capitals, "
+            "so that the words 'in' and 'Aus' do not mean one of them."
+        ),
     )
     country_relation_prefixes: frozenset[str] = Field(
         default_factory=frozenset,
@@ -130,7 +124,7 @@ class DomainPack(Protocol):
 
     @property
     def routing_hints(self) -> RoutingHints | None:
-        """Routing hints for query routing."""
+        """The entity types this pack holds."""
         ...
 
     @property

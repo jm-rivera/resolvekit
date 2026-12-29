@@ -137,7 +137,6 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `routing_mode` | `RoutingMode` | `AUTO` | How queries without `domain=` are dispatched across packs. |
 | `cache_size` | `int` | `1024` | LRU result cache entries. `0` disables the cache. |
 | `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
 | `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. Zero, negative, infinite and NaN values raise `ValueError` when the resolver is built. `bulk()` applies it to each row, and `snap()` to each candidate label. `parse()` and `parse_bulk()` do not use it. |
@@ -759,7 +758,6 @@ Resolver.lite().domains   # ['geo']
 r.info.data_version         # "2026.12"
 r.info.resolvekit_version   # "0.1.3"
 r.info.domains              # ("geo", "org")
-r.info.routing_mode         # "auto"
 r.info.closed               # False
 r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, currsize=...)
 ```

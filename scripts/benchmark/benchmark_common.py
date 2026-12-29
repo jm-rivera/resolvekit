@@ -19,7 +19,6 @@ from resolvekit.builder.datapack_layout import module_pack_dir
 from resolvekit.builder.models import BuildOptions, ReleaseRecord
 from resolvekit.builder.registry import list_releases
 from resolvekit.core.api import Resolver
-from resolvekit.core.engine.router import RoutingMode
 
 
 @dataclass(frozen=True)
@@ -33,7 +32,6 @@ class QueryCase:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WorkerConfig:
     datapacks: list[str | Path]
-    routing_mode: RoutingMode
     packs: list[str] | None
     domains: list[str] | None
 
@@ -55,7 +53,6 @@ class BenchmarkRunInputs:
     warmup: int = 100
     shuffle: bool = False
     seed: int = 42
-    routing_mode: RoutingMode = RoutingMode.AUTO
     packs: list[str] | None = None
     domains: list[str] | None = None
     output_json: Path | None = None
@@ -165,7 +162,6 @@ def _process_worker_with_warmup[R](
     t0 = time.perf_counter()
     resolver = build_resolver(
         config.datapacks,
-        routing_mode=config.routing_mode,
         packs=config.packs,
     )
     t1 = time.perf_counter()
@@ -216,7 +212,6 @@ def run_workers[R](
         t0 = time.perf_counter()
         resolver = build_resolver(
             config.datapacks,
-            routing_mode=config.routing_mode,
             packs=config.packs,
         )
         t1 = time.perf_counter()
@@ -489,13 +484,11 @@ def _clean_optional(value: Any) -> str | None:
 def build_resolver(
     datapacks: list[str | Path],
     *,
-    routing_mode: RoutingMode,
     packs: list[str] | None,
 ) -> Resolver:
     return Resolver.from_datapacks(
         datapack_paths=datapacks,
         domains=packs,
-        routing_mode=routing_mode,
     )
 
 

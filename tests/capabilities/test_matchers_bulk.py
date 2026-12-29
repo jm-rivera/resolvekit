@@ -126,7 +126,6 @@ def test_domain_restricts_the_answers():
     with Resolver.auto(
         domains=["geo", "org"],
         warm=False,
-        routing_mode="explicit",
         capabilities=[DefaultMatching(), exact(function)],
     ) as resolver:
         assert ids(resolver.bulk(values=["zzqx"], domain="geo")) == ["country/KEN"]

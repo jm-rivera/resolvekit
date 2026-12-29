@@ -38,8 +38,10 @@ from resolvekit.core.api._spec_fields import (
     require_ordered_items,
 )
 from resolvekit.core.api.output_spec import OnMissing, _validate_grammar_only
-from resolvekit.core.catalogue.options import THRESHOLD_REPLACEMENT
-from resolvekit.core.engine import RoutingMode
+from resolvekit.core.catalogue.options import (
+    ROUTING_REPLACEMENT,
+    THRESHOLD_REPLACEMENT,
+)
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 from resolvekit.specs import Overlay, RecordSource
 
@@ -76,7 +78,6 @@ _SELECTOR_FIELDS = {
 if TYPE_CHECKING:
 
     class _SpecOptions(TypedDict, total=False):
-        routing_mode: RoutingMode | Literal["auto", "explicit", "hybrid"]
         trace: bool
         max_query_length: int
         cache_size: int
@@ -170,7 +171,6 @@ class ResolverSpec(BaseModel):
         default=None,
         description="Optional domain filter for auto, modules, and datapacks.",
     )
-    routing_mode: RoutingMode = RoutingMode.AUTO
     trace: StrictBool = False
     max_query_length: int = Field(default=DEFAULT_MAX_QUERY_LENGTH, strict=True, ge=1)
     cache_size: int = Field(default=DEFAULT_CACHE_SIZE, strict=True, ge=0)
@@ -247,6 +247,10 @@ class ResolverSpec(BaseModel):
             raise ValueError(
                 "a recipe has no confidence_threshold field; "
                 f"use {THRESHOLD_REPLACEMENT}"
+            )
+        if "routing_mode" in fields:
+            raise ValueError(
+                f"a recipe has no routing_mode field; {ROUTING_REPLACEMENT}"
             )
         if "source" not in fields and info.mode != "json":
             selectors = [

@@ -15,7 +15,7 @@ import pytest
 
 import resolvekit
 from resolvekit.core.api import Resolver
-from resolvekit.core.engine import HybridRouter, MultiPackRunner, PipelineRunner
+from resolvekit.core.engine import MultiPackRunner, PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
     AmbiguousGroupError,
@@ -954,7 +954,6 @@ def _record(
 def _two_packs(geo: _Store, org: _Store) -> Resolver:
     return Resolver(
         runner=MultiPackRunner(
-            router=HybridRouter(packs=["geo", "org"]),
             packs={"geo": GeoPack(), "org": OrgPack()},
             stores={"geo": geo, "org": org},
         ),

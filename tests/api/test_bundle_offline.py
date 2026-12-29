@@ -28,7 +28,6 @@ def test_bundle_preserves_explicit_routing_from_string_option(tmp_path):
         Resolver.from_records(
             [{"name": "Copper Finch"}],
             name="name",
-            routing_mode="explicit",
             cache=False,
             warm=False,
         ) as original,

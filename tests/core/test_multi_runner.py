@@ -7,7 +7,6 @@ class TestMultiPackRunner:
     """Tests for multi-pack resolution."""
 
     def test_routes_to_single_pack(self):
-        from resolvekit.core.engine import ExplicitRouter
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -46,7 +45,6 @@ class TestMultiPackRunner:
                 return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
 
         runner = MultiPackRunner(
-            router=ExplicitRouter(available_packs=["geo"]),
             packs={"geo": GeoPack()},
             stores={"geo": MockStore()},
             trace_sink=NullTraceSink(),
@@ -64,7 +62,6 @@ class TestMultiPackRunner:
         assert result.entity_id == "country/USA"
 
     def test_merges_results_from_multiple_packs(self):
-        from resolvekit.core.engine import HybridRouter
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -104,7 +101,6 @@ class TestMultiPackRunner:
                 return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
 
         runner = MultiPackRunner(
-            router=HybridRouter(packs=["geo", "org"]),
             packs={"geo": GeoPack(), "org": OrgPack()},
             stores={"geo": MockStore(), "org": MockStore()},
             trace_sink=NullTraceSink(),
@@ -121,7 +117,6 @@ class TestMultiPackRunner:
         assert result.entity_id == "org/EU"
 
     def test_handles_no_match_gracefully(self):
-        from resolvekit.core.engine import ExplicitRouter
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -150,7 +145,6 @@ class TestMultiPackRunner:
                 return {}
 
         runner = MultiPackRunner(
-            router=ExplicitRouter(available_packs=["geo"]),
             packs={"geo": GeoPack()},
             stores={"geo": MockStore()},
             trace_sink=NullTraceSink(),
@@ -167,14 +161,12 @@ class TestMultiPackRunner:
         assert result.status == ResolutionStatus.NO_MATCH
 
     def test_raises_on_missing_store(self):
-        from resolvekit.core.engine import ExplicitRouter
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.packs.geo import GeoPack
 
         with pytest.raises(ValueError, match="No store configured"):
             MultiPackRunner(
-                router=ExplicitRouter(available_packs=["geo"]),
                 packs={"geo": GeoPack()},
                 stores={},  # Missing store for geo
                 trace_sink=NullTraceSink(),
@@ -182,7 +174,6 @@ class TestMultiPackRunner:
 
     def test_pack_specific_normalization(self):
         """Test that pack-specific normalizers are applied per-pack."""
-        from resolvekit.core.engine import HybridRouter
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -253,7 +244,6 @@ class TestMultiPackRunner:
         geo_profile = NormalizationProfile(strip_punctuation=False)
 
         runner = MultiPackRunner(
-            router=HybridRouter(packs=["geo", "org"]),
             packs={"geo": GeoPack(), "org": OrgPack()},
             stores={"geo": MockGeoStore(), "org": MockOrgStore()},
             trace_sink=NullTraceSink(),
@@ -282,7 +272,6 @@ class TestMultiPackRunner:
         assert result.entity_id == "org/ATT"
 
     def test_tier_first_merge_prefers_exact_code_over_acronym(self):
-        from resolvekit.core.engine import HybridRouter
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -348,7 +337,6 @@ class TestMultiPackRunner:
                 return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
 
         runner = MultiPackRunner(
-            router=HybridRouter(packs=["geo", "org"]),
             packs={"geo": GeoPack(), "org": OrgPack()},
             stores={"geo": MockGeoStore(), "org": MockOrgStore()},
             trace_sink=NullTraceSink(),
@@ -367,7 +355,6 @@ class TestMultiPackRunner:
         assert result.match_tier == MatchTier.EXACT_CODE
 
     def test_cross_pack_exact_name_collision_returns_type_hint(self):
-        from resolvekit.core.engine import HybridRouter
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -435,7 +422,6 @@ class TestMultiPackRunner:
                 return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
 
         runner = MultiPackRunner(
-            router=HybridRouter(packs=["geo", "org"]),
             packs={"geo": GeoPack(), "org": OrgPack()},
             stores={"geo": MockGeoStore(), "org": MockOrgStore()},
             trace_sink=NullTraceSink(),

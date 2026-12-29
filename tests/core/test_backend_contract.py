@@ -369,12 +369,10 @@ class _OrgStore(MockEntityStore):
 
 @pytest.fixture()
 def two_pack_runner() -> MultiPackRunner:
-    from resolvekit.core.engine import HybridRouter
     from resolvekit.packs.geo import GeoPack
     from resolvekit.packs.org import OrgPack
 
     return MultiPackRunner(
-        router=HybridRouter(packs=["geo", "org"]),
         packs={"geo": GeoPack(), "org": OrgPack()},
         stores={"geo": _GeoStore(), "org": _OrgStore()},
     )
@@ -588,7 +586,6 @@ class TestMultiPackNormalizeCodeValue:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Only the org normalizer strips the dash from a DUNS number."""
-        from resolvekit.core.engine import HybridRouter
         from resolvekit.packs.geo import GeoPack
         from resolvekit.packs.geo.normalizer import GeoNormalizer
         from resolvekit.packs.org import OrgPack
@@ -599,7 +596,6 @@ class TestMultiPackNormalizeCodeValue:
         for store in stores.values():
             monkeypatch.setattr(store, "code_systems", lambda: frozenset({"duns"}))
         runner = MultiPackRunner(
-            router=HybridRouter(packs=list(order)),
             packs={pack_id: packs[pack_id] for pack_id in order},
             stores={pack_id: stores[pack_id] for pack_id in order},
             pack_code_normalizers={"geo": GeoNormalizer(), "org": OrgNormalizer()},

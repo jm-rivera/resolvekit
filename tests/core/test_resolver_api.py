@@ -445,14 +445,10 @@ class TestResolverFromDatapacks:
             # Restore so the session-scoped fixture stays usable for the rest of the suite.
             metadata_path.write_text(original)
 
-    @pytest.mark.parametrize("routing_mode", ["auto", "explicit", "hybrid"])
-    def test_domain_is_accepted_in_every_routing_mode(
-        self, geo_test_datapack, routing_mode
-    ):
+    def test_domain_is_accepted(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=routing_mode,
         )
 
         result = resolver.resolve("US", domain="geo")
@@ -463,13 +459,11 @@ class TestResolverFromDatapacks:
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
         """raw_text should be truncated at API boundary."""
-        from resolvekit.core.api import RoutingMode
         from resolvekit.core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
             max_query_length=10,
         )
 
@@ -627,7 +621,6 @@ class TestResolverIntrospection:
         )
         info = resolver.info
         assert "geo" in info.domains
-        assert info.routing_mode is not None
         assert info.max_query_length is not None
         assert info.closed is False
 
@@ -1054,12 +1047,10 @@ class TestExplicitKwargs:
 
 class TestExplainedResolutionRepr:
     def test_repr_contains_status_and_entity(self, geo_test_datapack):
-        from resolvekit.core.api import RoutingMode
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
         )
         explained = resolver.resolve_explained("US")
         r = repr(explained)
@@ -1068,12 +1059,10 @@ class TestExplainedResolutionRepr:
         assert "country/USA" in r
 
     def test_repr_no_match(self, geo_test_datapack):
-        from resolvekit.core.api import RoutingMode
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
         )
         explained = resolver.resolve_explained("xyzzy_no_entity")
         r = repr(explained)
