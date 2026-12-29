@@ -172,6 +172,7 @@ class MultiPackRunner:
         self._confidence_bands: dict[str, ConfidenceBand] = {}
 
         self.groups = LoadedGroups(stores, publishers=group_publishers)
+        self._view = StoreView(list(stores.items()))
 
         # Pre-build runners for each pack
         self._runners: dict[str, PipelineRunner] = {}
@@ -213,6 +214,7 @@ class MultiPackRunner:
                 country_relation_prefixes=country_relation_prefixes,
                 country_scoped_type_prefixes=country_scoped_type_prefixes,
                 groups=self.groups,
+                retired=self._view.retired,
             )
             scorer = pack.scorer
             if scorer is not None and scorer.confidence_band is not None:
@@ -229,7 +231,6 @@ class MultiPackRunner:
         self._all_country_scoped_type_prefixes: frozenset[str] = frozenset(
             all_country_scoped_type_prefixes
         )
-        self._view = StoreView(list(self._stores.items()))
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes across every pack runner."""
@@ -809,6 +810,8 @@ class MultiPackRunner:
     ) -> list[tuple[str, str]]:
         """Return each of *packs* that holds the entity, paired with its ID.
 
+        A retired ID that no loaded pack holds stands for its replacement.
+
         Raises:
             TimeoutError: If a lookup has to start after *deadline*.
         """
@@ -819,6 +822,8 @@ class MultiPackRunner:
             check_deadline(deadline)
             if store.get_entity(entity_id) is not None:
                 found.append((pack_id, entity_id))
+        if not found and (new_id := self._view.retired.replacement_of(entity_id)):
+            return self.find_id(new_id, packs, deadline=deadline)
         return found
 
     def find_name(
@@ -1654,7 +1659,7 @@ class MultiPackRunner:
         """Return all entities with the given entity_type across loaded stores.
 
         Args:
-            entity_type: Entity type string to filter by (e.g. "org.igo").
+            entity_type: Entity type string to filter by (e.g. "org.institution").
         """
         return self._view.list_entities_by_type(entity_type=entity_type)
 

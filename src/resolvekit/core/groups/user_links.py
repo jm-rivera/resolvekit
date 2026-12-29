@@ -19,6 +19,7 @@ from resolvekit.core.groups.lookup import (
     positions_by_name,
     shipped_groups,
 )
+from resolvekit.core.linking.retired import RetiredRecords
 
 if TYPE_CHECKING:
     from resolvekit.core.model import RelationRecord
@@ -48,7 +49,10 @@ def index_with_user_links(
     }
     if not any(links.values()):
         return shipped
-    targets = {link.target_id for rows in links.values() for _, link in rows}
+    retired = RetiredRecords(stores.values())
+    linked = {link.target_id for rows in links.values() for _, link in rows}
+    current = {one: retired.replacement_of(one) or one for one in linked}
+    targets = {*current.values()}
     held = {
         pack_id: store.entity_types_by_id(targets) for pack_id, store in stores.items()
     }
@@ -57,7 +61,7 @@ def index_with_user_links(
     for pack_id, rows in links.items():
         for entity_id, link in rows:
             member = _member(entity_id, link)
-            target = link.target_id
+            target = current[link.target_id]
             if known := shipped.for_entity(target):
                 added[known[0].id].append(member)
                 continue
