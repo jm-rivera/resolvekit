@@ -68,12 +68,6 @@ class BaseDataPackBuilder:
         self._written_entity_ids: set[str] = set()
         self._written_aliases: set[tuple[str, str, str, str]] = set()
 
-    def set_base_modules(self, base_paths: Sequence[str | Path]) -> None:
-        """Configure base modules for overlay linking."""
-        raise NotImplementedError(
-            "set_base_modules() must be implemented by subclasses"
-        )
-
     def configure_byod(
         self,
         mode: ByodWriteMode,
@@ -579,7 +573,7 @@ class BaseDataPackBuilder:
         """
         if self._normalizer is None:
             raise RuntimeError(
-                "Base modules not set. Call set_base_modules() before link_and_add()."
+                "Base modules not set. Call configure_byod() before link_and_add()."
             )
         if not self._conn:
             raise RuntimeError("Database not created. Call create_database first.")
@@ -648,7 +642,7 @@ class BaseDataPackBuilder:
 
         if not pure_mint and (base_store is None or self._linker is None):
             raise RuntimeError(
-                "Base modules not set. Call set_base_modules() before link_and_add()."
+                "Base modules not set. Call configure_byod() before link_and_add()."
             )
 
         from resolvekit.core.linking.linker import LinkResult

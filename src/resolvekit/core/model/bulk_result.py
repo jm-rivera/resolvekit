@@ -34,6 +34,7 @@ from resolvekit.core.model.min_tier import (
 from resolvekit.core.model.result import (
     CandidateSummary,
     MatchTier,
+    ReasonCode,
     ResolutionResult,
     ResolutionStatus,
 )
@@ -427,7 +428,8 @@ class BulkResult:
 
         Columns: ``value``, ``status``, ``match_tier``, then for k in 1..top_n:
         ``cand_k_id``, ``cand_k_name``, ``cand_k_conf``, then
-        ``chosen`` (empty), ``note`` (empty). For a resolved row the first
+        ``chosen`` (empty), ``note`` (empty, or ``matcher_rejected`` for a value that
+        a custom matcher rejected). For a resolved row the first
         candidate is the current match and ``match_tier`` is its tier. Copy
         ``cand_1_id`` to ``chosen`` to accept it. ``match_tier`` is empty for
         other rows.
@@ -483,7 +485,8 @@ class BulkResult:
                     row[f"cand_{k}_name"] = ""
                     row[f"cand_{k}_conf"] = ""
             row["chosen"] = ""
-            row["note"] = ""
+            rejected = ReasonCode.MATCHER_REJECTED
+            row["note"] = rejected.value if rejected in r.reasons else ""
             rows.append(row)
 
         if pending:

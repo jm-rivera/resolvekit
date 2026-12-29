@@ -9,7 +9,7 @@ does. It needs no prebuilt dictionary, unlike the SymSpell-backed
 its name.
 
 The short-input guard is domain-agnostic, with no entity-type hints or ISO-code
-unlocking. A subclass can add them.
+unlocking.
 """
 
 from __future__ import annotations
@@ -40,82 +40,18 @@ from resolvekit.core.model import (
     MatchTier,
 )
 from resolvekit.core.util.normalization import without_accents
+from resolvekit.shared.sources.short_input import (
+    is_degenerate_token,
+    is_punctuation_noise,
+    is_single_letter,
+)
 
 logger = logging.getLogger(__name__)
 
 
-# Common spreadsheet / dataframe missing-value markers.  Compared casefolded.
-_DEGENERATE_TOKENS: frozenset[str] = frozenset(
-    {
-        "na",
-        "n/a",
-        "n.a.",
-        "n.a",
-        "n/k",
-        "null",
-        "none",
-        "nan",
-        "nil",
-        "tbd",
-        "tba",
-        "unknown",
-        "<null>",
-        "#n/a",
-        "?",
-        "-",
-        "--",
-        "---",
-        ".",
-    }
-)
+_MIN_QUERY_LENGTH = 3
 
-
-def _is_degenerate_token(text: str) -> bool:
-    """Return True for known missing-value markers (``NA``, ``#N/A``, ``--`` …).
-
-    Ignores case and surrounding whitespace.
-    """
-    return text.strip().casefold() in _DEGENERATE_TOKENS
-
-
-def _is_punctuation_noise(text: str) -> bool:
-    """Return True for short tokens dominated by punctuation or symbols.
-
-    True if stripping spreadsheet punctuation leaves nothing, or leaves at most
-    3 letters where some punctuation was removed. Dotted initialisms such as
-    ``U.S.A.`` need no exemption.
-    """
-    if not text:
-        return True
-    stripped = text
-    for ch in "#/\\-_.,;:!?*|()[]{}'\"`":
-        stripped = stripped.replace(ch, "")
-    stripped = stripped.strip()
-    if not stripped:
-        return True
-    had_punctuation = stripped != text.strip()
-    if not had_punctuation:
-        return False
-    return len(stripped) <= 3 and stripped.isalpha()
-
-
-def _is_single_letter(text: str) -> bool:
-    """Return True for a bare single ASCII letter (any case)."""
-    raw = text.strip()
-    return len(raw) == 1 and raw.isascii() and raw.isalpha()
-
-
-def _short_input_blocked(query_norm: str) -> bool:
-    """Return True for missing-value markers, single letters and punctuation noise.
-
-    Separate from ``min_query_length``, so these stay blocked when a caller
-    lowers the minimum.
-    """
-    if _is_degenerate_token(query_norm):
-        return True
-    if _is_single_letter(query_norm):
-        return True
-    return _is_punctuation_noise(query_norm)
+_MAX_CANDIDATES = 25
 
 
 def _wrong_letters(text: str, name: str) -> int:
@@ -152,40 +88,19 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     ``CandidateSource.warm()`` receives no store. The store is treated as
     immutable for the resolver's lifetime, so the list is never invalidated.
 
-    Configurable parameters
-    -----------------------
-    name : str
-        Unique name for this source (e.g. ``"custom_fuzzy_retrieval"``).
-    min_query_length : int
-        Minimum normalized query length to process.  Shorter queries return
-        ``[]`` immediately.  Default 3.
-    max_names : int
-        Cap on the name-list size.  When ``len(names) > max_names`` the
-        brute-force pass is skipped and ``[]`` is returned.  Default
-        ``FUZZY_AUTO_MAX_NAMES`` (25 000).
-    top_k : int
-        Maximum candidates requested from ``fuzzy_candidates``.  Default 25.
-    entity_type_prefixes : frozenset[str] | None
-        When given, only names whose entity type starts with one of these
-        prefixes are included in the name list.  ``None`` = all types.
+    A store with more than ``FUZZY_AUTO_MAX_NAMES`` names is searched only when
+    the query is limited to given entities, as in ``snap()``.
     """
 
     tier = MatchTier.FUZZY
 
-    def __init__(
-        self,
-        *,
-        name: str,
-        min_query_length: int = 3,
-        max_names: int = FUZZY_AUTO_MAX_NAMES,
-        top_k: int = 25,
-        entity_type_prefixes: frozenset[str] | None = None,
-    ) -> None:
+    def __init__(self, *, name: str) -> None:
+        """Create a brute-force fuzzy source.
+
+        Args:
+            name: Unique name for this source (e.g. ``"custom_fuzzy_retrieval"``).
+        """
         self._name = name
-        self._min_query_length = min_query_length
-        self._max_names = max_names
-        self._top_k = top_k
-        self._entity_type_prefixes = entity_type_prefixes
 
         self._names_cache: list[tuple[str, str, str, bool, str]] | None = None
         self._choices_cache: list[str] | None = None
@@ -213,10 +128,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 return
             try:
                 names = collect_fuzzy_names(
-                    store.iter_suggest_names(
-                        entity_type_prefixes=self._entity_type_prefixes
-                    ),
-                    self._max_names,
+                    store.iter_suggest_names(), FUZZY_AUTO_MAX_NAMES
                 )
                 if names is not None:
                     self._names_cache = names
@@ -267,10 +179,14 @@ class FuzzyRetrievalBruteSource(CandidateSource):
 
         query_norm = ctx.text_norm
 
-        if len(query_norm) < self._min_query_length:
+        if len(query_norm) < _MIN_QUERY_LENGTH:
             return []
 
-        if _short_input_blocked(query_norm):
+        if (
+            is_degenerate_token(query_norm)
+            or is_single_letter(query_norm)
+            or is_punctuation_noise(query_norm)
+        ):
             return []
 
         # Scope the input to RapidFuzz before its row limit. Do not retain a
@@ -286,12 +202,6 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     name.value,
                 )
                 for record in records.values()
-                if self._entity_type_prefixes is None
-                or any(
-                    record.entity_type == prefix
-                    or record.entity_type.startswith(f"{prefix}.")
-                    for prefix in self._entity_type_prefixes
-                )
                 for name in record.names
             ]
             choices = [row[0] for row in names]
@@ -313,7 +223,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         raw = fuzzy_candidates(
             query_norm,
             names,
-            top_k=self._top_k,
+            top_k=_MAX_CANDIDATES,
             choices=choices,
             scope=ctx if ctx.has_retrieval_scope else None,
         )

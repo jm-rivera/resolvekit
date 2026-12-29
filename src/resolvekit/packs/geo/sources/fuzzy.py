@@ -20,11 +20,11 @@ class GeoFuzzySource(FuzzySource):
     It only reranks candidates from other sources.
     """
 
-    def __init__(self, edit_weight: float = 0.6, token_weight: float = 0.4):
+    def __init__(self) -> None:
         super().__init__(
             name="geo_fuzzy",
-            edit_weight=edit_weight,
-            token_weight=token_weight,
+            edit_weight=0.6,
+            token_weight=0.4,
         )
 
     @override

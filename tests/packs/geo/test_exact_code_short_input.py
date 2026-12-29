@@ -1,4 +1,4 @@
-"""Tests for short-input guards on GeoExactCodeSource.
+"""Tests for short-input guards on the exact geo sources.
 
 Single-letter inputs, lowercase short alpha, and degenerate tokens ("na",
 "null", "#N/A") must never resolve to countries without an explicit geo
@@ -8,8 +8,10 @@ as normal.
 
 import pytest
 
+from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.model import GenerationContext, ResolutionContext
 from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
+from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
 from tests.conftest import MockEntityStore, make_query
 
 
@@ -80,10 +82,12 @@ class TestDegenerateTokensAlwaysBlocked:
         "raw",
         ["NA", "Na", "na", "NULL", "null", "N/A", "n/a", "#N/A", "NaN", "TBD", "--"],
     )
-    def test_degenerate_blocked_no_context(self, raw, code_store, null_trace):
-        source = GeoExactCodeSource()
-        evidence = _generate(source, code_store, raw, null_trace)
+    @pytest.mark.parametrize("source_cls", [GeoExactCodeSource, GeoExactNameSource])
+    def test_degenerate_blocked_no_context(self, source_cls, raw, code_store):
+        trace = MemoryTraceSink()
+        evidence = _generate(source_cls(), code_store, raw, trace)
         assert evidence == []
+        assert [event.data["reason"] for event in trace.get_events()] == ["short_input"]
 
     @pytest.mark.parametrize("raw", ["NA", "NULL", "#N/A", "NaN"])
     def test_degenerate_blocked_even_with_context(self, raw, code_store, null_trace):

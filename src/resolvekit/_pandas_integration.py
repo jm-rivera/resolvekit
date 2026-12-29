@@ -82,9 +82,10 @@ def register() -> None:
                 context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                     Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
                     name like ``"France"``), ``entity_types``, ``parent_ids``,
-                    ``languages``, ``attributes`` (pack-specific escape hatch), and
-                    ``as_of``. An empty dict is treated as no context. Unknown keys raise
-                    ``UnknownContextKeyError`` listing the valid keys.
+                    ``attributes`` (values that stored attributes must have) and
+                    ``as_of``. An empty dict is treated as no context. Keys that
+                    do not exist or that no searched domain can apply raise
+                    ``UnknownContextKeyError``.
                     Dict values may be a ``pd.Series`` for per-row context.
                 from_system: Force code-system for lookup.
                 not_found: ``"null"`` (default) or ``"raise"``.
@@ -152,9 +153,10 @@ def register() -> None:
                 context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                     Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
                     name like ``"France"``), ``entity_types``, ``parent_ids``,
-                    ``languages``, ``attributes`` (pack-specific escape hatch), and
-                    ``as_of``. An empty dict is treated as no context. Unknown keys raise
-                    ``UnknownContextKeyError`` listing the valid keys.
+                    ``attributes`` (values that stored attributes must have) and
+                    ``as_of``. An empty dict is treated as no context. Keys that
+                    do not exist or that no searched domain can apply raise
+                    ``UnknownContextKeyError``.
                     Dict values may be a ``pd.Series`` for per-row context.
                 from_system: Force code-system for lookup.
                 not_found: ``"null"`` (default) or ``"raise"``.

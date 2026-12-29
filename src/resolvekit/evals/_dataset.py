@@ -248,8 +248,8 @@ class Dataset:
         """Evaluate both arms with identical cases and pair results by ID.
 
         A reply of a custom matcher serves both arms when both resolvers hold the
-        same ``Matcher`` object and send it the same batch of texts. A batch whose
-        call failed is sent again, and so are the texts of a case with a timeout.
+        same ``Matcher`` object and send it the same batch of questions. A batch whose
+        call failed is sent again, and so are the questions of a case with a timeout.
         """
         replies = SharedReplies()
         return Comparison.from_reports(

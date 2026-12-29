@@ -31,7 +31,7 @@ class TestModuleImports:
         from resolvekit.core.api.loading import module_catalog
 
         assert hasattr(module_catalog, "_resolve_requested_module_paths")
-        assert hasattr(module_catalog, "_module_data_locally_available")
+        assert hasattr(module_catalog, "_ships_with_package")
         assert hasattr(module_catalog, "_load_and_separate_datapacks")
         assert hasattr(module_catalog, "_ensure_remote_data_available")
         assert hasattr(module_catalog, "_validate_module_dependencies")
@@ -57,9 +57,9 @@ class TestModuleImports:
             "_ensure_remote_data_available",
             "_expand_datapack_input",
             "_load_and_separate_datapacks",
-            "_module_data_locally_available",
             "_resolve_datapack_path",
             "_resolve_requested_module_paths",
+            "_ships_with_package",
             "_validate_feature_schema",
             "_validate_module_dependencies",
             "_validate_overlay_relationships",

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
 from typing import Annotated, Any, ClassVar, Literal
@@ -17,6 +17,9 @@ from pydantic import (
     WrapValidator,
 )
 from pydantic_core import CoreSchema
+
+# typing.get_type_hints(Question) reads this name.
+from resolvekit.core.model.query import ResolutionContext
 
 
 class Capability:
@@ -209,6 +212,31 @@ def _check_matcher(matcher: Matcher | SavedMatcher) -> None:
         raise ValueError(f"Matcher {matcher.name!r} requires a nonempty version")
 
 
+@dataclass(frozen=True, slots=True)
+class Question:
+    """One text that a :class:`Matcher` is asked about.
+
+    Attributes:
+        text: The text, as typed.
+        context: The filters and hints of the row, or of the call. Do not change it.
+        domains: The domains in which the answer counts.
+    """
+
+    text: str
+    # A context holds lists and a dictionary, so it has no hash.
+    context: ResolutionContext = field(hash=False)
+    domains: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class Reject:
+    """The answer of an exact :class:`Matcher` that a text names no entity.
+
+    It counts in the domains of the question. The result is no match, also when
+    the text is a stored name or code.
+    """
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Match:
     """One entity that a :class:`Matcher` names for a text.
@@ -266,17 +294,21 @@ class Match:
 class Matcher(Capability):
     """Ask a function which entities a text means.
 
-    The function receives a list of distinct texts, as typed, and returns a
-    mapping from text to matches. A text it leaves out has no match. The caller
+    The function receives a list of distinct :class:`Question` objects and returns
+    a list with one entry for each, in the same order. An entry is a list of
+    :class:`Match` objects, which is empty when the function has no opinion, or
+    ``Reject()`` from an exact matcher when the text names no entity. The caller
     opens and closes any client the function uses, and sets its timeout.
 
     An exact matcher is asked about every text. Its answer is the result, unless
     the text is a stored name or code of other entities only, or another exact
-    answer differs. The result is then ambiguous. An inexact matcher is asked
-    about texts that exact matching and exact matchers did not find, and only in
-    calls without ``min_tier``.
+    answer differs. The result is then ambiguous. A rejection gives no match, or an
+    ambiguous result if another exact matcher names an entity. An inexact matcher
+    is asked about texts that exact matching did not find and for which no exact
+    matcher named an entity, in the domains where none rejected the text, and only
+    in calls without ``min_tier``.
 
-    ``bulk()`` asks about all distinct values first, in batches. ``parse()`` and
+    ``bulk()`` asks about all distinct rows first, in batches. ``parse()`` and
     ``parse_bulk()`` ask only about the mentions they find from stored names, and
     ask inexact matchers about those that are still unlinked.
 
@@ -287,7 +319,7 @@ class Matcher(Capability):
             is a suggestion with a score.
         accept_from: The lowest score at which a suggestion can become the
             result. Required for an inexact matcher, and only valid there.
-        batch_size: The most texts to send in one call.
+        batch_size: The most questions to send in one call.
         version: Identifies the model, rules or data behind the function.
 
     Raises:
@@ -297,7 +329,7 @@ class Matcher(Capability):
 
     type: Literal["matcher"] = field(default="matcher", init=False, repr=False)
     name: str
-    function: Callable[[list[str]], Mapping[str, Sequence[Match]]]
+    function: Callable[[list[Question]], Sequence[Sequence[Match] | Reject]]
     evidence: Literal["exact", "inexact"] = field(kw_only=True)
     accept_from: float | None = field(default=None, kw_only=True)
     batch_size: int = field(default=256, kw_only=True)
@@ -352,28 +384,11 @@ def _saved_form(value: object) -> object:
     )
 
 
-def _without_version(value: object) -> object:
-    """Read a declaration of the first saved form, which had a version in each."""
-    if not isinstance(value, Mapping):
-        return value
-    if value.get("type") == "source":
-        raise ValueError(
-            "this selection was saved with a SourceCapability, which no longer "
-            "exists. Use a Matcher, or a CandidateSource in a domain pack"
-        )
-    version = value.get("version")
-    # The version of a matcher belongs to the matcher, and True is not a version.
-    if value.get("type") == "matcher" or type(version) is not int or version != 1:
-        return value
-    return {key: item for key, item in value.items() if key != "version"}
-
-
 # The last validator listed runs first.
 _BY_TYPE = (
     Field(discriminator="type"),
     WrapValidator(_reject_subclass),
     BeforeValidator(_saved_form),
-    BeforeValidator(_without_version),
 )
 
 _Unscoped = (

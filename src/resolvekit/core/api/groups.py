@@ -11,6 +11,7 @@ groups and columns need is imported where it is used.
 from __future__ import annotations
 
 import sqlite3
+import weakref
 from collections import defaultdict
 from collections.abc import Iterable, Sequence, Set
 from datetime import date
@@ -114,11 +115,18 @@ class GroupFinder:
     """Finds the groups that a resolver knows. A resolver keeps one while open."""
 
     def __init__(self, resolver: Resolver) -> None:
-        self._resolver = resolver
+        self._resolver_ref = weakref.ref(resolver)
         self._runner = resolver._runner
         self._names_by_list: dict[str, Mapping[str, str]] = {}
         # None for an ID that no store holds.
         self._types: dict[str, str | None] = {}
+
+    @property
+    def _resolver(self) -> Resolver:
+        # The resolver keeps this object, so a strong reference would be a cycle.
+        resolver = self._resolver_ref()
+        assert resolver is not None, "only the resolver itself uses this object"
+        return resolver
 
     def entity_types(self, entity_ids: Set[str]) -> dict[str, str]:
         """Return the type of each ID that a store holds, and remember it.

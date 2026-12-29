@@ -11,6 +11,8 @@ from resolvekit.capabilities._declarations import (
     Match,
     Matcher,
     PreferTypes,
+    Question,
+    Reject,
 )
 from resolvekit.capabilities._profile import (
     DomainProfile,
@@ -34,6 +36,8 @@ __all__ = [
     "Matcher",
     "MatcherProfile",
     "PreferTypes",
+    "Question",
+    "Reject",
     "ResolverProfile",
     "ResolverSettings",
 ]
