@@ -36,6 +36,8 @@ class CapabilityProfile:
         version: What identifies the code or model behind it.
         methods: Which of ``match`` and ``search`` the resolver asks.
         overrides_stored: Whether its answers win over stored names.
+        batch_size: The most questions that one call of a ``_bulk`` method gets.
+        hint_keys: The keys of ``context={"hints": {...}}`` that it reads.
         settings: The fields of the dataclass, with their values.
         declaration: Where the selection declares it.
     """
@@ -44,6 +46,8 @@ class CapabilityProfile:
     version: str | None
     methods: tuple[str, ...]
     overrides_stored: bool
+    batch_size: int
+    hint_keys: frozenset[str]
     settings: Mapping[str, object]
     declaration: str
 

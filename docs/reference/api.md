@@ -1529,6 +1529,9 @@ Describes one capability of your own in a domain. `resolver.profile.for_domain(d
 | `name` | `str` | Its name. |
 | `version` | `str \| None` | Its version. |
 | `methods` | `tuple[str, ...]` | Which of `match` and `search` it has. |
+| `overrides_stored` | `bool` | Whether its answers win over stored names. |
+| `batch_size` | `int` | Most questions in one call of a `_bulk` method. |
+| `hint_keys` | `frozenset[str]` | The hints that it reads. |
 | `settings` | `Mapping[str, object]` | Its fields. |
 | `declaration` | `str` | Where it stands in `capabilities`. |
 

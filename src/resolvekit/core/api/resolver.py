@@ -1186,7 +1186,10 @@ class Resolver:
                 domains = available
             if unknown := sorted(domains - available):
                 raise UnknownDomainError(unknown, sorted(available))
-            stores = [self._runner.store_for_domain(pack) for pack in sorted(domains)]
+            return self._names_in(domains)
+
+    def _names_in(self, domains: Iterable[str]) -> Iterator[tuple[str, str]]:
+        stores = [self._runner.store_for_domain(pack) for pack in sorted(domains)]
         return (
             (value, entity_id)
             for store in stores

@@ -1426,6 +1426,18 @@ def test_objects_with_one_name_are_told_apart():
         card = resolver.resolve(UNKNOWN).explain()
         assert card.status is AMBIGUOUS
         assert "register#2" in card.as_text()
+    # A numbered name can already be the name of another object, which still answers.
+    taken = exact(Match(id="custom/B28"), "register#2")
+    silent = [exact(), exact()]
+    for selection in ([*silent, taken], [taken, *silent]):
+        with _open(*selection) as resolver:
+            custom = resolver.profile.for_domain("custom").custom
+            assert {one.name for one in custom} == {
+                "register",
+                "register#2",
+                "register#3",
+            }
+            assert resolver.resolve_id(UNKNOWN) == "custom/B28"
 
 
 # The documented examples

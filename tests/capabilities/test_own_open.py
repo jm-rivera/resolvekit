@@ -47,6 +47,7 @@ class Opened(Capability):
     name: str
     log: list[str]
     fails: str = ""
+    suppresses: bool = False
 
     @contextmanager
     def open(self, catalogue: Catalogue) -> Iterator[Capability]:
@@ -55,6 +56,9 @@ class Opened(Capability):
         self.log.append(f"open {self.name}")
         try:
             yield Answers(self, dict(catalogue.names()))
+        except ConnectionError:
+            if not self.suppresses:
+                raise
         finally:
             self.log.append(f"close {self.name}")
             if self.fails == "close":
@@ -87,10 +91,12 @@ def test_open_is_entered_before_use_and_left_in_reverse_order():
     assert len(log) == 4
 
 
-def test_an_error_in_open_stops_the_resolver_and_closes_the_others():
+@pytest.mark.parametrize("suppresses", [False, True])
+def test_an_error_in_open_stops_the_resolver_and_closes_the_others(suppresses):
     log: list[str] = []
+    first = Opened("first", log, suppresses=suppresses)
     with pytest.raises(ConnectionError, match="no index"):
-        companies(Opened("first", log), Opened("second", log, fails="open"))
+        companies(first, Opened("second", log, fails="open"))
     assert log == ["open first", "close first"]
 
 
@@ -158,6 +164,7 @@ def test_the_declared_object_describes_the_capability():
         [profile] = resolver.profile.for_domain("custom").custom
         assert (profile.name, profile.version) == ("Outer", "outer")
         assert not profile.overrides_stored
+        assert (profile.batch_size, profile.hint_keys) == (256, {"outer"})
 
 
 @pytest.mark.parametrize("change", ["variant", "augment"])
@@ -191,14 +198,22 @@ def test_a_running_call_keeps_the_capability_open():
     class Slow(Capability):
         @contextmanager
         def open(self, catalogue):
-            yield self
+            yield Uses(catalogue)
             log.append("closed")
+
+    @dataclass(frozen=True, eq=False)
+    class Uses(Capability):
+        catalogue: Catalogue
 
         def match(self, question):
             inside.wait()
             closed.wait()
             assert not log
-            return Match(id="custom/A17")
+            [record, _] = sorted(self.catalogue.entities(), key=lambda e: e.entity_id)
+            [name] = {n for n, eid in self.catalogue.names() if eid == record.entity_id}
+            assert self.catalogue.get([record.entity_id]) == {"custom/A17": record}
+            assert self.catalogue.allowed(question) is None
+            return Match(name=name)
 
     resolver = companies(Slow())
     with ThreadPoolExecutor(1) as pool:

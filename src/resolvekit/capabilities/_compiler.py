@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
+from itertools import count
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
@@ -94,8 +95,12 @@ class BoundCapability:
     @property
     def settings(self) -> dict[str, object]:
         """The fields of the dataclass, with their values."""
-        fields = getattr(type(self.capability), "__dataclass_fields__", {})
-        return {name: getattr(self.capability, name) for name in fields}
+        if not is_dataclass(self.capability):
+            return {}
+        return {
+            one.name: getattr(self.capability, one.name)
+            for one in fields(self.capability)
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +154,8 @@ class CompiledCapabilities:
                 version=bound.capability.version,
                 methods=methods[bound.label],
                 overrides_stored=bound.capability.overrides_stored,
+                batch_size=bound.capability.batch_size,
+                hint_keys=frozenset(bound.capability.hint_keys),
                 settings=MappingProxyType(bound.settings),
                 declaration=bound.path,
             )
@@ -336,12 +343,16 @@ def _bind_custom(
                 break
         else:
             groups.append((located, added))
-    seen: dict[str, int] = {}
+    names = {located.declaration.name for located, _ in groups}
+    used: set[str] = set()
     bound = []
     for located, scope in groups:
-        name = located.declaration.name
-        seen[name] = seen.get(name, 0) + 1
-        label = name if seen[name] == 1 else f"{name}#{seen[name]}"
+        label = name = located.declaration.name
+        # A numbered label must not be the name of another capability.
+        numbered = (f"{name}#{number}" for number in count(2))
+        while label in used or (label != name and label in names):
+            label = next(numbered)
+        used.add(label)
         bound.append(
             BoundCapability(located.declaration, label, frozenset(scope), located.path)
         )

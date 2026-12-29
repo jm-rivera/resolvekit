@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import hashlib
 import json
+import sys
 import threading
 from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
@@ -67,7 +68,7 @@ class ResolverCatalogue:
         return path
 
     def names(self) -> Iterator[tuple[str, str]]:
-        return self._resolver.names(domain=sorted(self.domains))
+        return self._resolver._names_in(self.domains)
 
     def entities(self) -> Iterator[EntityRecord]:
         for domain in sorted(self.domains):
@@ -120,13 +121,18 @@ class OpenCapabilities:
             return found
         with self._lock:
             if self._methods is None:
-                with ExitStack() as cleanup:
+                entered = ExitStack()
+                try:
                     self._methods = tuple(
                         method
                         for bound in self._declared
-                        for method in self._enter(bound, cleanup)
+                        for method in self._enter(bound, entered)
                     )
-                    self._entered = cleanup.pop_all()
+                except BaseException:
+                    # Raised even if an open() that is left here suppresses it.
+                    entered.__exit__(*sys.exc_info())
+                    raise
+                self._entered = entered
             return self._methods
 
     def _enter(self, bound: BoundCapability, cleanup: ExitStack) -> list[BoundMethod]:
