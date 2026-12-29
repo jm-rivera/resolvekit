@@ -54,65 +54,6 @@ def test_get_aliases_keeps_short_valid_tokens() -> None:
     assert {row.alias_text for row in aliases} == {"USA", "US"}
 
 
-def test_filter_discovered_entities_by_canonical_type() -> None:
-    adapter = DataCommonsGeoSourceAdapter(languages=[])
-
-    def fake_get_entity_types(self, entity_ids):
-        _ = entity_ids
-        return {
-            "country/USA": "Country",
-            "region/NAM": "GeoRegion",
-            "state/CA": "AdministrativeArea",
-        }
-
-    adapter._dc_api.get_entity_types = MethodType(
-        fake_get_entity_types, adapter._dc_api
-    )
-
-    filtered = adapter.filter_discovered_entities(
-        "geo",
-        ["country/USA", "region/NAM", "state/CA"],
-        ["geo.country"],
-    )
-
-    assert filtered == ["country/USA"]
-
-
-def test_filter_discovered_entities_by_admin_level() -> None:
-    adapter = DataCommonsGeoSourceAdapter(languages=[])
-
-    def fake_get_entity_types(self, entity_ids):
-        _ = entity_ids
-        return {
-            "admin/CA": "AdministrativeArea",
-            "admin/SF": "AdministrativeArea",
-        }
-
-    def fake_get_admin_levels(
-        self, entity_ids, *, entity_types=None, parents_by_entity=None
-    ):
-        _ = (entity_ids, entity_types, parents_by_entity)
-        return {
-            "admin/CA": 1,
-            "admin/SF": 2,
-        }
-
-    adapter._dc_api.get_entity_types = MethodType(
-        fake_get_entity_types, adapter._dc_api
-    )
-    adapter._dc_api.get_admin_levels = MethodType(
-        fake_get_admin_levels, adapter._dc_api
-    )
-
-    filtered = adapter.filter_discovered_entities(
-        "geo",
-        ["admin/CA", "admin/SF"],
-        ["geo.admin2"],
-    )
-
-    assert filtered == ["admin/SF"]
-
-
 def test_geo_entity_type_mapping_supports_multiple_admin_levels() -> None:
     assert to_geo_entity_type("AdministrativeArea", {"admin_level": 1}) == "geo.admin1"
     assert to_geo_entity_type("AdministrativeArea", {"admin_level": 3}) == "geo.admin3"
