@@ -20,6 +20,7 @@ from resolvekit.core.api.query.capabilities import (
     question_key,
 )
 from resolvekit.core.api.query.context import _normalize_domain, coerce_context
+from resolvekit.core.api.query.match_policy import MatchPolicy, match_policy_options
 from resolvekit.core.api.query.mentions import ResolverMentionCapabilities
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
@@ -136,6 +137,8 @@ class AskedCapabilities:
 
     def _mark(self, case_id: CaseId, answers: RowAnswers) -> None:
         names = [reply.capability for reply in (*answers.answers, *answers.rejections)]
+        if answers.reranking is not None:
+            names += answers.reranking.answered_by
         if answers.failed is not None:
             names.append(answers.failed)
         self.used.setdefault(case_id, {}).update(dict.fromkeys(names))
@@ -193,8 +196,8 @@ def _ask_about_lookups(
     call: CapabilityCall,
     asked: AskedCapabilities,
 ) -> None:
-    # A case with min_tier accepts no suggestion, so it does not ask search().
-    rows: dict[tuple[bool, str | None], dict] = {}
+    # The rules of a case say which methods it asks.
+    rows: dict[tuple[MatchPolicy | None, str | None], dict] = {}
     for case in cases:
         if not isinstance(case, Case):
             continue
@@ -208,13 +211,18 @@ def _ask_about_lookups(
                 context = coerce_context(
                     case.context, resolver=resolver, domains=domains
                 )
-                key = case.min_tier is None, case.from_system
-                rows.setdefault(key, {})[case.id] = (text, context, domains)
-    for (suggestions, from_system), chosen in rows.items():
+                rules = match_policy_options(
+                    case.min_tier,
+                    case.prefer_types,
+                    default=resolver._preferred_types,
+                )
+                chosen = rows.setdefault((rules.get("policy"), case.from_system), {})
+                chosen[case.id] = (text, context, domains)
+    for (policy, from_system), chosen in rows.items():
         replies = resolver._ask_capabilities(
             list(chosen.values()),
             from_system=from_system,
-            suggestions=suggestions,
+            policy=policy,
             call=call,
         )
         for case_id, answers in zip(chosen, replies, strict=True):

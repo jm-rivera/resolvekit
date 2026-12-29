@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import weakref
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from enum import StrEnum
 from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, Literal
@@ -201,6 +201,10 @@ class ReasonCode(StrEnum):
     SENTINEL_BLOCKED = "sentinel_blocked"
 
 
+# Fields of evidence whose value is the text itself, or an ID.
+_WITHOUT_NAME = frozenset({"fts", "id"})
+
+
 class CandidateEvidenceSummary(BaseModel):
     """Minimal evidence summary for public results.
 
@@ -237,6 +241,10 @@ class CandidateSummary(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    # How a reranker reads the record. Pydantic leaves a slot out of copies,
+    # equality, dumps and pickles.
+    __slots__ = ("_read_entity",)
+
     entity_id: str = Field(..., min_length=1)
     score: float | None = Field(default=None, ge=0.0, le=1.0)
     canonical_name: str | None = Field(default=None)
@@ -255,6 +263,38 @@ class CandidateSummary(BaseModel):
             if name == "confidence":
                 raise AttributeError("confidence is now score")
             return super().__getattr__(name)
+
+    def _readable(self, read: Callable[[], EntityRecord | None]) -> CandidateSummary:
+        """Return a copy whose ``entity`` calls *read* when it is first used."""
+        copy = self.model_copy()
+        # The model is frozen, so its own __setattr__ refuses.
+        object.__setattr__(copy, "_read_entity", read)
+        return copy
+
+    @property
+    def entity(self) -> EntityRecord | None:
+        """The full record, for a candidate that ``rerank()`` receives.
+
+        It is read when it is first used. It is None on the candidates of a result.
+        """
+        try:
+            read = object.__getattribute__(self, "_read_entity")
+        except AttributeError:
+            return None
+        record = read()
+        object.__setattr__(self, "_read_entity", lambda: record)
+        return record
+
+    @property
+    def matched_name(self) -> str | None:
+        """The name that the text matched, or the main name if it is not known."""
+        for evidence in self.top_evidence:
+            field = evidence.matched_field or ""
+            if evidence.matched_value and not (
+                field in _WITHOUT_NAME or field.startswith("code.")
+            ):
+                return evidence.matched_value
+        return self.canonical_name
 
     def __repr__(self) -> str:  # explicit by design
         score = f"{self.score:.2f}" if self.score is not None else "?"
@@ -358,6 +398,10 @@ class ResolutionResult(BaseModel):
 
     # What the custom capabilities answered, so that explain() does not ask again.
     _capability_answers: RowAnswers | None = PrivateAttr(default=None)
+
+    # What matching itself ranks first, on an ambiguous result whose guesses a
+    # reranker put in another order.
+    _best_guess: CandidateSummary | None = PrivateAttr(default=None)
 
     # How ``min_tier``, a type preference or the first date of a group changed the
     # outcome, one sentence or two for each change. explain() shows them.
@@ -708,6 +752,8 @@ class ResolutionResult(BaseModel):
     @property
     def best_candidate(self) -> CandidateSummary | None:
         """Return the highest-scoring candidate, or None."""
+        if self._best_guess is not None:
+            return self._best_guess
         return self.candidates[0] if self.candidates else None
 
     def top_candidates(self, n: int = 3) -> tuple[CandidateSummary, ...]:

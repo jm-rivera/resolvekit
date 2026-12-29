@@ -434,6 +434,13 @@ class ScorecardBuilder:
         # Imported here because core.engine imports this package.
         from resolvekit.core.engine.tier_utils import deciding_evidence
 
+        if (
+            summary
+            and summary.match_tier is MatchTier.SUGGESTED
+            and summary.top_evidence
+        ):
+            # A reranker can choose a candidate that a stored name found.
+            return summary.top_evidence[0].source_name
         if full_candidate and (evidence := deciding_evidence(full_candidate)):
             return evidence.source_name
         if summary and summary.top_evidence:

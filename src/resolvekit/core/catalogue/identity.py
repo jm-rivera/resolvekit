@@ -278,6 +278,7 @@ def _capability_identity(compiled: CompiledCapabilities) -> list[dict[str, objec
             "version": bound.capability.version,
             "hint_keys": sorted(bound.capability.hint_keys),
             "overrides_stored": bound.capability.overrides_stored,
+            "candidate_limit": bound.capability.candidate_limit,
             "domains": sorted(bound.domains),
             "settings": {k: v for k, v in values.items() if k != "batch_size"},
         }

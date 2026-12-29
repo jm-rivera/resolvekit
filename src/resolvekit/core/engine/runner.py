@@ -614,7 +614,7 @@ class PipelineRunner:
         entities leave nothing for fuzzy matching to add, even for ``"always"``.
 
         Returns:
-            Sorted candidates, at most ``top_k`` entries.
+            Every candidate, sorted.
         """
         from resolvekit.core.engine import suggest_rank
         from resolvekit.core.engine.suggest_rank import (
@@ -674,7 +674,7 @@ class PipelineRunner:
                         )
                 start = end
 
-        return sorted(candidates.values(), key=sort_key)[:top_k]
+        return sorted(candidates.values(), key=sort_key)
 
     def resolve_detailed(
         self,
@@ -686,6 +686,7 @@ class PipelineRunner:
         _ranked: bool = False,
         _allowed: frozenset[str] | None = None,
         _names_only: bool = False,
+        _budget: int = 0,
     ) -> PipelineResult:
         """Run the resolution pipeline and return full pipeline data including candidates."""
         details = self._run(
@@ -696,6 +697,7 @@ class PipelineRunner:
             _ranked=_ranked,
             _allowed=_allowed,
             _names_only=_names_only,
+            _budget=_budget,
         )
         if self._pack_id is not None and details.candidates:
             for candidate in details.candidates:
@@ -712,6 +714,7 @@ class PipelineRunner:
         _ranked: bool = False,
         _allowed: frozenset[str] | None = None,
         _names_only: bool = False,
+        _budget: int = 0,
     ) -> PipelineResult:
         """Run the resolution pipeline, returning a PipelineResult with candidates.
 
@@ -725,6 +728,8 @@ class PipelineRunner:
             trace_sink: Optional per-call trace sink (falls back to self._trace)
             deadline: Absolute monotonic time by which the call must return.
                 When exceeded, returns ERROR/TIMEOUT immediately.
+            _budget: Most candidates to take from each source, if that is more
+                than the budget of the runner. It can change the decision.
 
         Returns:
             PipelineResult with result and full candidate list.
@@ -813,7 +818,7 @@ class PipelineRunner:
             if _names_only
             else self._sources_for(context)
         )
-        budget = self._budget
+        budget = max(self._budget, _budget)
         constraints = self._constraints
         feature_extractor = self._feature_extractor
         scorer = self._scorer

@@ -7,6 +7,8 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Question
+from resolvekit.core.api.query.capabilities import Settled
+from resolvekit.core.engine.interfaces import PipelineResult
 from resolvekit.core.model import ResolutionContext, ResolutionResult
 from resolvekit.core.model.capability_answers import RowAnswers
 
@@ -57,6 +59,34 @@ class ResolverMentionCapabilities:
         replies = self._call.ask(questions, exact=exact, deadline=self._deadline)
         for (_, scope), answers in zip(mentions, replies, strict=True):
             yield replace(answers, mention=scope)
+
+    def rerank(
+        self,
+        mentions: Sequence[
+            tuple[str, ResolutionContext, MentionScope, RowAnswers, ResolutionResult]
+        ],
+    ) -> Iterator[RowAnswers]:
+        """Ask the rerankers about the candidates of each mention, in batches.
+
+        Raises:
+            TimeoutError: If a call has to start after the deadline.
+        """
+        step = self._resolver._resolve_flow.capabilities
+        if step is None or not step.reranks(None):
+            return iter([answers for *_, answers, _ in mentions])
+
+        def settled() -> Iterator[Settled]:
+            for text, context, scope, answers, result in mentions:
+                row = self._resolver._query_preparer.prepare_query(text, context, None)
+                yield Settled(
+                    row,
+                    replace(answers, mention=scope),
+                    PipelineResult(result=result._raw_decision or result),
+                    scope.context,
+                    scope.domains,
+                )
+
+        return step.rerank(settled(), deadline=self._deadline, call=self._call)
 
     def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
         """Return the built-in match, without asking the capabilities."""

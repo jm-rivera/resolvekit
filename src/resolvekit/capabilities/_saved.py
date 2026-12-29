@@ -17,7 +17,7 @@ from resolvekit.capabilities._declarations import (
 from resolvekit.core.errors_base import CapabilityBindingError
 
 # The attributes outside the settings that change answers. The batch size does not.
-_COMPARED = ("version", "hint_keys", "overrides_stored")
+_COMPARED = ("version", "hint_keys", "overrides_stored", "candidate_limit")
 
 
 def restore_capabilities(

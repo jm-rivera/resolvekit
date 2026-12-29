@@ -181,6 +181,25 @@ def test_corrections_win_over_other_capabilities():
         assert resolver.resolve_id("zzqx") == KENYA
 
 
+def test_a_reranker_is_not_asked_about_an_answer(base):
+    asked = []
+
+    class Reranker(Capability):
+        def rerank(self, question):
+            asked.append(question.text)
+            return Reject()
+
+    corrections = Corrections({"Congo": COG, "Frnace": FRANCE, "Kenia": Reject()})
+    with with_corrections(base, Reranker(), corrections) as resolver:
+        texts = ["Congo", "Frnace", "Kenia", "Germny"]
+        rows = resolver.bulk(values=texts)
+        for found in (rows, [resolver.resolve(text) for text in texts]):
+            assert [row.entity_id for row in found] == [COG, FRANCE, None, None]
+        [linked] = resolver.parse("Grants to Congo").entities
+        assert linked.entity_id == COG
+    assert set(asked) == {"Germny"}
+
+
 def test_unknown_ids_raise_when_the_resolver_opens(base, tmp_path):
     text = "value,chosen\nA,COG\nB,\nC,Kenya\nD,country/KENN\nE,country/FRA\nF,zzqx\n"
     with pytest.raises(CorrectionsError) as raised:
