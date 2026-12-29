@@ -161,7 +161,10 @@ has a code or attribute of that name. If one table has a `flag` column,
 entity. A column with one of these names raises `ValueError` when you list it in
 `codes` or `attrs`. So does a code called `continent` or `numeric`, and an attribute
 called `iso2` or `iso3`. The error lists every such column with what to do about it.
-Give a code system another name, or rename the attribute column in the data:
+An attribute is also refused if it has the name of a code that is read from another
+column, as with `codes={"sku": "new_sku"}` and `attrs=["sku"]`, because `to="sku"`
+returns the code. Give a code system another name, or rename the attribute column in
+the data:
 
 ```python
 codes={"my_name": "name"}   # r.resolve("Kenya", to="my_name")

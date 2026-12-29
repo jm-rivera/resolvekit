@@ -3676,7 +3676,8 @@ class Resolver:
             ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
                 in the records.
             ValueError: If a listed code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
         """
         from resolvekit.core.api._spec_inputs import RecordTable, open_sources
 
@@ -3814,7 +3815,8 @@ class Resolver:
                 *add_aliases* or *add_attrs*, or one that *columns* maps to.
                 *columns* does not apply to *add_attrs*.
             ValueError: If an added code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.
