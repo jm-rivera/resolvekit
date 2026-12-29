@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import ReasonCode
+from resolvekit.core.model.result import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
@@ -146,7 +146,10 @@ def _resolve_country_name(
 
     Raises:
         ValueError: When the name is unresolvable or ambiguous.
+        ResolutionError: When the lookup fails.
     """
+    from resolvekit.core.errors import _resolution_error
+
     timeout = deadline - time.monotonic() if deadline is not None else None
     check_deadline(deadline)
     result = resolver._resolve_label(
@@ -157,6 +160,8 @@ def _resolve_country_name(
     check_deadline(deadline)
     if ReasonCode.TIMEOUT in result.reasons:
         raise TimeoutError("country name lookup timed out")
+    if result.status is ResolutionStatus.ERROR:
+        raise _resolution_error(name, result)
 
     unresolvable = ValueError(
         f"cannot resolve country name {name!r} to an ISO code; "

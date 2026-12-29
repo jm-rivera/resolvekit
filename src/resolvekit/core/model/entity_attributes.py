@@ -1,10 +1,9 @@
 """Pure helpers for EntityRecord attribute access and pivot dispatch.
 
-``dispatch_pivot`` is the single-target pivot primitive for per-call ``to=``
-routing (``EntityRecord.to()``, ``resolve(..., to=)``, ``bulk(..., to=)``).
-It handles codes, computed properties, and the name grammar
-(``name:<lang|kind>[:<script>]``).  ``apply_output`` in ``core.api.output_spec``
-layers fallback chains and ``on_missing`` policy on top.
+``read_output`` reads one output: a code, an attribute, a computed property or a
+name (``name:<lang|kind>[:<script>]``). ``dispatch_pivot`` adds the rule of
+``EntityRecord.to()`` for a missing value. ``core.api.output_spec`` adds fallback
+chains and the ``on_missing`` policy of a resolver.
 """
 
 from __future__ import annotations
@@ -125,23 +124,53 @@ def _flag_from_iso2(iso2: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def read_output(
+    entity: EntityRecord,
+    target: str | type[EntityRecord],
+) -> object | None:
+    """Return the value of one output for *entity*, or ``None`` when it has none.
+
+    Routing order:
+    1. ``target is EntityRecord`` → the entity itself.
+    2. ``target in KNOWN_PIVOTS`` → ``getattr(entity, target)``
+       (bare ``"name"`` → ``entity.canonical_name``).
+    3. ``target.startswith("name:")`` → the name that the grammar token selects.
+    4. ``target`` in ``entity.codes_dict`` → that code value.
+    5. ``target`` in ``entity.attributes`` → that attribute value.
+
+    Raises:
+        UnknownOutputError: When ``target`` is a malformed name-grammar token.
+        TypeError: When ``target`` is a list or other unsupported type.
+    """
+    from resolvekit.core.model.entity import EntityRecord as _EntityRecord
+
+    if target is _EntityRecord:
+        return entity
+    if not isinstance(target, str):
+        raise _invalid_pivot_type(target)
+    if target in KNOWN_PIVOTS:
+        return getattr(entity, target)
+    if target.startswith("name:"):
+        return apply_name(entity, parse_name_grammar(target))
+    if (code := entity.codes_dict.get(target)) is not None:
+        return code
+    return entity.attributes.get(target)
+
+
+def is_fixed_output(target: str) -> bool:
+    """Return whether *target* is an output of every entity, whatever is loaded."""
+    return target in KNOWN_PIVOTS or target.startswith("name:")
+
+
 def dispatch_pivot(
     entity: EntityRecord,
     target: str | type[EntityRecord],
 ) -> object:
-    """Route a single ``to=`` pivot target to the corresponding value.
+    """Return one output of *entity* without knowing what else is loaded.
 
-    Routing order:
-    1. ``target is EntityRecord`` → return the entity itself.
-    2. ``target in KNOWN_PIVOTS`` → ``getattr(entity, target)``
-       (bare ``"name"`` → ``entity.canonical_name``).
-    3. ``target.startswith("name:")`` → name-grammar branch via
-       ``parse_name_grammar`` + ``apply_name``.  Malformed grammar raises
-       ``UnknownOutputError`` (programming error).  Valid token the entity
-       lacks returns ``None`` (per-entity miss).
-    4. ``target`` in ``entity.codes_dict`` → that code value.
-    5. ``target`` in ``entity.attributes`` → that attribute value.
-    6. Raise ``UnknownCodeSystemError`` with did-you-mean suggestion.
+    Reads the value with :func:`read_output`. A fixed output that the entity
+    lacks gives ``None``. Any other name that it lacks raises, because the entity
+    alone cannot show that the name exists elsewhere.
 
     Args:
         entity: The resolved ``EntityRecord``.
@@ -153,37 +182,15 @@ def dispatch_pivot(
 
     Raises:
         UnknownOutputError: When ``target`` is a malformed name-grammar token.
-        UnknownCodeSystemError: When ``target`` doesn't match any routing branch.
+        UnknownCodeSystemError: When the entity has no such code or attribute.
         TypeError: When ``target`` is a list or other unsupported type.
     """
-    from resolvekit.core.model.entity import EntityRecord as _EntityRecord
-
-    if target is _EntityRecord:
-        return entity
-
-    if isinstance(target, str):
-        if target in KNOWN_PIVOTS:
-            return getattr(entity, target)
-
-        # Name-grammar branch: "name:<lang|kind>[:<script>]" tokens.
-        # parse_name_grammar raises UnknownOutputError on malformed grammar;
-        # apply_name returns None when the entity lacks the named variant.
-        if target.startswith("name:"):
-            parsed = parse_name_grammar(target)
-            return apply_name(entity, parsed)
-
-        codes = entity.codes_dict
-        if (val := codes.get(target)) is not None:
-            return val
-        attrs = entity.attributes
-        if (val := attrs.get(target)) is not None:
-            return val
-        # Let UnknownCodeSystemError build its own did-you-mean suggestion
-        # from the available list — no explicit hint override.
-        available = sorted(set(list(codes) + list(KNOWN_PIVOTS)))
-        raise UnknownCodeSystemError(target, available)
-
-    raise _invalid_pivot_type(target)
+    value = read_output(entity, target)
+    if value is None and isinstance(target, str) and not is_fixed_output(target):
+        raise UnknownCodeSystemError(
+            target, sorted({*entity.codes_dict, *KNOWN_PIVOTS})
+        )
+    return value
 
 
 def _invalid_pivot_type(target: object) -> TypeError:
