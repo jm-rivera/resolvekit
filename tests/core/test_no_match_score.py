@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.interfaces import CandidateSource
 from resolvekit.core.explain import NullTraceSink
@@ -21,7 +20,7 @@ from resolvekit.core.model import (
     RetrievalSummary,
     ScoreSummary,
 )
-from tests.conftest import MockEntityStore
+from tests.conftest import MockEntityStore, single_pack_runner
 
 
 def _cand(entity_id: str, score: float) -> Candidate:
@@ -142,7 +141,7 @@ class TestNoMatchBelowThresholdCarriesScore:
                 ]
 
         store = MockEntityStore()
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=[LowScoreSource()],
@@ -170,7 +169,7 @@ class TestNoMatchBelowThresholdCarriesScore:
                 return []
 
         store = MockEntityStore()
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=[EmptySource()],

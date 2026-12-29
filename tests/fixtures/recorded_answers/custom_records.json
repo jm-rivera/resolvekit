@@ -1,0 +1,139 @@
+[
+ {
+  "id": "hb",
+  "name": "Harbour Bridge Renewal",
+  "aliases": [
+   "Harbour Bridge",
+   "HBR"
+  ],
+  "ref": "P-1001",
+  "kind": "project.transport",
+  "status": "active"
+ },
+ {
+  "id": "ht",
+  "name": "Harbour Tunnel Renewal",
+  "aliases": [
+   "Harbour Tunnel"
+  ],
+  "ref": "P-1002",
+  "kind": "project.transport",
+  "status": "closed"
+ },
+ {
+  "id": "sw",
+  "name": "Safe Water for Schools",
+  "aliases": [
+   "SWS",
+   "Eau potable pour les écoles"
+  ],
+  "ref": "P-1003",
+  "kind": "project.water",
+  "status": "active"
+ },
+ {
+  "id": "sw2",
+  "name": "Safe Water for Clinics",
+  "aliases": [
+   "SWC"
+  ],
+  "ref": "P-1004",
+  "kind": "project.water",
+  "status": "closed"
+ },
+ {
+  "id": "ke",
+  "name": "Kenya Rural Roads",
+  "aliases": [
+   "KRR"
+  ],
+  "ref": "P-1005",
+  "kind": "project.transport",
+  "status": "active"
+ },
+ {
+  "id": "chad",
+  "name": "Chad",
+  "aliases": [
+   "Lake Chad Basin Project"
+  ],
+  "ref": "P-1006",
+  "kind": "project.water",
+  "status": "active"
+ },
+ {
+  "id": "imf",
+  "name": "Inland Marine Fisheries",
+  "aliases": [
+   "IMF"
+  ],
+  "ref": "P-1007",
+  "kind": "project.food",
+  "status": "active"
+ },
+ {
+  "id": "unk",
+  "name": "United Kingdom Partnership Fund",
+  "aliases": [
+   "UK"
+  ],
+  "ref": "P-1008",
+  "kind": "project.finance",
+  "status": "closed"
+ },
+ {
+  "id": "solar1",
+  "name": "Solar Lamps",
+  "aliases": [
+   "Lamps"
+  ],
+  "ref": "P-1009",
+  "kind": "project.energy",
+  "status": "active"
+ },
+ {
+  "id": "solar2",
+  "name": "Solar Lamps",
+  "aliases": [],
+  "ref": "P-1010",
+  "kind": "project.energy",
+  "status": "closed"
+ },
+ {
+  "id": "ed",
+  "name": "Éducation pour tous",
+  "aliases": [
+   "Education for All",
+   "EFA"
+  ],
+  "ref": "P-1011",
+  "kind": "project.education",
+  "status": "active"
+ },
+ {
+  "id": "no",
+  "name": "Northern Highlands Integrated Rural Electrification",
+  "aliases": [
+   "NHIRE"
+  ],
+  "ref": "P-1012",
+  "kind": "project.energy",
+  "status": "active"
+ },
+ {
+  "id": "so",
+  "name": "South",
+  "aliases": [],
+  "ref": "P-1013",
+  "kind": "project.food",
+  "status": "closed"
+ },
+ {
+  "id": "fra",
+  "name": "Granary Upgrade",
+  "aliases": [],
+  "ref": "FRA",
+  "kind": "project.food",
+  "status": "active"
+ }
+]

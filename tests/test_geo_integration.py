@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from resolvekit.core.datapack import NORMALIZER_VERSION
+from tests.conftest import single_pack_runner
 
 
 @pytest.fixture
@@ -109,7 +110,6 @@ def geo_test_datapack(tmp_path):
 
 class TestGeoIntegration:
     def test_resolve_by_code(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import MemoryTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -124,7 +124,7 @@ class TestGeoIntegration:
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
         trace = MemoryTraceSink()
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=trace,
             store=store,
             sources=pack.sources,
@@ -143,7 +143,6 @@ class TestGeoIntegration:
         assert result.entity_id == "country/USA"
 
     def test_resolve_by_numeric_code(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -157,7 +156,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -176,7 +175,6 @@ class TestGeoIntegration:
         assert result.entity_id == "country/USA"
 
     def test_resolve_by_name(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -190,7 +188,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -210,7 +208,6 @@ class TestGeoIntegration:
         assert result.entity_id == "country/GBR"
 
     def test_resolve_by_fts(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -224,7 +221,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -248,7 +245,6 @@ class TestGeoIntegration:
         )
 
     def test_no_match_returns_explicit_status(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -262,7 +258,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -282,7 +278,6 @@ class TestGeoIntegration:
         assert result.status in (ResolutionStatus.NO_MATCH, ResolutionStatus.AMBIGUOUS)
 
     def test_resolve_by_alias(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -296,7 +291,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -314,7 +309,6 @@ class TestGeoIntegration:
         assert result.entity_id == "country/USA"
 
     def test_type_constraint_filters_wrong_type(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -327,7 +321,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -348,7 +342,6 @@ class TestGeoIntegration:
             assert result.entity_id != "state/California"
 
     def test_containment_constraint_filters_outside_parent(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
         from resolvekit.core.store import SQLiteEntityStore
@@ -357,7 +350,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -378,7 +371,6 @@ class TestGeoIntegration:
             assert result.entity_id != "state/California"
 
     def test_containment_constraint_keeps_contained(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -392,7 +384,7 @@ class TestGeoIntegration:
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             sources=pack.sources,
@@ -412,7 +404,6 @@ class TestGeoIntegration:
         assert result.entity_id == "state/California"
 
     def test_fuzzy_source_reranks_candidates(self, geo_test_datapack):
-        from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import MemoryTraceSink
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
         from resolvekit.core.store import SQLiteEntityStore
@@ -422,7 +413,7 @@ class TestGeoIntegration:
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
         trace = MemoryTraceSink()
 
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=trace,
             store=store,
             sources=pack.sources,

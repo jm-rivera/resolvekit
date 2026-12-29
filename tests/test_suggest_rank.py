@@ -148,13 +148,13 @@ def _make_suggest_db_org(db_path: Path) -> None:
 
 
 def _make_runner(db_path: Path, pack_id: str = "geo"):
-    """Build a minimal PipelineRunner backed by a SQLiteEntityStore."""
+    """Build a backend with one pack, backed by a SQLiteEntityStore."""
     from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-    from resolvekit.core.engine.runner import PipelineRunner
     from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from tests.conftest import single_pack_runner
 
     store = SQLiteEntityStore(db_path, shipped=True)
-    return PipelineRunner(
+    return single_pack_runner(
         store=store,
         pack_id=pack_id,
         decision_policy=ThresholdDecisionPolicy(
@@ -632,7 +632,7 @@ class TestFuzzyCandidates:
             runner.close()
 
 
-class TestPipelineRunnerSuggestPrefix:
+class TestSinglePackSuggestPrefix:
     def test_exact_prefix_match(self, tmp_path: Path) -> None:
         db = tmp_path / "test.db"
         _make_suggest_db(db)
@@ -766,19 +766,6 @@ class TestPipelineRunnerSuggestPrefix:
                 assert r.pack_id == "geo"
         finally:
             runner.close()
-
-    def test_no_store_returns_empty(self) -> None:
-        from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-        from resolvekit.core.engine.runner import PipelineRunner
-
-        runner = PipelineRunner(
-            store=None,
-            decision_policy=ThresholdDecisionPolicy(
-                score_threshold=0.7, min_gap=0.1, gap_inclusive=True
-            ),
-        )
-        results = runner.suggest_prefix(query_norm="france", top_k=5)
-        assert results == []
 
     def test_exact_match_alias_beats_prominence_prefix(self, tmp_path: Path) -> None:
         """A name equal to the query ranks above a more prominent prefix match.
