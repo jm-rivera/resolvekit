@@ -1,0 +1,91 @@
+id: OECD.DAC
+publisher: OECD
+name: DAC members
+names: [DAC, Development Assistance Committee]
+edition: Code list version 1.6
+read: 2026-12-24
+url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACDONORS/1.6
+licence: CC BY 4.0
+reuse: open
+history_from: 2026-12-24
+check_after: 2027-12-24
+code_system: oecd:dotstat
+note: 'The European Union is a member, and its line in the data is EU Institutions. Romania is the committee''s first Associate since 19 December 2025, and the OECD''s code list counts it under the DAC, so this list does too: https://www.oecd.org/en/about/news/press-releases/2025/12/romania-joins-the-oecd-development-assistance-committee-as-its-first-associate.html.'
+groups:
+- id: groups/OECD.DAC
+  code: DAC_EC
+  name: DAC Members
+  entities: [DAC/DacMembers]
+  members:
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ITA}
+  - {iso3: JPN}
+  - {iso3: KOR, label: Korea}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NZL}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: SVK, label: Slovak Republic}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: USA}
+  - {entity: DAC/EUInstitutions, code: 4EU001}
+- id: groups/OECD.DAC.Countries
+  code: DAC
+  name: DAC countries
+  entities: [DAC/DacCountries]
+  members:
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ITA}
+  - {iso3: JPN}
+  - {iso3: KOR, label: Korea}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NZL}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: SVK, label: Slovak Republic}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: USA}
