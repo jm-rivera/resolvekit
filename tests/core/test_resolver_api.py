@@ -27,6 +27,7 @@ from resolvekit.core.model import (
 from resolvekit.core.util import TextNormalizer
 from resolvekit.packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore
+from tests.packs.sources import find_source
 
 # Threshold 0.8 and an inclusive 0.1 gap.
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
@@ -344,10 +345,8 @@ class TestResolverFromDatapacks:
         if timing is not None:
             for value in (
                 timing.generation_ms,
-                timing.constraints_ms,
                 timing.features_ms,
                 timing.scoring_ms,
-                timing.decision_ms,
                 timing.total_ms,
             ):
                 assert value is None or value >= 0.0
@@ -438,7 +437,7 @@ class TestResolverFromDatapacks:
     def test_multiple_datapacks_merge_symspell_dicts(self, tmp_path):
         """When multiple same-domain datapacks are loaded, all symspell dicts are merged.
 
-        GeoPack should receive symspell_dict_paths covering every module so that
+        GeoPack should receive dictionary paths covering every module so that
         typo correction works for entities from any of the loaded datapacks.
         """
         import json
@@ -543,7 +542,7 @@ class TestResolverFromDatapacks:
         geo_pack = available_packs.get("geo")
         assert geo_pack is not None
 
-        symspell_source = geo_pack.get_source("geo_symspell")
+        symspell_source = find_source(geo_pack, "geo_symspell")
         assert symspell_source is not None
         # The index is built lazily, so build it before reading _sym_spell.
         symspell_source._ensure_built()

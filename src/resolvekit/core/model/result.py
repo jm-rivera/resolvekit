@@ -141,10 +141,8 @@ class ReasonCode(StrEnum):
     These codes explain WHY a particular status was returned.
     They're invaluable for debugging and monitoring resolution quality.
 
-    Note: ``ResolutionResult.reasons`` is currently always a single-element
-    tuple. Callers should treat the field as ``(reason,)`` and avoid logic that
-    assumes multiple codes per result; this invariant may relax in a future
-    minor version, with notice.
+    Note: ``ResolutionResult.reasons`` has one element, except on an error result
+    whose searches failed in different ways, which has one for each way.
     """
 
     # Match reasons
@@ -200,15 +198,12 @@ class ReasonCode(StrEnum):
 
     # Error reasons
     STORE_ERROR = "store_error"
-    MODEL_MISSING_FALLBACK_USED = "model_missing_fallback_used"
     INTERNAL_ERROR = "internal_error"
     TIMEOUT = "timeout"
     # A custom matcher raised an error or returned something that is not valid.
     MATCHER_FAILED = "matcher_failed"
 
     # Context-related
-    CONTEXT_PARENT_NOT_FOUND = "context_parent_not_found"
-    CONTEXT_TYPE_MISMATCH = "context_type_mismatch"
     CONTEXT_PARENT_CONFLICT = "context_parent_conflict"
     CONTEXT_COUNTRY_CONFLICT = "context_country_conflict"
     INVALID_QUERY = "invalid_query"
@@ -279,19 +274,6 @@ class CandidateSummary(BaseModel):
         return f"CandidateSummary({self.entity_id!r}, score={score}{pack}{ev_str})"
 
 
-class Trace(BaseModel):
-    """Optional detailed trace for debugging.
-
-    Only populated when trace_level is FULL.
-    Contains step-by-step events from the pipeline.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    events: list[dict[str, Any]] = Field(default_factory=list)
-    timing_ms: dict[str, float] = Field(default_factory=dict)
-
-
 class ResolutionResult(BaseModel):
     """The stable public contract for resolution results.
 
@@ -309,7 +291,6 @@ class ResolutionResult(BaseModel):
         reasons: Reason codes explaining the result
         is_spelling_correction: True when the match was reached only after
             correcting the query's spelling. ``match_tier`` is then ``fuzzy``.
-        trace: Detailed trace (only if requested)
     """
 
     model_config = ConfigDict(frozen=True)
@@ -328,7 +309,6 @@ class ResolutionResult(BaseModel):
     reasons: tuple[ReasonCode, ...] = Field(default=())
     refinement_hints: tuple[RefinementHint, ...] = Field(default=(), max_length=4)
     query_text: str | None = Field(default=None)
-    trace: Trace | None = Field(default=None)
     is_spelling_correction: bool = Field(default=False)
 
     # Weakref back to the Explainer (Resolver) that produced this result.
@@ -346,12 +326,16 @@ class ResolutionResult(BaseModel):
     _candidate_preview_complete: bool = PrivateAttr(default=False)
 
     # The packs that failed, and the packs that answered although a retrieval
-    # source failed. Evaluation reports both.
+    # source failed. Evaluation reports both. See ``_unless_undecided``.
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = PrivateAttr(
         default=()
     )
 
-    # What failed, on an error result that came from an exception.
+    # True when a matcher rejected the text in every domain of the row. No search
+    # could then have found an answer.
+    _is_rejected: bool = PrivateAttr(default=False)
+
+    # The first exception, on an error result or beside ``_pack_failures``.
     _cause: Cause | None = PrivateAttr(default=None)
 
     # Strongest tier whose evidence was cut off, on an incomplete result. None
@@ -434,6 +418,30 @@ class ResolutionResult(BaseModel):
         )
         result._cause = Cause(error)
         return result
+
+    def _unless_undecided(self) -> ResolutionResult:
+        """Return an error in place of no match when part of the search failed.
+
+        The part that failed could have found the answer. The candidates stay in
+        view. Any other status stands, and so does a rejection in every domain.
+        """
+        if (
+            self.status is not ResolutionStatus.NO_MATCH
+            or not self._pack_failures
+            or self._is_rejected
+        ):
+            return self
+        reasons = (reason for _, reasons in self._pack_failures for reason in reasons)
+        return self.model_copy(
+            update={
+                "status": ResolutionStatus.ERROR,
+                "score": None,
+                "match_tier": None,
+                "is_spelling_correction": False,
+                "reasons": tuple(dict.fromkeys(reasons)),
+                "refinement_hints": (),
+            }
+        )
 
     # ------------------------------------------------------------------
     # Pickle support — drop the unpicklable weakref on serialization
@@ -596,7 +604,9 @@ class ResolutionResult(BaseModel):
         ``PreferTypes`` changed the outcome, the scorecard describes the decision
         the rule was applied to, and ``applied_rules`` says what the rule did.
         For a ``bulk()`` row before the first date of a group in ``parent_ids``,
-        ``applied_rules`` names the group and the date.
+        ``applied_rules`` names the group and the date. When the reasons
+        include ``filtered_by_constraint``, it names the filters that removed
+        candidates of the built-in search. A lookup with ``from_system=`` names none.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum
@@ -625,7 +635,7 @@ class ResolutionResult(BaseModel):
 
         from resolvekit.core.explain.scorecard import ScorecardBuilder
 
-        if self._raw_decision is not None:
+        if self._raw_decision is not None and self.status is not ResolutionStatus.ERROR:
             card = self._raw_decision.explain(verbosity=verbosity)
             if not self._applied_rules:
                 return card
@@ -774,32 +784,3 @@ class ResolutionResult(BaseModel):
                 f"reasons={[r.value for r in self.reasons]})"
             )
         return f"ResolutionResult(status='{s}')"
-
-
-class ResolutionResultList(list):
-    """List of ResolutionResult with Jupyter-friendly display."""
-
-    def __repr__(self) -> str:  # explicit by design
-        n = len(self)
-        resolved = sum(1 for r in self if r.status == ResolutionStatus.RESOLVED)
-        return f"ResolutionResultList({n} results, {resolved} resolved)"
-
-    def _repr_html_(self) -> str:  # explicit by design
-        """Rich HTML rendering for Jupyter notebooks — delegates to explain.result_html."""
-        from resolvekit.core.explain.result_html import result_list_repr_html
-
-        return result_list_repr_html(self)
-
-    @property
-    def resolved(self) -> ResolutionResultList:
-        return ResolutionResultList(
-            r for r in self if r.status == ResolutionStatus.RESOLVED
-        )
-
-    @property
-    def entity_ids(self) -> list[str | None]:
-        return [r.entity_id for r in self]
-
-    @property
-    def statuses(self) -> list[ResolutionStatus]:
-        return [r.status for r in self]

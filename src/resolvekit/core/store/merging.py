@@ -225,9 +225,7 @@ class MergingCompositeStore(EntityStore):
         ):
             base_ids: set[str] = set()
             for i, store in enumerate(self._stores):
-                if self._overlay_policies[i] is None and hasattr(
-                    store, "all_entity_ids"
-                ):
+                if self._overlay_policies[i] is None:
                     base_ids.update(store.all_entity_ids())
             self._base_entity_ids = base_ids
         # Stores are immutable while open, so the memo needs no invalidation.

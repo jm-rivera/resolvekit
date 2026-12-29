@@ -13,7 +13,6 @@ The default blocklist targets:
 What is explicitly NOT blocked:
 - ISO country codes ("US", "DE")
 - Short but real names ("Mali", "Chad", "Niue", "Oman", "Iran")
-- Any string longer than 20 characters (blocklist is for short junk only)
 
 Matching is performed on the casefold-stripped form so "Unknown",
 " unknown ", "UNKNOWN" all hit without extra entries.
@@ -151,13 +150,8 @@ class SentinelBlocklist:
         """Return True if *text* normalizes to a blocked sentinel value.
 
         Matching is case-insensitive and strips leading/trailing whitespace.
-        Only strings of 20 characters or fewer (after stripping) are tested.
-        Longer inputs are never blocked.
         """
-        stripped = text.strip()
-        if len(stripped) > 20:
-            return False
-        return stripped.casefold() in self._blocked
+        return text.casefold().strip() in self._blocked
 
     def __contains__(self, item: object) -> bool:
         """Support ``"unknown" in blocklist`` membership syntax."""

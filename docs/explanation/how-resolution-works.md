@@ -32,7 +32,7 @@ rk.resolve("n/a").status    # no_match
 rk.resolve("unknown").status  # no_match
 ```
 
-The blocklist only tests strings of 20 characters or fewer. Longer inputs always reach the pipeline. Legitimate short codes like `"NA"` (Namibia's ISO 3166-1 alpha-2) are not blocked — the blocklist targets the slash form `"n/a"` specifically.
+The blocklist tests the whole text, so a longer text that contains a blocked form still reaches the pipeline. Legitimate short codes like `"NA"` (Namibia's ISO 3166-1 alpha-2) are not blocked — the blocklist targets the slash form `"n/a"` specifically.
 
 You can extend or replace the blocklist:
 
@@ -164,7 +164,9 @@ The first three checks apply to every pack, including custom data, and the fourt
 
 When no pack finds a match, the result comes from the pack with the highest-scoring candidate, with that pack's reason. If no candidate has a score, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
 
-The three outcomes map directly to `result.status`:
+If one of the searches fails, for example on a damaged data file, and nothing matched, the status is `error` instead of `no_match`. The reasons say what failed, such as `store_error`, and `result.candidates` keeps the near misses. A match found by the other searches stands.
+
+The three outcomes of a complete search map directly to `result.status`:
 
 - `resolved` — one clear winner above threshold with sufficient gap
 - `ambiguous` — multiple candidates above threshold, gap too small

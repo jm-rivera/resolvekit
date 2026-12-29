@@ -15,6 +15,7 @@ from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
 from resolvekit.core.parse.automaton import _RawHit
 from resolvekit.core.parse.result import DroppedSpan
+from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
 from tests.parse.linking import link_span
 
 if TYPE_CHECKING:
@@ -23,6 +24,8 @@ if TYPE_CHECKING:
 
 class _ResolverAdapter:
     """Minimal ParseBackend adapter over a real Resolver."""
+
+    _sentinel_blocklist = DEFAULT_BLOCKLIST
 
     def __init__(self, resolver: Resolver) -> None:
         self._resolver = resolver

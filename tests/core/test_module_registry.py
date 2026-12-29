@@ -11,7 +11,11 @@ import pytest
 # can opt back into them (see :func:`restore_real_manifest_iterators`).
 import resolvekit.core.module_registry as _registry_mod
 from resolvekit import Resolver
-from resolvekit.core.errors import DataModuleNotFoundError, IncompatibleVersionError
+from resolvekit.core.errors import (
+    DataModuleNotFoundError,
+    IncompatibleVersionError,
+    ModuleRegistryError,
+)
 from resolvekit.core.module_registry import (
     _reset_registrations,
     get_module_path,
@@ -127,6 +131,28 @@ class TestModuleRegistry:
             get_module_path("geo.later")
         with pytest.raises(IncompatibleVersionError):
             Resolver.from_modules(module_ids=["geo.later"])
+
+    @pytest.mark.parametrize(
+        "content",
+        ['{"module_id": ', "[]", "{}", "[" * 200_000],
+        ids=["cut", "list", "empty", "deep"],
+    )
+    def test_unreadable_metadata_is_named_when_requested(
+        self, tmp_path: Path, content: str
+    ) -> None:
+        readable = _make_module_dir(tmp_path / "a", module_id="geo.countries")
+        damaged = _make_module_dir(tmp_path / "b", module_id="geo.damaged")
+        metadata = damaged / "metadata.json"
+        metadata.write_text(content)
+        register_module("geo.countries", readable)
+        register_module("geo.damaged", damaged)
+
+        assert list(list_available_modules()) == ["geo.countries"]
+        with pytest.raises(ModuleRegistryError) as raised:
+            Resolver.from_modules(module_ids=["geo.damaged"])
+        assert raised.value.code == "module_registry_error"
+        assert str(metadata) in str(raised.value)
+        assert raised.value.__cause__ is not None
 
     def test_list_available_modules_includes_entry_points(
         self,

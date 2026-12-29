@@ -1,5 +1,6 @@
 """Public parse decisions must be independent of display, batching and hit order."""
 
+import sqlite3
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -221,7 +222,8 @@ def test_invalid_budgets(timeout):
             resolver.suggest("Amber", timeout=timeout)
 
 
-def test_detector_pins_link_output_and_replay():
+@pytest.mark.parametrize("fault", [OSError("offline"), sqlite3.OperationalError("I/O")])
+def test_detector_pins_link_output_and_replay(fault):
     with Resolver.from_records(
         [{"name": "France"}],
         name="name",
@@ -250,7 +252,7 @@ def test_detector_pins_link_output_and_replay():
             with patch.object(
                 resolver.store_for("custom"),
                 "entity_types_by_id",
-                side_effect=OSError("offline"),
+                side_effect=fault,
             ):
                 result = resolver.parse("France")
                 assert [hit.pack_id for hit in result.entities] == ["geo"]
@@ -258,6 +260,26 @@ def test_detector_pins_link_output_and_replay():
                 assert [(hit.pack_id, hit.reason) for hit in result.dropped_spans] == [
                     ("custom", "lookup_failed")
                 ]
+
+
+@pytest.mark.parametrize(
+    ("read", "fault"),
+    [
+        ("store_for", AttributeError("typo")),
+        ("iter_names", AttributeError("typo")),
+        ("iter_names", sqlite3.DatabaseError("malformed")),
+        ("iter_names", OSError("offline")),
+    ],
+)
+def test_a_fault_without_a_span_is_raised(read, fault):
+    with Resolver.auto(domains=["geo"], warm=False) as resolver:
+        assert resolver.parse("France").entities
+        broken = resolver if read == "store_for" else resolver.store_for("geo")
+        with (
+            patch.object(broken, read, side_effect=fault),
+            pytest.raises(type(fault)),
+        ):
+            resolver.parse("Visited Gremany", correct_spelling=True)
 
 
 def test_scoped_code_casing_only_considers_in_scope_owners():

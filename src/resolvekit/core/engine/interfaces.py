@@ -107,11 +107,6 @@ class ScoringModel(Protocol):
         """Return a score for the given features."""
         ...
 
-    @property
-    def model_version(self) -> str:
-        """Return model version string for traceability."""
-        ...
-
 
 @runtime_checkable
 class ResolverBackend(Protocol):
@@ -617,22 +612,6 @@ class Scorer(ABC):
     def _scores_are_probabilities(self) -> bool:
         """Whether the configured calibration step yields probabilities."""
         return False
-
-    def fallback_score(
-        self, features: FeatureVector, retrieval: RetrievalSummary
-    ) -> float:
-        """Fallback scoring when model is unavailable.
-
-        Default implementation calls score(). Override for custom fallback logic.
-
-        Args:
-            features: Feature vector
-            retrieval: Retrieval summary
-
-        Returns:
-            Fallback score, on the scale of score() by default
-        """
-        return self.score(features, retrieval)
 
     @property
     def scorer_type(self) -> str:

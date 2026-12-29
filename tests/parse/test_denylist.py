@@ -10,6 +10,8 @@ from __future__ import annotations
 import importlib.resources
 import json
 
+from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
+
 
 def test_common_stopwords_are_denied() -> None:
     from resolvekit.core.parse.denylist import is_denied
@@ -146,6 +148,8 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
     class _StubBackend:
         """Always returns NO_MATCH, so the drop reason shows which gate fired."""
 
+        _sentinel_blocklist = DEFAULT_BLOCKLIST
+
         def _resolve_one(self, text, *, context=None):
             from resolvekit.core.model.result import (
                 ResolutionResult,
@@ -255,6 +259,8 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
     from tests.parse.linking import link_span
 
     class _Adapter:
+        _sentinel_blocklist = DEFAULT_BLOCKLIST
+
         def __init__(self, resolver) -> None:
             self._resolver = resolver
 
@@ -322,6 +328,8 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
     from tests.parse.linking import link_span
 
     class _Adapter:
+        _sentinel_blocklist = DEFAULT_BLOCKLIST
+
         def __init__(self, resolver) -> None:
             self._resolver = resolver
 
@@ -384,6 +392,8 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
     from tests.parse.linking import link_span
 
     class _Adapter:
+        _sentinel_blocklist = DEFAULT_BLOCKLIST
+
         def __init__(self, resolver) -> None:
             self._resolver = resolver
 

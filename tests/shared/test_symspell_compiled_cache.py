@@ -494,8 +494,7 @@ def test_verified_dictionary_preserves_failed_lazy_build_evidence(
         raise ValueError("could not read dictionary")
 
     monkeypatch.setattr(source, "_load_dictionary_from_path", fail_build)
-    with pytest.raises(ValueError, match="could not read"):
-        source.warm()
+    source.warm()
     file.assert_unchanged()
     with pytest.raises(ValueError, match="use could not be verified"):
         file.assert_attested()

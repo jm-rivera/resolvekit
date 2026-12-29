@@ -58,6 +58,10 @@ Atlantis,resolved,fuzzy,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6
 
 `match_tier` says how a resolved value was matched, and its first candidate is the current match. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
 
+The file opens in Excel with its accents. Save it there as "CSV UTF-8". To read it with Python's `csv` module, use `encoding="utf-8-sig"`.
+
+You can write to the same file again, for example with next month's data. Rows with a choice, a note, or text in a column that you added stay, and new values are added below them. Rows that nobody filled in are replaced. If the path holds a CSV without the columns `value` and `chosen`, `to_review` raises `ValueError` and leaves the file as it is.
+
 To send fewer values to review, pass `min_tier` to both `to_review` and `to_crosswalk`:
 
 | `min_tier` | Stored without review |
@@ -165,7 +169,7 @@ check.summary().ambiguous   # 0
 
 **`to_review()` warns that it left out values**, and `to_crosswalk()` raises `ValueError` for a filled CSV that supplies a choice for such a value, when the rows of the value have different outcomes. For example, `Congo` under two countries gives two entities, which need independent choices. Split the input into groups that share the same context and run the review separately for each group with that fixed context. Apply each resulting crosswalk only to its corresponding group. For an older filled CSV, use the original inputs to regenerate the affected reviews. A saved crosswalk carries a single choice per text value and has no row context to recover.
 
-**`CrosswalkError: crosswalk references N unknown entity-id(s)`** occurs when a `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data. Either a data rebuild changed the ID, or the file holds a code such as `COG` in place of the ID `country/COG`. [`rk.resolve_id`](../reference/api.md#resolve-id) gives the ID of a name. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `not_found`) instead of raising:
+**`CrosswalkError: crosswalk references N unknown entity-id(s)`** occurs when a `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data. Either a data rebuild changed the ID, or the file holds a code such as `COG` in place of the ID `country/COG`. [`rk.resolve_id`](../reference/api.md#resolve-id) gives the ID of a name. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `on_no_match`) instead of raising:
 
 ```python
 crosswalk = rk.Crosswalk.from_csv("country_crosswalk.csv", strict=False)
