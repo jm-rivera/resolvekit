@@ -56,7 +56,6 @@ class TestRefinementHint:
         assert RefinementHint.ENTITY_TYPES == "entity_types"
         assert RefinementHint.PARENT_IDS == "parent_ids"
         assert RefinementHint.COUNTRY == "country"
-        assert RefinementHint.LANGUAGES == "languages"
 
 
 class TestCandidateSummary:

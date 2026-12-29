@@ -13,6 +13,7 @@ from datetime import date
 from enum import StrEnum
 from typing import (
     TYPE_CHECKING,
+    ClassVar,
     Literal,
     Protocol,
     Self,
@@ -201,6 +202,10 @@ class ResolverBackend(Protocol):
     @property
     def available_code_systems(self) -> frozenset[str]:
         """Return all code systems available across loaded stores."""
+        ...
+
+    def context_keys(self, domains: frozenset[str] | None = None) -> frozenset[str]:
+        """Return the fields of a context that *domains*, or any domain, can apply."""
         ...
 
     @property
@@ -458,7 +463,14 @@ class Constraint(ABC):
     - Add constraint features (soft signal)
 
     Each candidate gets a ConstraintOutcome appended.
+
+    Attributes:
+        context_keys: The fields of the context that the constraint applies. A call
+            that gives a field raises an error if no constraint of the domains
+            searched applies it.
     """
+
+    context_keys: ClassVar[frozenset[str]] = frozenset()
 
     @property
     @abstractmethod

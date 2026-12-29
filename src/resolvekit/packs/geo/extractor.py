@@ -197,7 +197,6 @@ class GeoFeatureExtractor(FeatureExtractor):
         containment_pass = None
         type_pass = None
         temporal_pass = None
-        membership_pass = None
 
         for co in candidate.constraint_outcomes:
             if co.role == ConstraintRole.CONTAINMENT_SCOPE:
@@ -206,8 +205,6 @@ class GeoFeatureExtractor(FeatureExtractor):
                 type_pass = co.passed
             elif co.role == ConstraintRole.TEMPORAL_SCOPE:
                 temporal_pass = co.passed
-            elif co.role == ConstraintRole.MEMBERSHIP_SCOPE:
-                membership_pass = co.passed
 
         hierarchy_rank = None
         entity = store.get_entity(candidate.entity_id)
@@ -262,7 +259,6 @@ class GeoFeatureExtractor(FeatureExtractor):
             containment_pass=containment_pass,
             type_pass=type_pass,
             temporal_pass=temporal_pass,
-            membership_pass=membership_pass,
             # Candidate
             hierarchy_rank=hierarchy_rank,
             candidate_prominence=candidate_prominence,

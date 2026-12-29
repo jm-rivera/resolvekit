@@ -19,11 +19,7 @@ def name_redirects() -> dict[str, str]:
 
 def prefer_active(context: ResolutionContext) -> bool:
     return not (
-        context.parent_ids
-        or context.country
-        or context.as_of
-        or context.attributes
-        or context.languages
+        context.parent_ids or context.country or context.as_of or context.attributes
     )
 
 

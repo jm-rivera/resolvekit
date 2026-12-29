@@ -1,10 +1,23 @@
 """Query and Context models for resolution requests."""
 
+import sys
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
+
+# Strict, because bytes or a Decimal that became text or a float could match by chance.
+AttributeValue = StrictStr | StrictInt | StrictFloat | StrictBool
 
 
 class NormalizedText(BaseModel):
@@ -45,6 +58,21 @@ class Query(BaseModel):
     )
 
 
+def _unwrapped(value: Any) -> Any:
+    """Return the Python value of a NumPy scalar, and anything else as it is."""
+    numpy = sys.modules.get("numpy")
+    if numpy is not None and isinstance(value, numpy.generic):
+        return value.item()
+    return value
+
+
+def _typed(value: Any) -> tuple:
+    """Return a key that tells ``1`` from ``True`` and ``1.0``."""
+    if isinstance(value, tuple):
+        return tuple(_typed(item) for item in value)
+    return type(value), value
+
+
 class ResolutionContext(BaseModel):
     """Domain-agnostic context for resolution.
 
@@ -57,11 +85,12 @@ class ResolutionContext(BaseModel):
         parent_ids: IDs of containers. A group, a region or a container in your own
             data can also be given by its name
         country: ISO 3166-1 alpha-2 or alpha-3 country code hint, used by geo and org
-        languages: Preferred languages for name matching
-        attributes: Escape hatch for domain-specific attributes (use sparingly)
+        attributes: Values that the stored attributes must have, such as
+            ``{"gender": "Female"}``. A list accepts any of its values. A record
+            without the attribute does not match. Values are compared exactly
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     as_of: date | None = Field(default=None, description="Point-in-time for validity")
     entity_types: frozenset[str] | None = Field(
@@ -78,10 +107,9 @@ class ResolutionContext(BaseModel):
             " Accepts the country itself and the places inside it."
         ),
     )
-    languages: list[str] | None = Field(default=None, description="Preferred languages")
-    attributes: dict[str, str | int | float | bool] = Field(
-        default_factory=dict, description="Domain-specific attributes (escape hatch)"
-    )
+    attributes: dict[
+        str, AttributeValue | Annotated[tuple[AttributeValue, ...], Field(min_length=1)]
+    ] = Field(default_factory=dict, description="Values of stored attributes")
 
     @field_validator("entity_types", mode="before")
     @classmethod
@@ -93,6 +121,18 @@ class ResolutionContext(BaseModel):
                 "entity_types must be a collection of strings, not a single string"
             )
         return value
+
+    @field_validator("attributes", mode="before")
+    @classmethod
+    def _unwrap_numpy_scalars(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        return {
+            name: [_unwrapped(item) for item in given]
+            if isinstance(given, (list, tuple, set, frozenset))
+            else _unwrapped(given)
+            for name, given in value.items()
+        }
 
     @field_validator("country", mode="before")
     @classmethod
@@ -125,11 +165,15 @@ class ResolutionContext(BaseModel):
             self.entity_types,
             tuple(self.parent_ids) if self.parent_ids is not None else (),
             self.country,
-            tuple(self.languages) if self.languages is not None else (),
             tuple(
-                (key, type(value), value)
-                for key, value in sorted(self.attributes.items())
+                (key, _typed(value)) for key, value in sorted(self.attributes.items())
             ),
+        )
+
+    def _keys_in_use(self) -> frozenset[str]:
+        """Return the fields that hold a value."""
+        return frozenset(
+            name for name in ResolutionContext.model_fields if getattr(self, name)
         )
 
     def replace(self, **updates: Any) -> "ResolutionContext":

@@ -26,7 +26,7 @@ from resolvekit.packs.custom.sources import (
     CustomFuzzyRetrievalSource,
     CustomFuzzySource,
 )
-from resolvekit.shared.constraints import TypeConstraint
+from resolvekit.shared.constraints import AttributeConstraint, TypeConstraint
 from resolvekit.shared.sources.selection import select_sources
 
 # NFC, casefold and whitespace collapse.
@@ -111,7 +111,8 @@ class GenericPack:
         )
 
         self._constraints: list[Constraint] = [
-            TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE)
+            TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE),
+            AttributeConstraint("custom_attribute_constraint"),
         ]
 
         self._feature_extractor: FeatureExtractor = CustomFeatureExtractor()
