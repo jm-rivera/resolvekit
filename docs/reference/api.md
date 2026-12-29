@@ -1142,7 +1142,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ```python
 >>> from resolvekit.capabilities import Corrections
 >>> result = rk.bulk(values=["France", "Congo", "Atlantis"])
->>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
+>>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no match)
 >>> # ... a human fills the `chosen` column ...
 >>> resolver = rk.Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
 >>> resolver.bulk(values=["France", "Congo", "Atlantis"], to="iso3")
@@ -1817,7 +1817,7 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `code` | Meaning |
 |---|---|
 | `missing_id` | The ID column has no value. Only recipes require one. |
-| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name that would be lost. |
+| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
 | `invalid_value` | An attribute is not a finite scalar, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |

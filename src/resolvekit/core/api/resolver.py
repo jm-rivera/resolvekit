@@ -1816,7 +1816,9 @@ class Resolver:
            look up via that code system.
         2. Else if ``text_or_id`` looks like an entity ID
            (e.g. ``"country/USA"``), look up that exact ID.
-        3. Else resolve ``text_or_id`` as free text and return the entity.
+        3. Else resolve ``text_or_id`` as free text and return the entity. If the
+           text is ambiguous and is the ID of one candidate, such as the retired
+           ID ``"OSCE"``, return that one.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
         path (code-lookup and free-text alike) — there's no silent path that
@@ -3802,9 +3804,9 @@ class Resolver:
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
-                ID of a loaded one, or give one new entity different names. It
-                lists all of them. Also if a CSV row has more filled cells than
-                the header.
+                ID of a loaded one, or give one new entity names, codes or
+                attributes that would be lost. It lists all of them. Also if a
+                CSV row has more filled cells than the header.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
