@@ -71,8 +71,14 @@ class Column(_Declaration):
     type: Literal["column"]
     name: NonBlankText
 
-    def __init__(self, name: str, **data: Any) -> None:
-        super().__init__(**{"type": "column", "name": name, **data})
+    if TYPE_CHECKING:
+
+        def __init__(self, name: str) -> None: ...
+
+    else:
+
+        def __init__(self, name: Any = None, **data: Any) -> None:
+            super().__init__(**{"type": "column", "name": name, **data})
 
 
 class EntityType(_Declaration):
@@ -81,8 +87,14 @@ class EntityType(_Declaration):
     type: Literal["literal"]
     value: NonBlankText
 
-    def __init__(self, value: str, **data: Any) -> None:
-        super().__init__(**{"type": "literal", "value": value, **data})
+    if TYPE_CHECKING:
+
+        def __init__(self, value: str) -> None: ...
+
+    else:
+
+        def __init__(self, value: Any = None, **data: Any) -> None:
+            super().__init__(**{"type": "literal", "value": value, **data})
 
 
 class Modules(_Declaration):
@@ -130,7 +142,7 @@ class Datapacks(_Declaration):
 class _NamedInput(_Declaration):
     input: NonBlankText
 
-    def __init__(self, input: str, **data: Any) -> None:
+    def __init__(self, input: Any = None, **data: Any) -> None:
         super().__init__(**{"input": input, **data})
 
 

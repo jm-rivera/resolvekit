@@ -33,6 +33,7 @@ __all__ = [
     "get_canonical_manifest_paths",
     "get_manifest_overrides",
     "get_module_path",
+    "get_pinned_digests",
     "is_module_remote",
     "iter_manifest_entries",
     "list_available_modules",
@@ -300,6 +301,16 @@ def get_canonical_manifest_paths() -> dict[str, Path]:
     Manifest overrides apply only to packs loaded from these paths.
     """
     return {module_id: path for module_id, path, _ in iter_manifest_entries()}
+
+
+def get_pinned_digests() -> dict[str, str]:
+    """Return ``{module_id: SHA-256}`` of the SQLite file of each manifest entry."""
+    return {
+        module_id: entry["remote_artifacts"]["sqlite"]["sha256"]
+        if entry.get("distribution") == "remote"
+        else entry["checksums"]["sqlite"]
+        for module_id, _path, entry in iter_manifest_entries()
+    }
 
 
 def _locate_data_root() -> Path | None:

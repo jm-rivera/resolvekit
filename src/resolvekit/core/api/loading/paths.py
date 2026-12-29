@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Capability, DefaultMatching
 from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
-from resolvekit.core.api.loading.store_builder import is_shipped
 from resolvekit.core.catalogue.options import OpenOptions
 from resolvekit.core.engine import (
     MultiPackRunner,
@@ -41,7 +40,7 @@ def _user_publisher(pack_id: str, loaded_packs: Iterable[LoadedDataPack]) -> str
     modules = {
         loaded.module_id
         for loaded in loaded_packs
-        if loaded.pack_id == pack_id and not is_shipped(loaded)
+        if loaded.pack_id == pack_id and not loaded.is_shipped
     }
     return modules.pop() if len(modules) == 1 else pack_id
 

@@ -307,7 +307,7 @@ def _holds_another_release(metadata: DataPackMetadata) -> bool:
         return (module_dir / flat.store_file).exists() and (
             _file_identity(flat) != _file_identity(metadata)
         )
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, DataPackError):
         return False
 
 

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import shutil
+import sqlite3
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from pathlib import Path
 
 import pytest
@@ -155,32 +158,24 @@ def test_user_code_in_explicit_only_system_collides_with_other_system() -> None:
 
 
 @pytest.mark.parametrize(
-    ("case", "shipped"),
+    ("module_id", "edited", "expected"),
     [
-        ("bundled_at_manifest_path", True),
-        ("bundled_copy_elsewhere", False),
-        ("remote_in_download_cache", True),
-        ("unknown_module", False),
+        ("org.political_parties", False, None),
+        # The ID of a shipped module on other data, and shipped data under another ID.
+        ("org.political_parties", True, "politicalParty/DemocraticParty"),
+        ("acme.parties", False, "politicalParty/DemocraticParty"),
     ],
 )
-def test_shipped_module_classification(
-    case: str, shipped: bool, tmp_path: Path
+def test_only_unchanged_copies_of_shipped_modules_get_their_rules(
+    module_id: str, edited: bool, expected: str | None, tmp_path: Path
 ) -> None:
-    from types import SimpleNamespace
-
-    from resolvekit.core.api.loading.store_builder import is_shipped
-    from resolvekit.core.module_registry import get_canonical_manifest_paths
-
-    module_id, canonical = next(iter(get_canonical_manifest_paths().items()))
-    module_id, base_path, distribution = {
-        "bundled_at_manifest_path": (module_id, canonical, "bundled"),
-        "bundled_copy_elsewhere": (module_id, tmp_path, "bundled"),
-        "remote_in_download_cache": (module_id, tmp_path, "remote"),
-        "unknown_module": ("thirdparty.module", canonical, "remote"),
-    }[case]
-    loaded = SimpleNamespace(
-        module_id=module_id,
-        base_path=base_path,
-        metadata=SimpleNamespace(distribution=distribution),
-    )
-    assert is_shipped(loaded) is shipped  # type: ignore[arg-type]
+    pack = tmp_path / "copy"
+    shutil.copytree(get_module_path("org.political_parties"), pack)
+    if edited:
+        with closing(sqlite3.connect(pack / "entities.sqlite")) as database:
+            database.execute("PRAGMA user_version = 77")
+    metadata = json.loads((pack / "metadata.json").read_bytes())
+    metadata |= {"module_id": module_id, "checksums": None}
+    (pack / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+    with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as resolver:
+        assert resolver.resolve("DEM").entity_id == expected
