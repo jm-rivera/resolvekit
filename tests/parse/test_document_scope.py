@@ -262,14 +262,22 @@ def test_detector_pins_link_output_and_replay(fault):
                 ]
 
 
-@pytest.mark.parametrize("read", ["store_for", "iter_names"])
-def test_a_mistake_in_code_is_no_store_error(read):
+@pytest.mark.parametrize(
+    ("read", "fault"),
+    [
+        ("store_for", AttributeError("typo")),
+        ("iter_names", AttributeError("typo")),
+        ("iter_names", sqlite3.DatabaseError("malformed")),
+        ("iter_names", OSError("offline")),
+    ],
+)
+def test_a_fault_without_a_span_is_raised(read, fault):
     with Resolver.auto(domains=["geo"], warm=False) as resolver:
         assert resolver.parse("France").entities
         broken = resolver if read == "store_for" else resolver.store_for("geo")
         with (
-            patch.object(broken, read, side_effect=AttributeError("typo")),
-            pytest.raises(AttributeError),
+            patch.object(broken, read, side_effect=fault),
+            pytest.raises(type(fault)),
         ):
             resolver.parse("Visited Gremany", correct_spelling=True)
 

@@ -622,8 +622,9 @@ class ResolutionResult(BaseModel):
         ``PreferTypes`` changed the outcome, the scorecard describes the decision
         the rule was applied to, and ``applied_rules`` says what the rule did.
         For a ``bulk()`` row before the first date of a group in ``parent_ids``,
-        ``applied_rules`` names the group and the date. When a filter removed
-        candidates and the reasons say so, it names the filter.
+        ``applied_rules`` names the group and the date. When the reasons
+        include ``filtered_by_constraint``, it names the filters that removed
+        candidates of the built-in search. A lookup with ``from_system=`` names none.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum

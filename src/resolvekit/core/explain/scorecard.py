@@ -172,7 +172,8 @@ class Scorecard(BaseModel):
             the text or failed
         applied_rules: How ``min_tier``, a type preference or the first date of a
             group changed the outcome. For a result with the reason
-            ``filtered_by_constraint``, the filters that removed candidates
+            ``filtered_by_constraint``, also the filters that removed candidates
+            of the built-in search. A lookup with ``from_system=`` names none
     """
 
     model_config = ConfigDict(frozen=True)

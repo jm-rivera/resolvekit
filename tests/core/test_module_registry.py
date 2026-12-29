@@ -132,7 +132,11 @@ class TestModuleRegistry:
         with pytest.raises(IncompatibleVersionError):
             Resolver.from_modules(module_ids=["geo.later"])
 
-    @pytest.mark.parametrize("content", ['{"module_id": ', "[]", "{}"])
+    @pytest.mark.parametrize(
+        "content",
+        ['{"module_id": ', "[]", "{}", "[" * 200_000],
+        ids=["cut", "list", "empty", "deep"],
+    )
     def test_unreadable_metadata_is_named_when_requested(
         self, tmp_path: Path, content: str
     ) -> None:

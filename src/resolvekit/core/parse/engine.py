@@ -49,9 +49,6 @@ if TYPE_CHECKING:
 
 _PACKAGE = str(Path(__file__).parents[2])
 
-# What reading a store raises when its file or database fails.
-_STORE_FAULTS = (OSError, sqlite3.Error)
-
 
 @dataclass(frozen=True)
 class ParseScope:
@@ -278,7 +275,7 @@ def detect(
                 types = store.entity_types_by_id(
                     {eid for hit in hits for eid in hit.entity_ids}
                 )
-            except _STORE_FAULTS:
+            except (OSError, sqlite3.Error):
                 call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
         if types is None:
             document.spans += [
@@ -367,18 +364,15 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
         store = backend.store_for(pack_id)
     except ValueError:  # The pack has no store, which detect() has recorded.
         return []
-    try:
-        index = build_or_get_index(
-            store=store,
-            profile=policy.profile,
-            pack_id=pack_id,
-            entity_types=types,
-            rival_types=policy.spelling_rivals,
-            data_version_summary=backend.data_version_summary() or "",
-        )
-    except _STORE_FAULTS:
-        call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
-        return []
+    # A fault here is raised, as for the exact names, because no span could tell.
+    index = build_or_get_index(
+        store=store,
+        profile=policy.profile,
+        pack_id=pack_id,
+        entity_types=types,
+        rival_types=policy.spelling_rivals,
+        data_version_summary=backend.data_version_summary() or "",
+    )
     taken = {(span.start, span.end) for span in document.linked}
     taken |= {
         (hit.start, hit.end) for hit in document.exact_hits if names_an_entity(hit)

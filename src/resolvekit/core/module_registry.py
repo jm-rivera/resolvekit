@@ -374,7 +374,7 @@ def _holds_module(path: Path, module_id: str) -> bool:
     metadata_path = path / "metadata.json"
     try:
         metadata = DataPackMetadata.from_file(metadata_path)
-    except (OSError, TypeError, ValueError) as exc:
+    except (OSError, RecursionError, TypeError, ValueError) as exc:
         if isinstance(exc, OSError) and _is_missing(exc):
             return False
         raise ModuleRegistryError(

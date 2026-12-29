@@ -29,8 +29,8 @@ def coerce_lookup_input(value: object) -> str | None:
         return None if value != value else _numeric_to_str(value)  # noqa: PLR0124 - NaN without narrowing
     if isinstance(value, (list, tuple)) and value:
         err = TypeError(
-            "expected one str or number, not several; "
-            "to match many values use rk.bulk(values=[...])"
+            f"expected one str or number, got a {type(value).__name__}; "
+            "rk.bulk(values=[...]) takes many values, each one a str or a number"
         )
         setattr(err, "hint", "rk.bulk(values=[...])")  # noqa: B010
         raise err

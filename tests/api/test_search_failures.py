@@ -214,7 +214,7 @@ def test_failed_suggestions_leave_a_no_match(monkeypatch):
         assert asked
 
 
-def test_a_failed_build_is_named_by_every_later_lookup(monkeypatch):
+def test_a_failed_build_is_named_by_every_later_lookup(monkeypatch, caplog):
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         for source in resolver._runner._runners["geo"]._sources:
             if hasattr(source, "_do_build"):
@@ -223,6 +223,7 @@ def test_a_failed_build_is_named_by_every_later_lookup(monkeypatch):
             with pytest.raises(ResolutionError) as raised:
                 resolver.resolve_id("Zzyzx")
             assert isinstance(raised.value.__cause__, OSError)
+    assert caplog.text.count("the dictionary could not be read") == 1
 
 
 def test_a_failed_build_does_not_keep_the_resolver(monkeypatch):
