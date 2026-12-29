@@ -106,16 +106,18 @@ class TestModuleRegistry:
         with pytest.raises(DataModuleNotFoundError):
             get_module_path("geo.countries")
 
+    @pytest.mark.parametrize("extra", [{}, {"later": True}])
     def test_module_from_a_later_version_is_named_when_requested(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        extra: dict[str, bool],
     ) -> None:
         readable = _make_module_dir(tmp_path / "a", module_id="geo.countries")
         later = _make_module_dir(tmp_path / "b", module_id="geo.later")
         path = later / "metadata.json"
         metadata = json.loads(path.read_text())
-        path.write_text(
-            json.dumps(metadata | {"entity_schema_version": "2.0", "later": True})
-        )
+        path.write_text(json.dumps(metadata | {"entity_schema_version": "2.0"} | extra))
         register_module("geo.countries", readable)
         register_module("geo.later", later)
 

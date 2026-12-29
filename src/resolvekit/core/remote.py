@@ -212,13 +212,12 @@ def _verify_generation(path: Path, metadata: DataPackMetadata) -> None:
     published = DataPackMetadata.from_file(path / "metadata.json")
     if _file_identity(published) != _file_identity(metadata):
         raise ValueError(f"Cached metadata describes other files: {path}")
-    loader = DataPackLoader()
     # The path can be opened directly, which reads this metadata.
-    loader._check_readable(published)
+    published.check_readable()
     # Resolve the staged files directly. The public loader can redirect remote
     # metadata through the live cache, which would check the wrong generation.
     # The remote metadata makes this check share its digests with later loads.
-    loader._load_local(metadata, path)
+    DataPackLoader()._load_local(metadata, path)
 
 
 def _generation_is_verified(path: Path, metadata: DataPackMetadata) -> bool:

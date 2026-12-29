@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from resolvekit.core import datapack
 from resolvekit.core.datapack import (
     NORMALIZER_VERSION,
     DataPackLoader,
@@ -364,17 +365,7 @@ class TestPep440VersionCompare:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """End-to-end: a pack that needs 1.0b2 blocks a 1.0b1 runtime."""
-        import importlib.metadata as _ilm
-
-        # Pretend the runtime is 1.0b1
-        original_version = _ilm.version
-
-        def fake_version(name: str) -> str:
-            if name == "resolvekit":
-                return "1.0b1"
-            return original_version(name)
-
-        monkeypatch.setattr(_ilm, "version", fake_version)
+        monkeypatch.setattr(datapack, "_installed_version", lambda: "1.0b1")
 
         meta = _base_metadata()
         meta["min_resolvekit_version"] = "1.0b2"
@@ -390,16 +381,7 @@ class TestPep440VersionCompare:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Pack requiring 1.0b1 loads on a 1.0b1 runtime (equal)."""
-        import importlib.metadata as _ilm
-
-        original_version = _ilm.version
-
-        def fake_version(name: str) -> str:
-            if name == "resolvekit":
-                return "1.0b1"
-            return original_version(name)
-
-        monkeypatch.setattr(_ilm, "version", fake_version)
+        monkeypatch.setattr(datapack, "_installed_version", lambda: "1.0b1")
 
         meta = _base_metadata()
         meta["min_resolvekit_version"] = "1.0b1"

@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
 from typing import Any, Literal
 
@@ -63,6 +63,7 @@ def _is_version_below(actual: str, required: str) -> bool:
         return actual < required
 
 
+@cache
 def _installed_version() -> str:
     try:
         return importlib.metadata.version("resolvekit")
@@ -75,7 +76,6 @@ def _check_versions(
     module_id: str,
     entity_schema_version: str,
     min_resolvekit_version: str | None,
-    installed: str,
 ) -> None:
     """Refuse a pack that this resolvekit cannot read.
 
@@ -84,6 +84,7 @@ def _check_versions(
         IncompatibleVersionError: The entity schema version has another major
             number or another form.
     """
+    installed = _installed_version()
     if min_resolvekit_version is not None and _is_version_below(
         installed, min_resolvekit_version
     ):
@@ -386,9 +387,21 @@ class DataPackMetadata(BaseModel):
                     data.get("entity_schema_version", ENTITY_SCHEMA_VERSION)
                 ),
                 min_resolvekit_version=None if minimum is None else str(minimum),
-                installed=_installed_version(),
             )
             raise
+
+    def check_readable(self) -> None:
+        """Refuse a pack that this resolvekit cannot read.
+
+        Raises:
+            DataPackRuntimeVersionError: The pack requires a later resolvekit.
+            IncompatibleVersionError: The entity schema is not supported.
+        """
+        _check_versions(
+            module_id=self.module_id,
+            entity_schema_version=self.entity_schema_version,
+            min_resolvekit_version=self.min_resolvekit_version,
+        )
 
     def to_file(self, path: Path) -> None:
         """Write metadata to JSON file in canonical format."""
@@ -639,11 +652,6 @@ class DataPackLoader:
     def __init__(self, validate_checksums: bool = True):
         self._validate_checksums = validate_checksums
 
-    @cached_property
-    def _installed_version(self) -> str:
-        """The running resolvekit's version, looked up once for all packs."""
-        return _installed_version()
-
     def load(self, path: Path | str) -> LoadedDataPack:
         """Load a DataPack from a directory.
 
@@ -678,7 +686,7 @@ class DataPackLoader:
         metadata = DataPackMetadata.from_file(meta_path)
         metadata = _overlay_manifest_if_canonical(metadata, path)
 
-        self._check_readable(metadata)
+        metadata.check_readable()
 
         # Codes built by another normalizer version would not match.
         if metadata.normalizer_version != NORMALIZER_VERSION:
@@ -700,15 +708,6 @@ class DataPackLoader:
             effective_path,
             metadata_path=meta_path,
             metadata_generation=metadata_generation,
-        )
-
-    def _check_readable(self, metadata: DataPackMetadata) -> None:
-        """Refuse a pack whose metadata names versions that cannot be read here."""
-        _check_versions(
-            module_id=metadata.module_id,
-            entity_schema_version=metadata.entity_schema_version,
-            min_resolvekit_version=metadata.min_resolvekit_version,
-            installed=self._installed_version,
         )
 
     def _load_local(

@@ -196,7 +196,7 @@ Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle
 Opening a bundle always checks its data files and settings, and an invalid bundle raises
 `resolvekit.errors.BundleError`. Bundles, recipes and comparisons that an earlier
 development version saved still open, except those with a `SourceCapability` and bundles with overlays.
-A report from an earlier development version opens, but its parse cases cannot be compared with a new run.
+A report from an earlier development version opens, but it cannot be compared with a new run if it has a parse case or a case with a `ResolutionContext`.
 If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
 Pass `strict=True` to raise `BundleError` instead.
 
