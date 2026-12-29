@@ -115,7 +115,7 @@ def test_typo_explanation_reports_the_correction_even_after_promotion(resolver):
     [
         ("Netherlands", "country/NLD"),
         ("Holland", "country/NLD"),
-        ("WHO", "org/oecd:agency:928:1"),
+        ("WHO", "org/oecd:provider:928"),
         # The canonical name, stored as an alias, and the reverse.
         ("African Union", "groups/AU"),
         ("Afrique", "wikidataId/Q15"),
