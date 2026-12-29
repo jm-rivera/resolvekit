@@ -16,7 +16,6 @@ import pytest
 
 from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
-    RelationReplacementScope,
     apply_contribution,
 )
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
@@ -291,24 +290,24 @@ def test_apply_contribution_names_to_delete_runs_after_inserts(tmp_path: Path) -
 
 
 @pytest.mark.unit
-def test_apply_contribution_replaces_authoritative_relation_scope(
+def test_apply_contribution_deletes_relations_before_inserting(
     tmp_path: Path,
 ) -> None:
-    """A replacement scope removes stale rows without touching other relations."""
+    """A deleted link stays gone unless re-emitted, and other links stay."""
     db = _make_db(tmp_path)
     conn = sqlite3.connect(db)
     conn.executemany(
         "INSERT INTO relations VALUES (?, ?, ?, ?, ?)",
         [
-            # Removed from the authoritative member_of scope.
+            # Deleted.
             ("country/DEU", "member_of", "groups/WB", None, None),
-            # A historic member retained with its original bounded validity.
+            # Re-emitted with the same dates, and not deleted.
             ("country/FRA", "member_of", "groups/WB", "1960-01-01", "1970-01-01"),
-            # A retained member whose validity bounds changed.
+            # Deleted and re-emitted with another date.
             ("country/GBR", "member_of", "groups/WB", "2000-01-01", None),
-            # Different relation type, same target: outside the replacement scope.
+            # Different relation type, same target.
             ("country/DEU", "part_of", "groups/WB", None, None),
-            # Same relation type, different target: outside the replacement scope.
+            # Same relation type, different target.
             ("country/DEU", "member_of", "groups/OTHER", None, None),
         ],
     )
@@ -332,11 +331,13 @@ def test_apply_contribution_replaces_authoritative_relation_scope(
                 "valid_until": None,
             },
         ],
-        relation_scopes_to_replace=[
-            RelationReplacementScope(
-                target_id="groups/WB",
-                relation_type="member_of",
-            )
+        relations_to_delete=[
+            {
+                "entity_id": country,
+                "relation_type": "member_of",
+                "target_id": "groups/WB",
+            }
+            for country in ("country/DEU", "country/GBR")
         ],
     )
 

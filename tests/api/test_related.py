@@ -18,9 +18,9 @@ from resolvekit.core.api import Resolver
 from resolvekit.core.engine import HybridRouter, MultiPackRunner, PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
+    AmbiguousGroupError,
     AmbiguousResolutionError,
     EntityNotFoundError,
-    GroupNotFoundError,
     ResolutionError,
     UnknownCodeSystemError,
     UnknownOutputError,
@@ -29,6 +29,7 @@ from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
     EntityRecord,
     RelationRecord,
+    ResolutionStatus,
 )
 from resolvekit.core.model.entity import CodeRecord, NameRecord
 from resolvekit.packs.geo import GeoPack
@@ -989,10 +990,10 @@ def test_name_keeps_its_pack(shared_id: Resolver) -> None:
     ):
         assert shared_id.related(name, to="name") == [target]
         assert [e.entity_id for e in _records(shared_id.within(name))] == [child]
-        assert shared_id.members_of(name) == [child]
-        assert shared_id.is_member(child, name)
-        assert not shared_id.is_member(other_child, name)
-        assert shared_id.is_member(name, "Geo target") == (name == "Rockies")
+        assert shared_id.group(name).members() == [child]
+        assert other_child not in shared_id.group(name).members()
+        assert [group.name for group in shared_id.groups(member=child)] == [name]
+        assert shared_id.group(target).members() == ["shared/one"]
 
 
 def test_record_keeps_its_pack(shared_id: Resolver) -> None:
@@ -1012,9 +1013,7 @@ def test_id_in_two_packs_is_ambiguous(shared_id: Resolver) -> None:
         shared_id.related,
         shared_id.within,
         shared_id.diagnostics.unresolved_relations,
-        shared_id.members_of,
-        lambda text: shared_id.is_member("geo/child", text),
-        lambda text: shared_id.is_member(text, "geo/child"),
+        lambda text: shared_id.groups(member=text),
     ):
         with pytest.raises(AmbiguousResolutionError) as exc_info:
             lookup("shared/one")
@@ -1022,6 +1021,16 @@ def test_id_in_two_packs_is_ambiguous(shared_id: Resolver) -> None:
             ("geo", "shared/one"),
             ("org", "shared/one"),
         ]
+
+    with pytest.raises(AmbiguousGroupError) as ambiguous:
+        shared_id.group("shared/one")
+    assert set(ambiguous.value.calls) == {
+        'group("Rockies")',
+        'group("North & South")',
+    }
+    for pack in ("geo", "org"):
+        group = shared_id.group("shared/one", source=pack)
+        assert group.members() == [f"{pack}/child"]
 
 
 def test_name_shared_by_one_id_in_two_packs_is_ambiguous() -> None:
@@ -1095,16 +1104,16 @@ def test_failing_store(broken: str) -> None:
     healthy = "org" if broken == "geo" else "geo"
 
     group = stores[healthy].get_entity(f"{healthy}/group")
-    for text in (f"{healthy}/group", f"{healthy} union"):
-        assert resolver.members_of(text, as_of="2020-01-01") == [f"{healthy}/member"]
-        assert resolver.is_member(f"{healthy} member", text)
     assert resolver.entity(f"{healthy}/group") == group
     assert resolver.related(f"{healthy}/member") == [group]
 
+    # The failing store may hold links to any group, so no group can be opened.
+    for lookup in (resolver.group, lambda text: resolver.groups(member=text)):
+        for text in (f"{broken}/group", f"{broken} union", f"{healthy} union"):
+            with pytest.raises(ResolutionError) as exc_info:
+                lookup(text)
+            assert exc_info.value.status == ResolutionStatus.ERROR
     for text in (f"{broken}/group", f"{broken} union"):
-        with pytest.raises(ResolutionError) as exc_info:
-            resolver.members_of(text)
-        assert not isinstance(exc_info.value, GroupNotFoundError)
         for lookup in (resolver.related, resolver.within):
             with pytest.raises(sqlite3.OperationalError):
                 lookup(text)
