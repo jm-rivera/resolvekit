@@ -442,7 +442,7 @@ def _resolve_rows(
                     text, from_system
                 ):
                     checking_context = True
-                    checked = resolver._warn_unmatchable_context(
+                    checked = resolver._context_checks.warn_unmatchable(
                         row_context, text, deadline=deadline, checked=checked_names
                     )
                     checking_context = False
@@ -496,7 +496,7 @@ def _resolve_rows(
         originals.append(original)
 
     if used_parents:
-        resolver._warn_parent_terms(used_parents)
+        resolver._context_checks.warn_parent_terms(used_parents)
     return results, originals, indexer
 
 
