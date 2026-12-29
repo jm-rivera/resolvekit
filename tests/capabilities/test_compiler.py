@@ -199,6 +199,12 @@ def test_pack_owned_matching_accepts_one_threshold():
     assert compiled.plans["products"].preferred_types == ("item",)
     with pytest.raises(ValueError, match="supports only DefaultMatching"):
         compile_capabilities((ExactMatching(), ConfidenceThreshold(0.8)), opaque)
+    mixed = compile_capabilities(
+        (ExactMatching(), ForDomain("products", [DefaultMatching()])),
+        _CUSTOM | opaque,
+    )
+    assert mixed.plans["products"].opaque_default
+    assert not mixed.plans["custom"].includes(FuzzyMatching)
 
 
 def test_integer_and_float_thresholds_share_an_identity():

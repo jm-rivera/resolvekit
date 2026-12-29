@@ -216,6 +216,39 @@ def _effective[T: Capability](
     return None if found is None else (cast(T, found.declaration), found.path)
 
 
+def _effective_matching(
+    selection: tuple[_Located, ...], domain: str
+) -> tuple[tuple[_Located, ...], dict[Matching, str]]:
+    """The matching declarations of the domain's own scope, or the unscoped ones."""
+    scoped, unscoped = [], []
+    for located in selection:
+        if type(located.declaration) not in (*_RULES, Matcher):
+            (unscoped if located.domain is None else scoped).append(located)
+    # Expand both, so that an overridden selection is still checked.
+    unscoped_methods = _expand_matching(unscoped, domain)
+    scoped_methods = _expand_matching(scoped, domain)
+    if scoped:
+        return tuple(scoped), scoped_methods
+    return tuple(unscoped), unscoped_methods
+
+
+def _expand_matching(selection: list[_Located], domain: str) -> dict[Matching, str]:
+    """Map each matching method in one scope to the path that declares it."""
+    methods: dict[Matching, str] = {}
+    for located in selection:
+        declaration, path = located.declaration, located.path
+        if type(declaration) is DefaultMatching:
+            for matching in _DEFAULT_MATCHERS:
+                _add_matching(
+                    methods, matching, f"{path} → {matching.__name__}", domain
+                )
+        elif type(declaration) in _DEFAULT_MATCHERS:
+            _add_matching(methods, cast(Matching, type(declaration)), path, domain)
+        else:
+            raise TypeError(f"Unsupported capability at {path}")
+    return methods
+
+
 def _bind_matchers(
     selection: tuple[_Located, ...], domains: Mapping[str, DomainAvailability]
 ) -> tuple[BoundMatcher, ...]:
@@ -312,7 +345,6 @@ def _compile_domain(
     selection: tuple[_Located, ...],
     legacy_threshold: float | None,
 ) -> tuple[DomainPlan, DomainProfile]:
-    declarations: dict[Matching, str] = {}
     threshold = legacy_threshold
     threshold_path = (
         None if legacy_threshold is None else "confidence_threshold (legacy)"
@@ -323,21 +355,11 @@ def _compile_domain(
     types, types_path = (
         (preference[0].types, preference[1]) if preference else ((), None)
     )
-    explicit_fulltext = None
-    for located in selection:
-        declaration, path = located.declaration, located.path
-        if type(declaration) is DefaultMatching:
-            for matching in _DEFAULT_MATCHERS:
-                _add_matching(
-                    declarations, matching, f"{path} → {matching.__name__}", domain
-                )
-        elif type(declaration) in _DEFAULT_MATCHERS:
-            matching = cast(Matching, type(declaration))
-            _add_matching(declarations, matching, path, domain)
-            if matching is FullTextSearch:
-                explicit_fulltext = path
-        elif type(declaration) not in (*_RULES, Matcher):
-            raise TypeError(f"Unsupported capability at {path}")
+    matching, declarations = _effective_matching(selection, domain)
+    explicit_fulltext = next(
+        (item.path for item in matching if type(item.declaration) is FullTextSearch),
+        None,
+    )
     matchers = tuple(
         MatcherProfile(
             located.declaration.name,
@@ -351,11 +373,6 @@ def _compile_domain(
     )
 
     if not availability.supports_selection:
-        matching = [
-            located
-            for located in selection
-            if type(located.declaration) not in (*_RULES, Matcher)
-        ]
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
                 f"Domain {domain!r} supports only DefaultMatching(), "
