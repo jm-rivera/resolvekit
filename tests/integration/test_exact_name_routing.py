@@ -95,7 +95,7 @@ def test_custom_alias_equal_to_a_code_stays_ambiguous(custom):
     [
         ("ORANGE", "figi/BBG001S8C6V8"),
         ("Arcadia", "org/oecd:provider:1637"),
-        ("ECOWAS", "Economic_Community_of_West_African_States"),
+        ("ECOWAS", "undata-geo/G00500250"),
         ("DANIDA", "org/oecd:agency:DNK:2"),
         ("Bank of Thailand", "org/oecd:agency:THA:22"),
         # These names are stored with their punctuation.
@@ -103,7 +103,7 @@ def test_custom_alias_equal_to_a_code_stays_ambiguous(custom):
             "Central Statistics Office (CSO), Ireland",
             "dc/s/CentralStatisticsOfficeCsoIreland",
         ),
-        ("U.S. Department of Labor (DOL)", "dc/s/UsDepartmentOfLaborDol"),
+        ("U.S. Department of Labor (DOL)", "org/oecd:agency:USA:17"),
     ],
 )
 def test_bundled_org_name_resolves_to_its_owner(bundled, text, expected):
@@ -185,8 +185,8 @@ def test_nothing_stands_in_for_a_country_the_context_rules_out(bundled, text):
 @pytest.mark.parametrize(
     ("text", "owner"),
     [
-        ("International Monetary Fund (IMF)", "InternationalMonetaryFund"),
-        ("World Food Programme (WFP)", "UN_World_Food_Programme"),
+        ("International Monetary Fund (IMF)", "org/oecd:provider:907"),
+        ("World Food Programme (WFP)", "org/oecd:provider:966"),
     ],
 )
 def test_an_organization_named_in_full_is_no_stand_in(bundled, text, owner):
@@ -249,26 +249,7 @@ def test_short_words_do_not_match_bundled_abbreviations(bundled, text):
     ("text", "owners"),
     [
         ("CIRAD", {"org/oecd:agency:FRA:46", "org/oecd:agency:FRA:47"}),
-        # The Data Commons record "UNAIDS" folds into the OECD provider.
-        ("UNAIDS", {"org/oecd:agency:971:1", "org/oecd:provider:971"}),
-        (
-            "UNICEF",
-            {
-                "UNICEF",
-                "UN_Children_Fund",
-                "org/oecd:agency:963:1",
-                "org/oecd:agency:1022:4",
-            },
-        ),
-        (
-            "WFP",
-            {
-                "WFP",
-                "UN_World_Food_Programme",
-                "org/oecd:agency:966:1",
-                "org/oecd:agency:1022:8",
-            },
-        ),
+        ("OSCE", {"org/oecd:agency:PER:10", "org/oecd:provider:978"}),
     ],
 )
 def test_shared_name_lists_every_owner(bundled, text, owners):
@@ -541,7 +522,7 @@ def test_one_misspelt_word_makes_the_match_a_correction(bundled, text):
 
 
 def test_equal_corrections_rank_the_same_in_every_domain(bundled):
-    result = bundled.resolve("African Deveopment Bank")
+    result = bundled.resolve("Palestinan Authority")
     assert result.is_ambiguous
     assert {c.pack_id for c in result.candidates} == {"geo", "org"}
     assert all(c.is_spelling_correction for c in result.candidates)
@@ -657,7 +638,7 @@ def test_failing_domain_matters_only_if_it_can_hold_the_type(broken, monkeypatch
 
     typed = {"entity_types": ["geo.country"]}
     with Resolver.from_modules(
-        module_ids=["geo.countries", "org.providers"],
+        module_ids=["geo.countries", "org.institutions"],
         warm=False,
     ) as resolver:
         monkeypatch.setattr(resolver._runner._stores[broken], "lookup_name_exact", fail)

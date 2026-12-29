@@ -88,10 +88,10 @@ inputs, applies the territory migration, both label passes and the inventory,
 rebuilds the search indexes and compares every output with package metadata.
 It creates a **new** cache directory only on success.
 
-The replay needs the country IDs as owners of administrative links. It checks
-the bundled `geo.countries` IDs against `COUNTRY_IDS_SHA256` in
-`replay_remote.py`, the digest of the reviewed set. Other changes to that pack,
-such as region links, do not affect the optional packs. After a deliberate ID
+The replay needs the IDs of countries and continental unions as owners of
+administrative links. It checks the IDs of the bundled packs against
+`IDS_SHA256` in `replay_remote.py`, the digests of the reviewed sets. Other
+changes to these packs, such as region links, do not affect the optional packs. After a deliberate ID
 change, review the inventory links before updating the digest.
 
 ```bash
@@ -170,27 +170,15 @@ python -m scripts.data_maintenance.drop_group_links src/resolvekit/_data/geo/cou
 python -m scripts.release.sync_manifest
 ```
 
-## OECD codes and agency names
+## Organization records
 
-`refresh_org_codes` applies `builder/data/oecd_curation.yaml`, the duplicate
-records in `packs/org/data/same_as.json` and the two new names of the Democratic
-Republic of the Congo to the packaged countries, regions, governments and
-providers. The sources are in the comments of the YAML file. On 22 December
-2026 it added:
-
-- `oecd:provider` codes for 32 organization records and for EU Institutions.
-- The names and the DCID of a duplicate record on the record that replaces it.
-- The former names IFU and CDC Group, and the closing date of OPIC with its
-  successor.
-- The recipient wording "Latin America & Caribbean Regional" for code 498.
-
-On 23 December 2026 it added the name USAID and the two full forms of the U.S.
-Agency for International Development.
-
-It adds rows only, apart from the closing date, and a second run changes nothing.
+`scripts.build.build_organizations` applies the OECD lists, `oecd_curation.yaml`,
+`institutions.yaml` and `core/linking/data/retired_ids.json` to the packaged
+organizations and regions. The sources are in the comments of the YAML files. It
+writes only the packs whose rows change, and a second run changes nothing.
 
 ```bash
-python -m scripts.data_maintenance.refresh_org_codes src/resolvekit/_data
+python -m scripts.build.build_organizations
 python -m scripts.release.sync_manifest
 ```
 
@@ -205,7 +193,7 @@ as 917 for the European Commission, are not in its donor lists.
 
 ```bash
 python -I scripts/data_maintenance/refresh_oecd_channels.py DAC-CRS-CODES.xlsx
-python -m scripts.build.build_channels
+python -m scripts.build.build_organizations
 python -m scripts.release.sync_manifest
 ```
 

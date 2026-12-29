@@ -13,6 +13,7 @@ from resolvekit.core.errors_base import (
     ResolverError,
 )
 from resolvekit.core.model.result import CandidateSummary, ReasonCode, ResolutionStatus
+from resolvekit.core.renamed import RENAMED_MODULES
 
 if TYPE_CHECKING:
     from resolvekit.core.model.result import ResolutionResult
@@ -242,9 +243,10 @@ class DataModuleNotFoundError(ModuleRegistryError):
         self.module_id = module_id
         self.searched = searched or []
         locations = ", ".join(self.searched) if self.searched else "none"
-        super().__init__(
-            f"no module found for '{module_id}'; searched providers: {locations}"
-        )
+        message = f"no module found for '{module_id}'"
+        if (renamed := RENAMED_MODULES.get(module_id)) is not None:
+            message = f"the module '{module_id}' is now '{renamed}'"
+        super().__init__(f"{message}; searched providers: {locations}")
 
 
 class NoModulesInstalledError(ModuleRegistryError):

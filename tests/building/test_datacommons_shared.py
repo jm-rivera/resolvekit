@@ -127,10 +127,10 @@ def test_org_profile_maps_expected_name_kinds() -> None:
 def test_org_profile_maps_bounded_raw_types() -> None:
     assert (
         ORG_DOMAIN_PROFILE.entity_type_mapper("DevelopmentFinanceProviderEnum", {})
-        == "org.development_finance_provider"
+        == "org.institution"
     )
     assert ORG_DOMAIN_PROFILE.entity_type_mapper("LendingEntityEnum", {}) == (
-        "org.lending_entity"
+        "org.institution"
     )
 
 

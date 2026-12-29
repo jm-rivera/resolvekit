@@ -7,15 +7,12 @@
 (crdc)	1
 (cso),	1
 (dea)	1
-(dol)	1
 (e-stat)	1
 (ed)	1
 (eia)	1
 (embl-ebi)	1
 (encode)	1
-(epa)	1
 (eu)	2
-(fao)	1
 (fbi)	1
 (fec)	1
 (glims)	1
@@ -24,9 +21,7 @@
 (ibge)	1
 (ictv)	1
 (indec)	1
-(inegi)	1
 (kosa)	1
-(nasa)	1
 (nces)	1
 (nhtsa)	1
 (nih:	1
@@ -38,39 +33,33 @@
 (un	1
 (university	1
 (usan)	1
-(usda)	1
 (usgs)	1
-administration	4
+administration	3
 administrative	1
 adopted	1
-aeronautics	1
 affairs	1
 africa	1
-against	1
-agency	4
-agriculture	2
+agency	3
 america	1
 analysis	1
-and	14
+and	8
 angeles	1
 arab	1
 assessment	1
-assistance,	1
 atlas	2
 atmospheric	1
 australian	1
 australian bureau of statistics	1
 authority	1
-bank	2
+bank	1
 bayanat	1
 bioinformatics	1
 biology	1
 biotechnology	1
 board	1
 botanical	1
-brazil	2
+brazil	1
 brazil inpe - national institute for space research	1
-brazil ministry of development and social assistance, family and fight against hunger	1
 brazilian	1
 brazilian institute of geography and statistics (ibge)	1
 budget	1
@@ -101,7 +90,6 @@ commerce	1
 commission	1
 committee	1
 commons	1
-communities	1
 consortium	1
 control	2
 controller,	1
@@ -120,9 +108,9 @@ data	10
 data commons	1
 datameet	1
 denmark	1
-department	10
+department	8
 department of statistics singapore	1
-development	2
+development	1
 disease	1
 dna	1
 drug	1
@@ -141,22 +129,17 @@ encyclopedia	1
 encyclopedia of dna elements (encode)	1
 energy	3
 enforcement	1
-environmental	1
 european	4
 european molecular biology laboratory - european bioinformatics institute (embl-ebi)	1
 european union (eu) copernicus	1
 european union (eu) eurostat	1
 eurostat	1
-family	1
 federal	4
 federal emergency management agency	1
 feeding	1
 feeding america	1
-fight	1
 finland	1
 fire	1
-food	1
-food and agriculture organization (fao) of the united nations	1
 for	10
 foundation	2
 france	1
@@ -169,7 +152,7 @@ general	1
 general statistics office (gso), vietnam	1
 genome	1
 geoboundaries	1
-geography	2
+geography	1
 geological	1
 geosadak	1
 geosadak pmgsy national gis, india	1
@@ -178,16 +161,14 @@ gis,	1
 global	1
 global land ice measurements from space (glims)	1
 google	1
-government	1
 group	1
 health	4
 health:	2
 highway	1
-housing	2
+housing	1
 hub	1
 human	1
 humanitarian	1
-hunger	1
 ice	1
 identification	1
 implementation	1
@@ -206,7 +187,7 @@ informatics	1
 information	3
 inpe	1
 insights	1
-institute	10
+institute	9
 institutes	2
 institution	1
 interagency	1
@@ -221,11 +202,10 @@ jensen lab (university of copenhagen)	1
 justice	1
 korea	1
 lab	1
-labor	2
+labor	1
 laboratory	2
 land	1
 library	1
-local	1
 los	1
 management	1
 marineregions.org	1
@@ -233,21 +213,19 @@ maryland	1
 measurements	1
 medicine	1
 medicine,	1
-mexico	1
-mexico national institute of statistics and geography (inegi)	1
-ministry	4
+ministry	2
 mission	1
 molecular	1
 mongolian	1
 mongolian statistical service	1
 names	1
-national	24
+national	22
 national institute of statistics and censuses (indec)	1
 national institute of statistics and economic studies, france	1
 national institution for transforming india	1
 national statistical institute of bulgaria	1
 national statistical institute of poland	1
-nations	2
+nations	1
 ncbi)	1
 new	6
 new york botanical garden (nybg)	1
@@ -255,8 +233,9 @@ new york city department of education urban data	1
 new york state department of health	1
 new york university	1
 oceanic	1
+ocha	1
 ocha)	1
-of	48
+of	42
 office	6
 office of civil rights data	1
 official	1
@@ -267,7 +246,6 @@ open data for africa	1
 openfigi	1
 opportunity	1
 opportunity insights	1
-organization	1
 our	1
 our world in data	1
 performance	1
@@ -281,7 +259,6 @@ prevention	1
 programme	1
 progress	1
 project	2
-protection	1
 protein	1
 renewable	1
 research	1
@@ -299,20 +276,19 @@ service	2
 services	1
 singapore	1
 site	1
-social	1
 south	1
 south korea statistics agency (kosa)	1
 southafrica	1
 southafrica budget	1
-space	3
+space	2
 stadt	1
 stadt zurich open data	1
 stanford	1
 stanford university	1
 state	1
-states	7
+states	6
 statistical	3
-statistics	23
+statistics	22
 statistics canada	1
 statistics denmark	1
 statistics egypt	1
@@ -328,7 +304,7 @@ tennessee	1
 tennessee department of health	1
 texas	1
 texas department of health	1
-the	6
+the	5
 the central bureau of statistics, indonesia	1
 the human protein atlas	1
 the new york times	1
@@ -337,21 +313,18 @@ trace	1
 traffic	1
 transforming	1
 transportation	1
-u.s.	23
+u.s.	20
 u.s. bureau of economic analysis (bea)	1
 u.s. bureau of justice statistics (bjs)	1
 u.s. bureau of labor statistics (bls)	1
 u.s. census bureau	1
 u.s. centers for disease control and prevention (cdc)	1
 u.s. commerce data hub	1
-u.s. department of agriculture (usda)	1
 u.s. department of education (ed)	1
 u.s. department of housing and urban development (hud)	1
-u.s. department of labor (dol)	1
 u.s. energy information administration (eia)	1
 u.s. federal bureau of investigation (fbi)	1
 u.s. federal reserve	1
-u.s. national aeronautics and space administration (nasa)	1
 u.s. national center for education statistics (nces)	1
 u.s. national highway traffic safety administration (nhtsa)	1
 u.s. national institutes of health: national center for biotechnology information (nih: ncbi)	1
@@ -361,20 +334,18 @@ u.s. national renewable energy laboratory (nrel)	1
 u.s. national science foundation	1
 u.s. national wildfire coordinating group	1
 u.s. office for civil rights	1
-uk	2
-uk ministry of housing communities and local government	1
+uk	1
 uk office for national statistics	1
 union	2
 unique	1
 unique identification authority of india	1
-united	10
+united	8
 united arab emirates (uae) bayanat open data portal	1
 united nations office for the coordination of humanitarian affairs (un ocha)	1
 united states adopted names (usan) council	1
 united states bureau of transportation statistics	1
 united states census bureau	1
 united states drug enforcement agency (dea)	1
-united states environmental protection agency (epa)	1
 united states federal election commission (fec)	1
 united states geological service (usgs)	1
 university	3
@@ -389,8 +360,7 @@ wikimedia foundation	1
 wildfire	1
 wildland	1
 wildland fire interagency geospatial services	1
-world	3
-world bank	1
+world	2
 york	5
 zealand	1
 zurich	1

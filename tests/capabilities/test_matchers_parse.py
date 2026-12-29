@@ -33,7 +33,7 @@ AMBIGUOUS = ResolutionStatus.AMBIGUOUS
 NO_MATCH = ResolutionStatus.NO_MATCH
 
 KENYA = "country/KEN"
-WORLD_BANK = "dc/s/WorldBank"
+WORLD_BANK = "undata-geo/G00700300"
 # Two agencies with the type that detection gives "FK", which no lookup links.
 USAID = "org/oecd:agency:USA:1"
 AFD = "org/oecd:agency:FRA:3"
