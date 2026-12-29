@@ -60,7 +60,7 @@ print(repr(r))
 # AMBIGUOUS — candidates:
 #   Congo [DRC], CD: country/COD (score=0.94)
 #   Congo [Republic], CG: country/COG (score=0.93)
-#   .refinements() finds a context= that selects one
+#   .refinements() looks for a context= for each
 ```
 
 `refinements()` returns a context for each candidate that one more filter selects, by entity ID:
@@ -73,7 +73,7 @@ rk.resolve("Congo", context=found["country/COG"]).entity_id
 # 'country/COG'
 ```
 
-The filter is a country, an entity type, a parent or an attribute. Each context has been looked up and gave its candidate. A candidate that no single filter selects is left out. The lookups run when you call the method, so use it to help a person choose, and not on every row of a large table.
+The filter is a country, an entity type, a parent or an attribute. Each context has been looked up and gave its candidate. A candidate that no such filter selects is left out. The lookups run when you call the method, and ask your own matchers again, so use it to help a person choose, and not on every row of a large table.
 
 ## Inspecting ambiguity without resolving
 

@@ -3792,11 +3792,9 @@ class Resolver:
         *,…)`` / ``parse`` / ``bulk`` where the *subject* is positional and
         *options* are keyword-only.
 
-        When the same ``id`` value appears in more than one row, the first
-        occurrence's ``canonical_name`` and ``entity_type`` win; later rows
-        with the same ``id`` do not replace them but still contribute their
-        codes and aliases, which accumulate onto the entity.  The build is
-        sized for up to ~1e5 rows; larger inputs are accepted but will be slower.
+        Two rows cannot have the same ``id``. Put several aliases of one entity
+        in one row, as a list. The build is sized for up to ~1e5 rows. Larger
+        inputs are accepted but are slower.
 
         Args:
             data: Records in any supported form — ``list[dict]``, ``dict``
@@ -3838,6 +3836,8 @@ class Resolver:
             A new :class:`Resolver` resolving against the built pack.
 
         Raises:
+            RecordsError: If records have no name, a repeated ID, or a value
+                that cannot be stored. It lists all of them.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* column does not exist
@@ -3977,6 +3977,9 @@ class Resolver:
                 entry in *link_on*. The message gives the row counts.
 
         Raises:
+            RecordsError: If records have a value that cannot be stored, do not
+                link when ``on_miss="error"``, or would create an entity with
+                the ID of a loaded one. It lists all of them.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.

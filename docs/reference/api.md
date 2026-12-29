@@ -862,7 +862,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 |---|---|---|
 | `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by score. |
 | `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: [`"minimal"`, `"standard"`, `"full"`](../explanation/scores.md#inspecting-a-decision), not case-sensitive. Raises `ExplainNotAvailableError` on detached results. |
-| `.refinements()` | `dict[str, ResolutionContext]` | For an ambiguous result, a context that selects each candidate, by entity ID. Each one adds a single filter to the context of the call and has been looked up. A candidate that no single filter selects is left out. Raises [`ResolutionError`](#resolutionerror) on detached results. |
+| `.refinements()` | `dict[str, ResolutionContext]` | For an ambiguous result, a context that selects each candidate, by entity ID. Each one adds a country, an entity type, a parent or an attribute to the context of the call, and has been looked up with `resolve()`. A candidate that no such filter selects is left out. Raises [`ResolutionError`](#resolutionerror) on detached results. |
 | `.to_dict()` | `dict` | JSON-serializable dict (delegates to `model_dump()`). |
 | `.to_json(indent=None)` | `str` | JSON string. |
 
@@ -1626,6 +1626,7 @@ A subclass that does not set its own `code` has its parent's.
 | `NoModulesInstalledError` | `no_modules_installed` |
 | `OutputMissingError` | `output_missing` |
 | `OverlayConstraintError` | `overlay_constraint` |
+| `RecordsError` | `invalid_records` |
 | `RegistryError` | `registry_error` |
 | `ResolutionError` | `resolution_error` |
 | `ResolutionTimeoutError` | `resolution_timeout` |
@@ -1757,6 +1758,32 @@ try:
 except EntityNotFoundError as e:
     print(e)
 ```
+
+### `RecordsError(ValueError, ResolverError)` { #recordserror }
+
+Raised by `Resolver.from_records()`, `Resolver.augment()` and recipes with records when a table has records that cannot be used. The message lists the first ten problems.
+
+```python
+from resolvekit.errors import RecordsError
+```
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.problems` | `tuple[RecordProblem, ...]` | Every problem found, in record order. |
+| `.table` | `str | None` | Name of the recipe input, or `None` outside a recipe. |
+
+A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`:
+
+| `code` | Meaning |
+|---|---|
+| `missing_id` | The ID column has no value. Only recipes require one. |
+| `repeated_id` | An earlier record of `from_records()` has the same ID. |
+| `empty_name` | No name column has a value. |
+| `invalid_value` | An attribute is not a finite scalar. |
+| `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
+| `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
+
+Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others.
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 

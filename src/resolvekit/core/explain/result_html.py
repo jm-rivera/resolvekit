@@ -34,15 +34,16 @@ def status_badge_html(status: ResolutionStatus) -> str:
     )
 
 
-def code_system_calls(result: ResolutionResult) -> list[str]:
-    """Return one ``from_system=`` call for each candidate that owns the text."""
+def code_system_choices(result: ResolutionResult) -> list[str]:
+    """Return the ``from_system=`` that selects each candidate that owns the text."""
     from resolvekit.core.errors import separating_code_systems
 
-    if result.query_text is None:
-        return []
+    # There is one system for each candidate, or none at all.
     return [
-        f"resolvekit.resolve(text={result.query_text!r}, from_system={system!r})"
-        for system in separating_code_systems(result.candidates)
+        f"from_system={system!r} selects {candidate.entity_id}"
+        for candidate, system in zip(
+            result.candidates, separating_code_systems(result.candidates), strict=False
+        )
     ]
 
 
@@ -82,8 +83,8 @@ def result_repr_html(result: ResolutionResult) -> str:
         table_rows.append(f"<tr><th>reasons</th><td>{reasons}</td></tr>")
     if result.status == ResolutionStatus.AMBIGUOUS:
         table_rows.extend(
-            f"<tr><th>try</th><td><code>{escape(call)}</code></td></tr>"
-            for call in code_system_calls(result)
+            f"<tr><th>choice</th><td><code>{escape(choice)}</code></td></tr>"
+            for choice in code_system_choices(result)
         )
     rows_html = "\n".join(table_rows)
     return scoped_table(prefix="rk-result", rows_html=rows_html, css_class="rk-result")

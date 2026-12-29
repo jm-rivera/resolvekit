@@ -12,6 +12,7 @@ from resolvekit.core.api.cache import CacheInfo
 from resolvekit.core.api.groups import Group, GroupList, Membership
 from resolvekit.core.api.info import ResolverInfo
 from resolvekit.core.api.modules import ModuleInfo
+from resolvekit.core.errors import RecordProblem
 from resolvekit.core.explain.scorecard import Scorecard, Verbosity
 from resolvekit.core.explain.sink import LoggingTraceSink
 from resolvekit.core.model import EntityRecord, ResolutionContext, ResolutionResult
@@ -39,6 +40,7 @@ __all__ = [
     "Membership",
     "ModuleInfo",
     "ReasonCode",
+    "RecordProblem",
     "ResolutionContext",
     "ResolutionResult",
     "ResolutionStatus",

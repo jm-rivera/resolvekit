@@ -24,6 +24,7 @@ from resolvekit.core.byod.cache import (
 )
 from resolvekit.core.byod.intake import ByodRecord, RecordSchema, normalize_records
 from resolvekit.core.datapack import ByodOverlayMetadata, DataPackLoader, LoadedDataPack
+from resolvekit.core.errors import RecordProblem, RecordsError
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.linking.base_linker import NameLinkKey
 from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
@@ -54,6 +55,10 @@ def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Normali
     )
 
     return GenericDataPackBuilder, _CustomBuildNormalizer()
+
+
+class _IdInUseError(ValueError):
+    """A record that creates an entity has the ID of a visible one."""
 
 
 class ByodBuildOutcome(NamedTuple):
@@ -184,7 +189,7 @@ def build_byod_pack(
             source.assert_unchanged()
         return pack
 
-    normalized = normalize_records(records, schema)
+    normalized = normalize_records(records, schema, all_new=not resolved_link_on)
     identity = byod_build_identity(
         records=normalized,
         domain=domain,
@@ -210,7 +215,6 @@ def build_byod_pack(
     try:
         tally = _run_build(
             records=normalized,
-            name_columns=schema.names,
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
@@ -256,7 +260,6 @@ def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
 def _run_build(
     *,
     records: list[ByodRecord],
-    name_columns: list[str],
     domain: str,
     namespace: str,
     pack_type: str,
@@ -293,6 +296,7 @@ def _run_build(
         skipped = 0
         ambiguous = 0
         errors: list[str] = []
+        problems: list[RecordProblem] = []
         created_ids: dict[str, None] = {}
 
         reserved_seeds = (
@@ -310,7 +314,7 @@ def _run_build(
                     borrowed_store is not None
                     and borrowed_store.get_entity(entity_id) is not None
                 ):
-                    raise ValueError(f"Cannot mint existing entity {entity_id!r}")
+                    raise _IdInUseError(f"Cannot mint existing entity {entity_id!r}")
                 return entity_id
             for index in counter:
                 generated = f"{scope}{index}"
@@ -325,10 +329,13 @@ def _run_build(
             raise RuntimeError("Entity ID allocator exhausted")
 
         query_normalizer = None
+        may_link = None
         if domain == "org":
+            from resolvekit.packs.org._company import may_name
             from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 
             query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
+            may_link = may_name
 
         def name_forms(name: str) -> tuple[str, ...]:
             stored = normalizer.normalize_name(name)
@@ -344,18 +351,7 @@ def _run_build(
             return (stored,) if stored else ()
 
         for row_index, record in enumerate(records):
-            # Minting needs a name. Raising here names the row and column, which the
-            # builder's RuntimeError does not.
             canonical_name = record.canonical_name
-            if canonical_name is None and not resolved_link_on:
-                col_hint = (
-                    name_columns[0] if len(name_columns) == 1 else str(name_columns)
-                )
-                raise ValueError(
-                    f"record {row_index}: {col_hint!r} is empty — "
-                    "every record must have a non-empty name"
-                )
-
             if verified and canonical_name is None and len(record.aliases) == 1:
                 canonical_name = record.aliases[0]
             forms = name_forms(canonical_name) if canonical_name is not None else ()
@@ -364,7 +360,12 @@ def _run_build(
             name_value_norm: tuple[str, ...] | NameLinkKey = forms
             if canonical_name is not None and len(forms) == 2:
                 name_value_norm = NameLinkKey(
-                    current=forms[0], legacy=forms[1], original=canonical_name
+                    current=forms[0],
+                    legacy=forms[1],
+                    original=canonical_name,
+                    may_link=partial(may_link, canonical_name)
+                    if may_link is not None
+                    else None,
                 )
             link_keys = resolved_link_on
             if not verified:
@@ -393,7 +394,8 @@ def _run_build(
                     link_keys=link_keys,
                     name_value_norm=name_value_norm,
                     valid_systems=valid_systems,
-                    on_miss=on_miss,
+                    # A miss is reported below, with every other one.
+                    on_miss="skip" if on_miss == "error" else on_miss,
                     mint_entity_id=partial(allocate_id, record.entity_id_seed),
                     mint_canonical_name=canonical_name,
                     mint_canonical_name_norm=forms[0] if forms else None,
@@ -401,6 +403,9 @@ def _run_build(
                     borrowed_store=borrowed_store,
                     lookup_codes=record.lookup_codes if verified else None,
                 )
+            except _IdInUseError as exc:
+                problems.append(RecordProblem(row_index, None, "id_in_use", str(exc)))
+                continue
             except ValueError as exc:
                 if not verified:
                     raise
@@ -412,6 +417,17 @@ def _run_build(
                 minted += 1
                 if result.entity_id is not None:
                     created_ids[result.entity_id] = None
+            elif on_miss == "error":
+                assert result.status != "linked"
+                problems.append(
+                    RecordProblem(
+                        row_index,
+                        None,
+                        result.status,
+                        f"no single entity to link to ({result.status}): "
+                        f"{result.message}",
+                    )
+                )
             elif result.status == "ambiguous":
                 ambiguous += 1
             else:
@@ -419,6 +435,8 @@ def _run_build(
                 if result.status == "invalid_key":
                     errors.append(f"record {row_index}: {result.message}")
 
+        if problems:
+            raise RecordsError(problems)
         builder.finalize()
 
         if pack_type == "overlay":

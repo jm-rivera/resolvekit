@@ -683,11 +683,25 @@ class DecisionPolicy(ABC):
         """
         ...
 
-    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
-        """Whether full-text search may match an entity by *text*.
+    def _text_identifies(
+        self,
+        text: str,
+        names: Sequence[str],
+        entity_type: str,
+        *,
+        typed: str,
+        runner_up: bool,
+    ) -> bool:
+        """Whether *text* is enough of one of *names* to match their entity.
 
-        *text* consists of words of *name*, a stored name of the entity. Text that
-        identifies the entity by none of its names is no match for it. The default
-        accepts any part of a name.
+        Args:
+            text: The query, or the query with its spelling corrected.
+            names: Every stored name and code of the entity.
+            entity_type: Type of the entity.
+            typed: The query, without a correction.
+            runner_up: Whether the text is only part of the best match's name too.
+
+        Returns:
+            True by default, which accepts any part of a name.
         """
         return True

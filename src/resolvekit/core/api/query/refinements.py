@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import math
+import warnings
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.engine.enrichment import derive_parent_context
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.model.query import AttributeValue, ResolutionContext
 
 if TYPE_CHECKING:
@@ -23,8 +24,8 @@ def checked_refinements(
 ) -> dict[str, ResolutionContext]:
     """Return a context for each candidate that one more filter selects.
 
-    Each context is looked up, and kept only if it gives that candidate. A filter
-    that other candidates also pass is not tried.
+    Each context is passed to ``resolve()``, and kept only if it gives that
+    candidate. Filters that no other candidate passes are tried first.
     """
     if (
         not result.is_ambiguous
@@ -42,38 +43,45 @@ def checked_refinements(
         for candidate in result.candidates
         if (entity := resolver._read_entity(candidate.pack_id, candidate.entity_id))
     ]
-    options = {
-        entity.entity_id: [
+    options = [
+        [
             option
             for option in _options(entity, entities, resolver)
             if option[0] in usable
             and (option[0] == "attributes" or not getattr(base, option[0]))
         ]
         for entity in entities
-    }
+    ]
     found = {}
-    for entity_id, own in options.items():
+    for entity, own in zip(entities, options, strict=True):
         others = [
-            option
-            for other, theirs in options.items()
-            if other != entity_id
-            for option in theirs
+            option for theirs in options if theirs is not own for option in theirs
         ]
-        for option in own:
-            if option in others:
-                continue
+        for option in sorted(own, key=others.__contains__):
             context = _extended(base, option)
-            answer = resolver.resolve_explained(
+            if _selected(resolver, result, context) == entity.entity_id:
+                found[entity.entity_id] = context
+                break
+    return found
+
+
+def _selected(
+    resolver: Resolver, result: ResolutionResult, context: ResolutionContext
+) -> str | None:
+    """Return the entity that the text of *result* gives with *context*."""
+    domain = result._resolve_domain
+    with warnings.catch_warnings():
+        # The caller did not choose this context. resolve() warns if they use it.
+        warnings.simplefilter("ignore", ResolvekitWarning)
+        try:
+            answer = resolver.resolve(
                 result.query_text,
                 domain=list(domain) if domain is not None else None,
                 context=context,
-                timeout=math.inf,
-                _matcher_answers=result._matcher_answers,
-            ).result
-            if answer.entity_id == entity_id:
-                found[entity_id] = context
-                break
-    return found
+            )
+        except ValueError:  # Such as a parent whose members on as_of are unknown.
+            return None
+    return answer.entity_id
 
 
 def _options(
@@ -86,11 +94,13 @@ def _options(
     yield "entity_types", frozenset({entity.entity_type})
     for relation in entity.relations:
         yield "parent_ids", [relation.target_id]
-    for name, value in entity.attributes.items():
-        # An attribute that the other candidates lack says little about the choice.
-        if isinstance(value, AttributeValue) and any(
-            name in other.attributes for other in candidates if other is not entity
-        ):
+    # An attribute that other candidates have too says more about the choice.
+    compared = {
+        name for other in candidates if other is not entity for name in other.attributes
+    }
+    for name in sorted(entity.attributes, key=lambda name: name not in compared):
+        value = entity.attributes[name]
+        if isinstance(value, AttributeValue):
             yield "attributes", {name: value}
 
 

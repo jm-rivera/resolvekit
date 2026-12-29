@@ -610,11 +610,8 @@ class TestFromRecordsOrgDomain:
         ):
             assert augmented.resolve("Telltale").entity_id == "org/inc"
 
-    def test_duplicate_alias_across_rows_and_augmentations(self) -> None:
-        records = [
-            {"id": "one", "name": "Foundation", "alias": alias}
-            for alias in ("C&A", "CA")
-        ]
+    def test_duplicate_alias_in_a_row_and_across_augmentations(self) -> None:
+        records = [{"id": "one", "name": "Foundation", "alias": ["C&A", "CA"]}]
         with Resolver.from_records(
             records, domain="org", name="name", id="id", aliases="alias", cache=False
         ) as resolver:

@@ -737,9 +737,7 @@ class SymSpellSource(CandidateSource):
     ) -> list[Any]:
         """Return SymSpell suggestions for *text*, or [] if unavailable.
 
-        Public interface used by the runner to suggest candidates
-        without reaching into the source's internal dictionary.
-        Triggers the lazy build on first call.
+        The runner uses it to suggest candidates for a miss. Triggers the lazy build on first call.
         """
         self._ensure_built()
         if self._sym_spell is None:
@@ -748,14 +746,9 @@ class SymSpellSource(CandidateSource):
         if verbosity is None:
             return []
         distance = self._max_edit if max_edit_distance is None else max_edit_distance
-        try:
-            return list(
-                self._sym_spell.lookup(
-                    text, verbosity.CLOSEST, max_edit_distance=distance
-                )
-            )
-        except Exception:
-            return []
+        return list(
+            self._sym_spell.lookup(text, verbosity.CLOSEST, max_edit_distance=distance)
+        )
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm

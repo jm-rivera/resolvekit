@@ -650,8 +650,9 @@ class ResolutionResult(BaseModel):
         ``resolver.resolve(text, context=...)`` with the context gives the
         candidate. Each one adds a country, an entity type, a parent or an
         attribute to the context of the original call, and has been looked up in
-        its domains. Custom matchers are not asked again. A candidate that no single
-        filter selects is left out.
+        its domains. The lookups ask custom matchers again, and do not use the
+        ``min_tier`` or ``prefer_types`` of the call. A candidate that no such filter
+        selects is left out.
 
         Returns:
             The contexts by entity ID, in the order of ``candidates``. Empty when
@@ -662,13 +663,14 @@ class ResolutionResult(BaseModel):
                 longer referenced, or the result was loaded from JSON or a pickle.
         """
         from resolvekit.core.errors import ResolutionError
+        from resolvekit.core.errors_base import ResolverClosedError
 
         resolver = self._explainer() if self._explainer is not None else None
-        cause: RuntimeError | None = None
+        cause: ResolverClosedError | None = None
         if resolver is not None:
             try:
                 return resolver._refine(self)
-            except RuntimeError as exc:  # The resolver has been closed.
+            except ResolverClosedError as exc:
                 cause = exc
         raise ResolutionError(
             status=self.status,
@@ -728,7 +730,7 @@ class ResolutionResult(BaseModel):
             yield "  " + (f"{label}: " if label else "") + f"{c.entity_id}{score}"
 
     def __repr__(self) -> str:  # explicit by design
-        from resolvekit.core.explain.result_html import code_system_calls
+        from resolvekit.core.explain.result_html import code_system_choices
 
         s = self.status.value
         if self.status == ResolutionStatus.RESOLVED:
@@ -739,10 +741,14 @@ class ResolutionResult(BaseModel):
         if self.status == ResolutionStatus.AMBIGUOUS:
             if self.candidates:
                 lines = ["AMBIGUOUS — candidates:", *self._candidate_lines()]
-                if calls := code_system_calls(self):
-                    lines += ["  try:", *(f"    {call}" for call in calls)]
-                elif self._explainer is not None:
-                    lines.append("  .refinements() finds a context= that selects one")
+                if choices := code_system_choices(self):
+                    lines += (f"  {choice}" for choice in choices)
+                elif (
+                    self._explanation_source is None
+                    and self._explainer is not None
+                    and self._explainer() is not None
+                ):
+                    lines.append("  .refinements() looks for a context= for each")
                 return "\n".join(lines)
             return f"ResolutionResult(status='{s}', candidates=0)"
         if self.status == ResolutionStatus.NO_MATCH:

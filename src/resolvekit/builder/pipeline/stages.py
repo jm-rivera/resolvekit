@@ -240,8 +240,8 @@ def stage_normalize(context: BuildContext) -> None:
 def stage_materialize(context: BuildContext) -> None:
     """Insert normalized rows into per-domain staging SQLite files.
 
-    For geo domains, materialized data is also merged into the shared geo
-    store using an interruption-safe temporary DB workflow.
+    The geo rows are then merged into the shared geo store, one transaction for
+    each unit.
     """
     for domain in context.state.domains():
         ensure_sqlite_schema(staging_db_path(context.staging_dir, domain))
@@ -278,7 +278,7 @@ def stage_canonicalize(context: BuildContext) -> None:
     """
     reports: dict[str, dict[str, object]] = {}
     for domain in context.state.domains():
-        db_path = canonical_staging_db(context, domain, phase="canonicalize")
+        db_path = canonical_staging_db(context, domain)
         if not db_path or not db_path.exists():
             reports[domain] = {"skipped": "no staging DB"}
             continue
@@ -332,7 +332,7 @@ def stage_reconcile(context: BuildContext) -> None:
                 f"No source adapter registered for domain '{domain}'."
             )
 
-        db_path = canonical_staging_db(context, domain, phase="reconcile")
+        db_path = canonical_staging_db(context, domain)
         if not db_path or not db_path.exists():
             raise BuildExecutionError(f"Missing staging DB for domain '{domain}'.")
 
@@ -366,7 +366,7 @@ def stage_validate(context: BuildContext) -> None:
     structural_issues: dict[str, list[str]] = {}
 
     for domain in context.state.domains():
-        db_path = canonical_staging_db(context, domain, phase="validate")
+        db_path = canonical_staging_db(context, domain)
         if not db_path or not db_path.exists():
             raise BuildExecutionError(f"Missing staging DB for domain '{domain}'.")
 
@@ -405,7 +405,7 @@ def stage_package(context: BuildContext) -> None:
     for recipe in context.plan.recipes:
         recipe_id = recipe.module_id
         version = str(versions[recipe_id])
-        staging_db = canonical_staging_db(context, recipe.domain, phase="package")
+        staging_db = canonical_staging_db(context, recipe.domain)
         if staging_db is None or not staging_db.exists():
             skipped_modules.append(
                 {
