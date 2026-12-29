@@ -16,9 +16,15 @@ from resolvekit.capabilities import (
     FuzzyMatching,
     Match,
     Matcher,
+    Reject,
 )
 from resolvekit.core.errors import UnknownCodeSystemError
-from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit.core.model import (
+    MatchTier,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionStatus,
+)
 from resolvekit.specs import Column
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -54,14 +60,17 @@ class Function:
         self.delay = delay
         self.slow_on = slow_on
         self.calls = []
+        self.questions = []
 
-    def __call__(self, texts):
+    def __call__(self, questions):
+        texts = [question.text for question in questions]
+        self.questions += questions
         self.calls.append(texts)
         if self.slow_on is None or self.slow_on in texts:
             time.sleep(self.delay)
         if self.fails_on.intersection(texts):
             raise OSError("no connection")
-        return {text: self.known[text] for text in texts if text in self.known}
+        return [self.known.get(text, []) for text in texts]
 
     @property
     def asked(self):
@@ -390,6 +399,41 @@ def test_an_answer_does_not_bring_back_a_continent(base):
     guess = inexact({"Africa": suggest(USAID)})
     assert links(parse(base, "All of Africa", guess)) == {}
     assert guess.function.asked == []
+
+
+@pytest.mark.parametrize("include_nil", [False, True])
+def test_a_rejected_mention_is_dropped(base, include_nil):
+    guess = inexact({"FK": suggest(USAID)})
+    matcher = exact(dict.fromkeys(["Kenya", "FK", "Africa"], Reject()))
+    text = "Kenya, FK, Africa and France"
+    parsed = parse(base, text, matcher, guess, include_nil=include_nil)
+    assert links(parsed) == {"France": "country/FRA"}
+    for surface in ("Kenya", "FK", "Africa"):
+        assert dropped(parsed, surface) == {"matcher_rejected"}
+    assert guess.function.asked == []
+
+
+def test_a_rejection_counts_only_for_mentions_in_the_domains_of_the_matcher(base):
+    # Both domains detect "Cyprus".
+    matcher = exact({"Kenya": Reject(), "Cyprus": Reject(), "World Bank": Reject()})
+    text = "Kenya, Cyprus and the World Bank"
+    parsed = parse(base, text, ForDomain("org", [matcher]))
+    assert links(parsed) == {"Kenya": KENYA, "Cyprus": "country/CYP"}
+    assert dropped(parsed, "World Bank") == {"matcher_rejected"}
+
+
+def test_a_rejection_against_another_answer_is_ambiguous(base):
+    names = replace(exact({"Kenya": [Match(id=KENYA)]}), name="names")
+    [mention] = parse(base, "Aid to Kenya", exact({"Kenya": Reject()}), names)
+    assert mention.resolution.reasons == (ReasonCode.MATCHER_CONFLICT,)
+
+
+def test_a_question_about_a_mention_holds_the_context_of_the_call(base):
+    matcher = exact()
+    parse(base, "Aid to Cyprus", matcher, context={"country": "CYP"})
+    [question] = matcher.function.questions
+    assert (question.text, question.domains) == ("Cyprus", {"geo", "org"})
+    assert question.context == ResolutionContext(country="CYP")
 
 
 def test_a_matcher_in_one_domain_answers_only_there(base):

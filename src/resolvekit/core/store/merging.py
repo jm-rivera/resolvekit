@@ -45,7 +45,7 @@ def _merge_pools(
 ) -> list[_SearchHit]:
     """Merge base and overlay hits into at most ``limit`` rows, one per entity.
 
-    Each pool holds up to ``limit`` visible hits. Entities an overlay hit always
+    Each pool holds up to ``limit`` visible hits. Entities with an overlay hit always
     survive; base hits fill the remaining slots in base order, so a base that
     alone fills ``limit`` cannot push an overlay's alias out. Base rows come
     first, and an entity hit by both keeps its base row.
@@ -246,7 +246,7 @@ class MergingCompositeStore(EntityStore):
         return policy is not None and not policy.allow_new_entities
 
     def _is_overlay_blocked(self, store_index: int, entity_id: str) -> bool:
-        """Check if an entity from an overlay store should be filtered out."""
+        """Return whether an overlay entity must be filtered out."""
         if self._base_entity_ids is None:
             return False
         policy = self._overlay_policies[store_index]

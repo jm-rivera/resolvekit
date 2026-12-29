@@ -71,7 +71,7 @@ Suggestions come from [your own inexact function](match-with-your-own-function.m
 
 Some results settle a tie between two entities. A tie settled by `prefer_types` counts as exact. A tie settled in favour of a group, such as `European Union`, is judged by how the group itself matched.
 
-Export and import from the original `BulkResult` so the review can check every occurrence of each value, including any resolved rows. The CSV and crosswalk store one choice per exact input value, so they cannot record separate choices for the same name under different contexts.
+Export and import from the original `BulkResult` so the review can check every occurrence of each value, including any resolved rows. The CSV and crosswalk store one choice per exact input value. A value resolved with a date or another context per row is stored when every row gave the same entity. Rows that gave different entities, or a mix of matches, ambiguous results and no match, need separate choices, which one crosswalk cannot record.
 
 When combining results, keep the same candidate IDs and pack for each repeated value. A filled CSV with different choices for the same value also raises `ValueError`.
 
@@ -86,7 +86,7 @@ Frnace,resolved,...,country/FRA,typo
 Atlantis,resolved,...,IGNORE,not a real place
 ```
 
-The `chosen` value is an entity ID (`country/COG`), not a code like `COG`. The same decisions then work for any output, such as `iso3` or `dcid`. The `note` column is for the reviewer and is ignored on read.
+The `chosen` value is an entity ID (`country/COG`), not a code like `COG`. The same decisions then work for any output, such as `iso3` or `dcid`. The `note` column is for the reviewer and is ignored on read. It holds `matcher_rejected` if a [custom matcher](match-with-your-own-function.md#reject-a-text) rejected the value, and is empty otherwise.
 
 ### 4. Build the crosswalk and re-run
 
@@ -163,7 +163,7 @@ check.summary().ambiguous   # 0
 
 ## Troubleshooting
 
-**`ValueError` reporting conflicting recorded contexts or resolution outcomes** occurs when a value to review has conflicting rows, or when a filled CSV supplies a choice for such a value. For example, reviewing `Springfield` under two countries requires independent choices. Split the input into groups that share the same context and run the review separately for each group with that fixed context. Apply each resulting crosswalk only to its corresponding group. For an older filled CSV, use the original inputs to regenerate the affected reviews. A saved crosswalk carries a single choice per text value and has no row context to recover.
+**`ValueError` reporting conflicting resolution outcomes** occurs when a value to review has conflicting rows, or when a filled CSV supplies a choice for such a value. For example, `Congo` under two countries gives two entities, which need independent choices. Split the input into groups that share the same context and run the review separately for each group with that fixed context. Apply each resulting crosswalk only to its corresponding group. For an older filled CSV, use the original inputs to regenerate the affected reviews. A saved crosswalk carries a single choice per text value and has no row context to recover.
 
 **`CrosswalkError: crosswalk references N unknown entity-id(s)`** occurs when a `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data. Either a data rebuild changed the ID, or the file holds a code such as `COG` in place of the ID `country/COG`. [`rk.resolve_id`](../reference/api.md#resolve-id) gives the ID of a name. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `not_found`) instead of raising:
 

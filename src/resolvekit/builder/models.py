@@ -20,13 +20,11 @@ class BuildStatus(StrEnum):
 class EntityFilter(BaseModel):
     """Filtering options for one emitted module/domain artifact."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     include_entity_types: list[str] = Field(default_factory=list)
-    include_entity_ids: list[str] = Field(default_factory=list)
     exclude_entity_ids: list[str] = Field(default_factory=list)
     include_relation_targets: bool = True
-    include_relation_types: list[str] = Field(default_factory=list)
 
 
 class QualityPolicy(BaseModel):

@@ -1151,7 +1151,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
 
-Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting resolved rows and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
+Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. Rows of one value conflict when their status, entity or candidates differ. Rows under different domains or contexts that gave the same outcome do not conflict, and ERROR rows do not count. `.to_review()` raises `ValueError` when a value to review has conflicting rows. `.to_crosswalk()` leaves out conflicting values and raises `ValueError` when a filled CSV supplies a choice for one.
 
 See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the full workflow and CSV formats.
 
@@ -1249,7 +1249,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `matcher_failed` when a custom [`Matcher`](#matcher) failed, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
+| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `matcher_failed` when a custom [`Matcher`](#matcher) failed, `matcher_rejected` when one rejected the text, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
 | `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
 **Methods**
@@ -1421,10 +1421,10 @@ A capability that asks your function which entities a text means. Pass it in `ca
 | Argument | Type | Meaning |
 |---|---|---|
 | `name` | `str` | Identifies the matcher in profiles, results and explanations. Unique within a resolver. |
-| `function` | `Callable[[list[str]], Mapping[str, Sequence[Match]]]` | Receives distinct texts and returns the [matches](#match) for each. A text left out has no match. |
+| `function` | `Callable[[list[Question]], Sequence[Sequence[Match] \| Reject]]` | Receives distinct [questions](#question) and returns a list with one entry for each, in the same order: a list of [matches](#match), empty for no opinion, or [`Reject()`](#reject). |
 | `evidence` | `"exact" \| "inexact"` | Whether an answer is certain or a suggestion with a score. A call with `min_tier` does not ask an inexact matcher. |
 | `accept_from` | `float \| None` | Lowest score at which a suggestion can become the result, from 0 to 1. Required for an inexact matcher and refused for an exact one. |
-| `batch_size` | `int` | Most texts to send in one call. |
+| `batch_size` | `int` | Most questions to send in one call. |
 | `version` | `str \| None` | Identifies the model, rules or data behind the function. `fingerprint()` and `snapshot()` need it. |
 
 **Raises** `ValueError` for an invalid argument and `TypeError` if `function` cannot be called. Opening a resolver raises `TypeError` for an async function and `ValueError` if two matchers share a name.
@@ -1435,9 +1435,28 @@ These codes appear in `ResolutionResult.reasons`:
 |---|---|---|
 | `matcher_exact` | `resolved` | An exact matcher named the entity. |
 | `matcher_suggestion` | `resolved` | An inexact matcher suggested the entity. |
-| `matcher_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
+| `matcher_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer, or one exact matcher rejects a text for which another names an entity. |
 | `matcher_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
+| `matcher_rejected` | `no_match` | An exact matcher returned `Reject()`. |
 | `matcher_failed` | `error` | The function raised an error or returned something invalid. |
+
+---
+
+### `Question` { #question }
+
+One text that a [`Matcher`](#matcher) function is asked about. Import it from `resolvekit.capabilities`.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `text` | `str` | The text, as typed. |
+| `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
+| `domains` | `frozenset[str]` | The domains in which the answer counts. |
+
+---
+
+### `Reject` { #reject }
+
+The answer of an exact [`Matcher`](#matcher) that a text names no entity. Import it from `resolvekit.capabilities`. `Reject()` takes no arguments. The result is `no_match` with the reason `matcher_rejected`, also for a stored name or code. From an inexact matcher it is an invalid reply.
 
 ---
 

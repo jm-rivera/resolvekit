@@ -8,12 +8,12 @@ built-in result.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
 
-from resolvekit.capabilities import Match, Matcher
+from resolvekit.capabilities import Match, Matcher, Question, Reject
 from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.engine.settle import (
     GetEntity,
@@ -32,7 +32,7 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionResult,
 )
-from resolvekit.core.model.matcher_answers import Answer, RowAnswers
+from resolvekit.core.model.matcher_answers import Answer, Rejection, RowAnswers
 from resolvekit.core.util.normalization import NormalizationError
 
 if TYPE_CHECKING:
@@ -50,15 +50,23 @@ _MATCHER_REASONS = ((ReasonCode.MATCHER_EXACT,), (ReasonCode.MATCHER_SUGGESTION,
 # the filters are the query's domains and the context.
 type Row = tuple[Query, ResolutionContext]
 
-# A text, the domains it may match, and the answers that it has so far.
-type _Question = tuple[str, frozenset[str], RowAnswers]
+# What a function said about one question.
+type Reply = tuple[Match, ...] | Reject
+
+# A question about a row, with the answers that it has so far.
+type _Asked = tuple[Question, RowAnswers]
+
+
+def question_key(question: Question) -> Hashable:
+    """Return what makes a question distinct: its text, context and domains."""
+    return question.text, question.context._cache_key(), question.domains
 
 
 class MatcherCall:
     """The questions that one public call sends to its matchers.
 
-    Each function sees a text once, however many rows or documents hold it and
-    however often ``ask`` is called. A failed text is not sent again either.
+    Each function sees a question once, however many rows or documents raise it and
+    however often ``ask`` is called. A failed question is not sent again either.
     """
 
     def __init__(
@@ -66,11 +74,12 @@ class MatcherCall:
     ) -> None:
         self._exact = exact
         self._inexact = inexact
-        self._replies: dict[str, dict[str, tuple[Match, ...] | None]] = {}
+        # None stands for a failed call.
+        self._replies: dict[str, dict[Hashable, Reply | None]] = {}
 
     @property
     def answered_by(self) -> tuple[str, ...]:
-        """The matchers that returned a match or failed, in the order of asking."""
+        """The matchers that gave an answer or failed, in the order of asking."""
         return tuple(
             name
             for name, replies in self._replies.items()
@@ -79,7 +88,7 @@ class MatcherCall:
 
     def ask(
         self,
-        questions: Sequence[tuple[str, frozenset[str]]],
+        questions: Sequence[Question],
         *,
         exact: bool,
         deadline: float | None = None,
@@ -90,64 +99,77 @@ class MatcherCall:
         that arrive before *deadline* can be used before it.
 
         Args:
-            questions: Each text with the domains it may match. A matcher whose
-                answers count in none of them is not asked.
+            questions: Each text with its context and the domains it may match. A
+                matcher receives those of the domains in which its answers count,
+                and is not asked if there are none.
             exact: Which kind of matcher to ask.
             deadline: Checked before each call. A running function is not stopped.
 
         Raises:
             TimeoutError: If a call has to start after *deadline*.
         """
-        asked: Iterator[_Question] = (
-            (text, domains, RowAnswers()) for text, domains in questions
-        )
+        asked: Iterator[_Asked] = ((question, RowAnswers()) for question in questions)
         for bound in self._exact if exact else self._inexact:
             asked = self._add_answers(bound, asked, deadline)
-        for _, _, answers in asked:
-            yield replace(answers, exact=exact and bool(answers.answers))
+        for _, answers in asked:
+            yield replace(answers, exact=exact and answers.answered)
 
     def _add_answers(
-        self,
-        bound: BoundMatcher,
-        questions: Iterator[_Question],
-        deadline: float | None,
-    ) -> Iterator[_Question]:
+        self, bound: BoundMatcher, questions: Iterator[_Asked], deadline: float | None
+    ) -> Iterator[_Asked]:
         """Add the answers of one matcher to the questions, a batch at a time."""
         matcher = bound.matcher
         replies = self._replies.setdefault(matcher.name, {})
-        waiting: list[tuple[_Question, bool]] = []
-        batch: dict[str, None] = {}
+        # A row has no key when the matcher is not asked about it.
+        waiting: list[tuple[_Asked, Hashable | None]] = []
+        batch: dict[Hashable, Question] = {}
 
-        def answered() -> Iterator[_Question]:
+        def answered() -> Iterator[_Asked]:
             if batch:
                 check_deadline(deadline)
-                reply = _call(matcher, tuple(batch))
-                for text in batch:
-                    replies[text] = None if reply is None else reply[text]
+                reply = _call(matcher, list(batch.values()))
+                replies.update(
+                    dict.fromkeys(batch)
+                    if reply is None
+                    else zip(batch, reply, strict=True)
+                )
                 batch.clear()
-            for (text, domains, known), concerned in waiting:
-                matches = replies[text] if concerned else ()
-                new = tuple(
-                    Answer(matcher.name, bound.domains, matcher.accept_from, match)
-                    for match in matches or ()
-                )
-                failed = matcher.name if matches is None else known.failed
-                yield (
-                    text,
-                    domains,
-                    replace(known, answers=known.answers + new, failed=failed),
-                )
+            for (question, known), key in waiting:
+                if key is None:
+                    yield question, known
+                else:
+                    yield question, _with_reply(known, bound, replies[key])
             waiting.clear()
 
-        for question in questions:
-            text, domains, answers = question
-            concerned = answers.failed is None and bool(domains & bound.domains)
-            waiting.append((question, concerned))
-            if concerned and text not in replies:
-                batch[text] = None
+        for question, known in questions:
+            key = None
+            domains = question.domains & bound.domains
+            if known.failed is None and domains:
+                scoped = replace(question, domains=domains)
+                key = question_key(scoped)
+                if key not in replies:
+                    batch[key] = scoped
+            waiting.append(((question, known), key))
             if not batch or len(batch) == matcher.batch_size:
                 yield from answered()
         yield from answered()
+
+
+def _with_reply(
+    known: RowAnswers, bound: BoundMatcher, reply: Reply | None
+) -> RowAnswers:
+    """Add what one matcher said about a row to its answers."""
+    matcher = bound.matcher
+    if reply is None:
+        return replace(known, failed=matcher.name)
+    if isinstance(reply, Reject):
+        rejection = Rejection(matcher.name, bound.domains)
+        return replace(known, rejections=(*known.rejections, rejection))
+    new = tuple(
+        Answer(matcher.name, bound.domains, matcher.accept_from, match)
+        for match in reply
+    )
+    return replace(known, answers=known.answers + new)
 
 
 class MatcherStep:
@@ -202,9 +224,9 @@ class MatcherStep:
     ) -> list[RowAnswers]:
         """Ask about the rows and return the answers for each, in order.
 
-        Exact matchers are asked about every distinct text. Inexact ones are asked
-        about a text when a row with it has no stored owner and no exact answer.
-        A text that several rows share is sent once. A row whose stored data
+        Exact matchers are asked about every distinct question. Inexact ones are
+        asked about a row that has no stored owner and that no exact matcher
+        answered. Rows with the same text and context share a question. A row whose stored data
         cannot be read is reported as unreadable and does not stop the others.
         *call* continues earlier questions, whose replies are used again. Without
         *suggestions*, no inexact matcher is asked.
@@ -233,7 +255,9 @@ class MatcherStep:
         answers = dict.fromkeys(range(len(rows)), RowAnswers(unreadable=True))
 
         def put(pending: list[int], *, exact: bool) -> None:
-            questions = [(rows[i][0].raw_text, scopes[i]) for i in pending]
+            questions = [
+                Question(rows[i][0].raw_text, rows[i][1], scopes[i]) for i in pending
+            ]
             replies = list(call.ask(questions, exact=exact, deadline=deadline))
             check_deadline(deadline)
             answers.update(zip(pending, replies, strict=True))
@@ -241,7 +265,7 @@ class MatcherStep:
         put(list(scopes), exact=True)
         if self._inexact and suggestions:
             for index in scopes:
-                if not answers[index].answers and answers[index].failed is None:
+                if answers[index].decide_nothing:
                     read(stored, index, partial(self._is_stored, rows[index], deadline))
             put([index for index, found in stored.items() if not found], exact=False)
         for index in unreadable:
@@ -252,6 +276,21 @@ class MatcherStep:
         stored = self._runner.stored_text(*row, deadline=deadline)
         check_deadline(deadline)
         return bool(stored.owners) or stored.hidden_code
+
+    def open_query(self, row: Row, answers: RowAnswers) -> Query:
+        """Return the query without the domains in which a matcher rejected it.
+
+        A text rejected everywhere keeps its domains, so that the result can list
+        the built-in guesses.
+        """
+        query, context = row
+        if not answers.rejections:
+            return query
+        scope = self._runner.packs_in_scope(query, context)
+        left = scope - answers.rejected_domains
+        if not left or left == scope:
+            return query
+        return query.model_copy(update={"domains": left})
 
     def settle(
         self,
@@ -269,7 +308,7 @@ class MatcherStep:
             UnknownCodeSystemError: If an answer uses a code system that no loaded
                 domain has.
         """
-        if not answers.answers:
+        if not answers.answered:
             return built
         query, context = row
         read = partial(self._get_entity, deadline=deadline)
@@ -345,6 +384,8 @@ class MatcherStep:
                 hits=tuple(hits),
                 unknown=unknown,
                 filtered=filtered,
+                rejected_domains=scope & answers.rejected_domains,
+                rejected=scope <= answers.rejected_domains,
             ),
             get_entity=read,
         )
@@ -439,58 +480,66 @@ def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
                 }
                 for answer in answers.answers
             ],
+            "rejected_by": [reply.matcher for reply in answers.rejections],
         },
     )
 
 
-def _call(
-    matcher: Matcher, texts: Sequence[str]
-) -> dict[str, tuple[Match, ...]] | None:
+def _call(matcher: Matcher, questions: list[Question]) -> list[Reply] | None:
     """Call the function once, or return None and log why it failed."""
     try:
-        return _checked(matcher, texts, matcher.function(list(texts)))
-    except Exception:  # The function is the user's code, so any error is possible.
+        return _checked(matcher, len(questions), matcher.function(questions))
+    except Exception as error:  # The function is the user's code, so any is possible.
+        if isinstance(error, AttributeError) and isinstance(error.obj, Question):
+            error.add_note(
+                "A matcher receives Question objects. Read the text from question.text."
+            )
         logger.warning("Matcher %r failed", matcher.name, exc_info=True)
         return None
 
 
-def _checked(
-    matcher: Matcher, texts: Sequence[str], reply: object
-) -> dict[str, tuple[Match, ...]]:
-    """Copy a function's reply, or raise if it breaks the contract.
+def _checked(matcher: Matcher, asked: int, reply: object) -> list[Reply]:
+    """Copy a function's reply to *asked* questions, or raise if it is not valid.
 
     The errors go to the log, so they count the faults and leave out the texts.
     """
-    if not isinstance(reply, Mapping):
+    if not isinstance(reply, (list, tuple)):
         raise TypeError(
-            "a matcher must return a mapping from text to a list of matches, "
-            f"got {type(reply).__name__}"
+            "a matcher must return a list with one entry for each question, in the "
+            f"same order, got {type(reply).__name__}"
         )
-    if unknown := set(reply) - set(texts):
-        raise ValueError(f"the reply has {len(unknown)} texts that were not asked")
-    found = {
-        text: matches
-        for text in texts
-        if isinstance(matches := reply.get(text, ()), (list, tuple))
-    }
-    if wrong := len(texts) - len(found):
+    if len(reply) != asked:
+        raise ValueError(f"the reply has {len(reply)} entries for {asked} questions")
+    found = [entry for entry in reply if isinstance(entry, (list, tuple))]
+    rejected = sum(isinstance(entry, Reject) for entry in reply)
+    if wrong := asked - len(found) - rejected:
         raise TypeError(
-            f"the reply for {wrong} of {len(texts)} texts is not a list of Match objects"
+            f"{wrong} of {asked} entries are neither a list of Match objects nor "
+            "Reject()"
         )
-    checked = {
-        text: tuple(match for match in matches if isinstance(match, Match))
-        for text, matches in found.items()
-    }
-    total = sum(map(len, found.values()))
-    if wrong := total - sum(map(len, checked.values())):
-        raise TypeError(f"{wrong} of {total} matches are not Match objects")
-    scores = [match.score for matches in checked.values() for match in matches]
-    if matcher.evidence == "inexact" and (wrong := scores.count(None)):
+    if rejected and matcher.evidence == "inexact":
         raise ValueError(
-            f"{wrong} of {total} matches have no score, and an inexact matcher needs one"
+            f"{rejected} of {asked} entries are Reject(), and only an exact matcher "
+            "can reject"
         )
-    if matcher.evidence == "exact" and (wrong := total - scores.count(None)):
+    given = [match for entry in found for match in entry]
+    total = len(given)
+    matches = [match for match in given if isinstance(match, Match)]
+    if wrong := total - len(matches):
+        raise TypeError(f"{wrong} of {total} matches are not Match objects")
+    unscored = sum(match.score is None for match in matches)
+    if matcher.evidence == "inexact" and unscored:
+        raise ValueError(
+            f"{unscored} of {total} matches have no score, and an inexact matcher "
+            "needs one"
+        )
+    if matcher.evidence == "exact" and (wrong := total - unscored):
         raise ValueError(
             f"{wrong} of {total} matches have a score, and an exact matcher takes none"
         )
-    return checked
+    return [
+        tuple(match for match in entry if isinstance(match, Match))
+        if isinstance(entry, (list, tuple))
+        else Reject()
+        for entry in reply
+    ]

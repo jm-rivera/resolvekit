@@ -37,6 +37,19 @@ class Answer:
 
 
 @dataclass(frozen=True, slots=True)
+class Rejection:
+    """The reply of one exact matcher that the text names no entity.
+
+    Attributes:
+        matcher: The name of the matcher.
+        domains: The domains in which the rejection counts.
+    """
+
+    matcher: str
+    domains: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
 class MentionScope:
     """What the caller of ``parse()`` allows a mention to mean.
 
@@ -60,8 +73,9 @@ class RowAnswers:
     leaves nothing to ask an inexact matcher.
 
     Attributes:
-        exact: Whether an exact matcher answered.
+        exact: Whether an exact matcher answered or rejected the text.
         answers: The matches, in the order of the matchers.
+        rejections: The rejections, in the order of the matchers.
         failed: The name of the matcher that failed, or None.
         unreadable: Whether the loaded data could not be read for this row, so
             that nobody knows which matchers to ask.
@@ -74,6 +88,7 @@ class RowAnswers:
 
     exact: bool = False
     answers: tuple[Answer, ...] = ()
+    rejections: tuple[Rejection, ...] = ()
     failed: str | None = None
     unreadable: bool = False
     mention: MentionScope | None = None
@@ -82,10 +97,20 @@ class RowAnswers:
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
-        return not self.answers and self.failed is None and not self.unreadable
+        return not self.answered and self.failed is None and not self.unreadable
+
+    @property
+    def answered(self) -> bool:
+        """Whether a matcher named an entity or rejected the text."""
+        return bool(self.answers or self.rejections)
+
+    @property
+    def rejected_domains(self) -> frozenset[str]:
+        """The domains in which the text names no entity, by a matcher's answer."""
+        return frozenset().union(*(reply.domains for reply in self.rejections))
 
     def describe(self) -> list[str]:
-        """Return each answer as text, or the failure, with the matcher's name."""
+        """Return each reply as text, or the failure, with the matcher's name."""
         if self.failed is not None:
             return [f"{self.failed}: failed"]
         lines = []
@@ -94,4 +119,4 @@ class RowAnswers:
             score = answer.match.score
             suffix = "" if score is None else f" ({score:.2f})"
             lines.append(f"{answer.matcher}: {field} {value!r}{suffix}")
-        return lines
+        return [*lines, *(f"{reply.matcher}: rejected" for reply in self.rejections)]

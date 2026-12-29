@@ -910,6 +910,8 @@ def _matcher_hint(result: ResolutionResult) -> str | None:
             "the loaded data does not hold an entity that a custom matcher named; "
             f"check the answers ({said})"
         )
+    if ReasonCode.MATCHER_REJECTED in result.reasons:
+        return f"a custom matcher said that the text names no entity ({said})"
     if ReasonCode.MATCHER_CONFLICT in result.reasons:
         return (
             f"custom matchers answered ({said}); an answer missing from .candidates "
