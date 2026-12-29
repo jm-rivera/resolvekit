@@ -12,6 +12,7 @@ from resolvekit.core.explain.events import EventType
 from resolvekit.core.explain.feature_text import describe_features
 from resolvekit.core.model import (
     Candidate,
+    CandidateEvidence,
     CandidateEvidenceSummary,
     CandidateSummary,
     MatchTier,
@@ -29,10 +30,6 @@ if TYPE_CHECKING:
 # The longest lists that a scorecard holds.
 _MAX_ALTERNATIVES = 5
 _MAX_FEATURES = 8
-
-# Fields of evidence that equals a stored name. The answer of a custom matcher has
-# another field, because its text need not be a name of the entity.
-_NAME_FIELDS = frozenset({"name.canonical", "name.legal", "name.short", "name.alias"})
 
 
 class Verbosity(StrEnum):
@@ -161,7 +158,8 @@ class Scorecard(BaseModel):
         normalized_text: Normalized query text
         status: Resolution status
         entity_id: Resolved entity (if any)
-        confidence: Confidence score (if resolved)
+        confidence: Confidence score of the entity. Without an entity, that of the
+            closest candidate, or None
         reasons: Reason codes explaining the result
         primary_source: Source of the evidence that decided the match
         winner: Detailed scorecard for winning candidate
@@ -376,7 +374,7 @@ class ScorecardBuilder:
                 entity_id=entity_id, confidence=result.confidence, rank=1
             )
         sources, constraints, key_features, evidence_text = (
-            self._extract_candidate_details(full_candidate, summary)
+            self._extract_candidate_details(result, full_candidate, summary)
         )
 
         return CandidateScorecard(
@@ -412,7 +410,7 @@ class ScorecardBuilder:
                 candidates, result, summary.entity_id, summary.pack_id, winner_pack_id
             )
             sources, constraints, key_features, evidence_text = (
-                self._extract_candidate_details(full_candidate, summary)
+                self._extract_candidate_details(result, full_candidate, summary)
             )
 
             alternatives.append(
@@ -501,6 +499,7 @@ class ScorecardBuilder:
 
     def _extract_candidate_details(
         self,
+        result: ResolutionResult,
         full_candidate: Candidate | None,
         summary: CandidateSummary | None,
     ) -> tuple[
@@ -543,14 +542,17 @@ class ScorecardBuilder:
                 is_spelling_correction,
             )
 
+            exact = [
+                ev
+                for ev in full_candidate.sources
+                if ev.match_tier is MatchTier.EXACT_NAME
+                and not ev.signals.get(SPELLING_EDITS_SIGNAL)
+                and not _is_matcher_answer(ev, result)
+            ]
             evidence_text = describe_features(
                 features_dict,
-                exact_names=[
-                    ev
-                    for ev in full_candidate.sources
-                    if ev.matched_field in _NAME_FIELDS
-                    and not ev.signals.get(SPELLING_EDITS_SIGNAL)
-                ],
+                exact_name=bool(exact),
+                name=next((ev.matched_value for ev in exact if ev.matched_value), None),
             )
             correction = None
             if is_spelling_correction(full_candidate):
@@ -578,14 +580,14 @@ class ScorecardBuilder:
             ]
             features_dict = dict(summary.key_features)
             key_features = self._extract_key_features(features_dict)
-            exact_names: list[CandidateEvidenceSummary] = []
-            if not summary.is_spelling_correction:
-                exact_names = [
-                    ev
-                    for ev in summary.top_evidence
-                    if ev.matched_field in _NAME_FIELDS
-                ]
-            evidence_text = describe_features(features_dict, exact_names=exact_names)
+            # The evidence of a summary has no tier, so it cannot say which name.
+            evidence_text = describe_features(
+                features_dict,
+                exact_name=summary.match_tier is MatchTier.EXACT_NAME
+                and not any(
+                    _is_matcher_answer(ev, result) for ev in summary.top_evidence
+                ),
+            )
             return sources, [], key_features, evidence_text
 
         return [], [], {}, []
@@ -690,3 +692,18 @@ class ScorecardBuilder:
             decision_ms=decision_ms,
             total_ms=total_ms,
         )
+
+
+def _is_matcher_answer(
+    evidence: CandidateEvidence | CandidateEvidenceSummary, result: ResolutionResult
+) -> bool:
+    """Whether a custom matcher gave this evidence.
+
+    The name it gives belongs to the entity, but is not the text of the query.
+    """
+    answers = result._matcher_answers
+    return answers is not None and any(
+        evidence.source_name == answer.matcher
+        and (evidence.matched_field, evidence.matched_value) == answer.reference
+        for answer in answers.answers
+    )

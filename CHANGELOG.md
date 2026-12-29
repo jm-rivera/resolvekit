@@ -107,9 +107,9 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
 
-**Fixed.** `explain()` says which kind of name matched. For "Holland" it gives `matched listed name "holland" exactly`, where it used to say that the canonical name matched. "Primary Source" in the rendered forms is the source that decided the match.
+**Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
 
-**Changed behaviour.** The text, Markdown and HTML forms of a scorecard start with the same fields. "Primary Source" moves there from "Match Details", the HTML form adds the reasons, matcher answers, pack, match tier and refinement hints, and a result with an entity or a score shows it even when the status is not `resolved`. `verbosity="minimal"` leaves out the sources, constraints, features and evidence text, as documented.
+**Changed behaviour.** The text, Markdown and HTML forms of a scorecard start with the same fields. "Primary Source" moves there from "Match Details". In Markdown each field is a list item, and names and queries are escaped. The HTML form adds the reasons, matcher answers, pack, match tier and refinement hints. It shows the score as a percentage and only with an entity, calls "Source" "Primary Source", and leaves out "Normalized" when it equals the query. `verbosity="minimal"` leaves out the sources, constraints, features and evidence text, as documented.
 
 **Changed behaviour.** `explain(verbosity=)` accepts its values in any case, such as `"FULL"`. `Verbosity.coerce(value)` is removed. Use `Verbosity(value)`.
 

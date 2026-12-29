@@ -6,17 +6,14 @@ why a candidate matched.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from resolvekit.core.model import CandidateEvidence, CandidateEvidenceSummary
+from typing import Any
 
 
 def describe_features(
     features: dict[str, Any],
     *,
-    exact_names: Sequence[CandidateEvidence | CandidateEvidenceSummary] = (),
+    exact_name: bool = False,
+    name: str | None = None,
 ) -> list[str]:
     """Convert a features dict into ordered human-readable evidence strings.
 
@@ -26,7 +23,8 @@ def describe_features(
     Args:
         features: Raw feature dict from a resolved candidate (e.g. from
             ``CandidateScorecard.key_features`` or the full features dict).
-        exact_names: Evidence that the query as typed is a name of the entity.
+        exact_name: Whether the query as typed is a name of the entity.
+        name: That name, if the evidence holds it.
 
     Returns:
         List of short evidence strings, capped at 6 entries.
@@ -36,8 +34,10 @@ def describe_features(
     if features.get("exact_code_hit"):
         results.append("matched code exactly")
 
-    if features.get("exact_name_hit") and exact_names:
-        results.append(_describe_exact_name(exact_names))
+    if exact_name:
+        results.append(
+            f'matched name "{name}" exactly' if name else "matched name exactly"
+        )
 
     if features.get("optional_phrase_hit"):
         results.append('matched country name after a phrase such as "republic of"')
@@ -57,14 +57,3 @@ def describe_features(
         results.append("acronym match")
 
     return results[:6]
-
-
-def _describe_exact_name(
-    names: Sequence[CandidateEvidence | CandidateEvidenceSummary],
-) -> str:
-    if any(name.matched_field == "name.canonical" for name in names):
-        return "matched canonical name exactly"
-    value = next((name.matched_value for name in names if name.matched_value), None)
-    if value is None:
-        return "matched listed name exactly"
-    return f'matched listed name "{value}" exactly'

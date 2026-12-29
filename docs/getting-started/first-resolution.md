@@ -129,7 +129,7 @@ Match Details:
     hierarchy_rank: 0.850
     exact_code_hit: No
   Why this match:
-    - matched listed name "brasil" exactly
+    - matched name "brasil" exactly
     - very close edit-distance match
 
 Trace Events (16):

@@ -111,22 +111,22 @@ def test_typo_explanation_reports_the_correction_even_after_promotion(resolver):
 
 
 @pytest.mark.parametrize(
-    ("text", "entity_id", "canonical"),
+    ("text", "entity_id"),
     [
-        ("Netherlands", "country/NLD", True),
-        ("Holland", "country/NLD", False),
-        ("WHO", "org/oecd:agency:928:1", False),
+        ("Netherlands", "country/NLD"),
+        ("Holland", "country/NLD"),
+        ("WHO", "org/oecd:agency:928:1"),
+        # The canonical name, stored as an alias, and the reverse.
+        ("African Union", "groups/AU"),
+        ("Afrique", "wikidataId/Q15"),
     ],
 )
-def test_explanation_says_which_kind_of_name_matched(
-    resolver, text, entity_id, canonical
-):
+def test_explanation_gives_the_name_that_matched(resolver, text, entity_id):
     card = resolver.resolve(text, as_result=True).explain()
     assert card.entity_id == entity_id
     [evidence] = [line for line in card.winner.evidence_text if "name" in line]
-    assert ("canonical name" in evidence) is canonical
-    if not canonical:
-        assert text.lower() in evidence
+    assert f'"{text.lower()}"' in evidence
+    assert "canonical" not in evidence
 
 
 @pytest.mark.parametrize("level", ["minimal", "standard", "full"])
@@ -164,7 +164,7 @@ def test_exact_name_is_not_explained_as_a_correction(resolver):
     assert not explained.result.is_spelling_correction
     assert explained.scorecard.winner is not None
     evidence = explained.scorecard.winner.evidence_text
-    assert "matched canonical name exactly" in evidence
+    assert any("name" in detail and "exactly" in detail for detail in evidence)
     assert not any("correct" in detail for detail in evidence)
 
 

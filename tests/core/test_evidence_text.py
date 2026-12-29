@@ -4,17 +4,7 @@ from resolvekit.core.explain import Scorecard
 from resolvekit.core.explain.feature_text import describe_features
 from resolvekit.core.explain.renderers import MarkdownRenderer, TextRenderer
 from resolvekit.core.explain.scorecard import CandidateScorecard, SourceContribution
-from resolvekit.core.model import CandidateEvidence, MatchTier, ResolutionStatus
-
-
-def _name_evidence(field: str, value: str | None = "italy") -> CandidateEvidence:
-    return CandidateEvidence(
-        entity_id="country/ITA",
-        source_name="geo_exact_name",
-        matched_field=field,
-        matched_value=value,
-        match_tier=MatchTier.EXACT_NAME,
-    )
+from resolvekit.core.model import ResolutionStatus
 
 
 class TestDescribeFeatures:
@@ -23,22 +13,12 @@ class TestDescribeFeatures:
         assert "matched code exactly" in result
 
     def test_describe_features_exact_name(self):
-        hit = {"exact_name_hit": True}
-        canonical = _name_evidence("name.canonical")
-        alias = _name_evidence("name.alias", "italia")
-
-        [text] = describe_features(hit, exact_names=[alias, canonical])
-        assert "canonical name" in text
-
-        [text] = describe_features(hit, exact_names=[alias])
-        assert "canonical" not in text
+        [text] = describe_features({}, exact_name=True, name="italia")
         assert "italia" in text
-
-        [text] = describe_features(
-            hit, exact_names=[_name_evidence("name.alias", None)]
-        )
-        assert "canonical" not in text
+        [text] = describe_features({}, exact_name=True)
         assert "None" not in text
+        # Corrected names set the feature too.
+        assert describe_features({"exact_name_hit": True}) == []
 
     def test_describe_features_very_close_edit(self):
         result = describe_features({"fuzzy_edit_sim": 0.9})
@@ -90,27 +70,27 @@ class TestDescribeFeatures:
             "schema_version": "1.0",
             "some_float": 123.4,
         }
-        result = describe_features(
-            features, exact_names=[_name_evidence("name.canonical")]
-        )
+        result = describe_features(features, exact_name=True, name="italy")
         assert len(result) <= 6
 
     def test_describe_features_orders_by_informativeness(self):
         result = describe_features(
             {"exact_name_hit": True, "fuzzy_edit_sim": 0.7},
-            exact_names=[_name_evidence("name.canonical")],
+            exact_name=True,
+            name="italy",
         )
-        assert result.index("matched canonical name exactly") < result.index(
+        assert result.index('matched name "italy" exactly') < result.index(
             "close edit-distance match"
         )
 
     def test_describe_features_exact_code_before_exact_name(self):
         result = describe_features(
             {"exact_code_hit": True, "exact_name_hit": True},
-            exact_names=[_name_evidence("name.canonical")],
+            exact_name=True,
+            name="italy",
         )
         assert result.index("matched code exactly") < result.index(
-            "matched canonical name exactly"
+            'matched name "italy" exactly'
         )
 
 
@@ -145,10 +125,10 @@ def _make_scorecard(
 
 class TestTextRendererEvidence:
     def test_text_renderer_includes_why_this_match(self):
-        scorecard = _make_scorecard(evidence_text=["matched canonical name exactly"])
+        scorecard = _make_scorecard(evidence_text=['matched name "italy" exactly'])
         output = TextRenderer().render(scorecard)
         assert "Why this match:" in output
-        assert "- matched canonical name exactly" in output
+        assert '- matched name "italy" exactly' in output
 
     def test_text_renderer_no_why_section_when_empty(self):
         scorecard = _make_scorecard(evidence_text=[])
@@ -176,10 +156,10 @@ class TestTextRendererEvidence:
 
 class TestMarkdownRendererEvidence:
     def test_markdown_renderer_includes_why_this_match(self):
-        scorecard = _make_scorecard(evidence_text=["matched canonical name exactly"])
+        scorecard = _make_scorecard(evidence_text=['matched name "italy" exactly'])
         output = MarkdownRenderer().render(scorecard)
         assert "### Why this match" in output
-        assert "- matched canonical name exactly" in output
+        assert '- matched name "italy" exactly' in output
 
     def test_markdown_renderer_no_why_section_when_empty(self):
         scorecard = _make_scorecard(evidence_text=[])
@@ -198,8 +178,8 @@ class TestMarkdownRendererEvidence:
         assert not any('matched "' in line for line in lines)
 
     def test_markdown_renderer_multiple_evidence_items(self):
-        evidence = ["matched canonical name exactly", "strong full-text match"]
+        evidence = ['matched name "italy" exactly', "strong full-text match"]
         scorecard = _make_scorecard(evidence_text=evidence)
         output = MarkdownRenderer().render(scorecard)
-        assert "matched canonical name exactly" in output
+        assert 'matched name "italy" exactly' in output
         assert "strong full-text match" in output

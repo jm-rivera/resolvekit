@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
@@ -27,11 +28,14 @@ class HeaderField(NamedTuple):
 
 
 def header_fields(scorecard: Scorecard) -> list[HeaderField]:
-    """Return the header of *scorecard*, without the fields that have no value."""
+    """Return the header of *scorecard*, without the fields that have no value.
+
+    The confidence without an entity is that of a candidate, so it is left out.
+    """
     normalized = scorecard.normalized_text
     if normalized == scorecard.query_text:
         normalized = ""
-    confidence = scorecard.confidence
+    confidence = scorecard.confidence if scorecard.entity_id else None
     tier = scorecard.match_tier
     fields = [
         HeaderField("Query", (scorecard.query_text,), "quoted"),
@@ -57,6 +61,17 @@ def header_fields(scorecard: Scorecard) -> list[HeaderField]:
         ),
     ]
     return [field for field in fields if field.values]
+
+
+def _markdown(value: str, *, code: bool = False) -> str:
+    """Return *value* as Markdown on one line, literally or as a code span."""
+    value = re.sub(r"\s*[\r\n]+\s*", " ", value)
+    if not code:
+        # An underscore inside a word is already literal.
+        return re.sub(r"[\\`*\[\]<>|~&]|(?<!\w)_|_(?!\w)", r"\\\g<0>", value)
+    fence = "`" * (max(map(len, re.findall("`+", value)), default=0) + 1)
+    pad = " " if value.startswith("`") or value.endswith("`") else ""
+    return f"{fence}{pad}{value}{pad}{fence}"
 
 
 def _present(value: str | None) -> tuple[str, ...]:
@@ -215,14 +230,14 @@ class MarkdownRenderer(ScorecardRenderer):
             ResolutionStatus.ERROR: ":boom:",
         }
         for header in header_fields(scorecard):
-            value = ", ".join(header.values)
+            value = ", ".join(
+                _markdown(v, code=header.kind == "code") for v in header.values
+            )
             if header.kind == "quoted":
                 value = f'"{value}"'
             elif header.kind == "status":
                 value = f"{status_emoji[scorecard.status]} {value.upper()}"
-            elif header.kind == "code":
-                value = ", ".join(f"`{v}`" for v in header.values)
-            lines.append(f"**{header.label}:** {value}")
+            lines.append(f"- **{header.label}:** {value}")
         lines.append("")
 
         if scorecard.winner:
@@ -265,14 +280,21 @@ class MarkdownRenderer(ScorecardRenderer):
             lines.append("### Sources")
             lines.append("")
             for src in candidate.sources:
-                field_str = f" on `{src.matched_field}`" if src.matched_field else ""
+                field_str = (
+                    f" on {_markdown(src.matched_field, code=True)}"
+                    if src.matched_field
+                    else ""
+                )
                 score_str = (
                     f" (score: {src.score:.3f})" if src.score is not None else ""
                 )
                 value_str = (
-                    f' matched "{src.matched_value}"' if src.matched_value else ""
+                    f' matched "{_markdown(src.matched_value)}"'
+                    if src.matched_value
+                    else ""
                 )
-                lines.append(f"- `{src.name}`{field_str}{score_str}{value_str}")
+                name = _markdown(src.name, code=True)
+                lines.append(f"- {name}{field_str}{score_str}{value_str}")
             lines.append("")
 
         if candidate.key_features:
@@ -294,7 +316,7 @@ class MarkdownRenderer(ScorecardRenderer):
             lines.append("### Why this match")
             lines.append("")
             for evidence in candidate.evidence_text:
-                lines.append(f"- {evidence}")
+                lines.append(f"- {_markdown(evidence)}")
             lines.append("")
 
         if candidate.constraints:

@@ -248,11 +248,11 @@ Match Details:
     fuzzy_edit_sim: 1.000
     ...
   Why this match:
-    - matched canonical name exactly
+    - matched name "united states" exactly
     - very close edit-distance match
 ```
 
-`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input matched a name, not a code. The score is high but not as high as submitting `"USA"` directly.
 
 If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
 

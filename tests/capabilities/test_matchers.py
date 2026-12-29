@@ -842,6 +842,16 @@ def test_errors_and_explanations_name_what_a_matcher_said(world):
         assert "register" in (raised.value.hint or "")
         assert "register" in resolver.resolve(UNKNOWN).explain().as_text()
 
+    # The matcher's name for the entity is not the text of the query.
+    name, owner = world.stored
+    selection = [*world.base.capabilities, exact(Match(name=name))]
+    with world.base.variant(capabilities=selection) as resolver:
+        for text in (UNKNOWN, name):
+            card = resolver.resolve(text).explain()
+            assert card.entity_id == owner
+            named = any(name.lower() in line for line in card.winner.evidence_text)
+            assert named is (text == name)
+
     # An ambiguity that no matcher caused keeps its own advice.
     weak = inexact(Match(id=world.other, score=0.5))
     with world.base.variant(capabilities=[*world.base.capabilities, weak]) as resolver:
