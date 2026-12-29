@@ -24,9 +24,8 @@ STAGES: tuple[str, ...] = (
     #      callable.
     #   3. A ``stage_*`` implementation function in ``stages.py``.
     #
-    # On resume, ``run_stage`` (``core.py``) skips a stage marked ``"done"`` in
-    # the run state, so all three edits must be in place before the first run
-    # that should execute the new stage.
+    # On resume, ``run_stage`` (``core.py``) skips stages marked ``"done"``. A new
+    # stage has no status, so it runs even if later stages are done.
     #
     # Conditional 4th edit site:
     #   If the new stage packages a domain artifact whose feature schema differs
