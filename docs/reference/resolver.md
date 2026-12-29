@@ -220,7 +220,7 @@ With `to=`, no match gives `None`.
 
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous.
 - **`OutputMissingError`** — When the entity has no value for `to=`, or for any name in a `to=` list. For `None` instead, use [`to(..., on_missing="null")`](#resolver-to).
-- **`ResolutionError`** — When an output was requested and the lookup failed, for example by exceeding `timeout`. With `to=None` the result has status `error` instead.
+- **`ResolutionError`** — When an output was requested and the lookup failed. Exceeding `timeout` raises its subclass `ResolutionTimeoutError`. With `to=None` the result has status `error` instead.
 - **`UnknownCodeSystemError`** — When the entity lacks `to=` and nothing loaded has a code system or attribute of that name. A list with such a name raises `UnknownOutputError`.
 - **`ValueError`** — When `timeout <= 0`, or when `min_tier` is not a known tier.
 - **`ResolverClosedError`** — When the resolver has been closed.
