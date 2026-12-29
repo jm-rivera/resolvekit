@@ -185,6 +185,8 @@ Pass `strict=True` to raise `BundleError` instead.
 
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
 
+**Fixed.** `Resolver.augment()` raises `ValueError` when the table lacks a column named in `add_aliases` or `add_attrs`, or the ID column set with `columns={"id": ...}`. It ignored the column, so aliases or attributes were left out and new entities took generated IDs.
+
 **Added.** `PreferTypes` in `resolvekit.capabilities` sets the type preference for a whole resolver. `capabilities=[PreferTypes("org.development_finance_provider")]` breaks a tie between exact matches as `prefer_types` does on a call, and also applies to `parse()` and `parse_bulk()`. `prefer_types` on a call replaces it, and `prefer_types=None` turns it off for that call. It is saved in recipes and bundles, shown in `resolver.profile` and included in `fingerprint()`.
 
 **Added.** `resolver.profile.settings` shows `default_to`, `on_missing`, `default_timeout`, `routing_mode`, `max_query_length`, the normalizer and the size of the sentinel blocklist. `fingerprint()` is unchanged.
