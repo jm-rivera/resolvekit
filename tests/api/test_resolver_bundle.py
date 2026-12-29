@@ -56,6 +56,40 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
         assert replay.resolve("mystery").entity_id is None
 
 
+def test_replays_of_the_bundled_data_give_its_answers(tmp_path, monkeypatch):
+    from resolvekit.core import module_registry
+
+    texts = ["DEM", "REP", "LIB", "GRE", "in", "caf", "who", "ec", "France", "UNICEF"]
+
+    def answers(resolver):
+        results = [resolver.resolve(text) for text in texts]
+        return [(r.status, [c.entity_id for c in r.candidates]) for r in results]
+
+    with Resolver.auto(warm=False) as original, original.snapshot() as snapshot:
+        expected = answers(original)
+        with snapshot.open() as replay:
+            assert answers(replay) == expected
+        path = snapshot.export(tmp_path / "bundle")
+    with Resolver.from_bundle(path, strict=True) as replay:
+        assert answers(replay) == expected
+
+    # A later version pins other data for the same modules.
+    later = [
+        (module_id, directory, entry | {"checksums": {"sqlite": "0" * 64}})
+        for module_id, directory, entry in module_registry.iter_manifest_entries()
+    ]
+    monkeypatch.setattr(module_registry, "iter_manifest_entries", lambda: iter(later))
+    with Resolver.from_bundle(path) as replay, replay.snapshot() as snapshot:
+        assert answers(replay) == expected
+        again = snapshot.export(tmp_path / "again")
+    with Resolver.from_bundle(again) as replay:
+        assert answers(replay) == expected
+    # That version reads the same files as user data, which is another resolver.
+    with Resolver.auto(warm=False) as unpinned:
+        assert answers(unpinned) != expected
+        assert unpinned.fingerprint() != snapshot.id
+
+
 def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
     spec = ResolverSpec(
         sources=[RecordSource("companies", name="name", id="key", cache=False)],

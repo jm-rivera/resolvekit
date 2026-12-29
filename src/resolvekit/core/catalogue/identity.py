@@ -315,6 +315,7 @@ def fingerprint(resolver: Resolver) -> str:
             "overlays": [
                 pack.content.model_dump(mode="json") for pack in selection.overlays
             ],
+            "shipped": [pack.is_shipped for pack in selection.packs],
             "artifacts": artifacts,
             "plan": compiled.identity,
             # Present only when used, as for the preferences in the plan.

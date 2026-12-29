@@ -226,6 +226,10 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     runtime reads it to know what modules exist and where to download
     remote ones from.
 
+    The runtime recognizes resolvekit's own packs by the digests in this file.
+    Until you run this step, a rebuilt pack follows the matching rules for user
+    data, so run evaluations after it.
+
     !!! info "Why two manifests"
         `release-manifest.json` (repo root, gitignored) is the local
         asset-staging map for the release script's bookkeeping.

@@ -80,6 +80,7 @@ def retain_catalogue(
                 "checksums": checksums,
                 "artifacts": artifacts or None,
                 "store_file": SQLITE_FILE,
+                "shipped": pack.is_shipped,
             }
         )
         metadata.to_file(pack_dir / METADATA_FILE)

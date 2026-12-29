@@ -65,14 +65,25 @@ class _Declaration(BaseModel):
     )
 
 
+def _given(**fields: Any) -> dict[str, Any]:
+    """Leave out what was not passed, so that Pydantic says which field is missing."""
+    return {name: value for name, value in fields.items() if value is not None}
+
+
 class Column(_Declaration):
     """Read an entity type from a named column."""
 
     type: Literal["column"]
     name: NonBlankText
 
-    def __init__(self, name: str, **data: Any) -> None:
-        super().__init__(**{"type": "column", "name": name, **data})
+    if TYPE_CHECKING:
+
+        def __init__(self, name: str) -> None: ...
+
+    else:
+
+        def __init__(self, name: Any = None, **data: Any) -> None:
+            super().__init__(**{"type": "column", **_given(name=name), **data})
 
 
 class EntityType(_Declaration):
@@ -81,8 +92,14 @@ class EntityType(_Declaration):
     type: Literal["literal"]
     value: NonBlankText
 
-    def __init__(self, value: str, **data: Any) -> None:
-        super().__init__(**{"type": "literal", "value": value, **data})
+    if TYPE_CHECKING:
+
+        def __init__(self, value: str) -> None: ...
+
+    else:
+
+        def __init__(self, value: Any = None, **data: Any) -> None:
+            super().__init__(**{"type": "literal", **_given(value=value), **data})
 
 
 class Modules(_Declaration):
@@ -124,14 +141,14 @@ class Datapacks(_Declaration):
     else:
 
         def __init__(self, paths: Any = None, **data: Any) -> None:
-            super().__init__(**{"type": "datapacks", "paths": paths, **data})
+            super().__init__(**{"type": "datapacks", **_given(paths=paths), **data})
 
 
 class _NamedInput(_Declaration):
     input: NonBlankText
 
-    def __init__(self, input: str, **data: Any) -> None:
-        super().__init__(**{"input": input, **data})
+    def __init__(self, input: Any = None, **data: Any) -> None:
+        super().__init__(**{**_given(input=input), **data})
 
 
 class _RecordOptions(TypedDict):
@@ -187,7 +204,7 @@ class RecordSource(_NamedInput):
     else:
 
         def __init__(self, input: Any = None, **data: Any) -> None:
-            super().__init__(**{"type": "records", "input": input, **data})
+            super().__init__(**{"type": "records", **_given(input=input), **data})
 
     def _loader_options(self) -> _RecordOptions:
         return {

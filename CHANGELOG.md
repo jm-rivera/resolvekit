@@ -281,6 +281,13 @@ development version saved do not open, so save them again. Comparisons still ope
 A report from an earlier development version opens, but it cannot be compared with a new run if it has a parse case, a case with a `ResolutionContext`, or an `Ambiguous()` label without candidates.
 If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
 Pass `strict=True` to raise `BundleError` instead.
+A bundle records which modules are resolvekit's own, so it gives the answers of the resolver it was exported from, also in a later version with newer data.
+
+**Changed behaviour.** An unchanged copy of a bundled or downloaded module gets the matching rules of that module at any path. It used to get the rules for your own data, so `resolve("DEM")` on a copy of `org.political_parties` returned the Democratic Party and now returns no match. A pack with the module ID of a resolvekit module and other data gets the rules for your own data. This includes downloaded data of another release that you open by path.
+
+**Fixed.** A recipe that leaves out the `name` of a `Column`, the `value` of an `EntityType` or the `input` of an `Overlay` raises `ValidationError`, and no longer `TypeError`.
+
+**Fixed.** `DataPackNotAvailableError` is raised for a module that is not downloaded, also when the download cache holds unreadable metadata of a later version. The version error of that metadata used to be raised.
 
 **Added.** Full evaluation reports and dataset files have a `version`, which is 1. Bundles and reports stay valid when a later version adds an optional field, because their digests cover the saved JSON. A recipe, dataset, report or bundle in an unknown format raises an error that names its version, before any error about its fields.
 
