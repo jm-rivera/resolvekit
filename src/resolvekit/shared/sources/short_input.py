@@ -1,7 +1,7 @@
 """Checks for query text that is too short or too noisy to name an entity."""
 
 # Longest run of letters read as noise once punctuation is stripped from it.
-SHORT_ALPHA_MAX_LEN = 3
+_MAX_NOISE_LETTERS = 3
 
 _PUNCTUATION = frozenset("#/\\-_.,;:!?*|()[]{}'\"`")
 
@@ -52,7 +52,7 @@ def is_punctuation_noise(text: str) -> bool:
     """Return True for short tokens dominated by punctuation or symbols.
 
     True if stripping spreadsheet punctuation leaves nothing, or leaves at most
-    ``SHORT_ALPHA_MAX_LEN`` letters where some punctuation was removed. Dotted
+    ``_MAX_NOISE_LETTERS`` letters where some punctuation was removed. Dotted
     initialisms such as ``U.S.A.`` count as noise too.
     """
     stripped = text
@@ -63,4 +63,4 @@ def is_punctuation_noise(text: str) -> bool:
         return True
     if stripped == text.strip():
         return False
-    return len(stripped) <= SHORT_ALPHA_MAX_LEN and stripped.isalpha()
+    return len(stripped) <= _MAX_NOISE_LETTERS and stripped.isalpha()

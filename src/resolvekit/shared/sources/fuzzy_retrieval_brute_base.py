@@ -88,7 +88,8 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     ``CandidateSource.warm()`` receives no store. The store is treated as
     immutable for the resolver's lifetime, so the list is never invalidated.
 
-    A store with more than ``FUZZY_AUTO_MAX_NAMES`` names is not searched.
+    A store with more than ``FUZZY_AUTO_MAX_NAMES`` names is searched only when
+    the query is limited to given entities, as in ``snap()``.
     """
 
     tier = MatchTier.FUZZY

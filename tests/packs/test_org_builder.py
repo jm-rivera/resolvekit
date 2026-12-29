@@ -5,16 +5,8 @@ import sqlite3
 
 import pytest
 
-
-def _link_to_base(builder, base_dir):
-    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
-    from resolvekit.packs.org.normalizer import OrgNormalizer
-
-    builder.configure_byod(
-        "legacy",
-        normalizer=OrgNormalizer(),
-        base_snapshots=[SQLiteSnapshot.capture(base_dir / "entities.sqlite")],
-    )
+from resolvekit.packs.org.normalizer import OrgNormalizer
+from tests.base_link import link_to_base
 
 
 class TestOrgDataPackBuilderInit:
@@ -133,7 +125,7 @@ class TestOrgLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with OrgDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, OrgNormalizer())
 
             result = builder.link_and_add(
                 codes={"lei": "HWUPKR0MPOU8FGXBT394"},
@@ -171,7 +163,7 @@ class TestOrgLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with OrgDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, OrgNormalizer())
 
             result = builder.link_and_add(
                 codes={"lei": "NONEXISTENT0000000000"},

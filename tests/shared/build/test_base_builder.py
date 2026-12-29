@@ -6,16 +6,8 @@ from contextlib import closing
 
 import pytest
 
-
-def _link_to_base(builder, base_dir):
-    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
-    from resolvekit.packs.geo.normalizer import GeoNormalizer
-
-    builder.configure_byod(
-        "legacy",
-        normalizer=GeoNormalizer(),
-        base_snapshots=[SQLiteSnapshot.capture(base_dir / "entities.sqlite")],
-    )
+from resolvekit.packs.geo.normalizer import GeoNormalizer
+from tests.base_link import link_to_base
 
 
 class TestBaseDataPackBuilderInit:
@@ -614,7 +606,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "FRA"},
@@ -648,7 +640,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "FRA"},
@@ -679,7 +671,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "ZZZ"},
@@ -707,7 +699,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "FRA"},
@@ -748,7 +740,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "fra"},
@@ -768,7 +760,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            _link_to_base(builder, base_dir)
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             builder.link_and_add(codes={"iso3": "FRA"})
             builder.finalize()
@@ -795,7 +787,7 @@ class TestLinkAndAdd:
 
         builder = GeoDataPackBuilder(output_dir=tmp_path / "overlay")
         builder.create_database()
-        _link_to_base(builder, base_dir)
+        link_to_base(builder, base_dir, GeoNormalizer())
 
         assert builder._base_store is not None
         builder.close()

@@ -31,8 +31,8 @@ _GEO_CODE_CONTEXT_TYPES = frozenset(
     }
 )
 
-
-_SHORT_ALPHA_MAX_LEN = short_input.SHORT_ALPHA_MAX_LEN
+# Longest text that is read as a country code.
+_SHORT_ALPHA_MAX_LEN = 3
 
 
 def has_geo_code_context(context: ResolutionContext) -> bool:
