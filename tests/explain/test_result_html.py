@@ -10,7 +10,6 @@ from resolvekit.core.model.result import (
     ReasonCode,
     RefinementHint,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
 )
 
@@ -276,32 +275,6 @@ class TestResultReprHtmlNoMatch:
         assert "#ef4444" in html
 
 
-class TestResultListReprHtml:
-    def test_contains_header_row(self) -> None:
-        result_list = ResolutionResultList([_resolved(), _no_match()])
-        html = rh.result_list_repr_html(result_list)
-        assert "<th>status</th>" in html
-        assert "<th>entity_id</th>" in html
-        assert "<th>score</th>" in html
-
-    def test_contains_resolved_row(self) -> None:
-        result_list = ResolutionResultList([_resolved(entity_id="country/US")])
-        html = rh.result_list_repr_html(result_list)
-        assert "country/US" in html
-        assert "resolved" in html
-
-    def test_scoped_container_id(self) -> None:
-        result_list = ResolutionResultList([_resolved()])
-        html = rh.result_list_repr_html(result_list)
-        assert 'id="rk-resultlist-' in html
-        assert "table.rk-results" in html
-
-    def test_empty_list(self) -> None:
-        result_list = ResolutionResultList([])
-        html = rh.result_list_repr_html(result_list)
-        assert "<tbody></tbody>" in html or "<tbody>\n</tbody>" in html
-
-
 class TestDelegation:
     """Verify ResolutionResult delegators call through to result_html functions.
 
@@ -357,9 +330,3 @@ class TestDelegation:
         assert result._render_refinement_hint(hint) == rh.render_refinement_hint(
             result, hint
         )
-
-    def test_result_list_repr_html_delegates(self) -> None:
-        result_list = ResolutionResultList([_resolved()])
-        html_method = result_list._repr_html_()
-        html_fn = rh.result_list_repr_html(result_list)
-        assert self._strip_ids(html_method) == self._strip_ids(html_fn)

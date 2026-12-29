@@ -53,11 +53,6 @@ class LogisticScoringModel(BaseModel):
             raise ValueError("duplicate model feature names")
         return self
 
-    @property
-    def model_version(self) -> str:
-        """Version string for trace metadata."""
-        return f"logistic:{self.schema_version}:n={self.fit_n_samples}"
-
     def predict(self, features: FeatureVector) -> float:
         """Return calibrated probability for the given feature vector.
 

@@ -5,6 +5,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+from tests.packs.sources import find_source
+
 
 class TestSymSpellLazyBuild:
     def test_index_not_built_at_construction(self):
@@ -287,9 +289,9 @@ class TestSymSpellShareFrom:
             dict_path = f.name
 
         try:
-            pack = GeoPack(symspell_dict_path=dict_path)
-            sym_src = pack.get_source("geo_symspell")
-            fuz_src = pack.get_source("geo_fuzzy_retrieval")
+            pack = GeoPack(symspell_dict_paths_small=[dict_path])
+            sym_src = find_source(pack, "geo_symspell")
+            fuz_src = find_source(pack, "geo_fuzzy_retrieval")
             assert sym_src is not None and fuz_src is not None
 
             sym_src._ensure_built()
@@ -314,7 +316,7 @@ class TestSymSpellPerTierIndexes:
         from resolvekit.packs.geo import GeoPack
 
         pack = GeoPack()
-        sym_src = pack.get_source("geo_symspell")
+        sym_src = find_source(pack, "geo_symspell")
         assert sym_src is not None
         assert sym_src._prefix_len == 7
         assert sym_src._max_edit == 2
@@ -337,8 +339,8 @@ class TestSymSpellPerTierIndexes:
         from resolvekit.packs.geo import GeoPack
 
         pack = GeoPack()
-        assert pack.get_source("geo_symspell_large") is None
-        assert pack.get_source("geo_fuzzy_retrieval_large") is None
+        assert find_source(pack, "geo_symspell_large") is None
+        assert find_source(pack, "geo_fuzzy_retrieval_large") is None
 
     def test_large_source_created_when_large_paths_provided(self, tmp_path):
         from resolvekit.packs.geo import GeoPack
@@ -346,8 +348,8 @@ class TestSymSpellPerTierIndexes:
         large_dict = tmp_path / "large.txt"
         large_dict.write_text("karachi\t1000\n")
         pack = GeoPack(symspell_dict_paths_large=[str(large_dict)])
-        assert pack.get_source("geo_symspell_large") is not None
-        assert pack.get_source("geo_fuzzy_retrieval_large") is not None
+        assert find_source(pack, "geo_symspell_large") is not None
+        assert find_source(pack, "geo_fuzzy_retrieval_large") is not None
 
     def test_large_source_uses_full_params(self, tmp_path):
         import pytest
@@ -359,7 +361,7 @@ class TestSymSpellPerTierIndexes:
         large_dict = tmp_path / "large.txt"
         large_dict.write_text("karachi\t1000\n")
         pack = GeoPack(symspell_dict_paths_large=[str(large_dict)])
-        large_src = pack.get_source("geo_symspell_large")
+        large_src = find_source(pack, "geo_symspell_large")
         assert large_src is not None
         assert large_src._prefix_len == 7
         assert large_src._max_edit == 2
@@ -370,7 +372,7 @@ class TestSymSpellPerTierIndexes:
         large_dict = tmp_path / "large.txt"
         large_dict.write_text("karachi\t1000\n")
         pack = GeoPack(symspell_dict_paths_large=[str(large_dict)])
-        large_src = pack.get_source("geo_symspell_large")
+        large_src = find_source(pack, "geo_symspell_large")
         assert large_src is not None
         assert large_src._large_tier is True
 
@@ -378,7 +380,7 @@ class TestSymSpellPerTierIndexes:
         from resolvekit.packs.geo import GeoPack
 
         pack = GeoPack()
-        sym_src = pack.get_source("geo_symspell")
+        sym_src = find_source(pack, "geo_symspell")
         assert sym_src is not None
         assert sym_src._large_tier is False
 
@@ -394,8 +396,8 @@ class TestSymSpellPerTierIndexes:
             symspell_dict_paths_small=[str(small_dict)],
             symspell_dict_paths_large=[str(large_dict)],
         )
-        small_src = pack.get_source("geo_symspell")
-        large_src = pack.get_source("geo_symspell_large")
+        small_src = find_source(pack, "geo_symspell")
+        large_src = find_source(pack, "geo_symspell_large")
         assert small_src is not None and large_src is not None
         assert not small_src._build_attempted
         assert not large_src._build_attempted
@@ -416,8 +418,8 @@ class TestSymSpellPerTierIndexes:
             symspell_dict_paths_small=[str(small_dict)],
             symspell_dict_paths_large=[str(large_dict)],
         )
-        small_src = pack.get_source("geo_symspell")
-        large_src = pack.get_source("geo_symspell_large")
+        small_src = find_source(pack, "geo_symspell")
+        large_src = find_source(pack, "geo_symspell_large")
         assert small_src is not None and large_src is not None
 
         small_src._ensure_built()
@@ -454,11 +456,11 @@ class TestSymSpellPerTierLoaderWiring:
             self._make_stub_loaded("geo.admin1"),
         ]
         pack = _create_pack_instance(GeoPack, all_loaded[0], all_loaded=all_loaded)
-        sym_src = pack.get_source("geo_symspell")
+        sym_src = find_source(pack, "geo_symspell")
         assert sym_src is not None
         assert sym_src._prefix_len == 7
         assert sym_src._max_edit == 2
-        assert pack.get_source("geo_symspell_large") is None
+        assert find_source(pack, "geo_symspell_large") is None
 
     def test_mixed_load_creates_separate_small_and_large_sources(self):
         import pathlib
@@ -481,8 +483,8 @@ class TestSymSpellPerTierLoaderWiring:
             ]
             pack = _create_pack_instance(GeoPack, all_loaded[0], all_loaded=all_loaded)
 
-            small_src = pack.get_source("geo_symspell")
-            large_src = pack.get_source("geo_symspell_large")
+            small_src = find_source(pack, "geo_symspell")
+            large_src = find_source(pack, "geo_symspell_large")
             assert small_src is not None, "SMALL source must be created"
             assert large_src is not None, (
                 "LARGE source must be created for cities module"
@@ -505,10 +507,10 @@ class TestSymSpellPerTierLoaderWiring:
             self._make_stub_loaded("geo.cities"),
         ]
         pack = _create_pack_instance(GeoPack, all_loaded[0], all_loaded=all_loaded)
-        sym_src = pack.get_source("geo_symspell")
+        sym_src = find_source(pack, "geo_symspell")
         assert sym_src is not None
         # The stub has no dictionary paths, so no LARGE source is created.
-        assert pack.get_source("geo_symspell_large") is None
+        assert find_source(pack, "geo_symspell_large") is None
 
 
 class TestEntityTypeHintSkipsLargeIndex:
@@ -555,9 +557,9 @@ class TestEntityTypeHintSkipsLargeIndex:
             symspell_dict_paths_small=[str(small_dict)],
             symspell_dict_paths_large=[str(large_dict)],
         )
-        small_src = pack.get_source("geo_symspell")
-        large_src = pack.get_source("geo_symspell_large")
-        large_fuz_src = pack.get_source("geo_fuzzy_retrieval_large")
+        small_src = find_source(pack, "geo_symspell")
+        large_src = find_source(pack, "geo_symspell_large")
+        large_fuz_src = find_source(pack, "geo_fuzzy_retrieval_large")
         assert small_src is not None and large_src is not None
 
         query = Query(
@@ -625,7 +627,7 @@ class TestEntityTypeHintSkipsLargeIndex:
             symspell_dict_paths_small=[str(small_dict)],
             symspell_dict_paths_large=[str(large_dict)],
         )
-        large_src = pack.get_source("geo_symspell_large")
+        large_src = find_source(pack, "geo_symspell_large")
         assert large_src is not None
 
         query = Query(
@@ -685,11 +687,11 @@ class TestEntityTypeHintSkipsLargeIndex:
         small_dict.write_text("france\t100\n")
         pack = GeoPack(symspell_dict_paths_small=[str(small_dict)])
 
-        assert pack.get_source("geo_symspell_large") is None, (
+        assert find_source(pack, "geo_symspell_large") is None, (
             "No LARGE source when no large-tier paths provided"
         )
 
-        small_src = pack.get_source("geo_symspell")
+        small_src = find_source(pack, "geo_symspell")
         assert small_src is not None
 
         query = Query(

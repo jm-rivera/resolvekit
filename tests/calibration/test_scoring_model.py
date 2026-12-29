@@ -126,25 +126,6 @@ class TestLogisticScoringModelPredict:
         assert result > 0.0  # the logit is clamped to -30
 
 
-class TestLogisticScoringModelVersion:
-    def test_model_version_string(self):
-        model = LogisticScoringModel(
-            feature_names=GEO_FEATURE_NAMES,
-            weights=[0.0] * len(GEO_FEATURE_NAMES),
-            bias=0.0,
-            domain="geo",
-            fit_n_samples=42,
-        )
-        version = model.model_version
-        assert "logistic" in version
-        assert "geo.features.v1" in version
-        assert "42" in version
-
-    def test_model_version_is_string(self):
-        model = _make_zero_model()
-        assert isinstance(model.model_version, str)
-
-
 class TestLogisticScoringModelFrozen:
     def test_frozen_model_rejects_mutation(self):
         model = _make_zero_model()

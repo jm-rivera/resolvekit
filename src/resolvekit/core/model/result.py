@@ -198,15 +198,12 @@ class ReasonCode(StrEnum):
 
     # Error reasons
     STORE_ERROR = "store_error"
-    MODEL_MISSING_FALLBACK_USED = "model_missing_fallback_used"
     INTERNAL_ERROR = "internal_error"
     TIMEOUT = "timeout"
     # A custom matcher raised an error or returned something that is not valid.
     MATCHER_FAILED = "matcher_failed"
 
     # Context-related
-    CONTEXT_PARENT_NOT_FOUND = "context_parent_not_found"
-    CONTEXT_TYPE_MISMATCH = "context_type_mismatch"
     CONTEXT_PARENT_CONFLICT = "context_parent_conflict"
     CONTEXT_COUNTRY_CONFLICT = "context_country_conflict"
     INVALID_QUERY = "invalid_query"
@@ -277,19 +274,6 @@ class CandidateSummary(BaseModel):
         return f"CandidateSummary({self.entity_id!r}, score={score}{pack}{ev_str})"
 
 
-class Trace(BaseModel):
-    """Optional detailed trace for debugging.
-
-    Only populated when trace_level is FULL.
-    Contains step-by-step events from the pipeline.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    events: list[dict[str, Any]] = Field(default_factory=list)
-    timing_ms: dict[str, float] = Field(default_factory=dict)
-
-
 class ResolutionResult(BaseModel):
     """The stable public contract for resolution results.
 
@@ -307,7 +291,6 @@ class ResolutionResult(BaseModel):
         reasons: Reason codes explaining the result
         is_spelling_correction: True when the match was reached only after
             correcting the query's spelling. ``match_tier`` is then ``fuzzy``.
-        trace: Detailed trace (only if requested)
     """
 
     model_config = ConfigDict(frozen=True)
@@ -326,7 +309,6 @@ class ResolutionResult(BaseModel):
     reasons: tuple[ReasonCode, ...] = Field(default=())
     refinement_hints: tuple[RefinementHint, ...] = Field(default=(), max_length=4)
     query_text: str | None = Field(default=None)
-    trace: Trace | None = Field(default=None)
     is_spelling_correction: bool = Field(default=False)
 
     # Weakref back to the Explainer (Resolver) that produced this result.
@@ -800,32 +782,3 @@ class ResolutionResult(BaseModel):
                 f"reasons={[r.value for r in self.reasons]})"
             )
         return f"ResolutionResult(status='{s}')"
-
-
-class ResolutionResultList(list):
-    """List of ResolutionResult with Jupyter-friendly display."""
-
-    def __repr__(self) -> str:  # explicit by design
-        n = len(self)
-        resolved = sum(1 for r in self if r.status == ResolutionStatus.RESOLVED)
-        return f"ResolutionResultList({n} results, {resolved} resolved)"
-
-    def _repr_html_(self) -> str:  # explicit by design
-        """Rich HTML rendering for Jupyter notebooks — delegates to explain.result_html."""
-        from resolvekit.core.explain.result_html import result_list_repr_html
-
-        return result_list_repr_html(self)
-
-    @property
-    def resolved(self) -> ResolutionResultList:
-        return ResolutionResultList(
-            r for r in self if r.status == ResolutionStatus.RESOLVED
-        )
-
-    @property
-    def entity_ids(self) -> list[str | None]:
-        return [r.entity_id for r in self]
-
-    @property
-    def statuses(self) -> list[ResolutionStatus]:
-        return [r.status for r in self]
