@@ -152,7 +152,8 @@ def test_text_that_identifies_the_entity_still_matches(
     ("misspelt", "word"),
     [
         ("Atlantis", "Atlantic"),
-        ("ATLANTIS", "ATLANTIC"),
+        # In lower case, "antígua" is ambiguous.
+        ("ANTÍTUA", "ANTÍGUA"),
         # Part of the names of several countries.
         ("weseern", "western"),
         # A country in the geo pack, and a tie when organizations are loaded.
@@ -176,6 +177,12 @@ def test_a_misspelt_part_of_a_name_matches_only_if_the_part_does(
                 expected.status,
                 expected.entity_id,
             )
+            if not expected.is_resolved:
+                assert result.reasons == expected.reasons
+                listed = [c.entity_id for c in result.candidates]
+                own = [c.entity_id for c in expected.candidates]
+                assert listed[: len(own)] == own
+                assert all(c.is_spelling_correction for c in result.candidates)
 
 
 def test_a_misspelt_word_does_not_hide_the_others(

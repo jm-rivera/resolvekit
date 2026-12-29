@@ -466,6 +466,7 @@ class MultiPackRunner:
         _allowed: frozenset[tuple[str | None, str]] | None = None,
         _names_in: frozenset[str] | None = None,
         _budget: int = 0,
+        _corrected: bool = False,
     ) -> PipelineResult:
         """Internal implementation: run resolution and return a PipelineResult.
 
@@ -473,6 +474,8 @@ class MultiPackRunner:
         with None for any pack. *_budget* raises the number of candidates that a
         *_ranked* search takes from each source.
         *_names_in* looks the text up as a stored name in exactly these packs.
+        *_corrected* says that the text is a corrected word, which is not corrected
+        again.
         """
         trace = trace_sink if trace_sink is not None else self._trace
         tracing = trace_enabled(trace)
@@ -618,7 +621,7 @@ class MultiPackRunner:
                 results, trace, context
             )
 
-            if merged_result.is_resolved and _names_in is None:
+            if merged_result.is_resolved and _names_in is None and not _corrected:
                 word = _word_corrected_to(
                     merged_result, candidates_by_pack.get(winning_pack_id or "", ())
                 )
@@ -638,7 +641,10 @@ class MultiPackRunner:
 
             if failures:
                 merged_result = merged_result.model_copy()
-                merged_result._pack_failures = tuple(failures)
+                # The search for a corrected word may have failed too.
+                merged_result._pack_failures = tuple(
+                    dict.fromkeys((*failures, *merged_result._pack_failures))
+                )
                 merged_result._cause = merged_result._cause or cause
 
             winning_candidates = self._find_winning_candidates(
@@ -672,7 +678,8 @@ class MultiPackRunner:
 
         "Atlantis" is corrected to "atlantic", which is part of a name of Bermuda and
         of the Faroe Islands. The name closer to the misspelt text would win, although
-        "Atlantic" is ambiguous.
+        "Atlantic" is ambiguous. The result is then the one of the word, with its
+        candidates before the others of the misspelt text.
         """
         text = word.upper() if query.raw_text.isupper() else word
         found = self._run(
@@ -686,29 +693,36 @@ class MultiPackRunner:
             trace_sink=NullTraceSink(),
             deadline=deadline,
             _allowed=allowed,
+            _corrected=True,
         ).result
         if found.status is ResolutionStatus.ERROR:
             return found
         if found.entity_id == result.entity_id:
             return result
-        if found.status is ResolutionStatus.NO_MATCH:
-            refused = result.model_copy(
+        if found.is_resolved:
+            # The word names one entity, and the misspelt text is closer to another.
+            found = found.model_copy(
                 update={
-                    "status": ResolutionStatus.NO_MATCH,
+                    "status": ResolutionStatus.AMBIGUOUS,
                     "entity_id": None,
-                    "reasons": found.reasons,
+                    "score": None,
+                    "reasons": (ReasonCode.AMBIGUOUS_LOW_GAP,),
                 }
             )
-            if result.entity_id is not None:
-                refused._rejected_ids = result._rejected_ids | {result.entity_id}
-            return refused
-        # Another entity for the word itself makes the misspelt one ambiguous too.
-        return result.model_copy(
+        typed = {(c.pack_id, c.entity_id): c for c in result.candidates}
+        corrected = {
+            (c.pack_id, c.entity_id): c.model_copy(
+                update={"match_tier": MatchTier.FUZZY, "is_spelling_correction": True}
+            )
+            for c in found.candidates
+        }
+        candidates = [typed.pop(key, c) for key, c in corrected.items()]
+        candidates += typed.values()
+        return found.model_copy(
             update={
-                "status": ResolutionStatus.AMBIGUOUS,
-                "entity_id": None,
-                "score": None,
-                "reasons": (ReasonCode.AMBIGUOUS_LOW_GAP,),
+                "match_tier": result.match_tier,
+                "is_spelling_correction": True,
+                "candidates": tuple(candidates[:MAX_AMBIGUOUS_CANDIDATES]),
             }
         )
 
