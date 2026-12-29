@@ -332,7 +332,8 @@ class ResolutionResult(BaseModel):
     _rejected_ids: frozenset[str] = PrivateAttr(default=frozenset())
 
     # True when the text is part of the names of several entities, none of which it
-    # identifies. Another pack's match then competes as it does with an ambiguity.
+    # identifies. Another pack's match then competes as it does with an ambiguity,
+    # unless the text is exactly its name or code.
     _part_of_several: bool = PrivateAttr(default=False)
 
     # What the custom matchers answered, so that explain() does not ask again.
