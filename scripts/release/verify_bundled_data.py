@@ -8,8 +8,12 @@ Remote modules are checked for the presence of metadata.json and a populated
 ``remote_artifacts['sqlite']`` spec — no local SQLite or symspell is expected,
 those ship from the GitHub Release and are fetched on first use.
 
+Recompiles the group snapshots and compares the result with
+``_data/groups/groups.json``.
+
 Also checks that curated YAML data files are not stale (i.e. were refreshed
-within a policy window). Staleness warnings are printed by default; under
+within a policy window), and that no group list is past its ``check_after`` date.
+Staleness warnings are printed by default; under
 ``strict`` they are treated as hard failures.
 
 Exit 0 on success. Exit 1 on any failure with a descriptive message.
@@ -31,6 +35,14 @@ from pathlib import Path
 
 import yaml
 
+from resolvekit.builder.group_snapshots import (
+    CATALOGUE_PATH,
+    PAGE_PATH,
+    GroupSnapshotError,
+    catalogue_is_current,
+    load_lists,
+    overdue_lists,
+)
 from resolvekit.builder.utils import sha256_file
 from resolvekit.core.module_registry import module_id_to_suffix
 from scripts.release._common import PROJECT_ROOT
@@ -171,6 +183,19 @@ def _verify_remote(module_id: str, entry: dict) -> list[str]:
     return errors
 
 
+def _verify_groups() -> list[str]:
+    """Return an error when the group file or page differs from the snapshots."""
+    try:
+        if catalogue_is_current():
+            return []
+    except GroupSnapshotError as exc:
+        return [f"group snapshots: {problem}" for problem in exc.problems]
+    return [
+        f"{CATALOGUE_PATH.name} or {PAGE_PATH.name} differs from the group snapshots — "
+        "run scripts.build.compile_groups"
+    ]
+
+
 def run(*, settings: VerifySettings) -> None:
     """Verify bundled data integrity; sys.exit(1) on any failure."""
     if not MANIFEST_PATH.exists():
@@ -192,7 +217,6 @@ def run(*, settings: VerifySettings) -> None:
     # Curated-data freshness checks — warn by default, hard-fail under strict.
     freshness_checks = [
         (BUILDER_DATA / "oecd_dac.yaml", "oecd_query_date", 1095),
-        (BUILDER_DATA / "groups.yaml", "wikidata_query_date", 365),
     ]
     freshness_messages: list[str] = []
     for yaml_path, date_key, max_age_days in freshness_checks:
@@ -201,6 +225,11 @@ def run(*, settings: VerifySettings) -> None:
                 yaml_path, date_key=date_key, max_age_days=max_age_days
             )
         )
+    freshness_messages.extend(
+        f"{snapshot.id}: 'check_after' was {snapshot.check_after}; "
+        "please refresh the group list"
+        for snapshot in overdue_lists(load_lists(), today=date.today())
+    )
     if freshness_messages:
         if settings.strict:
             all_errors.extend(freshness_messages)
@@ -220,6 +249,8 @@ def run(*, settings: VerifySettings) -> None:
             print(
                 f"WARNING [{module_id}] unknown distribution '{distribution}' — skipping"
             )
+
+    all_errors.extend(_verify_groups())
 
     if all_errors:
         for err in all_errors:

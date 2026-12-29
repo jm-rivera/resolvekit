@@ -10,11 +10,11 @@ They must NOT run ad-hoc SQL directly. This abstraction enables:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from datetime import date
 from typing import NamedTuple, Self
 
-from resolvekit.core.model import EntityRecord
+from resolvekit.core.model import EntityRecord, RelationRecord
 
 
 class SuggestEntity(NamedTuple):
@@ -200,6 +200,23 @@ class EntityStore(ABC):
         """Like ``lookup_name_exact``, keeping only hits whose name row is user data."""
         return self.lookup_name_exact(value_norm, name_kinds)
 
+    def user_relations(self, relation_type: str) -> list[tuple[str, RelationRecord]]:
+        """Return every relation of a type that is user data, with its entity ID.
+
+        A store that cannot list its entities has none to give.
+        """
+        try:
+            entity_ids = sorted(self.all_entity_ids())
+        except NotImplementedError:
+            return []
+        records = self.bulk_get_entities(entity_ids)
+        return [
+            (entity_id, relation)
+            for entity_id, record in records.items()
+            for relation in record.relations
+            if relation.relation_type == relation_type
+        ]
+
     def get_relations(
         self, entity_id: str, relation_type: str | None = None
     ) -> list[str]:
@@ -226,6 +243,24 @@ class EntityStore(ABC):
         return {
             eid: entity.entity_type
             for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
+        }
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the canonical names of known IDs."""
+        return {
+            eid: entity.canonical_name
+            for eid, entity in self._suggest_entities(list(entity_ids)).items()
+        }
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code each entity has in *system*, as ``EntityRecord.code`` does.
+
+        Entities without such a code are left out.
+        """
+        return {
+            eid: code
+            for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
+            if (code := entity.code(system)) is not None
         }
 
     def iter_names(
@@ -347,6 +382,19 @@ class EntityStore(ABC):
             size *= 2
         return eligible[:limit]
 
+    def relation_targets(
+        self, entity_ids: Collection[str], relation_type: str
+    ) -> set[str] | None:
+        """Return at least the targets of every link from some entities, on any date.
+
+        None means that the backend cannot tell, as here.
+
+        Args:
+            entity_ids: Source entity IDs. The store need not hold them.
+            relation_type: Relation type to filter by.
+        """
+        return None
+
     def get_relations_as_of(
         self, entity_id: str, relation_type: str, as_of: date
     ) -> list[str]:
@@ -386,6 +434,44 @@ class EntityStore(ABC):
             List of source entity IDs with the given relation to ``target_id``.
         """
         return []
+
+    def bulk_get_reverse_relations(
+        self,
+        target_ids: Collection[str],
+        relation_type: str,
+        *,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each target.
+
+        Override in backends that can read many targets at once.
+
+        Args:
+            target_ids: Target entity IDs to look up.
+            relation_type: Relation type to filter by.
+            as_of: When provided, only returns relations active on that date.
+
+        Returns:
+            Source entity IDs by target ID. Targets without any are left out.
+        """
+        return {
+            target_id: sources
+            for target_id in target_ids
+            if (
+                sources := self.get_reverse_relations(
+                    target_id, relation_type, as_of=as_of
+                )
+            )
+        }
+
+    def entity_ids_by_type(self, entity_type: str) -> set[str] | None:
+        """Return at least the IDs of every entity of a type. None if unknown.
+
+        A backend that does not override ``list_entities_by_type`` gives no entities,
+        so an empty list from it means that the answer is unknown.
+        """
+        found = {e.entity_id for e in self.list_entities_by_type(entity_type)}
+        return found or None
 
     def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
         """Return all entities of the given type.

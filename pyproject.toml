@@ -156,6 +156,7 @@ dev = [
     "pandas-stubs>=3.0.0.260204",
     "pandas>=2.0",
     "polars>=1.40.1",
+    "pyarrow>=16.0",
 ]
 test = [
     "pytest>=9.0.3",
@@ -167,6 +168,7 @@ test = [
 data = [
     "babel>=2.18.0",
     "datacommons-client>=2.1.4",
+    "openpyxl>=3.1",
     "pycountry>=23.12.11",
     "pyyaml>=6.0",
 ]
