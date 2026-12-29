@@ -1974,6 +1974,8 @@ class Resolver:
     ) -> EntityRecord | None:
         """Look up a fully hydrated entity by text, ID, or code.
 
+        Pass ``text_or_id`` or one code-system kwarg, not both.
+
         Resolution order:
         1. If any code-system kwarg is set (``alpha_2``, ``iso2``, etc.),
            look up via that code system.
@@ -2005,7 +2007,10 @@ class Resolver:
             EntityRecord if found, None otherwise.
 
         Raises:
-            ValueError: If more than one code-system kwarg is provided.
+            ValueError: If more than one code-system kwarg is provided, or
+                both ``text_or_id`` and a code-system kwarg.
+            UnknownCodeSystemError: If no loaded pack has the code system of
+                the kwarg. A code that matches nothing returns ``None``.
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a free text failed, for example
                 because a custom matcher raised an error.
