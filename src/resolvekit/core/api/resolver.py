@@ -1173,8 +1173,8 @@ class Resolver:
         names. The order is not specified, and a pair can occur more than once.
 
         Args:
-            domain: Restrict the names to these domains, whichever routing mode the
-                resolver uses. ``None`` (default) covers every loaded domain.
+            domain: Restrict the names to these domains. ``None`` (default) covers
+                every loaded domain.
 
         Returns:
             An iterator over ``(name, entity_id)``. Read it before closing the
@@ -1204,11 +1204,11 @@ class Resolver:
     def _validate_parse_domain(self, domain: str | list[str] | None) -> None:
         """Reject unknown ``domain`` names for parse(), mirroring resolve().
 
-        ``parse()`` detects over every loaded pack regardless of routing mode,
-        so an unknown name is always a caller typo. The parse engine silently
-        intersects requested domains with the available packs; validating here
-        surfaces a typo as ``UnknownDomainError`` instead of an empty result
-        indistinguishable from "no entities found".
+        ``parse()`` detects over every loaded pack, so an unknown name is always
+        a caller typo. The parse engine silently intersects requested domains with
+        the available packs; validating here surfaces a typo as
+        ``UnknownDomainError`` instead of an empty result indistinguishable from
+        "no entities found".
         """
         if domain is None:
             return
@@ -2797,7 +2797,7 @@ class Resolver:
                 Raises ``ValueError`` when combined with an explicit non-None
                 ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
-                Only these are searched, whichever routing mode the resolver uses.
+                Only these are searched.
             context: Optional resolution context (as_of date, entity_types, etc.).
             from_system: Match only this exact code system. When omitted,
                 use the normal pack rules for the query, independent of output.

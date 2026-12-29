@@ -1,4 +1,4 @@
-"""Automatic routing keeps the pack that holds the query as an exact name."""
+"""Which loaded domain answers for a name that several of them could match."""
 
 import sqlite3
 from collections.abc import Iterator
@@ -135,6 +135,8 @@ def test_every_canonical_name_matches_exactly(bundled, module):
         ("RU", {"country": "RU"}, "country/RUS"),
         # The agency does not stand in for a country that the context rules out.
         ("Russia", {"country": "FR"}, None),
+        # Nor do the organizations with "Japan" in their names.
+        ("Japan", {"country": "FR"}, None),
         # A parent does not contain itself, so its agency is meant.
         ("Russia", {"parent_ids": ["country/RUS"]}, "org/oecd:agency:RUS:1"),
         ("Russia", {"parent_ids": ["country/RUS"], "country": "RU"}, "country/RUS"),
@@ -157,6 +159,8 @@ def test_every_canonical_name_matches_exactly(bundled, module):
         # The store holds these codes as "36" and "q142".
         ("036", {"country": "AU"}, "country/AUS"),
         ("wikidata:Q142", {"country": "FR"}, "country/FRA"),
+        # Agencies that only have the text inside a long title do not tie with it.
+        ("Southern Africa", None, "m49/018"),
     ],
 )
 def test_country_name_within_itself_is_not_its_agency(bundled, text, context, expected):
@@ -172,6 +176,39 @@ def test_nothing_stands_in_for_a_country_the_context_rules_out(bundled, text):
         for domain in (None, ["geo", "org"])
     } == {None}
     assert bundled.resolve_id(text, context=france, domain="org") is not None
+
+
+@pytest.mark.parametrize(
+    ("text", "owner"),
+    [
+        ("International Monetary Fund (IMF)", "InternationalMonetaryFund"),
+        ("World Food Programme (WFP)", "UN_World_Food_Programme"),
+    ],
+)
+def test_an_organization_named_in_full_is_no_stand_in(bundled, text, owner):
+    # The geographic data has these bodies too, and the context rules them out there.
+    assert bundled.resolve_id(text, context={"country": "FR"}) == owner
+
+
+def test_own_record_stands_in_only_when_the_context_rules_out_a_place():
+    rows = [
+        {"id": "motors", "name": "Kaz Motors"},
+        {"id": "house", "name": "Greenland Trading House"},
+        {"id": "freight", "name": "Greenland Freight"},
+    ]
+    with (
+        Resolver.from_records(
+            rows, name="name", id="id", cache=False, warm=False
+        ) as records,
+        Resolver.from_datapacks(
+            datapack_paths=[_COUNTRIES, records._selection.bases[0].load_path],
+            warm=False,
+        ) as resolver,
+    ):
+        # "kaz" is stored for Kazakhstan, but this text is not read as a code.
+        assert resolver.resolve_id("Kaz") == "custom/motors"
+        ruled_out = resolver.resolve("Greenland", context={"country": "FR"})
+        assert ruled_out.status is ResolutionStatus.NO_MATCH
 
 
 def test_user_alias_of_a_national_agency_still_ties_with_the_code():

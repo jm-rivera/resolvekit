@@ -1,7 +1,7 @@
 """Tests for Resolver.parse() and the module-level rk.parse() wrapper.
 
 Uses the ``parse_geo_resolver`` fixture (Kenya, Somalia, USA, GBR) to verify
-that parse() works on a normally-constructed resolver with AUTO routing.
+that parse() works on a normally-constructed resolver.
 """
 
 from __future__ import annotations

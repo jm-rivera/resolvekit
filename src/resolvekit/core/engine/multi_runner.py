@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import date
@@ -105,6 +106,10 @@ _YIELDING_STRENGTH: Final = (
     match_strength(MatchTier.ACRONYM, corrected=False)
     + match_strength(MatchTier.ACRONYM, corrected=True)
 ) / 2
+
+
+def _words(text: str) -> frozenset[str]:
+    return frozenset(re.findall(r"\w+", text))
 
 
 def _may_reuse_code(result: ResolutionResult) -> bool:
@@ -587,19 +592,25 @@ class MultiPackRunner:
                 return PipelineResult(result=result, candidates=candidates)
 
             answered = {r.entity_id for r in results.values() if r.is_resolved}
-            unmatched = [
+            stand_ins = [
                 pack_id
                 for pack_id, result in results.items()
-                if result.status is ResolutionStatus.NO_MATCH
+                if result._named_after not in answered
+                and self._stands_in(pack_id, results, query, context)
             ]
-            results = {
-                pack_id: result
-                for pack_id, result in results.items()
-                if result._named_after in answered
-                or not self._stands_in(
-                    result, query, context, searched=target_packs, unmatched=unmatched
-                )
-            }
+            for pack_id in stand_ins:
+                del results[pack_id]
+                if tracing:
+                    trace.emit(
+                        TraceEvent(
+                            event_type=EventType.DECIDED,
+                            source="multi_runner",
+                            data={
+                                "dropped_pack": pack_id,
+                                "reason": "The context rules out the entity named",
+                            },
+                        )
+                    )
 
             merged_result, winning_pack_id = self._merge_results(
                 results, trace, context
@@ -671,7 +682,9 @@ class MultiPackRunner:
             ), "Requested types"
         packs = sorted(self._runners)
         if len(packs) > 1 and not listed_only and is_short_word(query.raw_text):
-            packs = [p for p in packs if self._reads_short_word(p, query)]
+            reading = [p for p in packs if self._reads_short_word(p, query)]
+            if len(reading) < len(packs):
+                return reading, "Short word outside capitals"
         return packs, "All domains"
 
     def _reads_short_word(self, pack_id: str, query: Query) -> bool:
@@ -698,35 +711,60 @@ class MultiPackRunner:
 
     def _stands_in(
         self,
-        result: ResolutionResult,
+        pack_id: str,
+        results: dict[str, ResolutionResult],
         query: Query,
         context: ResolutionContext,
-        *,
-        searched: list[str],
-        unmatched: list[str],
     ) -> bool:
         """Whether a match only replaces an entity that the context ruled out.
 
         With the country FR, "Russia" is neither the agency reported as "Russia"
         nor "Greenland" the company Greenland Holdings, because another searched
-        pack owns the name. ``parent_ids`` asks for what belongs to the country,
-        agencies included. *unmatched* lists the searched packs that found no match.
+        pack owns the name. "International Monetary Fund (IMF)" is still the
+        organization, because the text has its whole name. ``parent_ids`` asks for
+        what belongs to the country, agencies included.
         """
+        result = results[pack_id]
         namesake = result._named_after
         if namesake is not None and namesake in (context.parent_ids or ()):
             return False
-        inexact = result.is_resolved and not _is_literal(result)
-        if namesake is None and not inexact:
+        partial = self._is_partial(pack_id, result, query)
+        if namesake is None and not partial:
             return False
-        for other in searched:
+        for other, found in results.items():
             try:
                 key = self._query_for_pack(other, query).normalized.normalized
                 owners = self._stores[other].lookup_name_exact(key)
             except Exception:
                 continue  # The pack's own pipeline reported the failing store.
-            if namesake in owners or (inexact and other in unmatched and owners):
+            ruled_out = (
+                found.status is ResolutionStatus.NO_MATCH
+                and ReasonCode.FILTERED_BY_CONSTRAINT in found.reasons
+            )
+            if namesake in owners or (partial and ruled_out and owners):
                 return True
         return False
+
+    def _is_partial(self, pack_id: str, result: ResolutionResult, query: Query) -> bool:
+        """Whether each match has only names with words that the text lacks."""
+        if result.is_resolved:
+            matches = [c for c in result.candidates if c.entity_id == result.entity_id]
+        elif result.is_ambiguous:
+            matches = list(result.candidates)
+        else:
+            return False
+        if _is_literal(result) or any(map(_is_literal, matches)):
+            return False
+        words = _words(self._query_for_pack(pack_id, query).normalized.normalized)
+        entities = self._stores[pack_id].bulk_get_entities(
+            [match.entity_id for match in matches]
+        )
+        # A name equal to the text would be an exact match, so the text has more words.
+        return not any(
+            _words(name.value_norm) < words
+            for entity in entities.values()
+            for name in entity.names
+        )
 
     # ------------------------------------------------------------------
     # Lookups for custom matchers
@@ -992,7 +1030,7 @@ class MultiPackRunner:
             if pack_id is not None:
                 candidate = candidates_by_identity.get((pack_id, summary.entity_id))
             else:
-                # With no routed pack, only an unambiguous ID may supply evidence.
+                # Without a winning pack, only an unambiguous ID may supply evidence.
                 matches = [
                     full
                     for (_, entity_id), full in candidates_by_identity.items()
@@ -1273,7 +1311,7 @@ class MultiPackRunner:
                 other.is_ambiguous or other._part_of_several
             ):
                 # Only an ambiguity at least as strong can unsettle a match.
-                competes = gap <= 0
+                competes = gap <= 0 and (both_exact or other_tier <= tier)
             elif tier == other_tier:
                 competes = gap < CROSS_PACK_AMBIGUITY_GAP
             elif result.is_ambiguous and not other.is_ambiguous:

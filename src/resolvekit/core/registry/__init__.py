@@ -26,7 +26,7 @@ class RoutingHints(BaseModel):
     relation-target prefixes, such as ``frozenset({'country/'})``.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     type_prefixes: list[str] = Field(default_factory=list)
     holds_other_types: bool = Field(

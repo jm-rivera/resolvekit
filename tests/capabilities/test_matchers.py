@@ -72,7 +72,7 @@ class World:
 
 @pytest.fixture(scope="module", params=["one", "two"])
 def world(request):
-    """One custom domain, or geo and org with explicit or automatic routing.
+    """One custom domain, or geo and org.
 
     ``other`` and ``third`` are in the second domain where there is one. ``only``
     is a filter that ``stored`` passes and ``other`` does not. ``tie`` is a name

@@ -182,7 +182,7 @@ def run_workers[R](
     processes to get past the GIL.
 
     Args:
-        config: Shared worker configuration (datapacks, routing mode, etc.).
+        config: Shared worker configuration (datapacks, etc.).
         benchmark_chunks: One chunk per worker; each is the slice of
             ``QueryCase`` objects that worker will benchmark.
         warmup_cases: Cases run before benchmarking (not counted in results).

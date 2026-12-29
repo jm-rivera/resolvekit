@@ -241,7 +241,7 @@ The graph drives three features:
 **Next**
 
 - [Reference: `Resolver`](../reference/resolver.md) — complete constructor
-  options, routing modes, and method signatures.
+  options and method signatures.
 - [Explanation: How resolution works](how-resolution-works.md) — the pipeline
   from raw text to a scored candidate: normalization, exact match, fuzzy match,
   typo correction, and a confidence score.

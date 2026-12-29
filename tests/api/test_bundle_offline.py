@@ -21,20 +21,3 @@ def test_bundle_replay_does_not_consult_installed_manifest(tmp_path, monkeypatch
     )
     with Resolver.from_bundle(bundle) as replay:
         assert replay.fingerprint() == expected
-
-
-def test_bundle_preserves_explicit_routing_from_string_option(tmp_path):
-    with (
-        Resolver.from_records(
-            [{"name": "Copper Finch"}],
-            name="name",
-            cache=False,
-            warm=False,
-        ) as original,
-        original.snapshot() as snapshot,
-    ):
-        bundle = snapshot.export(tmp_path / "bundle")
-        expected = snapshot.id
-    with Resolver.from_bundle(bundle) as replay:
-        assert replay.fingerprint() == expected
-        assert replay.resolve_id("Copper Finch", domain="custom") == "custom/0"
