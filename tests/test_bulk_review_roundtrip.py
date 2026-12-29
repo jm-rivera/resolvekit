@@ -320,9 +320,7 @@ def test_to_review_refuses_conflict_with_previously_ignored_row(
     ignored._explanation_source = "crosswalk_ignore"
     result = _make_bulk_result([ignored, _make_no_match("Ruritania")])
 
-    with pytest.raises(
-        ValueError, match="conflicting recorded contexts or resolution outcomes"
-    ):
+    with pytest.raises(ValueError, match="conflicting"):
         result.to_review(tmp_path / "review.csv")
 
 

@@ -1,7 +1,4 @@
-"""Scorecard data models and builder for explainability.
-
-This module provides human-readable explanation capabilities for resolution results.
-"""
+"""Scorecard data models and the builder that explains a resolution result."""
 
 from __future__ import annotations
 
@@ -272,8 +269,8 @@ class ScorecardBuilder:
         """Initialize the builder.
 
         Args:
-            verbosity: Detail level for output — a :class:`Verbosity` member or
-                a case-insensitive string (``"minimal"``, ``"standard"``, ``"full"``).
+            verbosity: A :class:`Verbosity` member or a case-insensitive
+                string (``"minimal"``, ``"standard"``, ``"full"``).
             max_alternatives: Maximum alternative candidates to include
             max_features: Maximum features to include per candidate
         """
@@ -463,7 +460,7 @@ class ScorecardBuilder:
         pack_id: str | None,
         winner_pack_id: str | None,
     ) -> Candidate | None:
-        """Prefer a qualified match; allow legacy evidence for an uncontested ID."""
+        """Prefer the match of this pack, else the only evidence for an uncontested ID."""
         matches = [c for c in candidates or () if c.entity_id == entity_id]
         if pack_id is not None:
             exact = [c for c in matches if c._origin_pack_id == pack_id]
@@ -609,7 +606,6 @@ class ScorecardBuilder:
                 return abs(float(value)) + 0.5
             return 0.1
 
-        # Filter, score, and sort features by informativeness
         scored = [
             (key, value, informativeness_score(value))
             for key, value in features.items()
@@ -634,7 +630,7 @@ class ScorecardBuilder:
         last_ts = sorted_events[-1].timestamp
         total_ms = max(0.0, (last_ts - first_ts).total_seconds() * 1000)
 
-        # Track phase boundaries: phase -> (first_ts, last_ts)
+        # Event timestamps by phase.
         phases: dict[str, list[datetime]] = {
             "generation": [],
             "constraint": [],
@@ -643,7 +639,6 @@ class ScorecardBuilder:
             "decision": [],
         }
 
-        # Map event types to phases (generation events only track end time)
         event_to_phase = {
             EventType.CANDIDATES_GENERATED: "generation",
             EventType.CANDIDATES_MERGED: "generation",
@@ -663,16 +658,15 @@ class ScorecardBuilder:
                 return None
             return max(0.0, (timestamps[-1] - timestamps[0]).total_seconds() * 1000)
 
-        # Generation is special: measured from pipeline start to last generation event
+        # Generation runs from pipeline start to the last generation event.
         generation_ms = None
         if phases["generation"]:
             generation_ms = max(
                 0.0, (phases["generation"][-1] - first_ts).total_seconds() * 1000
             )
 
-        # Decision is special: measured from end of last phase to decision.
-        # Events from concurrent sources can interleave, so clamp to 0 to avoid
-        # tiny negative values from defeating PipelineTiming's ge=0 validators.
+        # Decision runs from the end of the last phase. Events from concurrent
+        # sources interleave, so clamp at 0 to pass PipelineTiming's ge=0 check.
         decision_ms = None
         if phases["decision"]:
             ref_ts = (

@@ -158,10 +158,6 @@ class EntityRecord(_Record):
     valid_until: date | None = Field(default=None)
     attributes: dict[str, str | int | float | bool] = Field(default_factory=dict)
 
-    # ------------------------------------------------------------------
-    # Convenience properties (pycountry-compatible attribute access)
-    # ------------------------------------------------------------------
-
     def _detached(self) -> EntityRecord:
         """Return a record whose mutable containers belong to the caller."""
         # The model and its child records are frozen, but their containers
@@ -345,7 +341,7 @@ class EntityRecord(_Record):
 
     @property
     def name(self) -> str:
-        """Primary display name (always present — same as ``canonical_name``)."""
+        """Primary display name (``canonical_name``)."""
         return self.canonical_name
 
     @property
@@ -384,10 +380,6 @@ class EntityRecord(_Record):
             result.append(nr.value)
         return result
 
-    # ------------------------------------------------------------------
-    # Helper methods
-    # ------------------------------------------------------------------
-
     def code(self, system: str) -> str | None:
         """Return the code value for *system*, or ``None`` if absent.
 
@@ -411,7 +403,7 @@ class EntityRecord(_Record):
         Delegates to :func:`resolvekit.core.model.entity_attributes.dispatch_pivot`.
 
         Args:
-            system: Target pivot — a known computed property (``"iso2"``,
+            system: Target pivot, which is a known computed property (``"iso2"``,
                 ``"iso3"``, ``"name"``, ``"flag"``, ``"continent"``,
                 ``"numeric"``, ``"aliases"``), a loaded code-system name
                 (e.g. ``"wikidata"``), or an attribute key.
@@ -423,20 +415,14 @@ class EntityRecord(_Record):
 
         return dispatch_pivot(self, system)
 
-    # ------------------------------------------------------------------
-    # HTML representation (sklearn-scoped CSS — no style leakage)
-    # ------------------------------------------------------------------
-
     def _repr_html_(self) -> str:
         """Jupyter-friendly HTML rendering with scoped CSS.
 
-        Each call gets a unique container ID (``rk-entity-N``) so styles
-        from one cell never bleed into another.  All user-supplied strings
-        are HTML-escaped before interpolation.
+        Each call gets a unique container ID (``rk-entity-N``) so that the
+        styles of one cell do not affect another. All user-supplied strings are
+        HTML-escaped.
         """
-        # Inline import keeps top-level entity.py free of the model._repr
-        # dependency for non-notebook callers (avoids loading html.escape
-        # when only EntityRecord construction matters).
+        # Imported here so that only notebook callers load _repr.
         from resolvekit.core.model._repr import escape, scoped_table
 
         iso2 = self.iso2 or ""

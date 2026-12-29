@@ -138,7 +138,6 @@ def _make_stub_adapter() -> _StubAdapter:
 def test_build_with_injected_adapter_builder_succeeds_without_monkeypatch(
     tmp_path: Path,
 ) -> None:
-    """build() with adapter_builder= routes to the injected factory, no module-global patch needed."""
     stub = _make_stub_adapter()
 
     outcome = build(
@@ -180,7 +179,6 @@ class _FailOnceThenSucceedAdapter(_StubAdapter):
 def test_resume_with_injected_adapter_builder_succeeds_without_monkeypatch(
     tmp_path: Path,
 ) -> None:
-    """resume() with adapter_builder= routes to the injected factory, no module-global patch needed."""
     options = BuildOptions(
         build_root=tmp_path / "build",
         datapacks_root=tmp_path / "datapacks",
@@ -198,7 +196,7 @@ def test_resume_with_injected_adapter_builder_succeeds_without_monkeypatch(
             "parents": [],
         }
     }
-    # Adapter raises on the first fetch, leaving the initial build failed — resumable.
+    # The first fetch raises, leaving a failed build to resume.
     fail_once_stub = _FailOnceThenSucceedAdapter(domain="geo", entities=entities)
 
     recipe = ModuleRecipe(
@@ -210,7 +208,7 @@ def test_resume_with_injected_adapter_builder_succeeds_without_monkeypatch(
     first = build(first_plan, adapter_builder=lambda _plan: {"geo": fail_once_stub})
     assert first.status.value == "failed", f"expected failed, got {first.status.value}"
 
-    # resume() with a higher retry budget and our own adapter_builder — no monkeypatch.
+    # A higher retry budget lets the resume succeed.
     resume_options = options.model_copy(update={"max_retries": 3})
     resumed = resume(
         first.run_id,
