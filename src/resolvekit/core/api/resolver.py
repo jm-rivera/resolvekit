@@ -1714,7 +1714,9 @@ class Resolver:
            look up via that code system.
         2. Else if ``text_or_id`` looks like an entity ID
            (e.g. ``"country/USA"``), look up that exact ID.
-        3. Else resolve ``text_or_id`` as free text and return the entity.
+        3. Else resolve ``text_or_id`` as free text and return the entity. If the
+           text is ambiguous and is the ID of one candidate, such as the retired
+           ID ``"OSCE"``, return that one.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
         path (code-lookup and free-text alike) — there's no silent path that
@@ -3277,13 +3279,15 @@ class Resolver:
 
         Raises:
             RecordsError: If records have no name, a repeated ID, or a value
-                that cannot be stored. It lists all of them.
+                that cannot be stored. It lists all of them. Also if a CSV row
+                has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
                 in the records.
             ValueError: If a listed code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
         """
         from resolvekit.core.api._spec_inputs import RecordTable, open_sources
 
@@ -3411,8 +3415,9 @@ class Resolver:
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
-                ID of a loaded one, or give one new entity different names. It
-                lists all of them.
+                ID of a loaded one, or give one new entity names, codes or
+                attributes that would be lost. It lists all of them. Also if a
+                CSV row has more filled cells than the header.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
@@ -3420,7 +3425,8 @@ class Resolver:
                 *add_aliases* or *add_attrs*, or one that *columns* maps to.
                 *columns* does not apply to *add_attrs*.
             ValueError: If an added code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.

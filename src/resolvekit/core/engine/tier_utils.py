@@ -150,6 +150,10 @@ class SpellingCorrection(NamedTuple):
 # number of letters changed.
 SPELLING_EDITS_SIGNAL = "symspell_edit_distance"
 
+# Signal that marks a correction whose text is only part of a stored name, as
+# "atlantic" is of "atlantic/bermuda".
+PART_OF_NAME_SIGNAL = "corrected_part_of_name"
+
 
 def _wrong_letters(evidence: CandidateEvidence) -> int:
     return int(evidence.signals.get(SPELLING_EDITS_SIGNAL, 0))
@@ -181,6 +185,19 @@ def spelling_correction(candidate: Candidate) -> SpellingCorrection | None:
 def is_spelling_correction(candidate: Candidate) -> bool:
     """Return whether a candidate rests on a spelling correction."""
     return spelling_correction(candidate) is not None
+
+
+def corrected_part(candidate: Candidate) -> str | None:
+    """Return the corrected text if it is only part of a name of the candidate.
+
+    It is None for a candidate that rests on no correction, or on a whole name.
+    """
+    if spelling_correction(candidate) is None:
+        return None
+    corrections = [e for e in candidate.sources if _wrong_letters(e)]
+    if all(PART_OF_NAME_SIGNAL in e.signals for e in corrections):
+        return corrections[0].matched_value
+    return None
 
 
 def only_lacks_letters(text: str, name: str) -> bool:

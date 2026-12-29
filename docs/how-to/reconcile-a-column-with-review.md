@@ -36,10 +36,10 @@ country = ["France", "Congo", "Congo", "Frnace", "Atlantis", "France"]
 
 result = rk.bulk(values=country)
 result.summary()
-# ResolutionSummary(total=6, resolved=4, ambiguous=2, no_match=0, error=0)
+# ResolutionSummary(total=6, resolved=3, ambiguous=2, no_match=1, error=0)
 ```
 
-Four rows resolved, but only the two `France` rows matched a name as typed. `Frnace` and `Atlantis` are spelling corrections, and the one for `Atlantis` is wrong: it resolved to the Faroe Islands.
+Three rows resolved, but only the two `France` rows matched a name as typed. `Frnace` is a spelling correction, and `Atlantis` has no match.
 
 ### 2. Export the values that need a decision
 
@@ -53,10 +53,10 @@ result.to_review("review.csv")
 value,status,match_tier,match_reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
 Congo,ambiguous,,,country/COD,Congo [DRC],0.9409,country/COG,Congo [Republic],0.9343,,,,,
 Frnace,resolved,fuzzy,,country/FRA,France,0.9415,,,,,,,,
-Atlantis,resolved,fuzzy,,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,groups/NATO,North Atlantic Treaty Organization,0.3761,,
+Atlantis,no_match,,,org/oecd:agency:807:41,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Assessed Contributions",0.8500,org/oecd:agency:807:42,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Non-core",0.8500,country/FRO,Faroe Islands,0.7428,,
 ```
 
-`match_tier` says how a resolved value was matched, and its first candidate is the current match. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
+`match_tier` says how a resolved value was matched, and its first candidate is the current match. A value with no match lists the closest names. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
 
 The file opens in Excel with its accents. Save it there as "CSV UTF-8". To read it with Python's `csv` module, use `encoding="utf-8-sig"`.
 
@@ -68,7 +68,7 @@ Edit `review.csv` in a spreadsheet or text editor. Put an entity ID in the `chos
 value,status,...,chosen,note
 Congo,ambiguous,...,country/COG,picked Republic of the Congo
 Frnace,resolved,...,country/FRA,typo
-Atlantis,resolved,...,IGNORE,not a real place
+Atlantis,no_match,...,IGNORE,not a real place
 ```
 
 The `chosen` value is an entity ID (`country/COG`), not a code like `COG`. The same answers then work for any output, such as `iso3` or `dcid`. `result.explain()` shows the `note`. Rows without a choice are skipped, so a half-filled file works too.

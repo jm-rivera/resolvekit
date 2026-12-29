@@ -161,7 +161,10 @@ has a code or attribute of that name. If one table has a `flag` column,
 entity. A column with one of these names raises `ValueError` when you list it in
 `codes` or `attrs`. So does a code called `continent` or `numeric`, and an attribute
 called `iso2` or `iso3`. The error lists every such column with what to do about it.
-Give a code system another name, or rename the attribute column in the data:
+An attribute is also refused if it has the name of a code that is read from another
+column, as with `codes={"sku": "new_sku"}` and `attrs=["sku"]`, because `to="sku"`
+returns the code. Give a code system another name, or rename the attribute column in
+the data:
 
 ```python
 codes={"my_name": "name"}   # r.resolve("Kenya", to="my_name")
@@ -189,6 +192,13 @@ or to pick up.
 - A file path (string or `Path`) to a CSV, JSON, or JSONL file
 - A `pandas.DataFrame` (requires `resolvekit[pandas]`)
 - A `polars.DataFrame` (requires `resolvekit[polars]`)
+
+A CSV row with more filled cells than the header raises `RecordsError`. Put quotation
+marks around a value that holds a comma.
+
+With `attrs="rest"`, a column whose name is a number, such as a year in a dataframe,
+becomes an attribute with the number as text, so `to="2020"` reads it. A recipe takes
+only columns with text names.
 
 ## Attach external data to an existing resolver
 
@@ -272,13 +282,17 @@ link by its sole supplied alias. A
 populated name that misses does not fall back to its alias. Linking preserves
 the target's visible canonical name and type. Repeated links combine aliases
 and disjoint attributes. The first value for an attribute and the last value
-for a code system take precedence within one build.
+for a code system take precedence within one build. Rows that create one entity,
+because they have the same ID, must agree: `augment` raises
+[`RecordsError`](../reference/api.md#recordserror) if a name, a code or an
+attribute of one row would be lost.
 
 Use `columns={"sku": "previous_sku"}` with `link_on=["sku"]` and
 `add_codes={"sku": "new_sku"}` to match on one column and add a code from
 another. A linked row writes only requested enrichments. A minted row also
 keeps its supplied lookup codes, with an explicit output value taking precedence
-for the same system. A code added by one augmentation is available to later
+for the same system. When several rows create one entity, an output value in any of
+them takes precedence over all their lookup codes. A code added by one augmentation is available to later
 augmentations.
 
 With `on_miss="mint"`, a row can create an entity after a usable key was checked
