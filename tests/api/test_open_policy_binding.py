@@ -18,11 +18,12 @@ from resolvekit.capabilities import ExactMatching
 from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.org import OrgPack
+from resolvekit.specs import Modules
 
 
 def test_options_roundtrip_through_a_retained_bundle(tmp_path):
     spec = rk.ResolverSpec(
-        module_ids=["geo.countries"],
+        sources=[Modules(["geo.countries"])],
         capabilities=[ExactMatching()],
         warm=False,
     )

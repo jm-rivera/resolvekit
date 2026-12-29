@@ -79,7 +79,7 @@ def guard_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def geo_resolver(guard_datapack: Path):
-    resolver = Resolver.from_datapacks(datapack_paths=[guard_datapack], domains=["geo"])
+    resolver = Resolver.from_datapacks(datapack_paths=[guard_datapack])
     yield resolver
     resolver.close()
 
@@ -169,14 +169,10 @@ def test_geo_latency_p50_within_15pct_of_no_flag_baseline(
         patch.setattr(
             "resolvekit.packs.geo.pack.GEO_NORMALIZATION_PROFILE", no_flag_profile
         )
-        flag_off = Resolver.from_datapacks(
-            datapack_paths=[guard_datapack], domains=["geo"]
-        )
+        flag_off = Resolver.from_datapacks(datapack_paths=[guard_datapack])
     with (
         flag_off,
-        Resolver.from_datapacks(
-            datapack_paths=[guard_datapack], domains=["geo"]
-        ) as flag_on,
+        Resolver.from_datapacks(datapack_paths=[guard_datapack]) as flag_on,
     ):
         probe = "&#85;S"
         assert flag_off.resolve(probe).entity_id != "country/USA"

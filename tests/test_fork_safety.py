@@ -95,9 +95,7 @@ def _child_resolve(
     try:
         from resolvekit.core.api import Resolver
 
-        with Resolver.from_datapacks(
-            datapack_paths=[Path(datapack_path)], domains=["geo"]
-        ) as resolver:
+        with Resolver.from_datapacks(datapack_paths=[Path(datapack_path)]) as resolver:
             result = resolver.resolve(text="United States")
         if result.entity_id == "country/USA":
             result_queue.put(0)

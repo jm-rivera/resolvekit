@@ -67,7 +67,7 @@ def _write_geo_base(path: Path) -> Path:
 class TestAugmentComposesTwoOverlays:
     def test_r2_resolves_alias_from_overlay_a(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -90,7 +90,7 @@ class TestAugmentComposesTwoOverlays:
 
     def test_r2_resolves_alias_from_overlay_b(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -113,7 +113,7 @@ class TestAugmentComposesTwoOverlays:
 
     def test_base_entity_still_resolves_on_r2(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -135,7 +135,7 @@ class TestAugmentComposesTwoOverlays:
 class TestAugmentComposeThreeDeep:
     def test_three_deep_chaining_preserves_all_aliases(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -170,7 +170,7 @@ class TestAugmentComposeThreeDeep:
 class TestAugmentPriorResolverImmutability:
     def test_r1_unchanged_after_r2_built(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -198,7 +198,7 @@ class TestAugmentPriorResolverImmutability:
 
     def test_r1_r2_unchanged_after_r3_built(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -234,7 +234,7 @@ class TestAugmentComposeReturnReport:
     ) -> None:
         """return_report=True tallies reflect only the current augment's rows."""
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -272,9 +272,7 @@ class TestAugmentedResolverSurfaces:
 
     @pytest.fixture
     def augmented(self, tmp_path: Path) -> Resolver:
-        base = Resolver.from_datapacks(
-            datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
-        )
+        base = Resolver.from_datapacks(datapack_paths=[_write_geo_base(tmp_path)])
         return base.augment(
             [
                 {"iso3": "DEU", "local": "Ujerumani"},
@@ -319,16 +317,12 @@ class TestAugmentedResolverSurfaces:
     def test_linked_entity_keeps_its_name(
         self, tmp_path: Path, record: dict, adds: dict
     ) -> None:
-        base = Resolver.from_datapacks(
-            datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
-        )
+        base = Resolver.from_datapacks(datapack_paths=[_write_geo_base(tmp_path)])
         augmented = base.augment([record], link_on=["iso3"], cache=False, **adds)
         assert augmented.resolve("DEU", to="name") == "Germany"
 
     def test_minted_entity_takes_the_record_name(self, tmp_path: Path) -> None:
-        base = Resolver.from_datapacks(
-            datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
-        )
+        base = Resolver.from_datapacks(datapack_paths=[_write_geo_base(tmp_path)])
         augmented = base.augment(
             [{"iso3": "XKX", "local": "Kosovo"}],
             link_on=["iso3"],

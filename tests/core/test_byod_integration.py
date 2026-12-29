@@ -74,7 +74,7 @@ def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:
 class TestAugmentAddsAlias:
     def test_alias_resolves_by_name(self, tmp_path: Path) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "République"}],
@@ -89,7 +89,7 @@ class TestAugmentAddsAlias:
 
     def test_original_name_still_resolves(self, tmp_path: Path) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "République"}],
             link_on=["iso3"],
@@ -103,7 +103,7 @@ class TestAugmentAddCodes:
     def test_added_code_queryable_via_entity(self, tmp_path: Path) -> None:
         """After augment with add_codes, resolver.entity(internal_id=...) works."""
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "internal_id": "x42"}],
@@ -163,7 +163,7 @@ class TestFromRecordsStandalone:
 class TestMintOnMiss:
     def test_mint_on_miss_resolves_by_name(self, tmp_path: Path) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         # "ZZZ" is not in the base, so it is minted.
         r1 = r0.augment(
@@ -188,7 +188,7 @@ class TestReturnReport:
     def test_happy_path_returns_resolver(self, tmp_path: Path) -> None:
         """augment without return_report returns a bare Resolver."""
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
         result = r0.augment(
             [{"iso3": "FRA", "local": "République"}],
             link_on=["iso3"],
@@ -198,7 +198,7 @@ class TestReturnReport:
 
     def test_return_report_true_gives_augment_result(self, tmp_path: Path) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         report = r0.augment(
             [{"iso3": "FRA", "local": "République"}],
@@ -217,7 +217,7 @@ class TestReturnReport:
 
     def test_return_report_with_skip(self, tmp_path: Path) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         report = r0.augment(
             [
@@ -237,7 +237,7 @@ class TestReturnReport:
 class TestErrorCases:
     def test_empty_link_on_raises(self, tmp_path: Path) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        r = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         with pytest.raises(ValueError, match="link_on cannot be empty"):
             r.augment(
@@ -248,7 +248,7 @@ class TestErrorCases:
     def test_unknown_link_on_system_raises(self, tmp_path: Path) -> None:
         """augment with an unknown link_on system raises ValueError listing available."""
         pack_dir = _write_geo_base(tmp_path)
-        r = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         with pytest.raises(ValueError, match="nope"):
             r.augment(
@@ -269,7 +269,7 @@ class TestErrorCases:
 
     def test_invalid_namespace_in_augment_raises(self, tmp_path: Path) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        r = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         with pytest.raises(ValueError, match=r"\.\./evil"):
             r.augment(
@@ -286,7 +286,7 @@ class TestMultiRowPerEntityIntegration:
     ) -> None:
         """Both aliases of two rows for one base entity resolve."""
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         report = r0.augment(
             [
@@ -321,7 +321,7 @@ class TestAugmentColumnsRename:
         The columns= parameter maps logical role names to actual data columns.
         """
         pack_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         report = r0.augment(
             [{"country_name": "France", "iso3": "FRA"}],
@@ -346,9 +346,7 @@ class TestAugmentColumnsRename:
     )
     def test_missing_column_raises(self, tmp_path: Path, options) -> None:
         pack_dir = _write_geo_base(tmp_path)
-        with Resolver.from_datapacks(
-            datapack_paths=[pack_dir], domains=["geo"]
-        ) as base:
+        with Resolver.from_datapacks(datapack_paths=[pack_dir]) as base:
             with pytest.raises(ValueError, match="'gone' not found"):
                 base.augment(
                     [{"name": "France", "iso3": "FRA"}], link_on=["iso3"], **options
