@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from resolvekit.core.errors_base import (
     ResolvekitWarning,
 )
+from resolvekit.core.registry import record_rules_for
 from resolvekit.specs import Column, EntityType
 
 if TYPE_CHECKING:
@@ -77,8 +78,7 @@ def prepare_standalone_pack(
 
     Args:
         data: Records in any supported form.
-        domain: Domain name. ``"geo"`` and ``"org"`` use the rules of those
-            packs, and any other name the generic ones.
+        domain: Domain name. A domain without a pack uses the generic rules.
         namespace: Entity-ID prefix; when ``None``, *domain* is used.
         name: Canonical name column name(s).
         id: Column whose values become entity-ID seeds; ``None`` → sequential.
@@ -166,17 +166,6 @@ def prepare_standalone_pack(
         if records and not any(entity_type in row for row in records):
             raise ValueError(f"Entity type column {entity_type!r} is missing")
 
-    # Hints that tell which columns of the records hold codes.
-    known_systems: frozenset[str] = frozenset()
-    if domain == "geo":
-        from resolvekit.packs.geo.normalizer import GEO_CODE_COLUMNS
-
-        known_systems = GEO_CODE_COLUMNS
-    elif domain == "org":
-        from resolvekit.packs.org.normalizer import ORG_CODE_COLUMNS
-
-        known_systems = ORG_CODE_COLUMNS
-
     schema = RecordSchema.resolve(
         records,
         name=name,
@@ -186,7 +175,7 @@ def prepare_standalone_pack(
         attrs=attrs,
         entity_type=entity_type,
         entity_type_is_literal=entity_type_is_literal,
-        known_systems=known_systems,
+        known_systems=record_rules_for(domain).code_columns,
     )
 
     return build_byod_pack(

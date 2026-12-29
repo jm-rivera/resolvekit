@@ -12,9 +12,9 @@ from resolvekit.capabilities import (
     FuzzyMatching,
 )
 from resolvekit.core import overlay_loader
-from resolvekit.core.byod.builder import GenericDataPackBuilder
 from resolvekit.core.errors import UnknownOutputError
 from resolvekit.errors import ResolvekitWarning
+from resolvekit.shared import BaseDataPackBuilder
 from resolvekit.specs import Datapacks, Modules, Overlay, RecordSource
 
 
@@ -192,7 +192,7 @@ def test_nullable_id_and_scalar_date_agree_between_cached_and_private_builds(
 
 @pytest.mark.parametrize("visible", [False, True])
 def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
-    with GenericDataPackBuilder(tmp_path / "overlay") as writer:
+    with BaseDataPackBuilder(tmp_path / "overlay") as writer:
         writer.create_database()
         writer.add_entity(
             "custom/hidden",
@@ -214,6 +214,8 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
         writer.finalize()
         writer.build_overlay_metadata(
             datapack_id="restricted",
+            domain_pack_id="custom",
+            feature_schema_version="custom.features.v1",
             source_datasets=["fixture"],
             link_keys=["name"],
             base_module_ids=["custom"],

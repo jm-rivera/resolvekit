@@ -18,6 +18,7 @@ from resolvekit.core.byod.intake import (
 )
 from resolvekit.core.byod.prepare import warn_user
 from resolvekit.core.errors import RecordsError
+from resolvekit.core.registry import record_rules_for
 from resolvekit.specs import Column, Datapacks, Modules, Overlay, RecordSource
 
 if TYPE_CHECKING:
@@ -234,7 +235,6 @@ def open_sources(
     resolver owns the private builds, and a failed open deletes them.
     """
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
-    from resolvekit.core.byod.build import _builder_for_domain
     from resolvekit.core.byod.prepare import (
         prepare_augment_pack,
         prepare_standalone_pack,
@@ -263,7 +263,7 @@ def open_sources(
                 )
             domain, stores = next(iter(domains.items()))
             tables = read_overlays()
-            _, normalizer = _builder_for_domain(domain)
+            normalizer = record_rules_for(domain).normalizer
             for layer in overlays:
                 with _named_in_errors(layer.input):
                     prep = prepare_augment_pack(

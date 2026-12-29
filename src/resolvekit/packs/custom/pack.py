@@ -12,12 +12,12 @@ from resolvekit.core.engine import (
 )
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.model import ConstraintRole
-from resolvekit.core.registry import ParsePolicy, RoutingHints
+from resolvekit.core.registry import ParsePolicy, RecordRules, RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
 from resolvekit.packs.custom.decision import CustomDecisionPolicy
-from resolvekit.packs.custom.extractor import CustomFeatureExtractor
-from resolvekit.packs.custom.normalizer import CustomNormalizer
+from resolvekit.packs.custom.extractor import _SCHEMA_VERSION, CustomFeatureExtractor
+from resolvekit.packs.custom.normalizer import CustomNormalizer, CustomRecordNormalizer
 from resolvekit.packs.custom.scoring import CustomScorer
 from resolvekit.packs.custom.sources import (
     CustomExactCodeSource,
@@ -45,6 +45,11 @@ _CUSTOM_PARSE_POLICY = ParsePolicy(
     profile=CUSTOM_NORMALIZATION_PROFILE,
     index_prefixes=small_place_scope,
     excluded_types=UNREPORTED_PLACES,
+)
+
+_CUSTOM_RECORD_RULES = RecordRules(
+    feature_schema_version=_SCHEMA_VERSION,
+    normalizer=CustomRecordNormalizer(),
 )
 
 
@@ -82,6 +87,7 @@ class GenericPack:
     """
 
     parse_policy = _CUSTOM_PARSE_POLICY
+    record_rules = _CUSTOM_RECORD_RULES
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(

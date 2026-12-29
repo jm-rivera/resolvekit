@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import import_module
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     )
     from resolvekit.core.engine.interfaces import FeatureExtractor, Scorer
     from resolvekit.core.linking import Normalizer
+    from resolvekit.core.model import EntityRecord
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.util.normalization import NormalizationProfile
 
@@ -67,6 +68,29 @@ class ParsePolicy:
     excluded_types: frozenset[str] = frozenset()
     # Settles overlapping links of two packs with the same score. The lower wins.
     tie_rank: int = 99
+
+
+@dataclass(frozen=True, slots=True)
+class RecordRules:
+    """How a pack stores and links the user's records of its domain.
+
+    A pack declares them as the class attribute ``record_rules``. A pack without
+    the attribute has the rules of the built-in pack of its domain, or the generic
+    ones.
+    """
+
+    # Must be the schema version of the pack's feature extractor.
+    feature_schema_version: str
+    # Gives the keys that names and codes are stored under.
+    normalizer: "Normalizer"
+    # Columns with these names are read as codes when the user lists none.
+    code_columns: frozenset[str] = frozenset()
+    # Names are stored under this key instead, if the profile accepts them. Links by
+    # name then try both keys.
+    name_profile: "NormalizationProfile | None" = None
+    # Whether a name may link to an entity that has the normalizer's key of it. Read
+    # only with name_profile.
+    may_link: "Callable[[str, EntityRecord], bool] | None" = None
 
 
 class DomainPack(Protocol):
@@ -237,20 +261,37 @@ def pack_type_for(pack_id: str) -> type:
     return _pack_factories.get(pack_id) or _pack_factories["custom"]
 
 
+_BUILTIN_PACKS = {"geo": "GeoPack", "org": "OrgPack", "custom": "GenericPack"}
+
+
+def _builtin_pack_type(pack_id: str) -> Any:
+    """Import the built-in pack of a domain, or the generic one."""
+    name = pack_id if pack_id in _BUILTIN_PACKS else "custom"
+    return getattr(import_module(f"resolvekit.packs.{name}"), _BUILTIN_PACKS[name])
+
+
 def _ensure_builtin_factories() -> None:
     """Lazily register built-in pack factories.
 
     Checks each built-in pack independently to avoid blocking
     one built-in if another was pre-registered with a custom factory.
     """
-    if "geo" not in _pack_factories:
-        _pack_factories["geo"] = import_module("resolvekit.packs.geo").GeoPack
+    for pack_id in _BUILTIN_PACKS:
+        if pack_id not in _pack_factories:
+            _pack_factories[pack_id] = _builtin_pack_type(pack_id)
 
-    if "org" not in _pack_factories:
-        _pack_factories["org"] = import_module("resolvekit.packs.org").OrgPack
 
-    if "custom" not in _pack_factories:
-        _pack_factories["custom"] = import_module("resolvekit.packs.custom").GenericPack
+def builtin_record_rules(domain: str) -> RecordRules:
+    """Return the record rules of a domain when no pack of the user declares any."""
+    return _builtin_pack_type(domain).record_rules
+
+
+def record_rules_for(domain: str) -> RecordRules:
+    """Return the record rules that the pack of a domain declares."""
+    declared = getattr(_pack_factories.get(domain), "record_rules", None)
+    if isinstance(declared, RecordRules):
+        return declared
+    return builtin_record_rules(domain)
 
 
 # A dict, so that default_registry() needs no global statement.
