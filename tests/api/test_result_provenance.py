@@ -247,7 +247,7 @@ def test_repeated_text_with_conflicting_contexts_is_not_exported(resolver):
     [
         {"as_of": pd.Series(["2000-01-01", "2020-01-01"])},
         {"country": pd.Series([None, "FR"])},
-        {"attributes": pd.Series([{}, {"raw_entity_type": "Country"}])},
+        {"attributes": pd.Series([{}, {"centroid_lat": "46.227638"}])},
     ],
 )
 def test_one_answer_under_different_contexts_is_exported(resolver, context):

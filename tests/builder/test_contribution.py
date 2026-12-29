@@ -434,3 +434,20 @@ def test_apply_contribution_idempotent(tmp_path: Path) -> None:
 
     second = _run(db, contrib)
     assert second == {"entities": 0, "names": 0, "codes": 0, "relations": 0}
+
+
+@pytest.mark.unit
+def test_apply_contribution_refuses_nan_in_attributes(tmp_path: Path) -> None:
+    contribution = GraphContribution(
+        entities=[
+            {
+                "entity_id": "x/1",
+                "entity_type": "geo.region",
+                "canonical_name": "X",
+                "canonical_name_norm": "x",
+                "attrs_json": {"prominence": float("nan")},
+            }
+        ]
+    )
+    with pytest.raises(ValueError, match="JSON compliant"):
+        _run(_make_db(tmp_path), contribution)

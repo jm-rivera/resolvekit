@@ -153,7 +153,7 @@ def _make_runner(db_path: Path, pack_id: str = "geo"):
     from resolvekit.core.engine.runner import PipelineRunner
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
-    store = SQLiteEntityStore(db_path)
+    store = SQLiteEntityStore(db_path, shipped=True)
     return PipelineRunner(
         store=store,
         pack_id=pack_id,

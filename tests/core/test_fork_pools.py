@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import warnings
+from contextlib import closing
 
 import pytest
 
@@ -116,6 +117,9 @@ def temporary_store(request):
     directory = database.parent / "temporary"
     directory.mkdir()
     database = database.rename(directory / "entities.sqlite")
+    with closing(sqlite3.connect(database)) as conn:
+        conn.execute("ALTER TABLE entities ADD COLUMN prominence REAL")
+        conn.execute("ALTER TABLE entities ADD COLUMN country_code TEXT")
     store = TemporarySQLiteEntityStore(
         database, temp_dir=directory, lock=_StageLock(directory)
     )

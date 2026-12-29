@@ -7,10 +7,13 @@ from pathlib import Path
 
 import pytest
 
+import resolvekit
 from resolvekit.calibration.evaluation import CalibrationMetrics
 from resolvekit.calibration.models import Calibrator, PlattCalibrator
+from resolvekit.core import module_registry
 from scripts.calibrate.calibrate_common import (
     CalibrationMetricKey,
+    build_countries_resolver,
     pick_best_and_save,
 )
 
@@ -96,3 +99,17 @@ def test_pick_best_filters_inverted_keeps_monotone(tmp_path: Path) -> None:
     )
     assert best_cal is _MONOTONE_CAL
     assert output_path.exists(), "Best calibrator should be written to output_path"
+
+
+def test_packs_that_the_manifest_does_not_pin_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = Path(resolvekit.__file__).parent / "_data"
+    with build_countries_resolver(datapacks_root=root) as resolver:
+        assert resolver.entity("country/FRA").prominence is not None
+    pins = module_registry.get_pinned_digests()
+    monkeypatch.setattr(
+        module_registry, "get_pinned_digests", lambda: pins | {"geo.regions": "0"}
+    )
+    with pytest.raises(ValueError, match=r"geo\.regions"):
+        build_countries_resolver(datapacks_root=root)

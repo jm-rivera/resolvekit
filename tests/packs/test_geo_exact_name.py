@@ -31,15 +31,12 @@ def _make_entity(
     *,
     prominence: float | None = None,
 ) -> EntityRecord:
-    attrs: dict[str, str | int | float | bool] = {}
-    if prominence is not None:
-        attrs["prominence"] = prominence
     return EntityRecord(
         entity_id=entity_id,
         entity_type=entity_type,
         canonical_name=entity_id,
         canonical_name_norm=entity_id.lower(),
-        attributes=attrs,
+        prominence=prominence,
     )
 
 

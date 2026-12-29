@@ -176,9 +176,9 @@ def _by_prominence(
 
     def prominence(entity_id: str) -> float:
         entity = entities.get(entity_id)
-        value = entity.attributes.get("prominence") if entity is not None else None
+        value = entity.prominence if entity is not None else None
         # Matches the neutral value the feature extractors use when it is missing.
-        return float(value) if isinstance(value, int | float) else 0.5
+        return 0.5 if value is None else value
 
     ordered = sorted(entity_ids, key=lambda eid: (-prominence(eid), eid))
     return ordered, [prominence(entity_id) for entity_id in ordered]

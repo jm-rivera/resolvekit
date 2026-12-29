@@ -46,7 +46,10 @@ class _DomainStores:
     ) -> None:
         loaded.assert_unchanged()
         overlay = SQLiteEntityStore(
-            loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
+            loaded.db_path,
+            shipped=loaded.is_shipped,
+            tuning=sqlite_tuning,
+            snapshot=loaded.sqlite_snapshot,
         )
         self.cleanup.callback(overlay.close)
         policy = OverlayPolicy(
@@ -85,7 +88,7 @@ def _build_domain_stores(
             domain=pack_id, loaded_packs=loaded_list, sqlite_tuning=sqlite_tuning
         )
         domain_cleanup.callback(base.close)
-        _mark_shipped_rows(base, pack_id, loaded_list, sqlite_tuning=sqlite_tuning)
+        _attach_user_rows(base, pack_id, loaded_list, sqlite_tuning=sqlite_tuning)
         domains[pack_id] = _DomainStores(tuple(loaded_list), base, domain_cleanup)
 
     for loaded in overlay_packs.values():
@@ -97,28 +100,25 @@ def _build_domain_stores(
     return domains
 
 
-def _mark_shipped_rows(
+def _attach_user_rows(
     store: SQLiteEntityStore,
     domain: str,
     loaded_packs: list[LoadedDataPack],
     *,
     sqlite_tuning: SQLiteTuning | None,
 ) -> None:
-    """Tell a composed base store which of its rows are shipped data.
+    """Give the user modules in a mixed base store a store of their own.
 
-    When shipped and user modules share a domain they compose into one store,
-    so the user modules also get a store of their own that answers the user
-    data lookups exactly.
+    Shipped and user modules that share a domain compose into one store, which
+    cannot tell their rows apart.
     """
     user_packs = [loaded for loaded in loaded_packs if not loaded.is_shipped]
-    if len(user_packs) == len(loaded_packs):
+    if not user_packs or len(user_packs) == len(loaded_packs):
         return
-    store.mark_shipped(
-        user_rows=compose_base_module_store(
+    store.attach_user_rows(
+        compose_base_module_store(
             domain=domain, loaded_packs=user_packs, sqlite_tuning=sqlite_tuning
         )
-        if user_packs
-        else None
     )
 
 

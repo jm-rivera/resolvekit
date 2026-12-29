@@ -187,7 +187,7 @@ class TestGeoFeatureExtractor:
 
 
 class TestGeoFeatureExtractorProminence:
-    """Tests that the extractor reads entity.attributes["prominence"] correctly."""
+    """Tests that the extractor reads the prominence of the record."""
 
     def test_prominence_float_passthrough(self):
         entity = EntityRecord(
@@ -195,7 +195,7 @@ class TestGeoFeatureExtractorProminence:
             entity_type="geo.country",
             canonical_name="United States",
             canonical_name_norm="united states",
-            attributes={"prominence": 0.8},
+            prominence=0.8,
         )
         extractor = GeoFeatureExtractor()
         features = extractor.extract(
@@ -207,31 +207,13 @@ class TestGeoFeatureExtractorProminence:
         )
         assert features.candidate_prominence == 0.8
 
-    def test_prominence_int_coerced_to_float(self):
+    def test_prominence_in_an_attribute_is_ignored(self):
         entity = EntityRecord(
             entity_id="country/USA",
             entity_type="geo.country",
             canonical_name="United States",
             canonical_name_norm="united states",
-            attributes={"prominence": 1},
-        )
-        extractor = GeoFeatureExtractor()
-        features = extractor.extract(
-            _make_query(),
-            ResolutionContext(),
-            _make_candidate(),
-            _make_store(entity),
-            NullTraceSink(),
-        )
-        assert features.candidate_prominence == 1.0
-
-    def test_prominence_missing_key_is_none(self):
-        entity = EntityRecord(
-            entity_id="country/USA",
-            entity_type="geo.country",
-            canonical_name="United States",
-            canonical_name_norm="united states",
-            attributes={},
+            attributes={"prominence": 0.8},
         )
         extractor = GeoFeatureExtractor()
         features = extractor.extract(

@@ -57,16 +57,14 @@ def derive_parent_context(
     country of its own.
     """
     # Country records carry iso2. Cities and regions hold their country in the
-    # country_code attribute. A subdivision code such as "US-VT" is cut to "US".
+    # country_code field. A subdivision code such as "US-VT" is cut to "US".
     if entity.iso2 is not None:
         raw = entity.iso2
         parent_country: str | None = raw.split("-", 1)[0] if "-" in raw else raw
+    elif entity.country_code is not None:
+        parent_country = entity.country_code.split("-", 1)[0]
     else:
-        attr_val = entity.attributes.get("country_code")
-        if isinstance(attr_val, str):
-            parent_country = attr_val.split("-", 1)[0] if "-" in attr_val else attr_val
-        else:
-            parent_country = None
+        parent_country = None
     parent_name: str | None = None
 
     if parent_country is None and get_entity is not None:

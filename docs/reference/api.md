@@ -936,7 +936,9 @@ Frozen Pydantic model. Domain-neutral entity representation.
 | `names` | `list[NameRecord]` | All name records, including aliases in multiple languages. |
 | `codes` | `list[CodeRecord]` | Code identifiers (ISO, Wikidata, DCID, etc.). |
 | `relations` | `list[RelationRecord]` | Relations to other entities (containment, membership). |
-| `attributes` | `dict[str, str | int | float | bool]` | Domain-specific lightweight attributes (e.g. `prominence`). |
+| `attributes` | `dict[str, str | int | float | bool]` | Your own attribute columns, and `centroid_lat` and `centroid_lon` of the bundled countries. |
+| `prominence` | `float | None` | Weight from 0 to 1 that ranks entities with the same name. `None` in your own data. |
+| `country_code` | `str | None` | ISO alpha-2 code of the country that a place or organization is in, or a subdivision code that starts with it. `None` in your own data. |
 | `valid_from`, `valid_until` | `date | None` | Validity window. |
 
 **Convenience properties**
@@ -972,8 +974,8 @@ Frozen Pydantic model. Domain-neutral entity representation.
 'Q183'
 >>> e.aliases[:3]
 ['Alemanha', 'Alemania', 'Allemagne']
->>> e.attribute("source")
-'datacommons'
+>>> e.attribute("centroid_lat")
+'51.165691'
 ```
 
 **Reading relations**

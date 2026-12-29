@@ -63,7 +63,8 @@ def test_replays_of_the_bundled_data_give_its_answers(tmp_path, monkeypatch):
 
     def answers(resolver):
         results = [resolver.resolve(text) for text in texts]
-        return [(r.status, [c.entity_id for c in r.candidates]) for r in results]
+        found = [(r.status, [c.entity_id for c in r.candidates]) for r in results]
+        return [*found, resolver.entity("country/FRA")]
 
     with Resolver.auto(warm=False) as original, original.snapshot() as snapshot:
         expected = answers(original)

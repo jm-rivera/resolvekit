@@ -226,7 +226,7 @@ def test_redirect_target_preferred_only_when_present() -> None:
     old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
     store = Mock()
     store.get_entity.return_value = SimpleNamespace(
-        entity_type="geo.admin2", attributes={}
+        entity_type="geo.admin2", attributes={}, prominence=None
     )
     ctx = GenerationContext(
         query=SimpleNamespace(

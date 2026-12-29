@@ -12,7 +12,12 @@ from pathlib import Path
 import pytest
 
 import resolvekit
-from resolvekit import AmbiguousResolutionError, Resolver
+from resolvekit import (
+    AmbiguousResolutionError,
+    ResolvekitWarning,
+    Resolver,
+    UnknownOutputError,
+)
 from resolvekit.core import module_registry
 from resolvekit.core.byod.build import build_byod_pack
 from resolvekit.core.byod.intake import RecordSchema
@@ -196,3 +201,111 @@ def test_the_manifest_digest_can_be_missing_or_in_capitals(
     with Resolver.from_modules(module_ids=ids, warm=False) as resolver:
         assert resolver.resolve("DEM").entity_id is None
         assert resolver.resolve_id("Kenya") == "country/KEN"
+
+
+_BUILD_FIELDS = (
+    "prominence",
+    "country_code",
+    "source",
+    "source_reference",
+    "raw_entity_type",
+    "source_class_family",
+    "snapshot",
+)
+
+
+@pytest.mark.parametrize("value", ["high", 9.0])
+def test_columns_named_like_build_fields_belong_to_the_user(value: object) -> None:
+    def answers(resolver: Resolver) -> list[object]:
+        texts = ["Dominica", "Dominca", "Domin", "Congo"]
+        return [
+            *(resolver.resolve(text).candidates for text in texts),
+            *(resolver.suggest(text) for text in texts),
+        ]
+
+    row = {"iso3": "DMA", **dict.fromkeys(_BUILD_FIELDS, value)}
+    options = {"link_on": ["iso3"], "cache": False}
+    with (
+        Resolver.from_modules(module_ids=["geo.countries"], warm=False) as base,
+        base.augment(
+            [row | {"source": "old"}], add_attrs=[*_BUILD_FIELDS], **options
+        ) as first,
+        first.augment(
+            [{"iso3": "DMA", "source": value}], add_attrs=["source"], **options
+        ) as own,
+    ):
+        for name in _BUILD_FIELDS:
+            assert own.resolve("Dominica", to=name) == value
+            assert own.bulk(values=["Dominica", "France"], to=name) == [value, None]
+            context = {"attributes": {name: value}}
+            assert own.resolve_id("Dominica", context=context) == "country/DMA"
+            assert own.resolve_id("France", context=context) is None
+        shipped, record = (r.entity("country/DMA") for r in (base, own))
+        assert record.attributes == shipped.attributes | dict.fromkeys(
+            _BUILD_FIELDS, value
+        )
+        assert record.prominence == shipped.prominence is not None
+        assert record.country_code is None
+        assert answers(own) == answers(base)
+
+
+def test_build_fields_are_not_outputs_or_hints() -> None:
+    modules = ["geo.countries", "geo.regions", "org.political_parties"]
+    with Resolver.from_modules(module_ids=modules, warm=False) as resolver:
+        assert resolver.resolve("France", to="centroid_lat") == "46.227638"
+        assert resolver.entity("country/FRA").attributes.keys() == {
+            "centroid_lat",
+            "centroid_lon",
+        }
+        for name in _BUILD_FIELDS:
+            with pytest.raises(UnknownOutputError):
+                resolver.resolve("France", to=name)
+            with pytest.warns(ResolvekitWarning, match=name):
+                resolver.resolve("France", context={"attributes": {name: "x"}})
+
+
+def test_the_same_files_open_as_shipped_and_as_user_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    one: list[str | Path] = [get_module_path("geo.countries")]
+    # Two modules share one composed file. The second round finds it in the cache.
+    for paths in 2 * (one, [*one, get_module_path("geo.continents")]):
+        with Resolver.from_datapacks(datapack_paths=paths, warm=False) as resolver:
+            france = resolver.entity("country/FRA")
+            assert france.prominence is not None
+            assert "prominence" not in france.attributes
+        with monkeypatch.context() as patch:
+            patch.setattr(module_registry, "get_pinned_digests", dict)
+            with Resolver.from_datapacks(datapack_paths=paths, warm=False) as resolver:
+                own = resolver.entity("country/FRA")
+        assert own.prominence is None
+        assert own.attributes["prominence"] == france.prominence
+        assert own.attributes["source"] == "datacommons"
+
+
+def test_user_rows_composed_with_shipped_rows_keep_their_columns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    records = [{"name": "Example Party", "country_code": "US", "source": "mine"}]
+    pack = build_byod_pack(
+        records=records,
+        schema=RecordSchema.resolve(
+            records, name="name", attrs=["country_code", "source"]
+        ),
+        domain="org",
+        namespace="org",
+        pack_type="base",
+        on_miss="mint",
+        cache=False,
+    )
+    paths = [get_module_path("org.political_parties"), pack.pack_dir]
+    with Resolver.from_datapacks(datapack_paths=paths, warm=False) as resolver:
+        own = resolver.entity("org/0")
+        assert own.attributes == {"country_code": "US", "source": "mine"}
+        assert own.country_code is None
+        records = resolver.store_for("org").list_entities_by_type("org.political_party")
+        parties = [party for party in records if party != own]
+        assert {party.country_code for party in parties} == {None, "US"}
+        assert not any(party.attributes for party in parties)

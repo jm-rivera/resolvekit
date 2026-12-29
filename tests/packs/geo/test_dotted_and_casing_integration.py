@@ -6,6 +6,7 @@ Null markers stay blocked. With only the bundled packs, a bare acronym such as
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -123,8 +124,6 @@ _PLACES = [
     ("cambrai", "Cambrai", "geo.city"),
 ]
 _ISO2 = {"usa": "US", "fra": "FR", "georgia": "GE"}
-# An alias in a pack that is not one of the bundled modules is the caller's own.
-_ALIASES = {"menatown": "Halo"}
 _WITHIN = {"georgia-us": "usa", "cambray": "usa", "cambrai": "fra"}
 # Strong enough to beat a region or tie with an organization of the same name.
 _LARGE_TOWNS = {"menatown", "irena", "desa", "orsk1", "orsk2"}
@@ -155,14 +154,12 @@ def paths() -> Iterator[dict[str, str]]:
                     "type": kind,
                     "prominence": 1.0 if i in _LARGE_TOWNS else 0.0,
                     "iso2": _ISO2.get(i),
-                    "alias": _ALIASES.get(i),
                 }
                 for i, name, kind in _PLACES
             ],
             domain="geo",
             attrs=["prominence"],
             codes=["iso2"],
-            aliases="alias",
             id="id",
             name="name",
             entity_type="type",
@@ -200,6 +197,12 @@ def paths() -> Iterator[dict[str, str]]:
             store.execute(
                 "UPDATE names SET name_kind = 'acronym' WHERE name_kind = 'alias'"
             )
+        # Only resolvekit's own data ranks places by prominence.
+        metadata = Path(paths["geo"]) / "metadata.json"
+        metadata.write_text(
+            json.dumps(json.loads(metadata.read_bytes()) | {"shipped": True}),
+            encoding="utf-8",
+        )
         yield paths
 
 
@@ -448,14 +451,28 @@ def test_custom_code_or_name_wins_over_the_town(paths, warehouses, packs):
         assert mixed.resolve_id("DENVER", context=city) == "geo/denver"
 
 
-def test_place_does_not_yield_when_the_caller_gave_it_the_name(with_orgs):
-    result = with_orgs.resolve("HALO")
-    assert result.is_ambiguous
-    assert {c.entity_id for c in result.candidates} == {"org/halo", "geo/menatown"}
-    assert _verdict(result) == _verdict(with_orgs.resolve("Halo"))
-    ids = ["org/halo", "geo/menatown"]
-    snapped = [with_orgs.snap(query=q, candidates=ids) for q in ("HALO", "Halo")]
-    assert snapped == [None] * 2
+def test_place_does_not_yield_when_the_caller_gave_it_the_name(paths):
+    with (
+        Resolver.from_datapacks(datapack_paths=[paths["geo"]], warm=False) as geo,
+        geo.augment(
+            [{"name": "Irena", "alias": "Halo"}],
+            link_on=["name"],
+            add_aliases=["alias"],
+            cache=False,
+            on_miss="error",
+        ) as named,
+        Resolver.from_datapacks(
+            datapack_paths=[*paths.values(), named._loaded_overlays[-1].base_path],
+            warm=False,
+        ) as resolver,
+    ):
+        result = resolver.resolve("HALO")
+        assert result.is_ambiguous
+        assert {c.entity_id for c in result.candidates} == {"org/halo", "geo/irena"}
+        assert _verdict(result) == _verdict(resolver.resolve("Halo"))
+        ids = ["org/halo", "geo/irena"]
+        snapped = [resolver.snap(query=q, candidates=ids) for q in ("HALO", "Halo")]
+        assert snapped == [None] * 2
 
 
 def test_parse_reads_capitals_as_an_acronym(places):

@@ -374,6 +374,8 @@ def build_countries_resolver(
 
     Raises:
         FileNotFoundError: If any of the three required datapack dirs is missing.
+        ValueError: If the manifest does not pin one of the packs. Its prominence
+            would be read as a user's attribute, and the scores would lack it.
     """
     geo_root = datapacks_root / "geo"
     pack_dirs: list[Path] = [
@@ -384,6 +386,18 @@ def build_countries_resolver(
     for d in pack_dirs:
         if not d.exists():
             raise FileNotFoundError(f"Datapack missing: {d}")
-    return Resolver.from_datapacks(
+    resolver = Resolver.from_datapacks(
         datapack_paths=[str(p) for p in pack_dirs],
     )
+    unpinned = [
+        pack.module_id
+        for pack in resolver._loaded_modules["geo"]
+        if not pack.is_shipped
+    ]
+    if unpinned:
+        resolver.close()
+        raise ValueError(
+            f"The manifest does not pin the databases of {', '.join(unpinned)}. "
+            "Update their checksums before calibrating."
+        )
+    return resolver
