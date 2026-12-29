@@ -40,9 +40,7 @@ def test_empty_country_prominence_returns_zero_scores_normalized() -> None:
         region_types={"r/A": "geo.subregion", "r/B": "geo.subregion"},
     )
     # Min-max normalization over identical values gives 0.0.
-    assert set(result.keys()) == {"r/A", "r/B"}
-    for v in result.values():
-        assert 0.0 <= v <= 1.0
+    assert result == {"r/A": 0.0, "r/B": 0.0}
 
 
 @pytest.mark.unit

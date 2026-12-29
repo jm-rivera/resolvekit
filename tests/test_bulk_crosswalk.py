@@ -1,18 +1,4 @@
-"""Tests for crosswalk= short-circuit in bulk().
-
-Covers:
-- crosswalk hit short-circuits name resolution (resolve count == 0 for hit)
-- Mixed batch: only absent values reach the resolver
-- IGNORE entries yield None unconditionally (not_found="raise" not triggered)
-- Crosswalk bypasses code-detection
-- Crosswalk bypasses from_system
-- Absent values follow normal on_ambiguous / not_found policy
-- Unknown entity-id under strict=True raises CrosswalkError
-- Unknown entity-id under strict=False follows not_found policy
-- Extra crosswalk keys not in the input are harmless
-- BulkResult.source[i].status == RESOLVED for crosswalked rows (ensures consistency)
-- summary().resolved counts crosswalked rows
-"""
+"""Tests for the crosswalk= short-circuit in bulk()."""
 
 from __future__ import annotations
 
@@ -30,10 +16,6 @@ from resolvekit.core.model.result import (
     ResolutionStatus,
 )
 from tests.bulk_stub import mock_resolver as _mock_resolver_with_entity
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_result(
@@ -79,17 +61,8 @@ def _dispatch(resolver: MagicMock, values: list, **kwargs) -> object:
     )
 
 
-# ---------------------------------------------------------------------------
-# test_crosswalk_short_circuits_resolution
-# ---------------------------------------------------------------------------
-
-
 def test_crosswalk_short_circuits_resolution():
-    """Values in the crosswalk never reach the row resolver.
-
-    Mixed batch: one crosswalked value ("Congo") + one normal ("France").
-    Only "France" reaches the resolver.
-    """
+    """Values in the crosswalk never reach the row resolver."""
 
     france = _make_result(entity_id="country/FRA").model_copy(
         update={"entity": _make_entity("country/FRA", "FRA")}
@@ -101,23 +74,13 @@ def test_crosswalk_short_circuits_resolution():
     cw = Crosswalk.from_dict({"Congo": "country/COD"})
     _dispatch(resolver, ["Congo", "France"], to="iso3", crosswalk=cw)
 
-    # Only "France" reached the resolver — "Congo" was short-circuited.
     assert [call.args[0] for call in resolver._resolve_inner.call_args_list] == [
         "France"
     ]
 
 
-# ---------------------------------------------------------------------------
-# test_crosswalk_pivots_to_iso3
-# ---------------------------------------------------------------------------
-
-
 def test_crosswalk_pivots_to_iso3():
-    """Crosswalk hit resolves and pivots correctly.
-
-    Asserts that source[i].status == RESOLVED and entity_id is set,
-    and that summary().resolved counts the crosswalked row.
-    """
+    """A crosswalk hit is pivoted and counted as resolved."""
     cod_entity = _make_entity("country/COD", "COD")
     resolver = _mock_resolver_with_entity(
         results_by_text={},
@@ -132,7 +95,6 @@ def test_crosswalk_pivots_to_iso3():
 
 
 def test_crosswalk_pivots_source_status_is_resolved():
-    """BulkResult.source[i].status == RESOLVED for a crosswalked row."""
     cod_entity = _make_entity("country/COD", "COD")
     resolver = _mock_resolver_with_entity(
         results_by_text={},
@@ -151,11 +113,6 @@ def test_crosswalk_pivots_source_status_is_resolved():
     assert s.no_match == 0
 
 
-# ---------------------------------------------------------------------------
-# test_crosswalk_ignore_yields_none
-# ---------------------------------------------------------------------------
-
-
 def test_crosswalk_ignore_yields_none():
     """IGNORE entry maps to None regardless of to= target."""
     resolver = _mock_resolver_with_entity(results_by_text={}, entities_by_id={})
@@ -167,26 +124,19 @@ def test_crosswalk_ignore_yields_none():
 
 
 def test_crosswalk_ignore_bypasses_not_found_raise():
-    """IGNORE → None even when not_found='raise' (not treated as a miss)."""
+    """IGNORE is not a miss, so not_found='raise' does not apply."""
     resolver = _mock_resolver_with_entity(results_by_text={}, entities_by_id={})
 
     cw = Crosswalk.from_dict({"Ruritania": IGNORE})
-    # Should not raise, even though not_found="raise"
     result = _dispatch(
         resolver, ["Ruritania"], to="iso3", crosswalk=cw, not_found="raise"
     )
     assert result == [None]
 
 
-# ---------------------------------------------------------------------------
-# test_crosswalk_bypasses_code_detection
-# ---------------------------------------------------------------------------
-
-
 def test_crosswalk_bypasses_code_detection():
     """A value that looks like a code but is in the crosswalk uses the crosswalk."""
     cod_entity = _make_entity("country/COD", "COD")
-    # With crosswalk, it should resolve to country/COD (the crosswalk's entity).
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={"country/COD": cod_entity},
@@ -202,11 +152,6 @@ def test_crosswalk_bypasses_code_detection():
     assert result.source[0].status == ResolutionStatus.RESOLVED
     assert result.source[0].entity_id == "country/COD"
     resolver._resolve_inner.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# test_crosswalk_bypasses_from_system
-# ---------------------------------------------------------------------------
 
 
 def test_crosswalk_bypasses_from_system():
@@ -236,19 +181,11 @@ def test_crosswalk_bypasses_from_system():
         crosswalk=cw,
     )
 
-    # get_entity was called (existence check); code_lookup was not.
     assert isinstance(result, BulkResult)
     assert result.source[0].entity_id == "country/COD"
 
 
-# ---------------------------------------------------------------------------
-# test_crosswalk_absent_value_follows_policy
-# ---------------------------------------------------------------------------
-
-
 def test_crosswalk_absent_value_follows_normal_policy():
-    """Values absent from the crosswalk resolve normally via the resolver."""
-
     france = _make_result(entity_id="country/FRA").model_copy(
         update={"entity": _make_entity("country/FRA", "FRA")}
     )
@@ -256,7 +193,6 @@ def test_crosswalk_absent_value_follows_normal_policy():
         {"France": france}, {"country/COD": _make_entity("country/COD", "COD")}
     )
 
-    # Partial crosswalk: Congo is crosswalked, France is not.
     cw = Crosswalk.from_dict({"Congo": "country/COD"})
     result = _dispatch(
         resolver, ["Congo", "France", "Unknown"], to="iso3", crosswalk=cw
@@ -264,16 +200,10 @@ def test_crosswalk_absent_value_follows_normal_policy():
 
     assert result[0] == "COD"  # crosswalk hit
     assert result[1] == "FRA"  # resolved normally
-    assert result[2] is None  # no_match → null
-
-
-# ---------------------------------------------------------------------------
-# test_crosswalk_unknown_id_strict_raises
-# ---------------------------------------------------------------------------
+    assert result[2] is None  # no match
 
 
 def test_crosswalk_unknown_id_strict_raises():
-    """Unknown entity-id under strict=True raises CrosswalkError."""
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={},  # country/ZZZ not found
@@ -286,13 +216,7 @@ def test_crosswalk_unknown_id_strict_raises():
     assert "country/ZZZ" in exc_info.value.offenders
 
 
-# ---------------------------------------------------------------------------
-# test_crosswalk_unknown_id_nonstrict_miss
-# ---------------------------------------------------------------------------
-
-
 def test_crosswalk_unknown_id_nonstrict_null():
-    """Unknown entity-id under strict=False + not_found='null' → None."""
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={},
@@ -304,7 +228,6 @@ def test_crosswalk_unknown_id_nonstrict_null():
 
 
 def test_crosswalk_unknown_id_nonstrict_raise():
-    """Unknown entity-id under strict=False + not_found='raise' → ResolutionError."""
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={},
@@ -316,7 +239,6 @@ def test_crosswalk_unknown_id_nonstrict_raise():
 
 
 def test_crosswalk_unknown_id_nonstrict_fill_value():
-    """Unknown entity-id under strict=False + fill_value → that string."""
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={},
@@ -327,20 +249,13 @@ def test_crosswalk_unknown_id_nonstrict_fill_value():
     assert result == ["MISS"]
 
 
-# ---------------------------------------------------------------------------
-# test_crosswalk_entry_not_in_input_ignored
-# ---------------------------------------------------------------------------
-
-
 def test_crosswalk_entry_not_in_input_ignored():
-    """Extra crosswalk entries whose keys are not in the input are harmless."""
     fra_entity = _make_entity("country/FRA", "FRA")
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={"country/FRA": fra_entity, "country/COD": _make_entity()},
     )
 
-    # Crosswalk has "Congo" but input only contains "France".
     cw = Crosswalk.from_dict({"Congo": "country/COD", "France": "country/FRA"})
     result = _dispatch(resolver, ["France"], to=None, crosswalk=cw)
 

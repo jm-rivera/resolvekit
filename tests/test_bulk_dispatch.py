@@ -1,14 +1,4 @@
-"""Tests for bulk() narwhals dispatch.
-
-Covers:
-- Native-shape return when ``to=`` is a scalar pivot
-- BulkResult wrapping for ``to=None`` / ``output="record"`` / ``output="frame"``
-- Pandas index/name preservation
-- Dedup: resolver called once per unique value
-- Null / NaN pass-through
-- not_found / on_error / on_ambiguous contracts
-- Generator input raises TypeError
-"""
+"""Tests for bulk() narwhals dispatch."""
 
 from __future__ import annotations
 
@@ -21,10 +11,6 @@ from resolvekit.core.api.bulk.native import _detect_input_kind
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver
-
-# ---------------------------------------------------------------------------
-# Helpers: minimal mock resolver
-# ---------------------------------------------------------------------------
 
 
 def _make_result(
@@ -53,11 +39,6 @@ def _make_entity(entity_id: str = "country/USA", iso3: str = "USA") -> MagicMock
             CodeRecord(system="iso2", value="US", value_norm="us"),
         ],
     )
-
-
-# ---------------------------------------------------------------------------
-# _detect_input_kind
-# ---------------------------------------------------------------------------
 
 
 def test_detect_list():
@@ -95,11 +76,6 @@ def test_detect_unsupported_raises():
         _detect_input_kind(
             frozenset({"a"})
         )  # frozenset has __len__ but is not a supported kind
-
-
-# ---------------------------------------------------------------------------
-# Return-shape tests
-# ---------------------------------------------------------------------------
 
 
 def test_list_to_none_returns_bulk_result():
@@ -186,11 +162,6 @@ def test_numpy_scalar_to_returns_ndarray():
     assert isinstance(out, np.ndarray)
 
 
-# ---------------------------------------------------------------------------
-# Pandas index/name preservation
-# ---------------------------------------------------------------------------
-
-
 def test_pandas_preserves_index_and_name():
     pd = pytest.importorskip("pandas")
     entity = _make_entity()
@@ -237,11 +208,6 @@ def test_pandas_to_none_returns_bulk_result_with_pandas_kind():
     assert out.kind == "pandas"
 
 
-# ---------------------------------------------------------------------------
-# Dedup: resolver called once per unique
-# ---------------------------------------------------------------------------
-
-
 def test_dedup_calls_resolve_once_per_unique():
     pd = pytest.importorskip("pandas")
 
@@ -266,11 +232,6 @@ def test_dedup_calls_resolve_once_per_unique():
         "United States",
         "Germany",
     ]
-
-
-# ---------------------------------------------------------------------------
-# Null pass-through
-# ---------------------------------------------------------------------------
 
 
 def test_none_in_list_passes_through():
@@ -308,14 +269,8 @@ def test_nan_in_pandas_passes_through():
         on_error="raise",
         on_ambiguous="null",
     )
-    # First element should be None
     vals = out.to_list()
     assert vals[0] is None
-
-
-# ---------------------------------------------------------------------------
-# not_found contract
-# ---------------------------------------------------------------------------
 
 
 def test_not_found_null_returns_none():
@@ -394,11 +349,6 @@ def test_bad_not_found_options_raise_before_any_row(options):
     resolver._resolve_inner.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# on_ambiguous contract
-# ---------------------------------------------------------------------------
-
-
 def test_on_ambiguous_null_returns_none():
     from resolvekit.core.model.result import CandidateSummary
 
@@ -454,11 +404,6 @@ def test_on_ambiguous_raise():
             on_error="raise",
             on_ambiguous="raise",
         )
-
-
-# ---------------------------------------------------------------------------
-# output="record" / output="frame" always returns BulkResult
-# ---------------------------------------------------------------------------
 
 
 def test_output_record_returns_bulk_result_with_struct_records():
@@ -517,7 +462,7 @@ def test_output_frame_returns_bulk_result_with_records_for_list_kind():
 
 
 def test_output_frame_returns_pandas_dataframe_for_pandas_input():
-    """output='frame' on a pd.Series input materialises a pd.DataFrame."""
+    """output='frame' on a pd.Series input materializes a pd.DataFrame."""
     pd = pytest.importorskip("pandas")
     entity = _make_entity()
     result_obj = _make_result().model_copy(update={"entity": entity})
@@ -559,11 +504,6 @@ def test_output_invalid_value_raises_value_error():
             on_error="raise",
             on_ambiguous="null",
         )
-
-
-# ---------------------------------------------------------------------------
-# BulkResult.to_list parity helper
-# ---------------------------------------------------------------------------
 
 
 def test_bulk_result_to_list_returns_pivot_values():

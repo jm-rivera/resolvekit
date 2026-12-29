@@ -1,14 +1,4 @@
-"""Unit tests for output_spec module.
-
-Tests cover:
-- UNSET singleton semantics
-- parse_name_grammar token handling
-- compile_output_spec chain building and validation
-- apply_output chain-walk and on_missing policy
-- apply_name precedence and zero-length filtering
-- error hints for malformed selectors and unknown codes
-- zero-length name filtering
-"""
+"""Unit tests for the output_spec module."""
 
 from __future__ import annotations
 
@@ -27,10 +17,6 @@ from resolvekit.core.config import UNSET, _Unset
 from resolvekit.core.errors import OutputMissingError, UnknownOutputError
 from resolvekit.core.model.entity import EntityRecord, NameRecord
 
-# ---------------------------------------------------------------------------
-# EntityRecord helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_entity(
     *,
@@ -39,7 +25,6 @@ def _make_entity(
     codes: list[tuple[str, str]] | None = None,
     names: list[NameRecord] | None = None,
 ) -> EntityRecord:
-    """Build a minimal EntityRecord for testing."""
     from resolvekit.core.model.entity import CodeRecord
 
     code_records = [
@@ -64,7 +49,6 @@ def _name(
     script: str | None = None,
     is_preferred: bool = False,
 ) -> NameRecord:
-    """Build a minimal NameRecord for testing."""
     return NameRecord(
         value=value,
         value_norm=value.lower(),
@@ -73,11 +57,6 @@ def _name(
         script=script,
         is_preferred=is_preferred,
     )
-
-
-# ---------------------------------------------------------------------------
-# UNSET singleton
-# ---------------------------------------------------------------------------
 
 
 class TestUnset:
@@ -94,11 +73,6 @@ class TestUnset:
         x: object = UNSET
         assert x is UNSET
         assert x is not None
-
-
-# ---------------------------------------------------------------------------
-# parse_name_grammar
-# ---------------------------------------------------------------------------
 
 
 class TestParseNameGrammar:
@@ -161,20 +135,14 @@ class TestParseNameGrammar:
         with pytest.raises(UnknownOutputError) as exc_info:
             parse_name_grammar("name:")
         err = exc_info.value
-        # hint should contain kind vocabulary
         assert err.hint is not None
         for kind in sorted(KNOWN_KINDS):
             assert kind in err.hint
 
 
-# ---------------------------------------------------------------------------
-# compile_output_spec
-# ---------------------------------------------------------------------------
-
-
 class TestCompileOutputSpec:
     def test_single_str_normalizes_to_one_chain(self) -> None:
-        # "wikidata" is not in KNOWN_PIVOTS — classified as code.
+        # "wikidata" is not in KNOWN_PIVOTS, so it is a code.
         spec = compile_output_spec(
             "wikidata", "auto", known_systems=frozenset({"wikidata"})
         )
@@ -183,7 +151,7 @@ class TestCompileOutputSpec:
         assert spec.chain[0].kind == "code"
 
     def test_list_two_chain(self) -> None:
-        # "wikidata" is not in KNOWN_PIVOTS — code; bare "name" → computed.
+        # "wikidata" is a code and bare "name" is computed.
         spec = compile_output_spec(
             ["wikidata", "name"], "auto", known_systems=frozenset({"wikidata"})
         )
@@ -224,11 +192,6 @@ class TestCompileOutputSpec:
         spec = compile_output_spec("name:fr", "auto", known_systems=frozenset())
         assert spec.chain[0].kind == "name"
         assert spec.chain[0].name_lang == "fr"
-
-
-# ---------------------------------------------------------------------------
-# apply_name
-# ---------------------------------------------------------------------------
 
 
 class TestApplyName:
@@ -280,7 +243,6 @@ class TestApplyName:
 
     def test_empty_value_filtered_returns_none(self) -> None:
         """Zero-length name values are treated as a miss."""
-        # Build an EntityRecord with a NameRecord whose value is empty.
         # NameRecord has min_length=1, so we must construct it via model_construct.
         from resolvekit.core.model.entity import NameRecord as _NameRecord
 
@@ -306,11 +268,6 @@ class TestApplyName:
         )
         target = OutputTarget(raw="name:fr", kind="name", name_lang="fr")
         assert apply_name(entity, target) is None
-
-
-# ---------------------------------------------------------------------------
-# apply_output — chain-walk and on_missing
-# ---------------------------------------------------------------------------
 
 
 class TestApplyOutput:

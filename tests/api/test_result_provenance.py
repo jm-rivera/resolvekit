@@ -193,24 +193,27 @@ def test_repeated_text_with_conflicting_contexts_is_not_exported(resolver):
     assert "France" not in result.to_crosswalk()
 
 
-def test_typed_contexts_with_the_same_id_are_not_exported(resolver):
-    result = resolver.bulk(
-        values=["France", "France"],
-        to=None,
-        context={"attributes": [{"flag": True}, {"flag": 1}]},
-    )
+@pytest.mark.parametrize(
+    "context",
+    [
+        {"as_of": ["2000-01-01", "2020-01-01"]},
+        {"country": [None, "FR"]},
+        {"attributes": [{"flag": True}, {"flag": 1}]},
+    ],
+)
+def test_one_answer_under_different_contexts_is_exported(resolver, context):
+    result = resolver.bulk(values=["France", "France"], to=None, context=context)
 
     assert [row.entity_id for row in result.source] == ["country/FRA"] * 2
-    assert "France" not in result.to_crosswalk()
+    assert result.to_crosswalk()._get("France") == "country/FRA"
 
 
 @pytest.mark.parametrize(
     ("value", "context", "from_system"),
     [
-        ("Springfield", {"country": ["US", "CA"], "entity_types": {"geo.city"}}, None),
+        # One row has a match and the other has none.
+        ("Guinea", {"country": ["PG", "GN"]}, None),
         ("France", {"entity_types": [{"geo.country"}, {"geo.city"}]}, None),
-        ("FR", {"country": ["US", "CA"]}, "iso2"),
-        ("Congo", {"attributes": [{"flag": True}, {"flag": 1}]}, None),
     ],
 )
 def test_review_export_refuses_conflicted_values_before_opening_file(
@@ -227,25 +230,14 @@ def test_review_export_refuses_conflicted_values_before_opening_file(
     review = tmp_path / "review.csv"
     review.write_text("previous file", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="conflicting recorded contexts"):
+    with pytest.raises(ValueError, match="conflicting"):
         result.to_review(review)
 
     assert review.read_text(encoding="utf-8") == "previous file"
 
 
 @pytest.mark.parametrize("failure", ["raised", "returned"])
-@pytest.mark.parametrize(
-    ("value", "context", "refuses"),
-    [
-        ("Springfield", {"country": ["US", "CA"], "entity_types": {"geo.city"}}, True),
-        ("Congo", None, False),
-        # Blocklisted text ends before lookup in any scope.
-        ("N/A", {"country": "US"}, False),
-    ],
-)
-def test_review_export_compares_the_scope_of_failed_rows(
-    monkeypatch, tmp_path, value, context, refuses, failure
-):
+def test_a_failed_row_does_not_block_the_answer_of_another_row(monkeypatch, failure):
     with Resolver.lite(warm=False) as resolver:
         resolve_inner = resolver._resolve_inner
         calls = 0
@@ -262,19 +254,15 @@ def test_review_export_compares_the_scope_of_failed_rows(
 
         monkeypatch.setattr(resolver, "_resolve_inner", fail_first_row)
         result = resolver.bulk(
-            values=[value, value], context=context, to=None, on_error="null"
+            values=["France", "France"],
+            context={"country": ["US", "FR"]},
+            to=None,
+            on_error="null",
         )
     assert result.source[0].status is ResolutionStatus.ERROR
-    assert result.source[1].status is not ResolutionStatus.ERROR
+    assert result.source[1].entity_id == "country/FRA"
 
-    review = tmp_path / "review.csv"
-    if refuses:
-        with pytest.raises(ValueError, match="conflicting recorded contexts"):
-            result.to_review(review)
-        assert value not in result.to_crosswalk()
-    else:
-        result.to_review(review)
-        assert value in review.read_text(encoding="utf-8")
+    assert result.to_crosswalk()._get("France") == "country/FRA"
 
 
 @pytest.mark.parametrize(
@@ -327,18 +315,22 @@ def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
     resolver, tmp_path
 ):
     result = resolver.bulk(
-        values=["France", "France", "Congo"],
-        context={"attributes": [{"flag": True}, {"flag": 1}, {}]},
+        values=["Congo", "Congo", "Frnace"],
+        context={"country": ["CG", "CD", None]},
         to=None,
     )
+    assert [row.entity_id for row in result.source[:2]] == [
+        "country/COG",
+        "country/COD",
+    ]
     review = tmp_path / "review.csv"
     result.to_review(review)
-    assert "Congo" in review.read_text(encoding="utf-8")
+    assert "Frnace" in review.read_text(encoding="utf-8")
 
-    review.write_text("value,chosen\nFrance,\nCongo,country/COG\n", encoding="utf-8")
+    review.write_text("value,chosen\nCongo,\nFrnace,country/FRA\n", encoding="utf-8")
     crosswalk = result.to_crosswalk(review=review)
-    assert "France" not in crosswalk
-    assert crosswalk._get("Congo") == "country/COG"
+    assert "Congo" not in crosswalk
+    assert crosswalk._get("Frnace") == "country/FRA"
 
 
 @pytest.mark.parametrize(

@@ -30,7 +30,7 @@ def test_exact_match_one_tp():
     assert r.boundary_exact_rate == pytest.approx(1.0)
 
 
-def test_boundary_off_by_one_is_fp_and_fn():
+def test_boundary_off_by_one_is_tp_not_boundary_exact():
     """A prediction shifted by one still overlaps, so it is a TP, not boundary-exact."""
     g = [_gold(0, 5)]  # "Kenya"
     p = [_pred(1, 6)]

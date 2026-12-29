@@ -42,8 +42,7 @@ class TestTextNormalizer:
 
         normalizer = TextNormalizer()
 
-        # NFC normalization (composed form)
-        assert normalizer.normalize("cafe\u0301") == "café"  # Should be NFC
+        assert normalizer.normalize("cafe\u0301") == "café"
 
     def test_casefolding(self):
         from resolvekit.core.util.normalization import TextNormalizer

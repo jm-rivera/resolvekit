@@ -16,10 +16,6 @@ from resolvekit.core.model.name_grammar import apply_name, parse_name_grammar
 if TYPE_CHECKING:
     from resolvekit.core.model.entity import EntityRecord
 
-# ---------------------------------------------------------------------------
-# Known computed pivot targets
-# ---------------------------------------------------------------------------
-
 KNOWN_PIVOTS: frozenset[str] = frozenset(
     {"name", "flag", "continent", "iso2", "iso3", "numeric", "aliases"}
 )
@@ -90,10 +86,6 @@ type _BundledCodeSystem = Literal[
     "worldcatidentitiesid",
 ]
 
-# ---------------------------------------------------------------------------
-# Flag computation
-# ---------------------------------------------------------------------------
-
 _REGIONAL_INDICATOR_BASE = 0x1F1E6  # ord('🇦')
 _ASCII_UPPER_BASE = ord("A")
 
@@ -119,11 +111,6 @@ def _flag_from_iso2(iso2: str) -> str:
     )
 
 
-# ---------------------------------------------------------------------------
-# Pivot dispatch — single source of truth
-# ---------------------------------------------------------------------------
-
-
 def read_output(
     entity: EntityRecord,
     target: str | type[EntityRecord],
@@ -131,12 +118,13 @@ def read_output(
     """Return the value of one output for *entity*, or ``None`` when it has none.
 
     Routing order:
-    1. ``target is EntityRecord`` → the entity itself.
-    2. ``target in KNOWN_PIVOTS`` → ``getattr(entity, target)``
-       (bare ``"name"`` → ``entity.canonical_name``).
-    3. ``target.startswith("name:")`` → the name that the grammar token selects.
-    4. ``target`` in ``entity.codes_dict`` → that code value.
-    5. ``target`` in ``entity.attributes`` → that attribute value.
+    1. ``target is EntityRecord`` returns the entity itself.
+    2. ``target in KNOWN_PIVOTS`` returns ``getattr(entity, target)``. Bare
+       ``"name"`` returns ``entity.canonical_name``.
+    3. ``target.startswith("name:")`` returns the name that the grammar token
+       selects.
+    4. ``target`` in ``entity.codes_dict`` returns that code value.
+    5. ``target`` in ``entity.attributes`` returns that attribute value.
 
     Raises:
         UnknownOutputError: When ``target`` is a malformed name-grammar token.

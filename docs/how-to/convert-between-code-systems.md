@@ -64,6 +64,18 @@ rk.bulk(values=["us", "NA", "ca"], from_system="iso2", to="iso3")
 remain null. Explicit inputs are checked against the requested domain and any
 hard constraints. They cannot fall back to a name match.
 
+ISO numeric codes have three digits. A column of integers loses the leading
+zeros, and the short form can be another country's code in another system. `76`
+is Brazil in ISO 3166 and Norway in the railway codes. Such a value is
+ambiguous, so name the system:
+
+```python
+rk.bulk(values=[76, 840], to="iso3")
+# [None, "USA"]
+rk.bulk(values=[76, 840], from_system="iso_numeric", to="iso3")
+# ["BRA", "USA"]
+```
+
 Auto-detection is deliberately case-sensitive for codes: `"US"` resolves as an
 ISO code, but `"us"` does not — lowercase two- and three-letter strings are
 indistinguishable from ordinary words (`"in"`, `"it"`, `"no"`), so treating

@@ -129,7 +129,7 @@ def test_compose_base_module_store_merges_entities_relations_and_cleans_up(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Cache-miss build merges entities/relations; cache hit is persistent."""
+    """A cache miss merges entities and relations into a persistent store."""
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
 
@@ -178,7 +178,6 @@ def test_compose_base_module_store_merges_entities_relations_and_cleans_up(
     assert store.get_relations("country/USA", "contained_in") == ["region/NAM"]
     assert db_path.exists()
 
-    # Close: PersistentSQLiteEntityStore does NOT delete the file.
     store.close()
     assert db_path.exists(), "Cache file must persist after close()"
 
@@ -225,7 +224,6 @@ def test_cache_hit_returns_identical_entity_set(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Second compose_base_module_store call is a cache hit with same entities."""
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
 
@@ -250,7 +248,6 @@ def test_cache_hit_returns_identical_entity_set(
     fts1 = store1.lookup_name_exact("north america")
     store1.close()
 
-    # Same inputs with existing cache should be a cache hit.
     store2 = compose_base_module_store(domain="geo", loaded_packs=[regions, countries])
     assert isinstance(store2, PersistentSQLiteEntityStore), (
         "Cache hit must return PersistentSQLiteEntityStore"
@@ -267,7 +264,6 @@ def test_cache_hit_fts_works(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Cache-hit store has a working FTS index."""
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
 
@@ -287,11 +283,9 @@ def test_cache_hit_fts_works(
         )
     )
 
-    # Populate cache.
     s1 = compose_base_module_store(domain="geo", loaded_packs=[pack, pack2])
     s1.close()
 
-    # Hit.
     s2 = compose_base_module_store(domain="geo", loaded_packs=[pack, pack2])
     assert isinstance(s2, PersistentSQLiteEntityStore)
     results = s2.search_fulltext("albuquerque")
@@ -304,7 +298,6 @@ def test_cache_hit_does_not_delete_file_on_close(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Closing a cache-hit store must NOT remove the cached DB file."""
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
 
@@ -324,27 +317,22 @@ def test_cache_hit_does_not_delete_file_on_close(
         )
     )
 
-    # First build populates cache.
     s1 = compose_base_module_store(domain="geo", loaded_packs=[pack_a, pack_b])
     cache_path = s1._db_path
     s1.close()
 
-    # Confirm the cache file exists after close.
     assert cache_path.exists()
 
-    # Open a second time (cache hit).
     s2 = compose_base_module_store(domain="geo", loaded_packs=[pack_a, pack_b])
     assert s2._db_path == cache_path
     s2.close()
 
-    # File must still exist after closing the cache-hit store.
     assert cache_path.exists(), "Cache file deleted on close — must persist"
 
 
 def test_cache_key_changes_when_datapack_id_changes(
     tmp_path: Path,
 ) -> None:
-    """Changing datapack_id forces a different cache key (triggers rebuild)."""
     loader = DataPackLoader()
     pack_v1 = loader.load(
         _make_datapack(
@@ -642,7 +630,6 @@ def test_concurrent_builds_do_not_corrupt_cache(
         assert s.all_entity_ids() == {"e/A", "e/B"}
         s.close()
 
-    # Cache file must exist and be readable after all closes.
     from resolvekit.core.store.composed_sqlite import (
         _cache_path_for_key,
         _compose_cache_key,
@@ -665,10 +652,8 @@ def test_compose_falls_back_to_temp_store_when_cache_unwritable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """When the cache dir is read-only, a TemporarySQLiteEntityStore is used."""
     cache_dir = tmp_path / "cache"
     cache_dir.mkdir(parents=True)
-    # Make it unwritable.
     os.chmod(cache_dir, 0o555)
 
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
@@ -697,7 +682,6 @@ def test_compose_falls_back_to_temp_store_when_cache_unwritable(
         assert store.all_entity_ids() == {"e/A", "e/B"}
         db_path = store._db_path
         store.close()
-        # After close, temp store cleans up.
         assert not db_path.exists()
     finally:
         os.chmod(cache_dir, 0o755)
