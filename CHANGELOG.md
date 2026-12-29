@@ -26,7 +26,7 @@
 
 **Changed behaviour.** `parse()` uses the `parse_policy` of a pack class that you register for a domain, without adding rules for places. If your pack holds continents, set `excluded_types=frozenset({"geo.continent"})` to leave them out as before. Subclasses of `GenericPack` that do not set `parse_policy` keep their results, unless they are registered for `geo` or `org`.
 
-**Changed behaviour.** A subclass of a built-in pack that you register for another domain stores your records by the rules of the built-in pack. `from_records()` with an `OrgPack` subclass used to raise `IncompatibleFeatureSchemaError`. A `GenericPack` subclass registered for `geo` no longer reads a column such as `iso3` as a code, so list it in `codes`.
+**Changed behaviour.** A subclass of a built-in pack that you register for another domain stores your records by the rules of the built-in pack. `from_records()` with an `OrgPack` subclass, or with a `GenericPack` subclass registered for `geo` or `org`, used to raise `IncompatibleFeatureSchemaError`. The `GenericPack` subclass reads a column such as `iso3` as a code only if you list it in `codes`.
 
 **Changed behaviour.** Review files start with a byte order mark, so Excel shows accents correctly. To read one with the `csv` module, use `encoding="utf-8-sig"`. `to_crosswalk()` and `Crosswalk.from_csv()` read files that Excel saved, with a byte order mark or with semicolons. They used to raise `ValueError`. Both raise `ValueError` for a row with more cells than the header, because an unquoted comma moves the choice to another column, and for two columns with the same name.
 
