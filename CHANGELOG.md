@@ -83,12 +83,12 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** Names that nothing used, or that held wrong values:
 
-- `ResolutionResult.trace` and the class `Trace`, which were never filled. Use `result.explain(verbosity="full").trace_events`.
+- `ResolutionResult.trace` and the class `Trace`, which were never filled. `to_dict()` and `to_json()` no longer have the key `trace`. Use `result.explain(verbosity="full").trace_events`.
 - `ResolutionResultList`. `bulk()` returns a `BulkResult`.
 - The reason codes `MODEL_MISSING_FALLBACK_USED`, `CONTEXT_PARENT_NOT_FOUND` and `CONTEXT_TYPE_MISMATCH`, which no result had.
 - `Scorer.fallback_score()` and `ScoringModel.model_version`. A custom scorer or model can drop them.
 - `get_source()` on the domain packs. Look the source up by name in `pack.sources`.
-- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only.
+- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
 - `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
 
