@@ -1,12 +1,19 @@
 """SQLite stores built before ``os.fork()`` keep working in the child."""
 
+import gc
 import multiprocessing
+import os
+import sqlite3
+import sys
 import threading
 import warnings
 
 import pytest
 
-from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
+from resolvekit.core.store.composed_sqlite import (
+    TemporarySQLiteEntityStore,
+    _StageLock,
+)
 
 # Registers the shared ``test_db`` fixture in this module.
 from tests.core.test_sqlite_store import test_db  # noqa: F401
@@ -20,6 +27,37 @@ pytestmark = pytest.mark.skipif(
 CHILD_TIMEOUT = 30
 
 
+# How often this process closed or freed a connection of another process.
+_foreign_closes: list[int] = []
+
+
+class _TrackedConnection(sqlite3.Connection):
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._opened_by = os.getpid()
+
+    def _record(self) -> None:
+        if self._opened_by != os.getpid():
+            _foreign_closes.append(self._opened_by)
+
+    def close(self) -> None:
+        self._record()
+        super().close()
+
+    def __del__(self) -> None:
+        self._record()
+
+
+@pytest.fixture(autouse=True)
+def track_connections(monkeypatch):
+    connect = sqlite3.connect
+
+    def tracked(*args, **kwargs):
+        return connect(*args, factory=_TrackedConnection, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", tracked)
+
+
 def _lookups(store) -> tuple[set[str], list[str], str | None]:
     entity = store.get_entity("country/USA")
     return (
@@ -29,18 +67,24 @@ def _lookups(store) -> tuple[set[str], list[str], str | None]:
     )
 
 
-def _run_in_child(store) -> tuple[int | None, object]:
-    """Fork, run lookups and close the store in the child, return its result."""
+def _run_in_child(lookup, close) -> tuple[int | None, object]:
+    """Fork, run *lookup* and *close* in the child, and return the result.
+
+    The exit code is the number of the parent's connections that the child closed.
+    """
     ctx = multiprocessing.get_context("fork")
     results = ctx.SimpleQueue()
 
     def child() -> None:
         try:
-            results.put(_lookups(store))
+            results.put(lookup())
         except BaseException as exc:
             results.put(repr(exc))
         finally:
-            store.close()
+            close()
+        # An unreachable connection counts too, even one in a reference cycle.
+        gc.collect()
+        sys.exit(len(_foreign_closes))
 
     process = ctx.Process(target=child)
     with warnings.catch_warnings():
@@ -61,7 +105,9 @@ def temporary_store(request):
     directory = database.parent / "temporary"
     directory.mkdir()
     database = database.rename(directory / "entities.sqlite")
-    store = TemporarySQLiteEntityStore(database, temp_dir=directory)
+    store = TemporarySQLiteEntityStore(
+        database, temp_dir=directory, lock=_StageLock(directory)
+    )
     yield store, directory
     store.close()
 
@@ -70,7 +116,7 @@ def test_store_built_before_fork_works_in_child_and_parent(temporary_store):
     store, directory = temporary_store
     expected = _lookups(store)
 
-    exitcode, result = _run_in_child(store)
+    exitcode, result = _run_in_child(lambda: _lookups(store), store.close)
 
     assert exitcode == 0
     assert result == expected
@@ -94,7 +140,7 @@ def test_child_does_not_deadlock_on_lock_held_at_fork(temporary_store):
     holder.start()
     try:
         holding.wait(CHILD_TIMEOUT)
-        exitcode, result = _run_in_child(store)
+        exitcode, result = _run_in_child(lambda: _lookups(store), store.close)
     finally:
         done.set()
         holder.join()

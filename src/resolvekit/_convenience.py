@@ -52,10 +52,10 @@ def _reset_default_after_fork() -> None:
     Replace the singleton lock in case a vanished thread held it at fork.
     Subsequent singleton access in the child constructs a fresh resolver.
 
-    Do NOT call ``_default.close()`` here: the inherited SQLite connection
-    pool was opened by the parent; closing it from the child can deadlock
-    or write to the WAL under another process's lock. Drop the reference
-    and let GC run; the parent will close its own copy at exit.
+    Do NOT call ``_default.close()`` here: a thread that no longer exists may
+    hold one of the resolver's locks. Dropping the reference can free the
+    resolver at once. Its connection pools then leave the connections of the
+    parent open, and the parent closes them.
     """
     global _default, _default_pid, _lock
     _lock = threading.Lock()
@@ -162,8 +162,10 @@ def configure(
     The next lookup that uses the process default opens a new resolver with the
     updated configuration. The old one is not closed: a resolver, view or group
     obtained from it keeps working, and its connections are released when nothing
-    uses it. :func:`reset` closes it. Scoped bindings established by
-    :func:`override` stay active.
+    uses it. A result needs its resolver to be alive for ``explain()``, and for
+    shortcuts such as ``iso3`` when its ``entity`` is not populated. :func:`reset`
+    closes the resolver. Scoped bindings established by :func:`override` stay
+    active.
 
     Omitting a parameter leaves any previously configured value unchanged.
     The output of a lookup is not a process setting: use :func:`to`.

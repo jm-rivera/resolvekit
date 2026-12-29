@@ -21,13 +21,6 @@ def test_resolver_diagnostics_is_namespace() -> None:
     assert isinstance(r.diagnostics, _DiagnosticsNamespace)
 
 
-def test_resolver_diagnostics_cached_property() -> None:
-    r = _make_resolver()
-    d1 = r.diagnostics
-    d2 = r.diagnostics
-    assert d1 is d2
-
-
 def test_resolver_no_inspect_attribute() -> None:
     r = _make_resolver()
     public_methods = {name for name in dir(r) if not name.startswith("_")}

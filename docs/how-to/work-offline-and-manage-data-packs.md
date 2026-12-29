@@ -143,7 +143,7 @@ import resolvekit as rk
 rk.configure(cache_dir="./packs", auto_download=False)
 ```
 
-`rk.configure()` discards the default resolver, so the next call to any module-level function opens a new one with the new settings. The old one is not closed. A view or variable that you obtained from it keeps working, and its connections are released when nothing uses it. `rk.reset()` closes it.
+`rk.configure()` discards the default resolver, so the next call to any module-level function opens a new one with the new settings. The old one is not closed. A resolver, view or group that you obtained from it keeps working, and its connections are released when nothing uses it. A result needs its resolver to be alive for `explain()`, and for shortcuts such as `iso3` when its `entity` is not populated, so keep a reference to `rk.default()` if you need them later. `rk.reset()` closes it.
 
 You can also set the directory with an environment variable — useful in CI or containers where you don't want to modify code:
 

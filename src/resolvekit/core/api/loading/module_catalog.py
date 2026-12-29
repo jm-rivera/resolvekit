@@ -216,11 +216,16 @@ def _ships_with_package(metadata: DataPackMetadata, path: Path) -> bool:
     return metadata.distribution == "bundled" and (path / metadata.store_file).exists()
 
 
-def _default_modules(available: dict[str, Path]) -> dict[str, DataPackMetadata]:
-    """Return the modules that load when the caller names none.
+def _default_module_paths(
+    available: dict[str, Path], domains: list[str] | None = None
+) -> dict[str, Path]:
+    """Return the paths of the modules that load when the caller names none.
 
     Only the installed packages decide this. Downloaded data never does, so the
     default resolver gives the same answers on every machine with these packages.
+
+    An overlay stays selected when its base is not installed or has lost its data
+    file. :func:`_validate_overlay_relationships` then names both.
     """
     from resolvekit.core.module_registry import (
         get_manifest_overrides,
@@ -228,20 +233,27 @@ def _default_modules(available: dict[str, Path]) -> dict[str, DataPackMetadata]:
     )
 
     overrides = get_manifest_overrides()
-    shipped = {
-        module_id: metadata
+    installed = {
+        module_id: load_module_metadata(module_id, path, overrides=overrides)
         for module_id, path in available.items()
-        if _ships_with_package(
-            metadata := load_module_metadata(module_id, path, overrides=overrides),
-            path,
-        )
     }
-    selected: dict[str, DataPackMetadata] = {}
-    for module_id, metadata in shipped.items():
-        if module_id in ON_REQUEST_MODULE_IDS:
+    shipped = {
+        module_id
+        for module_id, metadata in installed.items()
+        if _ships_with_package(metadata, available[module_id])
+    }
+    selected: set[str] = set()
+    for module_id, metadata in installed.items():
+        if module_id not in shipped or module_id in ON_REQUEST_MODULE_IDS:
+            continue
+        if domains is not None and metadata.domain_pack_id not in domains:
             continue
         bases = metadata.base_module_ids or [] if metadata.is_overlay else []
-        remote = [base for base in bases if base in available and base not in shipped]
+        remote = [
+            base
+            for base in bases
+            if base in installed and installed[base].distribution == "remote"
+        ]
         if remote:
             logger.warning(
                 "Module %s loads only by name, because it extends data that is "
@@ -250,8 +262,9 @@ def _default_modules(available: dict[str, Path]) -> dict[str, DataPackMetadata]:
                 ", ".join(remote),
             )
             continue
-        selected[module_id] = metadata
-    return selected
+        selected.add(module_id)
+        selected.update(shipped.intersection(bases))
+    return _in_load_order(selected, available)
 
 
 def _auto_domain_paths(domains: list[str]) -> list[str | Path]:
@@ -265,12 +278,7 @@ def _auto_domain_paths(domains: list[str]) -> list[str | Path]:
     }
     if missing := sorted(set(domains) - installed_domains):
         raise UnknownDomainError(missing, sorted(installed_domains))
-    selected = [
-        module_id
-        for module_id, metadata in _default_modules(available).items()
-        if metadata.domain_pack_id in domains
-    ]
-    return list(_module_paths_with_bases(selected, available).values())
+    return list(_default_module_paths(available, domains).values())
 
 
 def _resolve_requested_module_paths(
@@ -280,10 +288,10 @@ def _resolve_requested_module_paths(
     available = list_available_modules()
     if module_ids is not None:
         return _module_paths_with_bases(module_ids, available)
-    selected = _default_modules(available)
+    selected = _default_module_paths(available)
     if not selected:
         raise NoModulesInstalledError()
-    return _module_paths_with_bases(selected, available)
+    return selected
 
 
 def _module_paths_with_bases(
@@ -294,7 +302,6 @@ def _module_paths_with_bases(
     The advisory ``module_dependencies`` are not followed.
     """
     from resolvekit.core.module_registry import (
-        get_canonical_manifest_paths,
         get_manifest_overrides,
         load_module_metadata,
     )
@@ -314,9 +321,20 @@ def _module_paths_with_bases(
         if metadata.is_overlay:
             queue.extend(metadata.base_module_ids or [])
 
-    # Keep the bundled precedence, then use a stable order for third-party
-    # packs. Registration and entry-point enumeration can vary across hosts.
-    manifest = get_canonical_manifest_paths()
-    ordered = [key for key in manifest if key in resolved]
-    ordered.extend(sorted(resolved.keys() - manifest.keys()))
-    return {key: resolved[key] for key in ordered}
+    return _in_load_order(resolved, available)
+
+
+def _in_load_order(
+    module_ids: Iterable[str], available: dict[str, Path]
+) -> dict[str, Path]:
+    """Return the paths of the modules in an order that is the same on every host.
+
+    The bundled modules keep their manifest order. Third-party ones follow by ID,
+    because registration and entry-point enumeration can vary.
+    """
+    from resolvekit.core.module_registry import get_canonical_manifest_paths
+
+    remaining = set(module_ids)
+    manifest = [key for key in get_canonical_manifest_paths() if key in remaining]
+    ordered = manifest + sorted(remaining.difference(manifest))
+    return {key: available[key] for key in ordered}

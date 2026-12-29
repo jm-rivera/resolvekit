@@ -13,6 +13,7 @@ from resolvekit.core.api.loading import _resolve_datapack_path
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.errors import (
     DataModuleNotFoundError,
+    MissingModuleDependencyError,
     ModuleConflictError,
     UnknownDomainError,
 )
@@ -463,6 +464,59 @@ class TestResolverAuto:
         ) as named:
             assert named.resolve_id("France") == "country/FRA"
             assert named.resolve_id("Lyon") == "city/Lyon"
+
+    @pytest.mark.parametrize("domains", [None, ["geo"]])
+    @pytest.mark.parametrize("base", ["not installed", "no data file", "remote"])
+    def test_default_open_with_an_overlay_whose_base_cannot_load(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        base: str,
+        domains: list[str] | None,
+    ):
+        """Only a base that is downloaded makes the overlay load by name."""
+        from resolvekit import Resolver
+
+        for module_id in ("geo.countries", "geo.base", "acme.extra"):
+            path = _make_full_datapack(
+                tmp_path / module_id,
+                module_id=module_id,
+                entity_rows=[(f"country/{module_id}", "geo.country", module_id)],
+            )
+            metadata = json.loads((path / "metadata.json").read_text())
+            if module_id == "acme.extra":
+                metadata.update(
+                    pack_type="overlay",
+                    base_module_ids=["geo.base"],
+                    link_keys=["iso3"],
+                )
+            if module_id == "geo.base":
+                if base == "not installed":
+                    continue
+                (path / "entities.sqlite").unlink()
+                if base == "remote":
+                    metadata["distribution"] = "remote"
+                    metadata["remote_artifacts"] = {
+                        "sqlite": {
+                            "url": "https://example.org/base.sqlite.gz",
+                            "sha256": "0" * 64,
+                            "gz_sha256": "0" * 64,
+                            "size_mb": 1.0,
+                        }
+                    }
+            (path / "metadata.json").write_text(json.dumps(metadata))
+            register_module(module_id, path)
+
+        if base == "remote":
+            with Resolver.auto(domains=domains, warm=False) as resolver:
+                assert resolver.domains == ["geo"]
+            assert "acme.extra" in caplog.text
+            return
+        with pytest.raises(MissingModuleDependencyError) as exc_info:
+            Resolver.auto(domains=domains, warm=False)
+        assert exc_info.value.module_id == "acme.extra"
+        assert exc_info.value.missing_module_ids == ["geo.base"]
+        assert not caplog.records
 
 
 class TestResolverFromDatapacks:

@@ -524,7 +524,7 @@ rk.configure(
 ) -> None
 ```
 
-Update process-wide settings and discard the process default. The next lookup outside an override opens a new one with the new configuration. The old one is not closed: a view or variable obtained from it keeps working, and its connections are released when nothing uses it. [`reset()`](#reset) closes it.
+Update process-wide settings and discard the process default. The next lookup outside an override opens a new one with the new configuration. The old one is not closed: a resolver, view or group obtained from it keeps working, and its connections are released when nothing uses it. A result needs its resolver to be alive for `explain()`, and for shortcuts such as `iso3` when its `entity` is not populated. [`reset()`](#reset) closes it.
 
 **Parameters**
 
