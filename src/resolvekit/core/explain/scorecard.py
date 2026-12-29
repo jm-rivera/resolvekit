@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 class Verbosity(StrEnum):
     """Verbosity levels for scorecard output."""
 
-    MINIMAL = "minimal"  # Status + entity_id + confidence
+    MINIMAL = "minimal"  # Status + entity_id + score
     STANDARD = "standard"  # + sources, features, alternatives
     FULL = "full"  # + trace events, timing
 
@@ -100,7 +100,7 @@ class CandidateScorecard(BaseModel):
 
     Attributes:
         entity_id: Entity identifier
-        confidence: Confidence score (0-1)
+        score: How strong the evidence for this candidate is, from 0 to 1
         rank: Ranking position (1-based)
         sources: How each source contributed
         constraints: Constraint check results
@@ -113,7 +113,7 @@ class CandidateScorecard(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     entity_id: str = Field(..., min_length=1)
-    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
     rank: int = Field(..., ge=1)
     sources: list[SourceContribution] = Field(default_factory=list)
     constraints: list[ConstraintSummary] = Field(default_factory=list)
@@ -154,7 +154,7 @@ class Scorecard(BaseModel):
         normalized_text: Normalized query text
         status: Resolution status
         entity_id: Resolved entity (if any)
-        confidence: Confidence score (if resolved)
+        score: How strong the evidence for the match is, from 0 to 1
         reasons: Reason codes explaining the result
         primary_source: Source of the evidence that decided the match
         winner: Detailed scorecard for winning candidate
@@ -174,7 +174,7 @@ class Scorecard(BaseModel):
     normalized_text: str = Field(...)
     status: ResolutionStatus = Field(...)
     entity_id: str | None = Field(default=None)
-    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
     match_tier: MatchTier | None = Field(default=None)
     reasons: list[ReasonCode] = Field(default_factory=list)
     refinement_hints: list[RefinementHint] = Field(default_factory=list)
@@ -229,8 +229,8 @@ class Scorecard(BaseModel):
             rows.append(
                 f"<tr><th>Entity</th><td><code>{escape(self.entity_id)}</code></td></tr>"
             )
-        if self.confidence is not None:
-            rows.append(f"<tr><th>Confidence</th><td>{self.confidence:.3f}</td></tr>")
+        if self.score is not None:
+            rows.append(f"<tr><th>Score</th><td>{self.score:.3f}</td></tr>")
         if self.primary_source:
             rows.append(
                 f"<tr><th>Source</th><td>{escape(self.primary_source)}</td></tr>"
@@ -248,8 +248,8 @@ class Scorecard(BaseModel):
         parts: list[str] = [f"Scorecard(status='{self.status.value}'"]
         if self.entity_id:
             parts.append(f"entity_id='{self.entity_id}'")
-        if self.confidence is not None:
-            parts.append(f"confidence={self.confidence}")
+        if self.score is not None:
+            parts.append(f"score={self.score}")
         if self.pack_id:
             parts.append(f"pack_id='{self.pack_id}'")
         return ", ".join(parts) + ")"
@@ -362,7 +362,7 @@ class ScorecardBuilder:
             normalized_text=normalized_text,
             status=result.status,
             entity_id=result.entity_id,
-            confidence=result.confidence,
+            score=result.score,
             match_tier=result.match_tier,
             reasons=list(result.reasons),
             refinement_hints=list(result.refinement_hints),
@@ -390,7 +390,7 @@ class ScorecardBuilder:
 
         return CandidateScorecard(
             entity_id=entity_id,
-            confidence=result.confidence,
+            score=result.score,
             rank=1,
             sources=sources,
             constraints=constraints,
@@ -427,7 +427,7 @@ class ScorecardBuilder:
             alternatives.append(
                 CandidateScorecard(
                     entity_id=summary.entity_id,
-                    confidence=summary.confidence,
+                    score=summary.score,
                     rank=rank,
                     sources=sources,
                     constraints=constraints,

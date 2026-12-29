@@ -199,8 +199,8 @@ def _on_ambiguous_error(value: object) -> str:
     return msg
 
 
-def _validate_confidence_threshold(value: object) -> None:
-    """Eagerly validate a ``confidence_threshold`` argument.
+def _validate_min_score(value: object) -> None:
+    """Eagerly validate a ``min_score`` argument.
 
     Mirrors the eager, named validation ``timeout=`` gets: a non-numeric or
     out-of-range value raises at the call boundary instead of crashing deep in
@@ -210,12 +210,11 @@ def _validate_confidence_threshold(value: object) -> None:
         return
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(
-            f"confidence_threshold={value!r} is not valid; "
-            "expected a number in [0.0, 1.0] or None"
+            f"min_score={value!r} is not valid; expected a number in [0.0, 1.0] or None"
         )
     if not 0.0 <= value <= 1.0:
         raise ValueError(
-            f"confidence_threshold={value!r} is out of range; "
+            f"min_score={value!r} is out of range; "
             "expected a number in [0.0, 1.0] or None"
         )
 
@@ -298,7 +297,7 @@ class Resolver:
 
     @refuse_arguments(
         **REMOVED_OPTIONS
-        | {"confidence_threshold": "set it on the decision policy of the runner"}
+        | {"confidence_threshold": "pass score_threshold= to the decision policy"}
     )
     def __init__(
         self,
@@ -3120,6 +3119,7 @@ class Resolver:
             timeout=timeout,
         )
 
+    @refuse_arguments(confidence_threshold="use min_score=")
     def parse(
         self,
         text: str,
@@ -3127,7 +3127,7 @@ class Resolver:
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         to: str | list[str] | None = None,
-        confidence_threshold: float | None = None,
+        min_score: float | None = None,
         include_nil: bool = False,
         correct_spelling: bool = False,
         timeout: float | None = None,
@@ -3136,7 +3136,7 @@ class Resolver:
 
         Returns a :class:`~resolvekit.core.parse.result.ParseResult` of
         :class:`~resolvekit.core.parse.result.ParsedEntity` (raw-input offsets,
-        confidence, type, full ``.resolution.explain()``), ordered by ascending
+        score, type, full ``.resolution.explain()``), ordered by ascending
         start offset.
 
         Two abstention channels: NIL spans (detected but below threshold,
@@ -3144,7 +3144,7 @@ class Resolver:
         spans (sentinel/short-input/word-boundary) always live on
         ``ParseResult.dropped_spans`` as a debug channel and are never emitted
         as entities.  By default the result holds only resolved entities, so
-        ``e.confidence`` is a float on the common path.
+        ``e.score`` is a float on the common path.
 
         Cost is ``O(spans x packs x passes x pipeline)``; each span is a full
         pipeline run.  Repeated surfaces of the same entity-type within one
@@ -3164,7 +3164,7 @@ class Resolver:
             to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
                 NIL spans get ``output=None``.  Does not collapse the result
                 to a list; use ``.to_dataframe()["to"]`` for the column form.
-            confidence_threshold: Minimum confidence to include a
+            min_score: Minimum score to include a
                 span.  ``None`` uses each pack's built-in threshold.
             include_nil: When ``True``, below-threshold detected spans are
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
@@ -3186,7 +3186,7 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
-            ValueError: If ``confidence_threshold`` is not a number in
+            ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
@@ -3195,7 +3195,7 @@ class Resolver:
             domain=domain,
             context=context,
             to=to,
-            confidence_threshold=confidence_threshold,
+            min_score=min_score,
             include_nil=include_nil,
             correct_spelling=correct_spelling,
             timeout=timeout,
@@ -3209,7 +3209,7 @@ class Resolver:
         domain: str | list[str] | None,
         context: ResolutionContext | dict[str, Any] | None,
         to: str | list[str] | None,
-        confidence_threshold: float | None,
+        min_score: float | None,
         include_nil: bool,
         correct_spelling: bool = False,
         timeout: float | None = None,
@@ -3230,7 +3230,7 @@ class Resolver:
             )
             from resolvekit.core.parse.result import ParseResult
 
-            _validate_confidence_threshold(confidence_threshold)
+            _validate_min_score(min_score)
             self._validate_parse_domain(domain)
             try:
                 context = coerce_context(
@@ -3278,9 +3278,7 @@ class Resolver:
                 correct_spelling=correct_spelling,
                 deadline=deadline,
             )
-            scope = ParseScope(
-                target_packs(domain, self), context, confidence_threshold
-            )
+            scope = ParseScope(target_packs(domain, self), context, min_score)
             entities, dropped = parse_documents(
                 rows, scope=scope, call=call, tag_rows=bulk
             )
@@ -3308,6 +3306,7 @@ class Resolver:
 
         return ResolverMentionMatchers(self, call or step.start(), deadline=deadline)
 
+    @refuse_arguments(confidence_threshold="use min_score=")
     def parse_bulk(
         self,
         *,
@@ -3315,7 +3314,7 @@ class Resolver:
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         to: str | list[str] | None = None,
-        confidence_threshold: float | None = None,
+        min_score: float | None = None,
         include_nil: bool = False,
         correct_spelling: bool = False,
         timeout: float | None = None,
@@ -3328,7 +3327,7 @@ class Resolver:
         source row (0-based) so consumers can re-join to the original column.
         ``.to_dataframe()`` yields the exploded table with columns
         ``[row_idx, surface, entity_id, entity_type, pack_id, status,
-        confidence, start, end, to]``.  No cross-row deduplication.
+        score, start, end, to]``.  No cross-row deduplication.
         Use one Resolver per worker thread.
 
         Two abstention channels: ``include_nil=True`` surfaces
@@ -3351,7 +3350,7 @@ class Resolver:
             context: Resolution hints broadcast to every span in every row.
             to: Output pivot applied to each RESOLVED entity.  ``None`` means
                 no pivot; NIL spans always get ``output=None``.
-            confidence_threshold: Minimum confidence.  ``None`` uses
+            min_score: Minimum score.  ``None`` uses
                 each pack's built-in threshold.
             include_nil: Surface detected-but-below-threshold spans when ``True``.
             correct_spelling: Also find misspelt country names, such as
@@ -3372,7 +3371,7 @@ class Resolver:
         Raises:
             ResolverClosedError: If the resolver has been closed.
             TypeError: If ``values`` is an unsupported type.
-            ValueError: If ``confidence_threshold`` is not a number in
+            ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
@@ -3381,7 +3380,7 @@ class Resolver:
             domain=domain,
             context=context,
             to=to,
-            confidence_threshold=confidence_threshold,
+            min_score=min_score,
             include_nil=include_nil,
             correct_spelling=correct_spelling,
             timeout=timeout,
@@ -3410,7 +3409,7 @@ class Resolver:
         Args:
             query: The query string to match.
             candidates: Entity IDs or free-text labels to match against.
-            max_distance: Confidence floor; below this threshold returns ``None``.
+            max_distance: Score floor; below this threshold returns ``None``.
                 Up to the default, an inexact match faces a further check. It passes
                 when the query equals one of the candidate's names. Any other query
                 must resemble one of those names or lead to the candidate in an

@@ -1,7 +1,7 @@
 """Boundary characterization tests for ThresholdDecisionPolicy.
 
 Pins the exact threshold and gap boundaries. All tests instantiate
-``ThresholdDecisionPolicy(confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True)``.
+``ThresholdDecisionPolicy(score_threshold=0.8, min_gap=0.1, gap_inclusive=True)``.
 The evidence has the weakest tier, so the resolved reason is always ``FTS_MATCH``.
 """
 
@@ -39,9 +39,7 @@ def _cand(entity_id: str, score: float) -> Candidate:
 
 def _policy() -> ThresholdDecisionPolicy:
     """Return a policy with the boundaries these tests pin."""
-    return ThresholdDecisionPolicy(
-        confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
-    )
+    return ThresholdDecisionPolicy(score_threshold=0.8, min_gap=0.1, gap_inclusive=True)
 
 
 class TestDefaultDecide:
@@ -62,7 +60,7 @@ class TestDefaultDecide:
 
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "entity/A"
-        assert result.confidence == 0.8
+        assert result.score == 0.8
         assert ReasonCode.FTS_MATCH in result.reasons
 
     def test_below_threshold_single_candidate_no_match(self) -> None:
@@ -75,7 +73,7 @@ class TestDefaultDecide:
         )
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons
 
     def test_gap_at_boundary_resolves(self) -> None:
         """A gap equal to the minimum resolves.

@@ -177,7 +177,7 @@ class RapidfuzzDictAdapter:
             return Response(status="no_match")
         _, score, index = match
         if score < self._threshold:
-            return Response(status="no_match", confidence=score / 100.0)
+            return Response(status="no_match", score=score / 100.0)
         iso3 = self._term_iso3[index]
         curated_entry = self._CURATED.get(iso3)
         if curated_entry is not None:
@@ -188,7 +188,7 @@ class RapidfuzzDictAdapter:
             status="match",
             match_ids=(f"country/{iso3}",),
             canonical_name=canonical,
-            confidence=score / 100.0,
+            score=score / 100.0,
         )
 
     def version(self) -> str | None:

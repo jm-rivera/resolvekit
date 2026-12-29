@@ -245,7 +245,7 @@ The graph drives three features:
   return every entity inside a region, continent, or UN M.49 sub-region; see
   [List entities in a region](../how-to/list-entities-in-a-region.md).
 - **Free-text extraction** — `rk.parse()` and `rk.parse_bulk()` scan text and
-  link every entity mention to the graph, with a confidence score and character
+  link every entity mention to the graph, with a score and character
   offsets; see [Extract entities from text](../how-to/extract-entities-from-text.md).
 - **Bring-your-own data** — `Resolver.from_records()` builds a standalone
   resolver from your own records, and `Resolver.augment()` attaches codes or
@@ -260,4 +260,4 @@ The graph drives three features:
   options and method signatures.
 - [Explanation: How resolution works](how-resolution-works.md) — the pipeline
   from raw text to a scored candidate: normalization, exact match, fuzzy match,
-  typo correction, and a confidence score.
+  typo correction, and a score.

@@ -48,9 +48,9 @@ def _resp(
     *,
     status: str = "match",
     match_ids: tuple[str, ...] = ("country/USA",),
-    confidence: float | None = None,
+    score: float | None = None,
 ) -> Response:
-    return Response(status=status, match_ids=match_ids, confidence=confidence)  # type: ignore[arg-type]
+    return Response(status=status, match_ids=match_ids, score=score)  # type: ignore[arg-type]
 
 
 def _obs(
@@ -304,10 +304,10 @@ def test_accuracy_ci_bounds_populated() -> None:
     assert 0.0 <= result.accuracy_ci_high <= 1.0
 
 
-def test_calibration_no_confidence_sentinels() -> None:
-    observations = [_obs(_row(), _resp(confidence=None))] * 5
+def test_calibration_no_score_sentinels() -> None:
+    observations = [_obs(_row(), _resp(score=None))] * 5
     result = calibration_metrics(observations=observations)
-    assert result.n_with_confidence == 0
+    assert result.n_with_score == 0
     assert result.ece is None
     assert result.brier is None
     assert len(result.reliability_bins) == 10
@@ -318,10 +318,10 @@ def test_calibration_no_confidence_sentinels() -> None:
 def test_calibration_below_20_sentinels() -> None:
     # Below 20 confident rows ece and brier are None, but bins are filled.
     observations = [
-        _obs(_row(expected_ids=("a",)), _resp(match_ids=("a",), confidence=0.95))
+        _obs(_row(expected_ids=("a",)), _resp(match_ids=("a",), score=0.95))
     ] * 19
     result = calibration_metrics(observations=observations)
-    assert result.n_with_confidence == 19
+    assert result.n_with_score == 19
     assert result.ece is None
     assert result.brier is None
     bin9 = result.reliability_bins[9]
@@ -332,21 +332,21 @@ def test_calibration_ece_formula() -> None:
     # Accuracy in the bin is 0.9, so ECE = |0.95 - 0.9| * (20/20) = 0.05.
     # Brier score = (18*0.05² + 2*0.95²) / 20 ≈ 0.0925.
     correct_observations = [
-        _obs(_row(expected_ids=("a",)), _resp(match_ids=("a",), confidence=0.95))
+        _obs(_row(expected_ids=("a",)), _resp(match_ids=("a",), score=0.95))
     ] * 18
     wrong_observations = [
-        _obs(_row(expected_ids=("a",)), _resp(match_ids=("z",), confidence=0.95))
+        _obs(_row(expected_ids=("a",)), _resp(match_ids=("z",), score=0.95))
     ] * 2
     observations = correct_observations + wrong_observations
 
     result = calibration_metrics(observations=observations)
-    assert result.n_with_confidence == 20
+    assert result.n_with_score == 20
     assert result.ece == pytest.approx(0.05)
     assert result.brier == pytest.approx(0.0925)
 
     bin9 = result.reliability_bins[9]
     assert bin9.count == 20
-    assert bin9.mean_confidence == pytest.approx(0.95)
+    assert bin9.mean_score == pytest.approx(0.95)
     assert bin9.observed_accuracy == pytest.approx(0.9)
 
 
@@ -355,15 +355,15 @@ def test_calibration_ece_two_bins() -> None:
     # Bin 0.1-0.2: |0.15-0.0|*(10/20) = 0.075.
     # ECE = 0.025 + 0.075 = 0.1.
     high_conf = [
-        _obs(_row(expected_ids=("a",)), _resp(match_ids=("a",), confidence=0.95))
+        _obs(_row(expected_ids=("a",)), _resp(match_ids=("a",), score=0.95))
     ] * 10
     low_conf = [
-        _obs(_row(expected_ids=("a",)), _resp(match_ids=("z",), confidence=0.15))
+        _obs(_row(expected_ids=("a",)), _resp(match_ids=("z",), score=0.15))
     ] * 10
     observations = high_conf + low_conf
 
     result = calibration_metrics(observations=observations)
-    assert result.n_with_confidence == 20
+    assert result.n_with_score == 20
     assert result.ece == pytest.approx(0.1)
 
 

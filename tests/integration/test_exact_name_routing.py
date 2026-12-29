@@ -316,9 +316,7 @@ def test_requested_type_limits_routing(bundled):
         ("Norfund", ("Nofund", "Norfuund", "Norfumd"), ("Norfnudd", "Noorfuund")),
     ],
 )
-def test_confidence_falls_with_every_wrong_letter(
-    bundled, name, one_letter, two_letters
-):
+def test_score_falls_with_every_wrong_letter(bundled, name, one_letter, two_letters):
     exact = bundled.resolve(name)
     groups = [
         [bundled.resolve(text) for text in texts] for texts in (one_letter, two_letters)
@@ -337,8 +335,8 @@ def test_confidence_falls_with_every_wrong_letter(
         else:
             assert result.entity_id == exact.entity_id
             assert result.reasons == (ReasonCode.FUZZY_MATCH,)
-    one, two = ([r.confidence for r in group] for group in groups)
-    assert exact.confidence > max(one)
+    one, two = ([r.score for r in group] for group in groups)
+    assert exact.score > max(one)
     assert min(one) > max(two)
 
 

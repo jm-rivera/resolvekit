@@ -29,8 +29,8 @@ def test_parse_happy_path(parse_geo_resolver: Resolver) -> None:
             f"offset mismatch: text[{e.start}:{e.end}]={text[e.start : e.end]!r} "
             f"!= surface={e.surface!r}"
         )
-        assert e.confidence is not None, "resolved entity must have a confidence float"
-        assert isinstance(e.confidence, float), "confidence must be float"
+        assert e.score is not None, "resolved entity must have a score float"
+        assert isinstance(e.score, float), "score must be float"
 
     starts = [e.start for e in result]
     assert starts == sorted(starts), f"entities not sorted by start: {starts}"

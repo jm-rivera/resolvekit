@@ -101,7 +101,7 @@ class RorAdapter:
         if score < _MATCH_THRESHOLD:
             return Response(
                 status="no_match",
-                confidence=score,
+                score=score,
             )
         ror_url = str(org.get("id") or "")
         ror_id = ror_url.rsplit("/", 1)[-1] if ror_url else ""
@@ -111,7 +111,7 @@ class RorAdapter:
             status="match",
             match_ids=(f"ror/{ror_id}",),
             canonical_name=self._display_name(org),
-            confidence=score,
+            score=score,
         )
 
     def version(self) -> str | None:

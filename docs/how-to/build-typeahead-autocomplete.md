@@ -86,8 +86,8 @@ for s in r.suggest("germny", top_k=3):
 ```
 
 `fuzzy_score` is the raw RapidFuzz `partial_ratio` (0–100), set only on fuzzy
-matches. It's a similarity score, not a calibrated confidence — don't threshold
-on it the way you would on `ResolutionResult.confidence`.
+matches. It's a similarity score, not a calibrated score — don't threshold
+on it the way you would on `ResolutionResult.score`.
 
 Force or suppress fuzzy with the `fuzzy` argument:
 

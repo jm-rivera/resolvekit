@@ -21,10 +21,10 @@ def _make_ambiguous_result(top_id: str = "country/USA") -> ResolutionResult:
         query_text="United",
         status=ResolutionStatus.AMBIGUOUS,
         entity_id=None,
-        confidence=None,
+        score=None,
         candidates=[
-            CandidateSummary(entity_id=top_id, confidence=0.7),
-            CandidateSummary(entity_id="country/GBR", confidence=0.6),
+            CandidateSummary(entity_id=top_id, score=0.7),
+            CandidateSummary(entity_id="country/GBR", score=0.6),
         ],
     )
 
