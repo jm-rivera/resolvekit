@@ -115,14 +115,7 @@ def _default_store() -> EntityStore:
     # entity dropped in packaging then cannot become a gold ID that never resolves.
     from resolvekit import Resolver
 
-    resolver = Resolver.auto()
-    stores: dict[str, EntityStore] = getattr(resolver._runner, "_stores", {})
-    if not stores:
-        raise RuntimeError("Resolver has no loaded pack stores")
-    for pack_id, store in stores.items():
-        if pack_id.startswith("geo"):
-            return store
-    return next(iter(stores.values()))
+    return Resolver.auto().store_for_domain("geo")
 
 
 _SourceCall = Callable[["EntityStore", int], list[Query]]

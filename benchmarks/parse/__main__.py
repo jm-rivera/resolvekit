@@ -112,8 +112,6 @@ def main(*, config: RunConfig = _DEFAULT_CONFIG) -> int:
             "parse_p50_ms": report.latency.parse_p50_ms,
             "parse_p99_ms": report.latency.parse_p99_ms,
             "parse_bulk_p50_ms": report.latency.parse_bulk_p50_ms,
-            "parse_bulk_p99_ms": report.latency.parse_bulk_p99_ms,
-            "automaton_build_ms": report.latency.automaton_build_ms,
             "rss_mb": report.latency.rss_mb,
             "sample_count": report.latency.sample_count,
             "bulk_row_count": report.latency.bulk_row_count,

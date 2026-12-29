@@ -115,8 +115,6 @@ class ParseLatencyResult:
         parse_p99_ms:         99th-percentile parse() latency (None when < 20 samples).
         parse_bulk_p50_ms:    Mean per-row latency of one parse_bulk() call over 1k
                               rows.
-        parse_bulk_p99_ms:    Always None, as one call gives no distribution.
-        automaton_build_ms:   Always None, as the build time is not measured.
         rss_mb:               Peak RSS in MiB measured in a fresh subprocess, or None.
         sample_count:         Number of timed parse() calls included in p50/p99.
         bulk_row_count:       Number of rows in the parse_bulk() run.
@@ -125,8 +123,6 @@ class ParseLatencyResult:
     parse_p50_ms: float
     parse_p99_ms: float | None
     parse_bulk_p50_ms: float
-    parse_bulk_p99_ms: float | None
-    automaton_build_ms: float | None
     rss_mb: float | None
     sample_count: int
     bulk_row_count: int
@@ -170,8 +166,7 @@ def _measure_latency(
                   but any non-empty text will do.
 
     Returns:
-        :class:`ParseLatencyResult`, with ``automaton_build_ms`` and ``rss_mb``
-        left as None.
+        :class:`ParseLatencyResult`, with ``rss_mb`` left as None.
     """
     multi_rows = [r for r in rows if len(r.gold_spans) >= 2]
     timing_rows = multi_rows if multi_rows else rows
@@ -182,8 +177,6 @@ def _measure_latency(
             parse_p50_ms=0.0,
             parse_p99_ms=None,
             parse_bulk_p50_ms=0.0,
-            parse_bulk_p99_ms=None,
-            automaton_build_ms=None,
             rss_mb=None,
             sample_count=0,
             bulk_row_count=0,
@@ -209,14 +202,10 @@ def _measure_latency(
     bulk_elapsed_ms = (time.perf_counter() - t_bulk_start) * 1000.0
     per_row_ms = bulk_elapsed_ms / _BULK_ROW_COUNT
 
-    automaton_build_ms: float | None = None
-
     return ParseLatencyResult(
         parse_p50_ms=lat.p50,
         parse_p99_ms=lat.p99,
         parse_bulk_p50_ms=per_row_ms,
-        parse_bulk_p99_ms=None,  # single wall-clock measurement; no distribution
-        automaton_build_ms=automaton_build_ms,
         rss_mb=None,  # RSS measured separately via subprocess in __main__
         sample_count=lat.sample_count,
         bulk_row_count=_BULK_ROW_COUNT,
