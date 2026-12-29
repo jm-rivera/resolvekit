@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 from resolvekit._lazy import load_core
 from resolvekit.core.config import UNSET
 from resolvekit.core.config import configure as _configure_core
-from resolvekit.core.util.arguments import refuse_argument
+from resolvekit.core.arguments import refuse_arguments
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -761,7 +761,7 @@ def parse(
     )
 
 
-@refuse_argument("context", "narrow the suggestions with domain= or entity_type=")
+@refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
 def suggest(
     prefix: str,
     *,

@@ -159,7 +159,7 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
-from resolvekit.core.util.arguments import refuse_argument
+from resolvekit.core.arguments import refuse_arguments
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
     NormalizationError,
@@ -3072,7 +3072,7 @@ class Resolver:
             raise _ambiguous_error(result)
         raise _resolution_error(text, result)
 
-    @refuse_argument("context", "narrow the suggestions with domain= or entity_type=")
+    @refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
     def suggest(
         self,
         prefix: str,

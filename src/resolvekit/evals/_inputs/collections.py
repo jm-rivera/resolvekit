@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import ConfigDict, StrictInt, with_config
 
 from resolvekit.core.model import ResolutionContext
-from resolvekit.core.util.arguments import refuse_argument
+from resolvekit.core.arguments import refuse_arguments
 from resolvekit.evals._inputs.resolution import CaseId, Resolved, _CaseInput
 from resolvekit.evals._inputs.values import Scalar
 
@@ -112,7 +112,7 @@ class SuggestCase(_CaseInput):
     entity_type: str | tuple[str, ...] | None
     _projection = None
 
-    @refuse_argument("context", "narrow the suggestions with domain= or entity_type=")
+    @refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
     def __init__(
         self,
         prefix: str,
