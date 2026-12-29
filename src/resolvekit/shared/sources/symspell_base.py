@@ -209,6 +209,8 @@ class SymSpellSource(CandidateSource):
       under the resolvekit cache dir; intended for large dictionaries where the
       text build is expensive.  Keyed on symspellpy version, build params, and
       source-file fingerprints so stale entries are evicted automatically.
+    - filter_entity_types: Return only entities of the types in the context
+      (default: False)
 
     Subclasses can override:
     - _generate_fallback: Called when SymSpell is unavailable

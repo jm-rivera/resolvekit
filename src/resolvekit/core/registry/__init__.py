@@ -110,8 +110,9 @@ class ArtifactRules:
     # Gives the constructor argument for the spelling dictionary of a module. None if
     # the pack reads no data files.
     spelling_parameter: Callable[[str], str] | None = None
-    # The availability of fuzzy retrieval, and the reason, for each coverage of the
-    # modules by spelling dictionaries. None if it depends on the number of names.
+    # The availability of fuzzy retrieval, and the reason, by how many modules have a
+    # spelling dictionary. Needs the keys "available" (all), "partial" (some) and
+    # "unavailable" (none). None if retrieval depends on the number of names.
     fuzzy_retrieval: "Mapping[Availability, tuple[Availability, str]] | None" = None
 
 

@@ -49,13 +49,10 @@ def _create_pack_instance(
     This allows custom pack factories to work without requiring them to
     accept any particular parameter.
 
-    When *all_loaded* contains multiple modules for the same domain and the
-    factory accepts ``symspell_dict_paths_small`` / ``symspell_dict_paths_large``
-    (the split-index API), dictionaries are partitioned by module ID into the
-    SMALL group (countries, admin1, regions, continents, continental unions) and
-    the LARGE group (admin2-5, cities).  Each group gets its own lazily-built
-    SymSpell index at full params (prefix_length=7, max_edit_distance=2) so
-    country-tier recall is independent of whether large-tier data is loaded.
+    When *all_loaded* is given and the factory accepts
+    ``symspell_dict_paths_small`` or ``symspell_dict_paths_large``, the
+    ``artifact_rules`` of the pack, which a subclass inherits, choose the group of
+    each dictionary. Without rules, every dictionary is in the small group.
 
     Falls back to the legacy ``symspell_dict_paths`` (plural) or scalar
     ``symspell_dict_path`` when the factory does not declare the split-index
