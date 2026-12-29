@@ -1,6 +1,6 @@
-"""loading/ — resolver construction subpackage.
+"""Resolver construction.
 
-Re-exports the symbols that sibling API modules need to reach by short name.
+Re-exports the names that sibling API modules use.
 """
 
 from resolvekit.core.api.loading.module_catalog import (

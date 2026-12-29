@@ -166,7 +166,7 @@ class GeoPack:
     SymSpell indexes are split into two independent lazily-built groups:
 
     SMALL group (countries, admin1, regions, continents, continental unions):
-        Few thousand terms — tiny memory footprint, always built at full params
+        A few thousand terms with little memory use, always built at full params
         (prefix_length=7, max_edit_distance=2). Country typo recall depends only
         on this index.
 
@@ -214,18 +214,15 @@ class GeoPack:
           ``symspell_dict_paths_large``. Built lazily on the first fuzzy query
           that actually needs it; often never built. Also full params (7, 2).
 
-        Legacy parameters (``symspell_dict_path`` / ``symspell_dict_paths``) are
-        accepted for backward compat and treated as SMALL-group paths.
-
         Args:
-            symspell_dict_path: Legacy scalar path (treated as SMALL group).
-            symspell_dict_paths: Legacy list of paths (treated as SMALL group).
+            symspell_dict_path: A single path for the SMALL group.
+            symspell_dict_paths: Paths for the SMALL group, used when
+                ``symspell_dict_paths_small`` is None.
             symspell_dict_paths_small: Paths for the SMALL tier SymSpell index.
             symspell_dict_paths_large: Paths for the LARGE tier SymSpell index.
             calibrator_path: Optional path to a JSON calibrator file.
             model_path: Optional path to a JSON logistic scoring model file.
         """
-        # Legacy paths refer to the small group when no split paths are supplied.
         small_paths = symspell_dict_paths_small
         if small_paths is None:
             small_paths = symspell_dict_paths

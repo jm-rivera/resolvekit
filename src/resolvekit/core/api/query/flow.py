@@ -1,4 +1,4 @@
-"""Per-call resolution orchestrator (``ResolveFlow``).
+"""Run one resolution call (``ResolveFlow``).
 
 Owns literal and text dispatch, pipeline execution, and decision caching.
 The facade hydrates results and attaches call provenance.
@@ -34,9 +34,7 @@ if TYPE_CHECKING:
 
 
 class ResolveFlow:
-    """Per-call resolution orchestrator.
-
-    Constructed once in ``Resolver.__init__`` and reused across all calls.
+    """Runs resolution for one resolver, which builds it once and reuses it.
 
     Args:
         runner: ``ResolverBackend`` for the hot resolve/get_entity paths.

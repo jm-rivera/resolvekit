@@ -120,7 +120,7 @@ class CoverageUnit(BaseModel):
 class GeoManifest(BaseModel):
     """Shared geo manifest schema (manifest.json, schema_version=1)."""
 
-    # Not frozen — coverage dict is replaced wholesale via model_copy.
+    # Left unfrozen. The coverage dict is replaced wholesale with model_copy.
     model_config = ConfigDict(extra="ignore")
 
     schema_version: int = SCHEMA_VERSION
@@ -148,20 +148,12 @@ class GeoSharedStore:
         self.manifest_path = root / "manifest.json"
         self.lock_path = root / "lock"
 
-    # ------------------------------------------------------------------
-    # Initialization
-    # ------------------------------------------------------------------
-
     def ensure_paths(self) -> None:
         """Create shared geo directory structure and initialize manifest."""
         self.root.mkdir(parents=True, exist_ok=True)
         ensure_sqlite_schema(self.db_path)
         if not self.manifest_path.exists():
             self._write_manifest(self._default_manifest())
-
-    # ------------------------------------------------------------------
-    # Manifest helpers
-    # ------------------------------------------------------------------
 
     def _default_manifest(self) -> GeoManifest:
         return GeoManifest(
@@ -197,10 +189,6 @@ class GeoSharedStore:
             manifest = manifest.model_copy(update={"last_refresh": utc_now_iso()})
         self._write_manifest(manifest)
 
-    # ------------------------------------------------------------------
-    # Coverage queries
-    # ------------------------------------------------------------------
-
     def coverage_units(self) -> dict[str, CoverageUnit]:
         """Return all coverage units from the manifest."""
         manifest = self.read_manifest()
@@ -228,10 +216,6 @@ class GeoSharedStore:
         ready = self.ready_units()
         return required - ready
 
-    # ------------------------------------------------------------------
-    # Coverage-unit resolution from entity types
-    # ------------------------------------------------------------------
-
     @staticmethod
     def entity_types_to_units(entity_types: set[str]) -> set[str]:
         """Map canonical geo entity types to coverage unit names."""
@@ -250,10 +234,6 @@ class GeoSharedStore:
             for name in unit_names
             if name in UNIT_ENTITY_TYPE_MAP
         }
-
-    # ------------------------------------------------------------------
-    # Refresh lifecycle
-    # ------------------------------------------------------------------
 
     def _update_unit(
         self,
@@ -338,7 +318,7 @@ class GeoSharedStore:
                 manifest.source_instance is not None
                 and manifest.source_instance != source_instance
             ):
-                # Source changed — invalidate all coverage.
+                # A changed source invalidates all coverage.
                 invalidated = {
                     name: u.model_copy(
                         update={"state": UNIT_STATE_INVALID, "run_id": None}
@@ -360,8 +340,8 @@ class GeoSharedStore:
     def can_claim_refresh(self, unit_name: str, run_id: str) -> bool:
         """Check whether *run_id* may claim the refresh for *unit_name*.
 
-        Returns True if the unit is not ready, or if the unit is stuck in
-        'refreshing' by a different run (stale ownership recovery).
+        True for any unit that is not ready, including one that another run left
+        in 'refreshing'.
         """
         units = self.coverage_units()
         unit = units.get(unit_name)
@@ -371,17 +351,13 @@ class GeoSharedStore:
             return False
         if unit.state == UNIT_STATE_REFRESHING and unit.run_id == run_id:
             return True  # already owned by this run
-        # invalid or stale refreshing — claimable
+        # Invalid, or left refreshing by another run.
         return True
-
-    # ------------------------------------------------------------------
-    # Interruption-safe merge
-    # ------------------------------------------------------------------
 
     def merge_temp_db(self, temp_db_path: Path, unit_name: str) -> int:
         """Merge validated temporary staging DB into the shared store.
 
-        Only entities matching *unit_name*'s entity type are merged.
+        Only entities of *unit_name*'s entity type are merged.
         Returns the count of entities merged.
         """
         entity_type = UNIT_ENTITY_TYPE_MAP.get(unit_name)
@@ -392,8 +368,7 @@ class GeoSharedStore:
             conn.execute("ATTACH DATABASE ? AS temp_src", (str(temp_db_path),))
             try:
                 with transaction(conn):
-                    # Snapshot old entity IDs for this type so we can
-                    # detect which ones are dropped after the refresh.
+                    # Kept to find the IDs that the refresh drops.
                     conn.execute(
                         """
                         CREATE TEMP TABLE IF NOT EXISTS _old_ids(
@@ -411,7 +386,6 @@ class GeoSharedStore:
                         (entity_type,),
                     )
 
-                    # Remove existing entities for this unit type before merge.
                     for table in ("names", "codes", "relations"):
                         conn.execute(
                             f"""
@@ -425,8 +399,7 @@ class GeoSharedStore:
                         (entity_type,),
                     )
 
-                    # Copy entities of the target type with explicit column lists
-                    # (physical column order matches the frozen schema).
+                    # Column order matches the frozen schema.
                     conn.execute(
                         insert_prefix("entities")
                         + """
@@ -478,8 +451,7 @@ class GeoSharedStore:
                         (entity_type,),
                     )
 
-                    # Clean up cross-unit relations targeting entities
-                    # that existed in this unit before but were dropped.
+                    # Other units may still point at dropped entities.
                     conn.execute(
                         """
                         DELETE FROM relations
@@ -596,10 +568,6 @@ class GeoSharedStore:
             ).fetchall()
         return [str(row[0]) for row in rows]
 
-    # ------------------------------------------------------------------
-    # Locking
-    # ------------------------------------------------------------------
-
     @contextmanager
     def _write_lock(self) -> Iterator[None]:
         """Serialize manifest writes across threads and processes."""
@@ -620,10 +588,6 @@ class GeoSharedStore:
         """Acquire the shared geo write lock for a refresh operation."""
         with self._write_lock():
             yield
-
-    # ------------------------------------------------------------------
-    # Temporary staging DB for interruption-safe refresh
-    # ------------------------------------------------------------------
 
     @contextmanager
     def temp_staging_db(self) -> Iterator[Path]:

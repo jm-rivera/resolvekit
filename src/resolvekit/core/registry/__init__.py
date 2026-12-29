@@ -19,21 +19,18 @@ if TYPE_CHECKING:
     from resolvekit.core.util.normalization import NormalizationProfile
 
 # Scoring function type for pack-declared routing heuristics.
-# Args are (text, text_lower) — the router calls scorer(text, text_lower).
+# The router calls scorer(text, text_lower).
 type PackScoringFn = Callable[[str, str], float]
 
 
 class RoutingHints(BaseModel):
     """Routing metadata that packs declare about themselves.
 
-    ``type_prefixes`` is a ``list[str]`` (ordered, per-pack declaration);
-    ``country_relation_prefixes`` is a ``frozenset[str]`` (order-independent set
-    of relation-target prefixes, e.g. ``frozenset({'country/'})``) — the two
-    fields serve different roles and are intentionally different container types.
+    ``type_prefixes`` is ordered. ``country_relation_prefixes`` is a set of
+    relation-target prefixes, such as ``frozenset({'country/'})``.
 
-    Instances with a non-None ``scoring_fn`` compare by identity, not value;
-    two ``RoutingHints`` objects with the same callable will not be equal unless
-    they hold the exact same function object.
+    Two instances with a ``scoring_fn`` are equal only if they hold the same
+    function object.
     """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -65,7 +62,7 @@ class RoutingHints(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class ParsePolicy:
-    """Optional pack behavior for parsing. A missing scope includes every name.
+    """Optional pack behaviour for parsing. A missing scope includes every name.
 
     The scope callback can return None for all names or an empty set for none.
     Each distinct scope builds its own name index. The parser keeps a few per
@@ -143,15 +140,13 @@ class DomainPack(Protocol):
     def group_entity_types(self) -> frozenset[str]:
         """Entity types this pack treats as 'group-like' for tiebreak rules.
 
-        Used by Resolver.resolve() and Resolver.resolve_explained() to
-        disambiguate AMBIGUOUS results where exactly one of the top-2
-        candidates is a group entity. Return an empty frozenset to opt out.
+        ``Resolver.resolve()`` and ``resolve_explained()`` use these to settle
+        an AMBIGUOUS result in which exactly one of the top two candidates is a
+        group.
 
-        Populate this when your domain has entities that *aggregate* other
-        entities (e.g. a country group like G7, an alliance like NATO) —
-        these are the types where a query for the group name should win over
-        an exact name match against one of its members. Leave empty
-        otherwise.
+        Name types whose entities aggregate others, such as G7 or NATO, where a
+        query for the group name should win over an exact name match against a
+        member. An empty frozenset opts out.
         """
         ...
 
@@ -170,9 +165,6 @@ class DomainPack(Protocol):
 
 class DomainRegistry:
     """Registry for domain packs.
-
-    Provides centralized management of available domain packs.
-    Supports runtime registration and discovery.
 
     Example:
         registry = DomainRegistry()
@@ -270,7 +262,7 @@ def _ensure_builtin_factories() -> None:
         _pack_factories["custom"] = import_module("resolvekit.packs.custom").GenericPack
 
 
-# Global default registry (lazy initialized) - use dict to avoid global statements
+# A dict, so that default_registry() needs no global statement.
 _registry_state: dict[str, DomainRegistry | None] = {"instance": None}
 
 
@@ -278,13 +270,12 @@ def default_registry() -> DomainRegistry:
     """Get the default global registry.
 
     Lazily initializes with built-in packs on first access.
-    Built-in packs (geo, org) are registered without SymSpell dictionaries.
+    Built-in packs are registered without SymSpell dictionaries.
     For full functionality with SymSpell support, use Resolver.from_datapacks().
     """
     if _registry_state["instance"] is None:
         _ensure_builtin_factories()
         registry = DomainRegistry()
-        # Register built-in packs (without symspell dictionaries)
         for _, factory in _pack_factories.items():
             registry.register(factory())
         _registry_state["instance"] = registry

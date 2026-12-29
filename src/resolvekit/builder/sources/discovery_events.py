@@ -1,14 +1,10 @@
 """Typed discovery events and accumulator.
 
-The 6 event classes plus `DiscoveryProgressEvent` are the public protocol
-surface — any source adapter that implements
-`IncrementalFilteredDiscoveryAdapter` constructs these and passes them to
-`emit_progress` / `emit_entities`.
+A source adapter that implements `IncrementalFilteredDiscoveryAdapter` builds the
+event classes and passes them to `emit_progress` and `emit_entities`.
 
-`DiscoverProgress`, `DomainProgress`, `UnitProgress` are pipeline-internal
-accumulators consumed only by `pipeline/discover.py` and (read-only) by
-`pipeline/build_report.py`. They are exported for typing, not for
-construction by source adapters.
+`DiscoverProgress`, `DomainProgress` and `UnitProgress` accumulate progress
+inside the pipeline. Adapters do not construct them.
 """
 
 from __future__ import annotations
@@ -19,8 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from resolvekit.builder.geo_shared import GeoCoverageMeta
 
-__all__ = [  # noqa: RUF022 — grouped by surface (public events vs internal accumulators), not alphabetical
-    # Public protocol surface — events crossing the producer/consumer boundary.
+__all__ = [  # noqa: RUF022 (grouped: public events, then internal accumulators)
+    # Events that adapters emit.
     "DiscoveryProgressEvent",
     "DomainStart",
     "DomainComplete",
@@ -28,7 +24,7 @@ __all__ = [  # noqa: RUF022 — grouped by surface (public events vs internal ac
     "UnitBatch",
     "BatchComplete",
     "UnitComplete",
-    # Pipeline-internal accumulators (re-exported for typing on consumer side).
+    # Pipeline accumulators, exported for typing.
     "DiscoverProgress",
     "DomainProgress",
     "UnitProgress",
@@ -96,9 +92,9 @@ class UnitComplete(_EventBase):
     discovered_entities: int = 0
 
 
-# Use TypeAlias rather than PEP 695 'type' keyword — pydantic v2 discriminated-union
-# aliases are tested with TypeAlias; PEP 695 support is unverified.
-DiscoveryProgressEvent: TypeAlias = Annotated[  # noqa: UP040 — see comment above re: PEP 695
+# TypeAlias, since pydantic v2 discriminated unions are untested with the PEP 695
+# `type` keyword here.
+DiscoveryProgressEvent: TypeAlias = Annotated[  # noqa: UP040 (see above)
     DomainStart | DomainComplete | UnitStart | UnitBatch | BatchComplete | UnitComplete,
     Field(discriminator="event"),
 ]
@@ -119,8 +115,7 @@ class UnitProgress(BaseModel):
     discovered_entities: int = 0
     discovered_in_batch: int | None = None
     discovered_total: int | None = None
-    # Kept for behavior preservation: today's consumer opportunistically copies
-    # batch_index from UnitBatch / BatchComplete payloads.
+    # Copied from UnitBatch and BatchComplete payloads.
     batch_index: int | None = None
 
 

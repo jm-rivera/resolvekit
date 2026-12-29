@@ -6,9 +6,8 @@ Importing this module registers the ``.resolvekit`` accessor on
     import resolvekit.pandas
     df["iso3"] = df["country"].resolvekit.resolve(to="iso3")
 
-The accessor is registered lazily and only once (idempotent).  It is
-**never** auto-registered by the core ``resolvekit`` package — you must
-import this module explicitly.
+The accessor is registered once. The core ``resolvekit`` package does not
+register it, so import this module to use it.
 """
 
 from resolvekit._pandas_integration import register

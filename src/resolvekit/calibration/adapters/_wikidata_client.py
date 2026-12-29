@@ -1,4 +1,4 @@
-"""Shared Wikidata SPARQL HTTP primitive — internal seam, not public API.
+"""Shared Wikidata SPARQL HTTP request. Not public API.
 
 Consumed by:
 
@@ -46,22 +46,15 @@ def sparql_request(
     initial_backoff: float = 2.0,
     raise_on_failure: bool = False,
 ) -> list[dict]:
-    """Execute one Wikidata SPARQL query; return result bindings (empty on failure).
+    """Run one Wikidata SPARQL query and return the result bindings.
 
-    Submits via POST so the query body is not bounded by URL / header length
-    limits (WDQS rejects long GET URLs with 414/431).
+    The query is sent by POST, because WDQS rejects long GET URLs with 414 or 431.
+    Timeouts, 5xx and 429 are retried with exponential backoff. A query that still
+    fails is logged once and returns ``[]``.
 
-    Retries on transient failures (timeouts, 5xx, 429) with exponential
-    backoff. A retried-but-still-failed query logs once and returns ``[]``;
-    callers that need to distinguish empty-result from transport-failure
-    must layer that on top.
-
-    When ``raise_on_failure`` is True, a transport/HTTP error (a 4xx other than
-    429, or an exhausted retry budget on timeouts/5xx/429) re-raises instead of
-    returning ``[]`` — so a caller can tell a genuine empty result (HTTP 200,
-    zero rows → still ``[]``) apart from a failed request and avoid caching the
-    latter. Defaults to False to preserve the return-``[]``-on-failure contract
-    every other caller relies on.
+    With ``raise_on_failure``, a failed request (another 4xx, or no retries left)
+    re-raises, so that the caller does not cache it as an empty result. A 200
+    response with no rows still returns ``[]``.
     """
     body = urllib.parse.urlencode({"query": query, "format": "json"}).encode("utf-8")
     req = urllib.request.Request(

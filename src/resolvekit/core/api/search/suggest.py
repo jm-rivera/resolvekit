@@ -1,12 +1,4 @@
-"""SuggestFlow — per-call suggest orchestrator.
-
-Owns ``suggest()``: prefix normalization, entity-type/domain routing, fan-out
-to ``runner.suggest_prefix``, candidate→result promotion, ``to=`` rendering,
-and ``highlight_ranges`` computation.
-
-Bypasses ``_QueryCache`` by construction — holding no cache reference makes
-the cache bypass explicit and safe for parallel callers.
-"""
+"""``suggest()``: prefix matching, ``to=`` rendering and highlight ranges."""
 
 from __future__ import annotations
 
@@ -22,22 +14,19 @@ if TYPE_CHECKING:
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.model.result import MatchClass, SuggestionResult
 
-# Minimum prefix length required to attempt a suggest call.
-# Empty or whitespace-only prefixes always return [] without touching the store.
+# A shorter normalized prefix returns [] without reading the store.
 _MIN_PREFIX_LEN: int = 1
 
 
 class SuggestFlow:
-    """Per-call suggest orchestrator.
+    """Runs ``suggest()`` for one resolver, which builds it once and reuses it.
 
-    Constructed once in ``Resolver.__init__`` and reused across all calls.
-    Does NOT hold a reference to ``_QueryCache`` — the cache bypass is
-    structural, not conditional.
+    It holds no ``_QueryCache``, so suggestions are never cached.
 
     Args:
         runner: ``ResolverBackend`` for the suggest fan-out path.
         query_preparer: Normalization helper (shared with ``ResolveFlow``).
-        max_query_length: Prefix truncation limit; applied BEFORE normalization.
+        max_query_length: Longest prefix read. Applied before normalization.
         default_output_spec: Compiled ``OutputSpec`` from ``Resolver.default_to``,
             or ``None`` when no default is configured.
     """
@@ -53,10 +42,9 @@ class SuggestFlow:
         self._runner = runner
         self._query_preparer = query_preparer
         self._max_query_length = max_query_length
-        # The suggest contract says display misses are None, never raised. The
-        # resolver's default spec may carry on_missing="raise" (or "auto", which
-        # raises for scalar) — force "null" so a suggestion lacking the default
-        # code renders None instead of raising, matching the per-call `to` path.
+        # A suggestion without the code has ``display`` None, as with ``to=``. The
+        # default spec may carry on_missing="raise", or "auto", which raises for a
+        # scalar, so force "null".
         if default_output_spec is not None and default_output_spec.on_missing != "null":
             import dataclasses
 
@@ -79,37 +67,30 @@ class SuggestFlow:
     ) -> list[SuggestionResult]:
         """Return a ranked suggestion list for *prefix*.
 
-        Validates and normalizes *prefix*, fans out to ``runner.suggest_prefix``,
-        then promotes each ``SuggestCandidate`` to a ``SuggestionResult`` by
-        rendering ``display`` via the active ``OutputSpec`` and computing
-        ``highlight_ranges`` against the rendered string.
-
-        Never raises a verdict (unlike ``resolve()``); below-floor → ``[]``.
+        Unlike ``resolve()``, it raises no verdict. A prefix that matches nothing
+        gives ``[]``. ``highlight_ranges`` refer to the rendered ``display``.
 
         Args:
             prefix: Raw prefix string from the caller.
-            top_k: Maximum results to return; clamped to [1, 100].
+            top_k: Maximum results to return, clamped to [1, 100].
             domain: Pack filter (same validation as ``resolve()``).
             entity_type: Entity-type filter (e.g. ``"geo.country"``).
-            context: Ignored in this cut — present for future caller hints.
+            context: Ignored.
             to: Per-call output override. ``None`` keeps ``default_to``.
             fuzzy: Fuzzy policy propagated to the runner.
-            deadline: Absolute monotonic deadline; ``None`` = no limit.
+            deadline: Absolute monotonic deadline. ``None`` means no limit.
 
         Returns:
             Sorted ``list[SuggestionResult]``, at most ``top_k`` entries.
         """
-        # Validate prefix type and whitespace.
         if not isinstance(prefix, str):
             return []
         if not prefix.strip():
             return []
 
-        # Truncate BEFORE normalization to enforce max_query_length independent of
-        # the eventual normalized form.
+        # Truncate before normalization, so the limit applies to the caller's text.
         raw = prefix[: self._max_query_length]
 
-        # Normalize via the shared query preparer.
         from resolvekit.core.util.normalization import NormalizationError
 
         try:
@@ -120,10 +101,8 @@ class SuggestFlow:
         if not query_norm or len(query_norm) < _MIN_PREFIX_LEN:
             return []
 
-        # Clamp top_k to [1, 100].
         top_k = max(1, min(top_k, 100))
 
-        # Resolve entity_type and domain into filter structures.
         entity_type_prefixes: frozenset[str] | None = None
         if entity_type is not None:
             entity_type_prefixes = frozenset(
@@ -141,8 +120,6 @@ class SuggestFlow:
             pack_filter=pack_filter,
         )
 
-        # Promote each SuggestCandidate to SuggestionResult.
-        # Determine the effective OutputSpec for display rendering.
         effective_spec = self._default_output_spec
         if to is not None:
             from resolvekit.core.api.output_spec import compile_output_spec
@@ -186,11 +163,6 @@ class SuggestFlow:
         return results
 
 
-# ---------------------------------------------------------------------------
-# Private helpers
-# ---------------------------------------------------------------------------
-
-
 def _render_display(
     *,
     cand: SuggestCandidate,
@@ -201,8 +173,6 @@ def _render_display(
 
     The spec is the call's ``to=`` or the resolver's ``default_to``. With
     neither, ``display`` is ``canonical_name``.
-    When a spec is active, applies it via ``apply_output`` with
-    ``scalar=False`` (on_missing="null" semantics).
     """
     if spec is None:
         return cand.canonical_name
@@ -226,7 +196,7 @@ def _compute_highlight_ranges(
 ) -> list[tuple[int, int]]:
     """Compute ``highlight_ranges`` for *display* given the normalized query.
 
-    Fuzzy matches have no reliable literal span → empty list.
+    Fuzzy matches have no reliable literal span, so they get an empty list.
     Other matches are located the way ``suggest_rank.name_match`` classifies
     them: case, accents and punctuation are ignored, and a word start is
     preferred over the middle of a word.
@@ -235,7 +205,6 @@ def _compute_highlight_ranges(
     into *display*.  JS/browser callers must convert.
     """
     if match_class == MatchClass.FUZZY:
-        # No reliable literal substring to highlight for fuzzy matches.
         return []
 
     if not display:

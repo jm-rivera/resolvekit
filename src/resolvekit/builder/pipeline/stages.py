@@ -85,9 +85,9 @@ def _datapack_output_path(
 ) -> Path:
     """Resolve the directory where a module's packaged datapack is written.
 
-    Uses the v1 flat layout: ``<root>/<domain>/<subpath>/`` where
-    ``subpath = module_id.split('.', 1)[1].replace('.', '_')``.
-    No version subdir — on-disk metadata carries the version.
+    The layout is ``<root>/<domain>/<subpath>/``, where
+    ``subpath = module_id.split('.', 1)[1].replace('.', '_')``. The version is in
+    the pack metadata, not the path.
     """
     suffix = module_id_to_suffix(module_id)
     if suffix is None:
@@ -97,18 +97,15 @@ def _datapack_output_path(
     return root / domain / suffix
 
 
-# Version assigned to a module that has no pack on disk yet. A plain build
-# never bumps; the release path (scripts/release/release_data.py) stamps the
-# published version (CalVer). This is just a stable placeholder for first builds.
+# Placeholder for a module with no pack on disk. scripts/release/release_data.py
+# stamps the published CalVer.
 _INITIAL_VERSION = "0.0.0"
 
 
 def _resolve_inplace_versions(context: BuildContext) -> dict[str, str]:
     """Preserve each module's existing on-disk version (in-place rebuild).
 
-    A plain build does not bump or enforce immutability — it rebuilds whatever
-    is on disk and keeps its version. A module with no pack yet starts at
-    ``_INITIAL_VERSION``. The release path owns the published version.
+    A module with no pack starts at ``_INITIAL_VERSION``.
     """
     versions: dict[str, str] = {}
     for recipe in context.plan.recipes:
@@ -146,21 +143,15 @@ def _snapshot_previous_datapack(
     (a first build, with nothing to compare against).
     """
     existing = output_path / "entities.sqlite"
-    # A remote module ships a 0-byte placeholder entities.sqlite until its real
-    # pack is built and published as a release asset. That placeholder is not a
-    # baseline to diff against, so the first real build treats it as "no prior
-    # pack" (same as a brand-new module) rather than crashing the drift gate and
-    # changelog diff on a table-less database.
+    # A remote module has a 0-byte placeholder until its first release. It has no
+    # tables, so it would crash the drift gate and changelog diff.
     if not existing.exists() or existing.stat().st_size == 0:
         return None
-    # Use the full module_id (domain-inclusive) to avoid collisions between
-    # modules sharing a suffix across domains (e.g. "geo.countries" and
-    # "org.countries" both have suffix "countries").
+    # The full module_id, since modules in different domains can share a suffix.
     safe_key = module_id.replace(".", "_")
     snapshot = context.run_dir / "previous_packs" / safe_key / "entities.sqlite"
     if snapshot.exists():
-        # Idempotent: if already captured this run_id, reuse it so a retry
-        # or resume doesn't re-snapshot a pack we already overwrote.
+        # A retry or resume must not snapshot an already overwritten pack.
         return snapshot
     ensure_dir(snapshot.parent)
     shutil.copy2(existing, snapshot)
@@ -180,7 +171,6 @@ def stage_prepare(context: BuildContext) -> None:
     ):
         ensure_dir(directory)
 
-    # Initialize shared geo store when geo recipes are present.
     if _has_geo_recipes(context):
         context.geo_shared.ensure_paths()
         context.geo_shared.set_source_instance(context.options.datacommons_instance)
@@ -273,7 +263,6 @@ def stage_materialize(context: BuildContext) -> None:
         if db_path.exists():
             rebuild_fts(db_path)
 
-    # Merge geo data into shared store with interruption safety.
     if "geo" in context.state.domains():
         _geo_merge_to_shared_store(context)
 
@@ -281,25 +270,21 @@ def stage_materialize(context: BuildContext) -> None:
 def stage_canonicalize(context: BuildContext) -> None:
     """Rewrite DC relation targets to canonical entity_ids before reconcile.
 
-    For each domain staging DB, builds the dcid→entity_id map once, bulk-
-    rewrites targets that resolve via the map, and deletes rows whose target
-    carries an unmodeled prefix with a per-prefix dropped-count metric.
+    Targets that map from a dcid are rewritten. Rows whose target has an
+    unmodeled prefix are deleted and counted per prefix.
 
-    Must run after materialize (entities + dcid codes must exist) and before
-    reconcile (which expects canonical target_ids for cross-pack hydration).
+    Must run after materialize, which writes the entities and dcid codes, and
+    before reconcile, which expects canonical target_ids.
     """
     reports: dict[str, dict[str, object]] = {}
     for domain in context.state.domains():
         db_path = canonical_staging_db(context, domain, phase="canonicalize")
         if not db_path or not db_path.exists():
-            # No staging data for this domain yet — nothing to canonicalize.
             reports[domain] = {"skipped": "no staging DB"}
             continue
 
         if db_path == context.geo_shared.db_path:
-            # Geo uses the shared store; hold the refresh lock while mutating
-            # so concurrent readers see a consistent snapshot (mirrors
-            # stage_reconcile's lock guard).
+            # Lock the shared store so readers see a consistent snapshot.
             with context.geo_shared.refresh_lock():
                 report = canonicalize_relation_targets(db_path=db_path)
         else:
@@ -352,8 +337,7 @@ def stage_reconcile(context: BuildContext) -> None:
             raise BuildExecutionError(f"Missing staging DB for domain '{domain}'.")
 
         if db_path == context.geo_shared.db_path:
-            # reconcile and package must read the same DB; lock is cheap insurance
-            # under single-build-at-a-time.
+            # Only one build runs at a time, so this lock is a cheap safeguard.
             with context.geo_shared.refresh_lock():
                 report = _reconcile_domain_targets(
                     context=context,
@@ -408,17 +392,14 @@ def stage_validate(context: BuildContext) -> None:
 def stage_package(context: BuildContext) -> None:
     """Export recipe datapacks from staging DBs with QA checks.
 
-    For geo recipes, the staging source is resolved as follows:
-    - The shared geo store is the canonical source once required coverage is ready.
-    - Non-geo domains continue to package from the run-local staging DB.
+    Geo packs from the shared geo store once required coverage is ready. Other
+    domains pack from the run-local staging DB.
     """
     versions = context.state.get_meta("version_candidates", default={})
     if not versions:
         raise BuildExecutionError("Missing version candidates. Did prepare stage run?")
 
-    # Resolve the selected entity ids for every packageable recipe
-    # before packaging any, so the cross-pack ``allowed_targets`` set is known
-    # up front.
+    # Select ids for every recipe first, since ``allowed_targets`` spans them all.
     packageable: list[tuple[ModuleRecipe, str, Path, set[str]]] = []
     skipped_modules: list[dict[str, str]] = []
     for recipe in context.plan.recipes:
@@ -448,12 +429,9 @@ def stage_package(context: BuildContext) -> None:
 
         packageable.append((recipe, version, staging_db, selected_ids))
 
-    # Relation edges may only point at entities that some pack actually ships.
-    # The allowed-target set is every selected id in this build plus every id in
-    # the packs already on disk for modules this run does not rebuild (other
-    # domains). This keeps cross-pack (admin2 -> admin1) and cross-domain
-    # (org agency -> country/*) edges while dropping edges to never-shipped
-    # entities (geo containers of unshipped place types).
+    # Relation edges may only point at shipped entities: ids selected in this build
+    # plus ids in the on-disk packs that it does not rebuild. This keeps admin2 to
+    # admin1 and agency to country edges.
     built_module_ids = {recipe.module_id for recipe, _, _, _ in packageable}
     allowed_targets: set[str] = set()
     for _, _, _, selected_ids in packageable:
@@ -463,7 +441,6 @@ def stage_package(context: BuildContext) -> None:
         exclude_module_ids=built_module_ids,
     )
 
-    # Package each pack, dropping relation edges to unshipped targets.
     candidates: list[ReleaseCandidate] = []
     for recipe, version, staging_db, selected_ids in packageable:
         output_path = _datapack_output_path(
@@ -473,15 +450,14 @@ def stage_package(context: BuildContext) -> None:
         )
         ensure_dir(output_path)
 
-        # Snapshot the pack we are about to overwrite; it is the drift/changelog
-        # baseline. Must happen before package_domain rewrites entities.sqlite.
+        # The drift and changelog baseline. Take it before package_domain
+        # rewrites entities.sqlite.
         previous_db = _snapshot_previous_datapack(
             context, recipe.module_id, output_path
         )
         policy = recipe.quality_policy or context.plan.quality_policy
 
-        # One recipe packages exactly one domain; domain_artifacts stays a
-        # dict (keyed by domain) because changelog/promote iterate it.
+        # One recipe has one domain. changelog and promote iterate the dict.
         artifact = package_domain(
             context=context,
             recipe=recipe,
@@ -518,11 +494,9 @@ def _external_shipped_ids(
 ) -> set[str]:
     """Union the entity ids of every on-disk pack this run does not rebuild.
 
-    Lets ``stage_package`` keep relation targets that live in other domains'
-    packs (a fresh build only repackages its own modules). Packs whose module
-    is in *exclude_module_ids* are skipped — this run resupplies their ids from
-    fresh ``selected_ids``. Packs without a local ``entities.sqlite`` (remote
-    tier) contribute nothing, so edges into them are not preserved.
+    Packs in *exclude_module_ids* are skipped, because this run supplies their
+    ids. Packs without a local ``entities.sqlite`` (remote tier) contribute
+    nothing, so edges into them are dropped.
     """
     if not datapacks_root.exists():
         return set()
@@ -544,8 +518,6 @@ def _external_shipped_ids(
                     row[0] for row in conn.execute("SELECT entity_id FROM entities")
                 )
         except sqlite3.OperationalError:
-            # File exists but has no entities table (e.g. 0-byte placeholder
-            # written by a prior interrupted build). Skip it — this pack has
-            # no shipped ids to preserve.
+            # No entities table, as in a 0-byte placeholder. Nothing to keep.
             pass
     return ids

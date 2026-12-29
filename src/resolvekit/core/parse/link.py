@@ -41,24 +41,17 @@ if TYPE_CHECKING:
     from resolvekit.core.util.normalization import TextNormalizer
 
 
-# When True, spans whose resolved entity_type is "geo.continent" or
-# "geo.continental_union" are dropped from parse output.  These broad
-# geographic groupings are almost never the intended parse mention (e.g.
-# "South America" → wikidataId/Q18, type geo.continent).  Flip to False
-# if a gold evaluation row requires a continent in the output.
+# Drop continents and continental unions from parse output, because a text such
+# as "South America" rarely means them as a mention. Set False if a gold
+# evaluation row requires one.
 _EXCLUDE_CONTINENTS: bool = True
 
-# Entity types that are excluded when _EXCLUDE_CONTINENTS is True.
 _CONTINENT_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.continental_union"})
 
 
 @runtime_checkable
 class ParseBackend(Protocol):
-    """What the parse, link and engine modules need from a resolver.
-
-    Minimal interface that decouples the parsing engine from the Resolver facade.
-    Any object satisfying these methods can be a valid backend.
-    """
+    """What the parse, link and engine modules need from a resolver."""
 
     def _resolve_one(
         self,
@@ -69,10 +62,8 @@ class ParseBackend(Protocol):
     ) -> ResolutionResult:
         """Resolve *text* and return a ``ResolutionResult`` with ``_explainer`` set.
 
-        This is the linking path; the returned result carries a live
-        ``_explainer`` weakref so ``result.explain()`` works on the span.
-        Delegates to ``Resolver._resolve_inner`` with ``include_entity=False``
-        (the entity can be hydrated later if ``to=`` is set).
+        The ``_explainer`` weakref makes ``result.explain()`` work on the span.
+        The entity is not loaded.
         """
         ...
 
@@ -151,27 +142,21 @@ def gate_span(
     def _dropped(reason: str) -> DroppedSpan:
         return dropped_span(hit, reason)
 
-    # Sentinel gate: block hard-coded non-entities.
     if DEFAULT_BLOCKLIST.is_blocked(hit.surface):
         return _dropped("sentinel")
 
-    # Deny-list gate: block multi-language function words and common-noun
-    # collisions (e.g., "the", "island").  Casefolded membership check, but
-    # all-caps ASCII surfaces (potential codes) skip this gate.
+    # All-capital ASCII text may be a code, so it skips the deny list.
     if _is_ordinary_word(hit.surface):
         return _dropped("deny_list")
 
-    # Case-sensitive code channel: code-shaped patterns (short single-case aliases) are
-    # admitted only when the surface is all-uppercase ASCII.  "AND" (Andorra) →
-    # admitted; "and" / "And" → code_case_mismatch.  The deny-list handles function
-    # words. The code channel handles ISO/org acronyms.
+    # A code-shaped name, such as "AND" for Andorra, links only when the text is
+    # all-capital ASCII. "and" and "And" do not.
     if hit.code_shaped and not (
         hit.surface.isascii() and hit.surface == hit.surface.upper()
     ):
         return _dropped("code_case_mismatch")
 
     # "found" is the ordinary word. "Found" is how the agency's name is stored.
-    # The code channel above already decides short codes.
     if hit.ordinary_word and not hit.code_shaped:
         return _dropped("deny_list")
 
@@ -271,7 +256,6 @@ def finish_span(
             entity_type=None,
         )
 
-    # RESOLVED or AMBIGUOUS.
     entity_type: str | None = None
     if result.entity_id:
         # A preferred type can win a tie from behind the first candidate.
@@ -304,11 +288,6 @@ def finish_span(
             for candidate in result.candidates
         ),
     )
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:
@@ -386,8 +365,6 @@ def _entity_types_from_ids(
             if entity is not None:
                 types.add(entity.entity_type)
                 continue
-        # Fallback: extract type from id prefix.
-        # Common schemes: "geo.country/KEN" or "country/KEN" (geo pack).
         if "/" in eid:
             prefix = eid.split("/")[0]
             if "." in prefix:

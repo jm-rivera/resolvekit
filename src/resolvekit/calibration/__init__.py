@@ -1,16 +1,7 @@
-"""Calibration pipeline for ResolveKit scorers.
+"""Calibration and scoring-model fitting for ResolveKit.
 
-Provides:
-- PlattCalibrator and IsotonicCalibrator models
-- Fitting routines (fit_platt, fit_isotonic)
-- Evaluation metrics (brier_score, expected_calibration_error, evaluate_calibration)
-- load_calibrator / save_calibrator helpers
-- Dataset models and labeling utilities
-- LogisticScoringModel and related helpers
-- train_model / ModelTrainResult for end-to-end ML model training
-
-Every name is imported on first use. Loading a calibrator from JSON at runtime
-requires only the core dependencies.
+Every name is imported on first use. Loading a calibrator from JSON needs only
+the core dependencies.
 """
 
 from __future__ import annotations

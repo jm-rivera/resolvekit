@@ -13,8 +13,8 @@ from resolvekit.shared.sources import evidence_from_code_hits
 class CustomExactCodeSource(CandidateSource):
     """Exact code lookup for custom entities.
 
-    Uses a catch-all ``lookup_code_any`` over all systems — custom packs have
-    no catalog cross-reference noise, so the geo-style allowlist is unnecessary.
+    Uses a catch-all ``lookup_code_any`` over all systems. Custom packs have
+    no catalogue cross-reference codes, so they need no geo-style allowlist.
     """
 
     tier = MatchTier.EXACT_CODE

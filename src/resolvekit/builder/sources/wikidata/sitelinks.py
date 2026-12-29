@@ -44,7 +44,7 @@ def fetch_sitelinks_by_qid(
 ) -> dict[str, int]:
     """Return ``{qid: sitelinks_count}`` for QIDs that have a sitelinks count.
 
-    QIDs are case-normalized to upper-case (``q123`` → ``Q123``). Malformed
+    QIDs are upper-cased (``q123`` to ``Q123``). Malformed
     entries are silently skipped. Batches that fail (network / parse error)
     log a warning and contribute no rows, mirroring the failure-tolerance of
     :func:`sparql_request`.

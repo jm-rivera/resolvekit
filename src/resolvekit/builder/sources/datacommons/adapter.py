@@ -30,9 +30,8 @@ class DomainAdapterConfig:
     dc_api_factory: Callable[[DataCommons], Any]
     fetch_raw_chunk_fn: Callable[..., RawChunk]
     filter_entities_fn: Callable[..., list[str]]
-    # Code normalizer for value_norm. Defaults to the base (casefold-only)
-    # normalizer; domain adapters inject their own (e.g. OrgNormalizer) so the
-    # write side matches the query-side code normalizer by construction.
+    # Normalizes codes into value_norm. A domain adapter passes the normalizer
+    # that queries use (e.g. OrgNormalizer), so writes and reads match.
     code_normalizer: BaseNormalizer = field(default_factory=BaseNormalizer)
 
 

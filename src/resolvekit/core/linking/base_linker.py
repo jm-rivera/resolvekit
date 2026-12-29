@@ -16,8 +16,8 @@ class NameLinkKey(NamedTuple):
     """Name lookup keys for a base pack whose normalizer may predate the current one.
 
     Attributes:
-        current: Name normalised with the current query profile.
-        legacy: Name normalised with the older deduplication normalizer.
+        current: Name normalized with the current query profile.
+        legacy: Name normalized with the older deduplication normalizer.
         original: The display text as the caller supplied it.
     """
 
@@ -90,7 +90,7 @@ class BaseLinker:
 
         Args:
             overlay_row: Lookup values keyed by code system. For ``"name"``,
-                independent builders may store the normalised name under
+                independent builders may store the normalized name under
                 ``overlay_row["__name__"]`` as a string, a tuple of forms, or a
                 ``NameLinkKey``.
             link_keys: Ordered list of keys to try.
@@ -115,8 +115,7 @@ class BaseLinker:
         for key in link_keys:
             is_name_key = key == "name"
 
-            # Resolve the value first: a key absent from this row is not an error —
-            # it just means the key doesn't apply to this row, so skip silently.
+            # Read the value first. A key that this row lacks is skipped without error.
             if is_name_key:
                 lookup_value = (
                     name_value_norm
@@ -131,8 +130,7 @@ class BaseLinker:
             ):
                 continue
 
-            # Gate check only after confirming a value is present: a key with a
-            # value that isn't in the open vocab is a real misconfiguration.
+            # A key with a value but no known code system is a configuration error.
             if not is_name_key and key not in open_vocab:
                 return LinkResult.invalid_key(f"Unknown code system: {key}")
 

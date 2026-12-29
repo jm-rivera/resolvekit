@@ -8,18 +8,13 @@ have already been removed.
 
 Two flavors of enricher are supported:
 
-* **Adders** — contribute additional ``names`` rows (e.g. formal designations,
-  CLDR multilingual aliases, ``St.`` abbreviations). Return a ``GraphContribution``
-  with the rows to insert.
-* **Filters** — contribute entity ids to delete from the staging DB when those
-  entities are known to corrupt resolution (UN aggregate placeholders,
-  ``[former]`` historical states). Return a ``GraphContribution`` with
-  ``entity_ids_to_delete`` populated.
+* **Adders** return rows to insert, such as formal designations, CLDR
+  multilingual aliases and ``St.`` abbreviations.
+* **Filters** return ``entity_ids_to_delete`` for entities that corrupt
+  resolution (UN aggregate placeholders, ``[former]`` historical states).
 
-Enrichers run against the *staging* layer — the shared geo store for geo
-domains, and the run-local staging DB otherwise — so the resulting rows go
-through the standard validate / package / QA path. Packaging then slices a
-subset out without any domain-specific augmentation logic.
+Enrichers run on the staging DB (the shared geo store for geo, the run-local DB
+otherwise), so their rows pass through validate, package and QA.
 
 To register an enricher for a new entity type, append it to ``_ENRICHERS``
 under the matching entity-type key.
@@ -118,14 +113,10 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
 
     Source rows come from
     :func:`resolvekit.calibration.adapters.multilingual_names.generate_name_rows`,
-    which reads CLDR territory names via the pooch-cached zip (or Babel
-    fallback) and shapes them for direct INSERT. Returns a ``GraphContribution``
-    with the name rows; the pipeline writes them via ``apply_contribution``.
+    which reads the pooch-cached CLDR zip, with Babel as fallback.
     """
-    # Import the leaf module directly to avoid loading the calibration
-    # adapters package umbrella, which pulls in NumPy and pandas via synthetic.py.
-    # Geo builds with the `data` extra (no `calibration`) would otherwise
-    # fail with ModuleNotFoundError at this import.
+    # Import the leaf module. The adapters package imports NumPy and pandas via
+    # synthetic.py, which a geo build with only the `data` extra lacks.
     from resolvekit.calibration.adapters.multilingual_names import (
         generate_name_rows,
     )
@@ -146,15 +137,11 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
 def _build_st_aliases_contribution(db_path: Path) -> GraphContribution:
     """For every ``Saint X`` country alias, also emit ``St. X`` and ``St X``.
 
-    The CLDR multilingual import already adds many ``St.``-prefixed short
-    variants (e.g. ``St. Lucia``), but several long-form aliases like
-    ``Saint Helena, Ascension and Tristan da Cunha`` and ``Saint Vincent
-    and the Grenadines`` still abstain when queried with the abbreviated
-    spelling. This enricher closes that gap by deriving abbreviation
-    variants from the bag of existing English ``Saint X`` rows.
+    CLDR adds many ``St.`` short forms, but not for every long alias, such as
+    ``Saint Vincent and the Grenadines``. Variants are derived from the English
+    ``Saint X`` rows.
 
-    Reads AFTER the multilingual enricher commits, so it picks up ``Saint X``
-    rows that multilingual writing added (per-enricher commit ordering).
+    Must run after the multilingual enricher has committed, to see its rows.
     """
     normalizer = TextNormalizer()
 
@@ -201,13 +188,12 @@ _REGION_ALIASES_YAML_PATH = (
 def _build_region_aliases_contribution(db_path: Path) -> GraphContribution:
     """Add curated short-form aliases for geo.region entities (pure read).
 
-    Reads ``builder/data/region_aliases.yaml`` and emits alias name rows for
-    undata-geo region entities whose canonical names include a "MDG Region:"
-    prefix or an income-level suffix that prevents matching the plain
-    geographic label (e.g. "Sub-Saharan Africa", "MENA", "Western Europe").
+    Reads ``builder/data/region_aliases.yaml``. It covers undata-geo regions
+    whose canonical names carry an "MDG Region:" prefix or an income-level suffix,
+    so that the plain label (e.g. "Sub-Saharan Africa") would not match.
 
-    Only emits rows for entity_ids that actually exist in ``db_path`` so the
-    function is safe to run against partial staging DBs.
+    Only emits rows for entity_ids present in ``db_path``, so partial staging DBs
+    are safe.
     """
     try:
         import yaml as _yaml
@@ -259,11 +245,10 @@ def _build_region_aliases_contribution(db_path: Path) -> GraphContribution:
     return GraphContribution(names=name_dicts)
 
 
-# Patterns that flag UN-statistics aggregate or placeholder ``geo.region``
-# entities. These rows are noise for resolution: they win exact-name matches
-# for country-shaped queries (``Federal Republic of Germany`` →
-# ``undata-geo/G00001020`` instead of ``country/DEU``) and false-positive on
-# no-match queries (``not applicable`` → ``undata-geo/G00900010``).
+# UN statistics aggregates and placeholders among ``geo.region`` entities. They
+# win exact-name matches over countries (``Federal Republic of Germany`` gives
+# ``undata-geo/G00001020``, not ``country/DEU``) and match queries that should
+# not match (``not applicable`` gives ``undata-geo/G00900010``).
 _REGION_NOISE_ID_PATTERNS: tuple[str, ...] = (
     "undata-geo/G009%",  # admin placeholders ("Not applicable", "Bunkers", ...)
 )
@@ -273,11 +258,8 @@ _REGION_NOISE_NAME_PATTERNS: tuple[str, ...] = (
     "%not elsewhere specified%",
 )
 
-# Specific geo.region aggregate entities whose canonical name collides with a
-# country exact-name match. G00003070 ("Taiwan province of China") owns the
-# exact_name claim on the UN long-form label and pre-empts country/TWN.
-# This clause is intentionally independent of the entity_type filter so that
-# the explicit ids are deleted regardless of their current type in the store.
+# Deleted whatever their entity type. G00003070 ("Taiwan province of China")
+# holds the exact UN long name and so beats country/TWN.
 _REGION_NOISE_EXPLICIT_IDS: tuple[str, ...] = ("undata-geo/G00003070",)
 
 
@@ -286,11 +268,6 @@ def _build_region_filter_contribution(db_path: Path) -> GraphContribution:
 
     Returns a ``GraphContribution`` with ``entity_ids_to_delete`` populated.
     ``apply_contribution`` cascades the deletes across names/codes/relations/entities.
-
-    Two independent SELECT clauses are UNIONed:
-    * Pattern-based: entity_type-filtered noise by id/name patterns.
-    * Explicit-id: unconditional deletion of specific entities by id,
-      independent of entity_type (robust against future type changes).
     """
     id_clauses = [
         f"entity_id LIKE '{pattern}'" for pattern in _REGION_NOISE_ID_PATTERNS
@@ -316,33 +293,16 @@ def _build_region_filter_contribution(db_path: Path) -> GraphContribution:
     return GraphContribution(entity_ids_to_delete=ids)
 
 
-# Registry of enrichers keyed by entity_type they target.
+# Enrichers by the entity_type they target. An enricher runs only if that type is
+# in the database, and enrichers under one key run in list order.
 #
-# Enricher contract:
-#   • Receive ``db_path: Path``; must be idempotent.
-#   • Return a ``GraphContribution`` with the rows to add or entity ids to
-#     delete. The pipeline calls ``apply_contribution`` and commits before
-#     the next enricher reads, preserving the multilingual→st_aliases
-#     read-after-write dependency.
-#   • **Must NOT call ``rebuild_fts``** — enrichers don't write, so they
-#     structurally cannot. FTS rebuild is deferred to ``stage_enrich``
-#     until *after* both the per-domain loop and the cross-domain OECD
-#     pass have applied their contributions. This is the deferred-FTS-rebuild
-#     invariant pinned by ``tests/builder/test_enrich_fts_ordering.py``.
+# Each takes ``db_path``, must be idempotent and returns a ``GraphContribution``.
+# Each is committed before the next reads, which st_aliases needs to see the
+# multilingual rows. ``stage_enrich`` rebuilds FTS once, after this loop and the
+# OECD pass (see tests/builder/test_enrich_fts_ordering.py).
 #
-# The stage runs an enricher only if its entity_type is present in the
-# database being enriched. Multiple enrichers may share an entity_type —
-# order is preserved.
-#
-# To add an enricher: append a function to the list under the matching
-# entity-type key. Add a new key if the entity type is not yet present.
-#
-# NOTE — prominence enrichment runs out-of-band via
-# ``scripts/build/enrich_prominence.py``, NOT through this registry.
-# See that script's module docstring for details. Prominence is excluded
-# here because the DC fetch is ~600K remote calls — far too slow for a
-# plain ``build()`` — and because it must run against a fully-materialized
-# shared store (after ``build_data``) then trigger a re-package pass.
+# Prominence is not registered here. It needs about 600K Data Commons calls and a
+# complete shared store, so scripts/build/enrich_prominence.py runs it separately.
 _ENRICHERS: dict[str, list[EnricherFn]] = {
     COUNTRY_ENTITY_TYPE: [
         _country_code_supplements,
@@ -365,20 +325,15 @@ _ENRICHERS: dict[str, list[EnricherFn]] = {
 def stage_enrich(context: BuildContext) -> None:
     """Apply registered enrichers to the canonical staging databases.
 
-    For geo domains the canonical layer is the shared geo store; non-geo
-    domains use the run-local staging DB. The stage records per-table deltas
-    per enricher under ``staging_enrich`` for build-report observability.
+    Geo uses the shared geo store and other domains the run-local staging DB.
+    Per-table deltas per enricher are recorded under ``staging_enrich``.
 
-    Domains are sourced from the build plan's recipes (not just the chunks
-    discovered in the current pass) so enrichments still apply when discover was
-    short-circuited because shared coverage was already complete.
+    Domains come from the plan's recipes, not the discovered chunks, so
+    enrichment still runs when shared coverage made discover a no-op.
     """
     report: dict[str, dict[str, Any]] = {}
 
-    # FTS rebuilds are deferred until every enricher (per-domain loop *and* the
-    # cross-domain OECD pass) has applied its contribution. Rebuilding eagerly
-    # inside the per-domain loop would index a DB that the OECD pass then adds
-    # more names to, dropping those later names from the index.
+    # Rebuild after the OECD pass too, or its names would miss the index.
     dbs_needing_fts: set[Path] = set()
 
     domains_in_plan = sorted({recipe.domain for recipe in context.plan.recipes})
@@ -438,13 +393,10 @@ def stage_enrich(context: BuildContext) -> None:
 def _enrich_database(db_path: Path) -> dict[str, Any]:
     """Run every applicable enricher against one database.
 
-    For each enricher: call it (opens+closes its own read connection), then
-    open a fresh write transaction and commit via ``apply_contribution`` before
-    the next enricher reads. This preserves the multilingual→st_aliases
-    read-after-write dependency.
+    Each contribution is committed before the next enricher reads.
 
-    ``names_changed`` is the absolute total of names-row deltas so callers can
-    decide whether to rebuild FTS regardless of direction.
+    ``names_changed`` sums absolute names-row deltas, so that deletions also
+    trigger an FTS rebuild.
     """
     present_types = _entity_types_present(db_path)
 
@@ -455,13 +407,12 @@ def _enrich_database(db_path: Path) -> dict[str, Any]:
             continue
         per_enricher: dict[str, dict[str, int]] = {}
         for enricher in enrichers:
-            contribution = enricher(db_path)  # opens+CLOSES its own read conn
+            contribution = enricher(db_path)
             with (
                 connect_sqlite(db_path, busy_timeout_ms=30000) as conn,
                 transaction(conn),
             ):
                 deltas = apply_contribution(conn=conn, contribution=contribution)
-            # committed here; the NEXT enricher's read sees these rows
             per_enricher[getattr(enricher, "__name__", repr(enricher))] = deltas
             names_changed += abs(deltas["names"])
         results[entity_type] = per_enricher

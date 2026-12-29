@@ -20,7 +20,6 @@ class GeoMembershipConstraint(GroupConstraint):
     """Check membership relations for geo entities.
 
     Soft constraint: marks candidates with membership info.
-    Useful for entities like EU member states.
 
     A group has its members on ``context.as_of``, or today. An organization that is
     no published group also has the entities linked to it by ``member_of``.
@@ -49,7 +48,6 @@ class GeoMembershipConstraint(GroupConstraint):
         store: EntityStore,
         trace: TraceSink,
     ) -> list[Candidate]:
-        # Only apply if context has membership hints
         if not context.attributes.get("membership_org"):
             return candidates
 

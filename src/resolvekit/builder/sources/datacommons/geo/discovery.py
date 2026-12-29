@@ -258,9 +258,8 @@ def _emit_full_universe(
 ) -> None:
     """Emit the full unfiltered universe as one UnitBatch + DomainComplete pair.
 
-    Used by `discover_entities_filtered_incremental` when the requested-types
-    filter is empty or maps to nothing — the contract is: behave like
-    `discover_entities` but through the streaming surface.
+    Used by `discover_entities_filtered_incremental` when the type filter is empty
+    or maps to nothing. Finds what `discover_entities` finds.
     """
     discovered = sorted(
         _discover_all_geo_entities(
@@ -297,9 +296,8 @@ def _discover_all_geo_entities(
 ) -> set[str]:
     """Return the full unfiltered geo entity universe as an unsorted set.
 
-    Covers: all geo regions + UN_REGION_DCID + countries + full admin hierarchy
-    (specific types or generic fallback) + cities + custom child types under
-    countries (e.g. BoroughNYCType).
+    Covers geo regions, UN_REGION_DCID, countries, the admin hierarchy, cities and
+    custom child types under countries (e.g. BoroughNYCType).
     """
     place_types = with_retries(dc_api.get_place_types)
     geo_region_types = with_retries(dc_api.get_geo_region_types)
@@ -330,9 +328,7 @@ def _discover_all_geo_entities(
     def _collect(_unit: str, ids: list[str], _meta: DiscoveryProgressEvent) -> None:
         discovered.update(ids)
 
-    # Walk every admin level the DC instance reports; a wide fallback covers
-    # the generic-type path (no typed_admins) where depth is unknown until the
-    # walk's frontier exhausts. The legacy form had no level cap.
+    # Without typed_admins the depth is unknown, so use a wide range of levels.
     admin_levels_to_emit = (
         {level for level, _ in typed_admins} if typed_admins else set(range(1, 20))
     )
@@ -349,9 +345,7 @@ def _discover_all_geo_entities(
         seed_frontier=None,
     )
 
-    # Sweep custom child types (non-admin, non-city, non-region) under
-    # countries — e.g. BoroughNYCType-style oddities that don't fit the
-    # standard admin/city/region taxonomy.
+    # Child types that are not admin, city or region, such as BoroughNYCType.
     skip_place_types = {PLACE_TYPE_ADMINISTRATIVE_AREA, PLACE_TYPE_CITY} | set(
         geo_region_types
     )

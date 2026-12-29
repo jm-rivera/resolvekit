@@ -1,4 +1,4 @@
-"""resolvekit.diagnostics — module-level diagnostic convenience functions.
+"""Module-level diagnostics on the default resolver.
 
 Delegates to the default resolver's diagnostics namespace, so users can
 call diagnostics without constructing a resolver explicitly.
@@ -58,7 +58,7 @@ def search(
     """Return top-K candidates via the default resolver.
 
     Runs the full pipeline without a decision step.  The query cache does
-    not apply — every call re-runs retrieval and scoring.
+    not apply, so every call re-runs retrieval and scoring.
 
     Args:
         text: Text to search for candidates.

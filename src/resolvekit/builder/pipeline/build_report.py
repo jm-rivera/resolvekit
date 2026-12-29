@@ -1,12 +1,7 @@
-"""Build-report serialization — observability output for the pipeline.
+"""Build-report serialization for the pipeline.
 
-Lives on its own so callers (`pipeline.core.execute_build`,
-`pipeline.core.run_stage`, `pipeline.discover._persist_discover_progress`)
-can import it without pulling in `pipeline.core` — `core` imports
-`pipeline.stages` at module top, which in turn imports `pipeline.discover`,
-so any path that loops back through `core` during its own initialization
-breaks. Keeping this function in a leaf module with no `pipeline.core`
-dependency keeps the import graph acyclic.
+This module must not import `pipeline.core`. `pipeline.discover` imports it, and
+`core` imports `discover` through `stages`, so that would make an import cycle.
 """
 
 from __future__ import annotations
@@ -58,8 +53,8 @@ def write_build_report(context: BuildContext) -> None:
         skipped_modules=context.state.get_meta("skipped_modules", default=[]),
         last_error=last_error,
     )
-    # `last_error` has bespoke serialization (legacy `error` field re-derived
-    # for downstream tooling), so dump everything else and substitute it in.
+    # `last_error` serializes itself, to add the derived `error` field that
+    # downstream tools read.
     payload = report.model_dump(mode="json", exclude_none=True, exclude={"last_error"})
     if last_error is not None:
         payload["last_error"] = last_error.dump_for_build_report()

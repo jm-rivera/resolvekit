@@ -68,8 +68,8 @@ def discover_geo_region_entities(
         )
     )
     if discovered:
-        # UN M.49 subregions (e.g. "Western Europe") parent under Europe, not
-        # directly under Earth — the first call doesn't reach them.
+        # UN M.49 subregions (e.g. "Western Europe") sit under Europe, so the
+        # query under Earth misses them.
         if raw_type == PLACE_TYPE_GEO_REGION:
             subregion_map = with_retries(
                 dc_api.get_places_by_parents,

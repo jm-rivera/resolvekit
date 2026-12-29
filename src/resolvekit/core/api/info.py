@@ -1,9 +1,4 @@
-"""Typed info object returned by ``Resolver.info`` property.
-
-``build_resolver_info`` assembles a ``ResolverInfo`` from the plain data that
-``Resolver.info`` gathers from ``self``; it is unit-testable without a full
-``Resolver`` instance.
-"""
+"""The object that the ``Resolver.info`` property returns, and its assembly."""
 
 from __future__ import annotations
 
@@ -17,7 +12,7 @@ from resolvekit.core.model._repr import escape, next_container_id
 class ResolverInfo(BaseModel):
     """Structured information about a ``Resolver`` instance.
 
-    Returned by the ``Resolver.info`` property; fields are read as attributes.
+    Returned by the ``Resolver.info`` property. Fields are read as attributes.
 
     Attributes:
         domains: Sorted tuple of loaded domain pack IDs.
@@ -48,8 +43,8 @@ class ResolverInfo(BaseModel):
     resolvekit_version: str
     data_versions: dict[str, dict[str, dict[str, str | None]]]
     data_version: str | None
-    cache: Any  # CacheInfo | None — avoid circular import at model-define time
-    modules: tuple[Any, ...] = ()  # tuple[ModuleInfo, ...] — avoid circular import
+    cache: Any  # CacheInfo | None. Typed Any to avoid a circular import.
+    modules: tuple[Any, ...] = ()  # tuple[ModuleInfo, ...], for the same reason
 
     def __repr__(self) -> str:
         ver = self.data_version or "unknown"
@@ -123,11 +118,6 @@ class ResolverInfo(BaseModel):
 """
 
 
-# ---------------------------------------------------------------------------
-# build_resolver_info
-# ---------------------------------------------------------------------------
-
-
 def build_resolver_info(
     *,
     domains: tuple[str, ...],
@@ -142,9 +132,7 @@ def build_resolver_info(
 ) -> ResolverInfo:
     """Assemble a ``ResolverInfo`` from plain resolver state data.
 
-    Extracted from ``Resolver.info`` so the assembly logic is unit-testable
-    without constructing a full ``Resolver``.  The ``Resolver.info`` property
-    reads ``self.*``, calls ``_summary_data_version()``, and delegates here.
+    It takes plain values, so tests need no ``Resolver``.
 
     Args:
         domains: Sorted tuple of loaded domain pack IDs.

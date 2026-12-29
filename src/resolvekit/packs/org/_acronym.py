@@ -1,7 +1,7 @@
-"""Canonical acronym-detection predicate for the org pack.
+"""``is_acronym_like`` for the org pack.
 
-Single source of truth for ``is_acronym_like`` used by routing, the acronym
-source, the feature extractor, and the decision policy.
+Routing, the acronym source, the feature extractor and the decision policy share
+it.
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ _VOWELS = "aeiou"
 
 
 def is_acronym_like(text: str) -> bool:
-    """Heuristic: short, mostly-uppercase, vowel-sparse string (e.g. "IMF", "NATO").
+    """Whether *text* is short, mostly uppercase and has few vowels ("IMF", "NATO").
 
-    Loose semantics: requires upper_ratio >= 0.5, so fully-lowercase "imf"
-    returns False. No first-character gate.
+    At least half the characters must be uppercase, so "imf" is not one. The first
+    character has no rule of its own.
     """
     length = len(text)
     if not ACRONYM_MIN_LENGTH <= length <= ACRONYM_MAX_LENGTH:

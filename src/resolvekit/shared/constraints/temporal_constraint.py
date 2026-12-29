@@ -20,17 +20,14 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.store import EntityStore
 
-# Type for message formatter functions
 MessageFormatter = Callable[[date, date], str]
 
 
 def _default_not_yet_valid(as_of: date, valid_from: date) -> str:
-    """Default message for entities not yet valid."""
     return f"Entity not valid until {valid_from}"
 
 
 def _default_no_longer_valid(as_of: date, valid_until: date) -> str:
-    """Default message for expired entities."""
     return f"Entity expired on {valid_until}"
 
 
@@ -152,8 +149,6 @@ def temporal_constraint(
     role: ConstraintRole | None = None,
 ) -> Constraint:
     """Create a temporal constraint with the given configuration.
-
-    This is a convenience factory for creating TemporalConstraint instances.
 
     Args:
         name: Unique name for the constraint

@@ -10,7 +10,7 @@ from resolvekit.core.model import FeatureVector
 from resolvekit.packs.geo.features import GeoFeaturesV1
 from resolvekit.shared.scoring_base import PackScorer
 
-# Geo scoring thresholds (tuned via internal testing)
+# Tuned by internal testing.
 EXACT_CODE_SCORE = 0.95
 EXACT_NAME_SCORE = 0.90
 FUZZY_BASE = 0.5
@@ -21,13 +21,12 @@ FUZZY_LENGTH_DIVISOR = 6.0
 # Above this fuzzy_edit_sim, the match is trusted regardless of query length
 # (short country names like "Italy" / "Egypt" would otherwise be crushed).
 FUZZY_TRUST_SIM = 0.85
-# Minimum length before any length penalty — queries at or above this are not penalized.
+# Minimum length before any length penalty. Queries at or above this are not penalized.
 FUZZY_LENGTH_PENALTY_FLOOR = 4
-# SymSpell distance-1 yields norm ~0.75; distance-2 yields ~0.6. When a pure-fuzzy
-# resolution is only reachable via a distance>=2 SymSpell correction, the match is
-# weaker (e.g. fictional "Latveria"->Latvia vs legit "Mexco"->Mexico). Damp the
-# fuzzy bonus by sym_norm/this_anchor to widen the gap between dist-1 and dist-2
-# in raw-score space, giving the calibrator a sharper signal.
+# SymSpell gives about 0.75 at distance 1 and 0.6 at distance 2. A match reachable
+# only at distance 2 is weaker (fictional "Latveria" as Latvia, against "Mexco" as
+# Mexico), so its fuzzy bonus is scaled by norm / anchor. This widens the gap that
+# the calibrator sees.
 FUZZY_SYMSPELL_QUALITY_THRESHOLD = 0.7
 FUZZY_SYMSPELL_QUALITY_ANCHOR = 0.75
 # A spelling correction scores by similarity to the corrected text. Every wrong
@@ -45,19 +44,17 @@ FALLBACK_SCORE = 0.3
 OPTIONAL_PHRASE_SCORE = 0.82
 CONSTRAINT_FAIL_PENALTY = 0.05
 HIERARCHY_TIEBREAK_FACTOR = 0.009  # must be < min inter-tier gap (0.01)
-# Raised from 0.05 to let a dominant city/admin2 (prominence≈1.0) separate from
-# an obscure same-named peer when city_min_gap is applied.  Max score adjustment
-# is ±(PROMINENCE_TIEBREAK_FACTOR / 2) = ±0.06, which clears CITY_ADMIN_MIN_GAP
-# (0.06) only when the prominence delta is large (≈1.0).  Equal-prominence pairs
-# still produce zero net gap and stay AMBIGUOUS.
+# A prominence of 1.0 or 0.0 moves a score up or down by half this factor (0.06).
+# A dominant city or admin2 can then clear CITY_ADMIN_MIN_GAP (decision.py) over
+# an obscure namesake. Equal prominence adds no gap, so the pair stays AMBIGUOUS.
 PROMINENCE_TIEBREAK_FACTOR = 0.12
 
 # Text of 4 to 10 characters in capitals may be an acronym. Routing sends it to
 # geo so that groups such as NATO, ASEAN and OPEC can resolve, but a place that
-# only resembles it must not win ("NASA" -> geo.admin4 "Nasa", "FIFA" -> fuzzy
-# geo.region IFAD). Regions on an inexact match, and cities and admin areas on
-# any match except a code, are clamped to FALLBACK_SCORE, below the confidence
-# threshold.
+# only resembles it must not win (NASA and the admin4 "Nasa", FIFA and a fuzzy
+# match on the region IFAD). Regions on an inexact match, and cities and admin
+# areas on any match except a code, are clamped to FALLBACK_SCORE, below the
+# confidence threshold.
 #
 # Text that is the name of a city, admin1 or admin2 is read as that name instead:
 # the extractor leaves ``query_is_upper`` unset for it (see ``names_place``).
@@ -86,7 +83,6 @@ class GeoScorer(PackScorer):
 
     @override
     def _apply_heuristic(self, features: FeatureVector) -> float:
-        """Apply rule-based heuristic scoring."""
         if not isinstance(features, GeoFeaturesV1):
             raise TypeError(
                 f"GeoScorer requires GeoFeaturesV1, got {type(features).__name__}"
@@ -96,9 +92,8 @@ class GeoScorer(PackScorer):
             score = EXACT_CODE_SCORE
         elif features.exact_name_hit:
             score = EXACT_NAME_SCORE
-            # An acronym that is also the name of a small place is still an
-            # acronym ("NASA" → exact_name geo.admin4 "Nasa").  Exact-code is
-            # exempt.
+            # An acronym that is also the name of a small place stays an acronym
+            # (NASA and the admin4 "Nasa"). Exact codes are exempt.
             if self._is_acronym_admin_mismatch(features):
                 score = FALLBACK_SCORE
         elif features.correction_edits is not None:
@@ -121,12 +116,8 @@ class GeoScorer(PackScorer):
                 base += features.fuzzy_token_sim * FUZZY_TOKEN_SIM_BONUS * sym_quality
             base = min(base, FUZZY_MAX_SCORE)
             score = self._apply_constraint_penalties(features, base)
-            # Block non-group geo entities on bare uppercase-acronym inputs.
-            # The routing +0.15 boost exists so group entities (NATO, ASEAN,
-            # OPEC…) can compete against org.  Fuzzy matches to admin/city/region
-            # on the same inputs (e.g. "FIFA" → fuzzy geo.region IFAD) are
-            # misroutings: clamp them to FALLBACK_SCORE so they can never
-            # clear the 0.7 confidence threshold.
+            # Routing lets groups compete for bare acronyms. A fuzzy match below group
+            # rank ("FIFA" on IFAD) is clamped under the confidence threshold.
             if self._is_acronym_admin_mismatch(features):
                 score = FALLBACK_SCORE
         # Tier 3: FTS
@@ -134,7 +125,6 @@ class GeoScorer(PackScorer):
             score = FTS_BASE + (features.fts_bm25_norm * FTS_BONUS)
             score = self._apply_constraint_penalties(features, score)
         else:
-            # Fallback
             score = FALLBACK_SCORE
 
         if features.optional_phrase_hit:
@@ -154,11 +144,11 @@ class GeoScorer(PackScorer):
 
         Group entities (continent=1.0, continental_union=0.9, country=0.85,
         organization=0.80) always pass.  City (0.70) and admin1-5 (0.65-0.25)
-        never do ("NASA" -> exact_name geo.admin4 "Nasa").  Region/world_region
+        never do (NASA and the exact name of the admin4 "Nasa").  Region/world_region
         (0.75) is allowed on an exact name/code hit (a world-region acronym like
         MENA is a real target), and on a name with one wrong letter that has five
-        letters or more, but suppressed on a fuzzy match ("FIFA" -> fuzzy
-        geo.region IFAD).  ``query_is_upper`` is unset when the query is the name
+        letters or more, but suppressed on a fuzzy match ("FIFA" on the
+        region IFAD).  ``query_is_upper`` is unset when the query is the name
         of a place ("DENVER"), so every candidate passes.
         """
         if not features.query_is_upper:
@@ -170,7 +160,7 @@ class GeoScorer(PackScorer):
             return False
         if rank < ACRONYM_REGION_RANK:
             return True
-        # region tier: legitimate only when matched exactly, not fuzzily.
+        # Regions need an exact or corrected match.
         return not (
             features.exact_name_hit
             or features.exact_code_hit
@@ -194,8 +184,6 @@ class GeoScorer(PackScorer):
         return self._apply_constraint_penalties(features, min(FUZZY_BASE + bonus, cap))
 
     def _fuzzy_length_factor(self, query_len: int, fuzzy_edit_sim: float) -> float:
-        # Trust strong fuzzy matches regardless of length: country names like
-        # "Italy" or "Egypt" are short but legitimate, so do not penalize them.
         if fuzzy_edit_sim >= FUZZY_TRUST_SIM:
             return 1.0
         length = max(query_len, 1)
@@ -224,7 +212,7 @@ class GeoScorer(PackScorer):
     @property
     @override
     def confidence_band(self) -> ConfidenceBand | None:
-        # Suppress the band when a model or calibrator is present — both already
+        # Suppress the band when a model or calibrator is present. Both already
         # produce probabilities, so band normalization would be redundant.
         if self._model is not None or self._calibrator is not None:
             return None

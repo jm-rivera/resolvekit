@@ -1,10 +1,7 @@
-"""Custom-domain normalizer — thin BaseNormalizer subclass.
+"""Custom-domain normalizer.
 
-Build-time and query-time normalization agree for custom data because
-both use this class (or its parent, BaseNormalizer, which is identical
-in behaviour).  No code-casing overrides are needed: custom packs have
-no fixed catalog, so values are stored and queried in the form they
-arrived.
+Build and query time both use it, so they agree. It keeps code casing, because
+custom packs have no fixed catalogue.
 """
 
 from resolvekit.core.linking import BaseNormalizer
@@ -15,6 +12,6 @@ class CustomNormalizer(BaseNormalizer):
 
     Inherits all defaults from BaseNormalizer:
     - Names: NFKC, lowercase, collapse whitespace.
-    - Codes: strip surrounding whitespace; preserve case (no system-
-      specific uppercase rules — custom packs have no structured catalog).
+    - Codes: strip surrounding whitespace and preserve case. No system
+      has its own casing rule.
     """

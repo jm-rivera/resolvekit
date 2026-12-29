@@ -18,18 +18,10 @@ from resolvekit.core.model import (
 
 
 class FuzzySource(CandidateSource):
-    """Fuzzy matching source for reranking existing candidates.
+    """Rerank existing candidates by fuzzy similarity.
 
-    Uses a weighted combination of:
-    - Edit distance similarity (character-level)
-    - Token set ratio (word-level, handles word order variations)
-
-    This is a "lazy" source - it only refines candidates from other sources.
-
-    Configurable parameters:
-    - name: Source name for tracing
-    - edit_weight: Weight for edit distance similarity (default: 0.5)
-    - token_weight: Weight for token set ratio (default: 0.5)
+    Combines edit distance similarity (characters) and token set ratio (words,
+    whatever their order). It only reranks candidates from other sources.
     """
 
     tier = MatchTier.FUZZY
@@ -49,8 +41,8 @@ class FuzzySource(CandidateSource):
             token_weight: Weight for token set ratio
 
         Note:
-            - Orgs typically use (0.4, 0.6) to prefer word order flexibility
-            - Geos typically use (0.6, 0.4) to prefer strict character similarity
+            - Org sources use (0.4, 0.6), which tolerates word order.
+            - Geo sources use (0.6, 0.4), which favours character similarity.
         """
         self._name = name
         self._edit_weight = edit_weight
@@ -69,7 +61,7 @@ class FuzzySource(CandidateSource):
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate fuzzy evidence for existing candidates.
 
-        Deadline checks are cooperative — they occur between candidate
+        Deadline checks are cooperative and occur between candidate
         iterations, not within a single rapidfuzz call.
         """
         if not ctx.existing_candidates:
@@ -81,7 +73,6 @@ class FuzzySource(CandidateSource):
         text_norm = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        # Get entities for candidates
         candidates = ctx.existing_candidates[: ctx.budget]
         entities = self._fetch(ctx, [c.entity_id for c in candidates])
 
@@ -92,7 +83,6 @@ class FuzzySource(CandidateSource):
             if not entity:
                 continue
 
-            # Build deduplicated list of all name variants to score against
             seen: set[str] = set()
             all_name_norms: list[str] = []
             for name_norm in [entity.canonical_name_norm] + [
@@ -105,7 +95,6 @@ class FuzzySource(CandidateSource):
             if text_norm in seen and self._edit_weight > 0:
                 all_name_norms = [text_norm]
 
-            # Find the best-matching variant
             best_combined = -1.0
             best_edit_sim = 0.0
             best_token_sim = 0.0
