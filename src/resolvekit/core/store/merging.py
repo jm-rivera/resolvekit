@@ -193,8 +193,7 @@ def bounded_merged_suggest_name_count(
 class MergingCompositeStore(EntityStore):
     """Wraps multiple stores with overlay merging.
 
-    Unlike CompositeStore which returns first-match, MergingCompositeStore
-    merges entities from all stores in order, applying full merge semantics:
+    Merges entities from all stores in order, applying full merge semantics:
     - Scalars: Later store wins
     - Lists: Union with deduplication
     - Dicts: Deep merge, later wins on conflict
