@@ -537,7 +537,9 @@ def read_column(
     resolver._code_lookup.validate_system(from_system)
     runner = finder._runner
     capabilities = resolver._resolve_flow.capabilities
-    if from_system is None and capabilities is not None and capabilities.decides:
+    if capabilities is not None and (
+        capabilities.decides if from_system is None else capabilities.overrides
+    ):
         matches = finder.texts.match([*counts], from_system)
         overruled = {
             text for text, key in keys.items() if matches[text].overrules(key, runner)

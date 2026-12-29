@@ -69,8 +69,13 @@ type _Asked = tuple[Question, RowAnswers]
 
 
 def question_key(question: Question) -> Hashable:
-    """Return what makes a question distinct: its text, context and domains."""
-    return question.text, question.context._cache_key(), question.domains
+    """Return what makes a question distinct: every field of it."""
+    return (
+        question.text,
+        question.context._cache_key(),
+        question.domains,
+        question.from_system,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,11 +196,19 @@ class CapabilityCall:
 
     Each method sees a question once, however many rows or documents raise it and
     however often ``ask`` is called. A failed question is not sent again either.
+
+    Args:
+        methods: What to ask.
+        is_blocked: Whether a text is blocklisted. As for a code given with its system,
+            only the overriding methods are asked about it.
     """
 
-    def __init__(self, methods: Sequence[BoundMethod]) -> None:
+    def __init__(
+        self, methods: Sequence[BoundMethod], *, is_blocked: Callable[[str], bool]
+    ) -> None:
         # An overriding answer leaves nothing to ask the others.
         self._methods = sorted(methods, key=lambda method: not method.overrides)
+        self._is_blocked = is_blocked
         self._replies: dict[tuple[str, str], dict[Hashable, Reply]] = {}
 
     @property
@@ -206,6 +219,10 @@ class CapabilityCall:
             for (name, _), replies in self._replies.items()
             if any(reply for reply in replies.values())
         )
+
+    def asks_only_overriding(self, question: Question) -> bool:
+        """Whether something other than matching decides the text."""
+        return question.from_system is not None or self._is_blocked(question.text)
 
     def ask(
         self,
@@ -268,7 +285,11 @@ class CapabilityCall:
         for question, known in questions:
             key = None
             domains = question.domains & method.declared.domains
-            if not method.overrides:
+            if method.overrides:
+                pass
+            elif self.asks_only_overriding(question):
+                domains = frozenset()
+            else:
                 domains -= question.domains if known.overriding else known.overruled
             if known.failed is None and domains:
                 scoped = replace(question, domains=domains)
@@ -308,6 +329,7 @@ class CapabilityStep:
         code_lookup: Looks up codes.
         query_preparer: Normalizes the names that capabilities return.
         prefer_group: The built-in preference for groups between tied names.
+        is_blocked: Whether a text is blocklisted.
     """
 
     def __init__(
@@ -318,8 +340,10 @@ class CapabilityStep:
         code_lookup: CodeLookup,
         query_preparer: QueryPreparer,
         prefer_group: Callable[[ResolutionResult], ResolutionResult],
+        is_blocked: Callable[[str], bool],
     ) -> None:
         self._methods = methods
+        self._is_blocked = is_blocked
         self._runner = runner
         self._code_lookup = code_lookup
         self._query_preparer = query_preparer
@@ -340,6 +364,11 @@ class CapabilityStep:
         """Whether any capability has a search method."""
         return any(method.kind == "search" for method in self.methods)
 
+    @property
+    def overrides(self) -> bool:
+        """Whether any capability wins over stored names, the blocklist and codes."""
+        return any(method.overrides for method in self.methods)
+
     def prepare(self) -> None:
         """Open the capabilities if this process has not, and raise their errors."""
         self._methods()
@@ -351,12 +380,13 @@ class CapabilityStep:
 
     def start(self) -> CapabilityCall:
         """Return the questions of one public call, which start empty."""
-        return CapabilityCall(self.methods)
+        return CapabilityCall(self.methods, is_blocked=self._is_blocked)
 
     def ask(
         self,
         rows: Sequence[Row],
         *,
+        from_system: str | None = None,
         suggestions: bool = True,
         deadline: float | None = None,
         trace: TraceSink | None = None,
@@ -366,9 +396,10 @@ class CapabilityStep:
 
         match() is asked about every distinct question. search() is asked about a row
         for which no match() named an entity, in the domains where none rejected it, if
-        it has no stored owner there. Rows with the same text and context share a
-        question. A row whose stored data cannot be read is
-        reported as unreadable and does not stop the others.
+        it has no stored owner there. About codes of *from_system* and blocklisted texts,
+        only the overriding capabilities are asked. Rows with the same text and context
+        share a question. A row whose stored data cannot be read is reported as
+        unreadable and does not stop the others.
         *call* continues earlier questions, whose replies are used again. Without
         *suggestions*, search() is not asked.
 
@@ -395,10 +426,13 @@ class CapabilityStep:
         call = call or self.start()
         answers = dict.fromkeys(range(len(rows)), RowAnswers())
 
+        def question_about(index: int, domains: frozenset[str]) -> Question:
+            query, context = rows[index]
+            return Question(query.raw_text, context, domains, from_system)
+
         def put(open_scopes: dict[int, frozenset[str]], *, exact: bool) -> None:
             questions = [
-                Question(rows[i][0].raw_text, rows[i][1], domains)
-                for i, domains in open_scopes.items()
+                question_about(i, domains) for i, domains in open_scopes.items()
             ]
             replies = list(call.ask(questions, exact=exact, deadline=deadline))
             check_deadline(deadline)
@@ -415,6 +449,7 @@ class CapabilityStep:
                 if not answers[index].answers
                 and answers[index].failed is None
                 and (domains := answers[index].open_domains(scope))
+                and not call.asks_only_overriding(question_about(index, domains))
             }
             for index in open_scopes:
                 row = (self.open_query(rows[index], answers[index]), rows[index][1])

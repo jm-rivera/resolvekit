@@ -1441,7 +1441,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 | `version` | `str \| None` | `None` | Identifies the rules, model or data. `fingerprint()` and `snapshot()` need it. |
 | `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
 | `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
-| `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. |
+| `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. |
 
 The fields of a dataclass are its settings. A recipe or a bundle stores them, so they must then hold values that JSON can store.
 
@@ -1469,18 +1469,20 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 | `text` | `str` | The text to match. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
+| `from_system` | `str \| None` | The code system given with `from_system=`. Only a class with `overrides_stored` is asked about such a text. |
 
 ---
 
 ### `Match` { #match }
 
-The entity that a text names, from `match()`. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one, or `ValueError` is raised.
+The entity that a text names, from `match()`. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one of `id`, `code` and `name`, or `ValueError` is raised.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str \| None` | Full entity ID, e.g. `"country/KEN"`. |
 | `code` | `tuple[str, str] \| None` | Code system and value, e.g. `("iso3", "KEN")`. |
 | `name` | `str \| None` | A stored name of the entity. `PreferTypes` and `prefer_types` settle a name that several entities share. |
+| `reason` | `str` | Why, for the person who reads the result. `explain()` shows it. |
 
 ---
 
@@ -1559,7 +1561,7 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 from resolvekit import SentinelBlocklist
 ```
 
-Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`. `parse()` lists a blocked mention in `dropped_spans` with the reason `sentinel`.
+Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them. `parse()` lists a blocked mention in `dropped_spans` with the reason `sentinel`.
 
 The default set covers common placeholders (`"unknown"`, `"n/a"`, `"null"`, `"tbd"`, …), junk strings (`"qwerty"`, `"lorem"`, …), pure-punctuation sequences (`"---"`, `"..."`, …), and specific pure-digit strings (`"000"`, `"999"`).
 
