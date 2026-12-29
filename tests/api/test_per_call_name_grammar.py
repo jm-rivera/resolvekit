@@ -154,7 +154,6 @@ class TestPerCallChain:
     ) -> None:
         with Resolver.from_modules(
             module_ids=["geo.countries", "geo.continental_unions"],
-            on_missing="null",
             warm=False,
         ) as resolver:
             with pytest.raises(OutputMissingError):
@@ -191,17 +190,3 @@ class TestRegressionViewPathUnchanged:
         view = r_geo.to(["iso3", "name"])
         result = view.resolve("Germany")
         assert result == "DEU"
-
-    def test_default_to_name_fr_works(self) -> None:
-        r = Resolver.from_modules(module_ids=["geo.countries"], default_to="name:fr")
-        assert r.resolve("Germany") == "Allemagne"
-
-    def test_default_to_chain_iso3_name_works(self) -> None:
-        r = Resolver.from_modules(
-            module_ids=["geo.countries", "geo.continental_unions"],
-            default_to=["iso3", "name"],
-        )
-        assert r.resolve("Germany") == "DEU"
-        # The European Union has no iso3 code.
-        result = r.resolve("European Union")
-        assert isinstance(result, str) and len(result) > 0

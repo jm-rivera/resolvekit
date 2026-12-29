@@ -215,10 +215,10 @@ def test_geo_scope_is_used_for_stop_conditions_and_recovery():
         warm=False,
     ) as resolver:
         match = resolver.resolve(
-            "Australia", context={"entity_types": ["geo.subregion"]}, as_result=True
+            "Australia", context={"entity_types": ["geo.subregion"]}
         )
         assert match.entity_id == "m49/053"
-        miss = resolver.resolve("Frnace", context={"country": "DE"}, as_result=True)
+        miss = resolver.resolve("Frnace", context={"country": "DE"})
         assert miss.status == ResolutionStatus.NO_MATCH
         assert not miss.candidates
         assert not miss.refinement_hints
@@ -558,7 +558,7 @@ def test_bundled_match_is_not_lost_to_another_pack(bundled, text, context, expec
 
 @pytest.mark.parametrize("code", ["GBR", "DNK", "BHR", "USA"])
 def test_country_code_out_of_scope_is_not_matched_to_an_org(bundled, code):
-    result = bundled.resolve(code, context={"country": "KE"}, as_result=True)
+    result = bundled.resolve(code, context={"country": "KE"})
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.pack_id == "geo"
 

@@ -8,13 +8,14 @@ and is deliberately immune to the bound spec.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, cast, overload
+from typing import Any, Literal, cast
 
 from resolvekit.core.api.output_spec import UNSET, OutputSpec
 from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.model import ResolutionContext, ResolutionResult
+from resolvekit.core.arguments import refuse_arguments
+from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.crosswalk import Crosswalk
 
 
@@ -36,63 +37,22 @@ class OutputView:
     _resolver: Resolver
     _spec: OutputSpec
 
-    @overload
+    @refuse_arguments(as_result="call resolve() on the resolver for the result")
     def resolve(
         self,
         text: object,
         *,
-        as_result: Literal[True],
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
-    ) -> ResolutionResult: ...
-    @overload
-    def resolve(
-        self,
-        text: object,
-        *,
-        as_result: Literal[False] = False,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        timeout: float | None = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-    ) -> str | None: ...
-    @overload
-    def resolve(
-        self,
-        text: object,
-        *,
-        as_result: bool,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        timeout: float | None = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-    ) -> ResolutionResult | str | None: ...
-    def resolve(
-        self,
-        text: object,
-        *,
-        as_result: bool = False,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        timeout: float | None = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-    ) -> ResolutionResult | str | None:
+    ) -> str | None:
         """Resolve *text* applying the bound output spec.
 
         Args:
             text: Text to resolve.
-            as_result: Return the full :class:`ResolutionResult` instead of the
-                configured output — the readable equivalent of ``to=None``.
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
             from_system: Force-disambiguate input as a code system.
@@ -102,17 +62,14 @@ class OutputView:
                 :meth:`Resolver.resolve`.
 
         Returns:
-            The configured output value (``str | None``), or a
-            :class:`ResolutionResult` when ``as_result=True``.
+            The value of the bound output, or ``None`` when nothing matched.
 
         Raises:
-            ResolutionError: When the lookup failed, for example by timing out,
-                and ``as_result`` is false.
+            ResolutionError: When the lookup failed, for example by timing out.
         """
         return self._resolver._resolve_with_spec(
             text,
             spec=self._spec,
-            as_result=as_result,
             domain=domain,
             context=context,
             from_system=from_system,
@@ -135,8 +92,8 @@ class OutputView:
     ) -> str | None:
         """Resolve *text* and return the entity ID.
 
-        ``resolve_id`` always returns the ``entity_id``, even on a view bound
-        to a default output — use ``resolve()`` for the configured output.
+        ``resolve_id`` always returns the ``entity_id``. Use ``resolve()`` for
+        the bound output.
 
         Args:
             text: Text to resolve.
@@ -207,8 +164,8 @@ class OutputView:
                 :meth:`Resolver.bulk`.
 
         Returns:
-            A native series when ``output="series"`` and spec is active;
-            otherwise a :class:`BulkResult`.
+            A native series when ``output="series"``, otherwise a
+            :class:`BulkResult`.
         """
         return self._resolver._bulk_with_spec(
             values=values,
@@ -238,7 +195,7 @@ class OutputView:
         context: Any = None,
         timeout: float | None = None,
     ) -> str | None:
-        """Snap *query* to the closest candidate and return the configured output.
+        """Snap *query* to the closest candidate and return the bound output.
 
         Args:
             query: Fuzzy query string.
@@ -250,7 +207,7 @@ class OutputView:
                 :meth:`Resolver.snap`.
 
         Returns:
-            The configured output value for the best-matching candidate, or
+            The value of the bound output for the best-matching candidate, or
             ``None`` if no candidate is accepted.
         """
         if not candidates:

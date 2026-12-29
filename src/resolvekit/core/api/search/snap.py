@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.core.api.output_spec import UNSET, apply_output, apply_target
+from resolvekit.core.api.output_spec import apply_output, apply_target
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import _resolution_error
 from resolvekit.core.model import MatchTier, ResolutionStatus
@@ -192,21 +192,13 @@ def _snap_dispatch(
     query: str,
     candidates: list[str],
     max_distance: float,
-    to: Any = UNSET,
+    to: Any = None,
     domain: str | list[str] | None,
     context: ResolutionContext | None,
     output_spec: OutputSpec | None = None,
     deadline: float | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.snap()`` and ``resolvekit.snap()``.
-
-    Resolution rules (high → low precedence):
-
-    - ``to is UNSET`` and *output_spec* is set → fetch entity, apply the
-      compiled output chain via :func:`apply_output` (``scalar=True``).
-    - ``to is UNSET`` and no spec → return ``best.entity_id`` (legacy behavior).
-    - Explicit ``to`` value → that output of the entity, read by
-      :func:`apply_target`; ``None`` returns ``entity_id``.
 
     Args:
         resolver: The resolver instance to search and fetch entities from.
@@ -216,17 +208,15 @@ def _snap_dispatch(
         max_distance: Confidence floor; below this threshold returns ``None``.
             Up to the default, an inexact match must also pass
             :func:`_is_plausible`.
-        to: Explicit pivot target.  Defaults to ``UNSET``; callers that pass
-            ``None`` explicitly force entity_id (pre-spec behavior).
+        to: Output to read from the match. ``None`` returns its entity ID.
         domain: Optional domain filter.
         context: Optional resolution context.
-        output_spec: Compiled ``OutputSpec`` from the resolver's default
-            output configuration.  Ignored when *to* is not ``UNSET``.
+        output_spec: Compiled output of a view. It replaces *to*.
         deadline: Monotonic time by which the match must be found.
 
     Returns:
-        The closest matching candidate, pivoted according to the active
-        output path, or ``None`` when below threshold or entity is missing.
+        The entity ID or output of the closest matching candidate, or ``None``
+        when below threshold or entity is missing.
 
     Raises:
         ResolutionError: If the lookup of a candidate label fails or times out.
@@ -298,16 +288,9 @@ def _snap_dispatch(
     if best is None or _is_shared_code(best, ranked):
         return None
 
-    # Explicit to=, including None.
-    if to is not UNSET:
+    if output_spec is None:
         return _apply_to(resolver, best.entity_id, to, pack_id=best.pack_id)
-
-    # to omitted + spec active → apply compiled output chain.
-    if output_spec is not None:
-        entity = _entity_for_hit(resolver, best.entity_id, best.pack_id)
-        if entity is None:
-            return None
-        return apply_output(entity, output_spec, scalar=True)
-
-    # to omitted + no spec → entity_id (legacy behavior).
-    return best.entity_id
+    entity = _entity_for_hit(resolver, best.entity_id, best.pack_id)
+    if entity is None:
+        return None
+    return apply_output(entity, output_spec, scalar=True)

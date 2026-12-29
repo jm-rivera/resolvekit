@@ -21,14 +21,13 @@ from resolvekit.core.config import _reset_config
 
 @pytest.fixture
 def country_resolvers():
+    """Two resolvers, of which only the inner one has the European Union."""
     rk.reset()
     _reset_config()
     with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as outer,
         rk.Resolver.from_modules(
-            module_ids=["geo.countries"], default_to="iso2", warm=False
-        ) as outer,
-        rk.Resolver.from_modules(
-            module_ids=["geo.countries"], default_to="iso3", warm=False
+            module_ids=["geo.countries", "geo.continental_unions"], warm=False
         ) as inner,
     ):
         yield outer, inner
@@ -42,14 +41,14 @@ def test_scope_without_singleton_preserves_facade_defaults(country_resolvers):
     with rk.override(outer) as active:
         assert active is outer
         assert rk.default() is outer
-        assert rk.resolve("France") == "FR"
+        assert rk.resolve("European Union").entity_id is None
         assert rk.resolve("France", to="iso3") == "FRA"
-        assert rk.resolve("France", to=None).entity.entity_id == "country/FRA"
+        assert rk.resolve("France").entity.entity_id == "country/FRA"
         assert rk.resolve_id("France") == "country/FRA"
-        assert rk.bulk(values=["France"]) == ["FR"]
+        assert rk.bulk(values=["France"], to="iso2") == ["FR"]
         assert rk.entity("country/FRA").entity_id == "country/FRA"
     assert _convenience._default is None
-    assert outer.resolve("France") == "FR"
+    assert outer.resolve("France", to="iso2") == "FR"
 
 
 def test_nesting_restores_on_exception_and_keeps_instances_open(country_resolvers):
@@ -60,22 +59,22 @@ def test_nesting_restores_on_exception_and_keeps_instances_open(country_resolver
             pytest.raises(RuntimeError, match="exception in scope"),
             rk.override(inner),
         ):
-            assert rk.resolve("France") == "FRA"
+            assert rk.resolve("European Union").entity_id == "EuropeanUnion"
             raise RuntimeError("exception in scope")
-        assert rk.resolve("France") == "FR"
+        assert rk.resolve("European Union").entity_id is None
         with (
             pytest.raises(TypeError, match="resolver must be a Resolver"),
             rk.override(cast(rk.Resolver, None)),
         ):
             pytest.fail("Expected rejection before entering the scope")
         assert rk.default() is outer
-        assert inner.resolve("France") == "FRA"
+        assert inner.resolve("European Union").entity_id == "EuropeanUnion"
         inner.close()
         with pytest.raises(RuntimeError, match="closed Resolver"), rk.override(inner):
             pytest.fail("Expected rejection before binding the closed resolver")
         assert rk.default() is outer
     assert rk.default() is baseline
-    assert outer.resolve("France") == "FR"
+    assert outer.resolve("France").entity_id == "country/FRA"
 
 
 def test_config_and_reset_own_only_the_process_default(country_resolvers):
@@ -84,10 +83,10 @@ def test_config_and_reset_own_only_the_process_default(country_resolvers):
     with rk.override(outer):
         rk.configure()
         assert baseline.resolve_id("France") == "country/FRA"
-        assert rk.resolve("France") == "FR"
+        assert rk.resolve("European Union").entity_id is None
         rk.reset()
         assert rk.default() is outer
-        assert outer.resolve("France") == "FR"
+        assert outer.resolve_id("France") == "country/FRA"
     assert rk.default() is not baseline
     assert rk.resolve("France").entity_id == "country/FRA"
 

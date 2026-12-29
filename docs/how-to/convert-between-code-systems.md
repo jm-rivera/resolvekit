@@ -14,12 +14,11 @@ Convert country names to ISO codes, flags, Data Commons IDs, and back — using
 | `"JP"` | `"iso2"` | `"name"` | `"Japan"` |
 | `"Japan"` | *(auto)* | `"flag"` | `"🇯🇵"` |
 | `"Tanzania"` | *(auto)* | `"dcid"` | `"country/TZA"` |
-| *(default_to="iso3")* | *(auto)* | *(omitted)* | `"ESP"` |
 | `"France"` | *(auto)* | `"name:fr"` | `"France"` |
 | `"Spain"` | *(auto)* | `"name:es"` | `"España"` |
 | `"302"` | `"oecd:provider"` | `"oecd:dotstat"` | `"USA"` |
 | `"USA"` | `"oecd:dotstat"` | `"oecd:provider"` | `"302"` |
-| `default_to=["iso3","name"]` | *(chain)* | *(omitted)* | first non-missing value |
+| `"World Bank"` | *(auto)* | `["iso3", "name"]` | `"World Bank"` |
 
 ## Single values
 
@@ -34,7 +33,7 @@ rk.resolve("Germany", to="flag")   # "🇩🇪"
 rk.resolve("Tanzania", to="dcid")  # "country/TZA"
 ```
 
-The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. Pass an unknown one and it raises `UnknownCodeSystemError`. (The same typo in `Resolver.auto(default_to=...)` or `rk.to(...)` raises the sibling `UnknownOutputError` instead — those paths validate the whole output spec, not just a code system. Catch `ResolverError` to cover both.)
+The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. Pass an unknown one and it raises `UnknownCodeSystemError`. (The same typo in `rk.to(...)` or in a list raises the sibling `UnknownOutputError` instead, before any lookup. Catch `ResolverError` to cover both.)
 
 `"aliases"` returns a list of multilingual names:
 
@@ -291,33 +290,11 @@ rk.resolve("Germany", to="numeric")      # "276"
     carries over 40 entries. Use `rk.entity(name).codes_dict` to inspect what's
     available.
 
-## Set a default output system
+## Use one output for many calls
 
-Pass `default_to=` once at construction so every subsequent call returns that
-system without a per-call `to=`:
-
-```python
-import resolvekit as rk
-
-resolver = rk.Resolver.auto(default_to="iso3")
-resolver.resolve("Spain")    # "ESP"
-resolver.resolve("France")   # "FRA"
-resolver.resolve("Japan")    # "JPN"
-```
-
-For module-level code (notebooks, scripts), bind a view with `rk.to()`, as
-described below. `rk.configure()` does not set an output.
-
-!!! note
-    `resolve_id` always returns the DCID-style entity ID regardless of any
-    `default_to`. `resolver.resolve_id("Spain")` → `"country/ESP"`, not
-    `"ESP"`.
-
-## Bind a view without global state
-
-`rk.to()` returns an `OutputView` — a lightweight wrapper around the default
-resolver that always applies one fixed output spec. Calls through the view don't
-affect any global setting:
+`rk.to()` returns an `OutputView`, which applies one output to every call. The
+resolver itself does not change, so `rk.resolve()` without `to=` still returns a
+result:
 
 ```python
 import resolvekit as rk
@@ -353,23 +330,16 @@ iso3.resolve("Spain")      # "ESP"
 ## Fall back when a code is missing
 
 Not every entity has every code. Org entities lack ISO codes entirely. Pass a
-list to `default_to` to walk a fallback chain — resolvekit returns the first
-value that exists:
+list to walk a fallback chain — resolvekit returns the first value that exists:
 
 ```python
-resolver = rk.Resolver.auto(default_to=["iso3", "name"])
+rk.resolve("France", to=["iso3", "name"])       # "FRA"  (iso3 present — first link wins)
 
-resolver.resolve("France")   # "FRA"  (iso3 present — first link wins)
-resolver.resolve("World Bank")   # "World Bank"  (no iso3 — falls back to name)
+view = rk.to(["iso3", "name"])
+view.resolve("World Bank")                      # "World Bank"  (no iso3 — falls back to name)
 ```
 
-Or with `rk.to()` for module-level use:
-
-```python
-rk.to(["iso3", "name"]).resolve("World Bank")   # "World Bank"
-```
-
-Control what happens when an entity has no value for the output, or for any
+Control what a view does when an entity has no value for the output, or for any
 name in the chain, with `on_missing`:
 
 | `on_missing` | scalar `resolve` / `snap` | `bulk` |
@@ -380,11 +350,10 @@ name in the chain, with `on_missing`:
 
 ```python
 # Suppress the warning for bulk — get None silently on misses
-resolver = rk.Resolver.auto(default_to="iso3", on_missing="null")
+iso3 = rk.to("iso3", on_missing="null")
 ```
 
-`on_missing` on a resolver applies to its `default_to`. A per-call `to=` always
-follows `"auto"`, and `bulk()` takes its own `on_missing=`. `bulk()` with a single
+A per-call `to=` follows `"auto"`, and `bulk()` takes its own `on_missing=`. `bulk()` with a single
 name in `to=` gives `None` per row without the warning. To get `None` for one
 value, use a view:
 
@@ -422,8 +391,7 @@ The grammar also accepts `name:<kind>` (`canonical`, `alias`, `endonym`,
 `exonym`, `acronym`) for packs that carry those name kinds; the bundled packs
 currently provide canonical names, per-language names, and aliases.
 
-The name grammar works on per-call `to=` and `EntityRecord.to()` as well as
-`default_to=` and `rk.to()`:
+The name grammar works on per-call `to=`, `EntityRecord.to()` and `rk.to()`:
 
 ```python
 rk.resolve("Germany", to="name:fr")   # "Allemagne"  (per-call)
@@ -434,14 +402,14 @@ entity.to("name:fr")                  # "Allemagne"  (entity-level)
 
 When an entity lacks the requested language variant, `EntityRecord.to()` returns
 `None`. The other calls follow [`on_missing`](#fall-back-when-a-code-is-missing),
-so `resolve()` raises `OutputMissingError`. To provide a fallback, pass a list of names to `to=`,
-`default_to=` or `rk.to()`. `resolve()` and `bulk()` accept the list:
+so `resolve()` raises `OutputMissingError`. To provide a fallback, pass a list of names to
+`rk.to()`, or to `to=` on `resolve()` and `bulk()`:
 
 ```python
 # French name if available, canonical English otherwise
-resolver = rk.Resolver.auto(default_to=["name:fr", "name"])
-resolver.resolve("Germany")  # "Allemagne"  (French name present)
-resolver.resolve("ASEAN")    # "Association of Southeast Asian Nations"  (no French name — falls back)
+french = rk.to(["name:fr", "name"])
+french.resolve("Germany")  # "Allemagne"  (French name present)
+french.resolve("ASEAN")    # "Association of Southeast Asian Nations"  (no French name — falls back)
 
 rk.resolve("Germany", to=["name:fr", "name"])  # "Allemagne"  (per-call)
 ```

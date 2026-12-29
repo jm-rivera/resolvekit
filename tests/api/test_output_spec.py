@@ -8,7 +8,6 @@ from resolvekit.core.api.output_spec import (
     KNOWN_KINDS,
     OutputSpec,
     OutputTarget,
-    _validate_grammar_only,
     apply_name,
     apply_output,
     compile_output_spec,
@@ -366,31 +365,3 @@ class TestApplyOutput:
             on_missing="auto",
         )
         assert apply_output(entity, spec, scalar=True) == "Germany"
-
-
-class TestValidateGrammarOnly:
-    def test_none_is_noop(self) -> None:
-        _validate_grammar_only(None)  # must not raise
-
-    def test_valid_list_does_not_raise(self) -> None:
-        _validate_grammar_only(["iso3", "name:fr"])  # must not raise
-
-    def test_valid_str_does_not_raise(self) -> None:
-        _validate_grammar_only("iso3")  # must not raise
-
-    def test_invalid_name_grammar_raises(self) -> None:
-        # "name:" has an empty middle segment.
-        with pytest.raises(UnknownOutputError):
-            _validate_grammar_only("name:")
-
-    def test_invalid_name_grammar_in_list_raises(self) -> None:
-        with pytest.raises(UnknownOutputError):
-            _validate_grammar_only(["iso3", "name:"])
-
-    def test_unknown_code_system_does_not_raise(self) -> None:
-        """The code-system check comes later, so unknown code names pass."""
-        _validate_grammar_only("totally_unknown_system")  # must not raise
-
-    def test_empty_middle_name_token_raises(self) -> None:
-        with pytest.raises(UnknownOutputError):
-            _validate_grammar_only("name:")
