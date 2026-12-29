@@ -8,6 +8,7 @@ from resolvekit.core.model import (
     MatchTier,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.packs._places import small_place_scope
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import (
     is_geo_code_like_query,
@@ -26,20 +27,6 @@ SYMSPELL_EXACT_NAME_MIN_QUERY_LEN = 5
 # Applied to prefix search scores when no dictionary is available.
 _PREFIX_SCORE_FACTOR = 0.8
 
-# Entity-type prefixes that belong to the SMALL index group (countries, admin1,
-# regions, continents, continental unions). Used to gate the LARGE index.
-_SMALL_ENTITY_TYPE_PREFIXES: frozenset[str] = frozenset(
-    {
-        "geo.country",
-        "geo.admin1",
-        "geo.region",
-        "geo.subregion",
-        "geo.continent",
-        "geo.continental_union",
-        "geo.organization",
-    }
-)
-
 
 def _is_small_only_entity_types(entity_types: frozenset[str] | None) -> bool:
     """Return True when every declared entity type belongs to the SMALL group.
@@ -47,12 +34,7 @@ def _is_small_only_entity_types(entity_types: frozenset[str] | None) -> bool:
     Used by both GeoSymSpellSource and GeoFuzzyRetrievalSource to skip the LARGE
     index for queries that are typed exclusively to small-tier entities.
     """
-    if not entity_types:
-        return False
-    return all(
-        any(et.startswith(prefix) for prefix in _SMALL_ENTITY_TYPE_PREFIXES)
-        for et in entity_types
-    )
+    return small_place_scope(entity_types) is not None
 
 
 class GeoSymSpellSource(SymSpellSource):

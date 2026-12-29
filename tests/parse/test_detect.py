@@ -13,13 +13,14 @@ import pytest
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
 from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.core.parse.detect import _LinkedSpan, arbitrate_cross_pack
+from resolvekit.core.registry import pack_type_for
 from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
 
 
 @pytest.fixture
 def countries_automaton(countries_store) -> PackAutomaton:
     """SMALL geo automaton over the bundled countries data."""
-    from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     return PackAutomaton(
         store=countries_store,
@@ -64,6 +65,7 @@ def _make_linked(
         score=score,
         entity_id=entity_id,
         entity_type=None,
+        tie_rank=pack_type_for(pack_id).parse_policy.tie_rank,
     )
 
 
