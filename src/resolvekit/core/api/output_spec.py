@@ -14,7 +14,7 @@ apply_output        — walk a chain and apply miss policy
 apply_target        — read a single ``to=`` output and apply miss policy
 resolved_entity     — the entity of a single lookup, or the lookup's error
 apply_name          — resolve a name-kind target against entity.names (re-exported)
-_validate_grammar_only — grammar-only validation (used by configure())
+_validate_grammar_only — grammar-only validation (used by ResolverSpec)
 """
 
 from __future__ import annotations
@@ -169,13 +169,13 @@ def compile_output_spec(
 
 
 def _validate_grammar_only(output: str | list[str] | None) -> None:
-    """Grammar-only validation for configure(): None → no-op; str → one token; list → each token.
+    """Check the grammar of each token. ``None`` is accepted.
 
     Raises ``UnknownOutputError`` on malformed ``name:`` grammar.  Does NOT
     check code systems (deferred to resolver build time).
 
     Args:
-        output: The raw ``default_to=`` value passed to ``configure()``.
+        output: The raw ``default_to=`` value of a ``ResolverSpec``.
 
     Raises:
         UnknownOutputError: When a ``name:...`` token has invalid grammar.

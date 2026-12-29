@@ -34,7 +34,7 @@ rk.resolve("Germany", to="flag")   # "🇩🇪"
 rk.resolve("Tanzania", to="dcid")  # "country/TZA"
 ```
 
-The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. Pass an unknown one and it raises `UnknownCodeSystemError`. (The same typo in `configure(default_to=...)` or `rk.to(...)` raises the sibling `UnknownOutputError` instead — those paths validate the whole output spec, not just a code system. Catch `ResolverError` to cover both.)
+The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. Pass an unknown one and it raises `UnknownCodeSystemError`. (The same typo in `Resolver.auto(default_to=...)` or `rk.to(...)` raises the sibling `UnknownOutputError` instead — those paths validate the whole output spec, not just a code system. Catch `ResolverError` to cover both.)
 
 `"aliases"` returns a list of multilingual names:
 
@@ -293,22 +293,12 @@ resolver.resolve("France")   # "FRA"
 resolver.resolve("Japan")    # "JPN"
 ```
 
-For module-level code (notebooks, scripts), use `rk.configure()` instead:
-
-```python
-import resolvekit as rk
-
-rk.configure(default_to="iso3")
-rk.resolve("Spain")    # "ESP"
-rk.resolve("France")   # "FRA"
-```
-
-`configure()` discards the cached singleton and rebuilds it with the new setting
-on the next call.
+For module-level code (notebooks, scripts), bind a view with `rk.to()`, as
+described below. `rk.configure()` does not set an output.
 
 !!! note
     `resolve_id` always returns the DCID-style entity ID regardless of any
-    configured `default_to`. `rk.resolve_id("Spain")` → `"country/ESP"`, not
+    `default_to`. `resolver.resolve_id("Spain")` → `"country/ESP"`, not
     `"ESP"`.
 
 ## Bind a view without global state
@@ -361,11 +351,10 @@ resolver.resolve("France")   # "FRA"  (iso3 present — first link wins)
 resolver.resolve("World Bank")   # "World Bank"  (no iso3 — falls back to name)
 ```
 
-Or with `configure()` for module-level use:
+Or with `rk.to()` for module-level use:
 
 ```python
-rk.configure(default_to=["iso3", "name"])
-rk.resolve("World Bank")   # "World Bank"
+rk.to(["iso3", "name"]).resolve("World Bank")   # "World Bank"
 ```
 
 Control what happens when an entity has no value for the output, or for any

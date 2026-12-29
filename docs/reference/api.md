@@ -524,8 +524,6 @@ rk.configure(
     *,
     auto_download: bool | None = None,
     cache_dir: str | Path | None = None,
-    default_to: str | list[str] | None = None,
-    on_missing: Literal["raise", "null", "auto"] = UNSET,
 ) -> None
 ```
 
@@ -537,27 +535,16 @@ Update process-wide settings and discard the cached process default. The next lo
 |---|---|
 | `auto_download` | When `True`, remote packs are downloaded automatically on first use. Default `False`. |
 | `cache_dir` | Custom directory for cached remote data. |
-| `default_to` | Default output code system or name variant applied to every subsequent `resolve()`, `bulk()`, and `snap()` call. A string (`"iso3"`) or a list of strings for a fallback chain (`["iso3", "name"]`). `None` clears the default, restoring the legacy `ResolutionResult` return. |
-| `on_missing` | Miss policy when the configured output chain has no value for a resolved entity. Omitting leaves any previously configured policy unchanged. `"auto"` = raises [`OutputMissingError`](#outputmissingerror) for scalar `resolve()`/`snap()`, returns `None` with a `UserWarning` for `bulk()`; `"raise"` = always raise; `"null"` = always return `None`. |
 
-**Raises**
-
-- **`UnknownOutputError`** — When `default_to` contains a malformed `name:` grammar token. Also raised immediately when a singleton resolver already exists and `default_to` names an unknown code system (deferred to next resolver build otherwise).
+`configure()` does not set the output of a lookup. Passing `default_to` or `on_missing` raises `TypeError`. Use [`to()`](#to), or pass `default_to` to a [`Resolver`](resolver.md) constructor.
 
 **Example**
 
 ```python
 import resolvekit as rk
 
-rk.configure(default_to="iso3")
-rk.resolve("France")         # → "FRA"
-rk.bulk(values=["France", "Germany"], to="name")  # per-call to= overrides default
-
-rk.configure(default_to=["iso3", "name"], on_missing="null")
-rk.resolve("France")         # → "FRA"
-rk.resolve("zzznotacountry") # → None  (no raise)
-
-rk.configure(default_to=None)  # clear — resolves return ResolutionResult again
+rk.configure(cache_dir="./packs", auto_download=True)
+rk.to("iso3").resolve("France")  # → "FRA"
 ```
 
 ---
