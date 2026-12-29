@@ -221,7 +221,6 @@ def test_geo_scope_is_used_for_stop_conditions_and_recovery():
         miss = resolver.resolve("Frnace", context={"country": "DE"})
         assert miss.status == ResolutionStatus.NO_MATCH
         assert not miss.candidates
-        assert not miss.refinement_hints
 
 
 def _contender(pack_id, tier, score, *, ambiguous=False):
@@ -267,7 +266,7 @@ def test_weaker_packs_cannot_erase_or_pollute_stronger_local_ambiguity(
             for others in combinations(contenders[1:], size):
                 for order in permutations((exact, *others)):
                     result, winner = runner._merge_multiple_results(
-                        {item.pack_id: item for item in order}, ResolutionContext()
+                        {item.pack_id: item for item in order}
                     )
                     assert result == exact
                     assert winner == "exact"
@@ -383,7 +382,7 @@ def test_competing_ambiguity_yields_to_a_higher_tier_single(geo_test_datapack):
         weak = _contender("weak", MatchTier.FUZZY, 0.5)
         for order in permutations((exact, ambiguous, weak)):
             result, winner = runner._merge_multiple_results(
-                {item.pack_id: item for item in order}, ResolutionContext()
+                {item.pack_id: item for item in order}
             )
             assert result == exact
             assert winner == "exact"
@@ -402,7 +401,7 @@ def test_competing_ambiguity_can_block_a_single_of_the_same_tier(
         )
         for order in permutations((match, ambiguous)):
             result, winner = runner._merge_multiple_results(
-                {item.pack_id: item for item in order}, ResolutionContext()
+                {item.pack_id: item for item in order}
             )
             if difference < 0:
                 assert result == match
@@ -422,13 +421,13 @@ def test_leading_ambiguity_keeps_a_more_confident_match_from_a_weaker_tier(
         match = _contender("match", MatchTier.FTS, 0.95)
         rival = _contender("rival", MatchTier.FTS, 0.95, ambiguous=True)
         result, winner = runner._merge_multiple_results(
-            {"uncertain": ambiguous, "match": match}, ResolutionContext()
+            {"uncertain": ambiguous, "match": match}
         )
         assert winner is None
         assert {c.pack_id for c in result.candidates} == {"uncertain", "match"}
         # Only a resolved rival earns a place beside a stronger ambiguity.
         result, winner = runner._merge_multiple_results(
-            {"uncertain": ambiguous, "rival": rival}, ResolutionContext()
+            {"uncertain": ambiguous, "rival": rival}
         )
         assert result == ambiguous
 
@@ -452,9 +451,7 @@ def test_truncated_pack_blocks_only_matches_it_could_overturn(
             update={"reasons": (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)}
         )
         incomplete._incomplete_tier = truncated
-        result, _ = runner._merge_multiple_results(
-            {"exact": exact, "cut": incomplete}, ResolutionContext()
-        )
+        result, _ = runner._merge_multiple_results({"exact": exact, "cut": incomplete})
         assert result.is_resolved == resolves
         if not resolves:
             assert ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
@@ -491,9 +488,7 @@ def test_code_out_of_scope_admits_only_literal_matches_elsewhere(
                 update={"reasons": (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)}
             )
             other._incomplete_tier = truncated
-        result, winner = runner._merge_multiple_results(
-            {"custom": other, "geo": code}, ResolutionContext()
-        )
+        result, winner = runner._merge_multiple_results({"custom": other, "geo": code})
         assert (result, winner) == ((other, "custom") if kept else (code, "geo"))
 
 

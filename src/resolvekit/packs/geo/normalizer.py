@@ -2,6 +2,9 @@
 
 from resolvekit.core.linking import BaseNormalizer
 
+# Columns of the caller's records with these names are read as codes.
+GEO_CODE_COLUMNS = frozenset({"dcid", "iso3", "iso2", "geonameid"})
+
 
 class GeoNormalizer(BaseNormalizer):
     """Normalizer for geo domain entities.

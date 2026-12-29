@@ -170,6 +170,3 @@ class GenericPack:
     def candidate_ordering_key(self, entity_type: str) -> int | None:
         """Return None, so that custom types do not affect candidate order."""
         return None
-
-    def get_source(self, name: str) -> CandidateSource | None:
-        return next((s for s in self.sources if s.name == name), None)

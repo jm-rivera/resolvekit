@@ -139,7 +139,6 @@ Trace Events (16):
 Timing:
 ----------------------------------------
   Generation: 0.28ms
-  Decision: 0.00ms
   Total: 0.28ms
 ```
 

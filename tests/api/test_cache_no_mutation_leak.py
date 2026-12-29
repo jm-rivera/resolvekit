@@ -1,6 +1,6 @@
 """Callers cannot change a cached result.
 
-``ResolutionResult.reasons``, ``.candidates`` and ``.refinement_hints`` are
+``ResolutionResult.reasons`` and ``.candidates`` are
 tuples, so in-place mutation raises ``AttributeError``.
 """
 
@@ -37,13 +37,11 @@ class TestDetachMutables:
         detached = _detach_mutables(original)
         assert detached.reasons == original.reasons
         assert detached.candidates == original.candidates
-        assert detached.refinement_hints == original.refinement_hints
 
     def test_fields_are_tuples(self) -> None:
         result = _make_result()
         assert isinstance(result.reasons, tuple)
         assert isinstance(result.candidates, tuple)
-        assert isinstance(result.refinement_hints, tuple)
 
     def test_mutation_raises(self) -> None:
         result = _make_result()

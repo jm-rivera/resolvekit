@@ -18,7 +18,6 @@ from resolvekit.core.model import (
     MatchTier,
     Query,
     ReasonCode,
-    RefinementHint,
     ResolutionResult,
     ResolutionStatus,
 )
@@ -130,20 +129,16 @@ class PipelineTiming(BaseModel):
 
     Attributes:
         generation_ms: Candidate generation time
-        constraints_ms: Constraint application time
         features_ms: Feature extraction time
         scoring_ms: Scoring time
-        decision_ms: Decision making time
         total_ms: Total pipeline time
     """
 
     model_config = ConfigDict(frozen=True)
 
     generation_ms: float | None = Field(default=None, ge=0.0)
-    constraints_ms: float | None = Field(default=None, ge=0.0)
     features_ms: float | None = Field(default=None, ge=0.0)
     scoring_ms: float | None = Field(default=None, ge=0.0)
-    decision_ms: float | None = Field(default=None, ge=0.0)
     total_ms: float | None = Field(default=None, ge=0.0)
 
 
@@ -171,7 +166,9 @@ class Scorecard(BaseModel):
         matcher_answers: What each custom matcher answered, or that it rejected
             the text or failed
         applied_rules: How ``min_tier``, a type preference or the first date of a
-            group changed the outcome. Empty when none did
+            group changed the outcome. For a result with the reason
+            ``filtered_by_constraint``, also the filters that removed candidates
+            of the built-in search. A lookup with ``from_system=`` names none
     """
 
     model_config = ConfigDict(frozen=True)
@@ -183,7 +180,6 @@ class Scorecard(BaseModel):
     score: float | None = Field(default=None, ge=0.0, le=1.0)
     match_tier: MatchTier | None = Field(default=None)
     reasons: list[ReasonCode] = Field(default_factory=list)
-    refinement_hints: list[RefinementHint] = Field(default_factory=list)
     primary_source: str | None = Field(default=None)
     winner: CandidateScorecard | None = Field(default=None)
     alternatives: list[CandidateScorecard] = Field(default_factory=list)
@@ -280,7 +276,8 @@ class ScorecardBuilder:
         Args:
             query: The original query
             result: The resolution result
-            trace_events: Optional trace events for FULL verbosity
+            trace_events: Optional trace events. They name the filters that
+                removed candidates, and FULL verbosity lists them
             candidates: Optional full candidate list for detailed breakdown
             pack_id: Optional domain pack identifier
 
@@ -351,7 +348,6 @@ class ScorecardBuilder:
             score=result.score,
             match_tier=result.match_tier,
             reasons=list(result.reasons),
-            refinement_hints=list(result.refinement_hints),
             primary_source=primary_source,
             winner=winner,
             alternatives=alternatives,
@@ -359,7 +355,10 @@ class ScorecardBuilder:
             timing=timing,
             pack_id=winner_pack_id,
             matcher_answers=answers.describe() if answers is not None else [],
-            applied_rules=list(result._applied_rules),
+            applied_rules=[
+                *result._applied_rules,
+                *_filter_rules(result, trace_events),
+            ],
         )
 
     def _build_winner_scorecard(
@@ -636,19 +635,15 @@ class ScorecardBuilder:
         # Event timestamps by phase.
         phases: dict[str, list[datetime]] = {
             "generation": [],
-            "constraint": [],
             "features": [],
             "scoring": [],
-            "decision": [],
         }
 
         event_to_phase = {
             EventType.CANDIDATES_GENERATED: "generation",
             EventType.CANDIDATES_MERGED: "generation",
-            EventType.CONSTRAINT_APPLIED: "constraint",
             EventType.FEATURES_EXTRACTED: "features",
             EventType.SCORED: "scoring",
-            EventType.DECIDED: "decision",
         }
 
         for event in sorted_events:
@@ -668,29 +663,31 @@ class ScorecardBuilder:
                 0.0, (phases["generation"][-1] - first_ts).total_seconds() * 1000
             )
 
-        # Decision runs from the end of the last phase. Events from concurrent
-        # sources interleave, so clamp at 0 to pass PipelineTiming's ge=0 check.
-        decision_ms = None
-        if phases["decision"]:
-            ref_ts = (
-                phases["scoring"][-1:]
-                or phases["features"][-1:]
-                or phases["constraint"][-1:]
-                or phases["generation"][-1:]
-            )
-            if ref_ts:
-                decision_ms = max(
-                    0.0, (phases["decision"][0] - ref_ts[0]).total_seconds() * 1000
-                )
-
         return PipelineTiming(
             generation_ms=generation_ms,
-            constraints_ms=phase_duration_ms("constraint"),
             features_ms=phase_duration_ms("features"),
             scoring_ms=phase_duration_ms("scoring"),
-            decision_ms=decision_ms,
             total_ms=total_ms,
         )
+
+
+def _filter_rules(
+    result: ResolutionResult, trace_events: list[TraceEvent] | None
+) -> list[str]:
+    """Name the filters behind the reason ``filtered_by_constraint``."""
+    if ReasonCode.FILTERED_BY_CONSTRAINT not in result.reasons:
+        return []
+    names = dict.fromkeys(
+        event.source
+        for event in trace_events or ()
+        if event.event_type is EventType.CONSTRAINT_APPLIED
+        and event.source is not None
+        and event.data.get("filtered")
+    )
+    if not names:
+        return []
+    noun = "filter" if len(names) == 1 else "filters"
+    return [f"The {noun} {' and '.join(names)} removed candidates."]
 
 
 def _is_matcher_answer(

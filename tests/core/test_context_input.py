@@ -28,7 +28,7 @@ from resolvekit.core.api.query.context import (
     coerce_context,
 )
 from resolvekit.core.errors import UnknownContextKeyError
-from resolvekit.core.model import CandidateSummary, ResolutionContext
+from resolvekit.core.model import ResolutionContext
 
 
 class _StoreReadError(RuntimeError):
@@ -180,37 +180,6 @@ class TestValidDictCoercion:
         assert result is not None
         assert result.country == "US"
         assert result.parent_ids == ["country/USA"]
-
-
-class TestAmbiguousHintDictForm:
-    def test_cross_type_hint_uses_dict_form(self) -> None:
-        from resolvekit.core.errors import AmbiguousResolutionError
-
-        candidates = [
-            CandidateSummary(entity_id="city/X", entity_type="geo.city", score=0.90),
-            CandidateSummary(
-                entity_id="admin1/Y", entity_type="geo.admin1", score=0.89
-            ),
-        ]
-        err = AmbiguousResolutionError(candidates=candidates)
-        assert err.hint is not None
-        assert "ResolutionContext(" not in err.hint
-        assert "context=" in err.hint or "entity_types" in err.hint
-
-    def test_same_type_hint_no_resolution_context(self) -> None:
-        from resolvekit.core.errors import AmbiguousResolutionError
-
-        candidates = [
-            CandidateSummary(
-                entity_id="country/COD", entity_type="geo.country", score=0.92
-            ),
-            CandidateSummary(
-                entity_id="country/COG", entity_type="geo.country", score=0.91
-            ),
-        ]
-        err = AmbiguousResolutionError(candidates=candidates)
-        assert err.hint is not None
-        assert "ResolutionContext(" not in err.hint
 
 
 class TestSuggestExport:

@@ -42,8 +42,7 @@ def _create_pack_instance(
     """Create pack instance, passing artifact paths for accepted parameters.
 
     This allows custom pack factories to work without requiring them to
-    accept any particular parameter. Built-in packs (geo, org) accept
-    symspell_dict_path and calibrator_path for optional artifact loading.
+    accept any particular parameter.
 
     When *all_loaded* contains multiple modules for the same domain and the
     factory accepts ``symspell_dict_paths_small`` / ``symspell_dict_paths_large``

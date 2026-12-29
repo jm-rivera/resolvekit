@@ -1,10 +1,12 @@
 """SQLite stores built before ``os.fork()`` keep working in the child."""
 
+import faulthandler
 import gc
 import multiprocessing
 import os
 import sqlite3
 import sys
+import tempfile
 import threading
 import warnings
 from contextlib import closing
@@ -70,35 +72,42 @@ def _lookups(store) -> tuple[set[str], list[str], str | None]:
     )
 
 
-def _run_in_child(lookup, close) -> tuple[int | None, object]:
+def _run_in_child(lookup, close=lambda: None) -> tuple[int | None, object]:
     """Fork, run *lookup* and *close* in the child, and return the result.
 
-    The exit code is the number of the parent's connections that the child closed.
+    The exit code is the number of the parent's connections that the child closed. A
+    child that hangs prints the stack of each of its threads and exits. The test
+    then fails with the exit code and the stacks.
     """
     ctx = multiprocessing.get_context("fork")
     results = ctx.SimpleQueue()
 
-    def child() -> None:
-        try:
-            results.put(lookup())
-        except BaseException as exc:
-            results.put(repr(exc))
-        finally:
-            close()
-        # An unreachable connection counts too, even one in a reference cycle.
-        gc.collect()
-        sys.exit(len(_foreign_closes))
+    with tempfile.TemporaryFile("w+") as stacks:
 
-    process = ctx.Process(target=child)
-    with warnings.catch_warnings():
-        # Python 3.12 warns when a process with threads forks.
-        warnings.simplefilter("ignore", DeprecationWarning)
-        process.start()
-    process.join(CHILD_TIMEOUT)
-    if process.is_alive():
-        process.kill()
-        process.join()
-        pytest.fail("child process deadlocked")
+        def child() -> None:
+            faulthandler.dump_traceback_later(CHILD_TIMEOUT, exit=True, file=stacks)
+            try:
+                results.put(lookup())
+            except BaseException as exc:
+                results.put(repr(exc))
+            finally:
+                close()
+            # An unreachable connection counts too, even one in a reference cycle.
+            gc.collect()
+            sys.exit(len(_foreign_closes))
+
+        process = ctx.Process(target=child)
+        with warnings.catch_warnings():
+            # Python 3.12 warns when a process with threads forks.
+            warnings.simplefilter("ignore", DeprecationWarning)
+            process.start()
+        process.join(2 * CHILD_TIMEOUT)
+        if process.is_alive():
+            process.kill()
+            process.join()
+        stacks.seek(0)
+        if (hung := stacks.read()) or process.exitcode < 0:
+            pytest.fail(f"child exited with code {process.exitcode}\n{hung}")
     return process.exitcode, results.get() if not results.empty() else None
 
 
