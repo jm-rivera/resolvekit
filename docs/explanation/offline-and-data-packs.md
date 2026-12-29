@@ -89,8 +89,6 @@ rk.configure(auto_download=True)
 
 With `auto_download=True`, any call that touches a remote module triggers a download transparently. Without it, accessing an unavailable module raises `DataPackNotAvailableError` from `resolvekit.errors`.
 
-`rk.configure()` also accepts `default_to` and `on_missing` to control output format and missing-entity behaviour process-wide — see the [API reference](../reference/api.md) for the full parameter list.
-
 !!! warning "Heads up"
     `RESOLVEKIT_AUTO_DOWNLOAD=1` enables auto-download for the current
     process. Useful in CI pipelines that should self-provision, but not
@@ -155,7 +153,7 @@ After `pip install resolvekit` with no further setup:
 
 Admin-level resolution (provinces, districts, cities) requires the corresponding remote modules.
 
-Entity extraction via `rk.parse()` and `rk.parse_bulk()` requires the `[parsing]` extra (`pip install 'resolvekit[parsing]'`), which installs the `ahocorasick_rs` dependency. Detection spans only the packs that are loaded — sub-national mentions (cities, admin districts) are not detected unless the relevant remote packs have been downloaded.
+Entity extraction via `rk.parse()` and `rk.parse_bulk()` needs no extra. Detection spans only the packs that are loaded — sub-national mentions (cities, admin districts) are not detected unless the relevant remote packs have been downloaded.
 
 ## Next
 
