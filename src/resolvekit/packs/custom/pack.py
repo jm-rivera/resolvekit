@@ -12,7 +12,12 @@ from resolvekit.core.engine import (
 )
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.model import ConstraintRole
-from resolvekit.core.registry import ParsePolicy, RecordRules, RoutingHints
+from resolvekit.core.registry import (
+    ArtifactRules,
+    ParsePolicy,
+    RecordRules,
+    RoutingHints,
+)
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
 from resolvekit.packs.custom.decision import CustomDecisionPolicy
@@ -88,6 +93,7 @@ class GenericPack:
 
     parse_policy = _CUSTOM_PARSE_POLICY
     record_rules = _CUSTOM_RECORD_RULES
+    artifact_rules = ArtifactRules()
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(

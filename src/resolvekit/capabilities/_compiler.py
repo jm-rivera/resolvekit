@@ -55,10 +55,12 @@ class DomainAvailability:
     """Store and artifact facts a loader can supply without materializing indexes."""
 
     fts: Availability = "unknown"
-    spelling: Availability = "unknown"
     code_systems: frozenset[str] = frozenset()
     code_systems_complete: bool = False
     supports_selection: bool = True
+    # The availability of fuzzy retrieval and the reason. None if the number of names
+    # decides it.
+    fuzzy_retrieval: tuple[Availability, str] | None = None
     count_fuzzy_names: Callable[[], int | None] | None = None
 
 
@@ -468,7 +470,7 @@ def _compile_domain(
             ),
         )
 
-    fuzzy = _fuzzy_feature(domain, availability, declarations.get(FuzzyMatching))
+    fuzzy = _fuzzy_feature(availability, declarations.get(FuzzyMatching))
     if not (
         ExactMatching in declarations
         or (FullTextSearch in declarations and availability.fts != "unavailable")
@@ -527,11 +529,9 @@ def _add_matching(
     declarations[matching] = path
 
 
-def _fuzzy_feature(
-    domain: str, availability: DomainAvailability, path: str | None
-) -> Feature:
-    if domain in ("geo", "org"):
-        return _feature(path, *_spelling_availability(domain, availability.spelling))
+def _fuzzy_feature(availability: DomainAvailability, path: str | None) -> Feature:
+    if availability.fuzzy_retrieval is not None:
+        return _feature(path, *availability.fuzzy_retrieval)
     if path is None:
         return _feature(None, "unknown")
     count = availability.count_fuzzy_names() if availability.count_fuzzy_names else None
@@ -549,41 +549,6 @@ def _fuzzy_feature(
         path,
         "conditional",
         f"Brute-force retrieval runs for eligible queries over at most {FUZZY_AUTO_MAX_NAMES:,} stored names",
-    )
-
-
-def _spelling_availability(
-    domain: str, spelling: Availability
-) -> tuple[Availability, str]:
-    if domain == "org":
-        if spelling == "unavailable":
-            return "unavailable", "Org fuzzy retrieval requires a spelling dictionary"
-        if spelling in ("unknown", "partial"):
-            return (
-                spelling,
-                "Org fuzzy retrieval depends on spelling dictionary coverage",
-            )
-        return "conditional", "Org spelling retrieval depends on query eligibility"
-    coverage: dict[Availability, tuple[Availability, str]] = {
-        "unavailable": (
-            "partial",
-            "No Geo spelling dictionary is available; prefix fallback remains available",
-        ),
-        "partial": (
-            "partial",
-            "Geo spelling dictionaries cover only some modules; eligibility depends on query and tier",
-        ),
-        "unknown": (
-            "unknown",
-            "Geo spelling dictionary coverage is unknown; prefix fallback remains available",
-        ),
-    }
-    return coverage.get(
-        spelling,
-        (
-            "conditional",
-            "Geo spelling retrieval depends on query eligibility and dictionary tier",
-        ),
     )
 
 

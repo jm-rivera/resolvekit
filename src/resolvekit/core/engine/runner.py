@@ -70,6 +70,7 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.model.query import NormalizedText, _SpanContext
 from resolvekit.core.model.result import Cause
+from resolvekit.core.registry import SuggestRules
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
 from resolvekit.core.util.normalization import fold_for_match
@@ -80,6 +81,8 @@ logger = logging.getLogger(__name__)
 _ADMITTED_CACHE_MAX = 8
 
 
+# Suggestions check the few types of a pack for every candidate.
+@lru_cache(maxsize=256)
 def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
     """Whether *entity_type* is one of *prefixes* or nested below one."""
     return prefixes is None or any(
@@ -148,6 +151,7 @@ class PipelineRunner:
         groups: LoadedGroups | None = None,
         retired: RetiredRecords | None = None,
         find_parent: Callable[[str], EntityRecord | None] | None = None,
+        suggest_rules: SuggestRules | None = None,
     ) -> None:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
@@ -173,6 +177,7 @@ class PipelineRunner:
         self._decision_policy = decision_policy
         self._budget = budget
         self._pack_id = pack_id
+        self._suggest_rules = suggest_rules or SuggestRules()
         self._code_normalizer: Normalizer = (
             code_normalizer if code_normalizer is not None else BaseNormalizer()
         )
@@ -466,23 +471,21 @@ class PipelineRunner:
         """Keep capped automatic pools separate from explicitly unbounded ones."""
         from resolvekit.core.engine.suggest_rank import (
             FUZZY_AUTO_MAX_NAMES,
-            FUZZY_DENYLIST_PREFIXES,
             FuzzyNameIndex,
             NameRow,
             collect_fuzzy_names,
         )
 
         store = self._require_store()
+        skipped = self._suggest_rules.skip_fuzzy_types
 
         def load(prefixes: frozenset[str] | None, auto: bool) -> list[NameRow] | None:
             limit = FUZZY_AUTO_MAX_NAMES if auto else None
             if auto and prefixes is None:
-                # Exclude denylisted tiers before counting eligible names.
+                # Exclude the skipped types before counting eligible names.
                 try:
                     return collect_fuzzy_names(
-                        store.iter_suggest_names(
-                            entity_type_exclude_prefixes=FUZZY_DENYLIST_PREFIXES
-                        ),
+                        store.iter_suggest_names(entity_type_exclude_prefixes=skipped),
                         limit,
                     )
                 except (NotImplementedError, TypeError):
@@ -591,6 +594,7 @@ class PipelineRunner:
                 entity,
                 query_text,
                 typed=typed,
+                ranked=_has_type(entity.entity_type, self._suggest_rules.ranked_types),
                 pack_id=self._pack_id,
                 store=store,
             )
@@ -617,17 +621,12 @@ class PipelineRunner:
             Every candidate, sorted.
         """
         from resolvekit.core.engine import suggest_rank
-        from resolvekit.core.engine.suggest_rank import (
-            FUZZY_DENYLIST_PREFIXES,
-            sort_key,
-        )
 
         candidates = dict(literals)
         store = self._store
         auto_denied = entity_type_prefixes is not None and any(
-            prefix == deny or prefix.startswith(f"{deny}.")
+            _has_type(prefix, self._suggest_rules.skip_fuzzy_types)
             for prefix in entity_type_prefixes
-            for deny in FUZZY_DENYLIST_PREFIXES
         )
         if (
             store is not None
@@ -670,11 +669,14 @@ class PipelineRunner:
                             pack_id=self._pack_id,
                             entity_type=entity.entity_type,
                             canonical_name=entity.canonical_name,
+                            ranked=_has_type(
+                                entity.entity_type, self._suggest_rules.ranked_types
+                            ),
                             store=store,
                         )
                 start = end
 
-        return sorted(candidates.values(), key=sort_key)
+        return sorted(candidates.values(), key=suggest_rank.sort_key)
 
     def resolve_detailed(
         self,

@@ -418,7 +418,7 @@ def test_unknown_codes_name_the_system_that_has_them(geo):
 
 
 def test_a_spelling_correction_is_named(geo):
-    guesses = ["Frnace", "Atlantis", "France", "Atlantis"]
+    guesses = ["Frnace", "Grmany", "France", "Grmany"]
     names = {text: geo.resolve(text, to="name") for text in guesses}
     for ask, answer in (
         (geo.group("High income").contains, True),
@@ -428,7 +428,7 @@ def test_a_spelling_correction_is_named(geo):
             assert ask(guesses) == [answer] * 4
         note = _message(caught).splitlines()[-1]
         assert "3 rows" in note
-        for text in ("Frnace", "Atlantis"):
+        for text in ("Frnace", "Grmany"):
             assert f"{text!r} read as {names[text]}" in note
         with warnings.catch_warnings():
             warnings.simplefilter("error")

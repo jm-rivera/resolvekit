@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit import Resolver
+from resolvekit.specs import Column
+
 
 def _make_suggest_db(db_path: Path, *, with_prominence: bool = True) -> None:
     """Minimal FTS5-enabled DB for suggest tests.
@@ -234,7 +237,7 @@ class TestSortKey:
         prominence: float = 0.0,
         name_kind_rank: int = 0,
         matched_value_norm: str = "abc",
-        entity_type: str = "geo.country",
+        ranked: bool = True,
     ):
         from resolvekit.core.engine.suggest_rank import MatchClass, SuggestCandidate
 
@@ -250,7 +253,8 @@ class TestSortKey:
             matched_value_norm=matched_value_norm,
             match_score=None,
             pack_id="geo",
-            entity_type=entity_type,
+            entity_type="geo.country",
+            ranked=ranked,
             canonical_name="Test",
             matched_value="Test",
         )
@@ -289,13 +293,11 @@ class TestSortKey:
             match_class=MatchClass.EXACT_PREFIX,
             exact_match=True,
             prominence=0.02,
-            entity_type="geo.admin4",
         )
         famous_prefix = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX,
             exact_match=False,
             prominence=0.95,
-            entity_type="geo.country",
         )
         assert sort_key(famous_prefix) < sort_key(obscure_exact)
 
@@ -308,13 +310,11 @@ class TestSortKey:
             match_class=MatchClass.EXACT_PREFIX,
             exact_match=True,
             prominence=0.8,
-            entity_type="geo.continental_union",
         )
         more_prominent_prefix = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX,
             exact_match=False,
             prominence=1.0,
-            entity_type="geo.country",
         )
         assert sort_key(prominent_exact) < sort_key(more_prominent_prefix)
 
@@ -327,13 +327,12 @@ class TestSortKey:
             match_class=MatchClass.EXACT_PREFIX,
             exact_match=True,
             prominence=0.0,
-            entity_type="org.igo",
+            ranked=False,
         )
         famous_prefix = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX,
             exact_match=False,
             prominence=0.99,
-            entity_type="geo.country",
         )
         assert sort_key(org_exact) < sort_key(famous_prefix)
 
@@ -369,48 +368,77 @@ class TestSortKey:
         assert [c.entity_id for c in sorted1] == [c.entity_id for c in sorted2]
 
 
-class TestRankingQuality:
-    def test_geo_country_is_ranked(self) -> None:
-        from resolvekit.core.engine.suggest_rank import ranking_quality
+def _suggest(rows, query, *, domain, **options):
+    """Return what ``suggest()`` finds in records of the user."""
+    with Resolver.from_records(
+        rows,
+        name="name",
+        aliases="alias",
+        entity_type=Column("kind"),
+        domain=domain,
+        cache=False,
+        warm=False,
+    ) as resolver:
+        return resolver.suggest(query, **options)
 
-        assert ranking_quality("geo.country") == "ranked"
 
-    def test_geo_country_subtype_is_ranked(self) -> None:
-        from resolvekit.core.engine.suggest_rank import ranking_quality
+class TestTypeRules:
+    """The pack of a domain says which entity types are ranked or skip fuzzy."""
 
-        # A subtype of a ranked prefix is also ranked
-        assert ranking_quality("geo.country.overseas") == "ranked"
+    @pytest.mark.parametrize(
+        ("domain", "entity_type", "quality"),
+        [
+            ("geo", "geo.country", "ranked"),
+            ("geo", "geo.country.overseas", "ranked"),
+            ("geo", "geo.countryside", "unranked"),
+            ("geo", "geo.subregion", "ranked"),
+            ("geo", "geo.region", "ranked"),
+            ("geo", "geo.continental_union", "ranked"),
+            ("geo", "geo.continent", "unranked"),
+            *[("geo", f"geo.admin{level}", "ranked") for level in range(1, 6)],
+            ("geo", "geo.city", "ranked"),
+            ("org", "org.igo", "unranked"),
+            ("custom", "geo.country", "unranked"),
+        ],
+    )
+    @pytest.mark.parametrize("query", ["alde", "aldenhem"])
+    def test_ranking_quality(self, domain, entity_type, quality, query) -> None:
+        (hit,) = _suggest(
+            [{"name": "Aldenham", "alias": None, "kind": entity_type}],
+            query,
+            domain=domain,
+            fuzzy="always",
+        )
+        assert hit.ranking_quality == quality
 
-    def test_region_tiers_are_ranked(self) -> None:
-        from resolvekit.core.engine.suggest_rank import ranking_quality
+    @pytest.mark.parametrize(
+        ("domain", "first"), [("geo", "Germany"), ("custom", "Arbanère")]
+    )
+    def test_a_complete_name_needs_prominence_in_a_ranked_type(
+        self, domain, first
+    ) -> None:
+        # Records of the user have no prominence.
+        rows = [
+            {"name": "Germany", "alias": None, "kind": "geo.country"},
+            {"name": "Arbanère", "alias": "Germ", "kind": "geo.city"},
+        ]
+        hits = _suggest(rows, "germ", domain=domain)
+        assert len(hits) == 2
+        assert hits[0].canonical_name == first
 
-        # Region tiers carry containment-derived prominence.
-        assert ranking_quality("geo.subregion") == "ranked"
-        assert ranking_quality("geo.region") == "ranked"
-        assert ranking_quality("geo.continental_union") == "ranked"
-
-    def test_geo_continent_is_unranked(self) -> None:
-        from resolvekit.core.engine.suggest_rank import ranking_quality
-
-        # Continents have no prominence data and are unranked.
-        assert ranking_quality("geo.continent") == "unranked"
-
-    def test_geo_admin_tiers_are_ranked(self) -> None:
-        """All sub-country admin tiers carry prominence in the shipped packs."""
-        from resolvekit.core.engine.suggest_rank import ranking_quality
-
-        for tier in ("geo.admin1", "geo.admin3", "geo.admin4", "geo.admin5"):
-            assert ranking_quality(tier) == "ranked"
-
-    def test_org_is_unranked(self) -> None:
-        from resolvekit.core.engine.suggest_rank import ranking_quality
-
-        assert ranking_quality("org.igo") == "unranked"
-
-    def test_none_type_is_unranked(self) -> None:
-        from resolvekit.core.engine.suggest_rank import ranking_quality
-
-        assert ranking_quality(None) == "unranked"
+    @pytest.mark.parametrize("entity_type", ["geo.city", "geo.city.ward", None])
+    @pytest.mark.parametrize(
+        ("domain", "fuzzy", "found"),
+        [("geo", "auto", 0), ("geo", "always", 1), ("custom", "auto", 1)],
+    )
+    def test_automatic_fuzzy_skips_the_types_of_the_pack(
+        self, domain, fuzzy, found, entity_type
+    ) -> None:
+        rows = [{"name": "New York City", "alias": None, "kind": "geo.city.ward"}]
+        hits = _suggest(
+            rows, "nuw york", domain=domain, fuzzy=fuzzy, entity_type=entity_type
+        )
+        assert len(hits) == found
 
 
 class TestNameKindRank:
@@ -557,79 +585,6 @@ class TestFuzzyCandidates:
         if result:
             assert result[0].match_score is not None
             assert 0 <= result[0].match_score <= 100
-
-    def test_fuzzy_denylist_geo_city(self, tmp_path: Path) -> None:
-        """auto policy must not run fuzzy when entity_type_prefixes is geo.city."""
-        db = tmp_path / "city.db"
-        conn = sqlite3.connect(db)
-        conn.executescript(
-            """
-            CREATE TABLE entities (
-                entity_id TEXT PRIMARY KEY,
-                entity_type TEXT NOT NULL,
-                canonical_name TEXT NOT NULL,
-                canonical_name_norm TEXT NOT NULL,
-                valid_from TEXT,
-                valid_until TEXT,
-                attrs_json TEXT
-            );
-            CREATE TABLE names (
-                entity_id TEXT NOT NULL,
-                name_kind TEXT NOT NULL,
-                value TEXT NOT NULL,
-                value_norm TEXT NOT NULL,
-                lang TEXT,
-                is_preferred INTEGER DEFAULT 0
-            );
-            CREATE TABLE codes (
-                entity_id TEXT NOT NULL,
-                system TEXT NOT NULL,
-                value TEXT NOT NULL,
-                value_norm TEXT NOT NULL,
-                PRIMARY KEY (entity_id, system)
-            );
-            CREATE TABLE relations (
-                entity_id TEXT NOT NULL,
-                relation_type TEXT NOT NULL,
-                target_id TEXT NOT NULL,
-                valid_from TEXT,
-                valid_until TEXT
-            );
-            CREATE VIRTUAL TABLE names_fts USING fts5(
-                entity_id,
-                value_norm,
-                content='names',
-                content_rowid='rowid'
-            );
-
-            INSERT INTO entities VALUES
-                ('city/NYC', 'geo.city', 'New York City', 'new york city',
-                 NULL, NULL, NULL);
-            INSERT INTO names VALUES
-                ('city/NYC', 'canonical', 'New York City', 'new york city', 'en', 1);
-            INSERT INTO names_fts(entity_id, value_norm) VALUES
-                ('city/NYC', 'new york city');
-            """
-        )
-        conn.commit()
-        conn.close()
-
-        runner = _make_runner(db, pack_id="geo")
-        try:
-            results = runner.suggest_prefix(
-                query_norm="nuw york",  # typo that only fuzzy would catch
-                top_k=5,
-                entity_type_prefixes=frozenset({"geo.city"}),
-                fuzzy="auto",
-            )
-            from resolvekit.core.engine.suggest_rank import MatchClass
-
-            for r in results:
-                assert r.match_class != MatchClass.FUZZY, (
-                    "geo.city should be excluded from fuzzy under auto policy"
-                )
-        finally:
-            runner.close()
 
 
 class TestSinglePackSuggestPrefix:
