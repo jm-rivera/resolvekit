@@ -50,6 +50,8 @@
 
 **Fixed.** `primary_source` on the scorecard from `explain()` names the source that decided the match. It used to name the source with the highest score, which was often the fuzzy comparison that every candidate gets, even for a stored alias such as "Gates Foundation".
 
+**Fixed.** `diagnostics.inspect()` lists code matches in the order of their code systems' names. The order used to change between runs, and so did the system shown for an entity that several systems match. `Resolver.store_for_domain()` accepts only the exact name of a loaded domain. `store_for_domain("g")` returned the `geo` store and now raises `ValueError`.
+
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.development_finance_provider"` resolves a donor name shared by a provider, its reporting agency and a lender to the provider. It applies only when exactly one entity of that type carries the text as a code or name.
 
 **Changed behaviour.** A country in the `parent_ids` context, such as `"country/KEN"`, now excludes the national aid agencies of other donors, so "Ministry of Industry and Trade" no longer matches the Czech agency under it. The `country` context is still only a hint. Leave the country out of `parent_ids` to search every donor's agencies.

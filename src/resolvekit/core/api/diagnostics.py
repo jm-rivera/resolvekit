@@ -73,6 +73,9 @@ class _DiagnosticsNamespace:
         matches, exact name matches, and the top-5 fuzzy candidates
         (unfiltered by the decision-policy confidence threshold).
 
+        Code matches are ordered by the name of the code system. An entity that
+        several systems match is listed once, under the first of them.
+
         This is a debugging tool. Use ``resolver.resolve()`` for production
         resolution.
 

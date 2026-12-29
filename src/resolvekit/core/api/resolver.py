@@ -3622,11 +3622,8 @@ class Resolver:
     def store_for_domain(self, domain: str) -> "EntityStore":
         """Return the EntityStore backing this resolver for the given domain.
 
-        Looks up the store by exact domain key first, then by prefix match
-        (e.g. ``"geo"`` matches a pack registered as ``"geo_v2"``).
-
         Args:
-            domain: Domain pack ID (e.g. ``"geo"`` or ``"org"``).
+            domain: Exact domain pack ID (e.g. ``"geo"`` or ``"org"``).
 
         Returns:
             The :class:`~resolvekit.core.store.EntityStore` for that domain.

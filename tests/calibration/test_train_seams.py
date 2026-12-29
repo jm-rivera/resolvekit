@@ -187,19 +187,20 @@ def test_resolver_store_for_domain_same_instance_as_runner(geo_datapack: Path) -
         # Reach into the runner to verify store identity
         runner = resolver._runner
         stores: dict = getattr(runner, "_stores", {})
-        expected = stores.get("geo") or next(
-            (s for k, s in stores.items() if k.startswith("geo")), None
-        )
+        expected = stores.get("geo")
         assert expected is not None, "runner._stores has no geo entry"
         assert store is expected
 
 
-def test_resolver_store_for_domain_unknown_raises(geo_datapack: Path) -> None:
-    """store_for_domain raises ValueError for an unknown domain."""
+@pytest.mark.parametrize("domain", ["org", "g", ""])
+def test_resolver_store_for_domain_unknown_raises(
+    geo_datapack: Path, domain: str
+) -> None:
+    """store_for_domain raises ValueError unless the name is a loaded domain."""
     from resolvekit.core.api.resolver import Resolver
 
     with (
         Resolver.from_datapacks(datapack_paths=[geo_datapack]) as resolver,
-        pytest.raises(ValueError, match="org"),
+        pytest.raises(ValueError),
     ):
-        resolver.store_for_domain("org")
+        resolver.store_for_domain(domain)

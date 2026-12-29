@@ -278,7 +278,7 @@ class ResolverBackend(Protocol):
         ...
 
     def store_for_domain(self, domain: str) -> EntityStore:
-        """Return the EntityStore for the given domain.
+        """Return the EntityStore whose domain pack ID equals *domain*.
 
         Raises:
             ValueError: If no store is found for the given domain.

@@ -583,8 +583,7 @@ class PipelineRunner:
     def store_for_domain(self, domain: str) -> EntityStore:
         """Return the EntityStore for the given domain.
 
-        Single-pack runners hold exactly one store; the domain must match this
-        runner's pack ID (exact or prefix) or ``ValueError`` is raised.
+        A single-pack runner holds one store, so *domain* must equal its pack ID.
 
         Raises:
             ValueError: If the runner has no store or the domain doesn't match.
@@ -593,9 +592,7 @@ class PipelineRunner:
             raise ValueError(
                 f"Cannot find EntityStore for domain '{domain}': runner has no store"
             )
-        if self._pack_id is not None and (
-            self._pack_id == domain or self._pack_id.startswith(domain)
-        ):
+        if self._pack_id is not None and self._pack_id == domain:
             return self._store
         raise ValueError(
             f"Cannot find EntityStore for domain '{domain}'. "
