@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -16,8 +15,6 @@ import pytest
 def test_native_calls_do_not_import_optional_dependencies(
     parse_geo_datapack: Path, kind: str, operation: str
 ) -> None:
-    if operation == "parse_bulk" and importlib.util.find_spec("ahocorasick_rs") is None:
-        pytest.skip("requires parsing extra")
     script = """
 import sys
 from resolvekit import Resolver
@@ -33,7 +30,8 @@ if operation == 'parse_bulk':
 else:
     kwargs = {'context': {'country': 'US'}} if operation == 'bulk_context' else {}
     result = resolver.bulk(values=values, to='iso3', **kwargs)
-    expected = None if kwargs else ('KEN' if kind == 'dict' else 'USA')
+    # Kenya is outside the United States.
+    expected = 'USA' if kind != 'dict' else None if kwargs else 'KEN'
     assert result == ({'United States': expected} if kind == 'dict' else
                       [expected] if kind == 'list' else (expected,))
 assert not {'pandas', 'polars', 'numpy'} & sys.modules.keys()

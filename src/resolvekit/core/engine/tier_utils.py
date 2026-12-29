@@ -8,6 +8,7 @@ importing the full runner module.
 
 import unicodedata
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from typing import NamedTuple
 
 from rapidfuzz.distance import OSA
@@ -194,6 +195,16 @@ _ONE_EDIT_LETTERS = 5
 _TWO_EDIT_LETTERS = 9
 
 
+@lru_cache(maxsize=16)
+def _typed_forms(typed: str) -> tuple[int, str, str]:
+    """Return the letter count and the two folds of *typed*.
+
+    Cached because every candidate of one query is compared with the same text.
+    """
+    letters = sum(unicodedata.category(char)[0] in "LM" for char in typed)
+    return letters, fold_for_match(typed), without_accents(typed)
+
+
 def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     """Return whether *candidate* corrects more letters than *typed* allows.
 
@@ -208,9 +219,8 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     """
     if not is_spelling_correction(candidate):
         return False
-    letters = sum(unicodedata.category(char)[0] in "LM" for char in typed)
+    letters, folded, unaccented = _typed_forms(typed)
     allowed = (letters >= _ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
-    folded, unaccented = fold_for_match(typed), without_accents(typed)
     for evidence in candidate.sources:
         if edits := _wrong_letters(evidence):
             text = evidence.matched_value or ""

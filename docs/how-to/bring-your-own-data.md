@@ -112,6 +112,18 @@ report.linked, report.minted, report.skipped   # (2, 0, 1)
 report.resolver.entity("Kenya").attributes["gdp_usd_bn"]   # 113.4
 ```
 
+An attribute is also an output. An entity without it follows the same
+[`on_missing` rule](convert-between-code-systems.md#fall-back-when-a-code-is-missing)
+as one without a code:
+
+```python
+r = report.resolver
+r.resolve("Kenya", to="gdp_usd_bn")                      # 113.4
+r.bulk(values=["Kenya", "France"], to="gdp_usd_bn")      # [113.4, None]
+```
+
+A list in `to=`, `default_to` and views from `r.to()` return text, here `"113.4"`.
+
 Matching is case-insensitive on code values, so `"KEN"`, `"ken"`, and `"Ken"` all link
 to the same entity.
 
@@ -129,7 +141,7 @@ to the same entity.
 
 `AugmentResult` fields: `resolver`, `linked`, `minted`, `skipped`, `ambiguous`, `errors`.
 
-`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A column named in `columns` must exist, and a missing one raises `ValueError`.
+`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases` or `add_attrs`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, which names its columns itself.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse

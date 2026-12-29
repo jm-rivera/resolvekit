@@ -34,6 +34,11 @@ def weakest_accepted(min_tier: MinTier | None) -> MatchTier | None:
     return weakest
 
 
+def min_tier_name(weakest: MatchTier) -> str:
+    """Return the ``min_tier`` value whose weakest accepted tier is *weakest*."""
+    return next(name for name, tier in _WEAKEST_ACCEPTED.items() if tier is weakest)
+
+
 def reaches_tier(
     match: ResolutionResult | CandidateSummary, weakest: MatchTier | None
 ) -> bool:

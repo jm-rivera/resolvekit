@@ -44,7 +44,11 @@ class Capability:
 
 @dataclass(frozen=True, slots=True)
 class ExactMatching(Capability):
-    """Look up eligible stored codes, names and aliases."""
+    """Look up eligible stored codes, names and aliases.
+
+    Weaker candidates are not looked up, so they cannot make an exact match
+    ambiguous. With ``min_tier="exact"`` on a call, they can.
+    """
 
     type: Literal["exact_matching"] = field(
         default="exact_matching", init=False, repr=False
@@ -385,7 +389,17 @@ _Unscoped = (
 
 @dataclass(frozen=True, slots=True, init=False)
 class ForDomain(Capability):
-    """Contribute an explicit group to a single active domain."""
+    """Declare capabilities for a single active domain.
+
+    For that domain, matching methods declared here replace all unscoped ones. A
+    ``ConfidenceThreshold`` or ``PreferTypes`` replaces the unscoped one. A
+    ``Matcher`` is added to the unscoped ones. The position of ``ForDomain`` in
+    the selection has no effect on this.
+
+    Attributes:
+        domain: The active domain, such as ``"geo"`` or ``"org"``.
+        capabilities: The declarations for it. ``ForDomain`` cannot be nested.
+    """
 
     type: Literal["for_domain"] = field(default="for_domain", init=False, repr=False)
     domain: Annotated[str, Field(strict=True, pattern=r"\S")]

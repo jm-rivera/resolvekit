@@ -156,7 +156,7 @@ def test_keep_preserves_invalid_value_separately_from_missing_policy(
         to="iso3",
         output="record",
         on_error="keep",
-        not_found="missing",
+        fill_value="missing",
     )
     assert [row["value"] for row in result.values] == ["FRA", True, "missing"]
     assert result.source[1].status is ResolutionStatus.ERROR

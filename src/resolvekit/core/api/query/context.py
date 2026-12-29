@@ -2,8 +2,8 @@
 
 Accepts ``dict | ResolutionContext | None`` at every public surface and
 normalizes to a validated ``ResolutionContext | None``.  Country *names* are
-resolved to ISO alpha-2 codes via the caller's resolver so that ``ResolutionContext``
-itself stays a strict ISO-typed value object.
+resolved to codes via the caller's resolver, so that ``ResolutionContext`` itself
+holds only codes: ISO alpha-2 where the country has one.
 """
 
 from __future__ import annotations
@@ -16,11 +16,12 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import ReasonCode
+from resolvekit.core.model.result import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.model import EntityRecord
 
 # The set of valid dict keys, derived from ResolutionContext field names so it
 # stays in sync if the model ever gains or loses a field.
@@ -120,18 +121,15 @@ def _looks_like_iso_code(value: str) -> bool:
     )
 
 
-def _iso2_or_id_tail(entity_id: str, resolver: Resolver) -> str | None:
-    """Return *entity_id*'s ISO alpha-2 code, falling back to its id tail.
+def _country_code(entity: EntityRecord | None, entity_id: str) -> str | None:
+    """Return the code that names the country in a ``ResolutionContext``.
 
-    Looks the entity up to read its ``iso2``; if that's missing, strips the
-    prefix (``"country/GEO"`` → ``"GEO"``).  Returns ``None`` when neither
-    yields a usable code.
+    This is the ISO alpha-2 code, else the ISO alpha-3 code, else the code in the
+    entity ID, such as ``"ATB"`` for ``"country/ATB"``. Returns ``None`` when the
+    country has none of them.
     """
-    entity = resolver._runner.get_entity(entity_id)
-    if entity is not None:
-        iso2 = getattr(entity, "iso2", None)
-        if iso2:
-            return iso2
+    if entity is not None and (code := entity.iso2 or entity.iso3):
+        return code
     code = entity_id.split("/", 1)[-1]
     return code if _looks_like_iso_code(code) else None
 
@@ -139,14 +137,17 @@ def _iso2_or_id_tail(entity_id: str, resolver: Resolver) -> str | None:
 def _resolve_country_name(
     name: str, resolver: Resolver, deadline: float | None = None
 ) -> str:
-    """Resolve a country name to an ISO alpha-2 code via *resolver*'s country tier.
+    """Resolve a country name to its context code via *resolver*'s country tier.
 
     Uses ``entity_types={'geo.country'}`` to restrict lookup to the country
     tier, so "Georgia" resolves to the country GEO, not the US state.
 
     Raises:
         ValueError: When the name is unresolvable or ambiguous.
+        ResolutionError: When the lookup fails.
     """
+    from resolvekit.core.errors import _resolution_error
+
     timeout = deadline - time.monotonic() if deadline is not None else None
     check_deadline(deadline)
     result = resolver._resolve_label(
@@ -157,6 +158,8 @@ def _resolve_country_name(
     check_deadline(deadline)
     if ReasonCode.TIMEOUT in result.reasons:
         raise TimeoutError("country name lookup timed out")
+    if result.status is ResolutionStatus.ERROR:
+        raise _resolution_error(name, result)
 
     unresolvable = ValueError(
         f"cannot resolve country name {name!r} to an ISO code; "
@@ -165,17 +168,20 @@ def _resolve_country_name(
 
     if result.is_resolved:
         if result.entity_id is not None:
-            # Prefer the already-hydrated entity's iso2 to skip a store read.
-            iso2 = getattr(result.entity, "iso2", None) if result.entity else None
-            code = iso2 or _iso2_or_id_tail(result.entity_id, resolver)
+            # Prefer the already-hydrated entity to skip a store read.
+            entity = result.entity or resolver._runner.get_entity(result.entity_id)
+            code = _country_code(entity, result.entity_id)
             check_deadline(deadline)
             if code:
+                # The country is loaded, even if no lookup of the code finds it.
+                resolver._found_countries.add(code.upper())
                 return code
         raise unresolvable
 
     if result.is_ambiguous and result.candidates:
         codes = [
-            _iso2_or_id_tail(c.entity_id, resolver) or c.entity_id.split("/", 1)[-1]
+            _country_code(resolver._runner.get_entity(c.entity_id), c.entity_id)
+            or c.entity_id.split("/", 1)[-1]
             for c in result.candidates[:2]
         ]
         check_deadline(deadline)
@@ -198,7 +204,7 @@ def coerce_context(
 
     Empty dict ≡ None. Unknown keys raise UnknownContextKeyError listing
     valid keys. A dict-form ``country`` name (e.g. "France") is resolved to
-    its ISO alpha-2 via *resolver*'s country tier; an unresolvable or
+    its code via *resolver*'s country tier; an unresolvable or
     ambiguous name raises ValueError naming the input.
 
     Args:

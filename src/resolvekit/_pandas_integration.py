@@ -11,13 +11,14 @@ Call site::
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from resolvekit.core.api.output_spec import UNSET
 
 if TYPE_CHECKING:
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model.crosswalk import Crosswalk
 
 _REGISTERED: bool = False
 
@@ -60,11 +61,14 @@ def register() -> None:
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
-            not_found: str = "null",
+            not_found: Literal["null", "raise"] = "null",
+            fill_value: str | None = None,
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
+            timeout: float | None = None,
         ) -> pd.Series:
             """Resolve the Series and pivot to a code or attribute.
 
@@ -83,16 +87,21 @@ def register() -> None:
                     ``UnknownContextKeyError`` listing the valid keys.
                     Dict values may be a ``pd.Series`` for per-row context.
                 from_system: Force code-system for lookup.
-                not_found: ``"null"`` (default), ``"raise"``, or sentinel string.
+                not_found: ``"null"`` (default) or ``"raise"``.
+                fill_value: String to write in rows without a match.
                 on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
                     Controls what happens when a per-row resolution raises an
                     unexpected error.  ``"raise"`` propagates the exception;
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                crosswalk: Reviewed mappings that bypass resolution. See
+                    :func:`resolvekit.bulk`.
                 min_tier: Weakest kind of match to accept: ``"exact"``,
                     ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
                 prefer_types: Entity types that break a tie. See
+                    :func:`resolvekit.bulk`.
+                timeout: Time budget in seconds shared by all rows. See
                     :func:`resolvekit.bulk`.
 
             Returns:
@@ -104,10 +113,13 @@ def register() -> None:
                 context=context,
                 from_system=from_system,
                 not_found=not_found,
+                fill_value=fill_value,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
+                crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,
+                timeout=timeout,
             )
 
         def bulk(
@@ -118,11 +130,14 @@ def register() -> None:
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
-            not_found: str = "null",
+            not_found: Literal["null", "raise"] = "null",
+            fill_value: str | None = None,
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
+            timeout: float | None = None,
         ) -> object:
             """Run bulk resolution on the Series.
 
@@ -142,16 +157,21 @@ def register() -> None:
                     ``UnknownContextKeyError`` listing the valid keys.
                     Dict values may be a ``pd.Series`` for per-row context.
                 from_system: Force code-system for lookup.
-                not_found: ``"null"`` (default), ``"raise"``, or sentinel.
+                not_found: ``"null"`` (default) or ``"raise"``.
+                fill_value: String to write in rows without a match.
                 on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
                     Controls what happens when a per-row resolution raises an
                     unexpected error.  ``"raise"`` propagates the exception;
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                crosswalk: Reviewed mappings that bypass resolution. See
+                    :func:`resolvekit.bulk`.
                 min_tier: Weakest kind of match to accept: ``"exact"``,
                     ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
                 prefer_types: Entity types that break a tie. See
+                    :func:`resolvekit.bulk`.
+                timeout: Time budget in seconds shared by all rows. See
                     :func:`resolvekit.bulk`.
 
             Returns:
@@ -169,10 +189,13 @@ def register() -> None:
                 context=context,
                 from_system=from_system,
                 not_found=not_found,
+                fill_value=fill_value,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
+                crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,
+                timeout=timeout,
             )
 
     _REGISTERED = True

@@ -209,25 +209,6 @@ class PipelineRunner:
         if self._store is not None:
             self._store.close()
 
-    def apply_confidence_threshold(self, *, threshold: float) -> bool:
-        """Set confidence_threshold on the decision policy if it supports one.
-
-        Args:
-            threshold: New minimum calibrated score for RESOLVED results.
-
-        Returns:
-            True if the policy was updated, False if the policy does not
-            expose a confidence_threshold (caller may wish to warn).
-        """
-        from resolvekit.core.engine.decision import (
-            ThresholdDecisionPolicy,
-        )  # local to avoid circular
-
-        if isinstance(self._decision_policy, ThresholdDecisionPolicy):
-            self._decision_policy.confidence_threshold = threshold
-            return True
-        return False
-
     @property
     def trace_sink(self) -> TraceSink:
         """Return the trace sink for event collection."""
@@ -531,6 +512,11 @@ class PipelineRunner:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
 
+    @cached_property
+    def available_attributes(self) -> frozenset[str]:
+        """Return the names of all entity attributes in this pack's store."""
+        return self._view.available_attributes()
+
     def get_reverse_relations(
         self,
         *,
@@ -612,8 +598,7 @@ class PipelineRunner:
     def store_for_domain(self, domain: str) -> EntityStore:
         """Return the EntityStore for the given domain.
 
-        Single-pack runners hold exactly one store; the domain must match this
-        runner's pack ID (exact or prefix) or ``ValueError`` is raised.
+        A single-pack runner holds one store, so *domain* must equal its pack ID.
 
         Raises:
             ValueError: If the runner has no store or the domain doesn't match.
@@ -622,9 +607,7 @@ class PipelineRunner:
             raise ValueError(
                 f"Cannot find EntityStore for domain '{domain}': runner has no store"
             )
-        if self._pack_id is not None and (
-            self._pack_id == domain or self._pack_id.startswith(domain)
-        ):
+        if self._pack_id is not None and self._pack_id == domain:
             return self._store
         raise ValueError(
             f"Cannot find EntityStore for domain '{domain}'. "
@@ -1239,15 +1222,24 @@ class PipelineRunner:
             return result
 
         typed = query.normalized.normalized
-        weak = {
-            c.entity_id
-            for c in candidates
-            if is_weak_correction(typed, c)
-            and not self._starts_a_name(typed, c.entity_id)
-        }
         partial = self._partial_names(typed, candidates, result)
-        refused = weak | partial
-        if not refused or (result.is_resolved and result.entity_id not in refused):
+
+        def is_weak(candidate: Candidate) -> bool:
+            return is_weak_correction(typed, candidate) and not self._starts_a_name(
+                typed, candidate.entity_id
+            )
+
+        # Only the winner matters to a resolved result, so test it first.
+        if (
+            result.is_resolved
+            and result.entity_id not in partial
+            and not any(
+                is_weak(c) for c in candidates if c.entity_id == result.entity_id
+            )
+        ):
+            return result
+        refused = partial | {c.entity_id for c in candidates if is_weak(c)}
+        if not refused:
             return result
 
         others = [c for c in candidates if c.entity_id not in refused]

@@ -1,6 +1,6 @@
 # How to handle ambiguous matches
 
-Some inputs genuinely match more than one entity. "Congo" maps to both the Democratic Republic of the Congo (`country/COD`) and the Republic of the Congo (`country/COG`) at equal confidence. resolvekit doesn't silently pick one — it tells you there's a collision and lets you decide what to do.
+Some inputs genuinely match more than one entity. "Congo" maps to both the Democratic Republic of the Congo (`country/COD`) and the Republic of the Congo (`country/COG`), with close scores (0.941 and 0.934). resolvekit doesn't silently pick one — it tells you there's a collision and lets you decide what to do.
 
 ## The three behaviors
 
@@ -46,7 +46,7 @@ entity_id = rk.resolve_id("Congo", on_ambiguous="best")
 # "country/COD"
 ```
 
-`"best"` returns whichever candidate has the highest confidence score. When two candidates are tied — as `COD` and `COG` are — the tie is broken by internal ranking heuristics, not a guarantee. Use `"best"` only when a wrong answer is better than no answer (reporting, fuzzy deduplication), not when accuracy matters.
+`"best"` returns whichever candidate has the highest confidence score. For "Congo" that is `COD`, whose score is higher by less than 0.01. A gap that small does not show which country was meant. Use `"best"` only when a wrong answer is better than no answer (reporting, fuzzy deduplication), not when accuracy matters.
 
 ## Reading the AMBIGUOUS repr
 

@@ -15,11 +15,12 @@ def test_legacy_declared_id_fallback_is_recorded_in_cached_datapack(
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     for _ in range(2):
         with (
-            pytest.warns(DeprecationWarning, match="ID column 'key'"),
+            pytest.warns(DeprecationWarning, match="ID column 'key'") as caught,
             Resolver.from_records(
                 [row], id="key", name="name", cache=True, warm=False
             ) as base,
         ):
+            assert caught[0].filename == __file__
             path = base._selection.bases[0].load_path
             assert base.resolve_id("Copper Finch") == "custom/0"
             with pytest.raises(FingerprintError, match="missing or null declared IDs"):

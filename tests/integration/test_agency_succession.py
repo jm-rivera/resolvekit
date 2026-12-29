@@ -112,7 +112,7 @@ def test_ifu_is_never_the_international_finance_corporation(mode: RoutingMode) -
         {"entity_types": ["org.development_finance_provider"]},
         {"as_of": "2030-01-01"},
     ]
-    domains = [None, "org", ["geo", "org"]] if mode is RoutingMode.EXPLICIT else [None]
+    domains = [None, "org", ["geo", "org"]]
     with Resolver.auto(routing_mode=mode, warm=False) as resolver:
         for text, context, domain in product(
             ["IFU", "ifu", "Ifu", "I.F.U.", "(IFU)", "IFU Denmark"], contexts, domains
