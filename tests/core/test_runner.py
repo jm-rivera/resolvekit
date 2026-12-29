@@ -16,7 +16,7 @@ class TestPipelineRunner:
         runner = PipelineRunner(
             trace_sink=NullTraceSink(),
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
         assert runner is not None
@@ -30,7 +30,7 @@ class TestPipelineRunner:
         runner = PipelineRunner(
             trace_sink=NullTraceSink(),
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -121,11 +121,11 @@ class TestPipelineRunner:
                     return ResolutionResult(
                         status=ResolutionStatus.RESOLVED,
                         entity_id=top.entity_id,
-                        confidence=top.scores.calibrated_score,
+                        score=top.scores.calibrated_score,
                         candidates=[
                             CandidateSummary(
                                 entity_id=top.entity_id,
-                                confidence=top.scores.calibrated_score,
+                                score=top.scores.calibrated_score,
                             )
                         ],
                         reasons=[ReasonCode.EXACT_CODE_MATCH],
@@ -213,7 +213,7 @@ class TestPipelineRunner:
             store=MockStore(),
             sources=[TrackingSource()],
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -306,7 +306,7 @@ class TestPipelineRunner:
             store=MockStore(),
             sources=[SlowSource(), FastSource()],
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -346,7 +346,7 @@ class TestSuggestNamesCacheBound:
             trace_sink=NullTraceSink(),
             store=store,
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 

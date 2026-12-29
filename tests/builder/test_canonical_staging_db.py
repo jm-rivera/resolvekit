@@ -54,7 +54,7 @@ def test_canonical_staging_db_returns_shared_for_ready_geo(tmp_path: Path) -> No
     ctx = _make_context(tmp_path, domain_in_plan="geo")
     _mark_all_units_ready(ctx.geo_shared)
 
-    result = canonical_staging_db(ctx, "geo", phase="package")
+    result = canonical_staging_db(ctx, "geo")
 
     assert result == ctx.geo_shared.db_path
     assert result is not None
@@ -69,14 +69,14 @@ def test_canonical_staging_db_raises_for_incomplete_geo_with_run_local(
     ensure_sqlite_schema(run_local)
 
     with pytest.raises(BuildExecutionError, match="incomplete"):
-        canonical_staging_db(ctx, "geo", phase="reconcile")
+        canonical_staging_db(ctx, "geo")
 
 
 def test_canonical_staging_db_returns_none_for_geo_not_required(tmp_path: Path) -> None:
     # An org-only plan requires no geo units.
     ctx = _make_context(tmp_path, domain_in_plan="org")
 
-    result = canonical_staging_db(ctx, "geo", phase="enrich")
+    result = canonical_staging_db(ctx, "geo")
 
     assert result is None
 
@@ -86,7 +86,7 @@ def test_canonical_staging_db_returns_run_local_for_non_geo(tmp_path: Path) -> N
     run_local = staging_db_path(ctx.staging_dir, "org")
     ensure_sqlite_schema(run_local)
 
-    result = canonical_staging_db(ctx, "org", phase="validate")
+    result = canonical_staging_db(ctx, "org")
 
     assert result == run_local
 
@@ -95,7 +95,7 @@ def test_canonical_staging_db_returns_none_for_non_geo_no_run_local(
     tmp_path: Path,
 ) -> None:
     ctx = _make_context(tmp_path, domain_in_plan="org")
-    result = canonical_staging_db(ctx, "org", phase="enrich")
+    result = canonical_staging_db(ctx, "org")
 
     assert result is None
 

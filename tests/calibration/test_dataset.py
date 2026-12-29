@@ -33,11 +33,11 @@ class MockResult:
     def __init__(
         self,
         entity_id: str | None,
-        confidence: float | None,
+        score: float | None,
         status: ResolutionStatus,
     ) -> None:
         self.entity_id = entity_id
-        self.confidence = confidence
+        self.score = score
         self.status = status
         self._pack_failures = ()
 
@@ -62,7 +62,7 @@ class MockRunner:
         status = (
             ResolutionStatus.RESOLVED if eid is not None else ResolutionStatus.NO_MATCH
         )
-        result = MockResult(entity_id=eid, confidence=conf, status=status)
+        result = MockResult(entity_id=eid, score=conf, status=status)
         candidates = None
         if eid is not None and conf is not None:
             candidates = [
@@ -204,6 +204,15 @@ def custom_resolver():
         [{"name": "Andean Water Trust"}], name="name", warm=False, cache=False
     ) as resolver:
         yield resolver
+
+
+def test_label_examples_records_features_only_on_request(custom_resolver):
+    example = _custom_example()
+    [plain] = label_examples([example], custom_resolver)
+    [with_features] = label_examples([example], custom_resolver, include_features=True)
+
+    assert plain.features_dict is None
+    assert with_features.features_dict
 
 
 def test_label_examples_failed_resolution_raises(custom_resolver, monkeypatch):

@@ -12,7 +12,7 @@ input string
     → normalization       (Unicode NFC + casefold + whitespace)
     → candidate generation (exact code, exact name, FTS, fuzzy, typo correction)
     → as_of filter        (hard point-in-time constraint — drops out-of-window candidates)
-    → scoring             (feature extraction + confidence score)
+    → scoring             (feature extraction + calibration)
     → decision            (threshold + gap check → resolved / ambiguous / no_match)
     → optional pivot      (to="iso3", to="flag", …)
 ```
@@ -86,13 +86,13 @@ The unaccented name of a small place can be one typing error away from a country
 
 When the rest names one country, none of the sources below runs, so a similar or longer name does not compete. `"Republic of Iran"` is Iran and not a misspelt "Republic of Iraq", even when the candidates given to `snap()` hold only Iraq. `"República de Guinea"` is Guinea, although Equatorial Guinea has the name "República de Guinea Ecuatorial".
 
-The match tier is `fts`, or `fuzzy` when the rest lacks its accents, the confidence is below that of an exact name, and `explain()` lists the source as `geo_optional_phrase`. Phrases that also name other things, such as "state of" and "kingdom of", are left out. The source never leads to China or Vietnam, because the Republic of China is Taiwan and the Republic of Vietnam was South Vietnam. That rule goes by name, so it also covers your own list of countries. Full-text search can still find Vietnam for `"Republic of Vietnam"`. This source is part of `FuzzyMatching()`.
+The match tier is `fts`, or `fuzzy` when the rest lacks its accents, the score is below that of an exact name, and `explain()` lists the source as `geo_optional_phrase`. Phrases that also name other things, such as "state of" and "kingdom of", are left out. The source never leads to China or Vietnam, because the Republic of China is Taiwan and the Republic of Vietnam was South Vietnam. That rule goes by name, so it also covers your own list of countries. Full-text search can still find Vietnam for `"Republic of Vietnam"`. This source is part of `FuzzyMatching()`.
 
 **FTS (full-text search)** — runs a SQLite FTS5 query over the name index. Handles partial matches and alternate word orders. It looks for the words as typed, so a match found here is not a spelling correction, even when a stored name is only a letter or two away. `"Mali Republic"` and `"Guinea Bissau"` (stored with a hyphen) resolve here.
 
 **Fuzzy (rapidfuzz)** — computes edit-distance similarity between the query and candidate names. Catches close variants.
 
-**SymSpell typo correction** — generates spelling corrections for the input before re-running exact and name lookups. `"Germny"` → corrected to `"germany"` → matches the name of `country/DEU`. The result and the candidate report the tier `fuzzy` and set `is_spelling_correction=True`, because the text as typed is not a name of the entity. When several packs answer the same query, a corrected match ranks level with a full-text match in every pack, and below a code, name or acronym match. The more confident of two level matches comes first, and the result is `ambiguous` when their confidences are close.
+**SymSpell typo correction** — generates spelling corrections for the input before re-running exact and name lookups. `"Germny"` → corrected to `"germany"` → matches the name of `country/DEU`. The result and the candidate report the tier `fuzzy` and set `is_spelling_correction=True`, because the text as typed is not a name of the entity. When several packs answer the same query, a corrected match ranks level with a full-text match in every pack, and below a code, name or acronym match. Two level matches are compared by score, on a scale common to the packs. The higher one comes first, and the result is `ambiguous` when the two are close.
 
 The result and the candidate set `is_spelling_correction=True` when the strongest evidence comes only from a correction. This applies at every tier: `"Untied Kingdm"` is two edits from "united kingdom" and is reported as `fts`. `min_tier` refuses all of these matches.
 
@@ -126,13 +126,13 @@ With no `as_of` the filter is a no-op — all candidates pass regardless of thei
 
 ## Scoring
 
-Each candidate gets a feature vector, then a confidence score in `[0, 1]`.
+Each candidate gets a feature vector, then a score in `[0, 1]`.
 
-Features include: whether there was an exact code or name hit, edit-distance similarity, query length, candidate prominence (a pre-computed relevance weight in the data), retrieval rank, and others. The scorer combines these into a raw score and then applies calibration to produce the final confidence.
+Features include: whether there was an exact code or name hit, edit-distance similarity, query length, candidate prominence (a pre-computed relevance weight in the data), retrieval rank, and others. The scorer combines these into a raw score and then applies calibration to produce the final score.
 
-Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). For country names you'll see approximately:
+Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result has [not been validated as a probability](scores.md). For country names you'll see approximately:
 
-| Match tier | Typical confidence |
+| Match tier | Typical score |
 |---|---|
 | `exact_code` | ~0.96 |
 | `exact_name` | ~0.94 |
@@ -142,27 +142,27 @@ Calibration puts different kinds of match on one scale. For geographic data it i
 The scorer weights several features, so these values are not guaranteed. For one entity, a code usually scores above the correct name, and the correct name above a misspelling. A misspelling of one name can score above another name typed correctly.
 
 !!! info "Why"
-    We calibrate confidence rather than leaving it as raw similarity so that scores for different query types can be compared. A raw rapidfuzz score of `0.90` for a three-character query is much weaker evidence than `0.90` for a fifteen-character query; calibration accounts for this.
+    We calibrate scores rather than leaving them as raw similarity so that scores for different query types can be compared. A raw rapidfuzz score of `0.90` for a three-character query is much weaker evidence than `0.90` for a fifteen-character query; calibration accounts for this.
 
 ## Decision
 
 After scoring, a match must pass four checks:
 
-1. **Threshold** — the top candidate's confidence must be at or above the per-pack threshold (~0.70 for bundled packs). Below this, the result is `no_match`, with the near-miss confidence attached so you can distinguish a genuine miss from a bad input.
+1. **Threshold** — the top candidate's score must be at or above the per-pack threshold (~0.70 for bundled packs). Below this, the result is `no_match`, with the near-miss score attached so you can distinguish a genuine miss from a bad input.
 
-2. **Gap** — when two or more candidates score above the threshold, they must be separated by a minimum confidence gap for the top one to be declared the winner. If the gap is too small, the result is `ambiguous`.
+2. **Gap** — when two or more candidates score above the threshold, they must be separated by a minimum score gap for the top one to be declared the winner. If the gap is too small, the result is `ambiguous`.
 
 3. **Typed length** — a match that rests on a spelling correction needs enough typed text. One wrong letter needs at least five letters, and two need at least nine. Swapping two neighbouring letters counts as one, and a missing or extra accent as none. The length is the number of letters in the normalized text, including combining marks such as Hindi vowel signs, without spaces, digits or punctuation. Text that only lacks letters of the corrected name, or is the start of a name, is accepted at any length. `"Taiw"` and `"Swed"` are examples.
 
-4. **Whole name** — a full-text match to an organization, or to a group or statistical region such as "Landlocked Developing Countries", needs enough of one stored name. The text passes when the words it leaves out identify nothing: function words, legal forms such as "Inc" and "Group", and "countries". It also passes with at least three identifying words of the name and at least half of them. `"Canon"` finds Canon Inc., and `"Croatian Civil Aviation"` finds the Croatian Civil Aviation Agency. `"Aviation"` and `"Civil aviation"` do not. A bracket at the end of an organization's name can be left out, so `"Resources for the Future"` finds Resources for the Future (RFF). Initials can be typed with spaces, as in `"U S Census Bureau"`. A company, or a record of your own with the default type `org`, is also found by the first words of its name: `"Samsung"` finds Samsung Electronics, `"Toyota"` is ambiguous between several companies, and `"Manufacturing"` does not find Taiwan Semiconductor Manufacturing. A country or place can still be found by part of its name, as in `"Czech"`.
+4. **Whole name** — a full-text match to an organization, or to a group or statistical region such as "Landlocked Developing Countries", needs enough of one stored name. For a corrected match, the corrected text needs it. The text passes when the words it leaves out identify nothing: function words, legal forms at the end such as "Inc" and "SAS", "group", "holding" and "countries". It also passes with at least three identifying words of the name and at least half of them. `"Canon"` finds Canon Inc., and `"Croatian Civil Aviation"` finds the Croatian Civil Aviation Agency. `"Aviation"` and `"Civil aviation"` do not. A bracket at the end of an organization's name can be left out, so `"Resources for the Future"` finds Resources for the Future (RFF). Initials can be typed with spaces, as in `"U S Census Bureau"`. A company, or a record of your own with the default type `org`, is also found by the first words of its name: `"Samsung"` finds Samsung Electronics, `"Toyota"` is ambiguous between several companies, and `"Manufacturing"` does not find Taiwan Semiconductor Manufacturing. The first words must hold more than a kind of organization, so `"The Bank"` does not find The Bank of New York Mellon. A company whose name is typed in full is found with another legal form too: `"Canon Ltd"` finds Canon Inc. Its first words with a legal form are not enough, so `"Samsung Ltd"` is no match. Any other organization, group or region is found by text that ends in a legal form only when one of its names ends in the same form, or when the text gives in full a name that ends in another one. `"GIZ GmbH"` finds GIZ, and `"World Bank, Inc."` is no match. A country or place can still be found by part of its name, as in `"Czech"`.
 
-A partial name that fails the fourth check is never the answer. If it would have won, another candidate that passes every check is the answer. If there is none, the result is `no_match` with the reason `partial_name`, and lists the names that contain the text. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first.
+A partial name that fails the fourth check is never the answer. If it would have won, another candidate that passes every check is the answer. A country or place needs a whole name then too: `"African"` leads to the African Union, so the Central African Republic is not the answer either. If there is none, the result is `no_match` with the reason `partial_name`, and lists the names that contain the text. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first.
 
 A correction that fails the third check is never the answer, but it still competes. If it would have won, the result is `no_match` with the reason `weak_spelling_correction`, and it stays first in `result.candidates`. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first. This holds within a pack and across packs. An exact match in another pack still wins.
 
 The first three checks apply to every pack, including custom data, and the fourth to the geo and org domains. `snap()` and `suggest()` do not apply the third and fourth, and `parse(correct_spelling=True)` has stricter limits of its own.
 
-When no pack finds a match, the result comes from the pack with the most confident candidate, with that pack's reason. If no candidate has a confidence, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
+When no pack finds a match, the result comes from the pack with the highest-scoring candidate, with that pack's reason. If no candidate has a score, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
 
 The three outcomes map directly to `result.status`:
 
@@ -176,9 +176,9 @@ import resolvekit as rk
 # Resolved: single clear winner
 rk.resolve("Germany").status       # resolved
 rk.resolve("Germany").match_tier   # exact_name  ("Germany" is a name, not a code)
-rk.resolve("Germany").confidence   # ≈ 0.95
+rk.resolve("Germany").score   # ≈ 0.95
 
-# Ambiguous: two Congos, similar confidence
+# Ambiguous: two Congos, similar score
 rk.resolve("Congo").status         # ambiguous
 rk.resolve("Congo").is_ambiguous   # True
 
@@ -212,7 +212,7 @@ This only affects cases where one candidate is substantially more prominent than
 
 ## The explain() scorecard
 
-`result.explain(verbosity="full")` returns a `Scorecard` you can render as text. It shows the normalized query, the match tier, confidence, reason codes, and which sources contributed:
+`result.explain(verbosity="full")` returns a `Scorecard` you can render as text. It shows the normalized query, the match tier, score, reason codes, and which sources contributed:
 
 ```python
 import resolvekit as rk
@@ -229,14 +229,14 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 95.5%
+Score: 95.5%
 Reasons: exact_name_match
+Primary Source: geo_exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
-  Primary Source: geo_exact_name
   Sources:
     - geo_exact_name on name.canonical (score: 1.000)
       matched "united states"
@@ -248,15 +248,15 @@ Match Details:
     fuzzy_edit_sim: 1.000
     ...
   Why this match:
-    - matched canonical name exactly
+    - matched name "united states" exactly
     - very close edit-distance match
 ```
 
-`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input matched a name, not a code. The score is high but not as high as submitting `"USA"` directly.
 
 If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
 
-Verbosity levels are `"minimal"` (status + entity_id + confidence), `"standard"` (adds sources, features, and alternatives), and `"full"` (adds trace events and timing).
+Verbosity levels are `"minimal"` (the decision: status, entity ID, score, and the other lines above "Match Details"), `"standard"` (adds sources, constraints, features, evidence, and alternatives), and `"full"` (adds trace events and timing).
 
 ## Why results are deterministic
 
@@ -275,10 +275,10 @@ This makes resolvekit suitable for reproducible pipelines: the same CSV processe
 
 ## parse() and the same pipeline
 
-`rk.parse()` is a separate entry point that runs this same linking pipeline once per entity span detected in free text, returning a confidence score and character offsets for each match. See [Extract entities from text](../how-to/extract-entities-from-text.md) for usage.
+`rk.parse()` is a separate entry point that runs this same linking pipeline once per entity span detected in free text, returning a score and character offsets for each match. See [Extract entities from text](../how-to/extract-entities-from-text.md) for usage.
 
 ## Next
 
-[Confidence and ambiguity](confidence.md) — how to interpret the confidence score and handle the `ambiguous` case in pipelines that need a single answer.
+[Scores](scores.md) — how to interpret the score and handle the `ambiguous` case in pipelines that need a single answer.
 
 [Entities and modules](entities-and-modules.md) — what an `EntityRecord` contains and how bundled versus remote modules differ.

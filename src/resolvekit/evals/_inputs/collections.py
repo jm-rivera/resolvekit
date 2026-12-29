@@ -59,7 +59,7 @@ class ParseCase(_CaseInput):
     """Evaluate detection and linking on a single text."""
 
     expected: ParseExpectation
-    confidence_threshold: float | None
+    min_score: float | None
     _projection = None
 
     def __init__(
@@ -71,7 +71,7 @@ class ParseCase(_CaseInput):
         domain: str | Sequence[str] | None = None,
         context: ResolutionContext | Mapping[str, object] | None = None,
         timeout: float | None = None,
-        confidence_threshold: float | None = None,
+        min_score: float | None = None,
         nil: Literal["require", "ignore"] = "require",
         tags: Mapping[str, Scalar] | None = None,
     ) -> None:
@@ -84,19 +84,19 @@ class ParseCase(_CaseInput):
             raise ValueError("expected spans must fit within the original text")
         if nil == "ignore" and any(span.identity is None for span in spans):
             raise ValueError("explicit NIL labels require nil='require'")
-        if confidence_threshold is not None and (
-            isinstance(confidence_threshold, bool)
-            or not isinstance(confidence_threshold, (float, int))
-            or not math.isfinite(confidence_threshold)
-            or not 0 <= confidence_threshold <= 1
+        if min_score is not None and (
+            isinstance(min_score, bool)
+            or not isinstance(min_score, (float, int))
+            or not math.isfinite(min_score)
+            or not 0 <= min_score <= 1
         ):
-            raise ValueError("parse confidence_threshold must be between zero and one")
+            raise ValueError("parse min_score must be between zero and one")
         self._init_input(
             input=text, domain=domain, context=context, timeout=timeout, tags=tags
         )
         object.__setattr__(self, "expected", ParseExpectation(spans, nil))
-        object.__setattr__(self, "confidence_threshold", confidence_threshold)
-        self._init_request(id, "parse", confidence_threshold)
+        object.__setattr__(self, "min_score", min_score)
+        self._init_request(id, "parse", min_score)
 
     def __repr__(self) -> str:
         return "ParseCase(operation='parse')"

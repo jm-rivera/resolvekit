@@ -14,9 +14,9 @@ from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.engine import _stages
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
-    ConfidenceBand,
     DecisionPolicy,
     PipelineResult,
+    ScoreBand,
 )
 from resolvekit.core.engine.loaded_groups import LoadedGroups
 from resolvekit.core.engine.name_lookup import has_user_alias_hit, is_short_word
@@ -169,9 +169,10 @@ class MultiPackRunner:
         self.pack_normalizers = pack_normalizers if pack_normalizers is not None else {}
         self._use_prepared_normalization = use_prepared_normalization
         self._pack_code_normalizers: dict[str, Normalizer] = pack_code_normalizers or {}
-        self._confidence_bands: dict[str, ConfidenceBand] = {}
+        self._score_bands: dict[str, ScoreBand] = {}
 
         self.groups = LoadedGroups(stores, publishers=group_publishers)
+        self._view = StoreView(list(stores.items()))
 
         # Pre-build runners for each pack
         self._runners: dict[str, PipelineRunner] = {}
@@ -213,10 +214,11 @@ class MultiPackRunner:
                 country_relation_prefixes=country_relation_prefixes,
                 country_scoped_type_prefixes=country_scoped_type_prefixes,
                 groups=self.groups,
+                retired=self._view.retired,
             )
             scorer = pack.scorer
-            if scorer is not None and scorer.confidence_band is not None:
-                self._confidence_bands[pack_id] = scorer.confidence_band
+            if scorer is not None and scorer.score_band is not None:
+                self._score_bands[pack_id] = scorer.score_band
 
         # Collect country-scoped type prefixes across all packs for refinement hints.
         # A COUNTRY refinement hint is only actionable for these types, so
@@ -229,7 +231,6 @@ class MultiPackRunner:
         self._all_country_scoped_type_prefixes: frozenset[str] = frozenset(
             all_country_scoped_type_prefixes
         )
-        self._view = StoreView(list(self._stores.items()))
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes across every pack runner."""
@@ -633,11 +634,9 @@ class MultiPackRunner:
 
         except Exception as e:
             emit_pipeline_error(trace, e)
-            error_result = ResolutionResult(
-                status=ResolutionStatus.ERROR,
-                reasons=(ReasonCode.INTERNAL_ERROR,),
+            return PipelineResult(
+                result=ResolutionResult._from_error(e), candidates=None
             )
-            return PipelineResult(result=error_result, candidates=None)
 
     def _query_for_pack(self, pack_id: str, query: Query) -> Query:
         """Normalize *query* the way *pack_id* stores its names."""
@@ -668,7 +667,7 @@ class MultiPackRunner:
             ValueError: If ``query.domains`` names a pack that is not loaded.
         """
         if isinstance(context, _SpanContext):
-            return [context.detected_pack], "Detected mention"
+            return sorted(context.detected_packs), "Detected mention"
         if query.domains:
             if unknown := sorted(query.domains - self._runners.keys()):
                 raise ValueError(
@@ -779,7 +778,7 @@ class MultiPackRunner:
         """
         available = frozenset(self._runners)
         if isinstance(context, _SpanContext):
-            return available & {context.detected_pack}
+            return available & context.detected_packs
         return available & query.domains if query.domains else available
 
     def stored_text(
@@ -811,6 +810,8 @@ class MultiPackRunner:
     ) -> list[tuple[str, str]]:
         """Return each of *packs* that holds the entity, paired with its ID.
 
+        A retired ID that no loaded pack holds stands for its replacement.
+
         Raises:
             TimeoutError: If a lookup has to start after *deadline*.
         """
@@ -821,6 +822,8 @@ class MultiPackRunner:
             check_deadline(deadline)
             if store.get_entity(entity_id) is not None:
                 found.append((pack_id, entity_id))
+        if not found and (new_id := self._view.retired.replacement_of(entity_id)):
+            return self.find_id(new_id, packs, deadline=deadline)
         return found
 
     def find_name(
@@ -839,7 +842,7 @@ class MultiPackRunner:
         rules, so every owner of the name counts.
 
         Raises:
-            RuntimeError: If a pack fails.
+            Exception: What a pack failed with, or a RuntimeError if that is unknown.
             TimeoutError: If *deadline* passes.
         """
         ruled = frozenset(p for p in packs if self._runners[p]._finds_names)
@@ -863,7 +866,13 @@ class MultiPackRunner:
         ).result
         check_deadline(deadline)
         if result.status is ResolutionStatus.ERROR or result._pack_failures:
-            raise RuntimeError("A domain failed to look up a name from a matcher")
+            failure = result._cause.error if result._cause is not None else None
+            if failure is None or isinstance(failure, TimeoutError):
+                # A TimeoutError from here would mean that *deadline* passed.
+                raise RuntimeError(
+                    "A domain failed to look up a name from a matcher"
+                ) from failure
+            raise failure
         result = break_tie(result)
         if result.is_resolved and result.pack_id and result.entity_id:
             return [*found, (result.pack_id, result.entity_id)]
@@ -928,7 +937,7 @@ class MultiPackRunner:
         headroom to surface globally-top entries that might be ranked lower in
         their own pack.
 
-        MUST NOT reuse ``_merge_results``, ``_normalize_confidence``, or
+        MUST NOT reuse ``_merge_results``, ``_normalize_score``, or
         ``_build_ambiguous_result`` — the cascade comparator is pack-agnostic.
 
         Args:
@@ -1211,7 +1220,8 @@ class MultiPackRunner:
         A place named by text in capitals gives way to an organization with that
         name or acronym: "IRENA" is the agency before it is a town.
 
-        "Russia" names the country before the agency reported as "Russia". When
+        "Russia" names the country before the agency reported as "Russia", and
+        "Hessen" the region before the agency reported as "Hessen". When
         the text is no exact name of the other entity, the text that found it must
         name the match too: "Thailande" does, and "DANIDA" read as Denmark does
         not.
@@ -1225,7 +1235,11 @@ class MultiPackRunner:
             matches = (*result.candidates, *result._unlisted_exact)
             return _is_literal(other) and self._may_yield(pack_id, matches)
         other_id = _matched_id(other)
-        if result._named_after is None or other_id != result._named_after:
+        if result._named_after is None:
+            return False
+        if other_id != result._named_after and not (
+            other._is_governed and _is_exact(other) and not other._place_in_capitals
+        ):
             return False
         named = [
             s for s in result.candidates if _is_exact(s) or s.is_spelling_correction
@@ -1273,7 +1287,7 @@ class MultiPackRunner:
             return self._build_ambiguous_result(ranked, context), None
 
         # A user's exact alias can be a homonym of a code in another domain.
-        # Do not let the confidence calibration silently choose between the
+        # Do not let the score calibration silently choose between the
         # two. Shipped aliases are curated against shipped codes, so they
         # leave the code result alone.
         for code_pack, code in ranked:
@@ -1299,13 +1313,13 @@ class MultiPackRunner:
 
         leading = ranked[0]
         pack_id, result = leading
-        tier, neg_confidence, _ = self._result_sort_key(leading)
+        tier, neg_score, _ = self._result_sort_key(leading)
         competing = [leading]
         for item in ranked[1:]:
             _, other = item
-            other_tier, other_neg_confidence, _ = self._result_sort_key(item)
+            other_tier, other_neg_score, _ = self._result_sort_key(item)
             # Negative when the other pack is the more confident one.
-            gap = other_neg_confidence - neg_confidence
+            gap = other_neg_score - neg_score
             both_exact = _is_exact(result) and _is_exact(other)
             if not result.is_ambiguous and (
                 other.is_ambiguous or other._part_of_several
@@ -1329,41 +1343,41 @@ class MultiPackRunner:
         """Return whether *candidate* matched on an alias that is user data."""
         return has_user_alias_hit(candidate, self._stores[pack_id])
 
-    def _normalize_confidence(self, pack_id: str, raw_confidence: float) -> float:
-        """Normalize pack-specific confidence to a comparable scale using declared bands."""
-        band = self._confidence_bands.get(pack_id)
+    def _normalize_score(self, pack_id: str, raw_score: float) -> float:
+        """Normalize pack-specific score to a comparable scale using declared bands."""
+        band = self._score_bands.get(pack_id)
         if band is None:
-            return raw_confidence  # No band declared — use raw score
+            return raw_score  # No band declared — use raw score
 
         # Piecewise linear normalization: map pack-specific bands to standard ranges.
         # Each tuple is (floor_threshold, target_start, target_size, ceiling).
         segments = [
-            (band.high_confidence_floor, 0.85, 0.15, 1.0),
-            (band.medium_confidence_floor, 0.6, 0.25, band.high_confidence_floor),
-            (band.low_confidence_floor, 0.3, 0.3, band.medium_confidence_floor),
+            (band.high_floor, 0.85, 0.15, 1.0),
+            (band.medium_floor, 0.6, 0.25, band.high_floor),
+            (band.low_floor, 0.3, 0.3, band.medium_floor),
         ]
 
         for floor, target_start, target_size, ceiling in segments:
-            if raw_confidence >= floor:
+            if raw_score >= floor:
                 range_size = ceiling - floor
-                t = (raw_confidence - floor) / range_size if range_size > 0 else 0
+                t = (raw_score - floor) / range_size if range_size > 0 else 0
                 return target_start + t * target_size
 
         # Below low floor
-        if band.low_confidence_floor > 0:
-            return raw_confidence * (0.3 / band.low_confidence_floor)
+        if band.low_floor > 0:
+            return raw_score * (0.3 / band.low_floor)
         return 0.0
 
     def _result_sort_key(
         self, item: tuple[str, ResolutionResult]
     ) -> tuple[float, float, str]:
-        """Order strongest tiers and normalized confidence first, with stable pack ties."""
+        """Order strongest tiers and normalized score first, with stable pack ties."""
         pack_id, result = item
-        confidence = result.confidence
-        if confidence is None and result.is_ambiguous:
-            confidence = max(
+        score = result.score
+        if score is None and result.is_ambiguous:
+            score = max(
                 (
-                    candidate.confidence or 0.0
+                    candidate.score or 0.0
                     for candidate in result.candidates
                     if candidate.match_tier == result.match_tier
                 ),
@@ -1371,7 +1385,7 @@ class MultiPackRunner:
             )
         return (
             -match_strength(result.match_tier, corrected=result.is_spelling_correction),
-            -self._normalize_confidence(pack_id, confidence or 0.0),
+            -self._normalize_score(pack_id, score or 0.0),
             pack_id,
         )
 
@@ -1380,15 +1394,13 @@ class MultiPackRunner:
     ) -> tuple[float, bool, bool, float, str]:
         """Order the unmatched result with the most confident candidate first.
 
-        Without a confidence, a specific reason comes before the candidates, which
+        Without a score, a specific reason comes before the candidates, which
         are only spelling suggestions.
         """
         pack_id, result = item
-        strength, neg_confidence, _ = self._result_sort_key(item)
-        generic = (
-            result.confidence is None and ReasonCode.NO_CANDIDATES in result.reasons
-        )
-        return (neg_confidence, generic, not result.candidates, strength, pack_id)
+        strength, neg_score, _ = self._result_sort_key(item)
+        generic = result.score is None and ReasonCode.NO_CANDIDATES in result.reasons
+        return (neg_score, generic, not result.candidates, strength, pack_id)
 
     def _candidate_sort_key(
         self, item: tuple[str, Candidate], *, yields: bool
@@ -1404,7 +1416,7 @@ class MultiPackRunner:
             strength = min(strength, _YIELDING_STRENGTH)
         return (
             -strength,
-            -self._normalize_confidence(pack_id, candidate.scores.calibrated_score),
+            -self._normalize_score(pack_id, candidate.scores.calibrated_score),
             pack_id,
         )
 
@@ -1489,7 +1501,7 @@ class MultiPackRunner:
         # only its pack-qualified score, bounded by the visible preview.
         if any(result._calibrated_scores for _, result in sorted_results):
             visible = {
-                (item.pack_id, item.entity_id, item.confidence) for item in interleaved
+                (item.pack_id, item.entity_id, item.score) for item in interleaved
             }
             merged._calibrated_scores = tuple(
                 score
@@ -1650,7 +1662,7 @@ class MultiPackRunner:
         """Return all entities with the given entity_type across loaded stores.
 
         Args:
-            entity_type: Entity type string to filter by (e.g. "org.igo").
+            entity_type: Entity type string to filter by (e.g. "org.institution").
         """
         return self._view.list_entities_by_type(entity_type=entity_type)
 

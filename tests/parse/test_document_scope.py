@@ -10,6 +10,7 @@ from resolvekit import Resolver
 from resolvekit.capabilities import FuzzyMatching
 from resolvekit.core.model import ReasonCode
 from resolvekit.core.parse.automaton import PackAutomaton
+from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column, EntityType
 
 
@@ -96,7 +97,7 @@ def test_parse_budget_for_document_and_column():
             assert any(
                 ReasonCode.TIMEOUT in reasons for _, reasons in parsed._pack_failures
             )
-        with pytest.warns(DeprecationWarning, match="dict"):
+        with pytest.warns(ResolvekitWarning, match="dict"):
             resolver.parse_bulk(values={"Amber Field": "Alps Xavier"})
 
 

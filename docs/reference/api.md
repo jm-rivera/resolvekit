@@ -46,7 +46,7 @@ Resolve a text string or code against all loaded modules.
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
 | `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
-| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
+| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.institution"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. A type that no loaded module has does nothing and raises a `ResolvekitWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
 
 **Returns**
 
@@ -57,13 +57,13 @@ Resolve a text string or code against all loaded modules.
 
 - [`OutputMissingError`](#outputmissingerror) when the entity has no value for the requested output.
 - [`UnknownCodeSystemError`](#unknowncodesystemerror) when the entity lacks `to` and nothing loaded has a code system or attribute of that name. A list with such a name raises [`UnknownOutputError`](#unknownoutputerror).
-- [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed, for example by exceeding `timeout`.
+- [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed. Exceeding `timeout` raises its subclass [`ResolutionTimeoutError`](#resolutiontimeouterror).
 
 **Example — full result**
 
 ```python
 >>> rk.resolve("Germany")
-ResolutionResult(status='resolved', entity_id='country/DEU', confidence=≈0.95, pack_id='geo')
+ResolutionResult(status='resolved', entity_id='country/DEU', score=≈0.95, pack_id='geo')
 ```
 
 **Example — pivot**
@@ -158,9 +158,9 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 |---|---|
 | `values` | Input collection. Accepts a list, tuple, `dict`, pandas `Series`, polars `Series`, or NumPy array. A `dict` resolves its values and returns a same-keyed dict. `Added in v0.1.` |
 | `to` | Pivot each resolved entity. `None` (default) returns a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
-| `on_missing` | Miss policy of `to=`. Omitted or `"auto"` = null per row, with a `UserWarning` when `to` is a list and no resolved row has a value; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. |
+| `on_missing` | Miss policy of `to=`. Omitted or `"auto"` = null per row, with a `ResolvekitWarning` when `to` is a list and no resolved row has a value; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. |
 | `domain` | Domain filter, broadcast to every row. |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `ResolvekitWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
 | `from_system` | Treat every value as a code in this system. |
 | `not_found` | What happens to a row without a match. `"null"` (default) → `None`; `"raise"` → raises [`ResolutionError`](#resolutionerror). Any other value raises `ValueError`. |
@@ -170,7 +170,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, `not_found`, and `fill_value`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
 | `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked. |
 | `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
-| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionError`](#resolutionerror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
+| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionTimeoutError`](#resolutiontimeouterror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
 
 **Returns**
 
@@ -246,7 +246,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 |---|---|
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
-| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
+| `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
 | `to` | Pivot the matched entity (same semantics as `resolve`, for one name). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
@@ -254,7 +254,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 
 **Returns** The best matching candidate (entity ID or pivot value), or `None` when below threshold.
 
-**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, and [`ResolutionError`](#resolutionerror) when `timeout` runs out or the lookup of a candidate label fails.
+**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails.
 
 **Example**
 
@@ -330,7 +330,7 @@ Return one group, such as the EU or the UN's "Africa".
 |---|---|
 | `name` | A name, abbreviation or entity ID, in any case. Spelling is not corrected. The entity ID of a region, such as the one that `resolve_id("Africa")` returns, opens the group of that region. |
 | `source` | A publisher (`"OECD"`), a published list (`"World Bank income groups"`) or a list ID. |
-| `as_of` | The date to read the members on, as a `date`, a `numpy.datetime64` or an ISO string. Default: today. A year, a month or a week raises `ValueError`, also as a `numpy.datetime64`. A group with fixed members ignores it with a `UserWarning`. |
+| `as_of` | The date to read the members on, as a `date`, a `numpy.datetime64` or an ISO string. Default: today. A year, a month or a week raises `ValueError`, also as a `numpy.datetime64`. A group with fixed members ignores it with a `ResolvekitWarning`. |
 
 **Returns** a [`Group`](#group-class).
 
@@ -368,8 +368,8 @@ List the groups that match every argument given. With no argument, list them all
 | `name` | As in [`group`](#group). |
 | `source` | As in [`group`](#group). |
 | `member` | A country or other entity, by name, code or entity ID, or a publisher's own name or code for a line that is not a country, such as `"Indus Basin"`. Keeps the groups it is in on the date. A code that is also a country code, such as `"CHI"`, raises `AmbiguousResolutionError`. |
-| `as_of` | As in [`group`](#group). Lists that start later are left out with a `UserWarning`. |
-| `reuse` | What the terms of the source must allow, as in [`Group.reuse`](#group-class). Groups in your own data have no terms and are left out. With `name` or `source`, a `UserWarning` names the lists that are left out and their terms. Any other value raises `ValueError`. |
+| `as_of` | As in [`group`](#group). Lists that start later are left out with a `ResolvekitWarning`. |
+| `reuse` | What the terms of the source must allow, as in [`Group.reuse`](#group-class). Groups in your own data have no terms and are left out. With `name` or `source`, a `ResolvekitWarning` names the lists that are left out and their terms. Any other value raises `ValueError`. |
 
 **Returns** a [`GroupList`](#grouplist). `groups()` gives no `GroupTermsWarning`, and neither do the methods of its groups. `within()` with one of them does.
 
@@ -406,7 +406,7 @@ Return the name of the group that holds each value, in one published list.
 
 **Returns** a name or `None` for one value. A column gives the same shape, with the index and name kept.
 
-One `UserWarning` counts the rows that have no group because of their value or their date, or because the publisher puts the country in no group. A list with one group gives `None` for other countries without a warning. The warning also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`. A name that several places share gets a group if all of them are in the same one. A list whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning).
+One `ResolvekitWarning` counts the rows that have no group because of their value or their date, or because the publisher puts the country in no group. A list with one group gives `None` for other countries without a warning. The warning also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`. A name that several places share gets a group if all of them are in the same one. A list whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning).
 
 **Raises**
 
@@ -528,7 +528,7 @@ Update process-wide settings and discard the process default. The next lookup ou
 
 | Name | Meaning |
 |---|---|
-| `auto_download` | When `True`, opening a resolver that names a remote module downloads its data if it is missing. The default resolver names none. Default `False`. |
+| `auto_download` | When `True`, opening a resolver that names a remote module downloads its data if it is missing. The default resolver names none. `None` uses `RESOLVEKIT_AUTO_DOWNLOAD`, and `False` when it is unset. |
 | `cache_dir` | Custom directory for cached remote data. |
 
 `configure()` does not set the output of a lookup. Passing `default_to` or `on_missing` raises `TypeError`. Use [`to()`](#to).
@@ -563,7 +563,7 @@ All resolution methods on the returned view apply `output` automatically — no 
 | Name | Meaning |
 |---|---|
 | `output` | Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. |
-| `on_missing` | Miss policy for the output chain. `"auto"` (default) = raise for scalar `resolve()`/`snap()`, null + `UserWarning` for `bulk()`; `"raise"` = always raise [`OutputMissingError`](#outputmissingerror); `"null"` = always return `None`. |
+| `on_missing` | Miss policy for the output chain. `"auto"` (default) = raise for scalar `resolve()`/`snap()`, null + `ResolvekitWarning` for `bulk()`; `"raise"` = always raise [`OutputMissingError`](#outputmissingerror); `"null"` = always return `None`. |
 
 **Returns** — [`OutputView`](#outputview).
 
@@ -726,13 +726,13 @@ rk.parse(
     include_nil: bool = False,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult
 ```
 
-Extract and link every pack-known entity mention in free text, returning character offsets and a confidence score for each span. Detection is dictionary-first over the loaded packs.
+Extract and link every pack-known entity mention in free text, returning character offsets and a score for each span. Detection is dictionary-first over the loaded packs.
 
 **Parameters**
 
@@ -743,7 +743,7 @@ Extract and link every pack-known entity mention in free text, returning charact
 | `include_nil` | When `True`, below-threshold detected spans are included in the result with `status="no_match"` instead of going to `dropped_spans`. Default `False`. |
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
-| `confidence_threshold` | Minimum confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `min_score` | Minimum score to accept a match. `None` uses each pack's built-in threshold. |
 | `correct_spelling` | When `True`, also find [misspelt country names](../how-to/extract-entities-from-text.md#find-misspelt-country-names) such as "bangladseh", marked with `is_spelling_correction`. Default `False`. |
 | `timeout` | Soft per-call time budget in seconds. Mentions linked in time are kept and [`timed_out`](#parseresult) is set. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -757,7 +757,7 @@ import resolvekit as rk
 result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and the United States.")
 for e in result:
     if e.entity_id:
-        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.confidence:.2f}")
+        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.score:.2f}")
 # 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
 # 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
 # 'the United States' [62:79] -> country/USA (geo.country) 0.96
@@ -782,7 +782,7 @@ rk.parse_bulk(
     include_nil: bool = False,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult
@@ -799,7 +799,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 | `include_nil` | Include below-threshold spans in the result. Default `False`. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints, broadcast to every row. |
-| `confidence_threshold` | Minimum confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `min_score` | Minimum score to accept a match. `None` uses each pack's built-in threshold. |
 | `correct_spelling` | Also find misspelt country names in every row. Default `False`. |
 | `timeout` | Soft time budget in seconds, shared by all rows. Mentions linked in time are kept and [`timed_out`](#parseresult) is set, in which case later rows may be missing. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -816,7 +816,7 @@ import resolvekit as rk
 
 df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
-# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'confidence', 'start', 'end', 'to']
+# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'score', 'start', 'end', 'to']
 ```
 
 ---
@@ -833,7 +833,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 |---|---|---|
 | `status` | [`ResolutionStatus`](#resolutionstatus) | Always set — never `None`. |
 | `entity_id` | `str | None` | Resolved entity ID (e.g. `"country/USA"`). Present only when `status == RESOLVED`. |
-| `confidence` | `float | None` | Confidence score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
+| `score` | `float | None` | Score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a suggestion from an inexact [`Matcher`](#matcher)), or `"fallback"`. |
@@ -855,14 +855,14 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `.flag` | Flag emoji |
 | `.is_resolved` | `True` when `status == RESOLVED` |
 | `.is_ambiguous` | `True` when `status == AMBIGUOUS` |
-| `.best_candidate` | Highest-confidence `CandidateSummary`, or `None` |
+| `.best_candidate` | Highest-scoring `CandidateSummary`, or `None` |
 
 **Methods**
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by confidence. |
-| `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: `"minimal"`, `"standard"`, `"full"`. Raises `ExplainNotAvailableError` on detached results. |
+| `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by score. |
+| `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: [`"minimal"`, `"standard"`, `"full"`](../explanation/scores.md#inspecting-a-decision), not case-sensitive. Raises `ExplainNotAvailableError` on detached results. |
 | `.to_dict()` | `dict` | JSON-serializable dict (delegates to `model_dump()`). |
 | `.to_json(indent=None)` | `str` | JSON string. |
 
@@ -874,7 +874,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 <ResolutionStatus.RESOLVED: 'resolved'>
 >>> r.entity_id
 'country/USA'
->>> r.confidence
+>>> r.score
 ≈0.96
 >>> r.is_resolved
 True
@@ -892,10 +892,12 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 95.5%
+Score: 95.5%
 Reasons: exact_name_match
+Primary Source: geo_exact_name
 Pack: geo
 Match Tier: exact_name
+...
 ```
 
 When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". The list is empty when no rule changed the status or the entity.
@@ -904,9 +906,9 @@ When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorec
 >>> r = rk.resolve("Frnace", min_tier="exact")
 >>> r.explain().applied_rules
 ['min_tier="exact" refused country/FRA. It matched at tier fuzzy, by correcting the spelling. The result is no match.']
->>> r = rk.resolve("UNAIDS", prefer_types="org.development_finance_provider")
+>>> r = rk.resolve("OSCE", prefer_types="org.institution")
 >>> r.explain().applied_rules
-['prefer_types="org.development_finance_provider" chose org/oecd:provider:971 over org/oecd:agency:971:1.']
+['prefer_types="org.institution" chose org/oecd:provider:978 over org/oecd:agency:PER:10.']
 ```
 
 ---
@@ -1019,7 +1021,7 @@ One group on one date, from [`group()`](#group) or [`groups()`](#groups).
 
 A printed group shows its terms if its source is not open.
 
-**`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `UserWarning`.
+**`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `ResolvekitWarning`.
 
 **`members(*, to=None)`** also returns the lines that are not countries, after the countries. A line that no loaded pack has is given by the publisher's code. With `to=`, a member without the code raises [`OutputMissingError`](#outputmissingerror).
 
@@ -1031,7 +1033,7 @@ A value is read as an entity ID, then as the publisher's own name or code, then 
 
 A name that several places share is `True` if all of them are members, such as "Congo" in the African Union.
 
-One `UserWarning` counts the rows that are `False` for a reason other than being in another country: the value was not recognized, could mean several places, is something other than a country, is a line for no single country, or is a country that the list leaves out although another definition of the group has it, such as Kosovo in the UN's Europe. For a line or a left-out country, the warning gives the call that opens a definition that counts it. It also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`.
+One `ResolvekitWarning` counts the rows that are `False` for a reason other than being in another country: the value was not recognized, could mean several places, is something other than a country, is a line for no single country, or is a country that the list leaves out although another definition of the group has it, such as Kosovo in the UN's Europe. For a line or a left-out country, the warning gives the call that opens a definition that counts it. It also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`.
 
 A code system that nothing loaded has raises [`UnknownCodeSystemError`](#unknowncodesystemerror).
 
@@ -1085,7 +1087,7 @@ from resolvekit import ResolutionContext
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |
 
-An entity type, attribute name or parent ID that nothing loaded has, or a country code that no loaded country has, raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
+An entity type, attribute name or parent ID that nothing loaded has, or a country code that no loaded country has, raises a `ResolvekitWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
 
 **Methods**
 
@@ -1123,7 +1125,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Per-status counts: `total`, `resolved`, `ambiguous`, `no_match`, `error`. |
 | `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
@@ -1161,8 +1163,8 @@ See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-
 <BulkResult total=3 resolved=2 no_match=1 ambiguous=0 error=0 kind='pandas'>
 >>> br.summary()
 ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
->>> br.unnest()[["status", "entity_id", "confidence"]]
-     status    entity_id  confidence
+>>> br.unnest()[["status", "entity_id", "score"]]
+     status    entity_id  score
 0  resolved  country/DEU       ≈0.95
 1  resolved  country/FRA       ≈0.96
 2  no_match         None         NaN
@@ -1255,7 +1257,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 |---|---|---|
 | `__iter__` | `Iterator[ParsedEntity]` | Iterate over linked entities. |
 | `__len__` | `int` | Number of linked entities. |
-| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `confidence`, `start`, `end`, `to` and `is_spelling_correction`. `row_idx` is left out for `parse()`. Requires `pandas`. |
+| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `score`, `start`, `end`, `to` and `is_spelling_correction`. `row_idx` is left out for `parse()`. Requires `pandas`. |
 
 ---
 
@@ -1274,7 +1276,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `entity_type` | `str | None` | Entity type, e.g. `"geo.country"`. |
 | `pack_id` | `str | None` | Domain pack that produced the match. |
 | `status` | `str` | Resolution status string (e.g. `"resolved"`, `"no_match"`). |
-| `confidence` | `float | None` | Confidence score in `[0, 1]`. |
+| `score` | `float | None` | Score in `[0, 1]`. |
 | `resolution` | `ResolutionResult | None` | Full resolution result — call `.resolution.explain()` for a detailed scorecard. |
 | `output` | `Any` | The `to=` pivot value, or `None` when `to` was not set. |
 | `row_idx` | `int | None` | Source-row index when produced by `parse_bulk()`; `None` for single-text `parse()`. |
@@ -1288,7 +1290,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 
 | Value | String | Meaning |
 |---|---|---|
-| `RESOLVED` | `"resolved"` | A single entity matched with sufficient confidence. |
+| `RESOLVED` | `"resolved"` | A single entity matched above the threshold. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
 | `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. |
@@ -1312,7 +1314,7 @@ from resolvekit.core.model import SuggestionResult, MatchClass
 | `entity_type` | `str | None` | Entity type string, e.g. `"geo.country"`. |
 | `pack_id` | `str | None` | Pack that produced the candidate. |
 | `match_class` | [`MatchClass`](#matchclass) | How the candidate was found. |
-| `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. Not comparable with `confidence`. |
+| `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. Not comparable with `score`. |
 | `ranking_quality` | `"ranked" | "unranked"` | Tier-based honesty hint about the sort. `"ranked"` for tiers with prominence data — `geo.country` and the region tiers (`geo.subregion`, `geo.region`, `geo.continental_union`); `"unranked"` otherwise (continents, organizations, admin/city — match-class + alphabetical). Tier-based, not per-candidate: a country with no prominence value still reports `"ranked"`. |
 | `display` | `str | None` | The `to=`-rendered output string, or `canonical_name` when no `to=` was set. `None` on an output miss. |
 | `highlight_ranges` | `list[tuple[int, int]]` | Unicode **code-point** offsets (not UTF-16), end-exclusive, into `display`. Empty for fuzzy matches and for matches that hit an alias rather than `display`. JS/browser callers must convert offsets. |
@@ -1559,9 +1561,12 @@ from resolvekit import (
     GroupNotFoundError,
     CrosswalkError,
     DataPackNotAvailableError,
+    DownloadError,
     ExplainNotAvailableError,
     NoModulesInstalledError,
     OutputMissingError,
+    ResolutionTimeoutError,
+    ResolverClosedError,
     UnknownCodeSystemError,
     UnknownContextKeyError,
     UnknownDomainError,
@@ -1603,7 +1608,9 @@ A subclass that does not set its own `code` has its parent's.
 | `DataPackNormalizerVersionError` | `datapack_normalizer_version` |
 | `DataPackNotAvailableError` | `datapack_not_available` |
 | `DataPackRuntimeVersionError` | `datapack_runtime_version` |
+| `DownloadError` | `download_failed` |
 | `EntityNotFoundError` | `entity_not_found` |
+| `EnvironmentVariableError` | `environment_variable` |
 | `ExplainNotAvailableError` | `explain_not_available` |
 | `FingerprintError` | `fingerprint_error` |
 | `GroupCoverageError` | `group_coverage` |
@@ -1612,14 +1619,18 @@ A subclass that does not set its own `code` has its parent's.
 | `IncompatibleVersionError` | `incompatible_version` |
 | `InvalidKeyError` | `invalid_key` |
 | `LinkError` | `link_error` |
+| `MatcherBindingError` | `matcher_binding` |
 | `MissingModuleDependencyError` | `missing_module_dependency` |
 | `ModuleConflictError` | `module_conflict` |
 | `ModuleRegistryError` | `module_registry_error` |
 | `NoModulesInstalledError` | `no_modules_installed` |
 | `OutputMissingError` | `output_missing` |
 | `OverlayConstraintError` | `overlay_constraint` |
+| `RecordsError` | `invalid_records` |
 | `RegistryError` | `registry_error` |
 | `ResolutionError` | `resolution_error` |
+| `ResolutionTimeoutError` | `resolution_timeout` |
+| `ResolverClosedError` | `resolver_closed` |
 | `UnknownCodeSystemError` | `unknown_code_system` |
 | `UnknownContextKeyError` | `unknown_context_key` |
 | `UnknownDomainError` | `unknown_domain` |
@@ -1643,6 +1654,35 @@ A resolution attempt did not produce a usable result. `.iso2`, `.iso3`, `.name` 
 |---|---|---|
 | `.status` | `ResolutionStatus` | The status that triggered the error. |
 | `.candidates` | `list[CandidateSummary]` | Available candidates (may be empty). |
+
+When the data of a domain cannot be read, `.__cause__` is the original exception, such as a `sqlite3.DatabaseError`.
+
+### `ResolutionTimeoutError(ResolutionError, TimeoutError)` { #resolutiontimeouterror }
+
+Raised when a call runs out of the time that `timeout` or `default_timeout` gives it. A call that returns a [`ResolutionResult`](#resolutionresult) does not raise it: the result has the status `error` and the reason `timeout`.
+
+### `ResolverClosedError(ResolverError, RuntimeError)` { #resolverclosederror }
+
+Raised when a resolver, store, snapshot or catalogue is used after it was closed.
+
+### `DownloadError(DataPackError)` { #downloaderror }
+
+Raised when a download fails for any reason: a file cannot be fetched, it arrives corrupt, or the cache directory is not writable. `.__cause__` is the original exception. When downloads are off, missing data raises `DataPackNotAvailableError` instead.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.module_id` | `str` | The module whose data was requested. |
+| `.url` | `str \| None` | The address of the file that failed, without a user name or password. `None` when no single file is at fault, for example when the cache directory is not writable. |
+
+### `EnvironmentVariableError(ResolverError, ValueError)` { #environmentvariableerror }
+
+Raised when `RESOLVEKIT_OFFLINE` or `RESOLVEKIT_AUTO_DOWNLOAD` has a value that resolvekit does not accept. Import it from `resolvekit.errors`.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.variable` | `str` | The name of the variable. |
+| `.value` | `str` | The value that was read. |
+| `.accepted` | `tuple[str, ...]` | The accepted values. |
 
 ### `AmbiguousResolutionError(ResolutionError)` { #ambiguousresolutionerror }
 
@@ -1680,7 +1720,17 @@ Raised by [`group()`](#group) when several groups have the name and none is the 
 
 Raised by [`group()`](#group), [`groups()`](#groups), [`group_of()`](#group-of), `within()` and lookups with a group in `parent_ids` when `as_of` is before the first date of every matching list. `.history_from` is the first date that works. For a list that is known only in its current edition, the message says so.
 
-### `GroupTermsWarning(UserWarning)` { #grouptermswarning }
+### `ResolvekitWarning(UserWarning)` { #resolvekitwarning }
+
+The base class of every warning that resolvekit issues at run time. Filter on it to silence or raise all of them:
+
+```python
+import warnings
+
+warnings.simplefilter("ignore", rk.ResolvekitWarning)
+```
+
+### `GroupTermsWarning(ResolvekitWarning)` { #grouptermswarning }
 
 Issued by [`group()`](#group), [`group_of()`](#group-of), `within()`, and `resolve`, `bulk`, `parse` and `snap` with such a group in `parent_ids`, when the source of a list is `restricted` or `unstated`. Each call gives it once, and `groups()` does not. The message names each list and its terms, and [`Group.reuse`](#group-class) has them too.
 
@@ -1708,6 +1758,32 @@ try:
 except EntityNotFoundError as e:
     print(e)
 ```
+
+### `RecordsError(ValueError, ResolverError)` { #recordserror }
+
+Raised by `Resolver.from_records()`, `Resolver.augment()` and recipes with records when a table has records that cannot be used. The message lists the first ten problems.
+
+```python
+from resolvekit.errors import RecordsError
+```
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.problems` | `tuple[RecordProblem, ...]` | Every problem found, in record order. |
+| `.table` | `str | None` | Name of the recipe input, or `None` outside a recipe. |
+
+A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`:
+
+| `code` | Meaning |
+|---|---|
+| `missing_id` | The ID column has no value. Only recipes require one. |
+| `repeated_id` | An earlier record of `from_records()` has the same ID. |
+| `empty_name` | No name column has a value. |
+| `invalid_value` | An attribute is not a finite scalar. |
+| `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
+| `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
+
+Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others.
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 

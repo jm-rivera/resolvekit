@@ -8,7 +8,7 @@
    full pipeline and returns a ``ResolutionResult`` with a live ``_explainer``
    weakref.
 3. ``finish_span`` returns a ``_LinkedSpan`` for a RESOLVED or AMBIGUOUS result.
-   A RESOLVED result below the caller's confidence threshold counts as NO_MATCH.
+   A RESOLVED result below the caller's score threshold counts as NO_MATCH.
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
    and a ``DroppedSpan`` otherwise. Failed lookups, continents and mentions that
    a custom matcher rejects are dropped.
@@ -42,12 +42,9 @@ if TYPE_CHECKING:
     from resolvekit.core.util.normalization import TextNormalizer
 
 
-# Drop continents and continental unions from parse output, because a text such
-# as "South America" rarely means them as a mention. Set False if a gold
-# evaluation row requires one.
-_EXCLUDE_CONTINENTS: bool = True
-
-_CONTINENT_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.continental_union"})
+# Dropped from parse output, because a text such as "South America" rarely means the
+# continent as a mention.
+_CONTINENT_TYPE = "geo.continent"
 
 
 @runtime_checkable
@@ -180,7 +177,7 @@ def gate_span(
         base_context=base_context,
         entity_types=entity_types,
         ctx_cache=ctx_cache,
-        pack_id=hit.pack_id,
+        pack_ids=frozenset({hit.pack_id}),
         detected_names=hit.stored_names,
     )
 
@@ -190,12 +187,27 @@ def gate_span(
     return ctx
 
 
+def shared_context(
+    contexts: Sequence[ResolutionContext], ctx_cache: dict
+) -> ResolutionContext:
+    """Return the scope of a name that several packs detected."""
+    from resolvekit.core.model.query import _SpanContext
+
+    spans = [context for context in contexts if isinstance(context, _SpanContext)]
+    return _intern_context(
+        base_context=spans[0],
+        entity_types=frozenset().union(*(span.entity_types or () for span in spans)),
+        ctx_cache=ctx_cache,
+        pack_ids=frozenset().union(*(span.detected_packs for span in spans)),
+    )
+
+
 def finish_span(
     hit: _RawHit,
     result: ResolutionResult,
     *,
     backend: ParseBackend,
-    confidence_threshold: float | None,
+    min_score: float | None,
     include_nil: bool,
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> _LinkedSpan | DroppedSpan:
@@ -205,7 +217,7 @@ def finish_span(
         hit: The detected mention.
         result: Its match.
         backend: The resolver, as a ``ParseBackend``.
-        confidence_threshold: Minimum calibrated score for RESOLVED.  ``None``
+        min_score: Minimum calibrated score for RESOLVED.  ``None``
             uses the pack's built-in threshold (the resolver applies it).
         include_nil: When False, below-threshold spans return ``DroppedSpan``
             with ``reason="below_threshold"``; when True, they return a
@@ -219,7 +231,7 @@ def finish_span(
     def _dropped(reason: str) -> DroppedSpan:
         return dropped_span(hit, reason)
 
-    # Record lookup failures even when a confidence, display or overlap policy
+    # Record lookup failures even when a score, display or overlap policy
     # later hides the span.
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
@@ -239,19 +251,19 @@ def finish_span(
     # The resolver has applied the pack's threshold, so the caller's threshold
     # can only be stricter.
     if (
-        confidence_threshold is not None
-        and result.confidence is not None
+        min_score is not None
+        and result.score is not None
         and result.status == ResolutionStatus.RESOLVED
-        and result.confidence < confidence_threshold
+        and result.score < min_score
     ):
         from resolvekit.core.model.result import ResolutionResult
 
         previous = result
         result = ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
-            confidence=result.confidence,
+            score=result.score,
             candidates=result.candidates,
-            reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
+            reasons=(ReasonCode.BELOW_THRESHOLD,),
             query_text=result.query_text,
         )
         # Keep pack failures from the normal decision through the demotion.
@@ -268,7 +280,7 @@ def finish_span(
             pack_id=hit.pack_id,
             result=result,
             status=result.status,
-            confidence=result.confidence,
+            score=result.score,
             entity_id=None,
             entity_type=None,
         )
@@ -285,7 +297,7 @@ def finish_span(
             None,
         )
 
-    if _EXCLUDE_CONTINENTS and entity_type in _CONTINENT_TYPES:
+    if entity_type == _CONTINENT_TYPE:
         return _dropped("continent_excluded")
 
     return _LinkedSpan(
@@ -293,10 +305,10 @@ def finish_span(
         end=hit.end,
         surface=hit.surface,
         entity_ids=hit.entity_ids,
-        pack_id=hit.pack_id,
+        pack_id=result.pack_id or hit.pack_id,
         result=result,
         status=result.status,
-        confidence=result.confidence,
+        score=result.score,
         entity_id=result.entity_id,
         entity_type=entity_type,
         yields_to_place=result._named_after is not None
@@ -397,14 +409,14 @@ def _intern_context(
     base_context: ResolutionContext | None,
     entity_types: frozenset[str],
     ctx_cache: dict,
-    pack_id: str | None = None,
+    pack_ids: frozenset[str] = frozenset(),
     detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
     """Reuse the validated scope of repeated mentions within one call."""
     from resolvekit.core.model.query import ResolutionContext, _SpanContext
 
     key = (
-        pack_id,
+        pack_ids,
         detected_names,
         entity_types,
         base_context._cache_key() if base_context else None,
@@ -413,8 +425,10 @@ def _intern_context(
         values = base_context.model_dump() if base_context else {}
         values["entity_types"] = entity_types
         ctx_cache[key] = (
-            _SpanContext(detected_pack=pack_id, detected_names=detected_names, **values)
-            if pack_id is not None
+            _SpanContext(
+                detected_packs=pack_ids, detected_names=detected_names, **values
+            )
+            if pack_ids
             else ResolutionContext(**values)
         )
     return ctx_cache[key]

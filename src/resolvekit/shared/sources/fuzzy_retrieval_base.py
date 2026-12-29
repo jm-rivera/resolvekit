@@ -53,18 +53,12 @@ class FuzzyRetrievalSource(SymSpellSource):
         name: str,
         domain: str,
         dictionary_path: str | None = None,
-        max_edit_distance: int = 2,
-        prefix_length: int = 7,
-        min_query_length: int = 3,
         name_kinds: set[str] | None = None,
     ) -> None:
         super().__init__(
             name=name,
             domain=domain,
             dictionary_path=dictionary_path,
-            max_edit_distance=max_edit_distance,
-            prefix_length=prefix_length,
-            min_query_length=min_query_length,
             matched_field="fuzzy_retrieval",
             name_kinds=name_kinds,
         )

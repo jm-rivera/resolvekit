@@ -6,7 +6,6 @@ import pytest
 
 from resolvekit.capabilities import (
     Capability,
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -39,11 +38,8 @@ _CUSTOM = {"custom": DomainAvailability(fts="available", code_systems_complete=T
 
 
 @pytest.mark.parametrize("families", _FAMILY_SUBSETS)
-@pytest.mark.parametrize("threshold", [None, 0.0, 0.91])
-def test_custom_source_families(families, threshold):
+def test_custom_source_families(families):
     capabilities = tuple(matching for matching, _ in families)
-    if threshold is not None:
-        capabilities = (*capabilities, ConfidenceThreshold(threshold))
     expected_names = [name for _, names in families for name in names]
     identity = compile_capabilities(capabilities, _CUSTOM).identity
     for permutation in permutations(capabilities):
@@ -52,9 +48,7 @@ def test_custom_source_families(families, threshold):
         assert [source.name for source in pack.sources] == expected_names
         assert pack.decision_policy is not None
         assert isinstance(pack.decision_policy, ThresholdDecisionPolicy)
-        assert pack.decision_policy.confidence_threshold == (
-            0.7 if threshold is None else threshold
-        )
+        assert pack.decision_policy.score_threshold == 0.7
         assert compiled.identity == identity
 
 
@@ -82,7 +76,7 @@ def test_default_recipe_is_equivalent_to_explicit_families():
     )
     assert "25,000" in (profile.fuzzy_retrieval.reason or "")
     assert profile.score_basis == "heuristic score"
-    assert profile.confidence_threshold == 0.7
+    assert profile.threshold == 0.7
 
 
 def test_available_behaviors_and_frozen_input_are_separate():
@@ -97,20 +91,11 @@ def test_available_behaviors_and_frozen_input_are_separate():
     assert profile.code_systems_complete
 
 
-@pytest.mark.parametrize(
-    "value", [True, False, None, "0.9", float("nan"), float("inf"), -0.01, 1.01]
-)
-def test_invalid_thresholds(value):
-    with pytest.raises(ValueError, match="finite real number"):
-        ConfidenceThreshold(value)
-
-
 def test_type_cannot_be_set_from_python():
-    assert repr(ConfidenceThreshold(1)) == "ConfidenceThreshold(value=1.0)"
     for build in (
         lambda: ExactMatching("fuzzy_matching"),
         lambda: ExactMatching(type="fuzzy_matching"),
-        lambda: ConfidenceThreshold(1, "fuzzy_matching"),
+        lambda: PreferTypes("fund", "fuzzy_matching"),
     ):
         with pytest.raises(TypeError):
             build()
@@ -139,9 +124,8 @@ def test_compile_errors_explain_domain_and_conflicts():
 @pytest.mark.parametrize(
     "rules",
     [
-        (ConfidenceThreshold(0.8),),
         (PreferTypes("fund"),),
-        (ForDomain("custom", [PreferTypes("fund")]), ConfidenceThreshold(0.8)),
+        (ForDomain("custom", [PreferTypes("fund")]),),
     ],
 )
 def test_rules_without_a_matcher_imply_the_default(rules):
@@ -158,7 +142,7 @@ def test_rules_without_a_matcher_imply_the_default(rules):
 def test_preference_joins_the_identity_only_when_set():
     families = ("exact_matching", "full_text_search", "fuzzy_matching")
     plain = compile_capabilities((DefaultMatching(),), _CUSTOM)
-    assert plain.identity == (("custom", families, None),)
+    assert plain.identity == (("custom", families),)
     preferring, reordered = (
         compile_capabilities((DefaultMatching(), PreferTypes(types)), _CUSTOM)
         for types in (["fund", "company"], ["company", "fund"])
@@ -189,27 +173,16 @@ def test_missing_fulltext_index_removes_a_generator():
     assert profile.full_text_search.reason == "Full-text index is missing"
 
 
-def test_pack_owned_matching_accepts_one_threshold():
+def test_pack_owned_matching_accepts_a_preference():
     opaque = {"products": DomainAvailability(supports_selection=False)}
-    compiled = compile_capabilities(
-        (DefaultMatching(), ConfidenceThreshold(0.8), PreferTypes("item")), opaque
-    )
+    compiled = compile_capabilities((DefaultMatching(), PreferTypes("item")), opaque)
     assert compiled.plans["products"].opaque_default
-    assert compiled.plans["products"].threshold == 0.8
     assert compiled.plans["products"].preferred_types == ("item",)
     with pytest.raises(ValueError, match="supports only DefaultMatching"):
-        compile_capabilities((ExactMatching(), ConfidenceThreshold(0.8)), opaque)
+        compile_capabilities((ExactMatching(),), opaque)
     mixed = compile_capabilities(
         (ExactMatching(), ForDomain("products", [DefaultMatching()])),
         _CUSTOM | opaque,
     )
     assert mixed.plans["products"].opaque_default
     assert not mixed.plans["custom"].includes(FuzzyMatching)
-
-
-def test_integer_and_float_thresholds_share_an_identity():
-    whole, real = (
-        compile_capabilities((DefaultMatching(), ConfidenceThreshold(value)), _CUSTOM)
-        for value in (1, 1.0)
-    )
-    assert repr(whole.identity) == repr(real.identity)

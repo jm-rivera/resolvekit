@@ -553,7 +553,9 @@ class TestFromRecordsOrgDomain:
             builder = OrgDataPackBuilder(output_dir=tmp_path)
             with builder:
                 builder.create_database()
-                builder.add_org("org/foundation", "foundation", name, "c&a foundation")
+                builder.add_entity(
+                    "org/foundation", "org.foundation", name, "c&a foundation"
+                )
                 builder.finalize()
                 builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
             base = Resolver.from_datapacks(datapack_paths=[tmp_path])
@@ -608,11 +610,8 @@ class TestFromRecordsOrgDomain:
         ):
             assert augmented.resolve("Telltale").entity_id == "org/inc"
 
-    def test_duplicate_alias_across_rows_and_augmentations(self) -> None:
-        records = [
-            {"id": "one", "name": "Foundation", "alias": alias}
-            for alias in ("C&A", "CA")
-        ]
+    def test_duplicate_alias_in_a_row_and_across_augmentations(self) -> None:
+        records = [{"id": "one", "name": "Foundation", "alias": ["C&A", "CA"]}]
         with Resolver.from_records(
             records, domain="org", name="name", id="id", aliases="alias", cache=False
         ) as resolver:
@@ -635,10 +634,12 @@ class TestFromRecordsOrgDomain:
     ) -> None:
         with OrgDataPackBuilder(output_dir=tmp_path) as builder:
             builder.create_database()
-            builder.add_org(
-                "org/punct", "foundation", "C&A Foundation", "c&a foundation"
+            builder.add_entity(
+                "org/punct", "org.foundation", "C&A Foundation", "c&a foundation"
             )
-            builder.add_org("org/plain", "foundation", "CA Foundation", "ca foundation")
+            builder.add_entity(
+                "org/plain", "org.foundation", "CA Foundation", "ca foundation"
+            )
             builder.finalize()
             builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
         with (

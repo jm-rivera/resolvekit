@@ -25,6 +25,7 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
+from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -32,7 +33,7 @@ AMBIGUOUS = ResolutionStatus.AMBIGUOUS
 NO_MATCH = ResolutionStatus.NO_MATCH
 
 KENYA = "country/KEN"
-WORLD_BANK = "dc/s/WorldBank"
+WORLD_BANK = "undata-geo/G00700300"
 # Two agencies with the type that detection gives "FK", which no lookup links.
 USAID = "org/oecd:agency:USA:1"
 AFD = "org/oecd:agency:FRA:3"
@@ -125,7 +126,7 @@ def facts(parsed):
             mention.row_idx,
             (mention.start, mention.end, mention.surface),
             (mention.pack_id, mention.entity_id, mention.entity_type),
-            (mention.status, mention.confidence, mention.is_spelling_correction),
+            (mention.status, mention.score, mention.is_spelling_correction),
             mention.resolution.to_dict(),
         )
         for mention in parsed
@@ -141,7 +142,7 @@ def facts(parsed):
         {},
         {"include_nil": True},
         {"correct_spelling": True},
-        {"confidence_threshold": 0.9},
+        {"min_score": 0.9},
         {"domain": "org"},
         {"context": {"entity_types": {"geo.country"}}, "correct_spelling": True},
     ],
@@ -301,7 +302,7 @@ def test_exact_answer_for_another_entity_is_ambiguous(base, surface, answer):
 
 def test_suggestion_links_an_open_mention(base):
     [mention] = parse(base, "Sent by FK", inexact({"FK": suggest(USAID)}), domain="org")
-    assert (mention.entity_id, mention.confidence) == (USAID, 0.85)
+    assert (mention.entity_id, mention.score) == (USAID, 0.85)
     assert mention.entity_type == "org.government_organization"
     assert mention.resolution.match_tier is MatchTier.SUGGESTED
 
@@ -315,7 +316,7 @@ def test_suggestion_links_an_open_mention(base):
     assert mention.status is AMBIGUOUS
 
 
-def test_confidence_threshold_applies_to_suggestions(base):
+def test_min_score_applies_to_suggestions(base):
     # The score of a suggestion is capped at 0.89.
     matcher = inexact({"FK": suggest(USAID, 1)})
     for threshold, linked in ((0.85, True), (0.9, False)):
@@ -324,7 +325,7 @@ def test_confidence_threshold_applies_to_suggestions(base):
             "Sent by FK",
             matcher,
             domain="org",
-            confidence_threshold=threshold,
+            min_score=threshold,
         )
         assert links(parsed) == ({"FK": USAID} if linked else {})
         assert dropped(parsed, "FK") == (set() if linked else {"below_threshold"})
@@ -335,7 +336,7 @@ def test_confidence_threshold_applies_to_suggestions(base):
 def test_a_link_below_the_threshold_is_open_and_is_not_redirected(base):
     text = "Sent by MIN"
     own = base.resolve_id("MIN")
-    options = {"confidence_threshold": 0.88}
+    options = {"min_score": 0.88}
     assert links(base.parse(text)) == {"MIN": own}
     assert links(base.parse(text, **options)) == {}
     matcher = inexact({"MIN": suggest(own, 0.89)})
@@ -533,7 +534,7 @@ def test_a_failed_exact_matcher_drops_its_mentions_and_warns_once(base):
     matcher = exact(fails_on=["Kenya"], batch_size=1)
     selection = [*base.capabilities, matcher]
     with base.variant(capabilities=selection) as resolver:
-        with pytest.warns(UserWarning, match="2 mention") as caught:
+        with pytest.warns(ResolvekitWarning, match="2 mention") as caught:
             parsed = resolver.parse_bulk(
                 values=["Kenya and France", "France", "to Kenya"]
             )

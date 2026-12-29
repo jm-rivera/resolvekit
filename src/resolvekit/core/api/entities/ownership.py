@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.errors import AmbiguousResolutionError
+from resolvekit.core.linking.retired import retired_records
 from resolvekit.core.model import CandidateSummary
 
 if TYPE_CHECKING:
@@ -36,6 +37,7 @@ def entity_owners(
 ) -> tuple[list[OwnedEntity], Exception | None]:
     """Return every entity with this exact ID, and the first store error met.
 
+    A retired ID that no pack holds stands for the entity that replaced it.
     A failing store does not hide the entity another pack holds. The caller must
     not report "not found" when an error is returned. *domains* limits the packs
     that are read.
@@ -58,7 +60,12 @@ def entity_owners(
             continue
         if record is not None:
             owners.append(OwnedEntity(pack_id, record))
-    return owners, failure
+    if owners or failure is not None:
+        return owners, failure
+    replacement = retired_records(runner).replacement_of(entity_id)
+    if replacement is None:
+        return [], None
+    return entity_owners(replacement, runner=runner, domains=domains)
 
 
 def ambiguous_owners_error(owners: list[OwnedEntity]) -> AmbiguousResolutionError:
@@ -127,11 +134,13 @@ def incoming_by_target(
     if not scopes:
         return found
     incoming = {target_id: set(source_ids) for target_id, source_ids in found.items()}
+    retired = retired_records(runner)
     for target_id, packs in scopes.items():
+        linked = [target_id, *retired.former_ids(target_id)]
         for pack in packs:
-            source_ids = runner.store_for_domain(pack).get_reverse_relations(
-                target_id, relation_type, as_of=as_of
+            links = runner.store_for_domain(pack).bulk_get_reverse_relations(
+                linked, relation_type, as_of=as_of
             )
-            if source_ids:
+            for source_ids in links.values():
                 incoming.setdefault(target_id, set()).update(source_ids)
     return incoming

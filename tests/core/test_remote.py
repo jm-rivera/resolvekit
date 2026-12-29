@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ftplib
 import gzip
 import hashlib
 import json
@@ -10,22 +11,27 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from unittest.mock import patch
 
 import pooch
 import pytest
+import requests
 
 from resolvekit.core import remote
-from resolvekit.core.config import _reset_config, configure
+from resolvekit.core.config import (
+    _reset_config,
+    configure,
+    get_auto_download,
+    get_offline,
+)
 from resolvekit.core.datapack import (
     NORMALIZER_VERSION,
     DataPackLoader,
     DataPackMetadata,
     RemoteArtifactSpec,
 )
-from resolvekit.core.errors import DataPackNotAvailableError
 from resolvekit.core.remote import (
     _make_fetcher,
     _module_cache_dir,
@@ -33,6 +39,11 @@ from resolvekit.core.remote import (
     download_module_data,
     ensure_datapack_ready,
     is_cached,
+)
+from resolvekit.errors import (
+    DataPackNotAvailableError,
+    DownloadError,
+    EnvironmentVariableError,
 )
 
 
@@ -194,6 +205,46 @@ class TestEnsureDatapackReady:
             ensure_datapack_ready(remote_metadata, package_dir)
 
 
+_ON = ["1", "true", "YES", "On", " 1 "]
+_OFF = ["0", "False", "no", "OFF"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [*((value, True) for value in _ON), *((value, False) for value in _OFF)],
+)
+def test_environment_switches(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: bool
+) -> None:
+    configure(auto_download=None)
+    monkeypatch.setenv("RESOLVEKIT_AUTO_DOWNLOAD", value)
+    monkeypatch.setenv("RESOLVEKIT_OFFLINE", value)
+    assert get_auto_download() is expected
+    configure(auto_download=not expected)
+    assert get_auto_download() is not expected
+    assert get_offline() is expected
+
+
+@pytest.mark.parametrize("read", [get_auto_download, get_offline])
+def test_an_unknown_environment_switch_is_refused(
+    monkeypatch: pytest.MonkeyPatch, read: Callable[[], bool]
+) -> None:
+    variable = (
+        "RESOLVEKIT_OFFLINE" if read is get_offline else "RESOLVEKIT_AUTO_DOWNLOAD"
+    )
+    configure(auto_download=None)
+    monkeypatch.setenv(variable, "")
+    assert read() is False
+    monkeypatch.setenv(variable, "maybe")
+    with pytest.raises(EnvironmentVariableError) as caught:
+        read()
+    assert isinstance(caught.value, ValueError)
+    assert caught.value.variable == variable
+    assert {"1", "true", "yes", "on", "0", "false", "no", "off"} == set(
+        caught.value.accepted
+    )
+
+
 class TestIsCached:
     def test_remote_not_cached(self, remote_metadata: DataPackMetadata) -> None:
         assert is_cached(remote_metadata) is False
@@ -282,11 +333,63 @@ class TestDownloadModuleData:
             return str(path)
 
         monkeypatch.setattr(pooch.Pooch, "fetch", wrong_content)
-        with pytest.raises(ValueError, match="Checksum mismatch"):
+        with pytest.raises(DownloadError) as caught:
             download_module_data(remote_metadata)
+        assert caught.value.module_id == "geo.cities"
+        assert caught.value.url == _sqlite_spec(remote_metadata).url
+        assert isinstance(caught.value.__cause__, ValueError)
         assert not is_cached(remote_metadata)
         cache = _module_cache_dir(remote_metadata.module_id)
         assert not [path for path in cache.rglob("*") if path.is_file()]
+
+    @pytest.mark.parametrize(
+        "cause",
+        [
+            requests.ConnectionError("no route"),
+            requests.HTTPError("404"),
+            ValueError("SHA256 hash of downloaded file does not match"),
+            EOFError("truncated archive"),
+            ftplib.error_perm("530 Login incorrect"),
+            requests.HTTPError("404 for url: https://me:sekret@mirror.example/data/"),
+        ],
+        ids=lambda cause: type(cause).__name__,
+    )
+    def test_failed_fetch_names_the_module_and_the_mirror(
+        self,
+        remote_metadata: DataPackMetadata,
+        package_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        cause: Exception,
+    ) -> None:
+        def fail(*args: object, **kwargs: object) -> str:
+            raise cause
+
+        monkeypatch.setattr(pooch.Pooch, "fetch", fail)
+        monkeypatch.setenv(
+            "RESOLVEKIT_RELEASE_BASE_URL", "https://me:sekret@mirror.example/data"
+        )
+        monkeypatch.setenv("RESOLVEKIT_AUTO_DOWNLOAD", "1")
+        with pytest.raises(DownloadError) as caught:
+            ensure_datapack_ready(remote_metadata, package_dir)
+        assert caught.value.module_id == "geo.cities"
+        assert (
+            caught.value.url
+            == "https://mirror.example/data/geo-cities-entities.sqlite.gz"
+        )
+        assert "sekret" not in str(caught.value)
+        assert caught.value.__cause__ is cause
+
+    def test_unusable_cache_directory_is_a_download_error(
+        self, remote_metadata: DataPackMetadata, tmp_path: Path
+    ) -> None:
+        blocked = tmp_path / "file"
+        blocked.touch()
+        configure(cache_dir=blocked)
+        with pytest.raises(DownloadError) as caught:
+            download_module_data(remote_metadata)
+        assert caught.value.module_id == "geo.cities"
+        assert caught.value.url is None
+        assert isinstance(caught.value.__cause__, OSError)
 
     def test_downloads_every_remote_artifact(
         self,
@@ -356,9 +459,14 @@ class TestDownloadModuleData:
 
         with (
             patch.object(pooch.Pooch, "fetch", flaky_fetch),
-            pytest.raises(RuntimeError, match="simulated"),
+            pytest.raises(DownloadError) as caught,
         ):
             download_module_data(remote_metadata_multi)
+        assert isinstance(caught.value.__cause__, RuntimeError)
+        assert remote_metadata_multi.remote_artifacts
+        assert (
+            caught.value.url == remote_metadata_multi.remote_artifacts["symspell"].url
+        )
 
         cache_dir = _module_cache_dir(remote_metadata_multi.module_id)
         assert not is_cached(remote_metadata_multi)
@@ -604,7 +712,7 @@ def test_failed_publisher_leaves_verified_peer(
             assert is_cached(remote_metadata_multi)
         finally:
             winner_published.set()
-        with pytest.raises(RuntimeError, match="interrupted second download"):
+        with pytest.raises(DownloadError):
             failed.result(timeout=5)
 
     assert ensure_datapack_ready(remote_metadata_multi, tmp_path) == published
@@ -728,8 +836,9 @@ def test_corrupt_refresh_and_repair_preserve_active_reader(
     with Resolver.from_datapacks(datapack_paths=[package_path], warm=False) as reader:
         # Even with a healthy live generation, verify the bytes in the stage.
         corrupt_download = True
-        with pytest.raises(ValueError, match="Checksum mismatch for symspell"):
+        with pytest.raises(DownloadError) as caught:
             download_module_data(metadata, force=True)
+        assert caught.value.url.endswith("geo-cities-symspell.dict.gz")
         assert ensure_datapack_ready(metadata, package_path) == first
         assert reader.entity(entity_id).name == "Fixture"
 

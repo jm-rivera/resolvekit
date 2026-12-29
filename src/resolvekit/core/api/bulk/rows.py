@@ -50,6 +50,7 @@ from resolvekit.core.errors import (
     _matcher_hint,
     _resolution_error,
 )
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     ResolutionResult,
@@ -300,7 +301,7 @@ def _crosswalk_results(
         else:
             results[text] = ResolutionResult(
                 status=ResolutionStatus.RESOLVED,
-                entity_id=entity_id,
+                entity_id=entity.entity_id,
                 entity=entity,
                 query_text=text,
                 reasons=(ReasonCode.EXACT_CODE_MATCH,),
@@ -813,7 +814,7 @@ def _bulk_dispatch(
             warnings.warn(
                 f"output {chain_repr!r}: {n_missing} resolved value(s) "
                 f"had no output (column wholly empty among resolved rows)",
-                UserWarning,
+                ResolvekitWarning,
                 stacklevel=4,
             )
 

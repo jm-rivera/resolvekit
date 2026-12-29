@@ -107,6 +107,55 @@ def test_typo_explanation_reports_the_correction_even_after_promotion(resolver):
     evidence = " ".join(explained.scorecard.winner.evidence_text).lower()
     assert "correct" in evidence
     assert "france" in evidence
+    assert "exactly" not in evidence
+
+
+@pytest.mark.parametrize(
+    ("text", "entity_id"),
+    [
+        ("Netherlands", "country/NLD"),
+        ("Holland", "country/NLD"),
+        ("WHO", "org/oecd:provider:928"),
+        # The canonical name, stored as an alias, and the reverse.
+        ("African Union", "groups/AU"),
+        ("Afrique", "wikidataId/Q15"),
+    ],
+)
+def test_explanation_gives_the_name_that_matched(resolver, text, entity_id):
+    card = resolver.resolve(text).explain()
+    assert card.entity_id == entity_id
+    [evidence] = [line for line in card.winner.evidence_text if "name" in line]
+    assert f'"{text.lower()}"' in evidence
+    assert "canonical" not in evidence
+
+
+@pytest.mark.parametrize("level", ["minimal", "standard", "full"])
+def test_each_verbosity_adds_detail_to_the_same_decision(resolver, level):
+    result = resolver.resolve("Holland")
+    card = result.explain(verbosity=level)
+
+    assert _decision(card) == _decision(result)
+    assert card.score == card.winner.score == result.score
+    assert card.primary_source == "geo_exact_name"
+    detailed = level != "minimal"
+    assert bool(card.winner.sources) is detailed
+    assert bool(card.winner.key_features) is detailed
+    assert bool(card.winner.evidence_text) is detailed
+    assert ("Match Details" in card.as_text()) is detailed
+    assert ("Match Details" in card.as_markdown()) is detailed
+    assert bool(card.trace_events) is (level == "full")
+    assert (card.timing is not None) is (level == "full")
+
+    ambiguous = resolver.resolve("Congo")
+    assert bool(ambiguous.explain(verbosity=level).alternatives) is detailed
+
+
+def test_verbosity_is_accepted_in_any_case(resolver):
+    result = resolver.resolve("France")
+    assert result.explain(verbosity="FULL").trace_events
+    assert resolver.resolve_explained("France", verbosity="Full").scorecard.trace_events
+    with pytest.raises(ValueError, match=r"minimal.*standard.*full"):
+        result.explain(verbosity="verbose")
 
 
 def test_exact_name_is_not_explained_as_a_correction(resolver):
@@ -115,7 +164,7 @@ def test_exact_name_is_not_explained_as_a_correction(resolver):
     assert not explained.result.is_spelling_correction
     assert explained.scorecard.winner is not None
     evidence = explained.scorecard.winner.evidence_text
-    assert "matched canonical name exactly" in evidence
+    assert any("name" in detail and "exactly" in detail for detail in evidence)
     assert not any("correct" in detail for detail in evidence)
 
 
@@ -333,9 +382,7 @@ def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
     assert crosswalk._get("Frnace") == "country/FRA"
 
 
-@pytest.mark.parametrize(
-    "difference", [{"entity_id": "country/ITA"}, {"confidence": 0.51}]
-)
+@pytest.mark.parametrize("difference", [{"entity_id": "country/ITA"}, {"score": 0.51}])
 def test_explain_rejects_a_contradictory_replay(resolver, monkeypatch, difference):
     result = resolver.resolve("France")
     resolver.diagnostics.cache.clear()

@@ -27,8 +27,9 @@ public Data Commons graph requires `DATACOMMONS_API_KEY` or `DATA_COMMONS`.
 The key is only needed during the build.
 
 GeoNames replaces its files at the same address, and the build reuses a downloaded
-copy. Delete the cached `alternateNames.zip` and `countryInfo.txt` before a release
-build. The build logs the SHA-256 of both files. Record them in the pull request.
+copy. Before a release build, delete the cached files, whose names end in
+`-alternateNames.zip` and `-countryInfo.txt`, from the pooch cache (`~/.cache/pooch`
+on Linux). The build logs the path and the SHA-256 of both files. Record them in the pull request.
 
 Refresh the UN dimension lists and the offline catalogue from a local
 [DFO APIs checkout](https://github.com/DevelopmentFinanceObservatory/apis).
@@ -129,13 +130,21 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
         the largest and lowers the scores of regions such as the Americas.
         Compare what `suggest()` returns for region names before publishing.
 
-    **Rebuild `org.channels` on its own** when only the OECD channel lists or
-    `oecd_curation.yaml` changed. A full org build includes the module. The
-    script needs no network access:
+    **Rebuild the organization records without a fetch** when only the OECD
+    lists, `oecd_curation.yaml`, `institutions.yaml` or `retired_ids.json`
+    changed. A full build includes this step. The script writes only the
+    bundled packs whose rows change:
 
     ```bash
-    uv run python -m scripts.build.build_channels
+    uv run python -m scripts.build.build_organizations
+    uv run python -m scripts.release.sync_manifest
     ```
+
+    **Join two records of one organization** with a row in
+    `src/resolvekit/core/linking/data/retired_ids.json`. The key is the ID to
+    retire and `replacement` is the ID to keep. A donor keeps the ID with its
+    OECD donor code. List in `codes` the codes that the kept record has another
+    value for. Rows are never removed.
 
     To take a new edition of the OECD workbook, download it and run
     `scripts/data_maintenance/refresh_oecd_channels.py` on it first. The
@@ -164,11 +173,15 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
 
     The check verifies SQLite digests and compares stable IDs across modules
     using a temporary SQLite database. It exits with status 1 for findings.
-    Review each JSON line for a removed ID, a name replaced by its ID,
-    a lost normalized search key or a missing prominence score. Account for
-    deliberate corrections in the PR and fix unintended losses before
-    cutting the release. This check does not evaluate ranking changes,
-    new additions, codes or relationship changes.
+    Review each JSON line for a removed ID, a lost code of a retired record,
+    a removed row of the table, a name replaced by its ID, a lost normalized
+    search key or a missing prominence score. A removed ID needs a row in
+    `retired_ids.json`. Account for deliberate corrections in the PR and fix
+    unintended losses before cutting the release. This check does not evaluate
+    ranking changes, new additions, other codes or relationship changes.
+
+    With `--bundled-ids` the check looks only at IDs, in the modules that ship
+    with the package. CI runs it against the last release on PyPI.
 
 2. **Cut the release.**
 

@@ -8,6 +8,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from resolvekit.core.renamed import reject_renamed_types
+
 AttributeValue = str | int | float | bool
 
 
@@ -132,6 +134,14 @@ class ResolutionContext(BaseModel):
             )
         return value
 
+    @field_validator("entity_types")
+    @classmethod
+    def _reject_renamed_entity_types(
+        cls, value: frozenset[str] | None
+    ) -> frozenset[str] | None:
+        reject_renamed_types(value or (), argument="entity_types")
+        return value
+
     @field_validator("attributes", mode="before")
     @classmethod
     def _check_attribute_values(cls, value: Any) -> Any:
@@ -208,15 +218,15 @@ class ResolutionContext(BaseModel):
 
 
 class _SpanContext(ResolutionContext):
-    """The detecting pack owns a mention, even when its types overlap another pack.
+    """The packs that detected a mention own it, even when others have its types.
 
     Keep that scope through caching and explanation replay without exposing
     an extra public option.
     """
 
-    detected_pack: str = Field(exclude=True)
+    detected_packs: frozenset[str] = Field(exclude=True)
     # The stored names, normalized, that the text spells without their accents.
     detected_names: tuple[str, ...] = Field(default=(), exclude=True)
 
     def _cache_key(self) -> tuple:
-        return (*super()._cache_key(), self.detected_pack, self.detected_names)
+        return (*super()._cache_key(), self.detected_packs, self.detected_names)

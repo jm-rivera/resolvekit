@@ -12,7 +12,7 @@ Resolution and lookup:
 
 - `resolve()` / `resolve_id()` — scalar resolution returning a result or a pivoted value.
 - `bulk()` — vectorized batch resolution over list, pandas Series, polars Series, ndarray, or dict, with deduplication and per-row error/ambiguity policies.
-- `snap()` — closest match against a caller-supplied candidate list with a confidence floor.
+- `snap()` — closest match against a caller-supplied candidate list with a score floor.
 - `entity()` — direct lookup by free text, entity ID, or explicit code (iso2, iso3, numeric, dcid, and arbitrary code kwargs).
 - `parse()` / `parse_bulk()` — entity-mention extraction from free text via a dictionary pass, with offsets and per-span resolution.
 - `Resolver.suggest()` — typo-tolerant typeahead returning ranked suggestions with match class and highlight ranges; fuzzy mode auto-enables on the bundled tiers.
@@ -21,7 +21,7 @@ Entity data:
 
 - Geo, bundled in the wheel: countries (260 entities), regions, continents, continental unions.
 - Geo, remote on demand: admin1 through admin5 and cities, fetched from the pinned data release.
-- Org, all bundled: providers, lenders, political parties, companies, governments, data sources.
+- Org, all bundled: institutions, channels of delivery, political parties, companies, governments, data sources.
 
 Codes and output:
 
@@ -44,7 +44,7 @@ Bring-your-own-data:
 
 Engineering surface:
 
-- Calibrated confidence on every result (Platt/isotonic calibrators).
+- Calibrated score on every result (Platt/isotonic calibrators).
 - pandas Series accessor and polars Expr namespace (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
 - `Matcher` in `resolvekit.capabilities` is the supported way to add your own matching. The lower-level names in `resolvekit.extensions` have no stability guarantee and may change in any release.
@@ -71,7 +71,6 @@ Highest-leverage deferred items:
 - Alias hygiene at data build — drop code-shaped aliases that upstream sources file as English names (ISO 3166-2 strings like `FR-MF`, duplicates of an entity's own ISO/IOC codes; ~4% of bundled country name rows) and re-tag endonyms mislabeled as English (`Moris` for Mauritius). Needs a shared filter at the builder's ingest choke point, with care to keep typed acronyms (`UK`, `USA`) in the `suggest()` surface.
 - ISO 3166-3 historic countries — add the 25 missing dissolved states (USSR, East Germany, Zaire, Czechoslovakia, South Yemen, …); the validity schema and as-of filter already exist, so this is data, not engineering. Alpha-4 code lookup follows once the entities land.
 - Surface centroid lat/lon as typed fields and a `to=centroid` pivot — the coordinates are already stored on every geo entity.
-- `AugmentResult.errors` — populate the list; the on_miss='error' path documents collected errors but never appends to it.
 
 ## Later
 

@@ -32,7 +32,7 @@
         ],
         "candidate_order": "ranked",
         "candidates_complete": false,
-        "confidence": 0.9,
+        "score": 0.9,
         "verified_probability": null,
         "spans": [],
         "suggestions": [],
@@ -57,5 +57,5 @@
     }
   ],
   "evaluator_versions": [],
-  "evidence_id": "f06940f927ad19b6631beb6f54ad7d0cee3007ca7536acfa63329325341fa698"
+  "evidence_id": "25715695147b1d4dbda34fa6718d45608a1c29ab416fdc73eb0791c3c3462013"
 }

@@ -235,7 +235,7 @@ def _ask_about_mentions(
                         domains=_normalize_domain(domain),
                         deadline=math.inf,
                     ),
-                    case.confidence_threshold,
+                    case.min_score,
                 )
                 documents[case.id] = detect(text, scope, parse_call)
     link_documents(list(documents.values()), parse_call)

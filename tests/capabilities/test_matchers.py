@@ -19,7 +19,6 @@ import pytest
 import resolvekit as rk
 from resolvekit import Resolver
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ForDomain,
     FuzzyMatching,
@@ -117,17 +116,17 @@ def world(request):
             base,
             stored=("France", "country/FRA"),
             typo="Frnace",
-            other="dc/s/WorldBank",
-            third="AfricanDevelopmentBank",
-            shared=("European Union", {"EuropeanUnion", "European_Union"}),
+            other="undata-geo/G00700300",
+            third="org/oecd:provider:913",
+            shared=("Palestinian Authority", {"country/PSE", "org/oecd:provider:551"}),
             unclear="Central American Bank",
             code=("iso3", "FRA"),
             only={"entity_types": frozenset({"geo.country"})},
             tie=(
-                "African Development Bank",
+                "Palestinian Authority",
                 {
-                    "geo.region": "undata-geo/G00700400",
-                    "org.development_finance_provider": "AfricanDevelopmentBank",
+                    "geo.country": "country/PSE",
+                    "org.institution": "org/oecd:provider:551",
                 },
             ),
         )
@@ -183,7 +182,7 @@ def test_exact_answer_for_text_that_is_not_stored(world):
     for text in (UNKNOWN, world.typo, world.unclear):
         result = ask(world.base, text, exact(Match(id=world.other)))
         assert (result.status, result.entity_id) == (RESOLVED, world.other)
-        assert result.confidence == 0.95
+        assert result.score == 0.95
         assert result.reasons == (ReasonCode.MATCHER_EXACT,)
         assert result.match_tier is MatchTier.EXACT_CODE
         assert not result.is_spelling_correction
@@ -206,13 +205,13 @@ def test_exact_answer_that_agrees_with_the_built_in_match(world):
         agrees = exact(Match(id=built.entity_id))
         result = ask(world.base, text, agrees, min_tier="exact")
         assert (result.status, result.entity_id) == (RESOLVED, built.entity_id)
-        assert result.confidence == max(0.95, built.confidence)
-        assert result.candidates[0].confidence == result.confidence
+        assert result.score == max(0.95, built.score)
+        assert result.candidates[0].score == result.score
         assert result.match_tier is MatchTier.EXACT_CODE
         assert result.reasons == (ReasonCode.MATCHER_EXACT,)
         assert not result.is_spelling_correction
     if world.code[0] == "iso3":
-        assert max(world.base.resolve(text).confidence for text in texts) > 0.95
+        assert max(world.base.resolve(text).score for text in texts) > 0.95
 
 
 def test_exact_answer_for_text_that_belongs_to_another_entity(world):
@@ -312,7 +311,7 @@ def rejects(name="blocklist") -> Matcher:
 def test_a_rejected_text_has_no_match(world):
     calls = []
     guess = inexact(Match(id=world.other, score=0.9), calls=calls)
-    selection = [*world.base.capabilities, rejects(), guess, ConfidenceThreshold(0)]
+    selection = [*world.base.capabilities, rejects(), guess]
     kinds = list(world.tie[1])
     with world.base.variant(capabilities=selection) as resolver:
         for text in (world.stored[0], world.code[1], world.typo, UNKNOWN):
@@ -367,7 +366,7 @@ def test_a_rejection_against_another_exact_answer(world):
 def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_org = ForDomain("org", [rejects()])
-        tied = "African Development Bank"
+        tied = "Palestinian Authority"
         assert base.resolve(tied).status is AMBIGUOUS
         result = ask(base, tied, in_org)
         assert result.entity_id == base.resolve_id(tied, domain="geo")
@@ -375,7 +374,7 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
         result = ask(base, "World Bank", in_org)
         assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
         # An answer in another domain does not contradict the rejection.
-        kenya, bank = Match(id="country/KEN"), Match(id="dc/s/WorldBank")
+        kenya, bank = Match(id="country/KEN"), Match(id="undata-geo/G00700300")
         assert ask(base, UNKNOWN, in_org, exact(kenya)).entity_id == kenya.id
         result = ask(base, UNKNOWN, in_org, exact(bank))
         assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
@@ -400,7 +399,7 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
             result = guess(near, text, in_org)
             assert (result.entity_id, calls[-1]) == ("country/KEN", [{"geo"}])
             assert result.match_tier is MatchTier.SUGGESTED
-            assert "dc/s/WorldBank" not in ids(result)
+            assert "undata-geo/G00700300" not in ids(result)
         selection = [*base.capabilities, in_org, inexact(near)]
         with base.variant(capabilities=selection) as resolver:
             card = resolver.resolve("World Bank").explain()
@@ -410,18 +409,18 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
         assert guess(near, "France", in_org).entity_id == "country/FRA"
         assert calls[-1] == []
         for match in (
-            Match(id="dc/s/WorldBank", score=0.85),
+            Match(id="undata-geo/G00700300", score=0.85),
             Match(id="country/KEN", score=0.5),
         ):
             result = guess(match, "World Bank", in_org)
             assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
             # What the text would have matched is still in view.
-            assert ids(result)[0] == "dc/s/WorldBank"
+            assert ids(result)[0] == "undata-geo/G00700300"
         assert ids(result)[-1] == "country/KEN"
 
 
 def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
-    bank = Match(id="dc/s/WorldBank")
+    bank = Match(id="undata-geo/G00700300")
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_geo = ForDomain("geo", [rejects()])
         result = ask(base, "Georgia", in_geo)
@@ -478,11 +477,11 @@ def test_a_question_holds_the_context_and_the_domains_of_its_row(world):
 # How answers combine: suggestions
 
 
-@pytest.mark.parametrize(("score", "confidence"), [(0.8, 0.8), (0.97, 0.89)])
-def test_one_suggestion_when_nothing_else_matches(world, score, confidence):
-    result = ask(world.base, UNKNOWN, inexact(Match(id=world.other, score=score)))
+@pytest.mark.parametrize(("given", "score"), [(0.8, 0.8), (0.97, 0.89)])
+def test_one_suggestion_when_nothing_else_matches(world, given, score):
+    result = ask(world.base, UNKNOWN, inexact(Match(id=world.other, score=given)))
     assert (result.status, result.entity_id) == (RESOLVED, world.other)
-    assert result.confidence == confidence
+    assert result.score == score
     assert result.match_tier is MatchTier.SUGGESTED
     assert result.reasons == (ReasonCode.MATCHER_SUGGESTION,)
     assert not result.is_spelling_correction
@@ -516,7 +515,7 @@ def test_several_matchers_suggest_one_entity(world):
         inexact(Match(id=world.other, score=0.6), name="low", accept_from=0.5),
         inexact(Match(id=world.other, score=0.7), name="mid", accept_from=0.5),
     )
-    assert (result.entity_id, result.confidence) == (world.other, 0.7)
+    assert (result.entity_id, result.score) == (world.other, 0.7)
 
 
 def test_two_suggested_entities(world):
@@ -572,7 +571,32 @@ def test_built_in_error_stays_an_error(world, make, monkeypatch):
     assert (result.status, result.entity_id) == (ERROR, None)
 
 
-def _broken(*_args):
+@pytest.mark.parametrize("method", ["stored_text", "packs_in_scope", "find_name"])
+def test_a_storage_fault_around_a_matcher_is_the_cause(world, method, monkeypatch):
+    matcher = (
+        inexact(Match(id=world.other, score=0.9))
+        if method == "stored_text"
+        else exact(Match(name=world.stored[0]))
+    )
+    capabilities = [*world.base.capabilities, matcher]
+    with world.base.variant(capabilities=capabilities) as resolver:
+        monkeypatch.setattr(resolver._runner, method, _broken)
+        with pytest.raises(ResolutionError) as raised:
+            resolver.resolve_id(UNKNOWN)
+    assert isinstance(raised.value.__cause__, OSError)
+
+
+def test_a_storage_fault_in_a_domain_is_the_cause_beside_a_matcher(world, monkeypatch):
+    capabilities = [*world.base.capabilities, exact(Match(name=world.stored[0]))]
+    with world.base.variant(capabilities=capabilities) as resolver:
+        for store in resolver._runner._stores.values():
+            monkeypatch.setattr(store, "lookup_name_exact", _broken)
+        with pytest.raises(ResolutionError) as raised:
+            resolver.resolve_id(UNKNOWN)
+    assert isinstance(raised.value.__cause__, OSError)
+
+
+def _broken(*_args, **_kwargs):
     raise OSError("disk")
 
 
@@ -1040,6 +1064,16 @@ def test_errors_and_explanations_name_what_a_matcher_said(world):
         assert "register" in (raised.value.hint or "")
         assert "register" in resolver.resolve(UNKNOWN).explain().as_text()
 
+    # The matcher's name for the entity is not the text of the query.
+    name, owner = world.stored
+    selection = [*world.base.capabilities, exact(Match(name=name))]
+    with world.base.variant(capabilities=selection) as resolver:
+        for text in (UNKNOWN, name):
+            card = resolver.resolve(text).explain()
+            assert card.entity_id == owner
+            named = any(name.lower() in line for line in card.winner.evidence_text)
+            assert named is (text == name)
+
     # An ambiguity that no matcher caused keeps its own advice.
     weak = inexact(Match(id=world.other, score=0.5))
     with world.base.variant(capabilities=[*world.base.capabilities, weak]) as resolver:
@@ -1226,14 +1260,14 @@ def test_a_fingerprint_refuses_a_matcher(world):
                 call()
 
 
-def test_profile_shows_matchers_and_thresholds():
-    selection = [DefaultMatching(), ConfidenceThreshold(0.7), exact(), inexact()]
+def test_profile_shows_matchers_and_the_threshold():
+    selection = [DefaultMatching(), exact(), inexact()]
     with Resolver.from_records(
         ROWS, id="key", name="name", cache=False, warm=False, capabilities=selection
     ) as resolver:
         profile = resolver.profile
         domain = profile.for_domain("custom")
-        assert domain.confidence_threshold == 0.7
+        assert domain.threshold == 0.7
         assert [(m.name, m.evidence, m.accept_from) for m in domain.matchers] == [
             ("register", "exact", None),
             ("model", "inexact", 0.8),

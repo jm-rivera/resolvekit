@@ -45,7 +45,7 @@ def test_finds_a_lowercase_misspelt_name(resolver: rk.Resolver) -> None:
     assert entity.entity_type == "geo.country"
     assert (entity.start, entity.end) == (16, 26)
     assert entity.is_spelling_correction
-    assert entity.confidence is not None
+    assert entity.score is not None
 
 
 def test_default_does_not_correct(resolver: rk.Resolver) -> None:
@@ -168,9 +168,7 @@ def test_entity_types_without_countries_disable_corrections(
 
 
 def test_context_and_threshold_apply_to_corrections(resolver: rk.Resolver) -> None:
-    strict = resolver.parse(
-        "Bangladseh", correct_spelling=True, confidence_threshold=0.999
-    )
+    strict = resolver.parse("Bangladseh", correct_spelling=True, min_score=0.999)
     assert links(strict) == []
     assert [d.reason for d in strict.dropped_spans] == ["below_threshold"]
 
@@ -443,9 +441,17 @@ def test_region_beats_the_agency_listed_under_its_name() -> None:
                 ("Thüringen", "geo/th", False),
                 ("Thuringen", "geo/th", True),
             ]
-            # The caller gave the agency this name on purpose.
+            # Text in capitals names the organization before the place.
+            for rows in (opened.parse("HESSEN").entities, [opened.resolve("HESSEN")]):
+                assert [row.entity_id for row in rows] == ["org/oecd:agency:DEU:85"]
+            # The caller gave the agency this name on purpose, so either may be meant.
             agency = "org/oecd:agency:DEU:85"
-            assert links(opened.parse("Ownland")) == [("Ownland", agency, False)]
+            [own] = opened.parse("Ownland")
+            for result in (own.resolution, opened.resolve("Ownland")):
+                assert result.is_ambiguous
+                listed = {candidate.entity_id for candidate in result.candidates}
+                assert listed == {"geo/own", agency}
+            assert opened.resolve_id("Hessen") == "geo/hessen"
             assert links(opened.parse("Hessen", domain="org")) == [
                 ("Hessen", agency, False)
             ]
@@ -607,7 +613,7 @@ def test_unaccented_name_of_two_records_is_ambiguous(
     assert entity.resolution is not None
     assert {c.entity_id for c in entity.resolution.candidates} == owners
 
-    strict = resolver.parse("by Emile Works", confidence_threshold=0.999)
+    strict = resolver.parse("by Emile Works", min_score=0.999)
     assert links(strict) == []
     assert [d.reason for d in strict.dropped_spans] == ["below_threshold"]
 
@@ -668,10 +674,10 @@ def test_stored_name_wins_unless_part_of_the_unaccented_one(
     assert result.dropped_spans == []
 
 
-def test_timeout_keeps_the_names_of_the_packs_already_read(
+def test_timeout_keeps_the_rows_already_read(
     places_and_orgs: rk.Resolver, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The budget runs out while the names of the second pack are searched."""
+    """The budget runs out while the names of the second row are searched."""
     late = 0.0
     find = PackAutomaton.find
     searches = 0
@@ -679,16 +685,15 @@ def test_timeout_keeps_the_names_of_the_packs_already_read(
     def slow_find(self: PackAutomaton, *args: Any, **kwargs: Any) -> Any:
         nonlocal late, searches
         searches += 1
-        late = 3600.0 if searches == 2 else 0.0
+        late = 3600.0 if searches == 3 else 0.0
         return find(self, *args, **kwargs)
 
     monkeypatch.setattr(PackAutomaton, "find", slow_find)
     monkeypatch.setattr(
         engine, "time", SimpleNamespace(monotonic=lambda: time.monotonic() + late)
     )
-    result = places_and_orgs.parse(
-        "Kallby Sodra, Societe de Banque Generale", timeout=60
-    )
+    rows = ["Kallby Sodra", "Societe de Banque Generale"]
+    result = places_and_orgs.parse_bulk(values=rows, timeout=60)
     assert result.timed_out
     assert links(result) == [("Kallby Sodra", "geo/long", True)]
 

@@ -23,7 +23,7 @@ under the matching entity-type key.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +37,7 @@ from resolvekit.builder.formal_names import (
     build_formal_name_contribution,
 )
 from resolvekit.builder.groups import build_group_contribution
+from resolvekit.builder.institutions import build_institution_contributions
 from resolvekit.builder.oecd_curation import (
     build_oecd_curation_contribution,
     rows_for,
@@ -113,7 +114,7 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
 
     Source rows come from
     :func:`resolvekit.calibration.adapters.multilingual_names.generate_name_rows`,
-    which reads the pooch-cached CLDR zip, with Babel as fallback.
+    which reads the pooch-cached CLDR zip.
     """
     # Import the leaf module. The adapters package imports NumPy and pandas via
     # synthetic.py, which a geo build with only the `data` extra lacks.
@@ -338,7 +339,7 @@ def stage_enrich(context: BuildContext) -> None:
 
     domains_in_plan = sorted({recipe.domain for recipe in context.plan.recipes})
     for domain in domains_in_plan:
-        db_path = canonical_staging_db(context, domain, phase="enrich")
+        db_path = canonical_staging_db(context, domain)
         if db_path is None:
             continue
 
@@ -347,47 +348,62 @@ def stage_enrich(context: BuildContext) -> None:
             dbs_needing_fts.add(db_path)
         report[domain] = domain_report
 
-    geo_db = canonical_staging_db(context, "geo", phase="enrich")
-    org_db = canonical_staging_db(context, "org", phase="enrich")
-    if geo_db is not None or org_db is not None:
-        contribs = build_oecd_contributions(geo_db=geo_db, org_db=org_db)
-        oecd_deltas: dict[str, dict[str, int]] = {}
-        for domain_key, db in (("geo", geo_db), ("org", org_db)):
-            if db is None:
-                oecd_deltas[domain_key] = _ZERO_DELTAS.copy()
-                continue
-            with connect_sqlite(db, busy_timeout_ms=30000) as conn, transaction(conn):
-                deltas = apply_contribution(
-                    conn=conn, contribution=contribs[domain_key]
-                )
-            oecd_deltas[domain_key] = deltas
-            if deltas["names"] != 0:
-                dbs_needing_fts.add(db)
-        report.setdefault("oecd_dac", {})["deltas"] = oecd_deltas
-
-        # Reads the entities that the OECD pass has just written.
-        databases = {"geo": geo_db, "org": org_db}
-        curation = build_oecd_curation_contribution(
-            [db for db in databases.values() if db is not None]
-        )
-        curation_deltas = {}
-        for domain_key, db in databases.items():
-            if db is None:
-                curation_deltas[domain_key] = _ZERO_DELTAS.copy()
-                continue
-            rows = rows_for(curation, db)
-            with connect_sqlite(db, busy_timeout_ms=30000) as conn, transaction(conn):
-                deltas = apply_contribution(conn=conn, contribution=rows)
-            curation_deltas[domain_key] = deltas
-            if deltas["names"] != 0:
-                dbs_needing_fts.add(db)
-        report["oecd_curation"] = {"deltas": curation_deltas}
+    databases = {
+        domain: db
+        for domain in ("geo", "org")
+        if (db := canonical_staging_db(context, domain)) is not None
+    }
+    if databases:
+        organization_report, renamed = enrich_organizations(databases)
+        report.update(organization_report)
+        dbs_needing_fts |= renamed
 
     for db_path in dbs_needing_fts:
         if db_path.exists():
             rebuild_fts(db_path)
 
     context.state.set_meta("staging_enrich", report)
+
+
+def enrich_organizations(
+    databases: Mapping[str, Path],
+) -> tuple[dict[str, dict[str, Any]], set[Path]]:
+    """Add the OECD lists and join the records of each organization.
+
+    Args:
+        databases: The staging databases of the ``geo`` and ``org`` domains that the
+            build has.
+
+    Returns:
+        The per-table deltas of each step, and the databases whose names changed.
+    """
+
+    def curate() -> dict[str, GraphContribution]:
+        curation = build_oecd_curation_contribution(list(databases.values()))
+        return {domain: rows_for(curation, db) for domain, db in databases.items()}
+
+    # Each step reads what the one before it wrote.
+    steps: dict[str, Callable[[], dict[str, GraphContribution]]] = {
+        "oecd_dac": lambda: build_oecd_contributions(
+            geo_db=databases.get("geo"), org_db=databases.get("org")
+        ),
+        "oecd_curation": curate,
+        "institutions": lambda: build_institution_contributions(databases),
+    }
+    report: dict[str, dict[str, Any]] = {}
+    renamed: set[Path] = set()
+    for step, build in steps.items():
+        contributions = build()
+        deltas = {domain: _ZERO_DELTAS.copy() for domain in ("geo", "org")}
+        for domain, db in databases.items():
+            with connect_sqlite(db, busy_timeout_ms=30000) as conn, transaction(conn):
+                deltas[domain] = apply_contribution(
+                    conn=conn, contribution=contributions[domain]
+                )
+            if deltas[domain]["names"] != 0:
+                renamed.add(db)
+        report[step] = {"deltas": deltas}
+    return report, renamed
 
 
 def _enrich_database(db_path: Path) -> dict[str, Any]:

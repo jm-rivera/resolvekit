@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
-from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
+from resolvekit.core.errors_base import (
+    ExplainNotAvailableError,
+    ResolvekitWarning,
+    ResolverError,
+)
 from resolvekit.core.model.result import CandidateSummary, ReasonCode, ResolutionStatus
+from resolvekit.core.renamed import RENAMED_MODULES
 
 if TYPE_CHECKING:
     from resolvekit.core.model.result import ResolutionResult
@@ -238,9 +244,10 @@ class DataModuleNotFoundError(ModuleRegistryError):
         self.module_id = module_id
         self.searched = searched or []
         locations = ", ".join(self.searched) if self.searched else "none"
-        super().__init__(
-            f"no module found for '{module_id}'; searched providers: {locations}"
-        )
+        message = f"no module found for '{module_id}'"
+        if (renamed := RENAMED_MODULES.get(module_id)) is not None:
+            message = f"the module '{module_id}' is now '{renamed}'"
+        super().__init__(f"{message}; searched providers: {locations}")
 
 
 class NoModulesInstalledError(ModuleRegistryError):
@@ -368,6 +375,27 @@ class DataPackNotAvailableError(DataPackError):
         super().__init__(msg)
 
 
+class DownloadError(DataPackError):
+    """The data of a remote module could not be downloaded, or arrived corrupt.
+
+    ``__cause__`` is the error that stopped the download.
+
+    Attributes:
+        module_id: The module whose data was requested.
+        url: The address of the file that failed, without a user name or
+            password. None if no single file is at fault, for example when the
+            cache directory is not writable.
+    """
+
+    code = "download_failed"
+
+    def __init__(self, *, module_id: str, url: str | None, reason: str) -> None:
+        self.module_id = module_id
+        self.url = url
+        source = f" from {url}" if url is not None else ""
+        super().__init__(f"cannot download module {module_id!r}{source}: {reason}")
+
+
 class CrosswalkError(ResolverError):
     """Raised at apply time when a crosswalk maps values to unknown entity-ids.
 
@@ -397,6 +425,8 @@ class ResolutionError(ResolverError):
     Also raised by ``iso2``, ``iso3``, ``name`` and ``flag`` of a resolved result
     whose entity cannot be read. ``status`` is then ``resolved``.
 
+    ``__cause__`` is the original exception when the data could not be read.
+
     Attributes:
         status: The resolution status that triggered the error
         candidates: Candidate summaries (if available)
@@ -419,6 +449,15 @@ class ResolutionError(ResolverError):
             "use resolver.resolve() for full result with candidates and refinement hints"
         )
         super().__init__(msg, hint=hint)
+
+
+class ResolutionTimeoutError(ResolutionError, TimeoutError):
+    """A call ran out of the time that ``timeout`` or ``default_timeout`` gives it."""
+
+    code = "resolution_timeout"
+
+    def __init__(self, message: str, *, hint: str | None = None) -> None:
+        super().__init__(status=ResolutionStatus.ERROR, message=message, hint=hint)
 
 
 def _single_candidate_type(
@@ -476,7 +515,7 @@ def entity_types_would_disambiguate(
     cannot separate them — even if a lower-ranked outlier carries a different
     type — so we report ``False``.
 
-    Candidates are assumed confidence-ordered, which the pipeline guarantees.
+    Candidates are assumed score-ordered, which the pipeline guarantees.
     """
     if not candidates or len(candidates) < 2:
         return False
@@ -517,11 +556,11 @@ def _ambiguous_resolution_hint(
 def _candidate_preview(
     candidates: Sequence[CandidateSummary], *, limit: int = 3
 ) -> str:
-    """Render ``entity_id (conf)`` for the top *limit* candidates."""
+    """Render ``entity_id (score)`` for the top *limit* candidates."""
     parts: list[str] = []
     for c in candidates[:limit]:
-        conf = f" ({c.confidence:.2f})" if c.confidence is not None else ""
-        parts.append(f"{c.entity_id}{conf}")
+        score = f" ({c.score:.2f})" if c.score is not None else ""
+        parts.append(f"{c.entity_id}{score}")
     suffix = ", ..." if len(candidates) > limit else ""
     return ", ".join(parts) + suffix
 
@@ -696,7 +735,7 @@ class GroupCoverageError(ValueError, ResolverError):
         ResolverError.__init__(self, message, hint=hint)
 
 
-class GroupTermsWarning(UserWarning):
+class GroupTermsWarning(ResolvekitWarning):
     """A call used a group list whose source does not allow every use.
 
     The message names each list and its terms. ``Group.reuse`` has them too.
@@ -868,6 +907,72 @@ class UnknownOutputError(ValueError, ResolverError):
         )
 
 
+@dataclass(frozen=True, slots=True)
+class RecordProblem:
+    """One fault in a table of records.
+
+    Attributes:
+        row: Position of the record in the data, counted from 0.
+        column: Column that holds the fault, or None when no single one does.
+        code: Kind of fault. ``"missing_id"``, ``"repeated_id"``,
+            ``"empty_name"`` and ``"invalid_value"`` concern the record itself.
+            ``"not_found"``, ``"ambiguous"``, ``"invalid_key"`` and
+            ``"id_in_use"`` concern a record that ``augment()`` cannot add.
+        message: Description for a person. Its wording can change.
+    """
+
+    row: int
+    column: str | None
+    code: Literal[
+        "missing_id",
+        "repeated_id",
+        "empty_name",
+        "invalid_value",
+        "not_found",
+        "ambiguous",
+        "invalid_key",
+        "id_in_use",
+    ]
+    message: str
+
+
+_LISTED_PROBLEMS = 10
+
+
+class RecordsError(ValueError, ResolverError):
+    """A table has records that ``from_records()`` or ``augment()`` cannot use.
+
+    The message lists the first ten problems, and ``problems`` holds them all.
+
+    Attributes:
+        problems: Every problem found, in record order. A check that needs valid
+            records runs once an earlier one passes: ``augment()`` links rows once
+            every value is valid, and a recipe looks for missing IDs first.
+        table: Name of the recipe input, or None outside a recipe.
+    """
+
+    code = "invalid_records"
+
+    def __init__(
+        self,
+        problems: Sequence[RecordProblem],
+        *,
+        table: str | None = None,
+        hint: str | None = None,
+    ) -> None:
+        self.problems = tuple(problems)
+        self.table = table
+        lines = [
+            f"record {problem.row}: {problem.message}"
+            for problem in self.problems[:_LISTED_PROBLEMS]
+        ]
+        if (left := len(self.problems) - _LISTED_PROBLEMS) > 0:
+            lines.append(f"and {left} more in .problems")
+        if table is not None:
+            lines.insert(0, f"Input {table!r} has records that cannot be used:")
+        ResolverError.__init__(self, "\n".join(lines), hint=hint)
+
+
 class OutputMissingError(ResolverError):
     """An entity (and the whole fallback chain) lacks the requested output.
 
@@ -905,14 +1010,19 @@ class OutputMissingError(ResolverError):
 
 
 def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
-    """Build a ResolutionError for a non-resolved, non-ambiguous result."""
-    return ResolutionError(
+    """Build the error for a result that is neither resolved nor ambiguous."""
+    if ReasonCode.TIMEOUT in result.reasons:
+        return ResolutionTimeoutError(f"the lookup of {text!r} ran out of time")
+    error = ResolutionError(
         status=result.status,
         candidates=list(result.candidates),
         message=f"Resolution error for {text!r}: "
         f"reasons={[r.value for r in result.reasons]}",
         hint=_matcher_hint(result),
     )
+    if result._cause is not None:
+        error.__cause__ = result._cause.error
+    return error
 
 
 def _ambiguous_error(result: ResolutionResult) -> AmbiguousResolutionError:

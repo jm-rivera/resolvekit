@@ -71,7 +71,7 @@ def test_ambiguous_evidence_follows_summary_order(order, shared_id):
             ("org", "org.agreement"),
             ("geo", "geo.city"),
         ]
-        assert summaries[0].confidence > summaries[1].confidence
+        assert summaries[0].score > summaries[1].score
         assert details.candidates is not None
         org, geo = details.candidates
         assert org is not geo
@@ -79,7 +79,7 @@ def test_ambiguous_evidence_follows_summary_order(order, shared_id):
         assert org.constraint_outcomes is not geo.constraint_outcomes
         for candidate, summary in zip(details.candidates, summaries, strict=True):
             assert candidate.entity_id == summary.entity_id
-            assert candidate.scores.calibrated_score == summary.confidence
+            assert candidate.scores.calibrated_score == summary.score
             assert candidate.sources[0].source_name == f"{summary.pack_id}_exact_name"
             assert [o.constraint_name for o in candidate.constraint_outcomes] == [
                 f"{summary.pack_id}_type_constraint",
@@ -95,7 +95,7 @@ def test_ambiguous_evidence_follows_summary_order(order, shared_id):
         ):
             assert alternative.rank == rank
             assert alternative.entity_id == summary.entity_id
-            assert alternative.confidence == summary.confidence
+            assert alternative.score == summary.score
             assert alternative.sources[0].name == f"{summary.pack_id}_exact_name"
             assert alternative.sources[0].score == 1.0
             assert [o.name for o in alternative.constraints] == [

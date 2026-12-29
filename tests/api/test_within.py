@@ -42,7 +42,7 @@ from resolvekit.packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore, make_query
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
-    confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
 
@@ -1572,8 +1572,7 @@ def test_a_record_that_contains_nothing_gives_way_to_the_group_with_its_name() -
         "geo.continents",
         "geo.continental_unions",
         "org.channels",
-        "org.lenders",
-        "org.providers",
+        "org.institutions",
     ]
     with PublicResolver.from_modules(module_ids=modules) as resolver:
         for name in ("WTO", "OSCE", "Council of Europe", "Arab League"):

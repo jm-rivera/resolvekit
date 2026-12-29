@@ -1,4 +1,4 @@
-"""GeoDecisionPolicy and OrgDecisionPolicy outcomes across confidence and gap
+"""GeoDecisionPolicy and OrgDecisionPolicy outcomes across score and gap
 conditions.
 """
 
@@ -91,7 +91,7 @@ class TestGeoDecisionPolicyOutcomes:
         )
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons
 
     def test_ambiguous_when_gap_too_small(self):
         from resolvekit.core.explain import NullTraceSink
@@ -231,7 +231,7 @@ class TestOrgDecisionPolicyOutcomes:
         )
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons
 
     def test_ambiguous_non_acronym_small_gap(self):
         from resolvekit.core.explain import NullTraceSink

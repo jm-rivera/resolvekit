@@ -27,6 +27,7 @@ from resolvekit.core import (
 )
 from resolvekit.core.errors_base import ResolverError
 from resolvekit.core.model import CandidateSummary, ResolutionStatus
+from resolvekit.types import RecordProblem
 
 _ERROR_MODULES = ["resolvekit.errors", "resolvekit.evals"]
 if all(importlib.util.find_spec(name) for name in ("numpy", "pandas")):
@@ -52,7 +53,7 @@ class _CustomError(ResolverError, KeyError):
         super().__init__(f"no entry for {key}", hint="add the entry")
 
 
-_CANDIDATES = [CandidateSummary(entity_id="country/USA", confidence=0.9)]
+_CANDIDATES = [CandidateSummary(entity_id="country/USA", score=0.9)]
 
 # Classes that are not listed take a message and a hint.
 _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
@@ -76,6 +77,12 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
     "DataPackRuntimeVersionError": lambda cls: cls(
         required_version="2.0", installed_version="1.0", module_id="geo.countries"
     ),
+    "DownloadError": lambda cls: cls(
+        module_id="geo.cities", url="https://example.com/cities.gz", reason="404"
+    ),
+    "EnvironmentVariableError": lambda cls: cls(
+        "RESOLVEKIT_OFFLINE", "maybe", accepted=["1", "0"]
+    ),
     "ExplainNotAvailableError": lambda cls: cls(hint="try this"),
     "IncompatibleFeatureSchemaError": lambda cls: cls(
         pack_id="geo", datapack_version="1", extractor_version="2"
@@ -85,6 +92,9 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
         field="entity_schema_version",
         found="2.0",
         supported="1.0",
+    ),
+    "RecordsError": lambda cls: cls(
+        [RecordProblem(3, "sku", "missing_id", "no ID")], table="companies"
     ),
     "InvalidKeyError": lambda cls: cls("iso3", "?", "bad key"),
     "MissingModuleDependencyError": lambda cls: cls("geo.cities", ["geo.admin1"]),
@@ -220,8 +230,8 @@ def test_resolution_error() -> None:
 
 def test_ambiguous_resolution_error() -> None:
     candidates = [
-        CandidateSummary(entity_id="country/USA", confidence=0.9),
-        CandidateSummary(entity_id="org/USA", confidence=0.85),
+        CandidateSummary(entity_id="country/USA", score=0.9),
+        CandidateSummary(entity_id="org/USA", score=0.85),
     ]
     error = AmbiguousResolutionError(candidates=candidates)
     assert isinstance(error, ResolutionError)

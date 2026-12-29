@@ -25,7 +25,7 @@ The valid context keys are:
 | Key | Type | What it does |
 |-----|------|-------------|
 | `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts places to that country and what is inside it |
-| `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.lending_entity"]`                               |
+| `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.institution"]`                                  |
 | `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The parent itself is left out. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region, such as `"Africa"`, [means what it does in `within()`](list-entities-in-a-region.md#know-what-the-name-of-a-region-means). A country needs its ID, such as `"country/KEN"`. Entities of a custom data pack are not filtered |
 | `attributes` | `dict` | Restrict to records whose stored attributes have these values, e.g. `{"sex": "Female"}`. A list accepts any of its values |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |
@@ -42,7 +42,7 @@ except rk.UnknownContextKeyError as e:
 
 The same error is raised for a valid key that none of the searched data can apply. Your own records from `from_records()` have no country, parent or dates, so with those records alone only `entity_types` and `attributes` work. Beside the bundled countries, `country` limits the countries and leaves your records as they are. Filter your records by [their attributes](#filter-by-attributes).
 
-A value that nothing loaded can match raises a `UserWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
+A value that nothing loaded can match raises a `ResolvekitWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
 - `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. A resolver that loads data outside the catalogue, such as one from `from_records()`, does not check types.
 - A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them.
@@ -102,7 +102,7 @@ rk.bulk(
 ```
 
 !!! info "Why"
-    Context doesn't lower confidence thresholds or force a match. It prunes candidates that fail a hard constraint before scoring. If two candidates both pass, resolution stays `AMBIGUOUS`.
+    Context doesn't lower score thresholds or force a match. It prunes candidates that fail a hard constraint before scoring. If two candidates both pass, resolution stays `AMBIGUOUS`.
 
 ## Limit aid agencies to one donor
 
@@ -186,7 +186,7 @@ With several attributes, a record must pass all of them. Values are compared exa
 
 ## Point-in-time filtering with `as_of`
 
-Pass a date to restrict candidates to entities valid on that date. This is a hard filter — an entity outside its `[valid_from, valid_until)` window is dropped before scoring, regardless of confidence:
+Pass a date to restrict candidates to entities valid on that date. This is a hard filter — an entity outside its `[valid_from, valid_until)` window is dropped before scoring, regardless of score:
 
 ```python
 from datetime import date
@@ -206,8 +206,8 @@ When resolution stays `AMBIGUOUS`, the repr tells you which inputs to try next a
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (conf=0.94)
-#   Congo [Republic], CG (conf=0.93)
+#   Congo [DRC], CD (score=0.94)
+#   Congo [Republic], CG (score=0.93)
 #   try:
 #     resolvekit.resolve(text='Congo [DRC]')
 #   resolvekit.resolve(text='Congo [Republic]')

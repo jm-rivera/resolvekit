@@ -7,7 +7,7 @@
     "options": "b26e8b9d8adc81b144c5887c162ec1534cea292cc89ee0c016f9d801f082affd",
     "rules": "a660abfaa9bb064ff9c2d716381067c8bc4867092b8b9e4ede6952392ed60c39"
   },
-  "resolver_id": "sha256:e55dd2f9226476c73c3a0171d7a4c77473991c9221f11983b9de02d525e1dee4",
+  "resolver_id": "sha256:7def8301153104ce0e500b57322bee739465c8549c1509cea6d3e89fb8c1a830",
   "provenance_issue": null,
   "rows": [
     {
@@ -33,7 +33,7 @@
         ],
         "candidate_order": "ranked",
         "candidates_complete": false,
-        "confidence": 0.9,
+        "score": 0.9,
         "verified_probability": null,
         "spans": [],
         "suggestions": [],
@@ -80,7 +80,7 @@
         ],
         "candidate_order": "ranked",
         "candidates_complete": false,
-        "confidence": 0.9,
+        "score": 0.9,
         "verified_probability": null,
         "spans": [],
         "suggestions": [],
@@ -115,7 +115,7 @@
         "candidates": [],
         "candidate_order": null,
         "candidates_complete": false,
-        "confidence": null,
+        "score": null,
         "verified_probability": null,
         "spans": [],
         "suggestions": [],
@@ -150,7 +150,7 @@
         "candidates": [],
         "candidate_order": null,
         "candidates_complete": false,
-        "confidence": null,
+        "score": null,
         "verified_probability": null,
         "spans": [],
         "suggestions": [],
@@ -197,7 +197,7 @@
         "candidates": [],
         "candidate_order": null,
         "candidates_complete": true,
-        "confidence": null,
+        "score": null,
         "verified_probability": null,
         "spans": [
           {
@@ -249,7 +249,7 @@
         "candidates": [],
         "candidate_order": null,
         "candidates_complete": true,
-        "confidence": null,
+        "score": null,
         "verified_probability": null,
         "spans": [],
         "suggestions": [
@@ -283,6 +283,6 @@
     }
   ],
   "evaluator_versions": [],
-  "evidence_id": "529b10e48a2e5790dc6cfdda0fa5663c760ae61f0055c20e2b8ef4891f73b67c",
+  "evidence_id": "2aa007fbdd9ca0e78298f360f012a86b66bee11b0c2a80a7b09614fdb6e8cb1c",
   "matchers": []
 }

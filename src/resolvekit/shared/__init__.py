@@ -13,8 +13,6 @@ if TYPE_CHECKING:
     from resolvekit.shared.constraints import (
         TemporalConstraint,
         TypeConstraint,
-        temporal_constraint,
-        type_constraint,
     )
     from resolvekit.shared.sources import (
         BM25ScoreTiers,
@@ -30,8 +28,6 @@ else:
             "resolvekit.shared.constraints": [
                 "TemporalConstraint",
                 "TypeConstraint",
-                "temporal_constraint",
-                "type_constraint",
             ],
             "resolvekit.shared.sources": [
                 "BM25ScoreTiers",
@@ -51,6 +47,4 @@ __all__ = [
     "SymSpellSource",
     "TemporalConstraint",
     "TypeConstraint",
-    "temporal_constraint",
-    "type_constraint",
 ]

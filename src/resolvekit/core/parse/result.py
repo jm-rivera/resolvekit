@@ -54,7 +54,7 @@ class ParsedEntity:
         entity_type: Entity type of the link (e.g. ``"geo.country"``), or None.
         pack_id: Pack that produced the link (e.g. ``"geo"``), or None.
         status: RESOLVED / AMBIGUOUS / NO_MATCH (NIL).
-        confidence: Confidence score for emitted entities; near-miss float
+        score: The score of an emitted entity; near-miss float
             for NIL spans; None only for a NIL span the engine scored nothing for.
         resolution: Full ResolutionResult (candidates, provenance, ``.explain()``).
         row_idx: Row index for ``parse_bulk`` rows; None for single-text ``parse()``.
@@ -73,11 +73,18 @@ class ParsedEntity:
     entity_type: str | None
     pack_id: str | None
     status: ResolutionStatus
-    confidence: float | None
+    score: float | None
     resolution: ResolutionResult
     row_idx: int | None = None
     output: str | None = None
     is_spelling_correction: bool = False
+
+    if not TYPE_CHECKING:
+
+        def __getattr__(self, name: str) -> object:
+            if name == "confidence":
+                raise AttributeError("confidence is now score")
+            return object.__getattribute__(self, name)
 
 
 @dataclass(slots=True, frozen=True)
@@ -138,7 +145,7 @@ class ParseResult:
         """Return entities as a pandas DataFrame (one row per entity).
 
         Column order: ``[row_idx,] surface, entity_id, entity_type, pack_id,
-        status, confidence, start, end, to, is_spelling_correction``.
+        status, score, start, end, to, is_spelling_correction``.
 
         The ``row_idx`` column is included only when an entity has one, as after
         ``parse_bulk()``. The ``to`` column holds :attr:`ParsedEntity.output`.
@@ -166,7 +173,7 @@ class ParseResult:
             "entity_type",
             "pack_id",
             "status",
-            "confidence",
+            "score",
             "start",
             "end",
             "to",
@@ -183,7 +190,7 @@ class ParseResult:
             row["entity_type"] = e.entity_type
             row["pack_id"] = e.pack_id
             row["status"] = e.status.value
-            row["confidence"] = e.confidence
+            row["score"] = e.score
             row["start"] = e.start
             row["end"] = e.end
             row["to"] = e.output
@@ -240,7 +247,7 @@ class ParseResult:
             surf = escape(e.surface)
             eid = escape(e.entity_id or "")
             etype = escape(e.entity_type or "")
-            conf = f"{e.confidence:.2f}" if e.confidence is not None else ""
+            score = f"{e.score:.2f}" if e.score is not None else ""
             pack = escape(e.pack_id or "")
             sv = e.status.value
             span = f"{e.start}:{e.end}"
@@ -251,7 +258,7 @@ class ParseResult:
                 f"<td class='rk-s-{sv}'>{sv}</td>"
                 f"<td>{eid}</td>"
                 f"<td>{etype}</td>"
-                f"<td>{conf}</td>"
+                f"<td>{score}</td>"
                 f"<td>{pack}</td>"
                 f"</tr>"
             )
@@ -263,7 +270,7 @@ class ParseResult:
         rows_html = (
             "<thead><tr>"
             "<th>surface</th><th>span</th><th>status</th>"
-            "<th>entity_id</th><th>entity_type</th><th>confidence</th><th>pack_id</th>"
+            "<th>entity_id</th><th>entity_type</th><th>score</th><th>pack_id</th>"
             f"</tr></thead><tbody>{''.join(row_htmls)}</tbody>"
         )
 

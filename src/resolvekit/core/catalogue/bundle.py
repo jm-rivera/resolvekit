@@ -25,7 +25,6 @@ from resolvekit.capabilities._declarations import (
     Selection,
 )
 from resolvekit.capabilities._saved import (
-    MatcherBindingError,
     matchers_by_name,
     restore_capabilities,
     restore_matchers,
@@ -45,7 +44,12 @@ from resolvekit.core.catalogue.retained import (
 )
 from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.errors import DataPackError
-from resolvekit.core.errors_base import BundleError, FingerprintError
+from resolvekit.core.errors_base import (
+    BundleError,
+    FingerprintError,
+    MatcherBindingError,
+    ResolvekitWarning,
+)
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit.core.util.saved_format import check_format_version
@@ -371,7 +375,9 @@ def open_bundle(
                 if strict:
                     raise BundleError(message)
                 warnings.warn(
-                    f"{message}. Its answers may differ.", UserWarning, stacklevel=4
+                    f"{message}. Its answers may differ.",
+                    ResolvekitWarning,
+                    stacklevel=4,
                 )
             return open_catalogue(
                 cls,

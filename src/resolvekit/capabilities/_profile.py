@@ -31,7 +31,7 @@ class MatcherProfile:
     """One custom matcher whose answers are looked up in a domain.
 
     ``accept_from`` is the only threshold for its suggestions. The domain's
-    ``confidence_threshold`` does not apply to them.
+    ``threshold`` does not apply to them.
     """
 
     name: str
@@ -71,8 +71,7 @@ class DomainProfile:
     fuzzy_reranking: Feature
     code_systems: frozenset[str]
     code_systems_complete: bool
-    confidence_threshold: float | None = None
-    threshold_declaration: str | None = None
+    threshold: float | None = None
     threshold_scope: str = "Ordinary decision after any pack early-accept rules"
     score_basis: str = "unknown"
     early_accept: str | None = None

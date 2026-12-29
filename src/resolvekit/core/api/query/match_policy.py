@@ -23,6 +23,7 @@ from resolvekit.core.engine.tier_utils import (
     match_tier_rank,
 )
 from resolvekit.core.errors import GroupTermsWarning
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -136,7 +137,7 @@ class MatchPolicy:
             update={
                 "status": ResolutionStatus.RESOLVED,
                 "entity_id": winner.entity_id,
-                "confidence": winner.confidence,
+                "score": winner.score,
                 "pack_id": winner.pack_id or result.pack_id,
                 "match_tier": winner.match_tier or MatchTier.EXACT_CODE,
                 "is_spelling_correction": False,
@@ -250,14 +251,14 @@ class MatchPolicy:
         if not kept:
             update["refinement_hints"] = ()
         if missed:
-            # The confidence of a near miss describes its first candidate.
+            # The score of a near miss describes its first candidate.
             if kept[:1] != result.candidates[:1]:
-                update["confidence"] = None
+                update["score"] = None
             if not kept and not _REFUSALS.isdisjoint(result.reasons):
                 update["reasons"] = (ReasonCode.BELOW_MIN_TIER,)
             return result.model_copy(update=update)
 
-        update |= {"entity_id": None, "confidence": None}
+        update |= {"entity_id": None, "score": None}
         if open_ended:
             update["status"] = ResolutionStatus.AMBIGUOUS
         else:
@@ -317,7 +318,7 @@ class MatchPolicy:
 # Reasons for a near miss that are about its best candidate.
 _REFUSALS: Final = frozenset(
     {
-        ReasonCode.BELOW_CONFIDENCE_THRESHOLD,
+        ReasonCode.BELOW_THRESHOLD,
         ReasonCode.PARTIAL_NAME,
         ReasonCode.WEAK_SPELLING_CORRECTION,
     }
@@ -498,7 +499,7 @@ def warnings_at(site: CallSite) -> Iterator[None]:
         _call_site.reset(token)
 
 
-def warn_caller(message: str, category: type[Warning] = UserWarning) -> None:
+def warn_caller(message: str, category: type[Warning] = ResolvekitWarning) -> None:
     """Issue a warning at the first caller outside this package."""
     if (site := _call_site.get()) is not None:
         site.warn(message, category)

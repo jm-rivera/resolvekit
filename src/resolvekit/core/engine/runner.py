@@ -31,6 +31,7 @@ from resolvekit.core.engine.interfaces import (
     SourcePhase,
 )
 from resolvekit.core.engine.loaded_groups import LoadedGroups
+from resolvekit.core.engine.name_lookup import name_keys
 from resolvekit.core.engine.settle import Owner, StoredText
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
@@ -40,6 +41,7 @@ from resolvekit.core.engine.tier_utils import (
     derive_candidate_match_tier,
     is_literal_exact,
     is_weak_correction,
+    spelling_correction,
     truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
@@ -52,6 +54,7 @@ from resolvekit.core.explain.helpers import (
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.linking.record_links import follow_successors
+from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -82,6 +85,9 @@ def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
 
 # Tiers of the sources that look up the text as typed.
 _LITERAL_TIERS = EXACT_TIERS | {MatchTier.ACRONYM}
+
+# Tiers of the matches that need enough of a stored name.
+_INEXACT_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY})
 
 # Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
@@ -138,6 +144,7 @@ class PipelineRunner:
         country_relation_prefixes: frozenset[str] = frozenset(),
         country_scoped_type_prefixes: frozenset[str] = frozenset(),
         groups: LoadedGroups | None = None,
+        retired: RetiredRecords | None = None,
     ) -> None:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
@@ -182,7 +189,9 @@ class PipelineRunner:
             country_relation_prefixes=country_relation_prefixes,
             context_keys=self.context_keys(),
         )
-        self._view = StoreView([(pack_id, store)] if store is not None else [])
+        self._view = StoreView(
+            [(pack_id, store)] if store is not None else [], retired=retired
+        )
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes.
@@ -327,7 +336,7 @@ class PipelineRunner:
             system,
             value,
             normalize=self._code_normalizer.normalize_code,
-            lookup=store.lookup_code,
+            lookup=self._view.lookup_code,
             deadline=deadline,
             pad=pad,
         )
@@ -430,6 +439,7 @@ class PipelineRunner:
                 budget=sys.maxsize,
                 deadline=deadline,
                 retain_eligible=retain,
+                after_retirement=self._view.owners_after_retirement,
             )
             if len(found) > before:
                 if source.should_stop(found):
@@ -1029,7 +1039,7 @@ class PipelineRunner:
                     (self._pack_id, item.entity_id, probabilities[item.entity_id])
                     for item in enriched_result.candidates
                     if item.entity_id in probabilities
-                    and probabilities[item.entity_id] == item.confidence
+                    and probabilities[item.entity_id] == item.score
                 )
             failures = retrieval_failures.get()
             if failures:
@@ -1067,6 +1077,7 @@ class PipelineRunner:
                 retain_eligible=retain_eligible,
                 defer_stops=scope is not None and scope.has_unchecked,
                 eligible_ids=_allowed,
+                after_retirement=self._view.owners_after_retirement,
             )
 
             if deadline is not None and time.monotonic() >= deadline:
@@ -1147,7 +1158,7 @@ class PipelineRunner:
             if deadline is not None and time.monotonic() >= deadline:
                 return _make_result(_TIMEOUT_RESULT)
 
-            # Sort by calibrated confidence
+            # Sort by calibrated score
             candidates.sort(key=lambda c: c.scores.calibrated_score, reverse=True)
 
             if _ranked:
@@ -1167,12 +1178,7 @@ class PipelineRunner:
 
         except Exception as e:
             emit_pipeline_error(trace, e)
-            return _make_result(
-                ResolutionResult(
-                    status=ResolutionStatus.ERROR,
-                    reasons=(ReasonCode.INTERNAL_ERROR,),
-                )
-            )
+            return _make_result(ResolutionResult._from_error(e))
         finally:
             retrieval_failures.reset(token)
 
@@ -1211,8 +1217,10 @@ class PipelineRunner:
         A weak spelling correction and a name of which the text is only a part are
         refused. They still count as rivals. The result is no match when one wins,
         or when it ties only with others like it, and it stays the first candidate.
-        The result is ambiguous when it ties with an acceptable candidate, which is
-        then listed before it.
+        When a partial name wins, an acceptable candidate can be the answer instead.
+        The result is ambiguous when a refused candidate ties with an acceptable one,
+        which is then listed before it. Every result that rests on an inexact match
+        records the refused candidates.
 
         Args:
             query: The query, normalized for this pack.
@@ -1228,25 +1236,26 @@ class PipelineRunner:
         ):
             return result
 
+        leader = next(
+            (c for c in candidates if c.entity_id == result.entity_id), candidates[0]
+        )
+        if result.is_resolved and candidate_reported_tier(leader) in _LITERAL_TIERS:
+            return result  # No caller can prefer a weaker match to it.
         typed = query.normalized.normalized
-        partial = self._partial_names(typed, candidates, result)
-
-        def is_weak(candidate: Candidate) -> bool:
-            return is_weak_correction(typed, candidate) and not self._starts_a_name(
-                typed, candidate.entity_id
-            )
-
-        # Only the winner matters to a resolved result, so test it first.
-        if (
-            result.is_resolved
-            and result.entity_id not in partial
-            and not any(
-                is_weak(c) for c in candidates if c.entity_id == result.entity_id
-            )
-        ):
-            return result
-        refused = partial | {c.entity_id for c in candidates if is_weak(c)}
-        if not refused:
+        weak = {
+            c.entity_id
+            for c in candidates
+            if is_weak_correction(typed, c)
+            and not self._starts_a_name(typed, c.entity_id)
+        }
+        partial = self._partial_names(
+            query, [c for c in candidates if c.entity_id not in weak], leader
+        )
+        refused = partial | weak
+        if not refused or (result.is_resolved and leader.entity_id not in refused):
+            # ``min_tier`` can drop the winner. No refused match may replace it.
+            result = result.model_copy()
+            result._rejected_ids = frozenset(refused)
             return result
 
         others = [c for c in candidates if c.entity_id not in refused]
@@ -1265,7 +1274,6 @@ class PipelineRunner:
 
         if result.is_ambiguous:
             # Leave out the other refused candidates to see what the leader ties with.
-            leader = candidates[0]
             rivals = [
                 c for c in candidates if c is leader or c.entity_id not in refused
             ]
@@ -1281,10 +1289,9 @@ class PipelineRunner:
                 result._rejected_ids = frozenset(refused)
                 return result
 
-        leader_id = result.entity_id or candidates[0].entity_id
         reason = (
             ReasonCode.PARTIAL_NAME
-            if leader_id in partial
+            if leader.entity_id in partial
             else ReasonCode.WEAK_SPELLING_CORRECTION
         )
         emit_decision(trace, ResolutionStatus.NO_MATCH, reason=reason)
@@ -1292,44 +1299,57 @@ class PipelineRunner:
             update={
                 "status": ResolutionStatus.NO_MATCH,
                 "entity_id": None,
-                "confidence": candidates[0].scores.calibrated_score,
+                "score": candidates[0].scores.calibrated_score,
                 "reasons": (reason,),
                 "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
             }
         )
         rejected._rejected_ids = frozenset(refused)
-        rejected._part_of_several = result.is_ambiguous and leader_id in partial
+        rejected._part_of_several = result.is_ambiguous and leader.entity_id in partial
         return rejected
 
     def _partial_names(
-        self, typed: str, candidates: list[Candidate], result: ResolutionResult
+        self, query: Query, candidates: list[Candidate], leader: Candidate
     ) -> set[str]:
-        """Return the text-search matches that *typed* does not identify.
+        """Return the candidates that the text, or its correction, does not identify.
 
-        Entities are read only when such a match won or tied.
+        When *leader* is one of them, the policy judges the others as runners-up. A
+        candidate found by a complete name is not judged. It may be the successor of
+        the entity with that name.
         """
-        found = [
-            c.entity_id
+        texts = {
+            c.entity_id: correction.texts
+            if (correction := spelling_correction(c))
+            else name_keys(query)
             for c in candidates
-            if candidate_reported_tier(c) is MatchTier.FTS
-        ]
-        if not found or (result.is_resolved and result.entity_id not in found):
-            return set()
-        entities = self._require_store().bulk_get_entities(found)
-        return {
-            entity_id
-            for entity_id, entity in entities.items()
-            if not any(
-                self._decision_policy._text_identifies(
-                    typed, stored, entity.entity_type
-                )
-                for stored in (
-                    entity.canonical_name_norm,
-                    *(name.value_norm for name in entity.names),
-                    *(code.value_norm for code in entity.codes),
-                )
-            )
+            if derive_candidate_match_tier(c) in _INEXACT_TIERS
         }
+        if not texts:
+            return set()
+        entities = self._require_store().bulk_get_entities(list(texts))
+
+        def refused(*, runner_up: bool) -> set[str]:
+            return {
+                entity_id
+                for entity_id, entity in entities.items()
+                if not any(
+                    self._decision_policy._text_identifies(
+                        text,
+                        (
+                            entity.canonical_name_norm,
+                            *(name.value_norm for name in entity.names),
+                            *(code.value_norm for code in entity.codes),
+                        ),
+                        entity.entity_type,
+                        typed=query.normalized.normalized,
+                        runner_up=runner_up,
+                    )
+                    for text in texts[entity_id]
+                )
+            }
+
+        partial = refused(runner_up=False)
+        return refused(runner_up=True) if leader.entity_id in partial else partial
 
     def _starts_a_name(self, typed: str, entity_id: str) -> bool:
         """Tell whether *typed* is the start of a name of the entity.

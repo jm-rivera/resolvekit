@@ -12,6 +12,7 @@ from resolvekit.builder.models import (
     EntityFilter,
     ModuleRecipe,
 )
+from resolvekit.core.linking.retired import retired_ids
 
 GEO_MAX_ADMIN_DEPTH = 6
 
@@ -36,6 +37,35 @@ REMOTE_MODULE_IDS: frozenset[str] = frozenset(
 )
 
 
+# UN statistics records (undata-geo) of an organization that is not an OECD donor.
+# Data Commons gives them the type of a statistical region. The build moves them to
+# org.institutions and keeps their ID. The records of the donors are in
+# core/linking/data/retired_ids.json instead, because they join the donor record.
+# The records of member states, such as "World Health Organization (WHO) Member
+# States: Africa", are areas and stay in geo.regions.
+UN_STATISTICS_INSTITUTIONS: tuple[str, ...] = (
+    "undata-geo/G00600010",  # ESCAP
+    "undata-geo/G00600030",  # ECA
+    "undata-geo/G00600050",  # ECLAC
+    "undata-geo/G00600110",  # FAO International Centers
+    "undata-geo/G00600120",  # FAO Regional Centers
+    "undata-geo/G00600130",  # FAO Regional Office for Asia and the Pacific
+    "undata-geo/G00600210",  # ICAO
+    "undata-geo/G00600500",  # WIPO
+    "undata-geo/G00600600",  # WMO
+    "undata-geo/G00600800",  # IMO
+    "undata-geo/G00601000",  # ITU
+    "undata-geo/G00601200",  # UNCHS (Habitat)
+    "undata-geo/G00601600",  # UNDRO
+    "undata-geo/G00601700",  # UNESCO
+    "undata-geo/G00602100",  # UNITAR
+    "undata-geo/G00602400",  # UNU
+    "undata-geo/G00602500",  # UPU
+    "undata-geo/G00700100",  # Bank for International Settlements
+    "undata-geo/G00700300",  # World Bank
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ModuleCatalogEntry:
     """One installable module family owned by the repo."""
@@ -49,8 +79,7 @@ class ModuleCatalogEntry:
     include_calibrator: bool = False
     source_datasets: tuple[str, ...] = ("datacommons",)
     description: str | None = None
-    # Entity IDs to drop at packaging: source noise, or duplicates of entities
-    # that another module owns.
+    # Entity IDs to drop at packaging, besides the retired ones.
     exclude_entity_ids: tuple[str, ...] = ()
 
     @property
@@ -104,6 +133,8 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 domain="geo",
                 include_entity_types=("geo.region", "geo.subregion"),
                 include_in_geo=True,
+                # The build copies these to org.institutions.
+                exclude_entity_ids=UN_STATISTICS_INSTITUTIONS,
             ),
             ModuleCatalogEntry(
                 module_id="geo.continental_unions",
@@ -125,17 +156,14 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
     )
 
     org_entries = [
+        # Donors, lenders and other bodies that several countries or private givers
+        # run. Their codes tell the roles apart (oecd:provider, wb:ids:counterpart).
         ModuleCatalogEntry(
-            module_id="org.providers",
+            module_id="org.institutions",
             domain="org",
-            include_entity_types=("org.development_finance_provider",),
+            include_entity_types=("org.institution",),
             include_in_org=True,
-        ),
-        ModuleCatalogEntry(
-            module_id="org.lenders",
-            domain="org",
-            include_entity_types=("org.lending_entity",),
-            include_in_org=True,
+            source_datasets=("datacommons", "oecd_dfo", "world_bank_ids"),
         ),
         ModuleCatalogEntry(
             module_id="org.political_parties",
@@ -155,35 +183,15 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
             include_entity_types=("org.government_organization",),
             include_in_org=True,
         ),
-        ModuleCatalogEntry(
-            module_id="org.igos",
-            domain="org",
-            include_entity_types=("org.igo",),
-            include_in_org=True,
-        ),
-        # Data Commons `Source` nodes (national statistics offices, research
-        # institutes, etc.). The exclude list drops noise and publishers that
-        # other packs already hold:
-        #   c/s/default                             "Custom Data Commons" placeholder
-        #   dc/s/StatisticsSweden                   an OECD-DAC org.government_organization
-        #   c/s/1, dc/s/WorldHealthOrganizationWho  WHO, a geo entity
-        #   .../Oecd, .../BankFor...Bis             OECD and BIS, geo entities
-        #   dc/s/UnitedNationsUn, c/s/2             groups/UN and groups/OECD.DAC in geo
+        # Sourced from Data Commons `Source` nodes (national statistics offices,
+        # research institutes, etc.). Those of an organization that has a record
+        # elsewhere are in core/linking/data/retired_ids.json.
         ModuleCatalogEntry(
             module_id="org.data_sources",
             domain="org",
             include_entity_types=("org.data_source",),
             include_in_org=True,
-            exclude_entity_ids=(
-                "c/s/default",
-                "dc/s/StatisticsSweden",
-                "c/s/1",
-                "dc/s/WorldHealthOrganizationWho",
-                "dc/s/OrganisationForEconomicCo-operationAndDevelopmentOecd",
-                "dc/s/BankForInternationalSettlementsBis",
-                "dc/s/UnitedNationsUn",
-                "c/s/2",
-            ),
+            exclude_entity_ids=("c/s/default",),  # "Custom Data Commons" placeholder
         ),
         # Written by the OECD enricher from its code lists. A channel often has the
         # name of a provider or an agency, so Resolver.auto() leaves this module out
@@ -241,7 +249,7 @@ def module_recipe(entry: ModuleCatalogEntry) -> ModuleRecipe:
         domain=entry.domain,
         entity_filter=EntityFilter(
             include_entity_types=list(entry.include_entity_types),
-            exclude_entity_ids=list(entry.exclude_entity_ids),
+            exclude_entity_ids=sorted({*entry.exclude_entity_ids, *retired_ids()}),
             include_relation_targets=False,
         ),
         module_dependencies=[],

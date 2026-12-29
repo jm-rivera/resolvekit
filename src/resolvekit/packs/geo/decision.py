@@ -1,5 +1,6 @@
 """Geo decision policy."""
 
+from collections.abc import Sequence
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
@@ -14,7 +15,11 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.util.name_words import identifies_owner
+from resolvekit.core.util.name_words import (
+    adds_legal_form,
+    ends_in_name,
+    identifies_owner,
+)
 from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
 from resolvekit.packs.geo.scoring import is_acronym_shaped
 from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
@@ -38,7 +43,7 @@ def _hierarchy_rank(candidate: Candidate) -> float | None:
 
 
 # Decision policy defaults
-DEFAULT_CONFIDENCE_THRESHOLD = 0.7
+DEFAULT_SCORE_THRESHOLD = 0.7
 # min_gap of 0.07 from Platt calibration fit on full geo-tier mix.
 # Calibrated-probability gaps scale with slope ratio ≈ 0.62 from the fit (a=-8.50).
 # Empirical validation: South Sudan (country/SSD, fts-match rival of Sudan/SDN) sits
@@ -72,17 +77,24 @@ def _exact_code_hit(candidate: Candidate) -> bool:
     return any(e.match_tier == MatchTier.EXACT_CODE for e in candidate.sources)
 
 
+# Places whose governments give aid, so that data lists an agency under their name.
+# A town that shares an agency's acronym, such as Seco, is a coincidence.
+_GOVERNED_RANKS = frozenset(
+    GEO_HIERARCHY_RANK[kind] for kind in ("geo.country", "geo.admin1")
+)
+
+
 class GeoDecisionPolicy(ThresholdDecisionPolicy):
     """Decision policy for geographic entity resolution.
 
     Early accept rules (candidates pre-filtered for hard constraint violations):
     - Exact code match with score >= 0.9
-    - High-confidence fuzzy match with score >= threshold and clear winner gap
+    - Fuzzy match with score >= threshold and clear winner gap
 
     Standard resolution:
-    - Accept if confidence >= threshold and gap to runner-up >= min_gap
+    - Accept if score >= threshold and gap to runner-up >= min_gap
     - AMBIGUOUS if gap to runner-up < min_gap (e.g., "Springfield")
-    - NO_MATCH if confidence < threshold
+    - NO_MATCH if score < threshold
 
     City/admin2 ties use ``city_admin_min_gap`` (lower than ``min_gap``) so that
     a genuinely dominant city (high prominence) can resolve over an obscure
@@ -91,14 +103,14 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
 
     def __init__(
         self,
-        confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+        score_threshold: float = DEFAULT_SCORE_THRESHOLD,
         min_gap: float = DEFAULT_MIN_GAP,
         max_candidates: int = DEFAULT_MAX_CANDIDATES,
         exact_code_min_score: float = EXACT_CODE_MIN_SCORE,
         city_admin_min_gap: float = CITY_ADMIN_MIN_GAP,
     ) -> None:
         super().__init__(
-            confidence_threshold=confidence_threshold,
+            score_threshold=score_threshold,
             min_gap=min_gap,
             gap_inclusive=True,
             max_candidates=max_candidates,
@@ -157,7 +169,13 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 candidates, key=lambda c: c.scores.calibrated_score, reverse=True
             )
             return self._ambiguous(ranked, trace)
-        return super().decide(query, context, candidates, trace)
+        result = super().decide(query, context, candidates, trace)
+        result._is_governed = any(
+            candidate.entity_id == result.entity_id
+            and _hierarchy_rank(candidate) in _GOVERNED_RANKS
+            for candidate in candidates
+        )
+        return result
 
     @override
     def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
@@ -167,13 +185,34 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         return super()._effective_gap(query, candidates)
 
     @override
-    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+    def _text_identifies(
+        self,
+        text: str,
+        names: Sequence[str],
+        entity_type: str,
+        *,
+        typed: str,
+        runner_up: bool,
+    ) -> bool:
         """Refuse part of a group's name, but not of a country's or place's.
 
+        "Czech" is the Czech Republic. "African" leads to the African Union first, so
+        it does not name the Central African Republic either.
+
         A bracket is part of the name, because the group "Middle East (DAC)" has
-        other members than the region "Middle East".
+        other members than the region "Middle East". A legal form does not belong to
+        the name of a group.
         """
-        return entity_type not in _WHOLE_NAME_TYPES or identifies_owner(text, name)
+        if entity_type in _WHOLE_NAME_TYPES:
+            # The "Asa" of "Southern Asa" is corrected to a word of the name, "Asia".
+            names = [
+                name
+                for name in names
+                if not adds_legal_form(typed, name) or ends_in_name(text, name)
+            ]
+        elif not runner_up:
+            return True
+        return any(identifies_owner(text, name) for name in names)
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
         result = ResolutionResult(
@@ -186,9 +225,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
 
     def _accent_or_typo(self, candidates: list[Candidate]) -> bool:
         likely = [
-            c
-            for c in candidates
-            if c.scores.calibrated_score >= self._confidence_threshold
+            c for c in candidates if c.scores.calibrated_score >= self._score_threshold
         ]
         unaccented = [_unaccented_hit(c) for c in likely]
         return any(unaccented) and not all(unaccented)
@@ -205,15 +242,15 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             return None
         places = [c for c in candidates if _unaccented_hit(c)]
         if not places or any(
-            c.scores.calibrated_score >= self._confidence_threshold for c in places
+            c.scores.calibrated_score >= self._score_threshold for c in places
         ):
             return None
         others = [c for c in candidates if not _unaccented_hit(c)]
         return ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
-            confidence=places[0].scores.calibrated_score,
+            score=places[0].scores.calibrated_score,
             candidates=self._make_summaries([*places, *others]),
-            reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
+            reasons=(ReasonCode.BELOW_THRESHOLD,),
         )
 
     def _local_name_collision(
@@ -222,7 +259,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         top = max(candidates, key=lambda c: c.scores.calibrated_score)
         rank = _hierarchy_rank(top)
         if (
-            top.scores.calibrated_score < self._confidence_threshold
+            top.scores.calibrated_score < self._score_threshold
             or rank is None
             or rank > _CITY_RANK
             or self._early_accept(top, candidates) is not None
@@ -258,7 +295,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             return False
         return any(
             c.entity_id != top.entity_id
-            and c.scores.calibrated_score >= self._confidence_threshold
+            and c.scores.calibrated_score >= self._score_threshold
             and (other_rank := _hierarchy_rank(c)) is not None
             and other_rank <= _CITY_RANK
             and (unrated or other_rank == rank)
@@ -289,7 +326,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
     def _early_accept(
         self, top: Candidate, all_candidates: list[Candidate]
     ) -> ReasonCode | None:
-        """Early accept for exact-code matches with high confidence."""
+        """Early accept for exact-code matches with a high score."""
         top_score = top.scores.calibrated_score
         if _exact_code_hit(top) and top_score >= self._exact_code_min_score:
             return ReasonCode.EXACT_CODE_MATCH

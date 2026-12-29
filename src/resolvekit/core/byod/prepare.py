@@ -10,6 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from resolvekit.core.errors_base import (
+    ResolvekitWarning,
+)
 from resolvekit.specs import Column, EntityType
 
 if TYPE_CHECKING:
@@ -23,7 +26,7 @@ _PACKAGE = str(Path(__file__).parents[2])
 
 def warn_user(message: str) -> None:
     """Warn at the first caller outside the package."""
-    warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE,))
+    warnings.warn(message, ResolvekitWarning, skip_file_prefixes=(_PACKAGE,))
 
 
 @contextmanager
@@ -89,12 +92,14 @@ def prepare_standalone_pack(
         ``ByodBuildOutcome`` with the finished pack directory and tally counters.
 
     Raises:
+        RecordsError: If a record has no name, a repeated ID or a value that
+            cannot be stored.
         ValueError: If *domain* or *namespace* contains disallowed characters.
     """
     from resolvekit.core.byod.build import build_byod_pack
     from resolvekit.core.byod.intake import (
         RecordSchema,
-        missing_declared_id,
+        missing_declared_ids,
         read_records,
         validate_namespace,
     )
@@ -122,12 +127,14 @@ def prepare_standalone_pack(
         attrs = list(attrs)
 
     records = read_records(data)
-    invalid_declared_id = missing_declared_id(records, id) if id is not None else None
-    if invalid_declared_id is not None:
+    missing_ids = missing_declared_ids(records, id) if id is not None else []
+    if missing_ids:
+        first = missing_ids[0]
         warnings.warn(
-            f"{invalid_declared_id}. Resolver.from_records will require a valid "
+            f"record {first.row}: {first.message} ({len(missing_ids)} of "
+            f"{len(records)} records have no ID). Resolver.from_records will require a valid "
             "ID in every row when id= is specified in a future release.",
-            DeprecationWarning,
+            ResolvekitWarning,
             skip_file_prefixes=(_PACKAGE,),
         )
     if aliases:
@@ -145,7 +152,7 @@ def prepare_standalone_pack(
                 f"Alias columns {missing_aliases!r} are missing from the record "
                 "schema. Resolver.from_records will require declared alias "
                 "columns in a future release.",
-                DeprecationWarning,
+                ResolvekitWarning,
                 skip_file_prefixes=(_PACKAGE,),
             )
 
@@ -192,7 +199,7 @@ def prepare_standalone_pack(
         link_on=[],
         on_miss="mint",
         cache=cache,
-        byod_missing_declared_id=invalid_declared_id is not None,
+        byod_missing_declared_id=bool(missing_ids),
     )
 
 

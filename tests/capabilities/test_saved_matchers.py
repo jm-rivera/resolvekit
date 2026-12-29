@@ -7,7 +7,6 @@ import pytest
 
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ForDomain,
     Match,
@@ -15,7 +14,7 @@ from resolvekit.capabilities import (
     PreferTypes,
     Question,
 )
-from resolvekit.errors import FingerprintError
+from resolvekit.errors import FingerprintError, MatcherBindingError
 from resolvekit.specs import RecordSource
 
 ROWS = [{"key": "A17", "name": "Aster Marine"}, {"key": "B28", "name": "Beetle Tools"}]
@@ -139,7 +138,7 @@ def test_round_trip(reopen):
 )
 def test_supplied_matchers_must_equal_the_saved_ones(reopen, matchers, message):
     # The message must name the matcher and the field, so it is part of the contract.
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(MatcherBindingError, match=message):
         reopen(matchers)
 
 
@@ -201,14 +200,13 @@ def test_a_matcher_without_a_version_has_no_fingerprint():
 def test_selections_without_matchers_are_saved_as_before(tmp_path):
     selection = [
         DefaultMatching(),
-        ConfidenceThreshold(0.6),
         ForDomain("custom", [PreferTypes(["a"])]),
     ]
     assert ResolverSpec(source="auto", capabilities=selection).model_dump_json() == (
         '{"version":1,"source":"auto","module_ids":null,"datapack_paths":null,'
         '"domains":null,"trace":false,"max_query_length":1000,'
         '"cache_size":1024,"default_timeout":null,"capabilities":['
-        '{"type":"default_matching"},{"type":"confidence_threshold","value":0.6},'
+        '{"type":"default_matching"},'
         '{"type":"for_domain","domain":"custom","capabilities":['
         '{"type":"prefer_types","types":["a"]}]}],"warm":true}'
     )
@@ -227,5 +225,5 @@ def test_selections_without_matchers_are_saved_as_before(tmp_path):
         manifest = snapshot.export(tmp_path / "bundle") / "manifest.json"
     # The digest covers every byte of the saved options.
     assert json.loads(manifest.read_bytes())["options_digest"] == (
-        "791299e20774fbd7fe2d8704f2fa6bda21915c0b19dbd34bf1eedf211408794a"
+        "51929cfc274a8ad94e591ee963cdf0a56b1d030eb33381dacb0b472b7a7c6a92"
     )

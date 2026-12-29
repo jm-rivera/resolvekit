@@ -1,5 +1,6 @@
 """Org decision policy - ambiguity-aware."""
 
+from collections.abc import Sequence
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
@@ -21,14 +22,14 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.util.name_words import (
     identifies_owner,
-    is_whole_name,
     starts_name,
     without_end_bracket,
 )
 from resolvekit.packs.org._acronym import is_acronym_like
+from resolvekit.packs.org._company import COMPANY_TYPES, names_for
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
-DEFAULT_CONFIDENCE_THRESHOLD = 0.7
+DEFAULT_SCORE_THRESHOLD = 0.7
 DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
 DEFAULT_MAX_CANDIDATES = 5
@@ -48,13 +49,13 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
     def __init__(
         self,
-        confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+        score_threshold: float = DEFAULT_SCORE_THRESHOLD,
         min_gap: float = DEFAULT_MIN_GAP,
         acronym_min_gap: float = ACRONYM_MIN_GAP,
         max_candidates: int = DEFAULT_MAX_CANDIDATES,
     ):
         super().__init__(
-            confidence_threshold=confidence_threshold,
+            score_threshold=score_threshold,
             min_gap=min_gap,
             gap_inclusive=True,
             max_candidates=max_candidates,
@@ -69,17 +70,28 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         return super()._effective_gap(query, candidates)
 
     @override
-    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+    def _text_identifies(
+        self,
+        text: str,
+        names: Sequence[str],
+        entity_type: str,
+        *,
+        typed: str,
+        runner_up: bool,
+    ) -> bool:
         """Refuse "Aviation" for an aviation agency, and accept "Samsung".
 
-        A company is known by the first words of its name, and a record of the
-        general type "org" may be a company. A bracket at the end of a name holds an
-        acronym or a remark, and may be left out.
+        A company is known by the first words of its name. "Canon Ltd" may be Canon,
+        but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
+        holds an acronym or a remark, and may be left out.
         """
-        return (
-            identifies_owner(text, name)
-            or is_whole_name(text, without_end_bracket(name))
-            or (entity_type in {"org", "org.company"} and starts_name(text, name))
+        names = names_for(typed, names, entity_type)
+        if entity_type in COMPANY_TYPES and any(starts_name(text, n) for n in names):
+            return True
+        return any(
+            identifies_owner(text, form)
+            for name in names
+            for form in (name, without_end_bracket(name))
         )
 
     @override
@@ -144,7 +156,7 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             result = ResolutionResult(
                 status=result.status,
                 entity_id=result.entity_id,
-                confidence=result.confidence,
+                score=result.score,
                 candidates=result.candidates,
                 reasons=(ReasonCode.ACRONYM_MATCH_AMBIGUOUS,),
             )

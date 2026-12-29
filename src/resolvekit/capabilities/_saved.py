@@ -14,12 +14,9 @@ from resolvekit.capabilities._declarations import (
     SavedCapability,
     SavedMatcher,
 )
+from resolvekit.core.errors_base import MatcherBindingError
 
 _COMPARED = ("evidence", "accept_from", "batch_size", "version")
-
-
-class MatcherBindingError(ValueError):
-    """The ``matchers=`` differ from those that a recipe or bundle declares."""
 
 
 def matchers_by_name(matchers: Sequence[Matcher]) -> dict[str, Matcher]:

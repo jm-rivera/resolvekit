@@ -1,10 +1,12 @@
 """Tests for span detection and cross-pack arbitration.
 
-Covers leftmost-longest matching, overlapping-span arbitration by confidence
+Covers leftmost-longest matching, overlapping-span arbitration by score
 and domain priority, NIL vs RESOLVED resolution, and non-overlapping span survival.
 """
 
 from __future__ import annotations
+
+from itertools import permutations
 
 import pytest
 
@@ -30,13 +32,13 @@ def countries_automaton(countries_store) -> PackAutomaton:
 def _make_result(
     *,
     status: ResolutionStatus,
-    confidence: float | None = None,
+    score: float | None = None,
     entity_id: str | None = None,
 ) -> ResolutionResult:
     """Build a bare ResolutionResult (no _explainer) for unit tests."""
     return ResolutionResult(
         status=status,
-        confidence=confidence,
+        score=score,
         entity_id=entity_id,
     )
 
@@ -47,10 +49,10 @@ def _make_linked(
     end: int,
     pack_id: str,
     status: ResolutionStatus,
-    confidence: float | None,
+    score: float | None,
     entity_id: str | None = None,
 ) -> _LinkedSpan:
-    result = _make_result(status=status, confidence=confidence, entity_id=entity_id)
+    result = _make_result(status=status, score=score, entity_id=entity_id)
     return _LinkedSpan(
         start=start,
         end=end,
@@ -59,7 +61,7 @@ def _make_linked(
         pack_id=pack_id,
         result=result,
         status=status,
-        confidence=confidence,
+        score=score,
         entity_id=entity_id,
         entity_type=None,
     )
@@ -90,7 +92,7 @@ def test_arbitration_geo_high_conf_beats_org_low_conf() -> None:
         end=5,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.9,
+        score=0.9,
         entity_id="country/KEN",
     )
     org_span = _make_linked(
@@ -98,7 +100,7 @@ def test_arbitration_geo_high_conf_beats_org_low_conf() -> None:
         end=5,
         pack_id="org",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.6,
+        score=0.6,
         entity_id="org/KEN",
     )
     result = arbitrate_cross_pack([geo_span, org_span])
@@ -113,7 +115,7 @@ def test_arbitration_org_high_conf_beats_geo_low_conf() -> None:
         end=5,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.6,
+        score=0.6,
         entity_id="country/KEN",
     )
     org_span = _make_linked(
@@ -121,7 +123,7 @@ def test_arbitration_org_high_conf_beats_geo_low_conf() -> None:
         end=5,
         pack_id="org",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.9,
+        score=0.9,
         entity_id="org/KEN",
     )
     result = arbitrate_cross_pack([geo_span, org_span])
@@ -136,7 +138,7 @@ def test_arbitration_equal_conf_geo_priority_wins() -> None:
         end=5,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.75,
+        score=0.75,
         entity_id="country/KEN",
     )
     org_span = _make_linked(
@@ -144,7 +146,7 @@ def test_arbitration_equal_conf_geo_priority_wins() -> None:
         end=5,
         pack_id="org",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.75,
+        score=0.75,
         entity_id="org/KEN",
     )
     result = arbitrate_cross_pack([geo_span, org_span])
@@ -158,7 +160,7 @@ def test_arbitration_stored_name_beats_a_more_confident_correction() -> None:
         end=5,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.95,
+        score=0.95,
         entity_id="country/KEN",
     )._replace(is_spelling_correction=True)
     stored = _make_linked(
@@ -166,7 +168,7 @@ def test_arbitration_stored_name_beats_a_more_confident_correction() -> None:
         end=9,
         pack_id="org",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.75,
+        score=0.75,
         entity_id="org/KEN",
     )
     assert arbitrate_cross_pack([corrected, stored]) == [stored]
@@ -178,18 +180,18 @@ def test_arbitration_stored_name_beats_a_more_confident_correction() -> None:
 
     # A correction that loses one overlap displaces no other stored name.
     first = stored._replace(start=0, end=2)
-    better = stored._replace(start=3, end=5, confidence=0.99)
+    better = stored._replace(start=3, end=5, score=0.99)
     assert arbitrate_cross_pack([corrected, first, better]) == [first, better]
 
 
 def test_arbitration_nil_vs_resolved_resolved_wins() -> None:
-    """A RESOLVED span beats a NIL (NO_MATCH) span regardless of confidence."""
+    """A RESOLVED span beats a NIL (NO_MATCH) span regardless of score."""
     nil_span = _make_linked(
         start=0,
         end=5,
         pack_id="geo",
         status=ResolutionStatus.NO_MATCH,
-        confidence=0.99,  # high near-miss confidence
+        score=0.99,  # high near-miss score
         entity_id=None,
     )
     resolved_span = _make_linked(
@@ -197,7 +199,7 @@ def test_arbitration_nil_vs_resolved_resolved_wins() -> None:
         end=5,
         pack_id="org",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.55,  # lower, but RESOLVED
+        score=0.55,  # lower, but RESOLVED
         entity_id="org/UN",
     )
     result = arbitrate_cross_pack([nil_span, resolved_span])
@@ -212,14 +214,14 @@ def test_arbitration_both_nil_geo_wins() -> None:
         end=5,
         pack_id="geo",
         status=ResolutionStatus.NO_MATCH,
-        confidence=0.4,
+        score=0.4,
     )
     org_nil = _make_linked(
         start=0,
         end=5,
         pack_id="org",
         status=ResolutionStatus.NO_MATCH,
-        confidence=0.4,
+        score=0.4,
     )
     result = arbitrate_cross_pack([geo_nil, org_nil])
     assert len(result) == 1
@@ -233,7 +235,7 @@ def test_adjacent_spans_both_survive() -> None:
         end=5,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.9,
+        score=0.9,
         entity_id="country/KEN",
     )
     org_span = _make_linked(
@@ -241,7 +243,7 @@ def test_adjacent_spans_both_survive() -> None:
         end=10,
         pack_id="org",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.9,
+        score=0.9,
         entity_id="org/UN",
     )
     result = arbitrate_cross_pack([geo_span, org_span])
@@ -255,7 +257,7 @@ def test_non_overlapping_same_pack_both_survive() -> None:
         end=5,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.9,
+        score=0.9,
         entity_id="country/KEN",
     )
     span_b = _make_linked(
@@ -263,7 +265,7 @@ def test_non_overlapping_same_pack_both_survive() -> None:
         end=15,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.8,
+        score=0.8,
         entity_id="country/SOM",
     )
     result = arbitrate_cross_pack([span_a, span_b])
@@ -277,7 +279,7 @@ def test_three_span_cluster_resolves_correctly() -> None:
         end=10,
         pack_id="geo",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.6,
+        score=0.6,
         entity_id="country/A",
     )
     org_b = _make_linked(
@@ -285,9 +287,27 @@ def test_three_span_cluster_resolves_correctly() -> None:
         end=8,
         pack_id="org",
         status=ResolutionStatus.RESOLVED,
-        confidence=0.85,
+        score=0.85,
         entity_id="org/B",
     )
     result = arbitrate_cross_pack([geo_a, org_b])
     assert len(result) == 1
-    assert result[0].entity_id == "org/B"
+    assert result[0].entity_id == "country/A"
+
+    # Neither name holds the other, so the one with the higher score stays.
+    result = arbitrate_cross_pack([geo_a._replace(end=6), org_b])
+    assert [span.entity_id for span in result] == ["org/B"]
+
+    # "Kenya" stays when "Kenya Water Fund for South" loses to "South Sudan".
+    inside = org_b._replace(start=0, end=3, pack_id="custom", entity_id="in")
+    after = org_b._replace(start=8, end=14, entity_id="after")
+    result = arbitrate_cross_pack([geo_a, inside, after])
+    assert [span.entity_id for span in result] == ["in", "after"]
+
+    # Each of these beats one of the others. Their order does not matter.
+    longest = geo_a._replace(start=4, end=20, pack_id="custom", entity_id="longest")
+    short = org_b._replace(start=4, end=9, score=0.9, entity_id="short")
+    before = geo_a._replace(end=6, score=0.7, entity_id="before")
+    for spans in permutations([longest, short, before]):
+        result = arbitrate_cross_pack(list(spans))
+        assert [span.entity_id for span in result] == ["short"]

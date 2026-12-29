@@ -108,7 +108,7 @@ class MatcherHit:
         return self.score >= self.accept_from
 
     @property
-    def confidence(self) -> float:
+    def reported_score(self) -> float:
         if self.score is None:
             return EXACT_ANSWER_SCORE
         return min(self.score, MAX_SUGGESTION_SCORE)
@@ -362,7 +362,7 @@ def _settle_suggestions(
         if rivals or evidence.unknown:
             winner = winning_candidate(result) or CandidateSummary(
                 entity_id=result.entity_id,
-                confidence=result.confidence,
+                score=result.score,
                 pack_id=result.pack_id,
                 match_tier=result.match_tier,
                 is_spelling_correction=result.is_spelling_correction,
@@ -394,18 +394,18 @@ def _resolved(
     reason: ReasonCode,
     get_entity: GetEntity,
 ) -> ResolutionResult:
-    confidence = hit.confidence
+    score = hit.reported_score
     if result.is_resolved and result.entity_id == hit.entity_id:
-        # The built-in match agrees, so its evidence can only add confidence.
-        confidence = max(confidence, result.confidence or 0.0)
-    winner = _summary(hit, get_entity).model_copy(update={"confidence": confidence})
+        # The built-in match agrees, so its evidence can only raise the score.
+        score = max(score, result.score or 0.0)
+    winner = _summary(hit, get_entity).model_copy(update={"score": score})
     others = tuple(c for c in result.candidates if c.entity_id != hit.entity_id)
     return _decision(
         result,
         ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id=hit.entity_id,
-            confidence=confidence,
+            score=score,
             pack_id=hit.pack_id,
             match_tier=hit.tier,
             candidates=(winner, *others)[:MAX_RESULT_CANDIDATES],
@@ -478,7 +478,7 @@ def _summary(hit: MatcherHit, get_entity: GetEntity) -> CandidateSummary:
     owner = Owner(hit.pack_id, hit.entity_id, hit.tier)
     return _owner_summary(owner, get_entity).model_copy(
         update={
-            "confidence": hit.confidence,
+            "score": hit.reported_score,
             "top_evidence": (
                 CandidateEvidenceSummary(
                     source_name=hit.matcher,
@@ -536,8 +536,8 @@ def _with_evidence(
             best_source=hit.matcher, best_raw_score=evidence.raw_score
         )
         won = decided.entity_id == hit.entity_id and decided.match_tier is hit.tier
-        confidence = (won and decided.confidence) or hit.confidence
-        scores = ScoreSummary(raw_score=confidence, calibrated_score=confidence)
+        score = (won and decided.score) or hit.reported_score
+        scores = ScoreSummary(raw_score=score, calibrated_score=score)
         known = next((c for c in full if c.entity_id == hit.entity_id), None)
         if known is None:
             found = Candidate(

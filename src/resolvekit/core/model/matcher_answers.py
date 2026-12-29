@@ -9,7 +9,7 @@ from resolvekit.capabilities._declarations import Match
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
-    from resolvekit.core.model.result import ResolutionResult
+    from resolvekit.core.model.result import Cause, ResolutionResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,8 +82,8 @@ class RowAnswers:
         rejections: The rejections, in the order of the matchers.
         failed: The name of the matcher that failed, or None.
         failure: What went wrong, for a failed matcher.
-        unreadable: Whether the loaded data could not be read for this row, so
-            that nobody knows which matchers to ask.
+        unreadable: Why the loaded data could not be read for this row, so that
+            nobody knows which matchers to ask, or None.
         mention: The scope of the call for a mention in a document, or None when
             the row is a whole value.
         preferred: Entity types that settle a tie between the owners of a name, each
@@ -96,7 +96,7 @@ class RowAnswers:
     rejections: tuple[Rejection, ...] = ()
     failed: str | None = None
     failure: str = ""
-    unreadable: bool = False
+    unreadable: Cause | None = None
     mention: MentionScope | None = None
     preferred: frozenset[tuple[str | None, str]] = frozenset()
     # What rerank() said, and the result that it was asked about.
@@ -109,7 +109,7 @@ class RowAnswers:
         return (
             not self.answered
             and self.failed is None
-            and not self.unreadable
+            and self.unreadable is None
             and self.settled is None
             and self.ranking is None
         )

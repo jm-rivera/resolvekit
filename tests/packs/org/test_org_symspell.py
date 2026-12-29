@@ -43,7 +43,7 @@ class TestOrgSymSpellSource:
             def bulk_get_entities(self, entity_ids):
                 return {}
 
-        source = OrgSymSpellSource(dictionary_path=str(dict_path), max_edit_distance=2)
+        source = OrgSymSpellSource(dictionary_path=str(dict_path))
         query = Query(
             raw_text="Wrold Bank",
             normalized=NormalizedText(original="Wrold Bank", normalized="wrold bank"),
@@ -62,54 +62,6 @@ class TestOrgSymSpellSource:
         assert evidence[0].source_name == "org_symspell"
         assert evidence[0].matched_field == "symspell_correction"
         assert evidence[0].signals == {"symspell_edit_distance": 1.0}
-
-    def test_respects_edit_distance_limit(self, tmp_path):
-        pytest.importorskip("symspellpy")
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
-            GenerationContext,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-        )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.symspell import OrgSymSpellSource
-
-        dict_path = tmp_path / "org_dict.txt"
-        dict_path.write_text("world bank\n")
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        source = OrgSymSpellSource(dictionary_path=str(dict_path), max_edit_distance=1)
-        query = Query(
-            raw_text="Wrld Bnk",  # Too many errors for edit distance 1
-            normalized=NormalizedText(original="Wrld Bnk", normalized="wrld bnk"),
-        )
-
-        ctx = GenerationContext(
-            query=query,
-            context=ResolutionContext(),
-            store=MockStore(),
-            budget=10,
-            trace=NullTraceSink(),
-        )
-        evidence = source.generate(ctx)
-
-        assert len(evidence) == 0
 
     def test_no_symspell_returns_empty(self):
         """Without a dictionary path the source returns nothing."""
