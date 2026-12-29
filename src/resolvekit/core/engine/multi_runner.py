@@ -456,6 +456,8 @@ class MultiPackRunner:
     ) -> PipelineResult:
         """Internal implementation: run resolution and return a PipelineResult.
 
+        *_allowed* limits the search to the listed entities, each with its pack or
+        with None for any pack.
         *_names_in* looks the text up as a stored name in exactly these packs.
         """
         trace = trace_sink if trace_sink is not None else self._trace
@@ -503,26 +505,26 @@ class MultiPackRunner:
                     )
 
                 runner = self._runners[pack_id]
-                if _ranked:
-                    allowed = None
-                    if _allowed is not None:
-                        ids = {
-                            entity_id
-                            for scope, entity_id in _allowed
-                            if scope is None or scope == pack_id
-                        }
-                        if not ids:
-                            continue
-                        store = self._stores[pack_id]
-                        allowed = frozenset(store.entity_types_by_id(ids))
-                        if not allowed:
-                            continue
+                allowed = None
+                if _allowed is not None:
+                    ids = {
+                        entity_id
+                        for scope, entity_id in _allowed
+                        if scope is None or scope == pack_id
+                    }
+                    if not ids:
+                        continue
+                    store = self._stores[pack_id]
+                    allowed = frozenset(store.entity_types_by_id(ids))
+                    if not allowed:
+                        continue
+                if _ranked or allowed is not None:
                     run_result = runner.resolve_detailed(
                         pack_query,
                         context,
                         trace_sink=trace,
                         deadline=deadline,
-                        _ranked=True,
+                        _ranked=_ranked,
                         _allowed=allowed,
                     )
                 elif _names_in is not None:

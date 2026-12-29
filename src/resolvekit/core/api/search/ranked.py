@@ -14,11 +14,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from resolvekit.core.api.query.prepare import QueryPreparer
-    from resolvekit.core.engine.interfaces import ResolverBackend
+    from resolvekit.core.engine.interfaces import PipelineResult, ResolverBackend
     from resolvekit.core.model import (
         Candidate,
         CandidateSummary,
         EntityRecord,
+        Query,
         ResolutionContext,
         ResolutionResult,
     )
@@ -47,8 +48,6 @@ def ranked_search(
         TimeoutError: If *deadline* passes before the search is complete.
     """
     from resolvekit.core.engine import build_candidate_summary
-    from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.core.engine.runner import PipelineRunner
     from resolvekit.core.util.normalization import NormalizationError
 
     if not isinstance(text, str) or not text or not text.strip():
@@ -57,24 +56,9 @@ def ranked_search(
         query, ctx = preparer.prepare_query(text, context, _normalize_domain(domain))
     except NormalizationError:
         return []
-    details = None
-    if isinstance(runner, MultiPackRunner):
-        details = runner.resolve_detailed(
-            query, ctx, _ranked=True, _allowed=allowed_identities, deadline=deadline
-        )
-    elif isinstance(runner, PipelineRunner):
-        allowed = (
-            None
-            if allowed_identities is None
-            else frozenset(
-                entity_id
-                for pack_id, entity_id in allowed_identities
-                if pack_id is None or pack_id == runner.lookup_pack_id()
-            )
-        )
-        details = runner.resolve_detailed(
-            query, ctx, _ranked=True, _allowed=allowed, deadline=deadline
-        )
+    details = _run_among(
+        runner, query, ctx, allowed_identities, ranked=True, deadline=deadline
+    )
     if details is not None:
         check_deadline(deadline)
         _collect_failure(details.result, failed)
@@ -117,6 +101,68 @@ def ranked_search(
             or (None, summary.entity_id) in allowed_identities
         ]
     return summaries[:top_k]
+
+
+def decide_among(
+    runner: ResolverBackend,
+    preparer: QueryPreparer,
+    text: str,
+    *,
+    domain: str | list[str] | None,
+    context: ResolutionContext | None,
+    allowed_identities: frozenset[tuple[str | None, str]],
+    deadline: float | None,
+) -> ResolutionResult | None:
+    """Decide what *text* means when only the allowed entities exist.
+
+    Returns None for a backend that cannot limit its search.
+
+    Raises:
+        TimeoutError: If *deadline* passes before the search is complete.
+    """
+    query, ctx = preparer.prepare_query(text, context, _normalize_domain(domain))
+    details = _run_among(
+        runner, query, ctx, allowed_identities, ranked=False, deadline=deadline
+    )
+    check_deadline(deadline)
+    return None if details is None else details.result
+
+
+def _run_among(
+    runner: ResolverBackend,
+    query: Query,
+    context: ResolutionContext,
+    allowed_identities: frozenset[tuple[str | None, str]] | None,
+    *,
+    ranked: bool,
+    deadline: float | None,
+) -> PipelineResult | None:
+    """Search among the allowed entities, or return None if *runner* cannot."""
+    from resolvekit.core.engine.multi_runner import MultiPackRunner
+    from resolvekit.core.engine.runner import PipelineRunner
+
+    if isinstance(runner, MultiPackRunner):
+        return runner.resolve_detailed(
+            query,
+            context,
+            _ranked=ranked,
+            _allowed=allowed_identities,
+            deadline=deadline,
+        )
+    if not isinstance(runner, PipelineRunner):
+        return None
+    allowed = (
+        None
+        if allowed_identities is None
+        else frozenset(
+            entity_id
+            for pack_id, entity_id in allowed_identities
+            if pack_id is None or pack_id == runner.lookup_pack_id()
+        )
+    )
+    return runner.resolve_detailed(
+        query, context, _ranked=ranked, _allowed=allowed, deadline=deadline
+    )
 
 
 def _collect_failure(
