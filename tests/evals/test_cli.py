@@ -123,7 +123,9 @@ def test_bundle_cli_uses_verified_resolver_without_mocks(tmp_path):
 
 
 def test_cli_refuses_a_saved_matcher(tmp_path, capsys):
-    matcher = Matcher("register", lambda texts: {}, evidence="exact", version="1")
+    matcher = Matcher(
+        "register", lambda asked: [[] for _ in asked], evidence="exact", version="1"
+    )
     selection = [DefaultMatching(), matcher]
     labels = tmp_path / "labels.json"
     spec = tmp_path / "spec.json"

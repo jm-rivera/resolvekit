@@ -168,7 +168,8 @@ class Scorecard(BaseModel):
         trace_events: Raw trace events (FULL verbosity only)
         timing: Pipeline timing breakdown (FULL verbosity only)
         pack_id: Domain pack that handled the query
-        matcher_answers: What each custom matcher answered, or that it failed
+        matcher_answers: What each custom matcher answered, or that it rejected
+            the text or failed
         applied_rules: How ``min_tier`` or a type preference changed the outcome.
             Empty when neither did
     """

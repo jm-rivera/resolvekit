@@ -114,7 +114,7 @@ scalar assignments with verified calibrated probabilities.
 
 ## Evaluate custom matchers
 
-An evaluation asks each custom `Matcher` about all lookup cases without a `timeout`, and about the mentions in all such parse cases, before it grades any of them. Each distinct text is sent once, in groups of `batch_size`. `compare()` uses a reply for both resolvers when they hold the same `Matcher` object and send it the same batch. It sends a batch again if its call failed. `row.observed.matchers` names the matchers that answered a case or failed on it. `report.matchers` gives the calls, texts, reused answers and seconds of each matcher. A case with a `timeout` asks the matchers on its own, so its budget covers the same work as the public call, with the time of the functions. Suggestion cases do not use matchers.
+An evaluation asks each custom `Matcher` about all lookup cases without a `timeout`, and about the mentions in all such parse cases, before it grades any of them. Each distinct question, which is a text with its context and domains, is sent once, in groups of `batch_size`. `compare()` uses a reply for both resolvers when they hold the same `Matcher` object and send it the same batch. It sends a batch again if its call failed. `row.observed.matchers` names the matchers that answered a case, rejected it or failed on it. `report.matchers` gives the calls, questions (`texts`), reused answers and seconds of each matcher. A case with a `timeout` asks the matchers on its own, so its budget covers the same work as the public call, with the time of the functions. Suggestion cases do not use matchers.
 
 Set a `version` on every matcher. A resolver with an unversioned matcher has no fingerprint, so its report cannot pass.
 

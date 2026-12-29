@@ -29,7 +29,8 @@ class ResolverInfo(BaseModel):
             cache is off.
         modules: Catalog of all installed modules, populated from the
             manifest on each ``info`` access.  Empty tuple when the manifest
-            cannot be read.
+            cannot be read.  An available remote module is loaded only if the
+            resolver names it; ``data_versions`` has the loaded modules.
     """
 
     model_config = ConfigDict(frozen=True)

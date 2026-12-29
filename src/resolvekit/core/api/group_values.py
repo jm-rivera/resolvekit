@@ -5,6 +5,7 @@ The work is done on the distinct texts of the column.
 
 from __future__ import annotations
 
+import weakref
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.group import Group
     from resolvekit.core.api.groups import GroupFinder
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.engine.interfaces import ResolverBackend
 
 # How many values are tried in every code system to find the one they are from. Each
 # one takes about half a millisecond.
@@ -62,22 +64,33 @@ class Match(NamedTuple):
         ambiguous: Whether the text could mean several entities.
         exact: Whether every entity has the text as a name or a code.
         corrected: Whether the entity was found by correcting the spelling.
+        decided: Whether an exact custom matcher named an entity for the text.
+        rejected_in: The domains in which one said that the text names no entity.
     """
 
     ids: tuple[str, ...] = ()
     ambiguous: bool = False
     exact: bool = False
     corrected: bool = False
+    decided: bool = False
+    rejected_in: frozenset[str] = frozenset()
 
     @classmethod
     def of(cls, result: ResolutionResult) -> Match:
+        answers = result._matcher_answers
+        said: dict[str, Any] = {}
+        if answers is not None and answers.answered:
+            said = {
+                "decided": answers.exact and not _NAMED.isdisjoint(result.reasons),
+                "rejected_in": answers.rejected_domains,
+            }
         if result.is_resolved and result.entity_id is not None:
             match = winning_match(result)
             corrected = match.is_spelling_correction
             exact = match.match_tier in EXACT_TIERS and not corrected
-            return cls((result.entity_id,), exact=exact, corrected=corrected)
+            return cls((result.entity_id,), exact=exact, corrected=corrected, **said)
         if not result.is_ambiguous:
-            return _NO_MATCH
+            return cls(**said)
         found = (
             *result.candidates,
             *result._unlisted_exact,
@@ -86,15 +99,42 @@ class Match(NamedTuple):
         return cls(
             tuple(dict.fromkeys(one.entity_id for one in found)),
             ambiguous=True,
-            exact=ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE not in result.reasons
+            exact=_UNCLEAR.isdisjoint(result.reasons)
             and all(
                 one.match_tier in EXACT_TIERS and not one.is_spelling_correction
                 for one in found
             ),
+            **said,
+        )
+
+    def overrules(self, key: str, runner: ResolverBackend) -> bool:
+        """Whether a custom matcher contradicts that the text stands for *key*.
+
+        A rejection counts in its own domains. A line that no domain holds is
+        rejected when all of them are.
+        """
+        if self.decided or not self.rejected_in:
+            return self.decided
+        if runner.available_packs <= self.rejected_in:
+            return True
+        return any(
+            runner.store_for_domain(domain).get_entity(key) is not None
+            for domain in runner.available_packs & self.rejected_in
         )
 
 
-_NO_MATCH = Match()
+# The candidates may be incomplete, or matchers disagree about them.
+_UNCLEAR = frozenset(
+    {ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE, ReasonCode.MATCHER_CONFLICT}
+)
+# An exact matcher named an entity.
+_NAMED = frozenset(
+    {
+        ReasonCode.MATCHER_EXACT,
+        ReasonCode.MATCHER_CONFLICT,
+        ReasonCode.MATCHER_UNKNOWN_ENTITY,
+    }
+)
 
 
 class TextMatcher:
@@ -105,7 +145,7 @@ class TextMatcher:
     """
 
     def __init__(self, resolver: Resolver) -> None:
-        self._resolver = resolver
+        self._resolver_ref = weakref.ref(resolver)
         # What each text means, by code system.
         self._known: dict[str | None, dict[str, Match]] = {}
         # Many texts mean the same place, and share one object.
@@ -114,6 +154,13 @@ class TextMatcher:
         # Closing the resolver runs these once no call is active.
         resolver._leases.callback(self._known.clear)
         resolver._leases.callback(self._matches.clear)
+
+    @property
+    def _resolver(self) -> Resolver:
+        # The resolver keeps this object, so a strong reference would be a cycle.
+        resolver = self._resolver_ref()
+        assert resolver is not None, "only the resolver itself uses this object"
+        return resolver
 
     def match(self, texts: Sequence[str], from_system: str | None) -> dict[str, Match]:
         """Return what each text means. ``from_system`` is as in ``bulk()``."""
@@ -436,7 +483,8 @@ def read_column(
     ``bulk()`` reads it. A code of the publisher that is also the code of another
     member of the list goes to ``Reading.others`` too. A country wins a tie with
     another kind of place, because lists hold countries. What is left can be a name
-    that another publisher uses, or a code in the system of the list.
+    that another publisher uses, or a code in the system of the list. What an exact
+    custom matcher decides about a text comes before all of these.
 
     Args:
         column: The values.
@@ -481,8 +529,19 @@ def read_column(
         keys.update(coded)
 
     resolver._code_lookup.validate_system(from_system)
-    left = [text for text in counts if text not in keys]
-    matches = finder.texts.match([*coded, *left], from_system)
+    runner = finder._runner
+    matchers = resolver._resolve_flow.matchers
+    if from_system is None and matchers is not None and matchers.decides:
+        matches = finder.texts.match([*counts], from_system)
+        overruled = {
+            text for text, key in keys.items() if matches[text].overrules(key, runner)
+        }
+        keys = {text: key for text, key in keys.items() if text not in overruled}
+        coded = {text: key for text, key in coded.items() if text not in overruled}
+        left = [text for text in counts if text not in keys]
+    else:
+        left = [text for text in counts if text not in keys]
+        matches = finder.texts.match([*coded, *left], from_system)
     others = {
         text: match.ids[0]
         for text, key in coded.items()
@@ -499,12 +558,13 @@ def read_column(
             ambiguous[text] = match.ids
         elif match.ids:
             [keys[text]] = match.ids
-        elif from_system is None and (key := read_label(text)) is not None:
-            keys[text] = key
-        elif from_system is None and published.code_system is not None:
-            found = _with_code(text, published.code_system, resolver)
-            if len(found) == 1:
-                keys[text] = found[0]
+        elif from_system is None:
+            key = read_label(text)
+            if key is None and published.code_system is not None:
+                found = _with_code(text, published.code_system, resolver)
+                key = found[0] if len(found) == 1 else None
+            if key is not None and not match.overrules(key, runner):
+                keys[text] = key
     return Reading(
         counts,
         keys,

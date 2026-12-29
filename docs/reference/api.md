@@ -437,7 +437,7 @@ rk.modules() -> list[ModuleInfo]
 
 Return the full module catalog, sorted by `module_id`.
 
-Each entry carries identity metadata and cache state. Bundled modules are always `is_available=True`. Remote modules are `is_available=True` only when their data is on disk.
+Each entry carries identity metadata and cache state. Bundled modules are always `is_available=True`. Remote modules are `is_available=True` only when their data is on disk. The default resolver leaves out remote modules, available or not. Name them in [`Resolver.from_modules()`](resolver.md#resolverfrom_modulesmodule_ids) to load them.
 
 !!! note
     On a fresh `pip install`, all six remote geo modules (`geo.admin1` through `geo.cities`) report `is_available=False` until you call [`download`](#download).
@@ -479,7 +479,7 @@ Each entry carries identity metadata and cache state. Bundled modules are always
 rk.download(target: str, *, force: bool = False) -> dict[str, Path]
 ```
 
-Download remote module data to the local cache.
+Download remote module data to the local cache. The default resolver does not load it. Name the modules that you need, as in `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`.
 
 **Parameters**
 
@@ -500,7 +500,7 @@ See [managing data packs](../how-to/work-offline-and-manage-data-packs.md) for d
 rk.download_all(*, force: bool = False) -> dict[str, Path]
 ```
 
-Download all installed remote modules.
+Download all installed remote modules. They load only when named, as with [`download`](#download).
 
 **Parameters**
 
@@ -522,13 +522,13 @@ rk.configure(
 ) -> None
 ```
 
-Update process-wide settings and discard the cached process default. The next lookup outside an override rebuilds it with the new configuration.
+Update process-wide settings and discard the process default. The next lookup outside an override opens a new one with the new configuration. The old one is not closed: a resolver, view or group obtained from it keeps working, and its connections are released when nothing uses it. A result needs its resolver to be alive for `explain()`, and for shortcuts such as `iso3` when its `entity` is not populated. [`reset()`](#reset) closes it.
 
 **Parameters**
 
 | Name | Meaning |
 |---|---|
-| `auto_download` | When `True`, remote packs are downloaded automatically on first use. Default `False`. |
+| `auto_download` | When `True`, opening a resolver that names a remote module downloads its data if it is missing. The default resolver names none. Default `False`. |
 | `cache_dir` | Custom directory for cached remote data. |
 
 `configure()` does not set the output of a lookup. Passing `default_to` or `on_missing` raises `TypeError`. Use [`to()`](#to).
@@ -1248,7 +1248,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `matcher_failed` when a custom [`Matcher`](#matcher) failed, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
+| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `matcher_failed` when a custom [`Matcher`](#matcher) failed, `matcher_rejected` when one rejected the text, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
 | `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
 **Methods**
@@ -1420,10 +1420,10 @@ A capability that asks your function which entities a text means. Pass it in `ca
 | Argument | Type | Meaning |
 |---|---|---|
 | `name` | `str` | Identifies the matcher in profiles, results and explanations. Unique within a resolver. |
-| `function` | `Callable[[list[str]], Mapping[str, Sequence[Match]]]` | Receives distinct texts and returns the [matches](#match) for each. A text left out has no match. |
+| `function` | `Callable[[list[Question]], Sequence[Sequence[Match] \| Reject]]` | Receives distinct [questions](#question) and returns a list with one entry for each, in the same order: a list of [matches](#match), empty for no opinion, or [`Reject()`](#reject). |
 | `evidence` | `"exact" \| "inexact"` | Whether an answer is certain or a suggestion with a score. A call with `min_tier` does not ask an inexact matcher. |
 | `accept_from` | `float \| None` | Lowest score at which a suggestion can become the result, from 0 to 1. Required for an inexact matcher and refused for an exact one. |
-| `batch_size` | `int` | Most texts to send in one call. |
+| `batch_size` | `int` | Most questions to send in one call. |
 | `version` | `str \| None` | Identifies the model, rules or data behind the function. `fingerprint()` and `snapshot()` need it. |
 
 **Raises** `ValueError` for an invalid argument and `TypeError` if `function` cannot be called. Opening a resolver raises `TypeError` for an async function and `ValueError` if two matchers share a name.
@@ -1434,9 +1434,28 @@ These codes appear in `ResolutionResult.reasons`:
 |---|---|---|
 | `matcher_exact` | `resolved` | An exact matcher named the entity. |
 | `matcher_suggestion` | `resolved` | An inexact matcher suggested the entity. |
-| `matcher_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
+| `matcher_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer, or one exact matcher rejects a text for which another names an entity. |
 | `matcher_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
+| `matcher_rejected` | `no_match` | An exact matcher returned `Reject()`. |
 | `matcher_failed` | `error` | The function raised an error or returned something invalid. |
+
+---
+
+### `Question` { #question }
+
+One text that a [`Matcher`](#matcher) function is asked about. Import it from `resolvekit.capabilities`.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `text` | `str` | The text, as typed. |
+| `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
+| `domains` | `frozenset[str]` | The domains in which the answer counts. |
+
+---
+
+### `Reject` { #reject }
+
+The answer of an exact [`Matcher`](#matcher) that a text names no entity. Import it from `resolvekit.capabilities`. `Reject()` takes no arguments. The result is `no_match` with the reason `matcher_rejected`, also for a stored name or code. From an inexact matcher it is an invalid reply.
 
 ---
 

@@ -79,15 +79,23 @@ To download an entire domain:
 rk.download("geo")   # fetches all six remote geo modules
 ```
 
-After downloading, the modules load automatically — no further configuration needed.
+A downloaded module loads when you name it:
 
-By default, `download()` is the explicit path. resolvekit does not auto-download on first use unless you opt in:
+```python
+from resolvekit import Resolver
+
+r = Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"])
+```
+
+The default resolver, which `rk.resolve()` and the other module-level functions use, loads only the modules whose data ships with an installed package. Two machines with the same packages therefore give the same answers, whatever each has downloaded. To use a downloaded module in module-level functions, pass a resolver that names it to [`rk.override()`](../how-to/override-the-default-resolver.md).
+
+resolvekit downloads nothing without a call to `download()`, unless you opt in:
 
 ```python
 rk.configure(auto_download=True)
 ```
 
-With `auto_download=True`, any call that touches a remote module triggers a download transparently. Without it, accessing an unavailable module raises `DataPackNotAvailableError` from `resolvekit.errors`.
+With `auto_download=True`, opening a resolver that names a remote module downloads its data if it is missing. Without it, naming a module that is not on disk raises `DataPackNotAvailableError` from `resolvekit.errors`. The default resolver names no remote module, so it never downloads.
 
 !!! warning "Heads up"
     `RESOLVEKIT_AUTO_DOWNLOAD=1` enables auto-download for the current
@@ -107,10 +115,12 @@ r = rk.default()
 print(r.info.data_version)  # '2026.12'
 ```
 
-When a new data release ships, `rk.download()` downloads it. Your existing
-cache stays on the old version until you re-download. For reproducible
-pipelines, pin your `resolvekit` version in `requirements.txt` — the package
-version determines which data tag it fetches.
+The package version determines which data release it reads and downloads, so pin
+your `resolvekit` version in `requirements.txt` for reproducible pipelines. After
+an upgrade to a version with another data release, call `rk.download()` again.
+Until then, naming the module raises `DataPackNotAvailableError`. The message says
+that the cached data belongs to another release, and `other_release_module_ids`
+on the error lists those modules.
 
 resolvekit verifies every downloaded file against a SHA-256 hash embedded in the package before loading it. A corrupted or truncated download is rejected. If verification fails, `rk.download()` re-fetches on the next call.
 
@@ -141,7 +151,7 @@ Use `Resolver.lite()` when:
 - Cold-start time or resident memory is a concern (e.g., short-lived Lambda functions or CI jobs that resolve countries in a loop).
 - You want the smallest possible footprint with zero download required.
 
-`Resolver.auto()` (the default) loads all installed and available modules — bundled and any remote modules that are already cached, across both `geo` and `org` domains. Use `auto()` when you need full resolution coverage across countries, regions, admin levels, cities, and org entities.
+`Resolver.auto()` (the default) loads all bundled modules except `org.channels`, across both `geo` and `org` domains, and the modules of other installed packages that ship with their data. Use `auto()` when you need countries, regions, and org entities. For admin levels and cities, name the modules in `Resolver.from_modules()`.
 
 ## What runs without any download
 
@@ -151,9 +161,9 @@ After `pip install resolvekit` with no further setup:
 - Geographic regions, continents, and continental unions
 - All org modules — companies, governments, lenders, political parties, providers, and data sources
 
-Admin-level resolution (provinces, districts, cities) requires the corresponding remote modules.
+Admin-level resolution (provinces, districts, cities) requires the corresponding remote modules, downloaded and named in `Resolver.from_modules()`.
 
-Entity extraction via `rk.parse()` and `rk.parse_bulk()` needs no extra. Detection spans only the packs that are loaded — sub-national mentions (cities, admin districts) are not detected unless the relevant remote packs have been downloaded.
+Entity extraction via `rk.parse()` and `rk.parse_bulk()` needs no extra. Detection spans only the packs that are loaded — sub-national mentions (cities, admin districts) are not detected unless the resolver names the relevant remote packs.
 
 ## Next
 

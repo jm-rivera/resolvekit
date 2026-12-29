@@ -533,11 +533,16 @@ class Resolver:
         if not callable(runner_warm):
             return
 
+        reference = weakref.ref(self)
+
         def _warm_runner() -> None:
             time.sleep(_WARMUP_DELAY_SECONDS)
+            # Holding the resolver while waiting would keep a dropped one open.
+            if (resolver := reference()) is None:
+                return
             try:
                 with background_warmup():
-                    self._warm_runner(runner_warm)
+                    resolver._warm_runner(runner_warm)
             except Exception:
                 logger.debug(
                     "Background warm-up failed. Sources will build lazily on first use.",
@@ -640,7 +645,7 @@ class Resolver:
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    @cached_property
+    @property
     def diagnostics(self) -> "_DiagnosticsNamespace":
         """Diagnostics namespace: ``inspect``, ``search``, ``cache.info``, ``cache.clear``.
 
@@ -1725,7 +1730,7 @@ class Resolver:
                 in module ID order, regardless of the order given.
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
-                ``None`` to load all installed modules (same as ``auto()``).
+                ``None`` to load the same modules as ``auto()``.
             domains: Which domain packs to enable (default: all in modules).
             trace: Whether to collect trace events.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
@@ -1778,10 +1783,12 @@ class Resolver:
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         warm: bool = True,
     ) -> "Resolver":
-        """Create resolver from all installed modules.
+        """Create a resolver from the installed modules that ship with their data.
 
-        Discovers every installed module and builds a resolver.
-        Leaves out ``org.channels``, which loads only through ``from_modules``.
+        This includes modules of other packages. Downloaded modules are left out,
+        so two machines with the same packages give the same answers. To load one,
+        name it: ``Resolver.from_modules(module_ids=["geo.countries",
+        "geo.cities"])``. ``org.channels`` also loads only by name.
         Optionally filter by domain pack ID.
 
         Args:
@@ -1869,8 +1876,8 @@ class Resolver:
         Callers that need a custom module set can pass *module_ids* explicitly;
         passing ``None`` (the default) uses the built-in lite selection.
 
-        Note: ``auto()`` remains the default and covers the full breadth of
-        available modules.  Use ``lite()`` when startup latency or resident
+        Note: ``auto()`` remains the default and covers all the modules that
+        ship with their data.  Use ``lite()`` when startup latency or resident
         memory is the primary constraint and country-level resolution suffices.
 
         To add admin-1 coverage at higher memory cost::
@@ -3031,7 +3038,7 @@ class Resolver:
         as the resolver — the same dispatch the convenience-layer
         :func:`resolvekit.bulk` uses.
 
-        Custom matchers are asked about all distinct texts first, in groups of
+        Custom matchers are asked about all distinct rows first, in groups of
         their ``batch_size``. That time counts towards ``timeout``, and not
         towards the ``default_timeout`` of a row. When one fails, the rows of that
         group are errors and follow ``on_error``.
@@ -3142,8 +3149,8 @@ class Resolver:
         read; not currently batched).  Use one Resolver per worker thread.
 
         Custom matchers are asked about the mentions that pass the gates, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             text: Free-text input string.
@@ -3329,8 +3336,8 @@ class Resolver:
         entities (no crash).
 
         Custom matchers are asked about the mentions of all rows together, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             values: Text column — ``list``, ``tuple``, ``pd.Series``,
