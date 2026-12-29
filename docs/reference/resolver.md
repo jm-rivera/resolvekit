@@ -201,7 +201,7 @@ Resolves a single string.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`) returns that attribute. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned, and the chain takes the same names as [`to()`](#resolver-to). A per-call `to=` overrides any configured `default_to`.
 - **`as_result`** (`bool`, default: `False`) — Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to `to=None`. Raises `ValueError` when combined with an explicit non-`None` `to=`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Route to a specific domain (`"geo"`) or list of domains. Requires `routing_mode=RoutingMode.EXPLICIT`; with the default `AUTO` mode, passing `domain=` raises `ValueError`. To scope resolution without EXPLICIT routing, load fewer modules instead (`from_modules` / `auto(domains=...)`).
-- **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. An entity type or parent ID that nothing loaded can match raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
+- **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. `parent_ids` takes the ID or the name of a group or region, by the [rule of `within()`](#what-the-name-of-a-region-means). An entity type or parent ID that nothing loaded can match raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. When `to=` is set or a default spec is active, this is forced `True` internally. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
@@ -328,7 +328,7 @@ Resolves a collection of values.
 - **`on_missing`** (`"raise" | "null" | "auto" | UNSET`, default: `UNSET`) — Miss policy override for the output spec. `UNSET` inherits the spec's configured `on_missing` policy. `"raise"` aborts the batch on the first resolved-but-missing entity; `"null"` returns `None` per row silently; `"auto"` returns `None` with a `UserWarning`. Applies to the default output chain and to `to=`.
 - **`output`** (`"series" | "record" | "frame"`, default: `"series"`) — Output shape when `to=None`. Ignored when `to=` is a scalar.
 - **`domain`** — Optional domain filter.
-- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Unknown keys raise `UnknownContextKeyError`.
+- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `UserWarning`. Unknown keys raise `UnknownContextKeyError`.
 - **`from_system`** — Force code-system interpretation for all inputs.
 - **`not_found`** (`"null" | "raise" | str`, default: `"null"`) — What to do when a value has no match. `"null"` → `None`. `"raise"` → `ValueError`. Any other string is used as a literal sentinel in the output.
 - **`on_error`** (`"raise" | "null" | "keep"`, default: `"raise"`) — Raise for a failed row, return `None`, or keep the original input value. Diagnostic results report `error` for these rows. Configuration errors always raise. A valid input with no match follows `not_found`.
@@ -517,70 +517,44 @@ with Resolver.from_records(
 
 ---
 
-### `members_of(group, *, as_of=None, as_codes=None)`
+### `group(name, *, source=None, as_of=None)` { #resolvergroup }
 
-Returns the members of a named group.
-
-**Parameters**
-
-- **`group`** (`str`) — Group name, abbreviation, or entity ID. Names accept the same forms as `resolve()`: `"EU"`, `"European Union"`, `"NATO"`, `"G20"`, `"EU-27"`. An exact entity ID, such as `"groups/NATO"` or `"EuropeanUnion"`, wins over a name with the same text.
-- **`as_of`** (`date | None`, default: today) — Reference date for membership lookup. Has no effect on snapshot groups (e.g. `"BRIC"`, `"BRICS"`, `"European Union (28 members, 2013–2020)"`) and emits a `UserWarning` when passed for one.
-- **`as_codes`** (`str | None`, default: `None`) — Return code values instead of entity IDs. Pass a code system name: `"iso3"`, `"iso2"`. The result may be shorter than the entity-ID form when entities lack that code.
-
-**Returns** — Sorted list of member entity IDs, or code strings when `as_codes=` is set.
-
-**Raises**
-
-- **`GroupNotFoundError`** — Group does not resolve to any entity.
-- **`AmbiguousResolutionError`** — Group resolves ambiguously, or two domains hold the same entity ID.
-- **`ResolutionError`** — The group was not found and a data file could not be read.
-- **`UnknownCodeSystemError`** — `as_codes` names an unrecognized code system.
-- **`RuntimeError`** — When the resolver has been closed.
-
-**Example**
+Opens one group. See [`group`](api.md#group) in the module-level reference for the parameters, the returned [`Group`](api.md#group-class) and the errors.
 
 ```python
-# 27 entity IDs: ['country/AUT', 'country/BEL', ...]
-r.members_of("EU")
-
-# 27 ISO-3 codes: ['AUT', 'BEL', ...]
-r.members_of("EU", as_codes="iso3")
+r.group("EU").countries(to="iso3")    # 27 ISO-3 codes: ['AUT', 'BEL', ...]
 ```
 
 ---
 
-### `is_member(country, group, *, as_of=None)`
+### `groups(name=None, *, source=None, member=None, as_of=None, reuse=None)` { #resolvergroups }
 
-Checks whether `country` is a member of `group` on the reference date. Both arguments accept a name or an entity ID, as in `members_of()`.
-
-**Returns** — `bool`.
-
-**Raises** — `GroupNotFoundError`, `AmbiguousResolutionError`, `RuntimeError`.
+Lists the groups that match every argument given. See [`groups`](api.md#groups).
 
 ```python
-r.is_member("Germany", "EU")   # True
-r.is_member("Norway", "EU")    # False
+r.groups(member="Kenya", source="World Bank")
 ```
 
----
+### `group_of(values, *, source, as_of=None, from_system=None)` { #resolvergroup-of }
 
-### `known_groups()`
+Returns the name of the group that holds each value. See [`group_of`](api.md#group-of).
 
-Returns canonical names of all queryable group entities, sorted.
+```python
+r.group_of(["Kenya", "France"], source="World Bank income groups")
+# ['Lower middle income', 'High income']
+```
 
-**Returns** — `list[str]` of canonical names (e.g. `["African Union", "Association of Southeast Asian Nations", "BRIC", "BRICS", "European Union", ...]`). Acronyms like `"ASEAN"` or `"NATO"` are accepted as input to other methods but are not what `known_groups()` returns.
-
-The list is built from entity types declared by each loaded pack; there's no hardcoded type set. The count depends on which modules are loaded.
+These methods also raise `RuntimeError` when the resolver has been closed. Published groups are available in every resolver. `Group.countries()`, and names in `contains()` and `group_of()`, need a module that has countries, such as `geo.countries`.
 
 ---
 
 ### `related(entity_or_id, *, relation=None, as_of=None, to=None)`
 
-Follow an entity's relation edges and return the resolved target entities, deduped, in edge order.
+Follow an entity's relation edges and return the resolved target entities, deduped, in edge order. The published groups of a country are not edges. List them with `groups(member="Germany")`.
 
 **Parameters**
 
-- **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"` or `"AfricanDevelopmentBank"`) then by exact name or alias — deterministic, never fuzzy. Names ignore case and follow each pack's normalization, so any stored name is accepted. A name or ID that several entities own raises `AmbiguousResolutionError`. Pass an `EntityRecord` to select one.
+- **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"` or `"AfricanDevelopmentBank"`) then by exact name or alias, with no fuzzy matching. Names ignore case and follow each pack's normalization, so any stored name is accepted. A name or ID that several entities own raises `AmbiguousResolutionError`. Pass an `EntityRecord` to select one.
 - **`relation`** (`str | None`, default: `None`) — Filter to a specific edge type (`"contained_in"`, `"member_of"`, `"subsidiary_of"`, `"succeeded_by"`, `"shares_code:<system>"`). `None` follows all edge types.
 - **`as_of`** (`date | None`, default: `None`) — Hard point-in-time filter: only include edges whose validity window `[valid_from, valid_until)` contains this date. `None` returns all edges regardless of time.
 - **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownCodeSystemError`. When set the return type changes to `list[str | None]`.
@@ -605,18 +579,14 @@ germany = r.entity("Germany")
 # EntityRecord input
 parents = r.related(germany, relation="contained_in")
 [p.canonical_name for p in parents]
-# ['Development Assistance Committee Countries',
-#  'Development Assistance Committee  Members',
-#  'European Union',
-#  'Organisation for Economic Co-operation and Development (OECD)',
-#  'Western Europe']
+# ['Western Europe']
 
 # String input — same result
 parents = r.related("Germany", relation="contained_in")
 
 # Pivot to ISO-3 codes
 codes = r.related("Germany", relation="contained_in", to="iso3")
-# [None, None, None, None, None]  (group entities don't carry iso3)
+# [None]  (Western Europe has no iso3 code)
 
 # Unknown entity raises, not silent empty
 try:
@@ -629,15 +599,15 @@ except EntityNotFoundError:
 
 ### `within(container, *, entity_type=None, recursive=True, max_depth=None, as_of=None, to=None)`
 
-Walk the containment graph and return entities geographically contained in `container`. A territory is within its sovereign's country, but it does not inherit that country's regions, unions or statistical groups. Guam is within the United States and Micronesia. It is not within Northern America. `within("EU", entity_type="geo.country")` returns the 27 member states. Returns descendants — not the container node itself.
+Walk the containment graph and return entities geographically contained in `container`. A territory is within its sovereign's country, but it does not inherit that country's regions, unions or statistical groups. Guam is within the United States and Micronesia. It is not within Northern America. `within("EU", entity_type="geo.country")` returns the 27 member states. The container itself is not in the result.
 
 **Parameters**
 
-- **`container`** (`str | EntityRecord`) — The region to walk. A string is matched by exact entity ID then by exact name or alias — deterministic, never fuzzy. When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node.
+- **`container`** (`str | EntityRecord | Group`) — The region or group to walk. A string is matched by exact entity ID, then by exact name or alias, with no fuzzy matching. A group, published or from your own data, contains its members, the entities with a `contained_in` link to it, and the places inside both. Give its ID, its name or a [`Group`](api.md#group). The name of a region follows [the rule below](#what-the-name-of-a-region-means). An area that a `contained_in` link puts a group in does not contain the group's members. Add a link for each country instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to this entity type only. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
-- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `members_of()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. Containment links to the EU have no dates, so a past date still returns today's 27 members. Use `members_of("EU", as_of=...)` for membership on a past date.
+- **`as_of`** (`date | numpy.datetime64 | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. The members of a group are those on this date, so `within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. A `Group` keeps its own date when `as_of` is `None`.
 - **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to `list[str | None]`.
 
 **Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set.
@@ -646,8 +616,22 @@ Walk the containment graph and return entities geographically contained in `cont
 
 - **`EntityNotFoundError`** — `container` matches no entity.
 - **`AmbiguousResolutionError`** — `container` matches more than one entity by exact name.
+- **`AmbiguousGroupError`** — `container` is a name that several groups have, and no region with that name has any of their members.
+- **`GroupCoverageError`** — `container` is a group whose published list does not go back to `as_of`.
 - **`UnknownCodeSystemError`** — `to=` names an unknown or non-scalar system.
 - **`RuntimeError`** — When the resolver has been closed.
+
+A group whose source does not allow every use gives a [`GroupTermsWarning`](api.md#grouptermswarning).
+
+#### What the name of a region means
+
+The name of a region means the group that [`group()`](api.md#group) opens. The ID of a region means the entity with that ID and the places linked to it.
+
+- If the region in the data has every member of the group, `within()` uses the region. The region also has the places that the publisher leaves out, such as Kosovo in Europe, and takes dates before the published list.
+- Otherwise `within()` uses the members of the group. `within("North America")` has 41 countries, and `within("wikidataId/Q49")` has the 5 of Northern America.
+- If several publishers use the name for different countries, `within()` uses the one region with that name that has any of them, such as the UN's Southern Asia for "South Asia". If there is none, it raises `AmbiguousGroupError`, as for `"MENA"`. Pass a `Group` to choose.
+- A name in your own data means your record, before any region or group, if a `contained_in` or `member_of` link in your data points to that record. A record with nothing linked to it leaves its name to the region or the group.
+- The name of a country means the country. `within("America")` lists the places in the United States. `parent_ids` needs the ID of a country, such as `country/USA`.
 
 !!! note
     `geo.region` means **statistical aggregates** (LDCs, SIDS, development groups). `geo.subregion` means **UN M.49 geographic sub-regions** (Western Africa, Western Europe, …) with IDs like `m49/155`. These are distinct types; query them with the correct `entity_type=` string.
@@ -666,11 +650,11 @@ r = Resolver.auto()  # or Resolver.lite() for country-level geo only
 
 # Countries in a sub-region, as ISO 3166-1 alpha-3 codes:
 r.within("Eastern Africa", entity_type="geo.country", to="iso3")
-# ['BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS',
-#  'MWI', 'MYT', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
+# ['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ', 'MUS',
+#  'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
 
 # Every country on a continent:
-len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 57
+len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 60
 
 # Get the sub-region node itself — within() returns descendants, not the node:
 e = r.entity("Western Europe")   # EntityRecord, entity_id 'm49/155', type 'geo.subregion'

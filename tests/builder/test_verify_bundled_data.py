@@ -1,7 +1,7 @@
 """Tests for run() in scripts/release/verify_bundled_data.py.
 
 Pins: strict + checksum mismatch → SystemExit(1); non-strict missing manifest
-→ sys.exit(0).
+→ sys.exit(0); a group file that differs from its snapshots → SystemExit(1).
 """
 
 from __future__ import annotations
@@ -111,3 +111,17 @@ def test_run_checksum_match_exits_0(tmp_path: Path, monkeypatch) -> None:
 
     # Should return normally without raising SystemExit.
     run(settings=VerifySettings(strict=False))
+
+    # The same run fails when the group file differs from its snapshots.
+    from resolvekit.builder import group_snapshots
+
+    edited = tmp_path / "groups.json"
+    edited.write_bytes(group_snapshots.CATALOGUE_PATH.read_bytes() + b" ")
+    monkeypatch.setattr(
+        mod,
+        "catalogue_is_current",
+        lambda: group_snapshots.catalogue_is_current(edited),
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        run(settings=VerifySettings(strict=False))
+    assert exc_info.value.code == 1

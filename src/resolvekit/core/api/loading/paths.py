@@ -8,13 +8,14 @@ full construction sequence.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.capabilities import Capability, DefaultMatching
 from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
+from resolvekit.core.api.loading.store_builder import is_shipped
 from resolvekit.core.catalogue.options import OpenOptions
 from resolvekit.core.engine import (
     AutoRouter,
@@ -51,6 +52,16 @@ def _build_router(
         return HybridRouter(packs=available_packs)
     else:
         return AutoRouter(available_packs=available_packs, pack_hints=pack_hints)
+
+
+def _user_publisher(pack_id: str, loaded_packs: Iterable[LoadedDataPack]) -> str:
+    """Name the module that holds the user's data in a pack, if there is one."""
+    modules = {
+        loaded.module_id
+        for loaded in loaded_packs
+        if loaded.pack_id == pack_id and not is_shipped(loaded)
+    }
+    return modules.pop() if len(modules) == 1 else pack_id
 
 
 def _build_resolver_from_paths(
@@ -194,6 +205,12 @@ def _build_resolver_from_paths(
             pack_normalizers=pack_normalizers,
             pack_code_normalizers=pack_normalizers_for_merge,
             use_prepared_normalization=normalizer is not None,
+            group_publishers={
+                pack_id: _user_publisher(
+                    pack_id, (*domains[pack_id].bases, *overlay_packs.values())
+                )
+                for pack_id in available_packs
+            },
         )
 
         standard_init = cls.__init__ is Resolver.__init__

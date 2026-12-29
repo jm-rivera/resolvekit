@@ -1,0 +1,26 @@
+id: IGAD
+publisher: IGAD
+name: Member states
+edition: December 2025
+published: 2025-12-12
+read: 2026-12-25
+url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
+via: UN DESA
+licence: CC BY 3.0 IGO
+reuse: open
+history_from: 2023-06-12
+check_after: 2027-12-25
+note: From location 98109 of World Population Prospects 2024. Eritrea left on 12 December 2025, as its Ministry of Information announced in https://shabait.com/2025/12/12/press-statement/. The list answers from the day it had rejoined. Sudan suspended its part from January 2024 to February 2026 and still counts. Compared with https://igad.int/the-igad-region/.
+groups:
+- id: groups/IGAD
+  name: Intergovernmental Authority on Development
+  names: [IGAD]
+  members:
+  - {iso3: DJI}
+  - {iso3: ERI, until: 2025-12-12}
+  - {iso3: ETH}
+  - {iso3: KEN}
+  - {iso3: SDN}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: UGA}
