@@ -1,6 +1,7 @@
 """A domain without a pack of its own uses the generic rules under its own name."""
 
 import json
+import sqlite3
 import warnings
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -14,7 +15,7 @@ from resolvekit.capabilities import (
     ExactMatching,
     ForDomain,
 )
-from resolvekit.errors import ModuleConflictError
+from resolvekit.errors import ModuleConflictError, ResolverClosedError
 from resolvekit.specs import Column, Modules, Overlay, RecordSource
 
 ROWS = [
@@ -254,6 +255,26 @@ def check_countries_and_projects(resolver: Resolver) -> None:
     for kind in ("transprot", "geo.contry"):
         with pytest.warns(UserWarning, match=kind):
             resolver.resolve("Kenya", context={"entity_types": [kind]})
+
+
+def test_a_failing_table_does_not_stop_a_lookup_in_another_domain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail() -> None:
+        raise sqlite3.OperationalError("disk I/O error")
+
+    table = RecordSource("t", name="n", id="id", domain="projects", cache=False)
+    recipe = ResolverSpec(sources=[Modules("geo.countries"), table])
+    with Resolver.from_spec(recipe, inputs={"t": [{"n": "Kenya", "id": 1}]}) as both:
+        monkeypatch.setattr(both.store_for_domain("projects"), "_connection", fail)
+        for options in (
+            {"prefer_types": "geo.country"},
+            {"context": {"entity_types": ["geo.country"]}},
+        ):
+            assert both.resolve_id("Kenya", domain="geo", **options) == "country/KEN"
+        monkeypatch.undo()
+    with pytest.raises(ResolverClosedError):
+        both.available_entity_types()
 
 
 @pytest.mark.parametrize("cache", [True, False])
