@@ -1,8 +1,8 @@
-"""Contract tests for the ResolverBackend methods on PipelineRunner.
+"""Contract tests for the ResolverBackend methods on MultiPackRunner.
 
 Verifies that each introspection method returns the correct type and that
 ``resolve_detailed`` returns a ``PipelineResult`` with a ``.candidates`` attribute.
-All tests use a single-pack ``PipelineRunner`` constructed from ``MockEntityStore``.
+Each method is tested with one pack and with two, over ``MockEntityStore``.
 """
 
 from __future__ import annotations
@@ -13,9 +13,15 @@ import pytest
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.interfaces import PipelineResult, ResolverBackend
-from resolvekit.core.engine.runner import PipelineRunner
-from resolvekit.core.model import EntityRecord, ResolutionContext, ResolutionResult
-from tests.conftest import MockEntityStore, make_query
+from resolvekit.core.engine.multi_runner import MultiPackRunner
+from resolvekit.core.model import (
+    EntityRecord,
+    NormalizedText,
+    Query,
+    ResolutionContext,
+    ResolutionResult,
+)
+from tests.conftest import MockEntityStore, make_query, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
     score_threshold=0.8, min_gap=0.1, gap_inclusive=True
@@ -33,15 +39,15 @@ def normal_entity() -> EntityRecord:
 
 
 @pytest.fixture()
-def runner(normal_entity: EntityRecord) -> PipelineRunner:
-    """Single-pack PipelineRunner with one entity and declared type/group frozensets."""
+def runner(normal_entity: EntityRecord) -> MultiPackRunner:
+    """Backend of one pack with one entity and declared type/group frozensets."""
     store = MockEntityStore(
         entities={
             normal_entity.entity_id: normal_entity,
         },
         names={"united states": [normal_entity.entity_id]},
     )
-    return PipelineRunner(
+    return single_pack_runner(
         store=store,
         pack_id="geo",
         group_entity_types=frozenset({"org.group", "geo.region"}),
@@ -51,54 +57,50 @@ def runner(normal_entity: EntityRecord) -> PipelineRunner:
 
 
 class TestBackendProtocolCompliance:
-    """PipelineRunner satisfies the ResolverBackend Protocol."""
+    """MultiPackRunner satisfies the ResolverBackend Protocol."""
 
-    def test_is_resolver_backend(self, runner: PipelineRunner) -> None:
+    def test_is_resolver_backend(self, runner: MultiPackRunner) -> None:
         assert isinstance(runner, ResolverBackend)
 
 
 class TestAvailableEntityTypes:
     """available_entity_types returns the stored type_prefixes frozenset."""
 
-    def test_returns_frozenset(self, runner: PipelineRunner) -> None:
+    def test_returns_frozenset(self, runner: MultiPackRunner) -> None:
         result = runner.available_entity_types
         assert isinstance(result, frozenset)
 
-    def test_contains_declared_prefix(self, runner: PipelineRunner) -> None:
+    def test_contains_declared_prefix(self, runner: MultiPackRunner) -> None:
         assert "geo" in runner.available_entity_types
 
     def test_empty_when_not_declared(self) -> None:
-        r = PipelineRunner(
+        r = single_pack_runner(
             store=MockEntityStore(), pack_id="geo", decision_policy=_DEFAULT_POLICY
         )
         assert runner_has_no_type_prefixes(r)
 
 
-def runner_has_no_type_prefixes(r: PipelineRunner) -> bool:
+def runner_has_no_type_prefixes(r: MultiPackRunner) -> bool:
     return r.available_entity_types == frozenset()
 
 
 class TestAvailableCodeSystems:
     """available_code_systems proxies store.code_systems()."""
 
-    def test_returns_frozenset(self, runner: PipelineRunner) -> None:
+    def test_returns_frozenset(self, runner: MultiPackRunner) -> None:
         assert isinstance(runner.available_code_systems, frozenset)
-
-    def test_empty_on_no_store(self) -> None:
-        r = PipelineRunner(decision_policy=_DEFAULT_POLICY)
-        assert r.available_code_systems == frozenset()
 
 
 class TestGetReverseRelations:
     """get_reverse_relations is kwargs-only and returns a list."""
 
-    def test_returns_list(self, runner: PipelineRunner) -> None:
+    def test_returns_list(self, runner: MultiPackRunner) -> None:
         result = runner.get_reverse_relations(
             entity_id="country/USA", relation_type="member_of"
         )
         assert isinstance(result, list)
 
-    def test_accepts_as_of(self, runner: PipelineRunner) -> None:
+    def test_accepts_as_of(self, runner: MultiPackRunner) -> None:
         result = runner.get_reverse_relations(
             entity_id="country/USA",
             relation_type="member_of",
@@ -106,16 +108,11 @@ class TestGetReverseRelations:
         )
         assert isinstance(result, list)
 
-    def test_empty_on_no_store(self) -> None:
-        r = PipelineRunner(decision_policy=_DEFAULT_POLICY)
-        result = r.get_reverse_relations(entity_id="x", relation_type="member_of")
-        assert result == []
-
 
 class TestGetRelationsAsOf:
     """get_relations_as_of is kwargs-only and returns a frozenset."""
 
-    def test_returns_frozenset(self, runner: PipelineRunner) -> None:
+    def test_returns_frozenset(self, runner: MultiPackRunner) -> None:
         result = runner.get_relations_as_of(
             entity_id="country/USA",
             relation_type="member_of",
@@ -123,121 +120,82 @@ class TestGetRelationsAsOf:
         )
         assert isinstance(result, frozenset)
 
-    def test_empty_on_no_store(self) -> None:
-        r = PipelineRunner(decision_policy=_DEFAULT_POLICY)
-        result = r.get_relations_as_of(
-            entity_id="x", relation_type="member_of", as_of=date(2023, 1, 1)
-        )
-        assert result == frozenset()
-
 
 class TestListEntitiesByType:
     """list_entities_by_type is kwargs-only and returns a list of EntityRecord."""
 
-    def test_returns_list(self, runner: PipelineRunner) -> None:
+    def test_returns_list(self, runner: MultiPackRunner) -> None:
         result = runner.list_entities_by_type(entity_type="geo.country")
         assert isinstance(result, list)
-
-    def test_empty_on_no_store(self) -> None:
-        r = PipelineRunner(decision_policy=_DEFAULT_POLICY)
-        assert r.list_entities_by_type(entity_type="geo.country") == []
 
 
 class TestGetPackGroupTypes:
     """get_pack_group_types is kwargs-only and matches pack_id to declared group types."""
 
-    def test_returns_frozenset_for_matching_pack(self, runner: PipelineRunner) -> None:
+    def test_returns_frozenset_for_matching_pack(self, runner: MultiPackRunner) -> None:
         result = runner.get_pack_group_types(pack_id="geo")
         assert isinstance(result, frozenset)
         assert "org.group" in result
 
-    def test_empty_for_wrong_pack(self, runner: PipelineRunner) -> None:
+    def test_empty_for_wrong_pack(self, runner: MultiPackRunner) -> None:
         result = runner.get_pack_group_types(pack_id="org")
-        assert result == frozenset()
-
-    def test_empty_when_no_pack_id(self) -> None:
-        r = PipelineRunner(
-            store=MockEntityStore(),
-            group_entity_types=frozenset({"geo.region"}),
-            decision_policy=_DEFAULT_POLICY,
-        )
-        result = r.get_pack_group_types(pack_id="geo")
         assert result == frozenset()
 
 
 class TestStoreForDomain:
     """store_for_domain accepts only the exact pack ID."""
 
-    def test_exact_name_returns_store(self, runner: PipelineRunner) -> None:
+    def test_exact_name_returns_store(self, runner: MultiPackRunner) -> None:
         assert runner.store_for_domain("geo").get_entity("country/USA") is not None
 
     @pytest.mark.parametrize("domain", ["g", "", "geo_v2", "org"])
-    def test_other_name_raises(self, runner: PipelineRunner, domain: str) -> None:
+    def test_other_name_raises(self, runner: MultiPackRunner, domain: str) -> None:
         with pytest.raises(ValueError):
             runner.store_for_domain(domain)
-
-
-class TestLookupPackId:
-    """lookup_pack_id returns the configured pack_id."""
-
-    def test_returns_pack_id(self, runner: PipelineRunner) -> None:
-        assert runner.lookup_pack_id() == "geo"
-
-    def test_returns_none_when_unset(self) -> None:
-        r = PipelineRunner(decision_policy=_DEFAULT_POLICY)
-        assert r.lookup_pack_id() is None
 
 
 class TestLookupNameExact:
     """lookup_name_exact is kwargs-only and returns (pack_id, entity_id) pairs."""
 
-    def test_returns_pairs(self, runner: PipelineRunner) -> None:
+    def test_returns_pairs(self, runner: MultiPackRunner) -> None:
         result = runner.lookup_name_exact(value="united states")
         assert isinstance(result, list)
         assert result == [("geo", "country/USA")]
 
-    def test_empty_on_no_match(self, runner: PipelineRunner) -> None:
+    def test_empty_on_no_match(self, runner: MultiPackRunner) -> None:
         result = runner.lookup_name_exact(value="nowhere")
         assert result == []
 
-    def test_pack_filter_matching(self, runner: PipelineRunner) -> None:
+    def test_pack_filter_matching(self, runner: MultiPackRunner) -> None:
         result = runner.lookup_name_exact(
             value="united states", pack_filter=frozenset({"geo"})
         )
         assert result == [("geo", "country/USA")]
 
-    def test_pack_filter_excluding(self, runner: PipelineRunner) -> None:
+    def test_pack_filter_excluding(self, runner: MultiPackRunner) -> None:
         result = runner.lookup_name_exact(
             value="united states", pack_filter=frozenset({"org"})
         )
         assert result == []
 
-    def test_empty_on_no_store(self) -> None:
-        r = PipelineRunner(pack_id="x", decision_policy=_DEFAULT_POLICY)
-        assert r.lookup_name_exact(value="anything") == []
-
-    def test_empty_on_no_pack_id(self) -> None:
-        r = PipelineRunner(store=MockEntityStore(), decision_policy=_DEFAULT_POLICY)
-        assert r.lookup_name_exact(value="anything") == []
-
 
 class TestNormalizeCodeValue:
     """normalize_code_value is kwargs-only and returns a normalized str."""
 
-    def test_returns_str(self, runner: PipelineRunner) -> None:
+    def test_returns_str(self, runner: MultiPackRunner) -> None:
         result = runner.normalize_code_value("iso3", "FRA")
         assert isinstance(result, str)
 
-    def test_casefolds_iso3(self, runner: PipelineRunner) -> None:
+    def test_casefolds_iso3(self, runner: MultiPackRunner) -> None:
         assert runner.normalize_code_value("iso3", "FRA") == "fra"
 
-    def test_accepts_pack_filter_kwarg(self, runner: PipelineRunner) -> None:
+    def test_accepts_pack_filter_kwarg(self, runner: MultiPackRunner) -> None:
         result = runner.normalize_code_value(
             "iso3", "FRA", pack_filter=frozenset({"geo"})
         )
         assert isinstance(result, str)
 
-    def test_unknown_system_strips_whitespace(self, runner: PipelineRunner) -> None:
+    def test_unknown_system_strips_whitespace(self, runner: MultiPackRunner) -> None:
         result = runner.normalize_code_value("unknown_system", " value ")
         assert result == "value"
 
@@ -245,14 +203,14 @@ class TestNormalizeCodeValue:
 class TestResolveMethods:
     """resolve returns ResolutionResult and resolve_detailed returns PipelineResult."""
 
-    def test_resolve_returns_resolution_result(self, runner: PipelineRunner) -> None:
+    def test_resolve_returns_resolution_result(self, runner: MultiPackRunner) -> None:
         query = make_query("united states")
         ctx = ResolutionContext()
         result = runner.resolve(query, ctx)
         assert isinstance(result, ResolutionResult)
 
     def test_resolve_detailed_returns_pipeline_result(
-        self, runner: PipelineRunner
+        self, runner: MultiPackRunner
     ) -> None:
         query = make_query("united states")
         ctx = ResolutionContext()
@@ -262,7 +220,7 @@ class TestResolveMethods:
         assert hasattr(result, "candidates")
 
     def test_resolve_detailed_result_is_resolution_result(
-        self, runner: PipelineRunner
+        self, runner: MultiPackRunner
     ) -> None:
         query = make_query("united states")
         ctx = ResolutionContext()
@@ -270,7 +228,7 @@ class TestResolveMethods:
         assert isinstance(pipeline_result.result, ResolutionResult)
 
     def test_resolve_result_matches_resolve_detailed_result(
-        self, runner: PipelineRunner
+        self, runner: MultiPackRunner
     ) -> None:
         """resolve() output is identical to resolve_detailed().result."""
         query = make_query("united states")
@@ -281,11 +239,7 @@ class TestResolveMethods:
         assert simple.entity_id == detailed.result.entity_id
 
 
-# MultiPackRunner
-
-
-from resolvekit.core.engine.multi_runner import MultiPackRunner  # noqa: E402
-from resolvekit.core.model import NormalizedText, Query  # noqa: E402
+# Two packs
 
 
 class _GeoStore(MockEntityStore):

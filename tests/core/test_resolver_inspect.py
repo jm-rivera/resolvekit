@@ -3,7 +3,7 @@
 import pytest
 
 from resolvekit.core.api import Resolver
-from resolvekit.core.engine import CandidateSource, PipelineRunner
+from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
@@ -15,7 +15,7 @@ from resolvekit.core.model import (
 from resolvekit.core.model.entity import CodeRecord
 from resolvekit.core.model.inspection import InspectionReport, InspectMatch
 from resolvekit.core.util import TextNormalizer
-from tests.conftest import MockEntityStore
+from tests.conftest import MockEntityStore, single_pack_runner
 
 
 class MockEntityStoreWithSystems(MockEntityStore):
@@ -95,7 +95,7 @@ def _make_geo_store() -> MockEntityStoreWithSystems:
 
 def _make_resolver(store: MockEntityStoreWithSystems | None = None) -> Resolver:
     store = store or _make_geo_store()
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[FuzzyFTSSource()],

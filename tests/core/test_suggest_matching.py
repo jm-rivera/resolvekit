@@ -10,7 +10,6 @@ from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit.core.engine import suggest_rank
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import match_text, name_match
 from resolvekit.core.linking import BaseNormalizer
 from resolvekit.core.model import MatchClass, ReasonCode
@@ -21,6 +20,7 @@ from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
 from resolvekit.packs.org import OrgPack
 from resolvekit.specs import Column
+from tests.conftest import single_pack_runner
 
 
 def _count_fuzzy_calls(monkeypatch):
@@ -183,7 +183,7 @@ def test_damaged_overlay_index_keeps_suggestions(tmp_path):
         conn.execute("DROP TABLE names_fts_config")
         conn.commit()
     with closing(base), closing(SQLiteEntityStore(path)) as overlay:
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             store=MergingCompositeStore([base, overlay], BaseNormalizer()),
             pack_id="custom",
             decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
@@ -205,7 +205,7 @@ def test_damaged_index_is_reported_once(tmp_path):
         conn.execute("DROP TABLE names_fts_config")
         conn.commit()
     with closing(SQLiteEntityStore(path)) as store:
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             store=store,
             pack_id="custom",
             decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),

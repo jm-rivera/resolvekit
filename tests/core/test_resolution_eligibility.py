@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine import CandidateSource, Constraint, PipelineRunner
+from resolvekit.core.engine import CandidateSource, Constraint
 from resolvekit.core.engine._stages import retrieval_scope
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.model import (
@@ -27,6 +27,7 @@ from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
 from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 from resolvekit.packs.org import OrgPack
 from resolvekit.specs import Column
+from tests.conftest import single_pack_runner
 
 
 class ScopedStore(EntityStore):
@@ -82,7 +83,7 @@ class ScopedStore(EntityStore):
 )
 def test_exact_name_budget_counts_eligible_owners(context):
     pack = GeoPack()
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         store=ScopedStore(),
         sources=[source for source in pack.sources if source.name == "geo_exact_name"],
         constraints=pack.constraints,
@@ -100,7 +101,7 @@ def test_exact_name_budget_counts_eligible_owners(context):
 
 def test_exact_owner_overflow_remains_incomplete():
     pack = GeoPack()
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         store=ScopedStore(),
         sources=[source for source in pack.sources if source.name == "geo_exact_name"],
         constraints=pack.constraints,
@@ -145,7 +146,7 @@ class SpringfieldStore(ScopedStore):
 
 def _geo_runner(store, sources, budget=20):
     pack = GeoPack()
-    return PipelineRunner(
+    return single_pack_runner(
         store=store,
         sources=sources,
         constraints=pack.constraints,
@@ -344,7 +345,7 @@ def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
     store = ExtensionStore()
     pack = GeoPack()
     constraint = ExtensionConstraint()
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         store=store,
         sources=[source for source in pack.sources if source.name == "geo_exact_name"]
         + [FallbackSource()],
@@ -522,7 +523,11 @@ def test_exact_match_survives_truncated_fulltext_in_another_pack():
     ):
         runner = resolver._runner
         assert isinstance(runner, MultiPackRunner)
-        cut = runner._runners["org"].resolve(_geo_query("San Jose"), context)
+        cut = (
+            runner._runners["org"]
+            .resolve_detailed(_geo_query("San Jose"), context)
+            .result
+        )
         assert ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in cut.reasons
         assert resolver.resolve_id("San Jose", context=context) == "geo/sj"
 

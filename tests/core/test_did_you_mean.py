@@ -20,7 +20,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.entity import EntityRecord
-from tests.conftest import MockEntityStore, make_query
+from tests.conftest import MockEntityStore, make_query, single_pack_runner
 
 
 def _make_entity(entity_id: str, name: str = "Some Entity") -> EntityRecord:
@@ -221,7 +221,7 @@ def test_undeclared_constraint_keeps_did_you_mean() -> None:
         entities={"country/USA": _make_entity("country/USA", "United States")},
         names={"united states": ["country/USA"]},
     )
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         store=store,
         sources=[
             _MockSpellSource("mock_spell", [_SpellingSuggestion("united states")])
