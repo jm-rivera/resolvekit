@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
 
 from resolvekit.builder.sources.datacommons.constants import DEFAULT_LANGUAGE
 from resolvekit.builder.sources.datacommons.models import (
@@ -44,24 +43,19 @@ class _DedupState:
 def normalize_bundle_to_rows(
     *,
     domain: str,
-    raw_chunk: RawChunk | dict[str, Any],
+    raw_chunk: RawChunk,
     profile: DataCommonsDomainProfile,
     text_normalize: Callable[[str], str],
     code_normalize: Callable[[str, str], str] = _CODE_NORMALIZER.normalize_code,
 ) -> NormalizedChunk:
     """Normalize a raw bundle into canonical table-row model payloads."""
     profile.ensure_domain(domain)
-    chunk = (
-        raw_chunk
-        if isinstance(raw_chunk, RawChunk)
-        else RawChunk.model_validate(raw_chunk)
-    )
 
     rows = NormalizedChunk()
     dedup = _DedupState()
 
     _normalize_entities(
-        raw_entities=chunk.entities,
+        raw_entities=raw_chunk.entities,
         profile=profile,
         text_normalize=text_normalize,
         code_normalize=code_normalize,
@@ -69,21 +63,21 @@ def normalize_bundle_to_rows(
         dedup=dedup,
     )
     _normalize_aliases(
-        raw_aliases=chunk.aliases,
+        raw_aliases=raw_chunk.aliases,
         profile=profile,
         text_normalize=text_normalize,
         rows=rows,
         dedup=dedup,
     )
     _normalize_codes(
-        raw_codes=chunk.codes,
+        raw_codes=raw_chunk.codes,
         profile=profile,
         code_normalize=code_normalize,
         rows=rows,
         dedup=dedup,
     )
     _normalize_relations(
-        raw_relations=chunk.relations,
+        raw_relations=raw_chunk.relations,
         profile=profile,
         rows=rows,
         dedup=dedup,

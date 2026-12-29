@@ -16,7 +16,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
 from resolvekit.core.groups import shipped_groups
 from resolvekit.core.util.normalization import TextNormalizer
@@ -112,15 +112,6 @@ def _add_group(
     )
 
     for alias in group.get("aliases", []):
-        alias_norm = normalizer.normalize(str(alias))
         contribution.names.append(
-            {
-                "entity_id": entity_id,
-                "name_kind": "alias",
-                "value": str(alias),
-                "value_norm": alias_norm,
-                "lang": "en",
-                "script": "",
-                "is_preferred": 0,
-            }
+            name_row(entity_id, str(alias), value_norm=normalizer.normalize(str(alias)))
         )

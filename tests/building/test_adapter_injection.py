@@ -5,8 +5,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from resolvekit.builder.api import build, resume
+from resolvekit.builder.api import build, inspect, resume
 from resolvekit.builder.models import BuildOptions, BuildPlan, ModuleRecipe
+from resolvekit.builder.sources.datacommons.models import (
+    NormalizedChunk,
+    NormalizedCode,
+    NormalizedEntity,
+    NormalizedName,
+    NormalizedRelation,
+    RawChunk,
+    RawEntity,
+    RawRelation,
+)
 
 
 class _StubAdapter:
@@ -15,9 +25,6 @@ class _StubAdapter:
     def __init__(self, domain: str, entities: dict[str, dict[str, Any]]) -> None:
         self.domain = domain
         self.entities = entities
-
-    def supported_domains(self) -> set[str]:
-        return {self.domain}
 
     def discover_entities(self, domain: str) -> list[str]:
         return sorted(self.entities)
@@ -35,105 +42,62 @@ class _StubAdapter:
         allowed = {t.strip() for t in include_entity_types if t.strip()}
         return [eid for eid in ids if self.entities[eid]["entity_type"] in allowed]
 
-    def filter_discovered_entities(
-        self,
-        domain: str,
-        entity_ids: list[str],
-        include_entity_types: list[str],
-    ) -> list[str]:
-        allowed = {t.strip() for t in include_entity_types if t.strip()}
-        if not allowed:
-            return list(entity_ids)
-        return [
-            eid for eid in entity_ids if self.entities[eid]["entity_type"] in allowed
-        ]
-
-    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> dict[str, Any]:
-        entities: dict[str, dict[str, Any]] = {}
-        codes: dict[str, list[dict[str, Any]]] = {}
-        aliases: dict[str, list[dict[str, Any]]] = {}
-        parents: dict[str, list[str]] = {}
+    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> RawChunk:
+        chunk = RawChunk()
         for eid in entity_ids:
             row = self.entities[eid]
-            entities[eid] = {
-                "entity_type": row["entity_type"],
-                "name": row["name"],
-                "centroid_lat": row.get("centroid_lat"),
-                "centroid_lon": row.get("centroid_lon"),
-            }
-            codes[eid] = []
-            aliases[eid] = []
-            parents[eid] = list(row.get("parents", []))
-        return {
-            "entities": entities,
-            "codes": codes,
-            "aliases": aliases,
-            "parents": parents,
-        }
+            chunk.entities[eid] = RawEntity(
+                entity_type=row["entity_type"], canonical_name=row["name"]
+            )
+            chunk.relations[eid] = [
+                RawRelation(relation_type="contained_in", target_id=pid)
+                for pid in row.get("parents", [])
+            ]
+        return chunk
 
     def normalize_raw_chunk(
         self,
         domain: str,
-        raw_chunk: dict[str, Any],
-    ) -> dict[str, list[dict[str, Any]]]:
-        entity_rows: list[dict[str, Any]] = []
-        name_rows: list[dict[str, Any]] = []
-        code_rows: list[dict[str, Any]] = []
-        relation_rows: list[dict[str, Any]] = []
-
-        for eid, payload in raw_chunk["entities"].items():
-            canonical_name = str(payload["name"])
-            entity_rows.append(
-                {
-                    "entity_id": eid,
-                    "entity_type": str(payload["entity_type"]),
-                    "canonical_name": canonical_name,
-                    "canonical_name_norm": canonical_name.casefold(),
-                    "valid_from": None,
-                    "valid_until": None,
-                    "attrs_json": {
-                        "source": "test",
-                        "centroid_lat": payload.get("centroid_lat"),
-                        "centroid_lon": payload.get("centroid_lon"),
-                    },
-                }
-            )
-            name_rows.append(
-                {
-                    "entity_id": eid,
-                    "name_kind": "canonical",
-                    "value": canonical_name,
-                    "value_norm": canonical_name.casefold(),
-                    "lang": "en",
-                    "script": None,
-                    "is_preferred": 1,
-                }
-            )
-            code_rows.append(
-                {
-                    "entity_id": eid,
-                    "system": "dcid",
-                    "value": eid,
-                    "value_norm": eid.casefold(),
-                }
-            )
-
-        for eid, parent_ids in raw_chunk["parents"].items():
-            for pid in parent_ids:
-                relation_rows.append(
-                    {
-                        "entity_id": eid,
-                        "relation_type": "contained_in",
-                        "target_id": pid,
-                    }
+        raw_chunk: RawChunk,
+    ) -> NormalizedChunk:
+        rows = NormalizedChunk()
+        for entity_id, entity in raw_chunk.entities.items():
+            name = entity.canonical_name
+            rows.entities.append(
+                NormalizedEntity(
+                    entity_id=entity_id,
+                    entity_type=entity.entity_type,
+                    canonical_name=name,
+                    canonical_name_norm=name.casefold(),
+                    attrs_json=entity.attrs_json,
                 )
-
-        return {
-            "entities": entity_rows,
-            "names": name_rows,
-            "codes": code_rows,
-            "relations": relation_rows,
-        }
+            )
+            rows.names.append(
+                NormalizedName(
+                    entity_id=entity_id,
+                    name_kind="canonical",
+                    value=name,
+                    value_norm=name.casefold(),
+                    is_preferred=1,
+                )
+            )
+            rows.codes.append(
+                NormalizedCode(
+                    entity_id=entity_id,
+                    system="dcid",
+                    value=entity_id,
+                    value_norm=entity_id.casefold(),
+                )
+            )
+            rows.relations.extend(
+                NormalizedRelation(
+                    entity_id=entity_id,
+                    relation_type=relation.relation_type,
+                    target_id=relation.target_id,
+                )
+                for relation in raw_chunk.relations[entity_id]
+            )
+        return rows
 
 
 def _make_plan(tmp_path: Path) -> BuildPlan:
@@ -185,6 +149,19 @@ def test_build_with_injected_adapter_builder_succeeds_without_monkeypatch(
     assert outcome.status.value == "success", outcome.errors
 
 
+def test_inspect_reports_an_adapter_without_inspection(tmp_path: Path) -> None:
+    stub = _make_stub_adapter()
+
+    outcome = inspect(
+        _make_plan(tmp_path),
+        adapter_builder=lambda _plan: {"geo": stub},
+    )
+
+    assert outcome.domains == []
+    assert len(outcome.errors) == 1
+    assert outcome.errors[0].startswith("TypeError: adapter for domain 'geo'")
+
+
 class _FailOnceThenSucceedAdapter(_StubAdapter):
     """Raises RuntimeError on the first fetch call, then succeeds on subsequent calls."""
 
@@ -192,7 +169,7 @@ class _FailOnceThenSucceedAdapter(_StubAdapter):
         super().__init__(domain=domain, entities=entities)
         self._fetch_calls = 0
 
-    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> dict[str, Any]:
+    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> RawChunk:
         if self._fetch_calls == 0:
             self._fetch_calls += 1
             raise RuntimeError("simulated transient failure")

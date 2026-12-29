@@ -24,7 +24,11 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.pipeline.contribution import (
+    GraphContribution,
+    name_row,
+    relation_row,
+)
 from resolvekit.builder.sources.seed.m49 import M49_COUNTRY_ASSIGNMENTS, M49_REGIONS
 from resolvekit.builder.sqlite.context import connect_sqlite
 from resolvekit.core.util.normalization import TextNormalizer
@@ -93,13 +97,13 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
         }
 
         dated_edges = [
-            {
-                "entity_id": eid,
-                "relation_type": "contained_in",
-                "target_id": HISTORICAL_ASSIGNMENTS[eid],
-                "valid_from": start,
-                "valid_until": end,
-            }
+            relation_row(
+                eid,
+                "contained_in",
+                HISTORICAL_ASSIGNMENTS[eid],
+                valid_from=start,
+                valid_until=end,
+            )
             for eid, start, end in conn.execute(
                 "SELECT entity_id, valid_from, valid_until FROM entities "
                 "WHERE entity_type = 'geo.country' AND valid_until IS NOT NULL"
@@ -117,13 +121,7 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             if eid in HISTORICAL_ASSIGNMENTS
         ]
         supplementary_edges = [
-            {
-                "entity_id": eid,
-                "relation_type": "contained_in",
-                "target_id": SUPPLEMENTARY_ASSIGNMENTS[eid],
-                "valid_from": None,
-                "valid_until": None,
-            }
+            relation_row(eid, "contained_in", SUPPLEMENTARY_ASSIGNMENTS[eid])
             for (eid,) in conn.execute(
                 "SELECT entity_id FROM entities WHERE entity_type = 'geo.country'"
             )
@@ -152,28 +150,20 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
 
         # lookup_name_exact reads the names table.
         contribution.names.append(
-            {
-                "entity_id": region.entity_id,
-                "name_kind": "canonical",
-                "value": region.canonical_name,
-                "value_norm": name_norm,
-                "lang": "en",
-                "script": "",
-                "is_preferred": 1,
-            }
+            name_row(
+                region.entity_id,
+                region.canonical_name,
+                value_norm=name_norm,
+                name_kind="canonical",
+                is_preferred=1,
+            )
         )
 
         for alias in region.aliases:
             contribution.names.append(
-                {
-                    "entity_id": region.entity_id,
-                    "name_kind": "alias",
-                    "value": alias,
-                    "value_norm": normalizer.normalize(alias),
-                    "lang": "en",
-                    "script": "",
-                    "is_preferred": 0,
-                }
+                name_row(
+                    region.entity_id, alias, value_norm=normalizer.normalize(alias)
+                )
             )
 
         contribution.codes.append(
@@ -186,13 +176,7 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
         )
 
         contribution.relations.append(
-            {
-                "entity_id": region.entity_id,
-                "relation_type": "contained_in",
-                "target_id": region.parent_id,
-                "valid_from": None,
-                "valid_until": None,
-            }
+            relation_row(region.entity_id, "contained_in", region.parent_id)
         )
 
     unknown_iso3: list[str] = []
@@ -202,13 +186,7 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             unknown_iso3.append(iso3)
             continue
         contribution.relations.append(
-            {
-                "entity_id": country_entity_id,
-                "relation_type": "contained_in",
-                "target_id": leaf_id,
-                "valid_from": None,
-                "valid_until": None,
-            }
+            relation_row(country_entity_id, "contained_in", leaf_id)
         )
 
     if unknown_iso3:

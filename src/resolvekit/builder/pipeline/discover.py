@@ -6,7 +6,6 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.builder.geo_shared import GeoSharedStore
-from resolvekit.builder.models import EntityFilter
 from resolvekit.builder.pipeline.build_report import write_build_report
 from resolvekit.builder.pipeline.geo_staging import (
     _compute_geo_seed_frontier,
@@ -26,8 +25,8 @@ from resolvekit.builder.sources.discovery_events import (
     UnitStart,
 )
 from resolvekit.builder.sources.protocol import (
+    FilteredDiscoveryAdapter,
     IncrementalFilteredDiscoveryAdapter,
-    adapter_supports_filtered_discovery,
 )
 from resolvekit.builder.utils import chunk_list
 
@@ -37,80 +36,76 @@ if TYPE_CHECKING:
 from resolvekit.builder.pipeline.types import BuildExecutionError
 
 
-def _domain_filters_for_domain(
+def _discovery_requirements(
     context: BuildContext, domain: str
-) -> list[EntityFilter]:
-    return [
+) -> dict[str, Any] | None:
+    """Return typed discovery requirements, or None if any recipe's filter is open."""
+    filters = [
         recipe.entity_filter
         for recipe in context.plan.recipes
         if recipe.domain == domain
     ]
-
-
-def _merged_entity_types(
-    domain_filters: list[EntityFilter],
-) -> set[str] | None:
-    """Return merged entity types from filters, or None if any filter is open."""
-    if not domain_filters:
+    if any(not entity_filter.include_entity_types for entity_filter in filters):
         return None
-    if any(not domain_filter.include_entity_types for domain_filter in domain_filters):
-        return None
-    merged = {
+    entity_types = {
         entity_type.strip()
-        for domain_filter in domain_filters
-        for entity_type in domain_filter.include_entity_types
+        for entity_filter in filters
+        for entity_type in entity_filter.include_entity_types
         if entity_type.strip()
     }
-    return merged or None
-
-
-def _discovery_requirements(
-    context: BuildContext, domain: str
-) -> dict[str, Any] | None:
-    """Return typed discovery requirements when recipes are explicit."""
-    domain_filters = _domain_filters_for_domain(context, domain)
-    merged = _merged_entity_types(domain_filters)
-    if merged is None:
+    if not entity_types:
         return None
-
     return {
-        "include_entity_types": sorted(merged),
+        "include_entity_types": sorted(entity_types),
         "include_relation_targets": any(
-            domain_filter.include_relation_targets for domain_filter in domain_filters
+            entity_filter.include_relation_targets for entity_filter in filters
         ),
     }
 
 
-def _discovery_entity_type_allowlist(
-    context: BuildContext,
-    domain: str,
-) -> set[str] | None:
-    """Return a safe discovery-time type allowlist for a domain, if any."""
-    domain_filters = _domain_filters_for_domain(context, domain)
-    # Relation-target expansion at packaging needs types outside the allowlist.
-    if any(domain_filter.include_relation_targets for domain_filter in domain_filters):
-        return None
-    return _merged_entity_types(domain_filters)
+class _ChunkWriter:
+    """Writes one domain's discovered IDs as numbered chunks of ``chunk_size``."""
 
+    def __init__(
+        self, *, context: BuildContext, domain: str, progress: DiscoverProgress
+    ) -> None:
+        self._context = context
+        self._domain = domain
+        self._progress = progress
+        self._domain_progress = _ensure_domain_discover_progress(progress, domain)
+        self._seen_ids: set[str] = set()
+        self._buffer: list[str] = []
 
-def _filter_discovered_entities(
-    *,
-    adapter: Any,
-    domain: str,
-    entity_ids: list[str],
-    include_entity_types: list[str],
-) -> list[str]:
-    """Optionally prune discovered IDs via adapter-specific typed filtering."""
-    if not adapter_supports_filtered_discovery(adapter):
-        return entity_ids
+    def add(self, entity_ids: list[str]) -> None:
+        """Queue the IDs not seen before and write every full chunk."""
+        new_ids = [
+            entity_id for entity_id in entity_ids if entity_id not in self._seen_ids
+        ]
+        self._seen_ids.update(new_ids)
+        self._domain_progress.discovered_entities = len(self._seen_ids)
+        self._buffer.extend(new_ids)
 
-    filtered = adapter.filter_discovered_entities(
-        domain,
-        entity_ids,
-        include_entity_types,
-    )
-    # De-duplicate, keeping order.
-    return list(dict.fromkeys(filtered))
+        chunk_size = self._context.options.chunk_size
+        full = len(self._buffer) - len(self._buffer) % chunk_size
+        for chunk_ids in chunk_list(self._buffer[:full], chunk_size):
+            self._write(chunk_ids)
+            _persist_discover_progress(self._context, self._progress)
+        self._buffer = self._buffer[full:]
+
+    def finish(self) -> None:
+        """Write the last, partly filled chunk."""
+        if self._buffer:
+            self._write(self._buffer)
+            self._buffer = []
+        # A DomainComplete event can carry the adapter's own count.
+        self._domain_progress.discovered_entities = len(self._seen_ids)
+
+    def _write(self, chunk_ids: list[str]) -> None:
+        index = self._domain_progress.chunk_count
+        self._context.state.upsert_chunk(
+            f"{self._domain}:{index:06d}", self._domain, chunk_ids
+        )
+        self._domain_progress.chunk_count = index + 1
 
 
 def _ensure_domain_discover_progress(
@@ -167,77 +162,55 @@ def _discover_domain(
             context, geo_missing_units, ready_units=geo_ready_units
         )
 
-    entity_ids = _discover_domain_entity_ids(
-        context=context,
-        adapter=adapter,
-        domain=domain,
-        requirements=requirements,
-        progress=progress,
-        seed_frontier=seed_frontier,
-    )
-
-    written_chunks = 0
-    for index, chunk_ids in enumerate(
-        chunk_list(entity_ids, context.options.chunk_size)
-    ):
-        context.state.upsert_chunk(f"{domain}:{index:06d}", domain, chunk_ids)
-        written_chunks = index + 1
-    if entity_ids:
-        domain_progress.chunk_count = written_chunks
-        domain_progress.discovered_entities = len(entity_ids)
-    domain_progress.status = "complete"
-    domain_progress.last_event = "domain_complete"
-    _persist_discover_progress(context, progress, force=True)
-
-
-def _discover_domain_entity_ids(
-    *,
-    context: BuildContext,
-    adapter: Any,
-    domain: str,
-    requirements: dict[str, Any] | None,
-    progress: DiscoverProgress,
-    seed_frontier: dict[str, list[str]] | None = None,
-) -> list[str]:
-    domain_progress = _ensure_domain_discover_progress(progress, domain)
+    writer = _ChunkWriter(context=context, domain=domain, progress=progress)
     if requirements and isinstance(adapter, IncrementalFilteredDiscoveryAdapter):
-        return _discover_entities_incrementally(
+        domain_progress.mode = "incremental_filtered"
+        _start_discovery(context, progress, domain_progress, requirements)
+        _discover_entities_incrementally(
             context=context,
             adapter=adapter,
             domain=domain,
             requirements=requirements,
             progress=progress,
+            writer=writer,
             seed_frontier=seed_frontier,
         )
-    if requirements and adapter_supports_filtered_discovery(adapter):
+    elif requirements and isinstance(adapter, FilteredDiscoveryAdapter):
         domain_progress.mode = "filtered"
-        domain_progress.status = "running"
+        _start_discovery(context, progress, domain_progress, requirements)
+        writer.add(
+            adapter.discover_entities_filtered(
+                domain,
+                requirements["include_entity_types"],
+                requirements["include_relation_targets"],
+            )
+        )
+    else:
+        domain_progress.mode = "full"
+        _start_discovery(context, progress, domain_progress)
+        writer.add(adapter.discover_entities(domain))
+    writer.finish()
+    domain_progress.status = "complete"
+    domain_progress.last_event = "domain_complete"
+    _persist_discover_progress(context, progress, force=True)
+
+
+def _start_discovery(
+    context: BuildContext,
+    progress: DiscoverProgress,
+    domain_progress: DomainProgress,
+    requirements: dict[str, Any] | None = None,
+) -> None:
+    """Record that discovery of a domain is running, with its type filter if any."""
+    domain_progress.status = "running"
+    if requirements:
         domain_progress.requested_entity_types = list(
             requirements["include_entity_types"]
         )
-        domain_progress.include_relation_targets = bool(
-            requirements["include_relation_targets"]
-        )
-        _persist_discover_progress(context, progress, force=True)
-        return adapter.discover_entities_filtered(
-            domain,
-            requirements["include_entity_types"],
-            requirements["include_relation_targets"],
-        )
-
-    domain_progress.mode = "full"
-    domain_progress.status = "running"
+        domain_progress.include_relation_targets = requirements[
+            "include_relation_targets"
+        ]
     _persist_discover_progress(context, progress, force=True)
-    entity_ids = adapter.discover_entities(domain)
-    allowlist = _discovery_entity_type_allowlist(context, domain)
-    if not allowlist:
-        return entity_ids
-    return _filter_discovered_entities(
-        adapter=adapter,
-        domain=domain,
-        entity_ids=entity_ids,
-        include_entity_types=sorted(allowlist),
-    )
 
 
 _PERSIST_DEBOUNCE_SECONDS: float = 2.0
@@ -335,50 +308,19 @@ def _discover_entities_incrementally(
     domain: str,
     requirements: dict[str, Any],
     progress: DiscoverProgress,
+    writer: _ChunkWriter,
     seed_frontier: dict[str, list[str]] | None = None,
-) -> list[str]:
+) -> None:
+    """Write the adapter's batches as they arrive and record its progress events."""
     domain_progress = _ensure_domain_discover_progress(progress, domain)
-    domain_progress.mode = "incremental_filtered"
-    domain_progress.status = "running"
-    domain_progress.requested_entity_types = list(requirements["include_entity_types"])
-    domain_progress.include_relation_targets = bool(
-        requirements["include_relation_targets"]
-    )
-    _persist_discover_progress(context, progress, force=True)
-
-    seen_ids: set[str] = set()
-    chunk_buffer: list[str] = []
-    next_chunk_index = 0
-
-    def flush_chunks(*, force: bool = False) -> None:
-        nonlocal chunk_buffer, next_chunk_index
-        while len(chunk_buffer) >= context.options.chunk_size or (
-            force and chunk_buffer
-        ):
-            chunk_ids = chunk_buffer[: context.options.chunk_size]
-            chunk_buffer = chunk_buffer[context.options.chunk_size :]
-            context.state.upsert_chunk(
-                f"{domain}:{next_chunk_index:06d}",
-                domain,
-                chunk_ids,
-            )
-            next_chunk_index += 1
-            domain_progress.chunk_count = next_chunk_index
-            _persist_discover_progress(context, progress, force=force)
 
     def emit_entities(
-        unit: str,
+        _unit: str,
         entity_ids: list[str],
         metadata: DiscoveryProgressEvent,
     ) -> None:
-        new_ids = [entity_id for entity_id in entity_ids if entity_id not in seen_ids]
         _merge_discover_progress_event(domain_progress, metadata)
-        if not new_ids:
-            return
-        seen_ids.update(new_ids)
-        chunk_buffer.extend(new_ids)
-        domain_progress.discovered_entities = len(seen_ids)
-        flush_chunks()
+        writer.add(entity_ids)
 
     def emit_progress(payload: DiscoveryProgressEvent) -> None:
         _merge_discover_progress_event(domain_progress, payload)
@@ -393,10 +335,3 @@ def _discover_entities_incrementally(
         emit_progress=emit_progress,
         seed_frontier=seed_frontier,
     )
-
-    flush_chunks(force=True)
-    domain_progress.chunk_count = next_chunk_index
-    domain_progress.discovered_entities = len(seen_ids)
-    domain_progress.status = "complete"
-    domain_progress.last_event = "domain_complete"
-    return []

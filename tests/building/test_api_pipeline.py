@@ -17,7 +17,7 @@ from resolvekit.builder.api import (
     list_releases,
     resume,
 )
-from resolvekit.builder.geo_shared import COVERAGE_UNITS, GeoSharedStore
+from resolvekit.builder.geo_shared import GeoSharedStore
 from resolvekit.builder.inspection import (
     DiscoveredEntityFacts,
     summarize_domain_inspection,
@@ -37,6 +37,11 @@ from resolvekit.builder.sources.datacommons.models import (
     NormalizedEntity,
     NormalizedName,
     NormalizedRelation,
+    RawAlias,
+    RawChunk,
+    RawCode,
+    RawEntity,
+    RawRelation,
 )
 from resolvekit.builder.sources.seed.continents import CONTINENTS as _CONTINENT_SEED
 from resolvekit.builder.state import RunStateStore
@@ -83,9 +88,6 @@ class StaticAdapter:
             dict(_GEO_CONTINENT_HYDRATION_TARGETS) if domain == "geo" else {}
         )
 
-    def supported_domains(self) -> set[str]:
-        return {self.domain}
-
     def discover_entities(self, domain: str) -> list[str]:
         if domain != self.domain:
             raise ValueError(f"Unsupported domain {domain!r}")
@@ -101,30 +103,16 @@ class StaticAdapter:
     ) -> list[str]:
         _ = include_relation_targets
         discovered = self.discover_entities(domain)
-        return self.filter_discovered_entities(
-            domain,
-            discovered,
-            include_entity_types,
-        )
-
-    def filter_discovered_entities(
-        self,
-        domain: str,
-        entity_ids: list[str],
-        include_entity_types: list[str],
-    ) -> list[str]:
-        if domain != self.domain:
-            raise ValueError(f"Unsupported domain {domain!r}")
         allowlist = {value.strip() for value in include_entity_types if value.strip()}
         if not allowlist:
-            return list(entity_ids)
+            return discovered
         return [
             entity_id
-            for entity_id in entity_ids
+            for entity_id in discovered
             if self.entities[entity_id]["entity_type"] in allowlist
         ]
 
-    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> dict[str, Any]:
+    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> RawChunk:
         if domain != self.domain:
             raise ValueError(f"Unsupported domain {domain!r}")
 
@@ -133,136 +121,95 @@ class StaticAdapter:
             self.fail_fetch_counts[chunk_key] -= 1
             raise RuntimeError(f"temporary fetch failure for {chunk_key}")
 
-        entities: dict[str, dict[str, Any]] = {}
-        codes: dict[str, list[dict[str, Any]]] = {}
-        aliases: dict[str, list[dict[str, Any]]] = {}
-        parents: dict[str, list[str]] = {}
-
+        chunk = RawChunk()
         for entity_id in entity_ids:
             row = self.entities.get(entity_id) or self.hydration_targets[entity_id]
-            entities[entity_id] = {
-                "entity_type": row["entity_type"],
-                "name": row["name"],
-                "centroid_lat": row.get("centroid_lat"),
-                "centroid_lon": row.get("centroid_lon"),
-            }
-            codes[entity_id] = [
-                {
-                    "code_system": system,
-                    "code_value": value,
+            chunk.entities[entity_id] = RawEntity(
+                entity_type=row["entity_type"],
+                canonical_name=row["name"],
+                attrs_json={
                     "source": "test",
-                }
+                    "centroid_lat": row.get("centroid_lat"),
+                    "centroid_lon": row.get("centroid_lon"),
+                },
+            )
+            chunk.codes[entity_id] = [
+                RawCode(code_system=system, code_value=value)
                 for system, value in row.get("codes", [])
             ]
-            aliases[entity_id] = [
-                {
-                    "alias_text": alias,
-                    "language": "en",
-                    "alias_type": "alias",
-                }
-                for alias in row.get("aliases", [])
+            chunk.aliases[entity_id] = [
+                RawAlias(alias_text=alias) for alias in row.get("aliases", [])
             ]
-            parents[entity_id] = list(row.get("parents", []))
-
-        return {
-            "entities": entities,
-            "codes": codes,
-            "aliases": aliases,
-            "parents": parents,
-        }
+            chunk.relations[entity_id] = [
+                RawRelation(relation_type="contained_in", target_id=parent_id)
+                for parent_id in row.get("parents", [])
+            ]
+        return chunk
 
     def normalize_raw_chunk(
         self,
         domain: str,
-        raw_chunk: dict[str, Any],
-    ) -> dict[str, list[dict[str, Any]]]:
+        raw_chunk: RawChunk,
+    ) -> NormalizedChunk:
         if domain != self.domain:
             raise ValueError(f"Unsupported domain {domain!r}")
 
-        entity_rows: list[dict[str, Any]] = []
-        name_rows: list[dict[str, Any]] = []
-        code_rows: list[dict[str, Any]] = []
-        relation_rows: list[dict[str, Any]] = []
-
-        for entity_id, payload in raw_chunk["entities"].items():
-            canonical_name = str(payload["name"])
-            entity_rows.append(
-                {
-                    "entity_id": entity_id,
-                    "entity_type": str(payload["entity_type"]),
-                    "canonical_name": canonical_name,
-                    "canonical_name_norm": canonical_name.casefold(),
-                    "valid_from": None,
-                    "valid_until": None,
-                    "attrs_json": {
-                        "source": "test",
-                        "centroid_lat": payload.get("centroid_lat"),
-                        "centroid_lon": payload.get("centroid_lon"),
-                    },
-                }
-            )
-            name_rows.append(
-                {
-                    "entity_id": entity_id,
-                    "name_kind": "canonical",
-                    "value": canonical_name,
-                    "value_norm": canonical_name.casefold(),
-                    "lang": "en",
-                    "script": None,
-                    "is_preferred": 1,
-                }
-            )
-            code_rows.append(
-                {
-                    "entity_id": entity_id,
-                    "system": "dcid",
-                    "value": entity_id,
-                    "value_norm": entity_id.casefold(),
-                }
-            )
-
-        for entity_id, alias_rows in raw_chunk["aliases"].items():
-            for alias_row in alias_rows:
-                alias_text = str(alias_row["alias_text"])
-                name_rows.append(
-                    {
-                        "entity_id": entity_id,
-                        "name_kind": "alias",
-                        "value": alias_text,
-                        "value_norm": alias_text.casefold(),
-                        "lang": "en",
-                        "script": None,
-                        "is_preferred": 0,
-                    }
+        rows = NormalizedChunk()
+        for entity_id, entity in raw_chunk.entities.items():
+            name = entity.canonical_name
+            rows.entities.append(
+                NormalizedEntity(
+                    entity_id=entity_id,
+                    entity_type=entity.entity_type,
+                    canonical_name=name,
+                    canonical_name_norm=name.casefold(),
+                    attrs_json=entity.attrs_json,
                 )
-
-        for entity_id, code_payload in raw_chunk["codes"].items():
-            for code in code_payload:
-                code_rows.append(
-                    {
-                        "entity_id": entity_id,
-                        "system": str(code["code_system"]).casefold(),
-                        "value": str(code["code_value"]),
-                        "value_norm": str(code["code_value"]).casefold(),
-                    }
+            )
+            rows.names.append(
+                NormalizedName(
+                    entity_id=entity_id,
+                    name_kind="canonical",
+                    value=name,
+                    value_norm=name.casefold(),
+                    is_preferred=1,
                 )
-
-        for entity_id, parent_ids in raw_chunk["parents"].items():
-            for parent_id in parent_ids:
-                relation_rows.append(
-                    {
-                        "entity_id": entity_id,
-                        "relation_type": "contained_in",
-                        "target_id": parent_id,
-                    }
+            )
+            rows.codes.append(
+                NormalizedCode(
+                    entity_id=entity_id,
+                    system="dcid",
+                    value=entity_id,
+                    value_norm=entity_id.casefold(),
                 )
-
-        return {
-            "entities": entity_rows,
-            "names": name_rows,
-            "codes": code_rows,
-            "relations": relation_rows,
-        }
+            )
+            rows.names.extend(
+                NormalizedName(
+                    entity_id=entity_id,
+                    name_kind="alias",
+                    value=alias.alias_text,
+                    value_norm=alias.alias_text.casefold(),
+                )
+                for alias in raw_chunk.aliases[entity_id]
+            )
+            rows.codes.extend(
+                NormalizedCode(
+                    entity_id=entity_id,
+                    system=code.code_system.casefold(),
+                    value=code.code_value,
+                    value_norm=code.code_value.casefold(),
+                )
+                for code in raw_chunk.codes[entity_id]
+            )
+            rows.relations.extend(
+                NormalizedRelation(
+                    entity_id=entity_id,
+                    relation_type=relation.relation_type,
+                    target_id=relation.target_id,
+                )
+                for relation in raw_chunk.relations[entity_id]
+            )
+        return rows
 
     def inspect_domain(
         self,
@@ -523,18 +470,12 @@ def patch_adapters(monkeypatch, adapter_by_domain: dict[str, StaticAdapter]) -> 
         "build_adapter_registry",
         lambda _plan: adapter_by_domain,
     )
-    monkeypatch.setattr(
-        building_pipeline,
-        "build_inspection_adapter_registry",
-        lambda _plan: adapter_by_domain,
-    )
 
 
 def invalidate_all_geo_coverage(options: BuildOptions) -> None:
     store = GeoSharedStore(options.shared_geo_root)
     store.ensure_paths()
-    for unit_name in COVERAGE_UNITS:
-        store.mark_invalid(unit_name)
+    store.manifest_path.unlink()
 
 
 def test_builtin_org_adapter_registry_supports_build_plans(tmp_path: Path) -> None:
@@ -555,14 +496,10 @@ def test_builtin_adapter_registry_passes_datacommons_options(
 ) -> None:
     captured: dict[str, Any] = {}
 
-    class _CapturedAdapter:
-        def supported_domains(self) -> set[str]:
-            return {"geo"}
-
-    def factory(options: BuildOptions) -> _CapturedAdapter:
+    def factory(options: BuildOptions) -> object:
         captured["instance"] = options.datacommons_instance
         captured["api_key"] = options.datacommons_api_key
-        return _CapturedAdapter()
+        return object()
 
     monkeypatch.setitem(building_pipeline.ADAPTER_FACTORIES, "geo", factory)
 
@@ -756,11 +693,10 @@ def test_discover_prunes_geo_entities_for_countries_only_recipe(
     assert outcome.status.value == "success"
 
     state = RunStateStore(options.runs_root / outcome.run_id / "state.sqlite")
-    chunk_rows = state.list_chunks(domain="geo")
     discovered_ids = {
         entity_id
-        for row in chunk_rows
-        for entity_id in json.loads(str(row["entity_ids_json"]))
+        for index in range(state.count_chunks_by_domain()["geo"])
+        for entity_id in state.entity_ids_for_chunk(f"geo:{index:06d}")
     }
     assert discovered_ids == {"region/NAM", "country/USA", "country/CAN"}
 
@@ -2081,7 +2017,6 @@ def test_resume_after_package_stage_has_nonempty_releases(
         plan=plan,
         run_id=first.run_id,
         started_at=utc_now_iso(),
-        resume_mode=True,
     )
     # Mark package stage as done so it is skipped (release_candidates won't be
     # populated from stage_package again); mark changelog pending so it re-runs.

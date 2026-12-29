@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
 from resolvekit.builder.inspection import DomainInspection
 
 if TYPE_CHECKING:
+    from resolvekit.builder.sources.datacommons.models import (
+        NormalizedChunk,
+        RawChunk,
+    )
     from resolvekit.builder.sources.discovery_events import DiscoveryProgressEvent
 
 T = TypeVar("T")
@@ -20,27 +24,19 @@ T = TypeVar("T")
 class SourceAdapter(Protocol):
     """Source adapter abstraction for extraction/normalization."""
 
-    def supported_domains(self) -> set[str]:
-        """Return supported domain IDs (e.g., {"geo"})."""
-
     def discover_entities(self, domain: str) -> list[str]:
         """Discover entity IDs to be chunked for extraction."""
 
-    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> dict[str, Any]:
+    def fetch_raw_chunk(self, domain: str, entity_ids: list[str]) -> RawChunk:
         """Fetch raw payload for a chunk of entities."""
 
-    def normalize_raw_chunk(
-        self, domain: str, raw_chunk: dict[str, Any]
-    ) -> dict[str, list[dict[str, Any]]]:
-        """Normalize raw payload to canonical row dictionaries."""
+    def normalize_raw_chunk(self, domain: str, raw_chunk: RawChunk) -> NormalizedChunk:
+        """Normalize raw payload to canonical rows."""
 
 
+@runtime_checkable
 class FilteredDiscoveryAdapter(Protocol):
-    """Explicit capability for type-aware discovery optimizations.
-
-    Not ``@runtime_checkable``, so ``isinstance`` raises ``TypeError``. Use
-    ``adapter_supports_filtered_discovery(adapter)``.
-    """
+    """Explicit capability for type-aware discovery optimizations."""
 
     def discover_entities_filtered(
         self,
@@ -49,14 +45,6 @@ class FilteredDiscoveryAdapter(Protocol):
         include_relation_targets: bool,
     ) -> list[str]:
         """Discover entity IDs using caller-provided type requirements."""
-
-    def filter_discovered_entities(
-        self,
-        domain: str,
-        entity_ids: list[str],
-        include_entity_types: list[str],
-    ) -> list[str]:
-        """Filter already discovered IDs by canonical entity type."""
 
 
 DiscoveryBatchFn = Callable[[str, list[str], "DiscoveryProgressEvent"], None]
@@ -80,12 +68,9 @@ class IncrementalFilteredDiscoveryAdapter(Protocol):
         """Discover entities incrementally and emit progress + entity batches."""
 
 
+@runtime_checkable
 class InspectableSourceAdapter(Protocol):
-    """Explicit capability for coverage inspection.
-
-    Not ``@runtime_checkable``, so ``isinstance`` raises ``TypeError``. Use
-    ``adapter_supports_inspection(adapter)``.
-    """
+    """Explicit capability for coverage inspection."""
 
     def inspect_domain(
         self,
@@ -101,27 +86,3 @@ class RetryFn(Protocol):
     """Bounded retry wrapper callable used by source discovery/fetch flows."""
 
     def __call__(self, fn: Callable[..., T], **kwargs: Any) -> T: ...
-
-
-def adapter_supports_filtered_discovery(adapter: object) -> bool:
-    """True if the adapter advertises type-aware filtered discovery.
-
-    Uses ``supports_filtered_discovery()`` if present, else ``hasattr``, for
-    non-DC adapters that implement the method without the predicate.
-    """
-    probe = getattr(adapter, "supports_filtered_discovery", None)
-    if callable(probe):
-        return bool(probe())
-    return hasattr(adapter, "discover_entities_filtered")
-
-
-def adapter_supports_inspection(adapter: object) -> bool:
-    """True if the adapter advertises coverage inspection.
-
-    Uses ``supports_inspection()`` if present, else ``hasattr``, for non-DC
-    adapters that implement the method without the predicate.
-    """
-    probe = getattr(adapter, "supports_inspection", None)
-    if callable(probe):
-        return bool(probe())
-    return hasattr(adapter, "inspect_domain")
