@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
 from typing import get_args
@@ -287,7 +288,7 @@ def test_bundled_code_system_type_matches_bundled_data():
     )
     assert stores
     for store in stores:
-        with sqlite3.connect(store) as con:
+        with closing(sqlite3.connect(store)) as con:
             systems.update(
                 row[0] for row in con.execute("SELECT DISTINCT system FROM codes")
             )
