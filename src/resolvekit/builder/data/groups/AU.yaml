@@ -1,0 +1,73 @@
+id: AU
+publisher: African Union
+name: Member states
+edition: January 2017
+published: 2017-01-31
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q7159
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 2002-07-09
+check_after: 2027-12-24
+note: The African Union replaced the Organisation of African Unity on 9 July 2002, and the list answers from that date. Members that were suspended still count. Membership and the dates of Morocco and South Sudan compared with https://au.int/en/member_states/countryprofiles2.
+groups:
+- id: groups/AU
+  name: African Union
+  names: [Union africaine]
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD}
+  - {iso3: COG}
+  - {iso3: COM}
+  - {iso3: CPV}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ESH}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LSO}
+  - {iso3: MAR, from: 2017-01-31}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD, from: 2011-07-27}
+  - {iso3: STP}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TUN}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}

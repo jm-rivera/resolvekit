@@ -75,7 +75,7 @@ df["iso3"] = rk.bulk(values=df["country"], to="iso3")
 - **Handle typos and aliases.** "Brasil", "Cote dIvoire", and "Republic of Korea" all resolve correctly without pre-cleaning.
 - **Clean a whole Series or list with `bulk()`.** Deduplicated internally; unresolved rows get `None` by default. Returns the same type you passed in.
 - **Inspect a confidence score.** Every `ResolutionResult` carries a `confidence` float and a `match_tier`. Call `.explain(verbosity="full")` for a full scorecard.
-- **Resolve group membership.** The data is a graph — entities linked by typed relations — so you can list the members of a group (EU, NATO, OECD, and 29 others), check membership, and query it as of a past date: `rk.default().members_of("EU", as_codes="iso3")`.
+- **Filter a table to a group.** `df[rk.group("EU").contains(df["country"])]` keeps the rows of EU countries, and `rk.group("EU").countries(to="iso3")` lists them. This works for the EU, the G20, "Least developed countries" and other published groups, today or on a past date. `rk.groups("Africa")` shows how each publisher defines one name.
 - **Run fully offline.** Resolution hits no network, no LLM, no external service. The bundled packs ship in the wheel and work immediately after install.
 - **Extract entity mentions from free text.** `rk.parse("Leaders from Kenya, Uganda and the United States met in Nairobi")` returns linked entities with character offsets and a confidence score — no NER model required. Requires the `[parsing]` extra.
 - **Autocomplete a search box.** `Resolver.lite().suggest("germny")` returns ranked, typo-tolerant suggestions (Germany, Greece, …) with match-class and highlight offsets — safe to call per keystroke.
@@ -93,7 +93,7 @@ Bundled packs cover countries, UN M.49 regions and sub-regions, continents, cont
 - [Evaluate resolution](evaluation.md) on labelled cases and compare matching variants.
 - [Deploy a verified resolver](how-to/deploy-a-resolver.md) with an offline snapshot bundle.
 - [How-to recipes](how-to/convert-between-code-systems.md) — task-focused examples: code conversion, handling ambiguous inputs, using context, and more.
-- [Resolve group membership](how-to/resolve-group-membership.md) — list a group's members, check membership, and query it as of a past date.
+- [Work with country groups](how-to/resolve-group-membership.md): filter or label a table by a group, choose a publisher, and look up a past date.
 - [List entities in a region](how-to/list-entities-in-a-region.md) — use `within()` to walk a continent, UN M.49 sub-region, or any containment node and return filtered descendants.
 - [Extract entities from text](how-to/extract-entities-from-text.md) — use `parse()` and `parse_bulk()` to find and link entity mentions in free text with character offsets.
 - [Build typeahead autocomplete](how-to/build-typeahead-autocomplete.md) — use `suggest()` for ranked, typo-tolerant suggestions with match-class and highlight offsets for a search box.

@@ -1,0 +1,121 @@
+- name: AES
+  aliases: [Alliance of Sahel States]
+- name: African Union
+  aliases: [AU]
+- name: AMU
+  aliases: [Arab Maghreb Union, UMA]
+- name: Andean Community
+  aliases: [Comunidad Andina]
+- name: APEC
+  aliases: [Asia-Pacific Economic Cooperation]
+- name: Arab League
+  aliases: [League of Arab States, LAS]
+- name: ASEAN
+  aliases: [Association of Southeast Asian Nations]
+- name: BRICS
+- name: CARICOM
+  aliases: [Caribbean Community]
+- name: CEMAC
+  aliases: [Economic and Monetary Community of Central Africa]
+- name: CIS
+  aliases: [Commonwealth of Independent States]
+- name: COMESA
+  aliases: [Common Market for Eastern and Southern Africa]
+- name: Commonwealth
+  aliases: [Commonwealth of Nations, Commonwealth Secretariat]
+- name: Council of Europe
+  aliases: [CoE]
+- name: CPLP
+  aliases: [Community of Portuguese Language Countries]
+- name: CPTPP
+  aliases: [Comprehensive and Progressive Agreement for Trans-Pacific Partnership]
+- name: EAC
+  aliases: [East African Community]
+- name: EAEU
+  aliases: [Eurasian Economic Union]
+- name: ECCAS
+  aliases: [Economic Community of Central African States, CEEAC]
+- name: ECOWAS
+  aliases: [Economic Community of West African States, CEDEAO]
+- name: EFTA
+  aliases: [European Free Trade Association]
+- name: Ember
+- name: Energy Institute
+  aliases: [EI]
+- name: EU
+  aliases: [European Union, European Commission, Eurostat]
+- name: FAO
+  aliases: [Food and Agriculture Organization, FAOSTAT]
+- name: G20
+  aliases: [Group of Twenty]
+- name: G24
+  aliases: [Group of 24, Intergovernmental Group of Twenty-Four]
+- name: G7
+  aliases: [Group of Seven]
+- name: G77
+  aliases: [Group of 77]
+- name: G8
+  aliases: [Group of Eight]
+- name: GCC
+  aliases: [Gulf Cooperation Council]
+- name: Goldman Sachs
+- name: IGAD
+  aliases: [Intergovernmental Authority on Development]
+- name: IHME
+  aliases: [Institute for Health Metrics and Evaluation]
+- name: ILO
+  aliases: [International Labour Organization, ILOSTAT]
+- name: IMF
+  aliases: [International Monetary Fund]
+- name: Maddison Project
+  aliases: [Maddison, Maddison Project Database]
+- name: MERCOSUR
+  aliases: [Southern Common Market]
+- name: NATO
+  aliases: [North Atlantic Treaty Organization]
+- name: OECD
+  aliases: [Organisation for Economic Co-operation and Development, Organization for Economic Cooperation and Development]
+- name: OECS
+  aliases: [Organisation of Eastern Caribbean States]
+- name: OIC
+  aliases: [Organisation of Islamic Cooperation]
+- name: OPEC
+  aliases: [Organization of the Petroleum Exporting Countries]
+- name: OSCE
+  aliases: [Organization for Security and Co-operation in Europe]
+- name: Our World in Data
+  aliases: [OWID]
+- name: Pacific Islands Forum
+  aliases: [PIF]
+- name: Pew Research Center
+  aliases: [Pew]
+- name: RCEP
+  aliases: [Regional Comprehensive Economic Partnership]
+- name: SAARC
+  aliases: [South Asian Association for Regional Cooperation]
+- name: SACU
+  aliases: [Southern African Customs Union]
+- name: SADC
+  aliases: [Southern African Development Community]
+- name: SCO
+  aliases: [Shanghai Cooperation Organisation, Shanghai Cooperation Organization]
+- name: UCDP
+  aliases: [Uppsala Conflict Data Program]
+- name: UN
+  aliases: [United Nations, U.N., UNSD]
+- name: UNCTAD
+  aliases: [UN Trade and Development, UNCTADstat]
+- name: UNDP
+  aliases: [United Nations Development Programme]
+- name: UNICEF
+  aliases: [United Nations Children's Fund]
+- name: WAEMU
+  aliases: [West African Economic and Monetary Union, UEMOA]
+- name: WHO
+  aliases: [World Health Organization]
+- name: World Bank
+  aliases: [WB, World Bank Group]
+- name: World Inequality Database
+  aliases: [WID]
+- name: WTO
+  aliases: [World Trade Organization]
