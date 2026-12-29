@@ -1,4 +1,4 @@
-"""Acronym source for org entities - first-class acronym handling."""
+"""Acronym source for org entities."""
 
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.explain.helpers import emit_candidate_evidence
@@ -15,10 +15,9 @@ ACRONYM_MIXEDCASE_SCORE = 0.95
 
 
 class OrgAcronymSource(CandidateSource):
-    """First-class acronym source for organizations.
+    """Exact acronym lookup for organizations (EU, UN, IMF, NATO).
 
-    Treats acronyms as a dedicated index, not fuzzy fallback.
-    Critical for org resolution where acronyms are common (EU, UN, IMF, NATO).
+    Acronyms have their own lookup and do not depend on fuzzy matching.
     """
 
     tier = MatchTier.ACRONYM
@@ -32,11 +31,9 @@ class OrgAcronymSource(CandidateSource):
         text_norm = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        # Only search acronyms if query looks like an acronym
         if not self._is_acronym_like(text):
             return evidence
 
-        # Exact acronym match
         entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={"acronym"})
 
         for i, eid in enumerate(ctx.limit_exact(ctx.retain_eligible(entity_ids))):

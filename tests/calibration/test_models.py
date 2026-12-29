@@ -21,18 +21,18 @@ from resolvekit.calibration.models import (
 class TestPlattCalibrator:
     def test_platt_predict_known_values(self):
         cal = PlattCalibrator(a=-2.0, b=1.0, domain="geo", fit_n_samples=100)
-        # logit = -2 * 0.5 + 1 = 0 -> 1/(1+e^0) = 0.5
+        # logit = -2 * 0.5 + 1 = 0, so 1/(1+e^0) = 0.5
         result = cal.predict(0.5)
         assert abs(result - 0.5) < 1e-9
 
-        # logit = -2 * 0.0 + 1 = 1 -> 1/(1+e^1)
+        # logit = -2 * 0.0 + 1 = 1, so 1/(1+e^1)
         result2 = cal.predict(0.0)
         expected = 1.0 / (1.0 + math.exp(1.0))
         assert abs(result2 - expected) < 1e-9
 
     def test_platt_predict_overflow(self):
         cal = PlattCalibrator(a=-100.0, b=0.0, domain="geo", fit_n_samples=50)
-        # Very large positive logit -> near 1.0 (clamped at 30)
+        # logit = -100 is clamped to -30, so the result is near 1.0
         result = cal.predict(1.0)
         assert 0.0 <= result <= 1.0
         assert not math.isnan(result)

@@ -1,7 +1,7 @@
-"""Geo entity-type specificity rankings for M9 candidate re-ordering."""
+"""Geo entity-type specificity ranks for ordering candidates."""
 
-# Lower rank = more specific. Packs with higher specificity appear first
-# when confidence scores are tied (rounded to 3 decimals).
+# A lower rank is more specific. It orders candidates whose confidence scores tie
+# at 3 decimals.
 _GEO_SPECIFICITY: dict[str, int] = {
     "geo.country": 0,
     "geo.admin1": 1,

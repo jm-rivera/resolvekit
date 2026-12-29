@@ -33,7 +33,7 @@ class OrgFeaturesV1(BaseModel):
     country_match: bool | None = Field(default=None)
     type_match: bool | None = Field(default=None)
 
-    # Cross-candidate features (populated during scoring)
+    # Cross-candidate features. Nothing sets them.
     top1_top2_gap: float | None = Field(default=None)
 
     # Query features

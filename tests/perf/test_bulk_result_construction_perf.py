@@ -1,11 +1,7 @@
-"""Perf test: BulkResult dataclass construction cost at N ∈ {100, 10K, 1M}.
+"""Perf test: BulkResult construction cost at 100, 10K, and 1M rows.
 
-BulkResult is a @dataclass(slots=True, frozen=True), NOT pydantic, so
-construction should be O(1) wrt collection size — the tuple assignment does
-not iterate or validate per-item.
-
-Assertion: Construction time difference between N=10K and N=1M is < 2x
-(i.e., construction is effectively O(1) wrt collection size).
+BulkResult is a slotted, frozen dataclass, so construction does not iterate or
+validate items. The 1M time must stay under MAX_RATIO times the 10K time.
 """
 
 from __future__ import annotations
@@ -20,11 +16,10 @@ from resolvekit.core.model.result import ReasonCode, ResolutionResult, Resolutio
 SIZES = [100, 10_000, 1_000_000]
 WARMUP_RUNS = 3
 MEASURED_RUNS = 5
-MAX_RATIO = 2.0  # 10K → 1M construction must be < 2x slower
+MAX_RATIO = 2.0  # bound on the 1M construction time over the 10K time
 
 
 def _make_source(n: int) -> tuple[ResolutionResult, ...]:
-    """Build a tuple of *n* minimal ResolutionResult instances."""
     sentinel = ResolutionResult(
         status=ResolutionStatus.NO_MATCH,
         reasons=[ReasonCode.NO_CANDIDATES],
@@ -56,7 +51,6 @@ def _measure_construction(source: tuple[ResolutionResult, ...]) -> float:
 
 @pytest.mark.slow
 def test_bulk_result_construction_is_o1() -> None:
-    """BulkResult construction time 10K→1M ratio < MAX_RATIO (effectively O(1))."""
     results: dict[int, float] = {}
     for n in SIZES:
         source = _make_source(n)

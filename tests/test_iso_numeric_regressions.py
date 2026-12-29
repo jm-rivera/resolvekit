@@ -1,8 +1,6 @@
-"""Regression tests for iso_numeric zero-padding bugs (#2, #4) and aliases dedup (#12).
+"""Tests for iso_numeric zero-padding and alias deduplication on EntityRecord.
 
-#2: iso_numeric codes stored unpadded — lookups and emission must handle padding.
-#4: EntityRecord.numeric looked up 'numeric' key instead of 'iso_numeric'.
-#12: EntityRecord.aliases leaked canonical name and duplicates.
+Bundled data stores iso_numeric unpadded, so lookups and output pad it.
 """
 
 from __future__ import annotations
@@ -11,10 +9,6 @@ import pytest
 
 from resolvekit.core.linking.exact_code import iso_numeric_lookup_value
 from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_country(
@@ -54,11 +48,6 @@ def _make_country(
     )
 
 
-# ---------------------------------------------------------------------------
-# Finding #2 — iso_numeric zero-padding: iso_numeric_lookup_value helper
-# ---------------------------------------------------------------------------
-
-
 class TestIsoNumericLookupValue:
     def test_padded_input_strips_leading_zeros(self) -> None:
         assert iso_numeric_lookup_value("004") == "4"
@@ -80,14 +69,8 @@ class TestIsoNumericLookupValue:
         assert iso_numeric_lookup_value("250") == "250"
 
 
-# ---------------------------------------------------------------------------
-# Finding #2 — iso_numeric zero-padding: codes_dict emission
-# ---------------------------------------------------------------------------
-
-
 class TestCodesDictIsoNumericPadding:
     def test_unpadded_4_emits_padded_004(self) -> None:
-        """Afghanistan stored as '4'; codes_dict must return '004'."""
         entity = _make_country(
             entity_id="country/AFG",
             canonical_name="Afghanistan",
@@ -104,7 +87,6 @@ class TestCodesDictIsoNumericPadding:
         assert entity.codes_dict["iso_numeric"] == "040"
 
     def test_already_padded_250_unchanged(self) -> None:
-        """France stored as '250' (no leading zeros needed)."""
         entity = _make_country(
             entity_id="country/FRA",
             canonical_name="France",
@@ -121,7 +103,6 @@ class TestCodesDictIsoNumericPadding:
         assert entity.code("iso_numeric") == "004"
 
     def test_non_iso_numeric_systems_unaffected(self) -> None:
-        """iso2, iso3, wikidata etc. are NOT zero-padded."""
         from resolvekit.core.model.entity import CodeRecord
 
         entity = EntityRecord(
@@ -138,11 +119,6 @@ class TestCodesDictIsoNumericPadding:
         assert entity.codes_dict["iso2"] == "US"
         assert entity.codes_dict["iso3"] == "USA"
         assert entity.codes_dict["iso_numeric"] == "840"
-
-
-# ---------------------------------------------------------------------------
-# Finding #4 — EntityRecord.numeric must read 'iso_numeric', not 'numeric'
-# ---------------------------------------------------------------------------
 
 
 class TestEntityNumericProperty:
@@ -170,7 +146,6 @@ class TestEntityNumericProperty:
         assert entity.numeric is None
 
     def test_numeric_is_not_read_from_system_named_numeric(self) -> None:
-        """Old bug: .numeric looked for system='numeric'; must not return that."""
         from resolvekit.core.model.entity import CodeRecord
 
         entity = EntityRecord(
@@ -182,11 +157,9 @@ class TestEntityNumericProperty:
                 CodeRecord(system="numeric", value="999", value_norm="999"),
             ],
         )
-        # system='numeric' is NOT 'iso_numeric', so .numeric must return None
         assert entity.numeric is None
 
     def test_numeric_reads_iso_numeric_system(self) -> None:
-        """Correct system name is 'iso_numeric'."""
         from resolvekit.core.model.entity import CodeRecord
 
         entity = EntityRecord(
@@ -199,11 +172,6 @@ class TestEntityNumericProperty:
             ],
         )
         assert entity.numeric == "250"
-
-
-# ---------------------------------------------------------------------------
-# Finding #12 — EntityRecord.aliases deduplication
-# ---------------------------------------------------------------------------
 
 
 class TestEntityAliasesDedup:
@@ -239,7 +207,7 @@ class TestEntityAliasesDedup:
             extra_names=[
                 ("Deutschland", False),
                 ("Allemagne", False),
-                ("Germany", False),  # same as canonical — must be excluded
+                ("Germany", False),  # same as canonical
             ],
         )
         assert "Deutschland" in entity.aliases
@@ -278,7 +246,7 @@ class TestEntityAliasesDedup:
             extra_names=[
                 ("Alpha", False),
                 ("Beta", False),
-                ("Alpha", False),  # duplicate, should be dropped
+                ("Alpha", False),  # duplicate
                 ("Gamma", False),
             ],
         )
@@ -292,15 +260,8 @@ class TestEntityAliasesDedup:
         assert entity.aliases == []
 
 
-# ---------------------------------------------------------------------------
-# Integration: entity().numeric and entity().aliases against live bundled data
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.integration
 class TestLiveBundledData:
-    """Probes against the actual bundled geo.countries pack."""
-
     @pytest.fixture(scope="class")
     def resolver(self):
         from resolvekit.core.api.resolver import Resolver

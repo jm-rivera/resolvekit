@@ -37,9 +37,8 @@ from resolvekit.core.sqlite_snapshot import (
     file_generation,
 )
 
-# Canonical entity schema version written into every built datapack. All builder
-# paths (base_builder, packaging, build_continents) import this constant so a bump
-# is a single edit. A change here requires a coordinated full rebuild and release.
+# Entity schema version written into every built datapack. A change requires a
+# full rebuild and release.
 ENTITY_SCHEMA_VERSION: str = "1.0"
 
 # Bump (e.g. "casefold.2") whenever normalize_code's output changes for ANY system, so the
@@ -50,11 +49,9 @@ NORMALIZER_VERSION: str = "casefold.1"
 def _is_version_below(actual: str, required: str) -> bool:
     """Return True if *actual* is a strictly lower PEP 440 version than *required*.
 
-    Uses ``packaging.version.Version`` so pre-release / post-release / dev
-    segments compare correctly (``1.0b1 < 1.0b2 < 1.0rc1 < 1.0``). If either
-    string is malformed, falls back to a conservative lexicographic compare
-    so a borked metadata file still triggers the runtime version gate rather
-    than silently passing it.
+    PEP 440 order gives ``1.0b1 < 1.0b2 < 1.0rc1 < 1.0``. If either string is
+    malformed, compares them as text, so that bad metadata can still trigger the
+    runtime version gate.
     """
     try:
         return Version(actual) < Version(required)
@@ -93,11 +90,10 @@ class ByodOverlayMetadata(BaseModel):
 class RemoteArtifactSpec(BaseModel):
     """Download spec for one artifact in a remote-distribution datapack.
 
-    Each remote module declares one of these per file the client must fetch
-    (the sqlite database and every entry in the module's ``artifacts`` dict).
-    Assets are gzip-compressed on the GitHub Release; ``gz_sha256`` verifies
-    the wire bytes before decompression and ``sha256`` verifies the
-    decompressed file on disk. ``size_mb`` is the decompressed (on-disk) size.
+    A remote module declares one for the sqlite database and one for each entry
+    in ``artifacts``. Assets are gzip-compressed on the GitHub Release.
+    ``gz_sha256`` verifies the downloaded bytes, and ``sha256`` and ``size_mb``
+    describe the decompressed file.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -116,19 +112,11 @@ class RemoteArtifactSpec(BaseModel):
 class DataPackMetadata(BaseModel):
     """Metadata for a versioned DataPack.
 
-    DataPacks are versioned artifact sets containing:
-    - SQLite database with entity data
-    - FTS5 index for full-text search
-    - Source attribution and lineage
+    A DataPack is a versioned set of artifacts: a SQLite database of entities, a
+    full-text index and source attribution. Overlay packs add to base packs.
 
-    Base packs contain authoritative entity data.
-    Overlay packs link to base packs and provide augmentation data.
-
-    Note: ``remote_url`` and ``download_size_mb`` are computed properties
-    derived from ``remote_artifacts['sqlite']`` and are excluded from
-    ``model_dump()`` output by Pydantic. Callers serializing then
-    reconstructing the model should treat them as read-only views, not
-    fields — the structural source of truth is ``remote_artifacts``.
+    ``remote_url`` and ``download_size_mb`` are properties derived from
+    ``remote_artifacts``, so ``model_dump()`` leaves them out.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -142,8 +130,8 @@ class DataPackMetadata(BaseModel):
     )
     entity_schema_version: str = Field(..., description="Entity schema version")
     feature_schema_version: str = Field(..., description="Feature schema version")
-    # Position is load-bearing: model_dump() ordering must match the hand-edited
-    # JSON insert position in the 16 bundled metadata.json files.
+    # Keep this position: model_dump() order must match the key order of the
+    # bundled metadata.json files.
     normalizer_version: str = Field(
         default="legacy",
         description=(
@@ -295,7 +283,8 @@ class DataPackMetadata(BaseModel):
     ) -> dict[str, Any]:
         data = serialize(self)
         if self.byod is None:
-            # Keep the legacy wire shape and its content identity readable by old runtimes.
+            # Leave the key out, so that older runtimes can read the file and its
+            # content identity stays the same.
             data.pop("byod", None)
         if not self.byod_missing_declared_id:
             data.pop("byod_missing_declared_id", None)
@@ -303,12 +292,7 @@ class DataPackMetadata(BaseModel):
 
     @property
     def remote_url(self) -> str | None:
-        """URL of the sqlite asset on the GitHub Release, or None for bundled packs.
-
-        Convenience view onto ``remote_artifacts["sqlite"].url`` for UX surfaces
-        (``ModuleInfo``, manifest display). Returns None when the pack is bundled
-        or has no remote_artifacts.
-        """
+        """URL of the sqlite asset on the GitHub Release, or None for bundled packs."""
         if not self.remote_artifacts:
             return None
         sqlite_spec = self.remote_artifacts.get("sqlite")
@@ -316,12 +300,10 @@ class DataPackMetadata(BaseModel):
 
     @property
     def download_size_mb(self) -> float | None:
-        """Total decompressed on-disk size in MB across all remote artifacts.
+        """Total size in MB of the remote artifacts after decompression.
 
-        Sum of every ``remote_artifacts[*].size_mb``. Despite the field name,
-        this is the *decompressed* footprint (what the cache directory will
-        occupy after download), not the compressed wire size. Returns None
-        when the pack is bundled or no per-artifact sizes are recorded.
+        This is the space the cache will take, which is more than the download.
+        None when the pack is bundled or records no sizes.
         """
         if not self.remote_artifacts:
             return None
@@ -423,13 +405,7 @@ class ArtifactFile:
 
 
 class LoadedDataPack:
-    """A loaded DataPack ready for use.
-
-    Provides access to:
-    - Metadata (version, sources, etc.)
-    - Database path for EntityStore
-    - Artifact paths for additional resources
-    """
+    """A loaded DataPack: its metadata, database path and artifact paths."""
 
     def __init__(
         self,
@@ -601,8 +577,7 @@ class DataPackLoader:
     def load(self, path: Path | str) -> LoadedDataPack:
         """Load a DataPack from a directory.
 
-        For remote packs, resolves the effective path via the cache system.
-        The sqlite may live in a cache directory rather than the package dir.
+        The files of a remote pack may be in the cache directory.
 
         Args:
             path: Path to datapack directory
@@ -625,16 +600,12 @@ class DataPackLoader:
         if not meta_path.exists():
             raise FileNotFoundError(f"Metadata not found: {meta_path}")
 
-        # Apply manifest-authoritative overrides for distribution-state fields
-        # when the path matches a canonical manifest location, so packs whose
-        # on-disk metadata.json lags the manifest still behave correctly.
-        # Ad-hoc paths (fixtures, third-party clones) keep their on-disk
-        # distribution verbatim.
+        # The manifest overrides distribution fields for a pack at its canonical
+        # path, because metadata.json may be older than the manifest.
         metadata_generation = _artifact_generation(meta_path)
         metadata = DataPackMetadata.from_file(meta_path)
         metadata = _overlay_manifest_if_canonical(metadata, path)
 
-        # Version gate: raise early if pack requires a newer runtime
         if metadata.min_resolvekit_version is not None:
             installed = self._installed_version
             if _is_version_below(installed, metadata.min_resolvekit_version):
@@ -644,7 +615,7 @@ class DataPackLoader:
                     module_id=metadata.module_id,
                 )
 
-        # Normalizer-version gate: reject packs built under a different code-normalizer
+        # Codes built by another normalizer version would not match.
         if metadata.normalizer_version != NORMALIZER_VERSION:
             raise DataPackNormalizerVersionError(
                 expected=NORMALIZER_VERSION,
@@ -652,7 +623,6 @@ class DataPackLoader:
                 module_id=metadata.module_id,
             )
 
-        # For remote packs, resolve to cache path if needed
         if metadata.distribution == "remote":
             from resolvekit.core.remote import ensure_datapack_ready
 
@@ -676,7 +646,6 @@ class DataPackLoader:
         metadata_generation: FileGeneration | None = None,
     ) -> LoadedDataPack:
         """Check resolved metadata against files at this exact directory."""
-        # Validate required SQLite DB exists at effective path
         if metadata.artifacts and "sqlite" in metadata.artifacts:
             db_path = effective_path / metadata.artifacts["sqlite"]
         else:
@@ -685,7 +654,6 @@ class DataPackLoader:
         if not db_path.exists():
             raise FileNotFoundError(f"SQLite database not found: {db_path}")
 
-        # Save auxiliary artifact generations during the existing availability check.
         artifact_generations: list[tuple[Path, FileGeneration]] = []
         for artifact_type, filename in (metadata.artifacts or {}).items():
             if artifact_type == "sqlite":
@@ -716,12 +684,10 @@ class DataPackLoader:
         return loaded
 
     def _validate_artifact_checksums(self, loaded: LoadedDataPack) -> None:
-        """Validate artifact checksums match metadata.
+        """Validate artifact checksums against the metadata.
 
-        For remote packs, expected checksums come from
-        ``remote_artifacts[*].sha256``; for bundled packs they come from
-        the flat ``checksums`` dict. Both sources reference the same on-disk
-        filenames (sqlite at ``store_file``, others at ``artifacts[type]``).
+        Remote packs take them from ``remote_artifacts[*].sha256`` and bundled
+        packs from ``checksums``.
         """
         metadata = loaded.metadata
         base_path = loaded.base_path
@@ -758,10 +724,8 @@ class DataPackLoader:
             if path is None:
                 continue
 
-            # The SQLite file is checked through the snapshot the catalogue is
-            # built from, so it is read at most once. Remote artifacts reuse
-            # the digest ``ensure_datapack_ready`` just verified (in-process
-            # record or sidecar) instead of hashing again.
+            # Check SQLite through the snapshot the catalogue is built from, and
+            # reuse verified digests of remote files, so each is read at most once.
             if artifact_type == "sqlite":
                 actual_hash = loaded.sqlite_snapshot.digest
             elif metadata.distribution == "remote":
@@ -812,15 +776,10 @@ def _overlay_manifest_if_canonical(
     metadata: DataPackMetadata,
     path: Path,
 ) -> DataPackMetadata:
-    """Overlay manifest overrides onto *metadata* when *path* is canonical.
+    """Apply manifest overrides to *metadata* if *path* is canonical.
 
-    Canonical = the pack directory matches the manifest's expected on-disk
-    location for this ``module_id``.  Ad-hoc paths (tmp fixtures, third-
-    party clones, one-off directories) return *metadata* unchanged so they
-    don't inherit unrelated manifest flags.
-
-    Imported lazily to avoid a circular dependency with ``module_registry``
-    (the registry imports :class:`DataPackMetadata` from this module).
+    A path is canonical if it is where the manifest expects this ``module_id``.
+    Any other directory keeps its own metadata.
     """
     if _retained_inputs_only.get():
         if metadata.distribution != "bundled" or metadata.remote_artifacts is not None:
@@ -829,6 +788,7 @@ def _overlay_manifest_if_canonical(
             )
         return metadata
 
+    # Imported here because module_registry imports this module.
     from resolvekit.core.module_registry import (
         get_canonical_manifest_paths,
         get_manifest_overrides,
@@ -847,7 +807,6 @@ def _overlay_manifest_if_canonical(
     overrides = get_manifest_overrides().get(metadata.module_id)
     if not overrides:
         return metadata
-    # Re-validate the merged dict so structural override values (e.g.
-    # remote_artifacts: dict[str, dict]) get coerced into their Pydantic
-    # model types — model_copy(update=...) skips validation.
+    # model_copy(update=...) skips validation, which turns the nested
+    # remote_artifacts dicts into models.
     return DataPackMetadata.model_validate({**metadata.model_dump(), **overrides})

@@ -3,7 +3,7 @@
 Entities and aliases come from ``builder/data/groups.yaml``. The members of a
 published group are only in the group catalogue, so the links from countries to
 such groups that Data Commons supplies are removed. Writes into the geo staging
-SQLite DB. Idempotent on PKs: re-running produces zero net changes.
+SQLite DB. Re-running produces zero net changes.
 
 Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py
 (countries are always present in geo DBs; group entities are created here).
@@ -92,15 +92,12 @@ def _add_group(
     valid_from: str | None = group.get("valid_from")
     valid_until: str | None = group.get("valid_until")
 
-    # snapshot flag goes into attrs_json so it's visible to the resolver's
-    # _is_snapshot_entity check.
+    # core/groups/user_links.py reads this flag from the record's attributes.
     snapshot = bool(group.get("snapshot", False))
     attrs_json = '{"snapshot": true}' if snapshot else "{}"
 
-    # If the entity already existed (DC-sourced, e.g. EuropeanUnion or GroupOf7) and
-    # the YAML says snapshot=true, we'd want to UPDATE attrs_json. None of
-    # the v1 snapshot entities reuse a DC entity_id (snapshots all use the
-    # groups/* prefix), so this UPDATE path is omitted in v1. Add when needed.
+    # An existing entity keeps its attrs_json. Snapshot entries must use new
+    # groups/* IDs, not Data Commons ones such as EuropeanUnion.
 
     contribution.entities.append(
         {

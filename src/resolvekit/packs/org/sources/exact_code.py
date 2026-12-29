@@ -15,7 +15,6 @@ from resolvekit.shared.sources.code_helpers import (
     evidence_from_code_hits,
 )
 
-# Code patterns for org entities
 WIKIDATA_PATTERN = re.compile(r"^q\d+$", re.IGNORECASE)
 
 
@@ -38,7 +37,6 @@ class OrgExactCodeSource(CandidateSource):
         text = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        # Try Wikidata
         if WIKIDATA_PATTERN.match(text):
             entity_ids = ctx.store.lookup_code("wikidata", text.lower())
             for i, eid in enumerate(ctx.limit_exact(ctx.retain_eligible(entity_ids))):

@@ -5,10 +5,6 @@
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Snapshot entity resolution tests
-# ---------------------------------------------------------------------------
-
 _SNAPSHOT_CASES = [
     ("EU27", "groups/EU27_2020"),
     ("EU28", "groups/EU28"),
@@ -27,7 +23,6 @@ def test_snapshot_alias_resolves_to_expected_entity(
     alias: str,
     expected_id: str,
 ) -> None:
-    """Each snapshot alias resolves to its expected entity_id."""
     result = group_resolver.resolve(alias)
     assert result.is_resolved, (
         f"{alias!r}: expected RESOLVED but got status={result.status.value!r}"

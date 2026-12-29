@@ -1,8 +1,8 @@
-"""Unit tests for coerce_context (Layer 1 — context channel + coercion).
+"""Tests for coerce_context, the context channel and its coercion.
 
 Covers:
 - dict accepted on resolve/suggest (surface-level smoke)
-- {} ≡ None (empty dict treated as no context)
+- an empty dict is treated as no context
 - typo'd key raises UnknownContextKeyError with valid-keys list and close-match hint
 - {"country": "France"} resolves to ISO code via the country tier
 - {"country": "Georgia"} resolves to the country GEO (not the US state)
@@ -11,7 +11,7 @@ Covers:
 - rk.suggest importable and first positional is prefix
 - AmbiguousResolutionError.hint uses dict form (no "ResolutionContext(" substring)
 - key validation does not touch the store for a pure key-typo (no resolver needed
-  beyond passing one — coerce raises before any store read)
+  beyond passing one, because coerce raises before any store read)
 """
 
 from __future__ import annotations
@@ -28,10 +28,6 @@ from resolvekit.core.api.query.context import (
 )
 from resolvekit.core.errors import UnknownContextKeyError
 from resolvekit.core.model import CandidateSummary, ResolutionContext
-
-# ---------------------------------------------------------------------------
-# Minimal stub resolver — raises if its store is actually read for key-typo tests
-# ---------------------------------------------------------------------------
 
 
 class _StoreReadError(RuntimeError):
@@ -57,11 +53,6 @@ class _StubResolver:
         )
 
 
-# ---------------------------------------------------------------------------
-# _VALID_CONTEXT_KEYS metadata
-# ---------------------------------------------------------------------------
-
-
 class TestValidContextKeys:
     def test_includes_expected_fields(self) -> None:
         expected = {
@@ -76,11 +67,6 @@ class TestValidContextKeys:
 
     def test_sorted_list_matches_frozenset(self) -> None:
         assert sorted(_VALID_CONTEXT_KEYS) == _VALID_CONTEXT_KEYS_SORTED
-
-
-# ---------------------------------------------------------------------------
-# coerce_context: None and empty dict
-# ---------------------------------------------------------------------------
 
 
 class TestNoneAndEmptyDict:
@@ -99,11 +85,6 @@ class TestNoneAndEmptyDict:
         assert result is ctx
 
 
-# ---------------------------------------------------------------------------
-# coerce_context: unknown key raises UnknownContextKeyError without store access
-# ---------------------------------------------------------------------------
-
-
 class TestUnknownKeyError:
     def test_single_typo_raises_before_store_access(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
@@ -119,7 +100,6 @@ class TestUnknownKeyError:
         with pytest.raises(UnknownContextKeyError) as exc_info:
             coerce_context({"zzz_unknown": "x"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         err = exc_info.value
-        # All valid keys must appear in the hint.
         for key in _VALID_CONTEXT_KEYS_SORTED:
             assert key in (err.hint or ""), f"{key!r} missing from hint: {err.hint!r}"
 
@@ -137,11 +117,6 @@ class TestUnknownKeyError:
         # _StoreReadError would propagate if coerce_context reached the store.
         with pytest.raises(UnknownContextKeyError):
             coerce_context({"countyr": "FR"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-
-
-# ---------------------------------------------------------------------------
-# UnknownContextKeyError structure
-# ---------------------------------------------------------------------------
 
 
 class TestUnknownContextKeyErrorClass:
@@ -165,11 +140,6 @@ class TestUnknownContextKeyErrorClass:
         err = UnknownContextKeyError(["a", "b"], _VALID_CONTEXT_KEYS_SORTED)
         assert err.unknown == ["a", "b"]
         assert err.valid == _VALID_CONTEXT_KEYS_SORTED
-
-
-# ---------------------------------------------------------------------------
-# coerce_context: valid dict keys produce a ResolutionContext
-# ---------------------------------------------------------------------------
 
 
 class TestValidDictCoercion:
@@ -200,11 +170,6 @@ class TestValidDictCoercion:
         assert result is not None
         assert result.country == "US"
         assert result.languages == ["en"]
-
-
-# ---------------------------------------------------------------------------
-# AmbiguousResolutionError hint uses dict form
-# ---------------------------------------------------------------------------
 
 
 class TestAmbiguousHintDictForm:
@@ -240,11 +205,6 @@ class TestAmbiguousHintDictForm:
         assert "ResolutionContext(" not in err.hint
 
 
-# ---------------------------------------------------------------------------
-# suggest() importable from resolvekit and accepts prefix as first positional
-# ---------------------------------------------------------------------------
-
-
 class TestSuggestExport:
     def test_suggest_importable_from_resolvekit(self) -> None:
         import resolvekit as rk
@@ -269,14 +229,6 @@ class TestSuggestExport:
         resolver = _StubResolver()  # type: ignore[arg-type]
         with pytest.raises(UnknownContextKeyError):
             coerce_context({"countyr": "FR"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-
-
-# ---------------------------------------------------------------------------
-# _resolve_country_name: fixture + tests
-#
-# Uses a local resolver backed by an in-process SQLite datapack with France,
-# Georgia (country GEO), North Korea (KP), and South Korea (KR).
-# ---------------------------------------------------------------------------
 
 
 def _build_country_datapack(tmp_path: Path) -> Path:  # noqa: F821
@@ -396,7 +348,7 @@ class TestResolveCountryName:
     def test_georgia_resolves_to_country_not_us_state(
         self, country_name_resolver
     ) -> None:
-        """'Georgia' → country GEO (iso2 GE), not the US state."""
+        """'Georgia' resolves to the country GEO (iso2 GE), not the US state."""
         result = coerce_context({"country": "Georgia"}, resolver=country_name_resolver)
         assert result is not None
         assert result.country == "GE"
@@ -404,7 +356,7 @@ class TestResolveCountryName:
     def test_ambiguous_korea_raises_with_canonical_message(
         self, country_name_resolver
     ) -> None:
-        """'Korea' matches both KP and KR → raises with ambiguous message."""
+        """'Korea' matches both KP and KR."""
         with pytest.raises(ValueError) as exc_info:
             coerce_context({"country": "Korea"}, resolver=country_name_resolver)
         msg = str(exc_info.value)
@@ -415,7 +367,6 @@ class TestResolveCountryName:
     def test_unresolvable_name_raises_with_canonical_message(
         self, country_name_resolver
     ) -> None:
-        """'Atlantis' cannot be resolved → raises with unresolvable message."""
         with pytest.raises(ValueError) as exc_info:
             coerce_context({"country": "Atlantis"}, resolver=country_name_resolver)
         msg = str(exc_info.value)

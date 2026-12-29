@@ -1,5 +1,3 @@
-"""Tests for calibration adapters."""
-
 from __future__ import annotations
 
 import json
@@ -20,10 +18,6 @@ from resolvekit.calibration.adapters.multilingual_names import (
     multilingual_generate_geo_pairs,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_mock_store(mapping: dict[tuple[str, str], list[str]]) -> MagicMock:
     """Build a mock EntityStore where lookup_code uses ``mapping``."""
@@ -36,15 +30,9 @@ def _make_mock_store(mapping: dict[tuple[str, str], list[str]]) -> MagicMock:
     return store
 
 
-# ---------------------------------------------------------------------------
-# test_cldr_generate_geo_pairs
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.integration
 def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
     """Mock CLDR JSON files in a zip and verify output format + ISO mapping."""
-    # Build a fake CLDR zip
     zip_path = tmp_path / "cldr-fixture.zip"
     territories_data = {
         "main": {
@@ -53,8 +41,8 @@ def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
                     "territories": {
                         "US": "United States",
                         "FR": "France",
-                        "001": "World",  # numeric — should be skipped
-                        "US-alt-short": "US",  # alt variant — should be skipped
+                        "001": "World",  # numeric, so skipped
+                        "US-alt-short": "US",  # alt variant, so skipped
                     }
                 }
             }
@@ -64,7 +52,6 @@ def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr(inner_path, json.dumps(territories_data))
 
-    # Store: "us" → ["country/USA"], "fr" → ["country/FRA"]
     store = _make_mock_store(
         {
             ("iso2", "us"): ["country/USA"],
@@ -72,7 +59,6 @@ def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
         }
     )
 
-    # Patch module-level _download to return our fake zip
     with patch("resolvekit.calibration.adapters.cldr._download", return_value=zip_path):
         examples = cldr_generate_geo_pairs(store=store, languages=["en"])
 
@@ -81,7 +67,6 @@ def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
 
     assert "United States" in query_texts
     assert "France" in query_texts
-    # Numeric codes and alt variants should be absent
     assert "World" not in query_texts
     assert "US" not in query_texts
 
@@ -95,11 +80,6 @@ def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
         assert ex.label is None
 
 
-# ---------------------------------------------------------------------------
-# test_geonames_parse_row (module-level function)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.integration
 def test_geonames_adapter_parse_line() -> None:
     """Unit test for GeoNames TSV row parsing via module-level _parse_row."""
@@ -107,7 +87,7 @@ def test_geonames_adapter_parse_line() -> None:
     geonameid_to_iso2 = {"2635167": "gb"}
     languages: frozenset[str] = frozenset(["en", "zh"])
 
-    # Valid English name row — bridges via geonameId → iso2 → entity
+    # A valid English row reaches the entity through geonameId then iso2
     row = ["1234", "2635167", "en", "United Kingdom", "1", "", "", "", "", ""]
     result = _parse_row(row, store, geonameid_to_iso2, languages)
     assert result is not None
@@ -116,7 +96,6 @@ def test_geonames_adapter_parse_line() -> None:
     assert result.source_adapter == "geonames"
     assert result.domain == "geo"
 
-    # Skip 'link' isolanguage
     row_link = [
         "5678",
         "2635167",
@@ -131,11 +110,9 @@ def test_geonames_adapter_parse_line() -> None:
     ]
     assert _parse_row(row_link, store, geonameid_to_iso2, languages) is None
 
-    # Skip 'iata' isolanguage
     row_iata = ["9012", "2635167", "iata", "LHR", "", "", "", "", "", ""]
     assert _parse_row(row_iata, store, geonameid_to_iso2, languages) is None
 
-    # Unknown geonameId not in mapping — returns None
     row_unknown = ["9999", "9999999", "en", "Atlantis", "", "", "", "", "", ""]
     assert _parse_row(row_unknown, store, geonameid_to_iso2, languages) is None
 
@@ -143,18 +120,13 @@ def test_geonames_adapter_parse_line() -> None:
     row_zh = ["4444", "2635167", "zh", "英国", "", "", "", "", "", ""]
     assert _parse_row(row_zh, store, geonameid_to_iso2, languages) is not None
 
-    # Hindi is not in our language set — filtered out
+    # Hindi is not in the language set, so it is filtered out
     row_hi = ["6666", "2635167", "hi", "यूनाइटेड किंगडम", "", "", "", "", "", ""]
     assert _parse_row(row_hi, store, geonameid_to_iso2, languages) is None
 
     # languages=None means accept all
     row_ja = ["5555", "2635167", "ja", "イギリス", "", "", "", "", "", ""]
     assert _parse_row(row_ja, store, geonameid_to_iso2, None) is not None
-
-
-# ---------------------------------------------------------------------------
-# test_adapter_skips_unmapped_entities
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.integration
@@ -184,11 +156,6 @@ def test_adapter_skips_unmapped_entities(tmp_path: Path) -> None:
     assert examples == []
 
 
-# ---------------------------------------------------------------------------
-# test_multilingual_names
-# ---------------------------------------------------------------------------
-
-
 def _build_multilingual_zip(zip_path: Path) -> None:
     """Materialize a multi-language CLDR zip for testing."""
     territories_by_lang = {
@@ -199,8 +166,8 @@ def _build_multilingual_zip(zip_path: Path) -> None:
             "GB": "Vereinigtes Königreich",
             "GB-alt-short": "UK",
             "GB-alt-variant": "UK (variant — should be skipped)",
-            "001": "Welt",  # numeric — should be skipped
-            "ZZ": "Unbekannte Region",  # unmappable — store returns []
+            "001": "Welt",  # numeric, so skipped
+            "ZZ": "Unbekannte Region",  # unmappable, as the store returns []
         },
         "ar": {
             "DE": "ألمانيا",
@@ -330,7 +297,7 @@ def test_multilingual_names_iso3_fallback(tmp_path: Path) -> None:
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr(inner, json.dumps(territories))
 
-    # Store has these only by iso3, not iso2 (matches our real data).
+    # Store has these only by iso3, as the bundled data does.
     store = _make_mock_store(
         {
             ("iso3", "xkx"): ["country/XKS"],
@@ -370,7 +337,6 @@ def test_multilingual_names_adapter_emits_pairs(tmp_path: Path) -> None:
         examples = multilingual_generate_geo_pairs(store=store, languages=["de"])
 
     assert examples
-    # Every example must point at a country we mocked.
     expected_ids = {"country/DEU", "country/USA", "country/GBR"}
     assert {e.expected_entity_id for e in examples} <= expected_ids
 
@@ -384,6 +350,5 @@ def test_multilingual_names_adapter_emits_pairs(tmp_path: Path) -> None:
 def test_multilingual_languages_constants_match_un_official() -> None:
     """UN-official set is the documented six languages."""
     assert UN_OFFICIAL_LANGUAGES == ("en", "es", "fr", "ru", "zh", "ar")
-    # Extended set adds breadth without duplication.
     assert set(UN_OFFICIAL_LANGUAGES).issubset(set(EXTENDED_LANGUAGES))
     assert "de" in EXTENDED_LANGUAGES

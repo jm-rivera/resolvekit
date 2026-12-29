@@ -1,38 +1,25 @@
-"""resolvekit adapter — the system under test.
+"""resolvekit adapter, the system under test.
 
 Supports: entity_type={"country", "admin1", "admin2", "admin3", "admin4", "admin5",
 "city", "country_region", "continent", "continental_union", "world_region", "org"},
 language={"en"}.
 
 Two registered modes:
-  resolvekit       — pass_hints=False: no context, resolver figures it out from scratch.
-  resolvekit_typed — pass_hints=True:  passes entity_type + language from the dataset row.
-                     Scores reflect a caller with structured input available. The type
-                     hint is hierarchy-aware (a "city" hint admits places stored at any
-                     admin level). Supplying hints improves accuracy and substantially
-                     lowers wrong-match rate versus the no-hint mode: on geo_countries_en
-                     (ISO-only, n=4431) typed scores 0.679 vs plain 0.655, with
-                     wrong-match falling to 0.024 from 0.054. On the multilingual set
-                     resolvekit now leads (plain 0.622, typed 0.619) ahead of the
-                     specialist multilingual tools (hdx_python_country 0.583,
-                     countryguess 0.532) — the per-pack normalization contract closed
-                     the prior gap on es/fr/de.
+  resolvekit        pass_hints=False. No context is passed.
+  resolvekit_typed  pass_hints=True. Passes entity_type and language from the
+                    dataset row, as a caller with structured input would. The type
+                    hint is hierarchy-aware (a "city" hint admits places stored at
+                    any admin level).
 
 Footprint notes (see benchmarks/README.md for full detail):
   - Cold-start:  ~1.6 s (composed-SQLite cache; first-ever build ~15 s, then cached).
   - Construction/exact-lookup RSS: ~49 MB (SymSpell indexes are lazy-built).
   - Benchmark profiled peak RSS: ~125 MB (full geo suite, typed queries).
-  - No-hint fuzzy query over deep admin/city tiers: ~1.3 GB RSS — inherent cost
-    of SymSpell over ~720 k names; most callers never hit this path (opt-in tiers).
+  - No-hint fuzzy query over deep admin/city tiers: ~1.3 GB RSS, the cost of
+    SymSpell over ~720 k names. These tiers are opt-in.
   - Wheel: ~9 MB (code + country pack); deep geo data (~812 MB) is on-demand.
 
-Notes on entity_type extensions:
-  country_region  — treated as admin1 internally (US states, provinces, etc.)
-  continent       — geo.continent pack
-  continental_union — geo.continental_union pack
-  world_region    — geo.region pack
-  admin5          — geo.admin5 pack
-  org             — org pack (not yet loaded by default; resolves via geo fallback)
+``org`` has no entry in ``_ENTITY_TYPE_MAP``, so no type hint is passed for it.
 """
 
 from __future__ import annotations
@@ -43,10 +30,8 @@ from benchmarks.core.kernel import Query, Response
 from benchmarks.core.toolspec import ToolSpec
 from benchmarks.tools._util import _pkg_version
 
-# Maps benchmark dataset entity_type values to the geo pack's internal entity_type
-# prefix used in EntityRecord.entity_type (e.g. "country" → "geo.country").
-# country_region maps to admin1 because it represents sub-national regions
-# (US states, Indian states, Mexican states, etc.) — same level in the geo hierarchy.
+# Dataset entity_type to EntityRecord.entity_type. country_region holds
+# sub-national regions such as US states, so it maps to admin1.
 _ENTITY_TYPE_MAP: dict[str, str] = {
     "country": "geo.country",
     "admin1": "geo.admin1",
@@ -61,8 +46,6 @@ _ENTITY_TYPE_MAP: dict[str, str] = {
     "world_region": "geo.region",
 }
 
-# The full set of entity types the resolvekit adapter will attempt, including
-# continents, regions, and admin5 variants.
 _GEO_ENTITY_TYPES: frozenset[str] = frozenset(
     {
         "country",

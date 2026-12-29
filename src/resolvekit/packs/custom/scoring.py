@@ -1,4 +1,4 @@
-"""Custom-domain scorer — heuristic-only, no model or calibrator."""
+"""Heuristic scorer for the custom domain, with no model or calibrator."""
 
 from __future__ import annotations
 
@@ -12,12 +12,10 @@ from resolvekit.shared.scoring_base import PackScorer
 # Score constants: exact_code wins, then exact_name, then fuzzy/fts.
 EXACT_CODE_SCORE = 0.95
 EXACT_NAME_SCORE = 0.90
-# Fuzzy: 0.5 + edit_sim*0.35 + token_sim*0.1, capped at 0.89
 FUZZY_BASE = 0.5
 FUZZY_EDIT_WEIGHT = 0.35
 FUZZY_TOKEN_WEIGHT = 0.10
 FUZZY_CAP = 0.89
-# FTS: 0.4 + bm25_norm*0.4
 FTS_BASE = 0.4
 FTS_BONUS = 0.4
 FALLBACK_SCORE = 0.3
@@ -27,7 +25,7 @@ class CustomScorer(PackScorer):
     """Heuristic scorer for custom-domain entities.
 
     Tier order: exact_code (0.95) > exact_name (0.90) > fuzzy (≤0.89) > fts > 0.3.
-    No model or calibrator is used; calibration is an explicit non-goal for custom packs.
+    Custom packs use no model or calibrator.
     """
 
     @override

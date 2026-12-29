@@ -242,7 +242,7 @@ class TestDownloadModuleData:
         package_dir: Path,
         uppercase: bool,
     ) -> None:
-        """metadata.json is copied from the wheel; sqlite is fetched + renamed."""
+        """metadata.json is copied from the wheel. sqlite is fetched and renamed."""
         sqlite_content = b"fake sqlite content for testing"
         if uppercase:
             assert remote_metadata.remote_artifacts
@@ -292,7 +292,7 @@ class TestDownloadModuleData:
         remote_metadata_multi: DataPackMetadata,
         tmp_path: Path,
     ) -> None:
-        """sqlite AND symspell.dict are both fetched + renamed to local filenames."""
+        """sqlite and symspell.dict are both fetched and renamed to local filenames."""
         pkg = tmp_path / "package_datapack"
         pkg.mkdir()
         remote_metadata_multi.to_file(pkg / "metadata.json")
@@ -368,12 +368,9 @@ class TestDownloadModuleData:
         self,
         remote_metadata_multi: DataPackMetadata,
     ) -> None:
-        """is_cached returns False when sqlite is present but a declared
-        artifact (symspell.dict) is missing — defends against a half-cache
-        that slipped past the atomic-download guarantee."""
+        """is_cached returns False when sqlite is present and symspell.dict is missing."""
         cache_dir = _module_cache_dir(remote_metadata_multi.module_id)
         cache_dir.mkdir(parents=True)
-        # Only sqlite, no symspell.dict
         (cache_dir / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
         assert is_cached(remote_metadata_multi) is False
 
@@ -506,8 +503,9 @@ class TestReleaseBaseUrlOverride:
 
 
 class TestProgressbarFallback:
-    """Pooch's progress bar requires tqdm, which resolvekit does not depend
-    on — downloads must work silently when tqdm is not installed."""
+    """Pooch's progress bar needs tqdm, which resolvekit does not depend on.
+
+    Downloads must work silently without it."""
 
     def test_progressbar_available_reflects_tqdm_presence(
         self, monkeypatch: pytest.MonkeyPatch

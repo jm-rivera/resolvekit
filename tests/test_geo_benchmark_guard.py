@@ -1,11 +1,8 @@
-"""Geo benchmark guard for M5 (markdown / HTML normalization).
+"""Guards for markdown and HTML normalization in the geo pack.
 
-Two guards:
-  1. Accuracy table  — 12 representative queries → expected entity_ids.
-  2. Latency gate    — p50 latency with M5 flags enabled must be within
-                       15% of an inline baseline measured with flags off.
-                       This is machine-independent: we compare flag-off vs
-                       flag-on on the same box in the same test run.
+One test checks that representative queries resolve. The other checks that p50
+latency with the flags on is within 15% of a baseline with them off, measured in
+the same run.
 """
 
 from __future__ import annotations
@@ -21,10 +18,6 @@ import pytest
 from resolvekit.core.api import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.model import ResolutionStatus
-
-# ---------------------------------------------------------------------------
-# Fixtures — module-scoped so the DB is created once for all tests
-# ---------------------------------------------------------------------------
 
 _DATAPACK_SCHEMA = """
     CREATE TABLE entities (
@@ -75,7 +68,6 @@ _DATAPACK_META = {
 
 @pytest.fixture(scope="module")
 def guard_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Module-scoped minimal geo datapack used by all guard tests."""
     tmp = tmp_path_factory.mktemp("geo_guard")
     conn = sqlite3.connect(tmp / "entities.sqlite")
     conn.executescript(_DATAPACK_SCHEMA)
@@ -87,15 +79,10 @@ def guard_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def geo_resolver(guard_datapack: Path):
-    """Module-scoped resolver (M5 flags on via GEO_NORMALIZATION_PROFILE)."""
     resolver = Resolver.from_datapacks(datapack_paths=[guard_datapack], domains=["geo"])
     yield resolver
     resolver.close()
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 _N_LATENCY = 500  # unique synthetic queries per resolver for latency gate
 
@@ -115,14 +102,10 @@ def _measure_pair_ms(
     return median(baseline), median(flagged)
 
 
-# ---------------------------------------------------------------------------
-# 12-row accuracy table
-# ---------------------------------------------------------------------------
-
 # Each row: (raw_query, expected_entity_id)
 # The fixture has:
-#   country/USA — canonical "United States", codes iso2=US iso3=USA
-#   country/GBR — canonical "United Kingdom", codes iso2=GB iso3=GBR
+#   country/USA  canonical "United States", codes iso2=US iso3=USA
+#   country/GBR  canonical "United Kingdom", codes iso2=GB iso3=GBR
 _ACCURACY_TABLE: list[tuple[str, str]] = [
     # Plain-text canonical names
     ("United States", "country/USA"),
@@ -133,17 +116,17 @@ _ACCURACY_TABLE: list[tuple[str, str]] = [
     # ISO-3 codes
     ("USA", "country/USA"),
     ("GBR", "country/GBR"),
-    # Markdown bold (M5 — geo profile strips ** markers)
+    # Markdown bold (the geo profile strips ** markers)
     ("**United States**", "country/USA"),
-    # Markdown italic (M5)
+    # Markdown italic
     ("_United Kingdom_", "country/GBR"),
-    # Markdown heading (M5 — leading # stripped)
+    # Markdown heading (leading # stripped)
     ("# United States", "country/USA"),
-    # HTML numeric entity &#85; → 'U', giving "US" (M5 decode)
+    # HTML numeric entity &#85; decodes to 'U', giving "US"
     ("&#85;S", "country/USA"),
-    # Blockquote marker (M5 — leading > stripped)
+    # Blockquote marker (leading > stripped)
     ("> United Kingdom", "country/GBR"),
-    # Code marker (M5 — backtick stripped)
+    # Code marker (backtick stripped)
     ("`United States`", "country/USA"),
 ]
 
@@ -152,7 +135,6 @@ _ACCURACY_TABLE: list[tuple[str, str]] = [
 def test_geo_accuracy_table(
     geo_resolver: Resolver, query: str, expected_entity_id: str
 ) -> None:
-    """Each representative query resolves to the expected entity."""
     result = geo_resolver.resolve(query)
     assert result.status == ResolutionStatus.RESOLVED, (
         f"Expected RESOLVED for {query!r}, got {result.status} "
@@ -163,34 +145,22 @@ def test_geo_accuracy_table(
     )
 
 
-# ---------------------------------------------------------------------------
-# Latency gate
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.slow
 def test_geo_latency_p50_within_15pct_of_no_flag_baseline(
     guard_datapack: Path,
 ) -> None:
-    """p50 latency with M5 flags enabled is within 15% of flag-off baseline.
+    """p50 latency with the flags on is within 15% of the flag-off baseline.
 
-    Uses synthetic queries (pool of N unique strings) so the result is
-    machine-independent: we compare flag-off vs flag-on in the same process.
-
-    Note: the guard datapack is minimal (2 entities); absolute latencies will
-    be much lower than the real geo dataset.  The gate checks *relative*
-    overhead, not absolute performance. The 15% budget and absolute gate are
-    enforced by separate benchmark runs.
+    The datapack has two entities, so the gate measures relative overhead only.
     """
     from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
 
-    # Flag-OFF profile: same as geo but with M5 passes disabled
+    # The geo profile with markdown stripping and entity decoding off
     no_flag_profile = GEO_NORMALIZATION_PROFILE.model_copy(
         update={"strip_markdown_formatting": False, "decode_html_entities": False}
     )
 
-    # Plain-text queries without hint chars — the short-circuit fires for
-    # flag-on too, so we measure only the cost of _MD_HTML_HINT_RE.search().
+    # Queries without markup, so flag-on pays only for _MD_HTML_HINT_RE.search()
     queries = [f"entity_{i}" for i in range(_N_LATENCY)]
 
     # The runner takes its own copy of the pack profile during construction.

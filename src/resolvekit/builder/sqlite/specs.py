@@ -1,8 +1,7 @@
 """Data-driven INSERT spec for the four public SQLite tables.
 
-Mirrors the ``TABLE_DIFF_SPECS`` pattern from ``diff.py``.  Each entry carries
-the per-table default conflict policy and the frozen column list so every INSERT
-site can be driven by the same spec rather than hand-rolling column lists.
+Like ``TABLE_DIFF_SPECS`` in ``diff.py``. Each entry holds a table's default
+conflict policy and frozen column list, for every INSERT to use.
 """
 
 from __future__ import annotations
@@ -71,9 +70,8 @@ def insert_prefix(table: str, *, conflict: str | None = None) -> str:
 
     ``table`` must be a key in ``TABLE_INSERT_SPECS``.  ``conflict`` overrides
     the table's default when supplied; it must be one of ``"REPLACE"`` or
-    ``"IGNORE"``.  All identifier names are validated against
-    ``SQLITE_IDENTIFIER_RE`` — only the hardcoded spec values reach the SQL
-    string; no caller-supplied data is interpolated.
+    ``"IGNORE"``.  Identifiers are validated against ``SQLITE_IDENTIFIER_RE``.
+    Only hardcoded spec values reach the SQL string.
     """
     spec = TABLE_INSERT_SPECS.get(table)
     if spec is None:
@@ -85,7 +83,6 @@ def insert_prefix(table: str, *, conflict: str | None = None) -> str:
             f"conflict must be one of {_VALID_CONFLICTS!r}, got {resolved_conflict!r}"
         )
 
-    # Validate the table identifier (hardcoded via spec key, but gated for safety).
     if SQLITE_IDENTIFIER_RE.fullmatch(table) is None:
         raise ValueError(f"Invalid SQL identifier: {table!r}")
 

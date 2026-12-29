@@ -1,4 +1,4 @@
-"""CLDR builder — emits canonical country names per language."""
+"""CLDR builder for canonical country names per language."""
 
 from __future__ import annotations
 

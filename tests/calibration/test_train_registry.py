@@ -10,10 +10,6 @@ from resolvekit.calibration.train import ADAPTER_REGISTRY, run_adapters
 from resolvekit.core.model.entity import EntityRecord, NameRecord
 from tests.conftest import MockEntityStore
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_geo_store() -> MockEntityStore:
     """Small offline store with two countries, enough for synthetic adapter."""
@@ -45,13 +41,7 @@ def _make_geo_store() -> MockEntityStore:
     return MockEntityStore(entities=records)
 
 
-# ---------------------------------------------------------------------------
-# Registry shape assertions (parts 1 + 2)
-# ---------------------------------------------------------------------------
-
-
 def test_adapter_registry_geo_keys() -> None:
-    """geo registry contains exactly the expected adapters."""
     assert sorted(ADAPTER_REGISTRY["geo"]) == [
         "cldr",
         "geonames",
@@ -62,22 +52,14 @@ def test_adapter_registry_geo_keys() -> None:
 
 
 def test_adapter_registry_org_keys() -> None:
-    """org registry contains exactly the expected adapters."""
     assert sorted(ADAPTER_REGISTRY["org"]) == ["synthetic", "wikidata"]
 
 
 def test_adapter_registry_all_callable() -> None:
-    """Every registry value is callable."""
     assert all(callable(v) for d in ADAPTER_REGISTRY.values() for v in d.values())
 
 
-# ---------------------------------------------------------------------------
-# run_adapters smoke test (part 3) — offline, deterministic
-# ---------------------------------------------------------------------------
-
-
 def test_run_adapters_synthetic_geo_offline() -> None:
-    """run_adapters with the synthetic adapter returns non-empty LabeledExamples offline."""
     store = _make_geo_store()
     examples = run_adapters("geo", ["synthetic"], store)
     assert len(examples) > 0

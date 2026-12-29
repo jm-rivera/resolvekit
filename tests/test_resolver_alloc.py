@@ -1,8 +1,4 @@
-"""One weakref per batch.
-
-Verifies that ``bulk()`` allocates exactly one
-``weakref.ref`` object for the entire batch, not one per result.
-"""
+"""bulk() allocates one ``weakref.ref`` for the whole batch."""
 
 from __future__ import annotations
 
@@ -14,10 +10,6 @@ import pytest
 
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_resolver() -> Resolver:
@@ -34,17 +26,7 @@ def _no_match(query_text: str | None = None) -> ResolutionResult:
     )
 
 
-# ---------------------------------------------------------------------------
-# Core test: one weakref per batch
-# ---------------------------------------------------------------------------
-
-
 def test_resolver_alloc_per_batch_one_weakref(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A single ``weakref.ref`` object is reused across all results in one batch.
-
-    Implementation note: we intercept ``_resolve_inner`` to capture the
-    ``_self_ref`` kwarg passed down from ``bulk()``.
-    """
     resolver = _make_resolver()
 
     created_refs: list[weakref.ref] = []
@@ -75,7 +57,6 @@ def test_resolver_alloc_per_batch_one_weakref(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_resolver_alloc_weakref_is_valid_ref() -> None:
-    """The shared weakref.ref resolves back to the resolver."""
     resolver = _make_resolver()
 
     captured_refs: list[weakref.ref] = []
@@ -114,13 +95,11 @@ def test_resolver_alloc_different_batches_may_share_or_create() -> None:
     batch_refs.append(list(current_batch))
     current_batch.clear()
 
-    # Each batch has one distinct ref object used throughout.
     for batch in batch_refs:
         assert len({id(r) for r in batch}) == 1
 
 
 def test_resolve_inner_sets_resolver_ref_on_result() -> None:
-    """``_resolve_inner`` sets ``result._explainer`` after model_copy."""
     from resolvekit.core.model.result import (
         ReasonCode,
         ResolutionResult,
@@ -131,7 +110,6 @@ def test_resolve_inner_sets_resolver_ref_on_result() -> None:
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
 
-    # Make runner.resolve return a bare result (no _explainer set).
     bare = ResolutionResult(
         status=ResolutionStatus.NO_MATCH,
         reasons=[ReasonCode.NO_CANDIDATES],
@@ -145,7 +123,6 @@ def test_resolve_inner_sets_resolver_ref_on_result() -> None:
         include_entity=False,
         timeout=None,
     )
-    # After _resolve_inner, _explainer should be set.
     assert result._explainer is not None
     assert result._explainer() is resolver
 

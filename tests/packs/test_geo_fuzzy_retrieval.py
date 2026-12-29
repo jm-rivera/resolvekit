@@ -5,8 +5,6 @@ from pathlib import Path
 
 
 class TestGeoFuzzyRetrievalSource:
-    """Tests for the fuzzy retrieval (independent candidate generation) source."""
-
     def test_source_properties(self):
         from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
 
@@ -14,7 +12,7 @@ class TestGeoFuzzyRetrievalSource:
         assert source.name == "geo_fuzzy_retrieval"
 
     def test_retrieves_candidates(self):
-        """Source must be a true retrieval source, not a reranker."""
+        """The source runs in the retrieval phase."""
         from resolvekit.extensions import SourcePhase
         from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
 
@@ -22,7 +20,6 @@ class TestGeoFuzzyRetrievalSource:
         assert source.phase is SourcePhase.RETRIEVE
 
     def test_no_dict_returns_empty(self):
-        """When no SymSpell dictionary is provided, generate returns empty list."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             GenerationContext,
@@ -49,7 +46,7 @@ class TestGeoFuzzyRetrievalSource:
             def bulk_get_entities(self, entity_ids):
                 return {}
 
-        source = GeoFuzzyRetrievalSource()  # No dictionary path
+        source = GeoFuzzyRetrievalSource()
         assert source._sym_spell is None
 
         query = Query(
@@ -125,8 +122,10 @@ class TestGeoFuzzyRetrievalSource:
             Path(dict_path).unlink()
 
     def test_exact_query_returns_empty(self):
-        """When all words correct correctly to themselves, no candidates are returned
-        (the corrected phrase equals the original — other sources handle this case)."""
+        """A query whose words all correct to themselves returns nothing.
+
+        Other sources handle the unchanged phrase.
+        """
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -183,15 +182,12 @@ class TestGeoFuzzyRetrievalSource:
                 trace=NullTraceSink(),
             )
             evidence = source.generate(ctx)
-            # Corrected phrase == original phrase => return []
             assert evidence == []
-            # Store should NOT have been called since no correction was made
             assert MockStore.called is False
         finally:
             Path(dict_path).unlink()
 
     def test_typo_query_finds_corrected_entity_via_exact_lookup(self):
-        """A typo query corrects words and finds the entity via exact name lookup."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -227,8 +223,7 @@ class TestGeoFuzzyRetrievalSource:
             def bulk_get_entities(self, entity_ids):
                 return {}
 
-        # Dictionary contains individual words for per-word correction
-        # "untied" -> "united", "states" -> "states"
+        # The dictionary holds single words, which correct "untied" to "united".
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("united\t1000000\n")
             f.write("states\t1000000\n")
@@ -264,7 +259,6 @@ class TestGeoFuzzyRetrievalSource:
             Path(dict_path).unlink()
 
     def test_typo_query_falls_back_to_fts_when_no_exact_match(self):
-        """When exact lookup finds nothing, FTS is tried for the corrected phrase."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -289,7 +283,7 @@ class TestGeoFuzzyRetrievalSource:
                 return []
 
             def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []  # No exact match
+                return []
 
             def search_fulltext(self, query_norm, fields=None, limit=10):
                 if "united" in query_norm:
@@ -332,7 +326,6 @@ class TestGeoFuzzyRetrievalSource:
             Path(dict_path).unlink()
 
     def test_respects_budget(self):
-        """Source should not return more candidates than the budget allows."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -357,7 +350,6 @@ class TestGeoFuzzyRetrievalSource:
                 return []
 
             def lookup_name_exact(self, value_norm, name_kinds=None):
-                # Return many matches
                 return [f"geo/{i}" for i in range(20)]
 
             def search_fulltext(self, query_norm, fields=None, limit=10):
@@ -394,7 +386,6 @@ class TestGeoFuzzyRetrievalSource:
             Path(dict_path).unlink()
 
     def test_geo_pack_includes_source(self):
-        """GeoPack.sources should include GeoFuzzyRetrievalSource."""
         from resolvekit.packs.geo import GeoPack
         from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
 
@@ -403,7 +394,6 @@ class TestGeoFuzzyRetrievalSource:
         assert GeoFuzzyRetrievalSource in source_types
 
     def test_geo_pack_fuzzy_retrieval_before_fuzzy_reranker(self):
-        """GeoFuzzyRetrievalSource must appear before GeoFuzzySource in the pipeline."""
         from resolvekit.packs.geo import GeoPack
         from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
         from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource

@@ -23,7 +23,7 @@ class PlattCalibrator(BaseModel):
     fit_n_samples: int
 
     def predict(self, raw_score: float, *, query_len: int | None = None) -> float:
-        """Apply Platt scaling: sigmoid(a * raw_score + b)."""
+        """Apply Platt scaling: ``1 / (1 + exp(a * raw_score + b))``."""
         logit = self.a * raw_score + self.b
         logit = max(-30.0, min(30.0, logit))
         return 1.0 / (1.0 + math.exp(logit))
@@ -64,7 +64,6 @@ class IsotonicCalibrator(BaseModel):
         if raw_score >= self.xs[-1]:
             return self.ys[-1]
 
-        # Binary search for the interval
         idx = bisect.bisect_right(self.xs, raw_score) - 1
         x0, x1 = self.xs[idx], self.xs[idx + 1]
         y0, y1 = self.ys[idx], self.ys[idx + 1]
@@ -110,7 +109,6 @@ class StratifiedCalibrator(BaseModel):
         return self.long_calibrator.predict(raw_score)
 
 
-# Union type for all calibrator variants
 Calibrator = Annotated[
     PlattCalibrator | IsotonicCalibrator | StratifiedCalibrator,
     Field(discriminator="method"),

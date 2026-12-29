@@ -29,7 +29,7 @@ from resolvekit.packs.custom.sources import (
 from resolvekit.shared.constraints import TypeConstraint
 from resolvekit.shared.sources.selection import select_sources
 
-# Custom normalization profile: standard NFKC + casefold + whitespace collapse.
+# NFC, casefold and whitespace collapse.
 # No punctuation stripping (user data may have meaningful punctuation like
 # "A-1" product codes) and no diacritics removal (names may use them).
 CUSTOM_NORMALIZATION_PROFILE = NormalizationProfile(
@@ -44,17 +44,17 @@ CUSTOM_NORMALIZATION_PROFILE = NormalizationProfile(
 class GenericPack:
     """Generic (custom-domain) pack.
 
-    Domain-agnostic sources, a heuristic scorer, and caller-supplied type scope —
+    Domain-agnostic sources, a heuristic scorer, and caller-supplied type scope,
     suitable for any programmatically-built record set (products, projects,
     custom entities, etc.).
 
     Sources (in pipeline order):
-    1. CustomExactCodeSource        — catch-all ``lookup_code_any``; raw 1.0
-    2. CustomExactNameSource        — canonical raw 1.0, alias raw 0.95
-    3. CustomFTSSource              — BM25 ranked FTS
-    4. CustomFoldedNameSource       — the owners of a name that ``parse()`` found
+    1. CustomExactCodeSource          catch-all ``lookup_code_any``; raw 1.0
+    2. CustomExactNameSource          canonical raw 1.0, alias raw 0.95
+    3. CustomFTSSource                BM25 ranked FTS
+    4. CustomFoldedNameSource         the owners of a name that ``parse()`` found
                                       without its accents; idle elsewhere
-    5. CustomFuzzyRetrievalSource   — generating brute-force RapidFuzz over the
+    5. CustomFuzzyRetrievalSource     generating brute-force RapidFuzz over the
                                       store's materialized name list; emits
                                       FUZZY-tier evidence so typo'd queries that
                                       FTS cannot tokenize-match still produce
@@ -64,7 +64,7 @@ class GenericPack:
                                       Callers needing stricter precision can raise
                                       ``confidence_threshold`` above the 0.89 FUZZY
                                       cap to suppress fuzzy-tier results.
-    6. CustomFuzzySource            — reranks existing candidates with
+    6. CustomFuzzySource              reranks existing candidates with
                                       ``fuzzy_edit_sim`` / ``fuzzy_token_sim``
                                       signals (rerank phase)
 
@@ -172,7 +172,7 @@ class GenericPack:
         return self._merge_normalizer
 
     def candidate_ordering_key(self, entity_type: str) -> int | None:
-        """Custom pack has no candidate ordering opinion."""
+        """Return None, so that custom types do not affect candidate order."""
         return None
 
     def get_source(self, name: str) -> CandidateSource | None:

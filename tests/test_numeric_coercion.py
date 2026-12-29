@@ -1,11 +1,4 @@
-"""Unit tests for numeric-input coercion helpers and bulk integration.
-
-Covers:
-- _numeric_to_str: int / float canonical string conversion
-- coerce_lookup_input: scalar and collection-element coercion
-- bulk() input containers include list, tuple, dict, pandas, polars, numpy
-- resolve() / resolve_id() TypeError surface for bool and unsupported types
-"""
+"""Tests for numeric input coercion in lookups and bulk()."""
 
 from __future__ import annotations
 
@@ -15,10 +8,6 @@ from typing import Any
 import pytest
 
 from resolvekit.core.util.lookup_input import _numeric_to_str, coerce_lookup_input
-
-# ---------------------------------------------------------------------------
-# _numeric_to_str unit tests
-# ---------------------------------------------------------------------------
 
 
 class TestNumericToStr:
@@ -41,7 +30,7 @@ class TestNumericToStr:
         assert _numeric_to_str(840.5) == "840.5"
 
     def test_nan_falls_back_to_str(self) -> None:
-        # NaN is not equal to its int cast — falls back to str().
+        # NaN has no int form, so it falls back to str()
         result = _numeric_to_str(float("nan"))
         assert result == "nan"
 
@@ -51,11 +40,6 @@ class TestNumericToStr:
 
     def test_large_integral_float(self) -> None:
         assert _numeric_to_str(1_000_000.0) == "1000000"
-
-
-# ---------------------------------------------------------------------------
-# _coerce_item_to_str unit tests
-# ---------------------------------------------------------------------------
 
 
 class TestLookupInputCoercion:
@@ -114,14 +98,7 @@ def test_bulk_accepts_numpy_scalars_in_mixed_and_pandas_object_rows() -> None:
         assert resolver.bulk(values=series, to="iso3").tolist() == ["AFG", "AFG", "FRA"]
 
 
-# ---------------------------------------------------------------------------
-# resolve() / resolve_id() TypeError surface (no data needed — uses mock)
-# ---------------------------------------------------------------------------
-
-
 class TestResolveTypeErrors:
-    """TypeError is raised for bool and other unsupported scalar types."""
-
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
         from resolvekit.core.api.resolver import Resolver

@@ -1,8 +1,4 @@
-"""Shared fixtures for parse tests.
-
-``parse_geo_datapack``: session-scoped minimal DataPack with Kenya and Somalia
-(plus USA and GBR for completeness) — no calibrator, no checksum issues.
-"""
+"""Shared fixtures for parse tests."""
 
 from __future__ import annotations
 
@@ -26,8 +22,7 @@ if TYPE_CHECKING:
 def parse_geo_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Minimal geo DataPack with Kenya, Somalia, USA, and GBR.
 
-    Session-scoped; no calibrator artifact so no checksum mismatch.
-    Used by parse API / bulk / import-guard tests.
+    Session-scoped, with no calibrator artifact.
     """
     tmp_path = tmp_path_factory.mktemp("parse_geo_datapack")
     db_path = tmp_path / "entities.sqlite"
@@ -116,12 +111,7 @@ def parse_geo_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def parse_geo_resolver(parse_geo_datapack: Path) -> Resolver:
-    """Resolver backed by the parse_geo_datapack (Kenya, Somalia, USA, GBR).
-
-    Uses RoutingMode.AUTO so tests verify that parse() works on a
-    normally-constructed resolver (the domain-pinning via entity_types
-    in _resolve_one must avoid the AUTO-mode guard).
-    """
+    """Resolver backed by the parse_geo_datapack (Kenya, Somalia, USA, GBR)."""
     from resolvekit.core.api.resolver import Resolver
 
     return Resolver.from_datapacks(datapack_paths=[parse_geo_datapack])

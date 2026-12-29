@@ -1,4 +1,4 @@
-"""spaCy NER → resolvekit baseline adapter.
+"""Baseline adapter that runs spaCy NER and then resolvekit.
 
 ``SpacyNerAdapter`` runs spaCy's ``en_core_web_sm`` NER pipeline over each
 document, filters to geo/org entity labels, then calls ``resolver.resolve()``

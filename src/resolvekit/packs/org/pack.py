@@ -45,7 +45,7 @@ ORG_NORMALIZATION_PROFILE = NormalizationProfile(
     unicode_nfc=True,
     casefold=True,
     strip_whitespace=True,
-    strip_punctuation=True,  # Strip punctuation like "AT&T" → "ATT"
+    strip_punctuation=True,  # Strip punctuation like "AT&T" to "ATT"
     preserve_digits=True,
 )
 
@@ -61,7 +61,7 @@ class OrgPack:
     """Organization domain pack.
 
     Key differences from GeoPack:
-    - Acronym source is first-class (not fuzzy fallback)
+    - Acronyms have their own source
     - Parent org context support
     - Stricter ambiguity detection for acronyms
     - Country relevance as soft constraint

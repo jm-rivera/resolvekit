@@ -7,8 +7,6 @@ import pytest
 
 
 class TestOrgDataPackBuilderInit:
-    """Tests for OrgDataPackBuilder initialization."""
-
     def test_init_creates_output_directory(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -27,8 +25,6 @@ class TestOrgDataPackBuilderInit:
 
 
 class TestBuildMetadataOverride:
-    """Tests for build_metadata override."""
-
     def test_build_metadata_uses_org_defaults(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -42,7 +38,6 @@ class TestBuildMetadataOverride:
         assert metadata["domain_pack_id"] == "org"
         assert metadata["feature_schema_version"] == "org.features.v1"
 
-        # Verify file was written
         metadata_path = tmp_path / "metadata.json"
         assert metadata_path.exists()
 
@@ -52,8 +47,6 @@ class TestBuildMetadataOverride:
 
 
 class TestAddOrg:
-    """Tests for add_org helper."""
-
     def test_add_org_enforces_type_prefix(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -100,8 +93,6 @@ class TestAddOrg:
 
 
 class TestNameHelpers:
-    """Tests for name helpers."""
-
     def test_add_acronym(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -191,8 +182,6 @@ class TestNameHelpers:
 
 
 class TestAddParentOrg:
-    """Tests for add_parent_org helper."""
-
     def test_add_parent_org_default_relation(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -268,8 +257,6 @@ class TestAddParentOrg:
 
 
 class TestAddCountryCode:
-    """Tests for add_country_code helper."""
-
     def test_add_country_code_normalizes_to_uppercase(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -340,8 +327,6 @@ class TestAddCountryCode:
 
 
 class TestAddExternalCode:
-    """Tests for add_external_code helper."""
-
     def test_add_external_code(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -415,8 +400,6 @@ class TestAddExternalCode:
 
 
 class TestOrgOverlayMetadata:
-    """Tests for org build_overlay_metadata."""
-
     def test_builds_overlay_metadata_with_org_defaults(self, tmp_path):
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
@@ -451,10 +434,7 @@ class TestOrgOverlayMetadata:
 
 
 class TestOrgSetBaseModules:
-    """Tests for org set_base_modules and link_and_add."""
-
     def _create_base_module(self, base_dir):
-        """Create an org base pack with test entities."""
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
         base_dir.mkdir(parents=True, exist_ok=True)
@@ -487,7 +467,6 @@ class TestOrgSetBaseModules:
             builder.finalize()
 
     def test_link_and_add_end_to_end(self, tmp_path):
-        """Full workflow: create base, link overlay, build metadata."""
         from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 
         base_dir = tmp_path / "base"
@@ -514,7 +493,6 @@ class TestOrgSetBaseModules:
         assert result.is_success
         assert result.entity_id == "org/apple"
 
-        # Verify overlay database
         conn = sqlite3.connect(overlay_dir / "entities.sqlite")
         row = conn.execute(
             "SELECT canonical_name, attrs_json FROM entities WHERE entity_id = ?",

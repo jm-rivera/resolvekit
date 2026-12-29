@@ -21,10 +21,6 @@ from resolvekit.core.model import (
 )
 from tests.conftest import MockEntityStore
 
-# ---------------------------------------------------------------------------
-# Minimal CandidateSource helpers
-# ---------------------------------------------------------------------------
-
 
 class _MinimalSource(CandidateSource):
     """Minimal concrete subclass that does not override warm()."""
@@ -91,22 +87,11 @@ def _make_resolver(
     return Resolver(runner=runner, normalizer=TextNormalizer(), warm=warm)
 
 
-# ---------------------------------------------------------------------------
-# (1) CandidateSource.warm() default is a no-op
-# ---------------------------------------------------------------------------
-
-
 class TestCandidateSourceWarmDefault:
     def test_warm_is_callable_on_minimal_subclass(self) -> None:
         source = _MinimalSource()
-        # Must not raise; return value is None.
         result = source.warm()
         assert result is None
-
-
-# ---------------------------------------------------------------------------
-# (2) PipelineRunner.warm() fires the event on a warming source
-# ---------------------------------------------------------------------------
 
 
 class TestPipelineRunnerWarm:
@@ -118,22 +103,15 @@ class TestPipelineRunnerWarm:
         assert event_src.warmed.is_set()
 
     def test_warm_skips_failing_source_and_continues(self) -> None:
-        """A source whose warm() raises must not prevent subsequent sources."""
         event_src = _EventSource()
         failing_src = _FailingSource()
         runner = _make_runner(sources=[failing_src, event_src])
-        # Should not raise, and the event_src should still be warmed.
         runner.warm()
         assert event_src.warmed.is_set()
 
     def test_warm_no_sources_is_noop(self) -> None:
         runner = _make_runner(sources=[])
         runner.warm()  # must not raise
-
-
-# ---------------------------------------------------------------------------
-# (3) MultiPackRunner.warm() delegates to all pack runners
-# ---------------------------------------------------------------------------
 
 
 class TestMultiPackRunnerWarm:
@@ -143,8 +121,7 @@ class TestMultiPackRunnerWarm:
         runner_a.warm = MagicMock()  # type: ignore[method-assign]
         runner_b.warm = MagicMock()  # type: ignore[method-assign]
 
-        # Build a MultiPackRunner stub that already has runners pre-injected.
-        # We bypass __init__ by constructing a bare object and patching _runners.
+        # Bypass __init__ and patch _runners directly.
         multi = object.__new__(MultiPackRunner)
         multi._runners = {"pack_a": runner_a, "pack_b": runner_b}  # type: ignore[attr-defined]
 
@@ -152,11 +129,6 @@ class TestMultiPackRunnerWarm:
 
         runner_a.warm.assert_called_once()
         runner_b.warm.assert_called_once()
-
-
-# ---------------------------------------------------------------------------
-# (4) Resolver(warm=True) — background thread fires the event
-# ---------------------------------------------------------------------------
 
 
 class TestResolverWarmTrue:
@@ -168,17 +140,11 @@ class TestResolverWarmTrue:
         assert fired, "Background warm-up did not fire within 10 s"
 
 
-# ---------------------------------------------------------------------------
-# (5) Resolver(warm=False) — event not set at construction; warm() sets it
-# ---------------------------------------------------------------------------
-
-
 class TestResolverWarmFalse:
     def test_no_background_warm_on_construction(self) -> None:
         event_src = _EventSource()
         resolver = _make_resolver(sources=[event_src], warm=False)
-        # Give a brief window — the event must NOT be set yet.
-        # (No thread was started, so this is a deterministic check.)
+        # No thread was started, so this check is deterministic.
         assert not event_src.warmed.is_set()
         resolver.close()
 
@@ -189,11 +155,6 @@ class TestResolverWarmFalse:
         resolver.warm()
         assert event_src.warmed.is_set()
         resolver.close()
-
-
-# ---------------------------------------------------------------------------
-# (6) Module-level resolvekit.warm() calls .warm() on the default resolver
-# ---------------------------------------------------------------------------
 
 
 class TestModuleLevelWarm:

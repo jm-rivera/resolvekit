@@ -2,8 +2,6 @@
 
 
 class TestEventTypes:
-    """Tests for trace event types."""
-
     def test_event_type_enum(self):
         from resolvekit.core.explain.events import EventType
 
@@ -17,8 +15,6 @@ class TestEventTypes:
 
 
 class TestTraceEvent:
-    """Tests for TraceEvent model."""
-
     def test_create_event(self):
         from resolvekit.core.explain.events import EventType, TraceEvent
 
@@ -45,8 +41,6 @@ class TestTraceEvent:
 
 
 class TestTraceSink:
-    """Tests for TraceSink interface and implementations."""
-
     def test_memory_sink_collects_events(self):
         from resolvekit.core.explain.events import EventType, TraceEvent
         from resolvekit.core.explain.sink import MemoryTraceSink

@@ -40,22 +40,17 @@ from resolvekit.core.model import (
 
 
 class TestVerbosityEnum:
-    """Tests for Verbosity enum."""
-
     def test_verbosity_values(self):
         assert Verbosity.MINIMAL == "minimal"
         assert Verbosity.STANDARD == "standard"
         assert Verbosity.FULL == "full"
 
     def test_verbosity_is_str_enum(self):
-        # Should be usable as string
         assert str(Verbosity.MINIMAL) == "minimal"
         assert f"{Verbosity.STANDARD}" == "standard"
 
 
 class TestDataModels:
-    """Tests for scorecard data models."""
-
     def test_source_contribution_frozen(self):
         src = SourceContribution(
             name="exact_name",
@@ -68,7 +63,6 @@ class TestDataModels:
         assert src.score == 1.0
         assert src.signals == {"fuzzy_sim": 0.95}
 
-        # Frozen - should raise on modification
         with pytest.raises(ValidationError):
             src.name = "other"
 
@@ -126,10 +120,7 @@ class TestDataModels:
 
 
 class TestScorecardBuilder:
-    """Tests for ScorecardBuilder."""
-
     def _make_query(self, text: str = "United States") -> Query:
-        """Create a test query."""
         return Query(
             raw_text=text,
             normalized=NormalizedText(original=text, normalized=text.lower()),
@@ -140,7 +131,6 @@ class TestScorecardBuilder:
         entity_id: str = "country/USA",
         confidence: float = 0.985,
     ) -> ResolutionResult:
-        """Create a resolved result."""
         return ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id=entity_id,
@@ -170,7 +160,6 @@ class TestScorecardBuilder:
         )
 
     def _make_no_match_result(self) -> ResolutionResult:
-        """Create a no-match result."""
         return ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
             reasons=[ReasonCode.NO_CANDIDATES],
@@ -183,7 +172,6 @@ class TestScorecardBuilder:
 
         scorecard = builder.build(query, result)
 
-        # MINIMAL should have basic info
         assert scorecard.query_text == "United States"
         assert scorecard.status == ResolutionStatus.RESOLVED
         assert scorecard.entity_id == "country/USA"
@@ -191,10 +179,8 @@ class TestScorecardBuilder:
         assert scorecard.match_tier == MatchTier.EXACT_NAME
         assert scorecard.refinement_hints == [RefinementHint.COUNTRY]
 
-        # MINIMAL should NOT have alternatives
         assert scorecard.alternatives == []
 
-        # Should have winner (even at minimal)
         assert scorecard.winner is not None
         assert scorecard.winner.entity_id == "country/USA"
 
@@ -205,17 +191,14 @@ class TestScorecardBuilder:
 
         scorecard = builder.build(query, result)
 
-        # STANDARD should have alternatives
         assert len(scorecard.alternatives) >= 1
         assert scorecard.alternatives[0].entity_id == "country/US-ALT"
 
-        # Should have sources in winner
         assert scorecard.winner is not None
         assert len(scorecard.winner.sources) >= 1
         assert scorecard.winner.sources[0].name == "geo_exact_name"
         assert scorecard.pack_id == "geo"
 
-        # Should have key features
         assert scorecard.winner.key_features.get("exact_name_hit") is True
 
     def test_build_full_verbosity_with_trace(self):
@@ -237,19 +220,18 @@ class TestScorecardBuilder:
 
         scorecard = builder.build(query, result, trace_events=trace_events)
 
-        # FULL should have trace events
         assert len(scorecard.trace_events) == 2
         assert scorecard.trace_events[0]["event_type"] == "query_normalized"
         assert scorecard.trace_events[1]["source"] == "geo_exact_name"
 
-        # FULL should have timing (even if empty)
         assert scorecard.timing is not None
 
     def test_build_full_verbosity_with_decision_before_scoring(self):
-        """Regression: concurrent sources can interleave so DECIDED appears
-        microseconds before the scoring/features events used as its reference.
-        Previously this produced a tiny negative `decision_ms` that violated
-        PipelineTiming's ge=0 validator."""
+        """A DECIDED event just before SCORED must not give a negative ``decision_ms``.
+
+        Concurrent sources can interleave events, and PipelineTiming rejects negative
+        values.
+        """
         from datetime import datetime, timedelta
 
         builder = ScorecardBuilder(verbosity=Verbosity.FULL)
@@ -264,7 +246,7 @@ class TestScorecardBuilder:
                 data={"count": 1},
                 timestamp=base,
             ),
-            # DECIDED arrives a few microseconds *before* SCORED — the bug case.
+            # DECIDED arrives just before SCORED
             TraceEvent(
                 event_type=EventType.DECIDED,
                 data={},
@@ -283,12 +265,10 @@ class TestScorecardBuilder:
         assert scorecard.timing.decision_ms == 0.0
 
     def test_build_with_full_candidates(self):
-        """Test builder with full Candidate objects for detailed info."""
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)
         query = self._make_query()
         result = self._make_resolved_result()
 
-        # Create full candidate with detailed info
         full_candidate = Candidate(
             entity_id="country/USA",
             sources=[
@@ -327,13 +307,11 @@ class TestScorecardBuilder:
 
         scorecard = builder.build(query, result, candidates=[full_candidate])
 
-        # Should have detailed source info from full candidate
         assert scorecard.winner is not None
         assert len(scorecard.winner.sources) == 2
         assert scorecard.winner.sources[0].score == 1.0
         assert scorecard.winner.sources[0].signals == {"exact_match": 1.0}
 
-        # Should have constraints
         assert len(scorecard.winner.constraints) == 2
         assert scorecard.winner.constraints[0].name == "geo_type"
         assert scorecard.winner.constraints[0].passed is True
@@ -353,7 +331,6 @@ class TestScorecardBuilder:
     def test_max_alternatives_limit(self):
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD, max_alternatives=2)
 
-        # Create result with many alternatives
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="entity/1",
@@ -367,11 +344,9 @@ class TestScorecardBuilder:
 
         scorecard = builder.build(query, result)
 
-        # Should limit alternatives
         assert len(scorecard.alternatives) == 2
 
     def test_extract_key_features_prioritization(self):
-        """Test that key features are prioritized by informativeness."""
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD, max_features=3)
 
         features = {
@@ -388,7 +363,6 @@ class TestScorecardBuilder:
         assert "schema_version" not in key_features
         assert "none_value" not in key_features
         assert "is_exact_match" in key_features
-        # Should have limited count
         assert len(key_features) <= 3
 
     def test_pack_id_preserved(self):
@@ -401,7 +375,6 @@ class TestScorecardBuilder:
         assert scorecard.pack_id == "geo"
 
     def test_source_contribution_matched_value_from_full_candidate(self):
-        """SourceContribution.matched_value is populated from CandidateEvidence."""
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)
         query = self._make_query()
         result = self._make_resolved_result()
@@ -451,7 +424,6 @@ class TestScorecardBuilder:
             ],
         )
 
-        # No full candidates — forces the summary path
         scorecard = builder.build(query, result)
 
         assert scorecard.winner is not None
@@ -459,8 +431,6 @@ class TestScorecardBuilder:
 
 
 class TestTextRenderer:
-    """Tests for TextRenderer."""
-
     def _make_scorecard(self) -> Scorecard:
         return Scorecard(
             query_text="United States",
@@ -558,8 +528,6 @@ class TestTextRenderer:
 
 
 class TestMarkdownRenderer:
-    """Tests for MarkdownRenderer."""
-
     def _make_scorecard(self) -> Scorecard:
         return Scorecard(
             query_text="United States",
@@ -596,7 +564,6 @@ class TestMarkdownRenderer:
 
         output = renderer.render(scorecard)
 
-        # Check markdown headers
         assert "# Resolution Scorecard" in output
         assert "## Match Details" in output
         assert "## Alternatives" in output
@@ -607,7 +574,6 @@ class TestMarkdownRenderer:
 
         output = renderer.render(scorecard)
 
-        # Check table formatting
         assert "| Rank | Entity | Confidence |" in output
         assert "|------|--------|------------|" in output
         assert "| 2 | `country/US-ALT` | 45.0% |" in output
@@ -618,14 +584,11 @@ class TestMarkdownRenderer:
 
         output = renderer.render(scorecard)
 
-        # Entity IDs should be in code blocks
         assert "`country/USA`" in output
         assert "`geo_exact_name`" in output
 
 
 class TestJSONRenderer:
-    """Tests for JSONRenderer."""
-
     def _make_scorecard(self) -> Scorecard:
         return Scorecard(
             query_text="United States",
@@ -642,7 +605,6 @@ class TestJSONRenderer:
 
         output = renderer.render(scorecard)
 
-        # Should be valid JSON
         data = json.loads(output)
         assert data["query_text"] == "United States"
         assert data["status"] == "resolved"
@@ -654,7 +616,6 @@ class TestJSONRenderer:
 
         output = renderer.render(scorecard)
 
-        # Should be single line (compact)
         assert "\n" not in output
 
     def test_render_indented_json(self):
@@ -663,13 +624,10 @@ class TestJSONRenderer:
 
         output = renderer.render(scorecard)
 
-        # Should be multi-line (formatted)
         assert "\n" in output
 
 
 class TestGetRenderer:
-    """Tests for get_renderer factory."""
-
     def test_get_text_renderer(self):
         renderer = get_renderer("text")
         assert isinstance(renderer, TextRenderer)
@@ -699,8 +657,6 @@ class TestGetRenderer:
 
 
 class TestScorecardRendererProtocol:
-    """Test that renderers implement the protocol correctly."""
-
     def test_all_renderers_implement_protocol(self):
         renderers: list[ScorecardRenderer] = [
             TextRenderer(),

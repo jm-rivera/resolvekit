@@ -7,7 +7,6 @@ import pytest
 
 @pytest.fixture
 def org_test_db(tmp_path):
-    """Create test database with org data."""
     db_path = tmp_path / "org_test.db"
     conn = sqlite3.connect(db_path)
 
@@ -91,8 +90,6 @@ def org_test_db(tmp_path):
 
 
 class TestOrgIntegration:
-    """Full pipeline integration tests for orgs."""
-
     def test_resolve_eu_by_acronym(self, org_test_db):
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -108,7 +105,6 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        # Test the acronym source directly
         source = pack.get_source("org_acronym")
         assert source is not None
         query = Query(
@@ -143,7 +139,6 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        # Test exact name source
         source = pack.get_source("org_exact_name")
         assert source is not None
         query = Query(
@@ -178,7 +173,6 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        # Test acronym source for IBRD
         source = pack.get_source("org_acronym")
         assert source is not None
         query = Query(
@@ -213,7 +207,6 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        # Test FTS source
         source = pack.get_source("org_fts")
         assert source is not None
         query = Query(
@@ -248,7 +241,6 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        # Test exact code source
         source = pack.get_source("org_exact_code")
         assert source is not None
         query = Query(
@@ -269,7 +261,6 @@ class TestOrgIntegration:
         assert evidence[0].entity_id == "org/EU"
 
     def test_pack_imports_correctly(self):
-        """Test that OrgPack can be imported and instantiated."""
         from resolvekit.packs.org import OrgPack
 
         pack = OrgPack()
@@ -279,12 +270,9 @@ class TestOrgIntegration:
         assert pack.decision_policy is not None
 
     def test_acronym_query_resolves_through_source(self, org_test_db):
-        """Characterization: uppercase acronym resolves via OrgAcronymSource; lowercase yields nothing.
+        """OrgAcronymSource accepts "IBRD" and rejects "ibrd".
 
-        Anchors that the resolution-side source gate (_is_acronym_like on
-        original text) accepts fully-uppercase input and rejects fully-lowercase
-        input. If the source gate behavior changes to accept lowercase, the
-        second assertion flags it as an intentional delta.
+        The gate, _is_acronym_like on the original text, needs upper-case input.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -301,7 +289,6 @@ class TestOrgIntegration:
         source = pack.get_source("org_acronym")
         assert source is not None
 
-        # Uppercase "IBRD" — source gate accepts, result found
         query_upper = Query(
             raw_text="IBRD",
             normalized=NormalizedText(original="IBRD", normalized="ibrd"),
@@ -317,7 +304,7 @@ class TestOrgIntegration:
         assert len(evidence_upper) >= 1
         assert evidence_upper[0].entity_id == "org/IBRD"
 
-        # Lowercase "ibrd" — source gate rejects (upper_ratio 0.0 < 0.5) → no evidence today
+        # The upper-case ratio is 0.0, below 0.5, so the gate rejects the text
         query_lower = Query(
             raw_text="ibrd",
             normalized=NormalizedText(original="ibrd", normalized="ibrd"),
@@ -330,4 +317,4 @@ class TestOrgIntegration:
             trace=NullTraceSink(),
         )
         evidence_lower = source.generate(ctx_lower)
-        assert len(evidence_lower) == 0  # source gate rejects fully-lowercase on HEAD
+        assert len(evidence_lower) == 0

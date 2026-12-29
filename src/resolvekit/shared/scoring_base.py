@@ -21,9 +21,8 @@ from resolvekit.core.model import Candidate, FeatureVector, Query, RetrievalSumm
 if TYPE_CHECKING:
     from resolvekit.calibration.models import Calibrator
 
-# Shared threshold constants — identical in both geo and org packs.
-# min_gap of 0.07 from Platt calibration fit on full geo-tier mix.
-# Calibrated-probability gaps scale with slope ratio ≈ 0.62 from the fit (a=-8.50).
+# min_gap 0.07 comes from the Platt calibration fit on the full geo-tier mix.
+# Calibrated gaps scale with a slope ratio of about 0.62 (a=-8.50).
 _HEURISTIC_THRESHOLDS = DecisionThresholds()
 _MODEL_THRESHOLDS = DecisionThresholds(
     confidence_threshold=0.70,

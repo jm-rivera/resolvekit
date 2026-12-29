@@ -44,7 +44,7 @@ class ToolResult:
     metrics: ToolMetrics | None  # None for skipped tools
     skipped_reason: str | None = None
     # Fraction of dataset rows this tool attempted (scoped to entity_types).
-    # None for skipped results (zero-overlap or eval-restricted).
+    # None for skipped results.
     coverage: float | None = None
 
 
@@ -59,8 +59,7 @@ class BenchmarkReport:
     tools: tuple[ToolResult, ...]
 
     def to_json(self, *, path: Path | None = None) -> str:
-        # Sort tools, then asdict each ToolResult (recurses into ToolMetrics tree).
-        # Outer payload keys are listed explicitly to preserve insertion order.
+        # The order of the payload keys is the order in the JSON file.
         sorted_tools = sorted(self.tools, key=lambda t: (t.dataset, t.name))
         payload: dict = {
             "benchmark_version": self.benchmark_version,
@@ -126,12 +125,10 @@ class BenchmarkReport:
                 )
                 lines.append("")
 
-            # Main table: tool, version, accuracy, acc CI, coverage, wrong-match,
-            # abst P, p50, p95, qps, mem, wheel MB, data MB.
             # Throughput and latency percentiles are measured over scoped rows only.
-            # wheel MB — installed wheel files (via importlib.metadata).
-            # data MB  — separately downloaded data packs (remote distribution);
-            #            — for tools whose data ships inside the wheel.
+            # wheel MB: installed wheel files (via importlib.metadata).
+            # data MB: separately downloaded data packs. Shown as a dash for tools
+            # whose data ships inside the wheel.
             lines.append(
                 "| tool | version | accuracy | acc CI | coverage | wrong-match | "
                 "abst P | p50 ms | p95 ms | qps | mem MB | wheel MB | data MB |"
@@ -175,7 +172,6 @@ class BenchmarkReport:
                 )
             lines.append("")
 
-            # Secondary sub-table: amb recall + abst R.
             tools_with_metrics = [t for t in tools if t.metrics is not None]
             if tools_with_metrics:
                 lines.append("#### recall metrics")
@@ -333,17 +329,11 @@ def _render_entity_type_comparison(
 ) -> None:
     """Append a '## Comparison by entity type' section to *lines*.
 
-    For each entity_type observed across all tools, renders one sub-table
-    per dataset that has data for that type. Each sub-table rows are tools,
-    columns are: tool, accuracy, n, wrong-match.
-
-    Comparisons are scoped per dataset so they are genuinely like-for-like
-    (same rows). Cross-dataset roll-ups are intentionally omitted — different
-    datasets have different difficulty profiles and aggregating them would be
-    misleading.
+    Each entity_type gets one sub-table per dataset, so tools are compared on
+    the same rows. There is no roll-up across datasets because they differ in
+    difficulty.
     """
-    # Collect all (entity_type, dataset) pairs that have at least one tool.
-    # Structure: entity_type -> dataset -> list[ToolResult]
+    # entity_type -> dataset -> tools
     by_type: dict[str, dict[str, list[ToolResult]]] = defaultdict(
         lambda: defaultdict(list)
     )
@@ -356,8 +346,7 @@ def _render_entity_type_comparison(
     if not by_type:
         return
 
-    # Check whether at least one (entity_type, dataset) slice has ≥ 2 tools.
-    # If every slice has only one tool, the section adds no value.
+    # Skip the section when no slice has two tools to compare.
     has_any_comparison = any(
         len(tools_in_dataset) >= 2
         for datasets_for_type in by_type.values()
@@ -381,7 +370,6 @@ def _render_entity_type_comparison(
             tools_for_slice = sorted(
                 datasets_for_type[dataset_name], key=lambda t: t.name
             )
-            # Skip slices with only one tool (nothing to compare).
             if len(tools_for_slice) < 2:
                 continue
             etype_lines.append(f"**{dataset_name}**")

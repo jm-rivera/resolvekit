@@ -45,13 +45,8 @@ _DEFAULT_POLICY = ThresholdDecisionPolicy(
     confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
-# ---------------------------------------------------------------------------
-# Module-level guard: check whether the bundled geo pack has containment data
-# ---------------------------------------------------------------------------
-
 
 def _geo_pack_has_containment() -> bool:
-    """Return True iff the bundled geo pack contains geographic containment data."""
     try:
         from resolvekit import Resolver as PublicResolver
 
@@ -68,10 +63,6 @@ def _geo_pack_has_containment() -> bool:
 
 
 _GEO_PACK_HAS_CONTAINMENT = _geo_pack_has_containment()
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_resolver(
@@ -148,9 +139,7 @@ def _ids(records: object) -> list[str]:
     return [e.entity_id for e in cast(list[EntityRecord], records)]
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — one-hop (direct children)
-# ---------------------------------------------------------------------------
+# One hop
 
 
 class TestWithinOneHop:
@@ -200,14 +189,12 @@ class TestWithinOneHop:
         assert ids == {"m49/015", "m49/202"}
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — recursive multi-hop
-# ---------------------------------------------------------------------------
+# Several hops
 
 
 class TestWithinRecursive:
     def _make_africa_tree(self) -> tuple[Resolver, dict[str, EntityRecord]]:
-        """Build a 3-level Africa → Sub-Saharan → Eastern Africa → country tree."""
+        """Build an Africa, Sub-Saharan, Eastern Africa, country tree."""
         africa = _region("wikidataId/Q15", "Africa")
         sub_saharan = _region(
             "m49/202",
@@ -249,7 +236,6 @@ class TestWithinRecursive:
         assert "country/KEN" in ids
         assert "m49/202" in ids
         assert "m49/014" in ids
-        # container itself must NOT be in results
         assert "wikidataId/Q15" not in ids
 
     def test_recursive_is_default(self) -> None:
@@ -265,9 +251,7 @@ class TestWithinRecursive:
         }
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — entity_type filter
-# ---------------------------------------------------------------------------
+# entity_type filter
 
 
 class TestWithinEntityTypeFilter:
@@ -311,7 +295,6 @@ class TestWithinEntityTypeFilter:
         )
 
         ids = {e.entity_id for e in result}
-        # Only the country, not the intermediate regions
         assert ids == {"country/KEN"}
 
     def test_entity_type_list_input(self) -> None:
@@ -345,12 +328,10 @@ class TestWithinEntityTypeFilter:
         )
 
         ids = {e.entity_id for e in result}
-        # Both types returned
         assert "m49/202" in ids
         assert "country/KEN" in ids
 
     def test_entity_type_filter_selects_subregion(self) -> None:
-        """within(entity_type="geo.subregion") returns M.49 sub-regions, not geo.region siblings."""
         africa = _region("wikidataId/Q15", "Africa")
         # Geographic M.49 sub-region (canonical)
         east_africa = _subregion(
@@ -383,15 +364,11 @@ class TestWithinEntityTypeFilter:
         )
 
         ids = {e.entity_id for e in result}
-        # Only the geo.subregion node is returned
         assert "m49/014" in ids
-        # The geo.region statistical sibling is excluded
         assert "undata-geo/G00014000" not in ids
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — recursive=False (direct children only)
-# ---------------------------------------------------------------------------
+# recursive=False
 
 
 class TestWithinNonRecursive:
@@ -423,13 +400,10 @@ class TestWithinNonRecursive:
         result = cast(list[EntityRecord], resolver.within("Africa", recursive=False))
 
         ids = {e.entity_id for e in result}
-        # Only direct child — not the grandchild country
         assert ids == {"m49/202"}
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — max_depth bound
-# ---------------------------------------------------------------------------
+# max_depth
 
 
 class TestWithinMaxDepth:
@@ -505,22 +479,16 @@ class TestWithinMaxDepth:
         ids = {e.entity_id for e in result}
         assert "m49/202" in ids
         assert "m49/014" in ids
-        # Country is at depth 3 — excluded by max_depth=2
+        # The country is at depth 3.
         assert "country/KEN" not in ids
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — DAG dedup (diamond paths)
-# ---------------------------------------------------------------------------
+# Two paths to one child
 
 
 class TestWithinDagDedup:
     def test_child_reachable_via_two_paths_returned_once(self) -> None:
-        """Americas → LAC → South America → country, AND Americas → continent → country.
-
-        Kenya is reachable via two paths: Americas → region_a → KEN and
-        Americas → region_b → KEN.  Must appear once in results.
-        """
+        """Kenya is reachable through region_a and region_b and appears once."""
         americas = _region("wikidataId/Q828", "Americas")
         region_a = _region(
             "m49/region_a",
@@ -540,7 +508,6 @@ class TestWithinDagDedup:
                 )
             ],
         )
-        # Country reachable from both region_a and region_b
         country_x = _country(
             "country/XXX",
             "Country X",
@@ -565,9 +532,7 @@ class TestWithinDagDedup:
         assert ids.count("country/XXX") == 1
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — to= pivot
-# ---------------------------------------------------------------------------
+# to=
 
 
 class TestWithinToPivot:
@@ -603,7 +568,6 @@ class TestWithinToPivot:
 
     def test_to_returns_none_for_missing_code(self) -> None:
         africa = _region("wikidataId/Q15", "Africa")
-        # Country has no iso3 code
         country_no_code = _country(
             "country/ZZZ",
             "Nowhere",
@@ -621,7 +585,7 @@ class TestWithinToPivot:
         assert result == [None]
 
     def test_code_system_falls_back_to_the_record(self) -> None:
-        """An entity without the code gives what its record gives: here, an attribute."""
+        """An entity without the code gives what its record gives, here an attribute."""
 
         class Store(MockEntityStore):
             def code_systems(self) -> frozenset[str]:
@@ -642,9 +606,7 @@ class TestWithinToPivot:
             resolver.within("wikidataId/Q15", to="sku")
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — error cases
-# ---------------------------------------------------------------------------
+# Errors and ambiguous names
 
 
 class TestWithinErrorCases:
@@ -687,7 +649,7 @@ class TestWithinErrorCases:
 
     def test_geo_hierarchy_preference_picks_m49_node(self) -> None:
         """When a name matches a geo.subregion m49/* node and a geo.region twin, within() picks the subregion."""
-        # m49 canonical sub-region node (geo.subregion after promotion)
+        # Canonical M.49 sub-region node
         m49_region = _subregion(
             "m49/155",
             "Western Europe",
@@ -717,14 +679,11 @@ class TestWithinErrorCases:
             names={"western europe": ["m49/155", "undata-geo/G00130000"]},
         )
 
-        # Should resolve to the m49 node without raising AmbiguousResolutionError
         result = cast(list[EntityRecord], resolver.within("Western Europe"))
         ids = {e.entity_id for e in result}
-        # Germany is a child of the m49 node — it should be in results
         assert "country/DEU" in ids
 
     def test_geo_hierarchy_preference_picks_continent_type(self) -> None:
-        """When a name matches a geo.continent entity and another entity, within() picks the continent."""
         continent = EntityRecord(
             entity_id="wikidataId/Q828",
             entity_type="geo.continent",
@@ -762,7 +721,7 @@ class TestWithinErrorCases:
         assert "country/CAN" in ids
 
     def test_ambiguous_among_non_geo_nodes_still_raises(self) -> None:
-        """Two non-canonical same-name entities (no m49/*, no geo.continent) → still raises."""
+        """Neither entity is an m49/* node or a geo.continent."""
         entity_a = EntityRecord(
             entity_id="undata-geo/A",
             entity_type="geo.region",
@@ -786,9 +745,8 @@ class TestWithinErrorCases:
             resolver.within("Duplicate")
 
     def test_entity_type_region_excludes_subregion(self) -> None:
-        """entity_type="geo.region" does NOT return geo.subregion nodes."""
         africa = _region("wikidataId/Q15", "Africa")
-        # geo.subregion node (the M.49 canonical node after promotion)
+        # Canonical M.49 sub-region node
         sub_saharan_sub = _subregion(
             "m49/202",
             "Sub-Saharan Africa",
@@ -796,7 +754,7 @@ class TestWithinErrorCases:
                 RelationRecord(relation_type="contained_in", target_id="wikidataId/Q15")
             ],
         )
-        # True geo.region statistical aggregate sibling
+        # Statistical aggregate sibling
         stat_agg = _region(
             "undata-geo/G00202000",
             "Statistical Sub-Saharan",
@@ -819,20 +777,16 @@ class TestWithinErrorCases:
         )
 
         ids = {e.entity_id for e in result}
-        # geo.subregion node must NOT be returned when filtering for geo.region
         assert "m49/202" not in ids
-        # The true geo.region statistical aggregate is returned
         assert "undata-geo/G00202000" in ids
 
     def test_geo_hierarchy_preference_picks_subregion_type(self) -> None:
         """A non-m49/ entity_id with entity_type=geo.subregion is recognized as a hierarchy node."""
-        # Canonical sub-region: non-m49/ id, typed geo.subregion
         canonical_sub = _subregion(
             "canonical/western_europe",
             "Western Europe",
             relations=[],
         )
-        # Same-named statistical aggregate typed geo.region
         stat_twin = _region(
             "undata-geo/G00130000",
             "Western Europe",
@@ -858,7 +812,7 @@ class TestWithinErrorCases:
             },
         )
 
-        # Must resolve without AmbiguousResolutionError — type is the sole criterion
+        # The type alone decides, so no AmbiguousResolutionError is raised.
         result = cast(list[EntityRecord], resolver.within("Western Europe"))
         ids = {e.entity_id for e in result}
         assert "country/DEU" in ids
@@ -886,19 +840,16 @@ class TestWithinErrorCases:
             resolver.within("Africa")
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — container not surfaced (C8)
-# ---------------------------------------------------------------------------
+# The container is left out of its own results
 
 
 class TestWithinContainerNotSurfaced:
     def test_back_edge_does_not_surface_container(self) -> None:
-        """A child with a back-edge pointing to the container must NOT include
-        the container in results.  The visited set is seeded with the container
-        to prevent this (back-edge deduplication).
+        """A child's link back to the container leaves it out of the results.
+
+        The visited set is seeded with the container.
         """
         africa = _region("wikidataId/Q15", "Africa")
-        # Child has a back-edge pointing at the container (cycle / back-ref)
         weird_child = _region(
             "m49/weird",
             "Weird Region",
@@ -906,7 +857,7 @@ class TestWithinContainerNotSurfaced:
                 RelationRecord(
                     relation_type="contained_in", target_id="wikidataId/Q15"
                 ),
-                # back-edge: also contained_in itself (simulates a back-pointer)
+                # A second link to the container
                 RelationRecord(
                     relation_type="contained_in", target_id="wikidataId/Q15"
                 ),
@@ -920,15 +871,11 @@ class TestWithinContainerNotSurfaced:
         result = cast(list[EntityRecord], resolver.within("Africa"))
 
         ids = {e.entity_id for e in result}
-        # Container itself must never appear in results
         assert "wikidataId/Q15" not in ids
-        # The child itself should appear
         assert "m49/weird" in ids
 
     def test_container_with_self_referential_child_excluded(self) -> None:
-        """Container is excluded even when a descendant has a back-edge to it."""
         container = _region("container/ROOT", "Root")
-        # child_a points to container AND is a child itself
         child_a = _region(
             "child/A",
             "Child A",
@@ -964,17 +911,14 @@ class TestWithinContainerNotSurfaced:
         assert "child/B" in ids
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — as_of temporal filter
-# ---------------------------------------------------------------------------
+# as_of
 
 
 class TestWithinAsOf:
     def test_as_of_none_means_today(self) -> None:
         """``as_of=None`` filters edges to today, as ``group()`` does.
 
-        Inverts the earlier "None returns all edges" contract on purpose: an
-        expired edge drops out by default and returns with a past ``as_of``.
+        An expired edge drops out by default and returns with a past ``as_of``.
         """
         africa = _region("wikidataId/Q15", "Africa")
         current = _region(
@@ -1036,9 +980,7 @@ class TestWithinAsOf:
         assert resolver.within("Africa", as_of="1990-01-01") == []
 
 
-# ---------------------------------------------------------------------------
-# Unit: within() — records are loaded only for the output
-# ---------------------------------------------------------------------------
+# Records are loaded only for the output
 
 
 class _CountingStore(MockEntityStore):
@@ -1100,7 +1042,7 @@ def _contained_in(*targets: str) -> list[RelationRecord]:
 class TestWithinHydration:
     @staticmethod
     def _make_oceania() -> tuple[Resolver, _CountingStore]:
-        """Continent -> subregions -> countries, with Guam also under the USA."""
+        """A continent, subregions and countries, with Guam also under the USA."""
         oceania = EntityRecord(
             entity_id="wikidataId/Q55643",
             entity_type="geo.continent",
@@ -1174,9 +1116,7 @@ class TestWithinHydration:
         assert store.calls == 1
 
 
-# ---------------------------------------------------------------------------
 # One edge rule for within(), its entity_type filter and parent_ids
-# ---------------------------------------------------------------------------
 
 
 class _GraphStore(MockEntityStore):
@@ -1317,9 +1257,7 @@ def test_within_its_filter_and_parent_ids_agree_on_any_graph(lists_types: bool) 
                     ], (*case, entity_type)
 
 
-# ---------------------------------------------------------------------------
-# Integration tests (gated — skip if containment data not available)
-# ---------------------------------------------------------------------------
+# Integration tests
 
 
 @pytest.fixture(scope="module")
@@ -1344,7 +1282,7 @@ def geo_containment_resolver():  # type: ignore[no-untyped-def]
 )
 @pytest.mark.integration
 def test_within_africa_countries_iso3(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Africa contains approximately 54 countries (ISO3 pivot)."""
+    """Africa contains about 54 countries."""
     result = geo_containment_resolver.within(
         "Africa", entity_type="geo.country", to="iso3"
     )
@@ -1373,7 +1311,6 @@ def test_within_to_equals_the_pivot_of_each_record(geo_containment_resolver) -> 
     reason="Bundled geo pack lacks geographic containment data",
 )
 def test_within_europe_records(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Europe within returns EntityRecords (no to= pivot)."""
     result = cast(
         list[EntityRecord],
         geo_containment_resolver.within("Europe", entity_type="geo.country"),
@@ -1389,7 +1326,7 @@ def test_within_europe_records(geo_containment_resolver) -> None:  # type: ignor
 )
 @pytest.mark.integration
 def test_within_eastern_africa_multihop(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Eastern Africa (minted m49 sub-region) resolves and returns countries via multi-hop."""
+    """Countries of the Eastern Africa M.49 sub-region are reached over several links."""
     result = geo_containment_resolver.within(
         "Eastern Africa", entity_type="geo.country", to="iso3"
     )
@@ -1405,13 +1342,12 @@ def test_within_eastern_africa_multihop(geo_containment_resolver) -> None:  # ty
 )
 @pytest.mark.integration
 def test_within_americas_dedup(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Americas: countries reachable via multiple paths are returned exactly once."""
+    """A country reachable over several paths is returned once."""
     result = cast(
         list[EntityRecord],
         geo_containment_resolver.within("Americas", entity_type="geo.country"),
     )
     entity_ids = [e.entity_id for e in result]
-    # No duplicates
     assert len(entity_ids) == len(set(entity_ids)), (
         "Duplicate entities returned from within(Americas)"
     )
@@ -1424,7 +1360,7 @@ def test_within_americas_dedup(geo_containment_resolver) -> None:  # type: ignor
 )
 @pytest.mark.integration
 def test_within_south_america(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """South America (continent Q18, reuse edge) returns non-empty country set."""
+    """South America, the continent node Q18, has countries."""
     result = geo_containment_resolver.within(
         "South America", entity_type="geo.country", to="iso3"
     )
@@ -1432,13 +1368,10 @@ def test_within_south_america(geo_containment_resolver) -> None:  # type: ignore
     assert len(codes) > 0, (
         "within('South America') returned no countries; reuse edge may be missing"
     )
-    # Brazil must be there
     assert "BRA" in codes
 
 
-# ---------------------------------------------------------------------------
-# Integration: geo-hierarchy disambiguation (m49 vs undata statistical twins)
-# ---------------------------------------------------------------------------
+# Choosing between an M.49 node and its undata statistical twin
 
 
 @pytest.mark.skipif(
@@ -1447,13 +1380,12 @@ def test_within_south_america(geo_containment_resolver) -> None:  # type: ignore
 )
 @pytest.mark.integration
 def test_within_western_europe_prefers_m49(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Western Europe resolves to the m49/155 node (not the undata twin) and returns countries."""
+    """An undata twin shares the name, and within() takes m49/155."""
     result = geo_containment_resolver.within(
         "Western Europe", entity_type="geo.country", to="iso3"
     )
     codes = [c for c in result if c is not None]
     assert len(codes) > 0, "within('Western Europe') returned no countries"
-    # Germany and France are canonical Western Europe members
     assert "DEU" in codes or "FRA" in codes, (
         f"Expected DEU or FRA in Western Europe, got {codes!r}"
     )
@@ -1465,13 +1397,11 @@ def test_within_western_europe_prefers_m49(geo_containment_resolver) -> None:  #
 )
 @pytest.mark.integration
 def test_within_northern_africa_prefers_m49(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Northern Africa resolves to the m49 node (not undata twin) and returns countries."""
     result = geo_containment_resolver.within(
         "Northern Africa", entity_type="geo.country", to="iso3"
     )
     codes = [c for c in result if c is not None]
     assert len(codes) > 0, "within('Northern Africa') returned no countries"
-    # Egypt and Morocco are Northern Africa members
     assert any(c in codes for c in ("EGY", "MAR")), (
         f"Expected EGY or MAR in Northern Africa, got {codes!r}"
     )
@@ -1483,7 +1413,6 @@ def test_within_northern_africa_prefers_m49(geo_containment_resolver) -> None:  
 )
 @pytest.mark.integration
 def test_within_central_africa_prefers_m49(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Central Africa resolves to the m49 node (not undata twin) and returns countries."""
     result = geo_containment_resolver.within(
         "Central Africa", entity_type="geo.country", to="iso3"
     )
@@ -1497,7 +1426,6 @@ def test_within_central_africa_prefers_m49(geo_containment_resolver) -> None:  #
 )
 @pytest.mark.integration
 def test_within_europe_subregion_filter(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """within("Europe", entity_type="geo.subregion") returns sub-regions including m49/155 (Western Europe)."""
     result = cast(
         list[EntityRecord],
         geo_containment_resolver.within("Europe", entity_type="geo.subregion"),
@@ -1524,7 +1452,7 @@ def test_within_europe_subregion_filter(geo_containment_resolver) -> None:  # ty
 def test_within_dissolved_states_only_with_past_as_of(  # type: ignore[no-untyped-def]
     geo_containment_resolver, container: str, entity_type: str | None
 ) -> None:
-    """Default within() lists current members; a past as_of adds CSK, DDR, YUG."""
+    """Default within() lists current members, and a past as_of adds CSK, DDR, YUG."""
     dissolved = {"country/CSK", "country/DDR", "country/YUG"}
     if container == "Eastern Europe":
         dissolved = {"country/CSK", "country/DDR"}

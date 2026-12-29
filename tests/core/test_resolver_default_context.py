@@ -1,12 +1,10 @@
 """Pin the frozen contract of ``_DEFAULT_CONTEXT``.
 
-``Resolver._resolve_inner`` reuses a single ``ResolutionContext`` instance
-when the caller passes ``context=None``. The query cache reuses its default
-key. Mutating the singleton would silently poison cache
-entries across calls. The assertion at module load in ``resolver.py`` is
-the import-time guard for this; this test pins the *contract* (frozen
-config + mutation raises) so the guard is preserved even if
-``_DEFAULT_CONTEXT`` moves to another module.
+``Resolver._resolve_inner`` passes one shared ``ResolutionContext`` when the
+caller passes ``context=None``, and the query cache reuses its default key.
+Mutating it would poison cache entries across calls. ``resolver.py`` asserts the
+frozen config at import. This test also checks that mutation raises, wherever
+``_DEFAULT_CONTEXT`` is defined.
 """
 
 from __future__ import annotations

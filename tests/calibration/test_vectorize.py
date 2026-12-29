@@ -34,9 +34,7 @@ class TestVectorizeGeoFeatures:
     def test_all_defaults_gives_mostly_zeros(self):
         features = GeoFeaturesV1()
         vec = vectorize_geo_features(features)
-        # All bool fields default to False -> 0.0
-        # All float|None fields default to None -> 0.0
-        # query_len defaults to 0 -> 0.0
+        # Every default (False, None, query_len 0) encodes as 0.0
         assert all(v == 0.0 for v in vec)
         assert len(vec) == len(GEO_FEATURE_NAMES)
 
@@ -65,7 +63,6 @@ class TestVectorizeGeoFeatures:
         assert abs(vec[idx] - 0.75) < 1e-9
 
     def test_bool_none_encoding_none(self):
-        """bool | None field: None encodes as 0.0."""
         features = GeoFeaturesV1(containment_pass=None)
         vec = vectorize_geo_features(features)
         idx = GEO_FEATURE_NAMES.index("containment_pass")
@@ -164,7 +161,6 @@ class TestFeaturesDictToVector:
         assert vec[0] == 1.0
 
     def test_consistent_with_vectorize_geo_features(self):
-        """features_dict_to_vector with GEO_FEATURE_NAMES must match vectorize_geo_features."""
         features = GeoFeaturesV1(
             exact_code_hit=True,
             fts_bm25_norm=0.6,

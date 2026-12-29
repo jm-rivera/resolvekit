@@ -1,4 +1,4 @@
-"""countryguess adapter - stdlib-only fuzzy country lookup.
+"""countryguess adapter, a stdlib-only fuzzy country lookup.
 
 Supports: entity_type={"country"}, language={"en"}.
 """

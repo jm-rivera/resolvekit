@@ -4,8 +4,6 @@ import pytest
 
 
 class TestDomainRegistry:
-    """Tests for domain pack registry."""
-
     def test_register_and_get_pack(self):
         from resolvekit.core import DomainRegistry
 
@@ -99,7 +97,6 @@ class TestDomainRegistry:
         assert "test" in all_packs
         assert all_packs["test"] is pack
 
-        # Modifying returned dict shouldn't affect registry
         all_packs["test"] = None
         assert registry.get("test") is pack
 
@@ -121,16 +118,13 @@ class TestDomainRegistry:
         from resolvekit.core import default_registry
         from resolvekit.core.registry import reset_default_registry
 
-        # Reset to test fresh initialization
         reset_default_registry()
 
         registry = default_registry()
 
-        # Should have geo and org packs registered
         assert "geo" in registry.available_packs
         assert "org" in registry.available_packs
 
-        # Packs should be retrievable
         geo_pack = registry.get("geo")
         org_pack = registry.get("org")
         assert geo_pack is not None

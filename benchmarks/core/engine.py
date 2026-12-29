@@ -6,16 +6,12 @@ metrics via ``benchmarks.core.metrics``, and returns a ``BenchmarkReport``.
 
 Online adapters (``offline == False``) are restricted by default to the
 datasets in ``_ONLINE_DEFAULT_DATASETS`` so the default CI run stays
-cache-only. That set covers every geo dataset, so a committed Data Commons
-cache lets the default run report DC per entity type alongside the offline
-tools. Callers who pass ``datasets=[...]`` explicitly opt out of this guard
-and are responsible for either priming the cache or tolerating live calls.
+cache-only. Callers who pass ``datasets=[...]`` explicitly opt out of this
+guard and must prime the cache or accept live calls.
 
-Every tool runs on every dataset its declared entity types intersect —
-including the curated ``eval_*`` sets — so the per-entity-type tables show a
-like-for-like comparison (a country-only tool is simply scoped to the country
-rows). The ``eval`` flag now only drives the CI regression gate and the
-typed-hint note, not a tool restriction.
+Every tool runs on every dataset its declared entity types intersect, the
+curated ``eval_*`` sets included, scoped to the rows of those types. The
+``eval`` flag drives the CI regression gate and the typed-hint note.
 """
 
 from __future__ import annotations
@@ -55,10 +51,8 @@ from benchmarks.tools.protocol import ResolverAdapter
 _log = logging.getLogger("benchmarks.core.engine")
 
 # Datasets on which online adapters (e.g. data_commons_resolve) run by default.
-# Covers every geo dataset so Data Commons is measured per entity type
-# (country / admin1 / admin2 / city) alongside the offline tools, given a
-# committed online cache. Adapters are still scoped to the entity types they
-# declare, so DC only runs on the rows it supports within each dataset.
+# Covers every geo dataset, so a committed online cache lets the default run
+# report Data Commons per entity type alongside the offline tools.
 _ONLINE_DEFAULT_DATASETS: frozenset[str] = frozenset(
     {
         "ambiguous",
@@ -72,12 +66,11 @@ _ONLINE_DEFAULT_DATASETS: frozenset[str] = frozenset(
 )
 
 # Datasets that use multi-span mention-level scoring; excluded from the default
-# single-response benchmarks/core run to prevent a bogus 0%-accuracy row.
-# An explicit datasets=[...] call still loads them for dedicated consumers.
+# single-response benchmarks/core run, where they would score 0%.
+# An explicit datasets=[...] call still loads them.
 _MULTISPAN_EVAL_DATASETS: frozenset[str] = frozenset({"eval_parse"})
 
-# Path to resolvekit's manifest — used by the no-cold-start fallback to compute
-# data_size_mb without going through measure_profile.
+# Used to compute data_size_mb when cold start is not measured.
 _RESOLVEKIT_MANIFEST_PATH = (
     Path(__file__).parent.parent.parent
     / "src"
@@ -170,8 +163,7 @@ def _load_datasets(
     if datasets is not None:
         candidate_names = list(datasets)
     else:
-        # Exclude multi-span eval datasets: they require the dedicated
-        # benchmarks/parse runner and would emit a bogus 0%-accuracy row here.
+        # Multi-span eval datasets need the benchmarks/parse runner.
         candidate_names = [
             n for n in DATASET_NAMES if n not in _MULTISPAN_EVAL_DATASETS
         ]
@@ -265,11 +257,9 @@ def _run_combo(
     try:
         adapter.warmup()
     except Exception as exc:
-        # An online adapter (e.g. data_commons_resolve) can fail warmup when its
-        # endpoint is unreachable or rejects the request — notably a 403 from the
-        # DC instance in CI, where the runner has no access to it. Skip the tool
-        # with a clear reason instead of aborting the whole run; the eval gate
-        # measures resolvekit's offline accuracy and does not depend on it.
+        # An online adapter can fail warmup when its endpoint is unreachable or
+        # rejects the request, such as a 403 from the DC instance in CI. Skip the
+        # tool with a reason. The eval gate does not depend on it.
         reason = f"warmup failed: {exc!r}"
         _log.warning("skip %s on %s: %s", tool_name, dataset_name, reason)
         return ToolResult(
@@ -284,10 +274,8 @@ def _run_combo(
     shuffled = list(rows)
     random.Random(seed).shuffle(shuffled)
 
-    # Filter to the rows this adapter's declared entity_types cover; throughput
-    # and latency percentiles are measured over scoped rows only, so absolute QPS
-    # shifts for mixed-type adapters reflect their true domain coverage, not a
-    # penalty for rows they never claimed to answer.
+    # Throughput and latency percentiles cover only the rows whose entity type
+    # the adapter declares.
     scoped = [r for r in shuffled if r.entity_type in spec.entity_types]
     coverage = len(scoped) / len(rows) if rows else 0.0
 
@@ -326,9 +314,8 @@ def _run_combo(
         catalogue_fingerprint=getattr(adapter, "catalogue_fingerprint", None),
         cold_start_ms=profile.cold_start_ms if profile else None,
         peak_rss_mb=profile.peak_rss_mb if profile else None,
-        # wheel_size_mb / data_size_mb: from profile when available (subprocess
-        # measured it), otherwise compute in-process so --no-cold-start still shows
-        # footprint numbers.
+        # Without a profile, compute the sizes in-process so footprint numbers
+        # still show.
         wheel_size_mb=(
             profile.wheel_size_mb
             if profile is not None

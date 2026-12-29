@@ -2,8 +2,6 @@
 
 
 class TestOrgFeaturesV1:
-    """Tests for typed org feature schema."""
-
     def test_schema_version(self):
         from resolvekit.packs.org.features import OrgFeaturesV1
 

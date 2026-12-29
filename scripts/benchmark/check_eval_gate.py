@@ -1,4 +1,4 @@
-"""Eval regression gate — checks resolvekit accuracy against the committed threshold.
+"""Eval regression gate for resolvekit accuracy.
 
 Reads ``benchmarks/results/latest.json`` (produced by ``python -m benchmarks``) and
 ``benchmarks/eval_gate.json`` (committed threshold). Exits non-zero if the gate is
@@ -35,7 +35,7 @@ def check_gate(*, config: GateConfig) -> int:
     """Return 0 if resolvekit eval accuracy meets the committed threshold, else 1.
 
     Returns non-zero immediately when the gate has ``pending: true``, regardless
-    of measured accuracy — the threshold must be pinned before the gate is active.
+    of measured accuracy. The threshold must be pinned before the gate is active.
 
     Args:
         config: Paths to the results JSON and gate JSON files.
@@ -61,7 +61,6 @@ def check_gate(*, config: GateConfig) -> int:
     results = json.loads(config.results_json.read_text())
     tools: list[dict] = results.get("tools", [])
 
-    # Find the entry for (dataset, tool) — the eval restriction ensures at most one.
     entry: dict | None = None
     for t in tools:
         if t.get("dataset") == expected_dataset and t.get("name") == expected_tool:

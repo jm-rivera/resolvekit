@@ -4,8 +4,6 @@ import pytest
 
 
 class TestOrgSymSpellSource:
-    """Tests for OrgSymSpellSource typo tolerance."""
-
     def test_source_properties(self):
         from resolvekit.packs.org.sources.symspell import OrgSymSpellSource
 
@@ -24,7 +22,6 @@ class TestOrgSymSpellSource:
         from resolvekit.core.store import EntityStore
         from resolvekit.packs.org.sources.symspell import OrgSymSpellSource
 
-        # Create a simple dictionary
         dict_path = tmp_path / "org_dict.txt"
         dict_path.write_text("world bank\neuropean union\n")
 
@@ -48,7 +45,7 @@ class TestOrgSymSpellSource:
 
         source = OrgSymSpellSource(dictionary_path=str(dict_path), max_edit_distance=2)
         query = Query(
-            raw_text="Wrold Bank",  # Typo
+            raw_text="Wrold Bank",
             normalized=NormalizedText(original="Wrold Bank", normalized="wrold bank"),
         )
 
@@ -112,11 +109,10 @@ class TestOrgSymSpellSource:
         )
         evidence = source.generate(ctx)
 
-        # Should not match - too many edits needed
         assert len(evidence) == 0
 
     def test_no_symspell_returns_empty(self):
-        """Test graceful degradation when symspellpy is not installed."""
+        """Without a dictionary path the source returns nothing."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             GenerationContext,
@@ -143,7 +139,6 @@ class TestOrgSymSpellSource:
             def bulk_get_entities(self, entity_ids):
                 return {}
 
-        # No dictionary path = no symspell
         source = OrgSymSpellSource(dictionary_path=None)
         query = Query(
             raw_text="Test",
@@ -159,5 +154,4 @@ class TestOrgSymSpellSource:
         )
         evidence = source.generate(ctx)
 
-        # Should return empty (graceful degradation)
         assert len(evidence) == 0

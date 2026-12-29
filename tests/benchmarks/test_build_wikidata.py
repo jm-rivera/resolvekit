@@ -1,8 +1,4 @@
-"""Characterization tests for benchmarks.build.wikidata.build().
-
-Pin current observable behavior. Network is mocked at
-resolvekit.calibration.adapters._wikidata_client.urllib.request.urlopen.
-"""
+"""Tests for benchmarks.build.wikidata.build() with the network mocked."""
 
 from __future__ import annotations
 
@@ -11,10 +7,6 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from benchmarks.build.sources.wikidata import build
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_mock_store(mapping: dict[tuple[str, str], list[str]]) -> MagicMock:
@@ -53,20 +45,13 @@ def _q142_binding() -> dict:
     }
 
 
-# Store that maps Q30 and Q142 to dcids
 _BASE_STORE = {
     ("wikidata", "q30"): ["country/USA"],
     ("wikidata", "q142"): ["country/FRA"],
 }
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_build_emits_canonical_and_alias_rows() -> None:
-    """build() returns rows for Q30 label, Q30 altLabel, Q142 label."""
     bindings = [_q30_binding(), _q142_binding()]
     store = _make_mock_store(_BASE_STORE)
     resp = _sparql_response(bindings)
@@ -99,7 +84,6 @@ def test_build_emits_canonical_and_alias_rows() -> None:
 
 
 def test_build_capabilities_for_en() -> None:
-    """For languages=['en']: canonical → capabilities==(); alias → ('alias',)."""
     bindings = [_q30_binding()]
     store = _make_mock_store(_BASE_STORE)
     resp = _sparql_response(bindings)
@@ -124,7 +108,6 @@ def test_build_capabilities_for_en() -> None:
 
 
 def test_build_capabilities_for_non_en() -> None:
-    """For languages=['es']: canonical → ('multilingual',); alias → ('multilingual','alias')."""
     binding = {
         "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q30"},
         "itemLabel": {"type": "literal", "value": "Estados Unidos"},
@@ -153,7 +136,6 @@ def test_build_capabilities_for_non_en() -> None:
 
 
 def test_build_skips_unmapped_qid() -> None:
-    """Binding whose QID store.lookup_code returns [] produces no row."""
     binding = {
         "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q999"},
         "itemLabel": {"type": "literal", "value": "Unknown Territory"},
@@ -174,15 +156,11 @@ def test_build_skips_unmapped_qid() -> None:
 
 
 def test_build_skips_qid_fallback_label() -> None:
-    """Canonical label starting with 'Q' is dropped; alias starting with 'Q' is kept.
-
-    Pins the asymmetry at wikidata.py:79: only canonical (is_alias=False) is
-    filtered; altLabels that look like QIDs are kept.
-    """
+    """Only canonical labels that start with 'Q' are dropped. Such altLabels are kept."""
     binding = {
         "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q12345"},
-        "itemLabel": {"type": "literal", "value": "Q12345"},  # will be dropped
-        "altLabel": {"type": "literal", "value": "Q12345-alias"},  # kept
+        "itemLabel": {"type": "literal", "value": "Q12345"},
+        "altLabel": {"type": "literal", "value": "Q12345-alias"},
     }
     store = _make_mock_store({("wikidata", "q12345"): ["country/FAKE"]})
     resp = _sparql_response([binding])
@@ -197,20 +175,19 @@ def test_build_skips_qid_fallback_label() -> None:
         rows = build(store=store, languages=["en"])
 
     queries = {r.text for r in rows}
-    assert "Q12345" not in queries  # canonical QID-label dropped
-    assert "Q12345-alias" in queries  # alias kept
+    assert "Q12345" not in queries
+    assert "Q12345-alias" in queries
 
 
 def test_build_drops_short_code_aliases() -> None:
-    """A <=3-char pure-alpha altLabel (ISO-2 / IOC / FIFA code) is not emitted.
+    """A <=3-character alphabetic altLabel (ISO-2, IOC or FIFA code) is not emitted.
 
-    Codes like "USA" are code-lookups, not name queries, so they are filtered
-    from the generated alias rows; the canonical name and longer aliases stay.
+    Codes such as "USA" are code lookups rather than name queries.
     """
     binding = {
         "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q30"},
         "itemLabel": {"type": "literal", "value": "United States of America"},
-        "altLabel": {"type": "literal", "value": "USA"},  # 3-char code — dropped
+        "altLabel": {"type": "literal", "value": "USA"},
     }
     store = _make_mock_store(_BASE_STORE)
     resp = _sparql_response([binding])
@@ -225,16 +202,13 @@ def test_build_drops_short_code_aliases() -> None:
         rows = build(store=store, languages=["en"])
 
     queries = {r.text for r in rows}
-    assert "United States of America" in queries  # canonical kept
-    assert "USA" not in queries  # short code-alias dropped
+    assert "United States of America" in queries
+    assert "USA" not in queries
 
 
 def test_build_dedupes_on_lang_name_dcid() -> None:
-    """Same (lang, name.lower(), dcid) across two entity-types yields one row.
-
-    build() loops over 4 GEO_ENTITY_TYPES x N langs. The same mock response
-    is returned for each iteration, so without dedup the same name would appear
-    4 times. The seen set collapses this to one.
+    """build() queries each geo entity type, and the mock returns the same rows
+    for each, so only deduplication keeps one row per name.
     """
     binding = _q30_binding()
     store = _make_mock_store(_BASE_STORE)
@@ -250,14 +224,13 @@ def test_build_dedupes_on_lang_name_dcid() -> None:
         rows = build(store=store, languages=["en"])
 
     usa_rows = [r for r in rows if r.text == "United States of America"]
-    assert len(usa_rows) == 1  # dedup collapsed 4 iterations to 1
+    assert len(usa_rows) == 1
 
     usa_alias_rows = [r for r in rows if r.text == "America"]
     assert len(usa_alias_rows) == 1
 
 
 def test_build_respects_limit() -> None:
-    """limit=1 with multiple candidate names returns exactly 1 row."""
     bindings = [_q30_binding(), _q142_binding()]
     store = _make_mock_store(_BASE_STORE)
     resp = _sparql_response(bindings)
@@ -275,16 +248,11 @@ def test_build_respects_limit() -> None:
 
 
 def test_build_caches_fetch(tmp_path: Path) -> None:
-    """With cache_dir: first build writes cache file; second build reads from it.
-
-    The second call has urlopen patched to raise — proving it never hits the
-    network and still returns rows via the cache round-trip (_fetch, wikidata.py:140-160).
-    """
+    """A second build reads the cache and returns rows with the network down."""
     bindings = [_q30_binding()]
     store = _make_mock_store(_BASE_STORE)
     resp = _sparql_response(bindings)
 
-    # First call — should write cache
     with (
         patch(
             "resolvekit.calibration.adapters._wikidata_client.urllib.request.urlopen",
@@ -296,12 +264,9 @@ def test_build_caches_fetch(tmp_path: Path) -> None:
 
     assert len(rows_first) > 0
 
-    # Exactly one entity type x one lang — one cache file per (entity_type, lang) pair.
-    # build() uses all 4 GEO_ENTITY_TYPES; verify at least one cache file exists.
     cache_files = list(tmp_path.glob("wikidata_wikidata_geo_*.json"))
     assert len(cache_files) > 0
 
-    # Second call — urlopen raises; must still return rows from cache
     with (
         patch(
             "resolvekit.calibration.adapters._wikidata_client.urllib.request.urlopen",
@@ -316,10 +281,6 @@ def test_build_caches_fetch(tmp_path: Path) -> None:
 
 
 def test_build_returns_empty_on_query_failure() -> None:
-    """urlopen raises for all calls, no cache_dir → build returns [].
-
-    Pins _sparql_query except → [] path (wikidata.py:173-177).
-    """
     store = _make_mock_store(_BASE_STORE)
 
     with (

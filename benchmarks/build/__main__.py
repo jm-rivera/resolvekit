@@ -1,4 +1,4 @@
-"""`python -m benchmarks.build` — rebuild every committed dataset."""
+"""`python -m benchmarks.build` rebuilds every committed dataset."""
 
 from __future__ import annotations
 

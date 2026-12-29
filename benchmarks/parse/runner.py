@@ -1,9 +1,9 @@
 """Parse evaluation runner.
 
 Runs ``resolver.parse()`` over every row in a gold set and scores the
-predictions with :func:`~benchmarks.parse.metrics.span_metrics`.  Also
-measures parse latency (p50/p99 on multi-mention rows) and optionally
-reports ``parse_bulk`` throughput and ``PackAutomaton`` build time.
+predictions with :func:`~benchmarks.parse.metrics.span_metrics`. It can also
+measure parse latency (p50/p99 on multi-mention rows), ``parse_bulk``
+throughput and peak RSS.
 
 Public surface:
 
@@ -20,7 +20,7 @@ Public surface:
         Score a list of ParseEvalRow records using any ParseAdapter.
 
     run_parse_eval(*, resolver, rows) -> ParseEvalReport
-        Convenience wrapper — builds a ResolverParseAdapter and delegates
+        Convenience wrapper. Builds a ResolverParseAdapter and delegates
         to run_parse_eval_adapter, then attaches the latency block.
 
     run_spelling_eval(*, resolver, rows) -> SpellingEvalReport
@@ -52,15 +52,14 @@ class ParseAdapter(Protocol):
     """Structural protocol for parse evaluation adapters.
 
     Any object that implements ``predict`` can be scored by
-    :func:`run_parse_eval_adapter` — no subclassing required.
+    :func:`run_parse_eval_adapter`.
     """
 
     def predict(self, text: str) -> list[PredSpan]:
         """Return predicted spans for one document.
 
-        Only resolved/linked spans should be returned.  NIL or unlinked
-        spans must be omitted (the harness counts them as missed gold spans,
-        not as FPs from the adapter).
+        Return only linked spans. A returned span that matches no gold span
+        counts as a false positive.
 
         Args:
             text: Raw document text.
@@ -80,8 +79,7 @@ def _entities_to_pred_spans(entities: list) -> list[PredSpan]:
             entity_type=e.entity_type,
         )
         for e in entities
-        # Only include resolved/linked entities — NIL/no_match entities are not
-        # positive predictions and should not count as FPs.
+        # Unlinked entities are not predictions.
         if e.entity_id is not None
     ]
 
@@ -115,10 +113,10 @@ class ParseLatencyResult:
     Attributes:
         parse_p50_ms:         Median parse() latency in milliseconds.
         parse_p99_ms:         99th-percentile parse() latency (None when < 20 samples).
-        parse_bulk_p50_ms:    Median per-row latency for parse_bulk() over 1k rows.
-        parse_bulk_p99_ms:    99th-percentile per-row latency (None when < 20 samples).
-        automaton_build_ms:   Time to build the PackAutomaton (first parse() call minus
-                              subsequent calls), in milliseconds.
+        parse_bulk_p50_ms:    Mean per-row latency of one parse_bulk() call over 1k
+                              rows.
+        parse_bulk_p99_ms:    Always None, as one call gives no distribution.
+        automaton_build_ms:   Always None, as the build time is not measured.
         rss_mb:               Peak RSS in MiB measured in a fresh subprocess, or None.
         sample_count:         Number of timed parse() calls included in p50/p99.
         bulk_row_count:       Number of rows in the parse_bulk() run.
@@ -163,14 +161,8 @@ def _measure_latency(
 ) -> ParseLatencyResult:
     """Measure parse() p50/p99 and parse_bulk throughput.
 
-    Warmup: runs ``_WARMUP_CALLS`` parse() calls on the first row's text so
-    the automaton is built and cached before the timed loop starts.  This
-    prevents the cold-build cost from inflating p99.
-
-    Automaton build time: estimated as ``first_parse_time - median(rest)``
-    (the first timed call after warmup still includes any lazy init not yet
-    triggered during warmup — this is an approximation; the PackAutomaton is
-    typically warm after the first warmup call).
+    ``_WARMUP_CALLS`` parse() calls run first, so that building the automaton
+    does not inflate p99.
 
     Args:
         resolver: A live Resolver instance to call.
@@ -178,10 +170,9 @@ def _measure_latency(
                   but any non-empty text will do.
 
     Returns:
-        :class:`ParseLatencyResult` with all timing fields populated.
+        :class:`ParseLatencyResult`, with ``automaton_build_ms`` and ``rss_mb``
+        left as None.
     """
-    # Pick the multi-mention rows (≥ 2 gold spans) for the timing loop.
-    # Fall back to all rows when none have multiple spans.
     multi_rows = [r for r in rows if len(r.gold_spans) >= 2]
     timing_rows = multi_rows if multi_rows else rows
     timing_texts = [r.text for r in timing_rows]
@@ -218,10 +209,6 @@ def _measure_latency(
     bulk_elapsed_ms = (time.perf_counter() - t_bulk_start) * 1000.0
     per_row_ms = bulk_elapsed_ms / _BULK_ROW_COUNT
 
-    # Approximate the automaton build time: first call during warmup is the
-    # build call; compare it to the median of the timed loop.
-    # We can't easily separate build vs. first query after warmup, so we
-    # report None — the automaton is typically warm after warmup calls.
     automaton_build_ms: float | None = None
 
     return ParseLatencyResult(
@@ -301,7 +288,7 @@ def run_parse_eval_adapter(
 
     Calls ``adapter.predict(row.text)`` for each row, scores the predictions
     via :func:`~benchmarks.parse.metrics.span_metrics`, and aggregates the
-    per-row results.  No latency measurement is performed — the returned
+    per-row results.  No latency measurement is performed, so the returned
     ``latency`` field is always ``None``.
 
     This is the shared scoring loop used by all adapters (resolvekit,
@@ -323,7 +310,6 @@ def run_parse_eval_adapter(
             predictions=preds,
             gold=list(row.gold_spans),
         )
-        # Stamp the correct row_count (span_metrics returns 1 per call).
         per_row_results.append(dataclasses.replace(result, row_count=1))
 
     aggregated = aggregate_results(per_row_results)

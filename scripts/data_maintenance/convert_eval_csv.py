@@ -10,14 +10,13 @@ The CSV files (9 columns) are the human-editable sources of truth. This script:
 When the source CSV carries an optional ``expected_spans`` column (used by
 eval_parse), the column is passed through as a ``pl.Utf8`` JSON string and
 each span's ``text[start:end] == surface`` invariant is asserted before write.
-The column is absent from the standard 10-column schema but silently tolerated
-by ``benchmarks/core/loader.py``; it is read by the dedicated
-``benchmarks/parse/loader.py`` instead.
+``benchmarks/core/loader.py`` ignores the column and
+``benchmarks/parse/loader.py`` reads it.
 
 Converts:
-  - benchmarks/data/eval_geo.csv    → benchmarks/data/eval_geo.parquet
-  - benchmarks/data/eval_org.csv    → benchmarks/data/eval_org.parquet
-  - benchmarks/data/eval_parse.csv  → benchmarks/data/eval_parse.parquet
+  - benchmarks/data/eval_geo.csv    to benchmarks/data/eval_geo.parquet
+  - benchmarks/data/eval_org.csv    to benchmarks/data/eval_org.parquet
+  - benchmarks/data/eval_parse.csv  to benchmarks/data/eval_parse.parquet
 
 Run: uv run python -m scripts.data_maintenance.convert_eval_csv
 """
@@ -66,8 +65,7 @@ def _validate_expected_spans(rows: list[dict[str, str]]) -> None:
             start = span["start"]
             end = span["end"]
             actual = text[start:end]
-            # When the span carries an explicit 'surface' field, validate it;
-            # when absent (spans authored without it), just assert offsets are in range.
+            # Spans without a 'surface' field are only checked for range.
             if "surface" in span:
                 surface = span["surface"]
                 if actual != surface:
@@ -86,7 +84,7 @@ def convert(*, config: EvalConvertConfig) -> int:
     """Read an eval CSV and write the canonical Parquet.
 
     For standard eval files the output has 10 columns. For eval_parse (which
-    carries an ``expected_spans`` column in its CSV) the output has 11 columns —
+    carries an ``expected_spans`` column in its CSV) the output has 11 columns,
     the same 10 plus ``expected_spans`` as a ``pl.Utf8`` JSON string.
 
     Returns the row count written.
@@ -97,7 +95,6 @@ def convert(*, config: EvalConvertConfig) -> int:
 
     rows = sorted(raw_rows, key=lambda r: r["query_id"])
 
-    # Detect whether this is a parse-eval CSV (carries expected_spans).
     has_spans = bool(rows) and "expected_spans" in rows[0]
     if has_spans:
         _validate_expected_spans(rows)
@@ -131,7 +128,6 @@ def convert(*, config: EvalConvertConfig) -> int:
     }
 
     if has_spans:
-        # Pass the JSON string through verbatim; validation already ran above.
         data["expected_spans"] = [r.get("expected_spans", "[]") for r in rows]
         schema["expected_spans"] = pl.Utf8
 

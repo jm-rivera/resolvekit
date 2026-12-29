@@ -1,4 +1,4 @@
-"""Tests: emitted CandidateEvidence carries expected match_tier.
+"""Tests that emitted CandidateEvidence carries the expected match_tier.
 
 Each test exercises a source's generate() with a minimal mock store and asserts
 that every returned evidence record's match_tier matches the expected tier
@@ -43,8 +43,6 @@ def _make_query(text: str, normalized: str | None = None) -> Query:
 
 
 class TestGeoExactCodeTier:
-    """geo_exact_code stamps MatchTier.EXACT_CODE on every evidence record."""
-
     def test_evidence_has_exact_code_tier(self, null_trace):
         from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
 
@@ -62,8 +60,6 @@ class TestGeoExactCodeTier:
 
 
 class TestGeoFTSTier:
-    """geo_fts stamps MatchTier.FTS on every evidence record."""
-
     def test_evidence_has_fts_tier(self, null_trace):
         from resolvekit.core.model import EntityRecord
         from resolvekit.packs.geo.sources.fts import GeoFTSSource
@@ -94,8 +90,6 @@ class TestGeoFTSTier:
 
 
 class TestGeoFuzzyTier:
-    """geo_fuzzy stamps MatchTier.FUZZY on every evidence record."""
-
     def test_evidence_has_fuzzy_tier(self, null_trace):
         from resolvekit.core.model import (
             Candidate,
@@ -157,8 +151,6 @@ class TestGeoFuzzyTier:
 
 
 class TestOrgAcronymTier:
-    """org_acronym stamps MatchTier.ACRONYM on every evidence record."""
-
     def test_evidence_has_acronym_tier(self, null_trace):
         from resolvekit.packs.org.sources.acronym import OrgAcronymSource
 
@@ -177,8 +169,6 @@ class TestOrgAcronymTier:
 
 
 class TestOrgFTSTier:
-    """org_fts stamps MatchTier.FTS on every evidence record."""
-
     def test_evidence_has_fts_tier(self, null_trace):
         from resolvekit.core.model import EntityRecord
         from resolvekit.packs.org.sources.fts import OrgFTSSource
@@ -211,8 +201,6 @@ class TestOrgFTSTier:
 
 
 class TestGeoSymSpellSyntheticExactNameTier:
-    """geo_symspell_exact_name synthetic evidence stamps MatchTier.EXACT_NAME."""
-
     def test_synthetic_evidence_has_exact_name_tier(self, null_trace):
         """When SymSpell correction matches exact name, synthetic evidence is EXACT_NAME."""
         import pytest

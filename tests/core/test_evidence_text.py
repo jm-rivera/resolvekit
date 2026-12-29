@@ -1,14 +1,10 @@
-"""Tests for M4 evidence_text: describe_features and renderer integration."""
+"""Tests for evidence_text: describe_features and renderer integration."""
 
 from resolvekit.core.explain import Scorecard
 from resolvekit.core.explain.feature_text import describe_features
 from resolvekit.core.explain.renderers import MarkdownRenderer, TextRenderer
 from resolvekit.core.explain.scorecard import CandidateScorecard, SourceContribution
 from resolvekit.core.model import ResolutionStatus
-
-# ---------------------------------------------------------------------------
-# describe_features unit tests
-# ---------------------------------------------------------------------------
 
 
 class TestDescribeFeatures:
@@ -60,7 +56,6 @@ class TestDescribeFeatures:
         assert result == []
 
     def test_describe_features_caps_at_six(self):
-        """All six feature types simultaneously must still cap at 6."""
         features = {
             "exact_code_hit": True,
             "exact_name_hit": True,
@@ -75,7 +70,6 @@ class TestDescribeFeatures:
         assert len(result) <= 6
 
     def test_describe_features_orders_by_informativeness(self):
-        """exact_name_hit should appear before close-edit when both present."""
         result = describe_features({"exact_name_hit": True, "fuzzy_edit_sim": 0.7})
         assert result.index("matched canonical name exactly") < result.index(
             "close edit-distance match"
@@ -86,11 +80,6 @@ class TestDescribeFeatures:
         assert result.index("matched code exactly") < result.index(
             "matched canonical name exactly"
         )
-
-
-# ---------------------------------------------------------------------------
-# Renderer integration tests
-# ---------------------------------------------------------------------------
 
 
 def _make_scorecard(

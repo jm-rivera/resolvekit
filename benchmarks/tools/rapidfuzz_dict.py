@@ -1,4 +1,4 @@
-"""rapidfuzz + curated-dict baseline adapter.
+"""rapidfuzz and curated-dict baseline adapter.
 
 Rapidfuzz fuzzy matching over a small curated dictionary of countries + aliases.
 
@@ -121,15 +121,13 @@ class RapidfuzzDictAdapter:
     def warmup(self) -> None:
         terms: list[str] = []
         iso3s: list[str] = []
-        # Build the full ISO3 term index from pycountry.countries (covers all ~250
-        # countries); _CURATED aliases are added as supplemental entries afterwards.
         iso3_canonical: dict[str, str] = {}
         try:
             import pycountry
 
             for country in pycountry.countries:
                 iso3 = country.alpha_3
-                # name is always present; common_name and official_name are optional.
+                # common_name and official_name are optional.
                 for attr in ("name", "common_name", "official_name"):
                     value = getattr(country, attr, None)
                     if value:
@@ -141,7 +139,6 @@ class RapidfuzzDictAdapter:
                 if alpha2:
                     terms.append(alpha2.casefold())
                     iso3s.append(iso3)
-                # preferred display name: common_name > name > iso3.
                 iso3_canonical[iso3] = (
                     getattr(country, "common_name", None)
                     or getattr(country, "name", None)
@@ -150,7 +147,7 @@ class RapidfuzzDictAdapter:
         except ImportError:
             pass
 
-        # Supplemental curated aliases (informal names, abbreviations not in pycountry).
+        # Informal names and abbreviations that pycountry lacks.
         for iso3, (canonical, aliases) in self._CURATED.items():
             terms.append(canonical.casefold())
             iso3s.append(iso3)
@@ -186,7 +183,6 @@ class RapidfuzzDictAdapter:
         if curated_entry is not None:
             canonical = curated_entry[0]
         else:
-            # pycountry-sourced entry: O(1) lookup into the map built during warmup.
             canonical = self._iso3_canonical.get(iso3, iso3)
         return Response(
             status="match",

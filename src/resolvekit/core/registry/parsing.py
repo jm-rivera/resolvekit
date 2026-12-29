@@ -1,4 +1,4 @@
-"""Compose parser behavior without loading concrete packs at import time."""
+"""Compose parser behaviour without loading concrete packs at import time."""
 
 from __future__ import annotations
 
@@ -41,7 +41,8 @@ def _resolve_parse_policy(
                 from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 
                 profile = ORG_NORMALIZATION_PROFILE
-            # Geo-only type hints have historically scoped every routed store.
+            # A pack without a policy takes the geo index prefixes, so geo type hints
+            # scope its store too.
             return ParsePolicy(
                 profile=profile if profile is not None else _GEO_PARSE_POLICY.profile,
                 index_prefixes=_GEO_PARSE_POLICY.index_prefixes,

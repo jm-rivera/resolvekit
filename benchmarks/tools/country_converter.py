@@ -1,4 +1,4 @@
-"""country_converter (coco) adapter - alias + regex table lookup.
+"""country_converter (coco) adapter, an alias and regex table lookup.
 
 Supports: entity_type={"country"}, language={"en"}.
 """

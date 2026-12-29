@@ -1,21 +1,7 @@
-"""ParseResult — return type for parse() and parse_bulk().
+"""``ParseResult``, the return type of ``parse()`` and ``parse_bulk()``.
 
-``ParseResult`` wraps all ``ParsedEntity`` mentions detected in one call,
-plus a ``dropped_spans`` debug channel for precision-gate rejections.
-
-Modelled on ``BulkResult`` (``core/model/bulk_result.py``): mirrors
-``summary()``, ``_repr_html_``, iteration, ``__len__``, and ``__getitem__``.
-
-Key contracts:
-- ``entities`` are ordered by ascending ``(row_idx, start)`` — the caller
-  sorts before construction; ``ParseResult`` trusts that order.
-- ``to_dataframe()`` is the ragged exploded shape: one row per entity.
-  The ``row_idx`` column is included only when any entity carries a non-None
-  ``row_idx`` (the ``parse_bulk`` path); it is omitted on the single-text
-  ``parse()`` path where every ``row_idx`` is None.
-- ``dropped_spans`` is always present (even if empty) as a debug channel.
-  Use ``include_nil=True`` on the parse call to also surface NIL spans in
-  ``entities``.
+It follows the interface of ``BulkResult``. The caller sorts ``entities`` by
+``(row_idx, start)`` before building it.
 """
 
 from __future__ import annotations
@@ -95,19 +81,13 @@ class ParsedEntity:
 
 @dataclass(slots=True, frozen=True)
 class ParseResult:
-    """Outcome of ``parse()`` / ``parse_bulk()``: linked mentions + dropped-span debug channel.
-
-    ``entities`` are ordered by ascending ``(row_idx, start)``.
-    ``dropped_spans`` holds, for debugging, detected spans that a precision
-    gate rejected or whose lookup failed. They are not emitted as entities.
+    """Linked mentions from ``parse()`` or ``parse_bulk()``, and the dropped spans.
 
     Attributes:
         entities: Linked (and, when ``include_nil=True``, NIL) mentions in
             input order.
-        dropped_spans: Precision-gate rejections and spans whose lookup failed;
-            always present, may be empty.
-            These are distinct from NIL entities, which are listed in
-            ``entities``.
+        dropped_spans: Detected spans that a gate rejected or whose lookup
+            failed, for debugging. NIL mentions are in ``entities`` instead.
         timed_out: Whether ``timeout=`` cut the parse short.
     """
 
@@ -116,10 +96,6 @@ class ParseResult:
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = field(
         default=(), repr=False, compare=False
     )
-
-    # ------------------------------------------------------------------
-    # Diagnostics
-    # ------------------------------------------------------------------
 
     @property
     def timed_out(self) -> bool:
@@ -157,23 +133,14 @@ class ParseResult:
             error=error,
         )
 
-    # ------------------------------------------------------------------
-    # Tabular export
-    # ------------------------------------------------------------------
-
     def to_dataframe(self) -> pd.DataFrame:
         """Return entities as a pandas DataFrame (one row per entity).
 
         Column order: ``[row_idx,] surface, entity_id, entity_type, pack_id,
         status, confidence, start, end, to, is_spelling_correction``.
 
-        The ``row_idx`` column is included only when any entity has a non-None
-        ``row_idx`` (the ``parse_bulk`` path).  On the single-text ``parse()``
-        path every ``row_idx`` is None and the column is omitted to avoid
-        noise.
-
-        The ``to`` column holds :attr:`ParsedEntity.output` (per-entity pivot
-        value; ``None`` when no ``to=`` argument was passed or for NIL spans).
+        The ``row_idx`` column is included only when an entity has one, as after
+        ``parse_bulk()``. The ``to`` column holds :attr:`ParsedEntity.output`.
 
         Returns:
             ``pandas.DataFrame`` with entities in the order they were stored.
@@ -227,10 +194,6 @@ class ParseResult:
 
         return pd.DataFrame(records)
 
-    # ------------------------------------------------------------------
-    # Collection protocol
-    # ------------------------------------------------------------------
-
     def __iter__(self):  # type: ignore[return]
         return iter(self.entities)
 
@@ -244,10 +207,6 @@ class ParseResult:
     def __getitem__(self, key: int | slice) -> ParsedEntity | list[ParsedEntity]:
         return self.entities[key]
 
-    # ------------------------------------------------------------------
-    # Representations
-    # ------------------------------------------------------------------
-
     def __repr__(self) -> str:
         s = self.summary()
         timed_out = ", timed_out=True" if self.timed_out else ""
@@ -257,13 +216,7 @@ class ParseResult:
         )
 
     def _repr_html_(self) -> str:
-        """Scoped HTML with summary line and span table for Jupyter display.
-
-        Each call gets a unique container ID (``rk-parse-N``) so styles from
-        one cell never bleed into another.  All user-supplied strings are
-        HTML-escaped before interpolation.  When ``dropped_spans`` is non-empty,
-        appends a hint pointing users to ``include_nil=True``.
-        """
+        """Jupyter HTML: a summary line and a span table, styled for this cell."""
         container_id = next_container_id("rk-parse")
         scope = f"#{container_id} >"
 

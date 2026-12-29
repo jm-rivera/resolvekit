@@ -15,8 +15,6 @@ from resolvekit.core.model.result import (
 
 
 class TestResolutionStatus:
-    """Tests for ResolutionStatus enum."""
-
     def test_status_values(self):
         from resolvekit.core.model.result import ResolutionStatus
 
@@ -27,12 +25,9 @@ class TestResolutionStatus:
 
 
 class TestReasonCode:
-    """Tests for ReasonCode enum."""
-
     def test_reason_code_values(self):
         from resolvekit.core.model.result import ReasonCode
 
-        # Should have key reason codes
         assert ReasonCode.NO_CANDIDATES == "no_candidates"
         assert ReasonCode.EXACT_CODE_MATCH == "exact_code_match"
         assert ReasonCode.AMBIGUOUS_LOW_GAP == "ambiguous_low_gap"
@@ -43,8 +38,6 @@ class TestReasonCode:
 
 
 class TestMatchTier:
-    """Tests for MatchTier enum."""
-
     def test_match_tier_values(self):
         from resolvekit.core.model.result import MatchTier
 
@@ -57,8 +50,6 @@ class TestMatchTier:
 
 
 class TestRefinementHint:
-    """Tests for RefinementHint enum."""
-
     def test_refinement_hint_values(self):
         from resolvekit.core.model.result import RefinementHint
 
@@ -69,8 +60,6 @@ class TestRefinementHint:
 
 
 class TestCandidateSummary:
-    """Tests for CandidateSummary model."""
-
     def test_create_candidate_summary(self):
         from resolvekit.core.model.result import (
             CandidateEvidenceSummary,
@@ -103,8 +92,6 @@ class TestCandidateSummary:
 
 
 class TestResolutionResult:
-    """Tests for ResolutionResult model."""
-
     def test_create_resolved_result(self):
         from resolvekit.core.model.result import (
             CandidateSummary,
@@ -185,7 +172,6 @@ class TestResolutionResult:
         assert result.status == ResolutionStatus.ERROR
 
     def test_result_explicit_status_required(self):
-        """Result must have explicit status - no None allowed."""
         with pytest.raises(ValidationError):
             ResolutionResult(status=None)  # type: ignore
 
@@ -233,17 +219,15 @@ class TestResolutionResult:
         )
         r = repr(result)
         assert "AMBIGUOUS" in r
-        # Candidate entity_id or canonical_name is listed
         assert "city/Paris_FR" in r or "Paris" in r
 
 
 class TestDisambiguateHint:
     """Tests for the AMBIGUOUS repr disambiguation hint.
 
-    The hint must be a *proven* fix: it should either narrow the candidate
-    set to one entity, or suggest exact-name selectors for each candidate.
-    Suggesting an entity_types narrowing that wouldn't reduce the set is a
-    credibility bug — the user runs the suggestion and gets the same result.
+    The hint must narrow the candidates to one entity or give an exact-name
+    selector for each. A narrowing that keeps the set unchanged would return the
+    same result when the user runs it.
     """
 
     def test_same_type_candidates_use_exact_name_selectors(self):
@@ -272,9 +256,8 @@ class TestDisambiguateHint:
         assert "entity_types" not in r
 
     def test_distinct_canonical_names_preferred_even_with_split_types(self):
-        """When candidates have canonical names, prefer exact-name selectors
-        — they're maximally precise and avoid filtering out the entities the
-        user most likely wants by accident."""
+        """Canonical names give exact-name selectors even with split types, so no
+        wanted entity is filtered out."""
         result = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             query_text="Korea",
@@ -317,9 +300,8 @@ class TestDisambiguateHint:
         assert "resolvekit.resolve(text='Foo')" not in r
 
     def test_type_narrowing_only_when_no_canonical_names(self):
-        """When no canonical names are available, fall back to a type
-        narrowing — but only if filtering by a single type would reduce
-        the candidate set to one."""
+        """Without canonical names, suggest a type narrowing only if filtering by
+        one type leaves one candidate."""
         result = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             query_text="Foo",
@@ -334,9 +316,8 @@ class TestDisambiguateHint:
         assert "geo.region" in r
 
     def test_no_disambiguator_when_same_type_no_names(self):
-        """If candidates share a single entity_type and have no canonical
-        names, no narrowing helps — the repr still lists candidates by
-        entity_id but omits the 'try:' hint block."""
+        """With one shared entity_type and no canonical names, the repr lists the
+        entity_ids and omits the 'try:' block."""
         result = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             query_text="Foo",
@@ -348,7 +329,6 @@ class TestDisambiguateHint:
         r = repr(result)
         assert "AMBIGUOUS" in r
         assert "try:" not in r
-        # Both entity_ids appear in the candidate listing
         assert "a" in r
         assert "b" in r
 

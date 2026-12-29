@@ -31,15 +31,12 @@ from resolvekit.packs.geo.scoring import (
 from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
 from resolvekit.shared.sources.symspell_base import SYMSPELL_SHORT_QUERY_MAX_LENGTH
 
-# continent 1.0 > continental_union 0.9 > country 0.85 > organization 0.80
-# > subregion 0.78 > region 0.75 > city 0.70 > admin1 0.65 > admin2 0.55
-# > admin3 0.40 > admin4 0.35 > admin5 0.25
 GEO_HIERARCHY_RANK: dict[str, float] = {
     "geo.continent": 1.0,
     "geo.continental_union": 0.9,
     "geo.country": 0.85,
-    # Intergovernmental bodies (NATO, OECD, UN…) — above sub-continental regions
-    # so a group beats a same-named region on a tie, but below countries.
+    # Intergovernmental bodies (NATO, OECD, UN). Above sub-continental regions, so a
+    # group beats a same-named region on a tie, and below countries.
     "geo.organization": 0.80,
     "geo.subregion": 0.78,
     "geo.region": 0.75,
@@ -123,16 +120,14 @@ class GeoFeatureExtractor(FeatureExtractor):
         store: EntityStore,
         trace: TraceSink,
     ) -> GeoFeaturesV1:
-        """Extract features from candidate."""
         # Query features
         query_text = query.normalized.original
         query_len = len(query_text)
         query_has_digits = any(c.isdigit() for c in query_text)
-        # ``query_is_upper`` gates the acronym/admin mismatch suppression in the
-        # scorer (NASA -> admin "Nasa").  Period-delimited abbreviations
-        # (U.S.A., D.C.) are not bare acronyms and legitimately alias geo
-        # entities, so they must not trip that gate.  Neither must the name of a
-        # place (DENVER), which then scores as it does in title case.
+        # ``query_is_upper`` turns on the scorer's suppression of acronym matches on
+        # small places (NASA, admin "Nasa"). Dotted abbreviations (U.S.A., D.C.) alias
+        # geo entities and are not bare acronyms. The name of a place (DENVER) scores as
+        # it does in title case.
         query_is_upper = (
             query_text.isupper()
             and "." not in query_text
@@ -173,7 +168,7 @@ class GeoFeatureExtractor(FeatureExtractor):
             elif ev.source_name.endswith("optional_phrase"):
                 optional_phrase_hit = True
 
-        # Fuzzy signals are populated on retrieval, not as separate sources.
+        # Fuzzy signals are on ``retrieval`` and have no evidence record of their own.
         fuzzy_edit_sim = candidate.retrieval.signals.get("fuzzy_edit_sim")
         fuzzy_token_sim = candidate.retrieval.signals.get("fuzzy_token_sim")
 
@@ -194,7 +189,6 @@ class GeoFeatureExtractor(FeatureExtractor):
                 only_lacks_letters(typed, text) for text in correction.texts
             )
 
-        # Rank inverse
         retrieval_rank_inv = None
         if candidate.retrieval.best_rank:
             retrieval_rank_inv = 1.0 / candidate.retrieval.best_rank
@@ -215,7 +209,6 @@ class GeoFeatureExtractor(FeatureExtractor):
             elif co.role == ConstraintRole.MEMBERSHIP_SCOPE:
                 membership_pass = co.passed
 
-        # Hierarchy rank from entity type
         hierarchy_rank = None
         entity = store.get_entity(candidate.entity_id)
         if entity is not None:

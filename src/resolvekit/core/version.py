@@ -1,13 +1,4 @@
-"""SemVer version compatibility checking.
-
-This module provides utilities for parsing and comparing semantic versions,
-used to validate that overlay packs are compatible with base packs.
-
-Version compatibility rules:
-- Major version must match exactly (incompatible if different)
-- Minor version: overlay newer than base produces a warning
-- Patch version: differences are silent (compatible)
-"""
+"""SemVer compatibility between overlay packs and base packs."""
 
 import re
 from dataclasses import dataclass
@@ -78,7 +69,7 @@ def check_version_compatibility(
 ) -> VersionCheck:
     """Check if overlay version is compatible with base version.
 
-    Compatibility rules (per design doc):
+    Compatibility rules:
     - Major mismatch: INCOMPATIBLE (error)
     - Minor mismatch (overlay newer): COMPATIBLE with warning
     - Minor mismatch (base newer): COMPATIBLE (silent)

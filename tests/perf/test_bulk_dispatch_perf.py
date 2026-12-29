@@ -5,8 +5,8 @@ asserts a sanity-floor on pandas throughput and overhead vs the list path.
 
 Note: after warmup the resolver's LRU query cache will hold results for the
 6 unique country names, so subsequent measured runs reflect the cache-warm
-path. This is intentional — the benchmark gates the full dispatch overhead
-(dedup, broadcast, shape reconstruction) not cold-start resolution.
+path. The benchmark measures dispatch overhead (dedup, broadcast, shape
+reconstruction), so cold-start resolution is left out.
 """
 
 from __future__ import annotations
@@ -29,9 +29,8 @@ N_ROWS = 100_000
 WARMUP_RUNS = 3
 # 20 runs gives a meaningful p95 (19th of 20 sorted values).
 MEASURED_RUNS = 20
-# pandas wraps a Python list into a Series; some overhead is expected.
-# 5x vs the raw list path is a generous upper bound — pandas overhead
-# on a 100K-row dispatch should be negligible compared to resolution work.
+# pandas wraps the list in a Series. 5x the raw list path is a generous bound, as
+# that overhead should be small next to resolution.
 MAX_PANDAS_OVERHEAD = 5.0
 MIN_THROUGHPUT = 500  # rows/sec sanity floor
 
@@ -53,14 +52,12 @@ def _measure(fn: Callable[[], None], runs: int) -> list[float]:
 
 @pytest.mark.slow
 def test_bulk_dispatch_pandas_overhead_and_throughput() -> None:
-    """pandas/list overhead ratio <= MAX_PANDAS_OVERHEAD and pandas throughput >= MIN_THROUGHPUT."""
     import resolvekit as rk
 
     resolver = rk.default()
 
     raw_list = _make_list(COUNTRY_NAMES, N_ROWS)
 
-    # Build input shapes — only import what's available.
     shapes: dict[str, object] = {"list": raw_list}
 
     try:

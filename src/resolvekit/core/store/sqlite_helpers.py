@@ -1,8 +1,6 @@
-"""Shared SQLite helpers used by both the runtime store layer and builder modules.
+"""SQLite helpers shared by the runtime stores and the builder.
 
-Single source of truth for low-level SQLite utilities.
-``resolvekit.builder.sqlite.{context,write,constants}`` re-export these symbols
-so that existing builder callers are unaffected.
+``resolvekit.builder.sqlite.{context,write,constants}`` re-export them.
 """
 
 from __future__ import annotations
@@ -133,9 +131,7 @@ def escape_fts5_query(text: str, *, prefix: bool = False) -> str:
     Returns:
         Escaped query safe for FTS5 MATCH
     """
-    # Double any existing quotes to escape them
     escaped = text.replace('"', '""')
-    # Wrap in quotes to treat as literal phrase
     suffix = "*" if prefix else ""
     return f'"{escaped}"{suffix}'
 

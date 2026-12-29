@@ -4,19 +4,15 @@ import pytest
 
 
 class TestEntityStoreInterface:
-    """Tests for EntityStore protocol/interface."""
-
     def test_interface_is_abstract(self):
         from resolvekit.core.store import EntityStore
 
-        # Should not be instantiable directly
         with pytest.raises(TypeError):
             EntityStore()  # type: ignore
 
     def test_interface_defines_required_methods(self):
         from resolvekit.core.store import EntityStore
 
-        # Check required methods exist
         methods = [
             "get_entity",
             "lookup_code",
@@ -30,8 +26,6 @@ class TestEntityStoreInterface:
 
 
 class TestMockStore:
-    """Test that a mock implementation works."""
-
     def test_mock_store_implements_interface(self):
         from resolvekit.core.model import EntityRecord
         from resolvekit.core.store import EntityStore

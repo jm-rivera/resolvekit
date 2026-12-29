@@ -45,8 +45,6 @@ def _fuzzy_candidate(entity_id: str = "geo/X", score: float = 0.85):
 
 
 class TestGeoResolvedReason:
-    """Pin reason-code derivation for the FUZZY tier on current HEAD."""
-
     def test_fuzzy_tier_win_returns_fuzzy_match(self) -> None:
         """FUZZY evidence resolves to FUZZY_MATCH via the base tier-map."""
         from resolvekit.core.explain import NullTraceSink
@@ -114,7 +112,6 @@ class TestGeoResolvedReason:
         assert result.reasons == (ReasonCode.FUZZY_MATCH,)
 
     def test_fuzzy_tier_win_is_resolved(self) -> None:
-        """Sanity: FUZZY-tier single candidate reaches RESOLVED with the expected entity_id."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,

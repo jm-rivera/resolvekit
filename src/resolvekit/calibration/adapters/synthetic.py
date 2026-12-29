@@ -1,4 +1,4 @@
-"""Synthetic perturbations for generating labeled entity queries."""
+"""Synthetic perturbations for generating labelled entity queries."""
 
 from __future__ import annotations
 
@@ -19,11 +19,6 @@ if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
 
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# Character-level perturbations
-# ---------------------------------------------------------------------------
 
 
 def _edit_characters(names: pd.Series, rng: np.random.Generator) -> pd.Series:
@@ -67,11 +62,6 @@ def _edit_characters(names: pd.Series, rng: np.random.Generator) -> pd.Series:
     return edited
 
 
-# ---------------------------------------------------------------------------
-# Word-level perturbations
-# ---------------------------------------------------------------------------
-
-
 def _drop_word(name: str, rng: random.Random) -> str:
     """Remove one word from a multi-word name (requires 3+ words)."""
     words = name.split()
@@ -103,11 +93,6 @@ def _truncate_word(name: str, rng: random.Random) -> str:
     return " ".join(words)
 
 
-# ---------------------------------------------------------------------------
-# Non-typo perturbation functions
-# ---------------------------------------------------------------------------
-
-
 def _case_variation(name: str, rng: random.Random) -> str:
     """Apply a random case transformation."""
     choice = rng.randint(0, 2)
@@ -116,19 +101,15 @@ def _case_variation(name: str, rng: random.Random) -> str:
     elif choice == 1:
         return name.lower()
     else:
-        # Swap case: Title -> tITLE
         return name.swapcase()
 
 
 def _prefix_truncation(name: str, rng: random.Random) -> str:
-    """Keep only the first N characters of the name as a prefix query."""
-    # For multi-word names, truncate to first word(s)
+    """Keep the first one or two words, or a prefix of a single word."""
     words = name.split()
     if len(words) >= 2:
-        # Keep first 1-2 words
         keep = rng.randint(1, min(2, len(words) - 1))
         return " ".join(words[:keep])
-    # For single-word names, keep a prefix (at least 4 chars)
     if len(name) < 6:
         return name
     keep = rng.randint(4, max(4, len(name) - 2))
@@ -142,34 +123,26 @@ def _spacing_error(name: str, rng: random.Random) -> str:
         return name
     choice = rng.randint(0, 1)
     if choice == 0:
-        # Remove a space: "New York" -> "NewYork"
         idx = rng.randrange(len(words) - 1)
         words[idx] = words[idx] + words[idx + 1]
         del words[idx + 1]
         return " ".join(words)
     else:
-        # Double a space: "New York" -> "New  York"
         idx = rng.randrange(len(words) - 1)
         words[idx] = words[idx] + " "
         return " ".join(words)
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _build_entity_frame(
     entities: dict[str, EntityRecord],
     entity_ids: list[str],
 ) -> pd.DataFrame:
-    """Build a DataFrame of (entity_id, name) from ALL indexed names."""
+    """Build a DataFrame of (entity_id, name) from all indexed names."""
     rows: list[dict[str, str]] = []
     for eid in entity_ids:
         if eid not in entities:
             continue
         entity = entities[eid]
-        # Collect all indexed names: canonical + all name records
         seen_norms: set[str] = set()
         all_names: list[str] = []
 
@@ -201,7 +174,7 @@ def _build_entity_frame(
 
 
 def _build_known_norms(entities: dict[str, EntityRecord]) -> dict[str, set[str]]:
-    """Per-entity set of known normalised names (to skip accidental exact matches)."""
+    """Per-entity set of known normalized names (to skip accidental exact matches)."""
     known: dict[str, set[str]] = {}
     for eid, entity in entities.items():
         norms = {entity.canonical_name_norm}
@@ -209,10 +182,6 @@ def _build_known_norms(entities: dict[str, EntityRecord]) -> dict[str, set[str]]
         known[eid] = norms
     return known
 
-
-# ---------------------------------------------------------------------------
-# Pass name registry
-# ---------------------------------------------------------------------------
 
 PASS_NAMES = [
     "char_edit_short",
@@ -227,11 +196,6 @@ PASS_NAMES = [
 ]
 
 
-# ---------------------------------------------------------------------------
-# Shared perturbation core
-# ---------------------------------------------------------------------------
-
-
 def _synthetic_generate_pairs(
     *,
     store: EntityStore,
@@ -240,10 +204,7 @@ def _synthetic_generate_pairs(
     name: str,
     domain: str,
 ) -> list[LabeledExample]:
-    """Shared perturbation core for synthetic geo/org pair generation.
-
-    Rebuilds RNGs from ``seed`` on every call — no cross-call state.
-    """
+    """Generate geo or org pairs. RNGs are rebuilt from ``seed`` on every call."""
     rng_np = np.random.default_rng(seed)
     rng_py = random.Random(seed)
 
@@ -270,25 +231,20 @@ def _synthetic_generate_pairs(
     filtered_entities = {eid: entities[eid] for eid in eids.unique() if eid in entities}
     known_norms = _build_known_norms(filtered_entities)
 
-    # Length-adaptive character mutations:
-    # Short names (<=8 chars) are fragile — 1 edit only.
-    # Longer names can absorb more corruption — mix of 1 and 2 edits.
-    # Names < 5 chars skip character mutations entirely (too fragile).
+    # Edits grow with length. Names under 5 characters get none and names of 5 to 8
+    # get one. Of longer names, 60% get one and 40% get two.
     # Each entry is (pass_name, pd.Series of perturbed values).
     named_passes: list[tuple[str, pd.Series]] = []
     name_lens = names.str.len()
 
-    # Character mutations only for names >= 5 chars
     char_eligible = name_lens >= 5
 
-    # Short names (5-8 chars): 1 edit pass only
     short_mask = char_eligible & (name_lens <= 8)
     if short_mask.any():
         named_passes.append(
             (PASS_NAMES[0], _edit_characters(names[short_mask], rng_np))
         )
 
-    # Longer names: 60% get 1 edit, 40% get 2 edits
     long_mask = char_eligible & (name_lens > 8)
     if long_mask.any():
         long_names = names[long_mask]
@@ -302,7 +258,6 @@ def _synthetic_generate_pairs(
         mod_first = _edit_characters(moderate_long, rng_np)
         named_passes.append((PASS_NAMES[2], _edit_characters(mod_first, rng_np)))
 
-    # Word-level passes
     split_names = names.str.split()
     word_counts = split_names.str.len()
 
@@ -333,12 +288,10 @@ def _synthetic_generate_pairs(
             )
         )
 
-    # Case variation pass (all names)
     named_passes.append(
         (PASS_NAMES[6], names.apply(lambda n: _case_variation(n, rng_py)))
     )
 
-    # Prefix truncation pass (names >= 6 chars or multi-word)
     prefix_mask = (name_lens >= 6) | (word_counts >= 2)
     if prefix_mask.any():
         named_passes.append(
@@ -348,7 +301,6 @@ def _synthetic_generate_pairs(
             )
         )
 
-    # Spacing error pass (multi-word names)
     if mask_2plus.any():
         named_passes.append(
             (
@@ -357,9 +309,7 @@ def _synthetic_generate_pairs(
             )
         )
 
-    # Flatten all (pass_name, row_index, perturbed_value) tuples then
-    # shuffle so every mutation type is represented proportionally even
-    # when a limit truncates the collection early.
+    # Shuffle, so that a limit still takes every mutation type in proportion.
     all_items: list[tuple[str, int, str]] = []
     for pass_name, series in named_passes:
         for idx in series.index:
@@ -367,7 +317,6 @@ def _synthetic_generate_pairs(
 
     rng_py.shuffle(all_items)
 
-    # Collect examples, deduplicating against known names and prior passes
     examples: list[LabeledExample] = []
     seen: set[tuple[str, str]] = set()
 
@@ -408,11 +357,6 @@ def _synthetic_generate_pairs(
     return examples
 
 
-# ---------------------------------------------------------------------------
-# Public free functions
-# ---------------------------------------------------------------------------
-
-
 def synthetic_generate_geo_pairs(
     *,
     store: EntityStore,
@@ -422,11 +366,11 @@ def synthetic_generate_geo_pairs(
 ) -> list[LabeledExample]:
     """Generate synthetic perturbation pairs for geo entities.
 
-    Sources names from ALL indexed name variants (canonical + aliases),
+    Sources names from all indexed name variants (canonical + aliases),
     applies diverse perturbation strategies (character typos, word-level,
     case, spacing, truncation), and filters non-Latin names.
 
-    RNGs are rebuilt from ``seed`` on every call — no cross-call state.
+    RNGs are rebuilt from ``seed`` on every call.
 
     Args:
         store: Entity store to sample names from.
@@ -453,11 +397,11 @@ def synthetic_generate_org_pairs(
 ) -> list[LabeledExample]:
     """Generate synthetic perturbation pairs for org entities.
 
-    Sources names from ALL indexed name variants (canonical + aliases),
+    Sources names from all indexed name variants (canonical + aliases),
     applies diverse perturbation strategies (character typos, word-level,
     case, spacing, truncation), and filters non-Latin names.
 
-    RNGs are rebuilt from ``seed`` on every call — no cross-call state.
+    RNGs are rebuilt from ``seed`` on every call.
 
     Args:
         store: Entity store to sample names from.

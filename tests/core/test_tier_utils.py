@@ -1,4 +1,4 @@
-"""Tests for core/engine/tier_utils.py — symbols importable and behaviors correct."""
+"""Tests for core/engine/tier_utils.py imports and behaviour."""
 
 import pytest
 
@@ -24,10 +24,6 @@ from resolvekit.core.model import (
     ScoreSummary,
 )
 
-# ---------------------------------------------------------------------------
-# Import-path smoke: every public symbol importable from tier_utils directly
-# ---------------------------------------------------------------------------
-
 
 class TestTierUtilsImports:
     def test_constants_importable(self):
@@ -38,7 +34,6 @@ class TestTierUtilsImports:
         assert isinstance(DEFAULT_TOP_K_RESULTS, int)
 
     def test_also_importable_from_engine_package(self):
-        """build_candidate_summary is re-exported via core.engine.__init__."""
         from resolvekit.core.engine import build_candidate_summary as bcs
 
         assert bcs is build_candidate_summary
@@ -47,11 +42,6 @@ class TestTierUtilsImports:
         from resolvekit.core.engine.tier_utils import match_tier_rank as mtr
 
         assert mtr is match_tier_rank
-
-
-# ---------------------------------------------------------------------------
-# match_tier_rank behavior
-# ---------------------------------------------------------------------------
 
 
 class TestMatchTierRank:
@@ -76,13 +66,7 @@ class TestMatchTierRank:
             MatchTier.FALLBACK,
         ]
         ranks = [match_tier_rank(t) for t in tiers]
-        # All distinct
         assert len(set(ranks)) == len(ranks)
-
-
-# ---------------------------------------------------------------------------
-# reason_to_match_tier behavior
-# ---------------------------------------------------------------------------
 
 
 class TestReasonToMatchTier:
@@ -105,13 +89,7 @@ class TestReasonToMatchTier:
         )
 
     def test_unmapped_reason_returns_none(self):
-        # ReasonCode values not in the map should return None
         assert reason_to_match_tier(ReasonCode.NO_CANDIDATES) is None
-
-
-# ---------------------------------------------------------------------------
-# derive_candidate_match_tier behavior
-# ---------------------------------------------------------------------------
 
 
 def _make_candidate(
@@ -167,11 +145,6 @@ class TestDeriveCandidateMatchTier:
             sources=[_ev(source_name="exact_code_src", raw_score=0.9)]
         )
         assert derive_candidate_match_tier(candidate) == MatchTier.FALLBACK
-
-
-# ---------------------------------------------------------------------------
-# build_candidate_summary behavior
-# ---------------------------------------------------------------------------
 
 
 class TestBuildCandidateSummary:

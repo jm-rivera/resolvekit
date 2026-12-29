@@ -1,4 +1,4 @@
-"""pycountry adapter - exact ISO code + name lookup.
+"""pycountry adapter, an exact ISO code and name lookup.
 
 Supports: entity_type={"country"}, language={"en"}.
 """

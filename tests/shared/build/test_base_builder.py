@@ -8,8 +8,6 @@ import pytest
 
 
 class TestBaseDataPackBuilderInit:
-    """Tests for BaseDataPackBuilder initialization."""
-
     def test_init_creates_output_directory(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -20,8 +18,6 @@ class TestBaseDataPackBuilderInit:
 
 
 class TestCreateDatabase:
-    """Tests for create_database method."""
-
     def test_create_database_returns_path(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -70,8 +66,6 @@ class TestCreateDatabase:
 
 
 class TestAddEntity:
-    """Tests for add_entity method."""
-
     def test_add_entity_without_database_raises(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -140,8 +134,6 @@ class TestAddEntity:
 
 
 class TestAddName:
-    """Tests for add_name method."""
-
     def test_add_name_without_database_raises(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -156,13 +148,12 @@ class TestAddName:
             )
 
     def test_add_name_rejects_missing_entity(self, tmp_path):
-        """Foreign key enforcement should reject names for non-existent entities."""
+        """The foreign key rejects a name for a missing entity."""
         from resolvekit.shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         builder.create_database("test.db")
 
-        # Don't add the entity first - FK should reject this
         with pytest.raises(sqlite3.IntegrityError):
             builder.add_name(
                 entity_id="org/nonexistent",
@@ -208,8 +199,6 @@ class TestAddName:
 
 
 class TestAddCode:
-    """Tests for add_code method."""
-
     def test_add_code_without_database_raises(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -297,8 +286,6 @@ class TestAddCode:
 
 
 class TestAddRelation:
-    """Tests for add_relation method."""
-
     def test_add_relation_without_database_raises(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -351,8 +338,6 @@ class TestAddRelation:
 
 
 class TestFinalize:
-    """Tests for finalize method."""
-
     def test_finalize_without_database_raises(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -396,13 +381,12 @@ class TestFinalize:
         conn.close()
 
     def test_add_entity_inserts_canonical_name_into_names_table(self, tmp_path):
-        """Canonical names should be searchable without explicit add_name call."""
+        """Canonical names are searchable without an add_name call."""
         from resolvekit.shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
 
-        # Only call add_entity, NOT add_name
         builder.add_entity(
             entity_id="org/acme",
             entity_type="org.company",
@@ -415,7 +399,6 @@ class TestFinalize:
 
         conn = sqlite3.connect(db_path)
 
-        # Verify canonical name is in names table
         row = conn.execute(
             "SELECT name_kind, value, is_preferred FROM names WHERE entity_id = ?",
             ("org/acme",),
@@ -425,7 +408,6 @@ class TestFinalize:
         assert row[1] == "Acme Corporation"
         assert row[2] == 1  # is_preferred
 
-        # Verify canonical name is searchable via FTS
         fts_row = conn.execute(
             "SELECT entity_id FROM names_fts WHERE names_fts MATCH ?",
             ("acme",),
@@ -437,8 +419,6 @@ class TestFinalize:
 
 
 class TestBuildMetadata:
-    """Tests for build_metadata method."""
-
     def test_build_metadata_returns_dict(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -453,7 +433,7 @@ class TestBuildMetadata:
         assert metadata["domain_pack_id"] == "org"
         assert "build_timestamp" in metadata
         assert metadata["source_datasets"] == ["test_data"]
-        assert metadata["pack_type"] == "base"  # A2 baseline pin
+        assert metadata["pack_type"] == "base"
 
     def test_build_metadata_writes_file(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
@@ -476,8 +456,6 @@ class TestBuildMetadata:
 
 
 class TestBuildOverlayMetadata:
-    """Tests for build_overlay_metadata method."""
-
     def test_build_overlay_metadata_returns_dict(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -566,10 +544,7 @@ class TestBuildOverlayMetadata:
 
 
 class TestLinkAndAdd:
-    """Tests for link_and_add method."""
-
     def _create_base_module(self, base_dir):
-        """Create a base pack with test entities for linking."""
         from resolvekit.shared import BaseDataPackBuilder
 
         base_dir.mkdir(parents=True, exist_ok=True)
@@ -639,7 +614,6 @@ class TestLinkAndAdd:
         assert result.is_success
         assert result.entity_id == "geo/FRA"
 
-        # Verify entity was written to overlay database
         import sqlite3
 
         conn = sqlite3.connect(overlay_dir / "entities.sqlite")
@@ -706,7 +680,6 @@ class TestLinkAndAdd:
         assert not result.is_success
         assert result.status == "not_found"
 
-        # Verify no entity was written
         import sqlite3
 
         conn = sqlite3.connect(overlay_dir / "entities.sqlite")
@@ -766,7 +739,6 @@ class TestLinkAndAdd:
             builder.create_database()
             builder.set_base_modules([base_dir])
 
-            # Pass lowercase code - normalizer should uppercase it
             result = builder.link_and_add(
                 codes={"iso3": "fra"},
                 attrs={"gdp_usd": 2700000000000},
@@ -820,8 +792,6 @@ class TestLinkAndAdd:
 
 
 class TestBatchTransactions:
-    """Tests for batch transaction support."""
-
     def test_context_manager_commits_on_exit(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
 
@@ -836,7 +806,6 @@ class TestBatchTransactions:
                 canonical_name_norm="test corp",
             )
 
-        # After exit, data should be committed
         conn = sqlite3.connect(db_path)
         row = conn.execute(
             "SELECT * FROM entities WHERE entity_id = ?", ("org/test",)
@@ -859,7 +828,6 @@ class TestBatchTransactions:
         )
         builder.commit()
 
-        # Data should be visible from another connection
         conn = sqlite3.connect(db_path)
         row = conn.execute(
             "SELECT * FROM entities WHERE entity_id = ?", ("org/test",)
@@ -870,7 +838,7 @@ class TestBatchTransactions:
         builder.close()
 
     def test_large_datapack_performance(self, tmp_path):
-        """Test that bulk inserts complete quickly without per-operation commits."""
+        """Bulk inserts share one commit and finish quickly."""
         import time
 
         from resolvekit.shared import BaseDataPackBuilder
@@ -890,13 +858,8 @@ class TestBatchTransactions:
         builder.close()
         elapsed = time.monotonic() - start
 
-        # Should complete in < 5 seconds (vs minutes with per-op commits)
+        # Per-operation commits would take minutes.
         assert elapsed < 5.0, f"Bulk insert took {elapsed:.1f}s, expected < 5s"
-
-
-# ---------------------------------------------------------------------------
-# Helpers shared by mint-on-miss tests
-# ---------------------------------------------------------------------------
 
 
 def _make_base_module(base_dir):
@@ -952,7 +915,7 @@ def _make_base_module(base_dir):
 
 
 class _MinimalNormalizer:
-    """Normaliser stub used by the pure-mint path tests (no domain builder needed)."""
+    """Normalizer stub used by the pure-mint path tests (no domain builder needed)."""
 
     def normalize_code(self, system: str, value: str) -> str:
         return value.upper() if system in ("iso3", "iso2") else value
@@ -970,14 +933,7 @@ class _MinimalLinker:
         return LinkResult.not_found("stub: no match")
 
 
-# ---------------------------------------------------------------------------
-# Tests: mint-on-miss + pure-mint path
-# ---------------------------------------------------------------------------
-
-
 class TestLinkAndAddMintOnMiss:
-    """Mint-on-miss behaviour: on_miss modes, pure-mint without base."""
-
     def test_pure_mint_no_base_does_not_raise(self, tmp_path):
         """on_miss='mint' + empty link_keys mints without calling set_base_modules."""
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder
@@ -985,14 +941,14 @@ class TestLinkAndAddMintOnMiss:
         builder = BaseDataPackBuilder(output_dir=tmp_path / "pack")
         builder.create_database()
 
-        # Wire a minimal normaliser directly (subclasses do this in set_base_modules)
+        # Subclasses set the normalizer in set_base_modules.
         builder._normalizer = _MinimalNormalizer()
 
         result = builder.link_and_add(
             codes={"sku": "ABC"},
             canonical_name="Widget",
             entity_type="custom.product",
-            link_keys=[],  # no link keys → pure mint
+            link_keys=[],
             on_miss="mint",
             mint_entity_id="custom/widget-1",
         )
@@ -1001,7 +957,6 @@ class TestLinkAndAddMintOnMiss:
         assert result.entity_id == "custom/widget-1"
 
     def test_pure_mint_writes_entity_to_db(self, tmp_path):
-        """Minted entity should appear in entities + codes tables."""
         import sqlite3
 
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder
@@ -1039,7 +994,6 @@ class TestLinkAndAddMintOnMiss:
         conn.close()
 
     def test_pure_mint_with_names_writes_names(self, tmp_path):
-        """Minted entity should have additional names written."""
         import sqlite3
 
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder
@@ -1071,7 +1025,6 @@ class TestLinkAndAddMintOnMiss:
         conn.close()
 
     def test_on_miss_error_raises_value_error(self, tmp_path):
-        """on_miss='error' raises ValueError when the linker finds no match."""
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder
 
         base_dir = tmp_path / "base"
@@ -1125,7 +1078,6 @@ class TestLinkAndAddMintOnMiss:
         builder.close()
 
     def test_on_miss_skip_does_not_write_entity(self, tmp_path):
-        """Skipped rows leave the overlay database empty."""
         import sqlite3
 
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder
@@ -1156,21 +1108,20 @@ class TestLinkAndAddMintOnMiss:
         assert count == 0
 
     def test_null_base_with_nonempty_link_keys_raises(self, tmp_path):
-        """Non-empty link_keys without a base still raises RuntimeError (misuse guard)."""
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder
 
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
         builder._normalizer = _MinimalNormalizer()
-        # _base_store and _linker intentionally left as None
+        # _base_store and _linker stay None
 
         with pytest.raises(RuntimeError, match="Base modules not set"):
             builder.link_and_add(
                 codes={"iso3": "FRA"},
                 canonical_name="France",
                 entity_type="geo.country",
-                link_keys=["iso3"],  # non-empty → guard fires
+                link_keys=["iso3"],
                 on_miss="mint",
                 mint_entity_id="custom/fra",
             )
@@ -1178,7 +1129,6 @@ class TestLinkAndAddMintOnMiss:
         builder.close()
 
     def test_on_miss_mint_with_base_creates_minted_entity(self, tmp_path):
-        """on_miss='mint' with a real base but no match mints a new entity."""
         import sqlite3
 
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder

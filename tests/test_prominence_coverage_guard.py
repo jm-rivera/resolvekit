@@ -1,11 +1,9 @@
-"""CI assertion that the committed geo.countries pack ships with prominence.
+"""The committed geo.countries pack has prominence values.
 
-Prominence enrichment runs out-of-band (``scripts/build/enrich_prominence.py``)
-and writes into the shared geo staging store; a plain ``build_data`` rebuild
-that skips the enrich step silently produces a countries pack with **zero**
-prominence, dropping the popularity prior the resolver and ``suggest()`` rely
-on. That regression shipped once already. This guard makes it loud: the
-committed pack must carry prominence on the country tier.
+Prominence enrichment (``scripts/build/enrich_prominence.py``) writes into the
+shared geo staging store. A plain ``build_data`` rebuild that skips it produces a
+countries pack with no prominence, which removes the popularity prior that the
+resolver and ``suggest()`` rely on.
 """
 
 from __future__ import annotations
@@ -19,9 +17,8 @@ _COUNTRIES_DB = (
     / "src/resolvekit/_data/geo/countries/entities.sqlite"
 )
 
-# 238/239 countries carry prominence today (only entities with no Wikidata
-# sitelink/population signal are missing it). The floor sits well below that
-# so ordinary signal drift is fine, but a wholesale 0% regression fails.
+# 238 of 239 countries have prominence. The rest have no Wikidata sitelink or
+# population signal. The floor allows for signal drift and fails a missing enrich.
 _MIN_COVERAGE = 0.90
 
 
@@ -57,7 +54,7 @@ def test_committed_countries_pack_has_prominence() -> None:
 
 
 def test_committed_countries_prominence_is_normalized() -> None:
-    """Prominence is a min-max-normalized [0, 1] signal — guard the range."""
+    """Prominence is min-max normalized to [0, 1]."""
     conn = sqlite3.connect(f"file:{_COUNTRIES_DB}?mode=ro", uri=True)
     try:
         rows = conn.execute(

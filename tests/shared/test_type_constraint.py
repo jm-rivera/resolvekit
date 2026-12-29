@@ -15,10 +15,6 @@ from resolvekit.core.model import (
 from resolvekit.core.store import EntityStore
 from resolvekit.shared.constraints.type_constraint import TypeConstraint
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_store(entity_id: str, entity_type: str) -> EntityStore:
     """Return a minimal EntityStore stub that yields one entity."""
@@ -72,14 +68,7 @@ def _make_query(text: str = "test") -> Query:
     )
 
 
-# ---------------------------------------------------------------------------
-# Strict (no compatibility) behaviour - regression guard
-# ---------------------------------------------------------------------------
-
-
 class TestTypeConstraintStrict:
-    """Verify that the default (no compatibility) mode is unchanged."""
-
     def test_no_entity_types_passes_all(self):
         constraint = TypeConstraint("tc")
         candidate = _make_candidate("x/1")
@@ -117,10 +106,6 @@ class TestTypeConstraintStrict:
         assert len(result) == 0
 
 
-# ---------------------------------------------------------------------------
-# Compatibility-map expansion
-# ---------------------------------------------------------------------------
-
 _GEO_COMPAT: dict[str, frozenset[str]] = {
     "geo.city": frozenset(
         {
@@ -137,10 +122,8 @@ _GEO_COMPAT: dict[str, frozenset[str]] = {
 
 
 class TestTypeConstraintCompatibility:
-    """Compatibility map correctly widens selected types and leaves others strict."""
-
     def test_city_hint_accepts_admin1(self):
-        """Tokyo/Seoul/Bangkok are stored as geo.admin1 — geo.city hint must pass them."""
+        """Tokyo, Seoul and Bangkok are stored as geo.admin1."""
         constraint = TypeConstraint("tc", compatibility=_GEO_COMPAT)
         candidate = _make_candidate("admin/Tokyo")
         store = _make_store("admin/Tokyo", "geo.admin1")
@@ -208,7 +191,7 @@ class TestTypeConstraintCompatibility:
         assert len(result) == 1
 
     def test_country_hint_does_not_accept_admin1(self):
-        """Georgia-disambiguation: geo.country must NOT match geo.admin1 (US state)."""
+        """geo.country rejects the US state of Georgia, a geo.admin1."""
         constraint = TypeConstraint("tc", compatibility=_GEO_COMPAT)
         candidate = _make_candidate("wikidataId/Q1428")  # Georgia (US state)
         store = _make_store("wikidataId/Q1428", "geo.admin1")
@@ -225,7 +208,6 @@ class TestTypeConstraintCompatibility:
         )
 
     def test_country_hint_accepts_country(self):
-        """Georgia (country) must pass when caller asks for geo.country."""
         constraint = TypeConstraint("tc", compatibility=_GEO_COMPAT)
         candidate = _make_candidate("country/GEO")
         store = _make_store("country/GEO", "geo.country")
@@ -239,7 +221,7 @@ class TestTypeConstraintCompatibility:
         assert len(result) == 1
 
     def test_continental_union_hint_accepts_organization(self):
-        """G20, AU, ASEAN stored as geo.organization must pass geo.continental_union hint."""
+        """G20, AU and ASEAN are stored as geo.organization."""
         constraint = TypeConstraint("tc", compatibility=_GEO_COMPAT)
         candidate = _make_candidate("org/G20")
         store = _make_store("org/G20", "geo.organization")
@@ -253,7 +235,6 @@ class TestTypeConstraintCompatibility:
         assert len(result) == 1
 
     def test_continental_union_hint_accepts_continental_union(self):
-        """Entities stored as geo.continental_union also pass the same hint."""
         constraint = TypeConstraint("tc", compatibility=_GEO_COMPAT)
         candidate = _make_candidate("org/EU")
         store = _make_store("org/EU", "geo.continental_union")
@@ -267,7 +248,6 @@ class TestTypeConstraintCompatibility:
         assert len(result) == 1
 
     def test_unmapped_type_stays_strict(self):
-        """A type not in the compat map (e.g. geo.region) is still filtered strictly."""
         constraint = TypeConstraint("tc", compatibility=_GEO_COMPAT)
         candidate = _make_candidate("region/X")
         store = _make_store("region/X", "geo.region")
@@ -281,7 +261,6 @@ class TestTypeConstraintCompatibility:
         assert len(result) == 0, "geo.region is not in the city compat set"
 
     def test_none_compatibility_is_strictly_equivalent(self):
-        """TypeConstraint(compat=None) and TypeConstraint() both yield strict behaviour."""
         strict = TypeConstraint("tc")
         with_none = TypeConstraint("tc", compatibility=None)
         candidate_a = _make_candidate("admin/Tokyo")
@@ -298,14 +277,7 @@ class TestTypeConstraintCompatibility:
         assert len(result_none) == 0
 
 
-# ---------------------------------------------------------------------------
-# GeoTypeConstraint integration: verify it uses the right compat map
-# ---------------------------------------------------------------------------
-
-
 class TestGeoTypeConstraint:
-    """GeoTypeConstraint wires the geo compatibility map correctly."""
-
     def test_geo_city_passes_admin1(self):
         from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
 
@@ -322,7 +294,6 @@ class TestGeoTypeConstraint:
         assert len(result) == 1
 
     def test_geo_country_does_not_pass_admin1(self):
-        """Georgia disambiguation preserved via GeoTypeConstraint."""
         from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
 
         constraint = GeoTypeConstraint()

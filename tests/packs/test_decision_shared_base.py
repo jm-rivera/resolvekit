@@ -1,5 +1,5 @@
-"""Verify GeoDecisionPolicy and OrgDecisionPolicy produce RESOLVED/AMBIGUOUS/NO_MATCH
-outcomes under various confidence and gap conditions.
+"""GeoDecisionPolicy and OrgDecisionPolicy outcomes across confidence and gap
+conditions.
 """
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
@@ -9,18 +9,11 @@ from resolvekit.packs.org.decision import OrgDecisionPolicy
 
 
 class TestDecisionPolicyInheritance:
-    """Both domain policies are ThresholdDecisionPolicy instances."""
-
     def test_geo_is_threshold_decision_policy(self):
         assert isinstance(GeoDecisionPolicy(), ThresholdDecisionPolicy)
 
     def test_org_is_threshold_decision_policy(self):
         assert isinstance(OrgDecisionPolicy(), ThresholdDecisionPolicy)
-
-
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_candidate(entity_id: str, score: float, tier: MatchTier):
@@ -64,14 +57,7 @@ def _org_query(text: str = "World Bank"):
     )
 
 
-# ---------------------------------------------------------------------------
-# GeoDecisionPolicy characterization
-# ---------------------------------------------------------------------------
-
-
 class TestGeoDecisionPolicyOutcomes:
-    """Verify RESOLVED/AMBIGUOUS/NO_MATCH outcomes for geo policy."""
-
     def test_resolves_single_candidate_above_threshold(self):
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -116,7 +102,7 @@ class TestGeoDecisionPolicyOutcomes:
         )
 
         policy = GeoDecisionPolicy()
-        # gap = 0.01 < DEFAULT_MIN_GAP (0.10)
+        # gap = 0.01 < DEFAULT_MIN_GAP (0.07)
         candidates = [
             _make_candidate("country/USA", 0.80, MatchTier.FTS),
             _make_candidate("country/GBR", 0.79, MatchTier.FTS),
@@ -133,7 +119,7 @@ class TestGeoDecisionPolicyOutcomes:
         from resolvekit.core.model import ResolutionContext, ResolutionStatus
 
         policy = GeoDecisionPolicy()
-        # gap = 0.20 > DEFAULT_MIN_GAP (0.10)
+        # gap = 0.20 > DEFAULT_MIN_GAP (0.07)
         candidates = [
             _make_candidate("country/USA", 0.90, MatchTier.FTS),
             _make_candidate("country/GBR", 0.70, MatchTier.FTS),
@@ -216,14 +202,7 @@ class TestGeoDecisionPolicyOutcomes:
         assert ReasonCode.NO_CANDIDATES in result.reasons
 
 
-# ---------------------------------------------------------------------------
-# OrgDecisionPolicy characterization
-# ---------------------------------------------------------------------------
-
-
 class TestOrgDecisionPolicyOutcomes:
-    """Verify RESOLVED/AMBIGUOUS/NO_MATCH outcomes for org policy."""
-
     def test_resolves_single_candidate_above_threshold(self):
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import ResolutionContext, ResolutionStatus
@@ -276,7 +255,6 @@ class TestOrgDecisionPolicyOutcomes:
         assert ReasonCode.AMBIGUOUS_LOW_GAP in result.reasons
 
     def test_acronym_ambiguous_uses_acronym_reason_code(self):
-        """Acronym query with gap < ACRONYM_MIN_GAP → ACRONYM_MATCH_AMBIGUOUS."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -331,11 +309,6 @@ class TestOrgDecisionPolicyOutcomes:
 
         assert result.status == ResolutionStatus.NO_MATCH
         assert ReasonCode.NO_CANDIDATES in result.reasons
-
-
-# ---------------------------------------------------------------------------
-# Gap-boundary semantics (gap == min_gap is inclusive → clear winner)
-# ---------------------------------------------------------------------------
 
 
 class TestGapInclusiveBoundary:

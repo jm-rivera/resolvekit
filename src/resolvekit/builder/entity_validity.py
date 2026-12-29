@@ -1,7 +1,7 @@
 """Entity-validity enricher: apply valid_from / valid_until to existing entities.
 
 Reads ``builder/data/entity_validity.yaml`` and produces UPDATE records for
-entities that already exist in the staging DB. Each entry carries ``entity_id``,
+entities in the staging DB. Each entry carries ``entity_id``,
 ``valid_from``, and ``valid_until`` (ISO date strings or None).
 
 Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py.
@@ -41,11 +41,10 @@ def build_entity_validity_contribution(db_path: Path) -> GraphContribution:
     """Compute valid_from / valid_until UPDATE records for existing entities (pure read).
 
     Returns a ``GraphContribution`` with ``entity_validity_updates`` populated.
-    The caller (pipeline) writes them via ``apply_contribution``. Idempotent on
-    re-run (fixed-value UPDATE).
+    The pipeline writes them with ``apply_contribution``. Idempotent on re-run.
 
     Entries whose ``entity_id`` is absent from the DB are counted and logged as
-    warnings — a missing target is a curation issue, not a fatal error.
+    warnings, since the fault is in the curated file and the build can continue.
     """
     data = _load_yaml(_ENTITY_VALIDITY_YAML_PATH)
     entries = data.get("entities", [])

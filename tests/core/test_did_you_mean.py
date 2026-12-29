@@ -1,4 +1,4 @@
-"""Tests for M8 — DID_YOU_MEAN candidate population.
+"""Tests for DID_YOU_MEAN candidate population.
 
 The unit tests (capped/dedup/drops/zero-edit) use a lightweight mock
 source and store so they don't require a full geo DataPack on disk.
@@ -22,10 +22,6 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.model.entity import EntityRecord
 from tests.conftest import MockEntityStore, make_query
-
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_entity(entity_id: str, name: str = "Some Entity") -> EntityRecord:
@@ -73,17 +69,10 @@ class _MockSpellSource(CandidateSource):
         return self._suggestions
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestDidYouMeanCandidatePopulation:
     """_spelling_suggestions builds CandidateSummary entries from suggestions."""
 
     def test_did_you_mean_capped_at_three(self) -> None:
-        """At most 3 candidates surface even when suggestions yield more entities."""
-        # Five distinct entities reachable via spelling suggestions.
         entities = {f"country/E{i}": _make_entity(f"country/E{i}") for i in range(5)}
         names = {f"entity {i}": [f"country/E{i}"] for i in range(5)}
         store = MockEntityStore(entities=entities, names=names)
@@ -102,7 +91,6 @@ class TestDidYouMeanCandidatePopulation:
         assert len(result_obj) == 3
 
     def test_did_you_mean_dedups_by_entity_id(self) -> None:
-        """Two suggestions that both map to the same entity ID yield one candidate."""
         store = MockEntityStore(
             entities={"country/USA": _make_entity("country/USA", "United States")},
             names={
@@ -129,7 +117,6 @@ class TestDidYouMeanCandidatePopulation:
         assert ids.count("country/USA") == 1
 
     def test_did_you_mean_drops_suggestions_with_no_entity(self) -> None:
-        """A corrected term that matches no entity is omitted from candidates."""
         store = MockEntityStore(entities={}, names={})
         suggestions = [_SpellingSuggestion("ghost country", distance=1)]
         source = _MockSpellSource("mock_spell", suggestions)
@@ -146,7 +133,6 @@ class TestDidYouMeanCandidatePopulation:
         assert candidates == []
 
     def test_did_you_mean_skips_zero_edit_suggestion(self) -> None:
-        """A suggestion whose term equals the query text is skipped."""
         store = MockEntityStore(
             entities={"country/USA": _make_entity("country/USA", "United States")},
             names={
@@ -154,7 +140,6 @@ class TestDidYouMeanCandidatePopulation:
                 "united states": ["country/USA"],
             },
         )
-        # One suggestion that is the exact query → should be skipped.
         suggestions = [
             _SpellingSuggestion("untied stats", distance=0),  # zero-edit
             _SpellingSuggestion("united states", distance=1),
@@ -170,12 +155,10 @@ class TestDidYouMeanCandidatePopulation:
 
         candidates = runner._enricher._spelling_suggestions(query_text="untied stats")
 
-        # The zero-edit suggestion is skipped; the real one still yields a candidate.
         assert len(candidates) == 1
         assert candidates[0].entity_id == "country/USA"
 
     def test_finalize_result_populates_candidates_on_did_you_mean(self) -> None:
-        """finalize_result patches result.candidates when DID_YOU_MEAN fires."""
         store = MockEntityStore(
             entities={"country/USA": _make_entity("country/USA", "United States")},
             names={"united states": ["country/USA"]},
@@ -233,20 +216,14 @@ def test_undeclared_constraint_keeps_did_you_mean() -> None:
     assert RefinementHint.DID_YOU_MEAN in result.refinement_hints
 
 
-# ---------------------------------------------------------------------------
-# Integration smoke-test (requires a real geo DataPack)
-# ---------------------------------------------------------------------------
-
-
 def test_no_match_with_typo_emits_did_you_mean_candidates(
     geo_test_datapack: Path,
 ) -> None:
-    """End-to-end: a typo query gets DID_YOU_MEAN hint and candidate(s).
+    """End-to-end: a typo query on a pack without a SymSpell dictionary.
 
-    Uses the geo_test_datapack fixture which has no SymSpell dictionary, so
-    the SymSpell source returns no suggestions and the test validates graceful
-    fallback (no crash, no stale candidates). Real SymSpell behavior is
-    covered by the unit tests above with mock sources.
+    The SymSpell source returns no suggestions, so this checks only that resolve
+    returns NO_MATCH or RESOLVED. The unit tests above cover suggestions with mock
+    sources.
     """
 
     from resolvekit.core.api import Resolver
@@ -255,6 +232,5 @@ def test_no_match_with_typo_emits_did_you_mean_candidates(
         datapack_paths=[geo_test_datapack], domains=["geo"]
     ) as resolver:
         result = resolver.resolve("Untied Stats")
-        # With no SymSpell dictionary in the test pack, no DID_YOU_MEAN is emitted
-        # and candidates stay empty — the important property is no exception raised.
+        # With no SymSpell dictionary in the test pack, no DID_YOU_MEAN is emitted.
         assert result.status in {ResolutionStatus.NO_MATCH, ResolutionStatus.RESOLVED}

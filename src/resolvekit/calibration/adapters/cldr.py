@@ -20,8 +20,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Alias for monkeypatch seams in tests: keep this name pointing at the
-# shared implementation so test patches of `adapters.cldr._download` intercept.
+# Tests patch ``adapters.cldr._download``, so calls go through this name.
 _download = download_cldr_zip
 
 
@@ -60,7 +59,7 @@ def cldr_generate_geo_pairs(
                 continue
 
             for code, name in territories.items():
-                # Skip numeric-only codes (UN M.49 regions like "001", "150")
+                # Numeric codes are UN M.49 regions, such as "001" and "150".
                 if code.isdigit():
                     continue
                 # Skip variant markers (e.g. "US-alt-short")
@@ -72,7 +71,6 @@ def cldr_generate_geo_pairs(
                     continue
                 seen.add(key)
 
-                # Map ISO alpha-2 code to DCID
                 entity_ids = store.lookup_code("iso2", code.lower())
                 if not entity_ids:
                     continue

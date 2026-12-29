@@ -52,7 +52,7 @@ def _download_modules(
     *,
     force: bool,
 ) -> dict[str, Path]:
-    """Shared download loop for remote modules."""
+    """Download each remote module and return its cache path."""
     results: dict[str, Path] = {}
     for module_id, (metadata, _) in modules.items():
         if metadata.distribution != "remote":
@@ -82,22 +82,17 @@ def clear_cache(target: str | None = None) -> None:
 def _resolve_download_targets(
     target: str,
 ) -> dict[str, tuple[DataPackMetadata, Path]]:
-    """Resolve a download target to module metadata + package paths.
-
-    Supports module IDs (``"geo.cities"``) and domains (``"geo"``).
-    """
+    """Return the metadata and path of each module that *target* names."""
     available = list_available_modules()
     overrides = get_manifest_overrides()
     modules: dict[str, tuple[DataPackMetadata, Path]] = {}
 
-    # Check if target is an exact module ID
     if target in available:
         path = available[target]
         metadata = load_module_metadata(target, path, overrides=overrides)
         modules[target] = (metadata, path)
         return modules
 
-    # Treat as a domain: match all modules whose module_id starts with "target."
     prefix = target + "."
     for module_id, path in available.items():
         if module_id.startswith(prefix):
