@@ -279,7 +279,7 @@ def _decision(status, *candidates, **fields):
 def _assert_refused(result, tier, *entity_ids):
     [rule] = result._applied_rules
     assert 'min_tier="exact"' in rule
-    assert f"was {tier}" in rule
+    assert f"tier {tier}" in rule
     assert all(entity_id in rule for entity_id in entity_ids)
 
 

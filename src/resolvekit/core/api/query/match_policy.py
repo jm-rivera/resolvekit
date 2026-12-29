@@ -294,7 +294,7 @@ class MatchPolicy:
         )
         return (
             f"{rule} {found or 'the evidence'}. "
-            f"The strongest tier found was {tier.value if tier else 'unknown'}"
+            f"It matched at tier {tier.value if tier else 'unknown'}"
             f"{', by correcting the spelling' if corrected else ''}. "
             f"The result is {left}."
         )

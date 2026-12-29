@@ -922,7 +922,7 @@ When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorec
 ```python
 >>> r = rk.resolve("Frnace", as_result=True, min_tier="exact")
 >>> r.explain().applied_rules
-['min_tier="exact" refused country/FRA. The strongest tier found was fuzzy, by correcting the spelling. The result is no match.']
+['min_tier="exact" refused country/FRA. It matched at tier fuzzy, by correcting the spelling. The result is no match.']
 >>> r = rk.resolve("UNAIDS", as_result=True, prefer_types="org.development_finance_provider")
 >>> r.explain().applied_rules
 ['prefer_types="org.development_finance_provider" chose org/oecd:provider:971 over org/oecd:agency:971:1.']
