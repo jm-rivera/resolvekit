@@ -910,7 +910,7 @@ Match Tier: exact_name
 ...
 ```
 
-When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. The list is empty when no rule changed the status or the entity.
+When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates of the built-in search. A lookup with `from_system=` names none, and neither does an answer of a custom matcher that a filter removed. The list is empty when no rule or filter applied.
 
 ```python
 >>> r = rk.resolve("Frnace", min_tier="exact")
@@ -1506,7 +1506,7 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 | `max_query_length` | `int` | Length at which a query is truncated. |
 | `default_timeout` | `float \| None` | Time budget of a call without `timeout=`, in seconds. |
 | `normalizer` | `NormalizationProfile \| str` | Normalization profile of a `TextNormalizer`, or the class name of a custom normalizer. Each domain also applies its own normalization. |
-| `blocklist_size` | `int \| None` | Number of blocked forms. `0` means the blocklist is off, and `None` that a custom blocklist class decides what is blocked. `parse()` always applies the default blocklist. |
+| `blocklist_size` | `int \| None` | Number of blocked forms. `0` means the blocklist is off, and `None` that a custom blocklist class decides what is blocked. |
 | `default_blocklist` | `bool` | Whether the blocked forms are the default ones. |
 
 ---
@@ -1517,9 +1517,9 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 from resolvekit import SentinelBlocklist
 ```
 
-Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`.
+Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`. `parse()` lists a blocked mention in `dropped_spans` with the reason `sentinel`.
 
-The default set covers common placeholders (`"unknown"`, `"n/a"`, `"null"`, `"tbd"`, …), junk strings (`"qwerty"`, `"lorem"`, …), pure-punctuation sequences (`"---"`, `"..."`, …), and specific pure-digit strings (`"000"`, `"999"`). Strings longer than 20 characters are never blocked regardless of content.
+The default set covers common placeholders (`"unknown"`, `"n/a"`, `"null"`, `"tbd"`, …), junk strings (`"qwerty"`, `"lorem"`, …), pure-punctuation sequences (`"---"`, `"..."`, …), and specific pure-digit strings (`"000"`, `"999"`).
 
 ```python
 SentinelBlocklist(

@@ -167,7 +167,9 @@ class Scorecard(BaseModel):
         matcher_answers: What each custom matcher answered, or that it rejected
             the text or failed
         applied_rules: How ``min_tier``, a type preference or the first date of a
-            group changed the outcome. Empty when none did
+            group changed the outcome. For a result with the reason
+            ``filtered_by_constraint``, also the filters that removed candidates
+            of the built-in search. A lookup with ``from_system=`` names none
     """
 
     model_config = ConfigDict(frozen=True)
@@ -276,7 +278,8 @@ class ScorecardBuilder:
         Args:
             query: The original query
             result: The resolution result
-            trace_events: Optional trace events for FULL verbosity
+            trace_events: Optional trace events. They name the filters that
+                removed candidates, and FULL verbosity lists them
             candidates: Optional full candidate list for detailed breakdown
             pack_id: Optional domain pack identifier
 
@@ -355,7 +358,10 @@ class ScorecardBuilder:
             timing=timing,
             pack_id=winner_pack_id,
             matcher_answers=answers.describe() if answers is not None else [],
-            applied_rules=list(result._applied_rules),
+            applied_rules=[
+                *result._applied_rules,
+                *_filter_rules(result, trace_events),
+            ],
         )
 
     def _build_winner_scorecard(
@@ -666,6 +672,25 @@ class ScorecardBuilder:
             scoring_ms=phase_duration_ms("scoring"),
             total_ms=total_ms,
         )
+
+
+def _filter_rules(
+    result: ResolutionResult, trace_events: list[TraceEvent] | None
+) -> list[str]:
+    """Name the filters behind the reason ``filtered_by_constraint``."""
+    if ReasonCode.FILTERED_BY_CONSTRAINT not in result.reasons:
+        return []
+    names = dict.fromkeys(
+        event.source
+        for event in trace_events or ()
+        if event.event_type is EventType.CONSTRAINT_APPLIED
+        and event.source is not None
+        and event.data.get("filtered")
+    )
+    if not names:
+        return []
+    noun = "filter" if len(names) == 1 else "filters"
+    return [f"The {noun} {' and '.join(names)} removed candidates."]
 
 
 def _is_matcher_answer(
