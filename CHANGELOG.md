@@ -121,6 +121,8 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
 - `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
+- The methods and attributes of `resolvekit.core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
+- The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 

@@ -1,9 +1,8 @@
 """StoreView, a union of reads over several stores.
 
-Wraps an ordered list of ``(pack_id, store)`` pairs and provides the store-read
-accessors shared by PipelineRunner (single pair) and MultiPackRunner (multi
-pair).  Accessors iterate in insertion order, union results, and dedup by
-entity_id; the single-store case is just N=1.
+Wraps an ordered list of ``(pack_id, store)`` pairs. ``MultiPackRunner`` passes the
+stores of all its packs, and ``PipelineRunner`` the one of its pack. Accessors iterate
+in insertion order, union results, and dedup by entity_id.
 """
 
 from __future__ import annotations
@@ -17,15 +16,11 @@ from resolvekit.core.store.interface import EntityStore
 
 
 class StoreView:
-    """Multi-store data-access union over an ordered list of ``(pack_id, store)`` pairs.
-
-    Single-pack runners pass one pair; multi-pack runners pass all of their
-    ``_stores.items()``.  The union/dedup logic is identical for both.
-    """
+    """Multi-store data-access union over an ordered list of ``(pack_id, store)`` pairs."""
 
     def __init__(
         self,
-        stores: list[tuple[str | None, EntityStore]],
+        stores: list[tuple[str, EntityStore]],
         *,
         retired: RetiredRecords | None = None,
     ) -> None:
@@ -154,7 +149,7 @@ class StoreView:
         if entity_id is None:
             return []
         return [
-            (pack_id or "", entity_id)
+            (pack_id, entity_id)
             for pack_id, store in self._stores
             if (pack_filter is None or pack_id in pack_filter)
             and store.get_entity(entity_id) is not None
@@ -173,11 +168,10 @@ class StoreView:
         for pack_id, store in self._stores:
             if pack_filter is not None and pack_id not in pack_filter:
                 continue
-            pid = pack_id or ""
             for eid in store.lookup_code(system, value_norm):
                 if eid not in seen:
                     seen.add(eid)
-                    result.append((pid, eid))
+                    result.append((pack_id, eid))
         return result or self.owners_after_retirement(system, value_norm, pack_filter)
 
     def lookup_name_exact(
@@ -191,9 +185,6 @@ class StoreView:
         result: list[tuple[str, str]] = []
         for pack_id, store in self._stores:
             if pack_filter is not None and pack_id not in pack_filter:
-                continue
-            if pack_id is None:
-                # Single-pack runner without a declared pack_id returns empty
                 continue
             for eid in store.lookup_name_exact(value):
                 if eid not in seen:
@@ -210,9 +201,7 @@ class StoreView:
     ) -> list[str]:
         """Return entity IDs with *relation_type* pointing to *entity_id*, deduped.
 
-        A link to a retired ID points to its replacement. Insertion order is
-        preserved; sorting (multi-pack contract) is the caller's responsibility so
-        the single-pack contract (unsorted) is unaffected.
+        A link to a retired ID points to its replacement. The IDs are not sorted.
         """
         found = self.bulk_get_reverse_relations(
             entity_ids=[entity_id], relation_type=relation_type, as_of=as_of
