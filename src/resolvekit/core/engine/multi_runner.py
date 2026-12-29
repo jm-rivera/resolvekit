@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
@@ -17,6 +17,7 @@ from resolvekit.core.engine.interfaces import (
     DecisionPolicy,
     PipelineResult,
 )
+from resolvekit.core.engine.loaded_groups import LoadedGroups
 from resolvekit.core.engine.name_lookup import has_user_alias_hit, holds_exact_name
 from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
@@ -147,6 +148,7 @@ class MultiPackRunner:
         pack_code_normalizers: dict[str, Normalizer] | None = None,
         *,
         use_prepared_normalization: bool = False,
+        group_publishers: Mapping[str, str] | None = None,
     ) -> None:
         """Initialize MultiPackRunner.
 
@@ -160,6 +162,8 @@ class MultiPackRunner:
             pack_code_normalizers: Per-pack code normalizers (``merge_normalizer`` from
                 each pack) used by ``normalize_code_value`` to match the builder's
                 normalization at query time.
+            group_publishers: Name to give as the publisher of the groups in each
+                pack's user data. None gives the pack IDs.
 
         Raises:
             ValueError: If a pack has no corresponding store configured
@@ -173,6 +177,8 @@ class MultiPackRunner:
         self._use_prepared_normalization = use_prepared_normalization
         self._pack_code_normalizers: dict[str, Normalizer] = pack_code_normalizers or {}
         self._confidence_bands: dict[str, ConfidenceBand] = {}
+
+        self.groups = LoadedGroups(stores, publishers=group_publishers)
 
         # Pre-build runners for each pack
         self._runners: dict[str, PipelineRunner] = {}
@@ -213,6 +219,7 @@ class MultiPackRunner:
                 type_prefixes=type_prefixes,
                 country_relation_prefixes=country_relation_prefixes,
                 country_scoped_type_prefixes=country_scoped_type_prefixes,
+                groups=self.groups,
             )
             scorer = pack.scorer
             if scorer is not None and scorer.confidence_band is not None:
@@ -284,6 +291,21 @@ class MultiPackRunner:
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Fetch multiple entities by ID; missing IDs are omitted from the result."""
         return self._view.bulk_get_entities(entity_ids)
+
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the type of each entity ``bulk_get_entities`` would return."""
+        return self._view.entity_types_by_id(entity_ids)
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the name of each entity ``bulk_get_entities`` would return."""
+        return self._view.canonical_names_by_id(entity_ids)
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+
+        Entities without such a code are left out.
+        """
+        return self._view.codes_by_id(entity_ids, system)
 
     def normalize_code_value(
         self, system: str, value: str, *, pack_filter: frozenset[str] | None = None
@@ -1569,14 +1591,6 @@ class MultiPackRunner:
             *(runner.available_code_systems for runner in self._runners.values())
         )
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        """Return all group entity types declared across loaded packs."""
-        types: set[str] = set()
-        for pack in self._packs.values():
-            types.update(getattr(pack, "group_entity_types", frozenset()))
-        return frozenset(types)
-
     def get_reverse_relations(
         self,
         *,
@@ -1598,6 +1612,22 @@ class MultiPackRunner:
                 entity_id=entity_id, relation_type=relation_type, as_of=as_of
             )
         )
+
+    def bulk_get_reverse_relations(
+        self,
+        *,
+        entity_ids: Collection[str],
+        relation_type: str,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each entity.
+
+        Entities without any such relation are left out.
+        """
+        found = self._view.bulk_get_reverse_relations(
+            entity_ids=entity_ids, relation_type=relation_type, as_of=as_of
+        )
+        return {target_id: sorted(sources) for target_id, sources in found.items()}
 
     def get_relations_as_of(
         self,
@@ -1647,18 +1677,6 @@ class MultiPackRunner:
         if pack is None:
             return frozenset()
         return getattr(pack, "group_entity_types", frozenset())
-
-    def is_snapshot_entity(
-        self,
-        *,
-        entity_id: str,
-    ) -> bool:
-        """Return True when any store reports attributes['snapshot'] = True.
-
-        Args:
-            entity_id: Entity ID to check.
-        """
-        return self._view.is_snapshot_entity(entity_id=entity_id)
 
     def lookup_pack_id(self) -> str | None:
         """Return None — multi-pack runners do not resolve to a single pack ID."""

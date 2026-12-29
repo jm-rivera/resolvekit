@@ -6,7 +6,7 @@ import logging
 import sys
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import date
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Literal
@@ -25,10 +25,12 @@ from resolvekit.core.engine.interfaces import (
     Constraint,
     DecisionPolicy,
     FeatureExtractor,
+    GroupConstraint,
     PipelineResult,
     Scorer,
     SourcePhase,
 )
+from resolvekit.core.engine.loaded_groups import LoadedGroups
 from resolvekit.core.engine.settle import Owner, StoredText
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
@@ -134,11 +136,20 @@ class PipelineRunner:
         type_prefixes: frozenset[str] = frozenset(),
         country_relation_prefixes: frozenset[str] = frozenset(),
         country_scoped_type_prefixes: frozenset[str] = frozenset(),
+        groups: LoadedGroups | None = None,
     ) -> None:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
         self._sources = sources or []
-        self._constraints = constraints or []
+        self.groups = groups or LoadedGroups(
+            {pack_id or "": store} if store is not None else {}
+        )
+        self._constraints = [
+            constraint.with_groups(self.groups)
+            if isinstance(constraint, GroupConstraint)
+            else constraint
+            for constraint in constraints or ()
+        ]
         empty_context = ResolutionContext()
         self._has_unchecked_scope = any(
             _stages.retrieval_scope(constraint, empty_context) is None
@@ -235,6 +246,21 @@ class PipelineRunner:
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Fetch multiple entities by ID; missing IDs are omitted from the result."""
         return self._view.bulk_get_entities(entity_ids)
+
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the type of each entity ``bulk_get_entities`` would return."""
+        return self._view.entity_types_by_id(entity_ids)
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the name of each entity ``bulk_get_entities`` would return."""
+        return self._view.canonical_names_by_id(entity_ids)
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+
+        Entities without such a code are left out.
+        """
+        return self._view.codes_by_id(entity_ids, system)
 
     def normalize_code_value(
         self, system: str, value: str, *, pack_filter: frozenset[str] | None = None
@@ -504,11 +530,6 @@ class PipelineRunner:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        """Return the group entity types declared by this pack."""
-        return self._group_entity_types
-
     def get_reverse_relations(
         self,
         *,
@@ -519,6 +540,21 @@ class PipelineRunner:
         """Return entity IDs that have a relation of relation_type pointing to entity_id."""
         return self._view.get_reverse_relations(
             entity_id=entity_id, relation_type=relation_type, as_of=as_of
+        )
+
+    def bulk_get_reverse_relations(
+        self,
+        *,
+        entity_ids: Collection[str],
+        relation_type: str,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each entity.
+
+        Entities without any such relation are left out.
+        """
+        return self._view.bulk_get_reverse_relations(
+            entity_ids=entity_ids, relation_type=relation_type, as_of=as_of
         )
 
     def get_relations_as_of(
@@ -554,14 +590,6 @@ class PipelineRunner:
         if self._pack_id is None or pack_id != self._pack_id:
             return frozenset()
         return self._group_entity_types
-
-    def is_snapshot_entity(
-        self,
-        *,
-        entity_id: str,
-    ) -> bool:
-        """Return True if the entity carries attributes['snapshot'] = True."""
-        return self._view.is_snapshot_entity(entity_id=entity_id)
 
     def lookup_pack_id(self) -> str | None:
         """Return this runner's pack ID (single-pack semantics)."""

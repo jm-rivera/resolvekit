@@ -1,6 +1,8 @@
-"""Groups enricher: inject curated group entities, aliases, and member_of relations.
+"""Groups enricher: inject curated group entities and aliases, without members.
 
-Reads src/resolvekit/builder/data/groups.yaml and writes into the geo staging
+Entities and aliases come from ``builder/data/groups.yaml``. The members of a
+published group are only in the group catalogue, so the links from countries to
+such groups that Data Commons supplies are removed. Writes into the geo staging
 SQLite DB. Idempotent on PKs: re-running produces zero net changes.
 
 Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py
@@ -10,16 +12,13 @@ Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py
 from __future__ import annotations
 
 import importlib
-import logging
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from resolvekit.builder.pipeline.contribution import (
-    GraphContribution,
-    RelationReplacementScope,
-)
+from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.sqlite.context import connect_sqlite
+from resolvekit.core.groups import shipped_groups
 from resolvekit.core.util.normalization import TextNormalizer
 
 _yaml: ModuleType | None
@@ -27,8 +26,6 @@ try:
     _yaml = importlib.import_module("yaml")
 except ImportError:  # pragma: no cover - optional dep
     _yaml = None
-
-logger = logging.getLogger(__name__)
 
 GEO_ORGANIZATION_ENTITY_TYPE = "geo.organization"
 _GROUPS_YAML_PATH = Path(__file__).parent / "data" / "groups.yaml"
@@ -44,49 +41,50 @@ def _load_yaml(path: Path) -> dict[str, Any]:
         return _yaml.safe_load(fh)
 
 
-def build_group_contribution(db_path: Path) -> GraphContribution:
-    """Compute group entities, aliases, and member_of relations (pure read).
+def country_links_to_groups(db_path: Path) -> list[dict[str, str]]:
+    """Return the links in *db_path* from countries to groups in the catalogue.
 
-    Returns a ``GraphContribution`` with all rows to insert. The caller
-    (pipeline) writes them via ``apply_contribution``. Idempotent on re-run.
+    A group is found by its ID or by the records that stand for it. Regions of
+    geography, such as those of UN M.49, stand for no group, so links to them are not
+    returned. Neither are links from places or regions.
     """
-    data = _load_yaml(_GROUPS_YAML_PATH)
-    groups = data.get("groups", [])
-    if not groups:
-        return GraphContribution()
-
-    normalizer = TextNormalizer()
-
-    # Read the iso3 map in a separate read connection before building rows.
-    # Safe because groups only reads iso3 codes that pre-exist (never codes it
-    # contributes), and enrichers run after reconcile so codes are already committed.
+    groups = shipped_groups()
     with connect_sqlite(db_path) as conn:
-        iso3_map: dict[str, str] = {
-            str(row[1]).upper(): str(row[0])
-            for row in conn.execute(
-                "SELECT entity_id, value FROM codes WHERE system = 'iso3'"
-            ).fetchall()
-        }
+        links = conn.execute(
+            "SELECT entity_id, relation_type, target_id FROM relations "
+            "JOIN entities USING (entity_id) WHERE entity_type = 'geo.country' "
+            "AND relation_type IN ('contained_in', 'member_of')"
+        ).fetchall()
+    return [
+        {"entity_id": country, "relation_type": relation, "target_id": target}
+        for country, relation, target in links
+        if groups.for_entity(target)
+    ]
 
-    contribution = GraphContribution()
-    for group in groups:
-        group_contribution = _collect_group(group, normalizer, iso3_map)
-        contribution.entities.extend(group_contribution.entities)
-        contribution.names.extend(group_contribution.names)
-        contribution.relations.extend(group_contribution.relations)
-        contribution.relation_scopes_to_replace.extend(
-            group_contribution.relation_scopes_to_replace
-        )
+
+def build_group_contribution(db_path: Path) -> GraphContribution:
+    """Compute group entities, aliases, and the country links to remove (pure read).
+
+    Returns a ``GraphContribution``. The caller (pipeline) writes it via
+    ``apply_contribution``. Idempotent on re-run.
+    """
+    contribution = GraphContribution(
+        relations_to_delete=country_links_to_groups(db_path)
+    )
+    normalizer = TextNormalizer()
+    for group in _load_yaml(_GROUPS_YAML_PATH).get("groups", []):
+        _add_group(contribution, group, normalizer)
     return contribution
 
 
-def _collect_group(
-    group: dict[str, Any],
-    normalizer: TextNormalizer,
-    iso3_map: dict[str, str],
-) -> GraphContribution:
-    """Build one group's entity, alias, and relation rows as a contribution."""
-    contribution = GraphContribution()
+def _add_group(
+    contribution: GraphContribution, group: dict[str, Any], normalizer: TextNormalizer
+) -> None:
+    """Add one group's entity and alias rows to *contribution*."""
+    if "members" in group:
+        raise ValueError(
+            f"groups.yaml: {group['id']} has members, which belong in builder/data/groups/"
+        )
     entity_id: str = group["id"]
     entity_type: str = group.get("type", GEO_ORGANIZATION_ENTITY_TYPE)
     canonical_name: str = group["canonical_name"]
@@ -129,34 +127,3 @@ def _collect_group(
                 "is_preferred": 0,
             }
         )
-
-    if "members" in group:
-        contribution.relation_scopes_to_replace.append(
-            RelationReplacementScope(
-                target_id=entity_id,
-                relation_type="member_of",
-            )
-        )
-        for member in group["members"]:
-            iso3 = str(member["iso3"]).upper()
-            member_entity_id = iso3_map.get(iso3)
-            if member_entity_id is None:
-                logger.warning(
-                    "groups enricher: unknown iso3 %r for group %r — skipping",
-                    iso3,
-                    entity_id,
-                )
-                continue
-            vf = member.get("valid_from")
-            vu = member.get("valid_until")
-            contribution.relations.append(
-                {
-                    "entity_id": member_entity_id,
-                    "relation_type": "member_of",
-                    "target_id": entity_id,
-                    "valid_from": vf,
-                    "valid_until": vu,
-                }
-            )
-
-    return contribution
