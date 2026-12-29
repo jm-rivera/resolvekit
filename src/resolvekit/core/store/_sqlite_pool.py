@@ -7,7 +7,7 @@ import weakref
 from collections import deque
 from collections.abc import Callable
 from contextlib import ExitStack
-from threading import Condition, RLock
+from threading import Condition, Lock, RLock
 
 _pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
 
@@ -18,9 +18,21 @@ _pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
 _inherited: list[sqlite3.Connection | ExitStack] = []
 
 
+# Held while one pool is reset, so that threads of a child do it only once.
+_reset_lock = Lock()
+
+
+def _reset_if_inherited(pool: "SQLitePool") -> None:
+    with _reset_lock:
+        if pool._pid != os.getpid():
+            pool._reset_after_fork()
+
+
 def _reset_pools_after_fork() -> None:
+    global _reset_lock
+    _reset_lock = Lock()
     for pool in list(_pools):
-        pool._reset_after_fork()
+        _reset_if_inherited(pool)
 
 
 if hasattr(os, "register_at_fork"):
@@ -70,7 +82,7 @@ class SQLitePool:
     def _own_lock(self) -> RLock:
         """Return the lock, after giving up what another process opened."""
         if self._pid != os.getpid():
-            self._reset_after_fork()
+            _reset_if_inherited(self)
         return self._lock
 
     def lease(self) -> "_Lease":
@@ -153,6 +165,7 @@ class SQLitePool:
         # Backing files belong to the parent, so the child must not remove them.
         _inherited.append(self.on_drained)
         self.on_drained = ExitStack()
+        # Last, because other threads use the pool as soon as this matches.
         self._pid = os.getpid()
 
 
