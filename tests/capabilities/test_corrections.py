@@ -67,11 +67,39 @@ def test_every_method_follows_the_answers(base):
 def test_capitals_and_spaces_count_only_beside_an_exact_text(base):
     corrections = Corrections({"Congo": COG, "CONGO": COD, "Côte  d'Or": FRANCE})
     with with_corrections(base, corrections) as resolver:
-        answers = {"Congo": COG, "CONGO": COD, "COTE D'OR": None, " côte d'or": FRANCE}
+        answers = {
+            "Congo": COG,
+            "CONGO": COD,
+            "COTE D'OR": None,
+            " co\u0302te d'or": FRANCE,
+        }
         for text, entity_id in answers.items():
             assert resolver.resolve_id(text) == entity_id
         # Two spellings disagree, so neither decides a third one.
         assert resolver.resolve("congo").status is ResolutionStatus.AMBIGUOUS
+
+
+def test_a_leading_article_does_not_count(base):
+    corrections = Corrections(
+        {"Gambia": Reject(), "Congo": COG, "UK": FRANCE, "The Congo": COD}
+    )
+    text = "Aid to the Gambia, the UK, Congo and the  Congo"
+    with with_corrections(base, corrections) as resolver:
+        for parsed in (resolver.parse(text), resolver.parse_bulk(values=[text])):
+            linked = [entity.entity_id for entity in parsed.entities]
+            assert linked == [FRANCE, COG, COD]
+        assert resolver.resolve("The Gambia").reasons == REJECTED
+
+
+def test_groups_follow_an_answer_for_a_number(base):
+    corrections = Corrections({"999": FRANCE, "888": Reject()})
+    with with_corrections(base, corrections) as resolver:
+        members = resolver.group("EU")
+        assert members.contains(["999", "Kenya"]) == [True, False]
+        with pytest.warns(UserWarning):
+            assert members.contains(["888"]) == [False]
+        with pytest.raises(ValueError, match="777"):
+            members.contains(["999", "777"])
 
 
 CONTEXTS = """\
@@ -115,10 +143,13 @@ def test_answers_with_different_contexts_can_both_apply(base, tmp_path):
     assert "row 7 and row 8" in row.explain().as_text()
 
 
-def test_a_filter_of_the_call_still_applies(base):
+def test_a_filter_of_the_call_still_applies(base, tmp_path):
+    context, path = {"parent_ids": ["Europe"]}, tmp_path / "review.csv"
     with with_corrections(base, Corrections({"Congo": COG})) as resolver:
-        result = resolver.resolve("Congo", context={"parent_ids": ["Europe"]})
-    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        rows = resolver.bulk(values=["Congo"], context=context)
+        assert rows[0].reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        rows.to_review(path)
+    assert [row["reason"] for row in reviewed(path)] == ["filtered_by_constraint"]
 
 
 def test_corrections_win_over_other_capabilities():
@@ -165,6 +196,9 @@ def test_unknown_ids_raise_when_the_resolver_opens(base, tmp_path):
         ("value,context.country,chosen\nX,France,a/1\n", ["row 2", "France"]),
         ("value,context.as_of,chosen\nX,31/12/2020,a/1\n", ["row 2", "31/12/2020"]),
         ("value,chosen\n ,a/1\n", ["row 2"]),
+        # The number is the one that a spreadsheet shows.
+        ("value,chosen\n\nY,a/1\n\n ,a/1\n", ["row 5"]),
+        ("value,Context.country,chosen\nX,FR,a/1\n", ["Context.country"]),
         ("name,chosen\nX,a/1\n", ["value"]),
     ],
 )
@@ -186,7 +220,7 @@ def test_an_answer_is_an_id_or_a_reject():
     [
         "value,entity_id\nX,IGNORE\nY, country/FRA \n",
         "value,entity_id\nX,\nY,country/FRA\n",
-        "value,action,entity_id\nX,ignore,\nY,map,country/FRA\n",
+        "value,entity_id\nX,\nY,country/FRA\n,IGNORE\n,\n",
         "value;chosen;owner\nX;ignore;Ana\nZ;;Ana\nY;country/FRA;\n",
     ],
 )
@@ -232,6 +266,8 @@ def test_the_removed_names_say_what_to_use(base):
         base.bulk(values=["France"]).to_crosswalk()
     with pytest.raises(ImportError, match="Corrections"):
         from resolvekit import Crosswalk  # noqa: F401  # the import is the test
+    with pytest.raises(ImportError, match="CorrectionsError"):
+        from resolvekit.errors import CrosswalkError  # noqa: F401  # as above
 
 
 # The review file
@@ -279,6 +315,72 @@ def test_a_filled_review_answers_the_same_rows(tmp_path):
         ("FR", "IGNORE"),
         ("", ""),
     ]
+
+
+def test_every_part_of_a_context_is_written_and_read_back(tmp_path):
+    path = tmp_path / "review.csv"
+    context = {
+        "entity_types": ["geo.region", "geo.country"],
+        "attributes": {"level": 1.0, "Sex": ("F", "M")},
+        "hints": {"donor": "DAC"},
+    }
+
+    class Reads(Capability):
+        hint_keys = frozenset({"donor"})
+
+        def match(self, question):
+            return None
+
+    rows = [{"id": "a", "name": "Atlantis", "level": 1, "Sex": "F"}]
+    with Resolver.from_records(
+        rows,
+        id="id",
+        name="name",
+        attrs=["level", "Sex"],
+        entity_type="geo.country",
+        capabilities=[DefaultMatching(), Reads()],
+        cache=False,
+    ) as resolver:
+        call = {"values": ["Atlantida"], "context": context}
+        resolver.bulk(**call, on_error="raise").to_review(path)
+        [row] = reviewed(path)
+        cells = {k: v for k, v in row.items() if k.startswith("context.")}
+        assert cells == {
+            "context.entity_types": "geo.country|geo.region",
+            "context.attributes.Sex": "F|M",
+            "context.attributes.level": "1",
+            "context.hints.donor": "DAC",
+        }
+        # The order of several values does not count.
+        row |= {"context.entity_types": "geo.region|geo.country"}
+        pd.DataFrame([row | {"chosen": "custom/a"}]).to_csv(path, index=False)
+    # The answers read the hint themselves.
+    with Resolver.from_records(
+        rows,
+        id="id",
+        name="name",
+        attrs=["level", "Sex"],
+        entity_type="geo.country",
+        capabilities=[DefaultMatching(), Corrections.from_csv(path)],
+        cache=False,
+    ) as resolver:
+        [found] = resolver.bulk(**call)
+        assert found.reasons == (ReasonCode.CAPABILITY_MATCH,)
+        other = {**context, "hints": {"donor": "other"}}
+        assert resolver.resolve_id("Atlantida", context=other) is None
+
+
+def test_a_rewritten_cell_asks_the_same_question(tmp_path):
+    path, name = tmp_path / "review.csv", "Ministry of Health"
+    with Resolver.auto(domains=["org"], warm=False) as resolver:
+        rows = resolver.bulk(values=[name], context={"country": "KE"})
+        rows.to_review(path)
+        [row] = reviewed(path)
+        filled = row | {"context.country": "ken", "note": "ask Ana", "status": "old"}
+        pd.DataFrame([filled]).to_csv(path, index=False)
+        rows.to_review(path)
+    [row] = reviewed(path)
+    assert (row["context.country"], row["status"]) == ("ken", "ambiguous")
 
 
 def test_the_code_system_is_part_of_the_question(base, tmp_path):
