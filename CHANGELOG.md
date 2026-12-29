@@ -113,7 +113,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Changed behaviour.** `augment()` links a row by name to a company with another legal form, so "Danone SAS" links to Danone, as "Danone Ltd" did. It no longer links a row to an organization of another type when only the row's name has a legal form. "World Bank Ltd" used to link to the World Bank.
 
-**Fixed.** Full-text search finds names with punctuation inside a word. "U.S. Department of Labor" and the names of other agencies that start with "U.S." used to give no match without the bracket at their end.
+**Fixed.** Full-text search finds names with punctuation inside a word. "U.S. Department of Education" and the names of other agencies that start with "U.S." used to give no match without the bracket at their end.
 
 **Fixed.** When no domain matches a name, the result keeps the most confident near miss from any domain, with that domain's reason. It used to come from the first domain in alphabetical order.
 

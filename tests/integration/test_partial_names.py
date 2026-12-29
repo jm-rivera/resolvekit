@@ -68,7 +68,7 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         # A kind of organization does not identify a company.
         ("org", "The Bank", "figi/BBG001S5P6Q6"),
         # A legal form is not a misspelt "IDA", and no part of the name.
-        ("org", "World Bank, Inc.", "dc/s/WorldBank"),
+        ("org", "World Bank, Inc.", "undata-geo/G00700300"),
         # Its acronym "AG" is a name and no legal form.
         ("org", "Attorney-General Ltd", "org/oecd:agency:AUS:2"),
         # Another of its names ends in "Corporation".
@@ -110,7 +110,7 @@ def test_a_partial_name_is_listed_and_does_not_match(
         # Two agencies have the name "BP", without a legal form.
         ("org", "BP plc", "figi/BBG001S61CN0"),
         # Initials with full stops, in a name without its bracket.
-        ("org", "U.S. Department of Labor", "dc/s/UsDepartmentOfLaborDol"),
+        ("org", "U.S. Department of Education", "dc/s/UsDepartmentOfEducationEd"),
         # The text has the shape of a place, so the geo pack is asked first.
         ("org", "FSD Africa", "org/oecd:agency:GBR:23"),
         ("org", "Bank of America", "figi/BBG001S5P0Y0"),
@@ -247,7 +247,7 @@ def test_a_row_with_a_legal_form_links_only_to_a_company(
         found = [own.resolve_id(row["mine"]) for row in rows]
     company, *others = (
         "figi/BBG001S67TP5",
-        "dc/s/WorldBank",
+        "undata-geo/G00700300",
         "org/oecd:agency:DEU:2",
         "org/oecd:agency:USA:18",
     )
