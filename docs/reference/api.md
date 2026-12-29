@@ -1142,7 +1142,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ```python
 >>> from resolvekit.capabilities import Corrections
 >>> result = rk.bulk(values=["France", "Congo", "Atlantis"])
->>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
+>>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no match)
 >>> # ... a human fills the `chosen` column ...
 >>> resolver = rk.Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
 >>> resolver.bulk(values=["France", "Congo", "Atlantis"], to="iso3")
