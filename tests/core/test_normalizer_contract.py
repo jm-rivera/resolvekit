@@ -123,11 +123,19 @@ class TestNormalizeCodeValueAccessor:
         result = lite_resolver._runner.normalize_code_value("iso3", "fra")
         assert result == "fra"
 
-    def test_org_duns_strips_dashes_via_runner(self, lite_resolver) -> None:
-        # Resolver.lite() loads geo only, so the org system DUNS falls back to
-        # BaseNormalizer, which strips whitespace and keeps the dashes.
-        result = lite_resolver._runner.normalize_code_value("duns", "12-345-6789")
-        assert isinstance(result, str)
+    def test_org_duns_strips_dashes_via_runner(self) -> None:
+        from resolvekit.core.api.resolver import Resolver
+
+        with Resolver.from_records(
+            [{"label": "Acme", "duns": "123456789"}],
+            domain="org",
+            name="label",
+            codes=["duns"],
+            cache=False,
+            warm=False,
+        ) as resolver:
+            result = resolver._runner.normalize_code_value("duns", "12-345-6789")
+        assert result == "123456789"
 
     def test_accepts_pack_filter_kwarg(self, lite_resolver) -> None:
         result = lite_resolver._runner.normalize_code_value(
