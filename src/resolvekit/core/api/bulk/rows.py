@@ -388,7 +388,7 @@ def _resolve_rows(
     fixed_context, country_name = (
         _prepare_context(context) if columns is None else (None, None)
     )
-    if country_name is not None and (timeout is None or ask_matchers is not None):
+    if country_name is not None and (row_budget is None or ask_matchers is not None):
         assert fixed_context is not None
         try:
             fixed_context = _with_resolved_country(

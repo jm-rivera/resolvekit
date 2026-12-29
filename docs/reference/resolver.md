@@ -335,7 +335,7 @@ Resolves a collection of values.
 - **`on_ambiguous`** (`"null" | "raise" | "best"`, default: `"null"`) — What to do on ambiguous inputs. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
 - **`crosswalk`** (`Crosswalk | None`, default: `None`) — Reviewed mappings that bypass resolution. Not supported together with per-row context.
 - **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `not_found`. Entries in `crosswalk` are not checked.
-- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionError`. Answers found in time, repeats of them and `crosswalk` entries are kept. Calls to custom matchers count. `None` gives each row the resolver's `default_timeout`, if set.
+- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
 **Returns** — Native shape (e.g. `pd.Series`) when `to=` is given or a `default_to` spec is active; `BulkResult` otherwise.
 

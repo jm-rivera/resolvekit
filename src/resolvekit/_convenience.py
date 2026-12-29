@@ -463,9 +463,10 @@ def bulk(
             Neither rule applies to values in the crosswalk.
         timeout: Soft time budget in seconds, shared by all rows. Rows not
             reached in time are errors with the reason ``timeout`` and follow
-            ``on_error``, so the default raises ``ResolutionError``. Answers
-            found in time, repeats of them and crosswalk entries are kept.
-            Calls to custom matchers count. ``None`` gives each row the
+            ``on_error``, so the default raises ``ResolutionError``. Rows
+            finished in time, repeats of them and crosswalk entries are kept.
+            Custom matchers are asked about all rows first, so if the budget
+            ends during those calls no row is matched. ``None`` gives each row the
             resolver's ``default_timeout``, if it has one.
 
     Returns:

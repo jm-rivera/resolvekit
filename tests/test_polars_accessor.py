@@ -14,6 +14,8 @@ import warnings
 import pytest
 
 from resolvekit import Crosswalk
+from resolvekit.errors import CrosswalkError, ResolutionError
+from resolvekit.types import ResolutionStatus
 
 pl = pytest.importorskip("polars")
 cs = pytest.importorskip("polars.selectors")
@@ -272,6 +274,20 @@ def test_resolve_passes_the_crosswalk_and_the_budget():
             to="iso3", crosswalk=crosswalk, timeout=timeout, on_error="null"
         )
         assert frame.select(column)["country"].to_list() == expected
+
+
+def test_resolve_errors_keep_their_attributes():
+    import resolvekit.polars  # noqa: F401
+
+    frame = pl.DataFrame({"country": ["Nope"]})
+    resolve = pl.col("country").resolvekit.resolve
+    unknown = Crosswalk.from_dict({"Nope": "country/ZZZ"})
+    with pytest.raises(CrosswalkError, match="country/ZZZ") as crosswalk_error:
+        frame.select(resolve(to="iso3", crosswalk=unknown))
+    assert crosswalk_error.value.offenders == ["country/ZZZ"]
+    with pytest.raises(ResolutionError, match="Nope") as error:
+        frame.select(resolve(to="iso3", not_found="raise"))
+    assert error.value.status is ResolutionStatus.NO_MATCH
 
 
 def test_lazy_resolve_captures_scoped_resolver():

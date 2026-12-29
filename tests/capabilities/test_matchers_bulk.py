@@ -200,6 +200,15 @@ def test_matcher_time_counts_towards_the_budget_of_the_call(context):
         assert function.calls == [["zzqx"]]
 
 
+@pytest.mark.parametrize("values", [[], [None]])
+def test_a_budget_does_not_hide_an_unknown_country(values):
+    with (
+        Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        pytest.raises(ValueError, match="Nowhereland"),
+    ):
+        resolver.bulk(values=values, context={"country": "Nowhereland"}, timeout=30)
+
+
 @pytest.mark.parametrize("default_timeout", [None, 30])
 def test_a_country_name_in_the_context_filters_before_the_question(default_timeout):
     function = Register({"France": [Match(id="country/FRA", score=1)]})

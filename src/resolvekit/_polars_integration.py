@@ -13,16 +13,48 @@ Call site::
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.output_spec import UNSET
+from resolvekit.core.errors import ResolverError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
     from resolvekit.core.model.crosswalk import Crosswalk
 
 _REGISTERED: bool = False
+
+
+def _rebuildable(error: ResolverError) -> ResolverError:
+    """Return a copy of *error* that Polars can recreate from a message.
+
+    Polars adds the expression to the message and calls the class of the error with
+    it. The arguments of several classes are not a message.
+    """
+    original = type(error)
+
+    def initialize(self: ResolverError, message: str) -> None:
+        Exception.__init__(self, message)
+        self.__dict__.update(vars(error))
+
+    copy = type(
+        original.__name__,
+        (original,),
+        {"__init__": initialize, "__module__": original.__module__},
+    )
+    return copy(str(error))
+
+
+@contextmanager
+def _errors_for_polars() -> Iterator[None]:
+    try:
+        yield
+    except ResolverError as error:
+        raise _rebuildable(error) from error
 
 
 def register() -> None:
@@ -196,7 +228,7 @@ def register() -> None:
                         key: series.struct.field(name) for key, name in fields.items()
                     }
 
-                with warnings_at(site):
+                with warnings_at(site), _errors_for_polars():
                     result = resolver.bulk(
                         values=values.to_list(),
                         to=to,
