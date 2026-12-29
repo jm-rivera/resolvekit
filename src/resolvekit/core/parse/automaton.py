@@ -1,18 +1,13 @@
-"""Per-pack Aho-Corasick automaton for entity surface-form detection.
+"""Per-pack matcher for entity surface-form detection.
 
 ``PackAutomaton`` builds lazily from ``EntityStore.iter_names()``, matches
 against the normalized form of free text, and maps normalized-string spans
 back to raw-string offsets via ``normalize_aligned``.  SMALL/LARGE tier gating
-ensures a country-only request never forces the city (LARGE) automaton resident.
+ensures a country-only request never forces the city (LARGE) names resident.
 
-``ahocorasick_rs`` is an optional dependency.  Importing this module always
-succeeds; the guard fires only when an automaton is actually built.
-
-Verified against ahocorasick_rs 1.0.3:
-  - Constructor:  AhoCorasick(patterns, matchkind=MatchKind.Standard)
-  - Match method: find_matches_as_indexes(text, overlapping=True) -> list[(pattern_index, start, end)]
-  - Index semantics: Unicode codepoint indices (confirmed via lib.rs
-    get_byte_to_code_point), indexing directly into the normalized Python str.
+A match starts and ends at word boundaries of the raw text, so ``find`` looks up
+the text between each pair of boundaries in a dictionary of names. It tries only
+the lengths that names with the same first characters have.
 """
 
 from __future__ import annotations
@@ -22,8 +17,8 @@ from array import array
 from bisect import bisect_left
 from collections.abc import Iterator
 from contextlib import suppress
-from itertools import accumulate
-from typing import Any, NamedTuple, cast
+from itertools import accumulate, filterfalse
+from typing import NamedTuple, cast
 
 from resolvekit.core.parse._store_cache import StoreCache, drop_entries, entries_for
 from resolvekit.core.parse.offsets import normalize_aligned
@@ -33,6 +28,11 @@ from resolvekit.core.util.normalization import NormalizationProfile, fold_to_asc
 
 # The shared case-sensitive alias channel applies to short codes and acronyms.
 _SHORT_ALPHA_MAX_LEN = 3
+
+# How many first characters of a name select the lengths to try at an offset. A
+# name uses the longest of these that it has, or its first character alone.
+_LONG_HEAD = 5
+_SHORT_HEAD = 2
 
 
 def _load_ac():  # type: ignore[return]
@@ -52,6 +52,25 @@ def _load_ac():  # type: ignore[return]
 def _is_word_char(ch: str) -> bool:
     cat = unicodedata.category(ch)
     return cat[0] in {"L", "N"} or cat == "Pc"
+
+
+class _WordChars(dict[str, bool]):
+    """Whether each character seen so far is a word character.
+
+    Reading a dictionary costs less than a call, and text has few distinct
+    characters. The size limit bounds the memory that unusual text can take.
+    """
+
+    _MAX_SIZE = 4096
+
+    def __missing__(self, ch: str) -> bool:
+        is_word = _is_word_char(ch)
+        if len(self) < self._MAX_SIZE:
+            self[ch] = is_word
+        return is_word
+
+
+_WORD_CHARS = _WordChars()
 
 
 class _RawHit(NamedTuple):
@@ -257,12 +276,12 @@ def unaccented_spelling(name: str) -> str | None:
 
 
 class PackAutomaton:
-    """Lazily-built Aho-Corasick matcher + side-table for one pack (per tier group).
+    """Dictionary of surface forms + side-table for one pack (per tier group).
 
-    AC carries no native payload, so a parallel side-table maps
-    pattern_index -> entity IDs. Built from store.iter_names(); the build is
-    cached and reused across parse() calls. SMALL/LARGE gating mirrors SymSpell:
-    a country-only request never forces the city (LARGE) automaton resident.
+    The dictionary maps each normalized name to a pattern index, and a parallel
+    side-table maps that index to entity IDs. Built from store.iter_names(); the
+    build is cached and reused across parse() calls. SMALL/LARGE gating mirrors
+    SymSpell: a country-only request never forces the city (LARGE) names resident.
 
     Args:
         store: Entity data store to enumerate surface forms from.
@@ -284,7 +303,12 @@ class PackAutomaton:
     ) -> None:
         self._profile = profile
         self._pack_id = pack_id
-        self._ac: Any | None = None
+        # Normalized name → pattern index. Unaccented spellings come last.
+        self._patterns: dict[str, int] = {}
+        # Head of the names → their lengths, as a bit set.
+        self._lengths: dict[str, int] = {}
+        # First character of the names → 2 if it is a name itself, otherwise 0.
+        self._first_chars: dict[str, int] = {}
         self._owners = _OwnerTable()
         # Indexes of the code-shaped patterns.
         self._code_shaped: set[int] = set()
@@ -296,8 +320,8 @@ class PackAutomaton:
         self._build(store, small_prefixes)
 
     def _build(self, store: EntityStore, small_prefixes: frozenset[str] | None) -> None:
-        """Enumerate names, build side-table, construct the AC automaton."""
-        ac_mod = _load_ac()
+        """Enumerate names and build the dictionary and side-tables."""
+        _load_ac()
         words = load_word_lists()
         spellings: dict[str, set[str]] = {}
 
@@ -305,7 +329,7 @@ class PackAutomaton:
         # could collide.
         # Bundled data stores some ISO codes in lower case ("per" for Peru), so
         # either single case marks a code; mixed case ("KfW") is a name.
-        pattern_index: dict[str, int] = {}
+        pattern_index = self._patterns
         code_keys: set[str] = set()
         noncode: dict[str, set[str]] = {}
 
@@ -316,16 +340,19 @@ class PackAutomaton:
                 with_name_meta=True,
             ),
         ):
+            if not value_norm:
+                continue
             index = pattern_index.setdefault(value_norm, len(pattern_index))
             self._owners.add(index, entity_id)
             if value_norm in words.name_words:
                 spellings.setdefault(value_norm, set()).add(self._cased(value))
+            # Most names are longer, so test the length first.
             row_is_code_shaped = (
-                name_kind == "alias"
+                len(value) <= _SHORT_ALPHA_MAX_LEN
+                and name_kind == "alias"
                 and value.isascii()
                 and value.isalpha()
                 and value in (value.upper(), value.lower())
-                and 1 <= len(value) <= _SHORT_ALPHA_MAX_LEN
             )
             if row_is_code_shaped:
                 code_keys.add(value_norm)
@@ -349,7 +376,7 @@ class PackAutomaton:
         # Text often drops the accents of a name. A spelling that is itself a
         # stored name keeps its own owners, and an ordinary word is left alone.
         accented: dict[str, list[str]] = {}
-        for name in pattern_index:
+        for name in filterfalse(str.isascii, pattern_index):
             spelling = unaccented_spelling(name)
             if (
                 spelling is not None
@@ -362,16 +389,19 @@ class PackAutomaton:
         for names in self._accented:
             self._owners.append_union([pattern_index[name] for name in names])
 
-        if not pattern_index:
-            return
-        patterns = [*pattern_index, *accented]
-        # The matcher's own build is the peak of memory use, so free this first.
-        del pattern_index, accented
+        for spelling in accented:
+            pattern_index[spelling] = len(pattern_index)
 
-        self._ac = ac_mod.AhoCorasick(
-            patterns,
-            matchkind=ac_mod.MatchKind.Standard,
-        )
+        lengths = self._lengths
+        for name in pattern_index:
+            length = len(name)
+            if length >= _SHORT_HEAD:
+                head = name[: _LONG_HEAD if length >= _LONG_HEAD else _SHORT_HEAD]
+                lengths[head] = lengths.get(head, 0) | 1 << length
+        self._first_chars = {
+            ch: 2 if ch in pattern_index else 0
+            for ch in {name[0] for name in pattern_index}
+        }
 
     def _cased(self, text: str) -> str:
         return normalize_aligned(text, self._cased_profile)[0]
@@ -384,10 +414,9 @@ class PackAutomaton:
     def find(self, raw: str, *, overlapping: bool = False) -> list[_RawHit]:
         """Detect surface forms in raw text, returning raw-offset hits.
 
-        Normalizes raw with this pack's profile (offset-aligned), runs the
-        automaton over the normalized string, maps each match back to raw
-        offsets, and applies the Unicode word-boundary filter on the RAW
-        text.  Returns hits that pass the boundary check; each carries
+        Normalizes raw with this pack's profile (offset-aligned), looks up the
+        normalized spans whose RAW text starts and ends at a word boundary, and
+        maps each match back to raw offsets. Each hit carries
         (start, end, surface=raw[start:end], entity_ids).
 
         Args:
@@ -398,7 +427,7 @@ class PackAutomaton:
             Set overlapping=True to defer leftmost-longest selection until
             after caller type filtering.
         """
-        if not raw or self._ac is None:
+        if not raw or not self._patterns:
             return []
 
         normalized, raw_starts, raw_ends = normalize_aligned(raw, self._profile)
@@ -406,26 +435,10 @@ class PackAutomaton:
             return []
 
         hits: list[_RawHit] = []
-        # ahocorasick_rs returns Unicode codepoint indices (not UTF-8 byte indices);
-        # they index directly into the normalized Python str, matching raw_starts/ends.
-        # Do not treat as byte offsets.
-        for pat_idx, ns, ne in self._ac.find_matches_as_indexes(
-            normalized, overlapping=True
+        for start, neg_end, _, _, pat_idx in sorted(
+            self._matches(raw, normalized, raw_starts, raw_ends)
         ):
-            # ns..ne is a half-open normalized span [ns, ne).
-            # raw_starts[ns] = first raw char consumed by normalized char ns.
-            # raw_ends[ne-1] = one-past the last raw char consumed by normalized char ne-1.
-            start = raw_starts[ns]
-            end = raw_ends[ne - 1]
-
-            # Word-boundary filter on RAW text.  Reject spans where the
-            # preceding or following character is a letter, digit, or
-            # connector punctuation — the match is glued to a larger word.
-            if start > 0 and _is_word_char(raw[start - 1]):
-                continue
-            if end < len(raw) and _is_word_char(raw[end]):
-                continue
-
+            end = -neg_end
             entity_ids = self._owners[pat_idx]
             surface = raw[start:end]
             spellings = self._spellings.get(pat_idx)
@@ -448,8 +461,62 @@ class PackAutomaton:
                 )
             )
 
-        hits.sort(key=lambda hit: (hit.start, -hit.end))
         return hits if overlapping else leftmost_longest(hits)
+
+    def _matches(
+        self, raw: str, normalized: str, raw_starts: list[int], raw_ends: list[int]
+    ) -> list[tuple[int, int, int, int, int]]:
+        """Return the names between word boundaries of *raw*, in no set order.
+
+        Each is ``(raw start, -raw end, normalized end, normalized start, pattern
+        index)``, so sorting puts the longest name at each raw offset first.
+        A span is dropped when the raw character before or after it is a letter,
+        digit or connector punctuation, because it is glued to a larger word.
+        """
+        glued = [*map(_WORD_CHARS.__getitem__, raw)]
+        # The end of the text is a boundary. So is its start, read as glued[-1].
+        glued.append(False)
+
+        # Normalized characters can share a raw one ("ß" gives "ss"), so test
+        # every normalized offset, for starts and for ends.
+        lengths_of = self._lengths.get
+        first_chars = self._first_chars
+        starts = [
+            (ns, wanted)
+            for ns, ch in enumerate(normalized)
+            if ch in first_chars
+            and not glued[raw_starts[ns] - 1]
+            and (
+                wanted := first_chars[ch]
+                | lengths_of(normalized[ns : ns + _SHORT_HEAD], 0)
+                | lengths_of(normalized[ns : ns + _LONG_HEAD], 0)
+            )
+        ]
+        if not starts:
+            return []
+        is_end = [False]
+        is_end += [not glued[end] for end in raw_ends]
+        size = len(normalized)
+
+        pattern_of = self._patterns.get
+        matches: list[tuple[int, int, int, int, int]] = []
+        for ns, wanted in starts:
+            # Step through the lengths, shortest first, by their set bits. Walking
+            # the word ends up to the longest name is slow when a name is very long.
+            lengths = wanted
+            while lengths:
+                lowest = lengths & -lengths
+                lengths ^= lowest
+                ne = ns + lowest.bit_length() - 1
+                if ne > size:
+                    break
+                if is_end[ne]:
+                    pattern = pattern_of(normalized[ns:ne])
+                    if pattern is not None:
+                        matches.append(
+                            (raw_starts[ns], -raw_ends[ne - 1], ne, ns, pattern)
+                        )
+        return matches
 
 
 def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
