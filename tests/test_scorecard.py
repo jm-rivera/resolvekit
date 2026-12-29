@@ -685,7 +685,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         primary_source="geo_symspell",
         winner=CandidateScorecard(entity_id="country/DEU", rank=1, sources=sources),
         pack_id="geo",
-        matcher_answers=["house_style: no answer"],
+        capability_answers=["house_style: no answer"],
         applied_rules=["min_tier refused country/DEU."],
     )
     header = {
@@ -693,7 +693,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         "Normalized": "germny",
         "Status": "resolved" if entity_id else "no_match",
         "Reasons": "below_threshold",
-        "Matcher Answers": "house_style: no answer",
+        "Capability Answers": "house_style: no answer",
         "Rule Applied": "min_tier refused country/DEU.",
         "Primary Source": "geo_symspell",
         "Pack": "geo",

@@ -45,7 +45,7 @@ __all__ = [
 
 type Matching = type[ExactMatching] | type[FullTextSearch] | type[FuzzyMatching]
 
-_DEFAULT_MATCHERS: tuple[Matching, ...] = (ExactMatching, FullTextSearch, FuzzyMatching)
+_DEFAULT_METHODS: tuple[Matching, ...] = (ExactMatching, FullTextSearch, FuzzyMatching)
 _RULES = (PreferTypes,)
 
 
@@ -121,9 +121,9 @@ class CompiledCapabilities:
                 ("pack_default",)
                 if plan.opaque_default
                 else tuple(
-                    matcher().type
-                    for matcher in _DEFAULT_MATCHERS
-                    if plan.includes(matcher)
+                    capability().type
+                    for capability in _DEFAULT_METHODS
+                    if plan.includes(capability)
                 )
             )
             # Present only when set, so other resolvers keep their fingerprint.
@@ -287,11 +287,11 @@ def _expand_matching(selection: list[_Located], domain: str) -> dict[Matching, s
     for located in selection:
         declaration, path = located.declaration, located.path
         if type(declaration) is DefaultMatching:
-            for matching in _DEFAULT_MATCHERS:
+            for matching in _DEFAULT_METHODS:
                 _add_matching(
                     methods, matching, f"{path} → {matching.__name__}", domain
                 )
-        elif type(declaration) in _DEFAULT_MATCHERS:
+        elif type(declaration) in _DEFAULT_METHODS:
             _add_matching(methods, cast(Matching, type(declaration)), path, domain)
         else:
             raise TypeError(f"Unsupported capability at {path}")
@@ -388,7 +388,7 @@ def compile_capabilities(
                 True,
                 "Uses independent prefix, token and optional fuzzy retrieval over stored names",
             ),
-            custom_matching=Feature(
+            custom_capabilities=Feature(
                 True,
                 "available",
                 bool(custom),

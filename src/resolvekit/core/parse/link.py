@@ -11,7 +11,7 @@
    A RESOLVED result below the caller's score threshold counts as NO_MATCH.
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
    and a ``DroppedSpan`` otherwise. Failed lookups, continents and mentions that
-   a custom matcher rejects are dropped.
+   a custom capability rejects are dropped.
 
 A name typed without its accents carries the stored names it stands for. The pack
 links their owners under the caller's scope, whatever else the text as typed would
@@ -31,7 +31,7 @@ from resolvekit.core.registry.parsing import parse_policy_for
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
-    from resolvekit.core.model.matcher_answers import MentionScope, RowAnswers
+    from resolvekit.core.model.capability_answers import MentionScope, RowAnswers
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ReasonCode, ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
@@ -84,8 +84,8 @@ class ParseBackend(Protocol):
         ...
 
 
-class MentionMatchers(Protocol):
-    """The custom matchers of one call, as ``parse_documents`` uses them."""
+class MentionCapabilities(Protocol):
+    """The custom capabilities of one call, as ``parse_documents`` uses them."""
 
     def ask(
         self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
@@ -102,7 +102,7 @@ class MentionMatchers(Protocol):
         ...
 
     def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
-        """Return the built-in match, without asking the matchers."""
+        """Return the built-in match, without asking the capabilities."""
         ...
 
     def combine(
@@ -229,13 +229,13 @@ def finish_span(
     # neither a link nor a NIL.
     if result.status is ResolutionStatus.ERROR:
         return _dropped(
-            "matcher_failed"
-            if ReasonCode.MATCHER_FAILED in result.reasons
+            "capability_failed"
+            if ReasonCode.CAPABILITY_FAILED in result.reasons
             else "lookup_failed"
         )
 
-    if ReasonCode.MATCHER_REJECTED in result.reasons:
-        return _dropped("matcher_rejected")
+    if ReasonCode.CAPABILITY_REJECTED in result.reasons:
+        return _dropped("capability_rejected")
 
     # The resolver has applied the pack's threshold, so the caller's threshold
     # can only be stricter.
@@ -424,7 +424,7 @@ def _intern_context(
 
 
 __all__ = [
-    "MentionMatchers",
+    "MentionCapabilities",
     "ParseBackend",
     "dropped_span",
     "finish_span",

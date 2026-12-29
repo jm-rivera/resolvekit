@@ -391,8 +391,8 @@ class BulkResult:
 
         Columns: ``value``, ``status``, ``match_tier``, then for k in 1..top_n:
         ``cand_k_id``, ``cand_k_name``, ``cand_k_score``, then
-        ``chosen`` (empty), ``note`` (empty, or ``matcher_rejected`` for a value that
-        a custom matcher rejected, with its reasons). For a resolved row the first
+        ``chosen`` (empty), ``note`` (empty, or ``capability_rejected`` for a value that
+        a capability rejected, with its reasons). For a resolved row the first
         candidate is the current match and ``match_tier`` is its tier. Copy
         ``cand_1_id`` to ``chosen`` to accept it. ``match_tier`` is empty for
         other rows.
@@ -408,7 +408,7 @@ class BulkResult:
             ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
             acronym matches and ``"fts"`` adds full-text matches. Spelling
             corrections always need review. ``None`` accepts every resolved row
-            except a custom matcher's suggestion, which always needs review.
+            except a capability's suggestion, which always needs review.
 
         Warns
         -----
@@ -506,7 +506,7 @@ class BulkResult:
             ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
             acronym matches and ``"fts"`` adds full-text matches. Spelling
             corrections are never stored without review. ``None`` stores every
-            resolved row except a custom matcher's suggestion. Pass the same
+            resolved row except a capability's suggestion. Pass the same
             value to ``to_review``.
 
         Returns
@@ -746,10 +746,12 @@ class BulkResult:
 
 def _rejection_note(result: ResolutionResult) -> str:
     """Return the review note of a rejected value, or an empty string."""
-    if ReasonCode.MATCHER_REJECTED not in result.reasons:
+    if ReasonCode.CAPABILITY_REJECTED not in result.reasons:
         return ""
-    answers = result._matcher_answers
+    answers = result._capability_answers
     reasons = answers.rejection_reasons if answers is not None else ()
     return ": ".join(
-        part for part in (ReasonCode.MATCHER_REJECTED.value, "; ".join(reasons)) if part
+        part
+        for part in (ReasonCode.CAPABILITY_REJECTED.value, "; ".join(reasons))
+        if part
     )

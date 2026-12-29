@@ -1,6 +1,6 @@
 """Low-level names for code that works with the matching pipeline.
 
-To add your own matching, use :class:`resolvekit.capabilities.Matcher`. It is the
+To add your own matching, use :class:`resolvekit.capabilities.Capability`. It is the
 supported extension point.
 
 This module has no stability guarantee. The built-in domains also use parts that

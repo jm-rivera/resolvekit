@@ -624,11 +624,11 @@ def test_what_can_change_is_matched_again(matched):
     def answer(questions: list[Question]) -> list[Match]:
         return [Match(id="country/FRA") for _ in questions]
 
-    matcher = Exact("teams", answer)
+    capability = Exact("teams", answer)
     options: list[dict[str, Any]] = [
         {"cache_size": 0},
         {"default_timeout": 60},
-        {"capabilities": [DefaultMatching(), matcher]},
+        {"capabilities": [DefaultMatching(), capability]},
     ]
     for option in options:
         matched.clear()

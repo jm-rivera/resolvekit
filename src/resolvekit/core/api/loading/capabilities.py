@@ -16,13 +16,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from resolvekit.capabilities import Capability
-from resolvekit.core.api.query.matchers import BoundMethod, read_replies
+from resolvekit.core.api.query.capabilities import BoundMethod, read_replies
 from resolvekit.core.config import get_cache_dir
 
 if TYPE_CHECKING:
     from resolvekit.capabilities import Question
     from resolvekit.capabilities._compiler import BoundCapability
-    from resolvekit.core.api.query.matchers import MethodName
+    from resolvekit.core.api.query.capabilities import MethodName
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.engine import MultiPackRunner
     from resolvekit.core.model import EntityRecord

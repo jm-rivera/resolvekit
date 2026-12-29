@@ -161,7 +161,7 @@ def verify_pack_types(pack_types: dict[str, type]) -> dict[str, str]:
                 hint=(
                     "only the built-in geo, org and generic packs can be identified. "
                     "To use your own data or rules, load records with "
-                    "Resolver.from_records() and add a Matcher with a version"
+                    "Resolver.from_records() and add a capability with a version"
                 ),
             )
     return {domain: pack_type.__qualname__ for domain, pack_type in pack_types.items()}
@@ -184,7 +184,7 @@ def verify_registered_pack_types(domains: Sequence[str]) -> None:
 
 _CUSTOM_RESOLVER_HINT = (
     "a subclass may add methods but not replace those of Resolver. Put your code in "
-    "a class that holds a resolver, or in a Matcher with a version"
+    "a class that holds a resolver, or in a capability with a version"
 )
 
 

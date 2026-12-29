@@ -48,7 +48,7 @@ def header_fields(scorecard: Scorecard) -> list[HeaderField]:
             "plain",
         ),
         HeaderField("Reasons", tuple(map(str, scorecard.reasons)), "code"),
-        HeaderField("Matcher Answers", tuple(scorecard.matcher_answers), "code"),
+        HeaderField("Capability Answers", tuple(scorecard.capability_answers), "code"),
         *(
             HeaderField("Rule Applied", (rule,), "plain")
             for rule in scorecard.applied_rules

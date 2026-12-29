@@ -270,7 +270,7 @@ def _named_by(
 
 
 def _matched_elsewhere(candidate: Candidate) -> bool:
-    """Whether a custom matcher chose the entity, whatever the text is.
+    """Whether a custom capability chose the entity, whatever the text is.
 
     A candidate from the stored names has no evidence yet when it is checked.
     """

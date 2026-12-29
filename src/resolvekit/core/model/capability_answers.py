@@ -1,4 +1,4 @@
-"""What the custom matchers said about one row, kept with its result."""
+"""What the custom capabilities said about one row, kept with its result."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ class Answer:
     """One entity that a capability named, before it is looked up in the loaded data.
 
     Attributes:
-        matcher: The name of the capability.
+        capability: The name of the capability.
         domains: The domains in which the entity is looked up.
         named: What the capability returned.
         accepted: Whether the entity can become the result. A match always can.
@@ -25,7 +25,7 @@ class Answer:
         overrides: Whether the match wins over stored names.
     """
 
-    matcher: str
+    capability: str
     domains: frozenset[str]
     named: Match | Candidate
     accepted: bool = True
@@ -43,16 +43,16 @@ class Answer:
 
 @dataclass(frozen=True, slots=True)
 class Rejection:
-    """The reply of one exact matcher that the text names no entity.
+    """The answer of one match() method that the text names no entity.
 
     Attributes:
-        matcher: The name of the matcher.
+        capability: The name of the capability.
         domains: The domains in which the rejection counts.
-        reason: What the author of the matcher said about it.
+        reason: What the author of the capability said about it.
         overrides: Whether it wins over the answers of ordinary capabilities.
     """
 
-    matcher: str
+    capability: str
     domains: frozenset[str]
     reason: str = ""
     overrides: bool = False
@@ -78,18 +78,18 @@ class MentionScope:
 class RowAnswers:
     """The answers that apply to one row.
 
-    The matches come from exact matchers or from inexact ones, because an exact one
-    leaves nothing to ask an inexact matcher. Rejections come from exact matchers,
-    and can stand beside suggestions for the other domains.
+    The answers come from match() or from search(), because a match() leaves nothing to
+    search for. Rejections come from match(), and can stand beside the candidates of
+    search() for the other domains.
 
     Attributes:
-        exact: Whether an exact matcher spoke, and no inexact one gave a match.
-        answers: The matches, in the order of the matchers.
-        rejections: The rejections, in the order of the matchers.
-        failed: The name of the matcher that failed, or None.
-        failure: What went wrong, for a failed matcher.
+        exact: Whether a match() spoke, and no search() gave a candidate.
+        answers: The entities named, in the order of the capabilities.
+        rejections: The rejections, in the order of the capabilities.
+        failed: The name of the capability that failed, or None.
+        failure: What went wrong, for a failed capability.
         unreadable: Why the loaded data could not be read for this row, so that
-            nobody knows which matchers to ask, or None.
+            nobody knows which capabilities to ask, or None.
         mention: The scope of the call for a mention in a document, or None when
             the row is a whole value.
         preferred: Entity types that settle a tie between the owners of a name, each
@@ -113,12 +113,12 @@ class RowAnswers:
 
     @property
     def answered(self) -> bool:
-        """Whether a matcher named an entity or rejected the text."""
+        """Whether a capability named an entity or rejected the text."""
         return bool(self.answers or self.rejections)
 
     @property
     def rejected_domains(self) -> frozenset[str]:
-        """The domains in which the text names no entity, by a matcher's answer."""
+        """The domains in which the text names no entity, by a capability's answer."""
         return frozenset().union(*(reply.domains for reply in self.rejections))
 
     @property
@@ -132,26 +132,26 @@ class RowAnswers:
         return frozenset().union(*(r.domains for r in self.rejections if r.overrides))
 
     def open_domains(self, domains: frozenset[str]) -> frozenset[str]:
-        """Return the *domains* in which no matcher rejects the text."""
+        """Return the *domains* in which no capability rejects the text."""
         return domains - self.rejected_domains
 
     def after_rejections(self, earlier: RowAnswers | None) -> RowAnswers:
-        """Return these answers of inexact matchers with the *earlier* rejections."""
+        """Return these answers of search() with the *earlier* rejections."""
         if earlier is None or not earlier.rejections:
             return self
         return replace(self, rejections=earlier.rejections, exact=not self.answers)
 
     def describe(self) -> list[str]:
-        """Return each reply as text, or the failure, with the matcher's name."""
+        """Return each reply as text, or the failure, with the capability's name."""
         if self.failed is not None:
             return [_said(f"{self.failed}: failed", self.failure)]
         lines = []
         for answer in self.answers:
             field, value = answer.reference
             suffix = "" if answer.score is None else f" ({answer.score:.2f})"
-            lines.append(f"{answer.matcher}: {field} {value!r}{suffix}")
+            lines.append(f"{answer.capability}: {field} {value!r}{suffix}")
         lines += [
-            _said(f"{reply.matcher}: rejected", reply.reason)
+            _said(f"{reply.capability}: rejected", reply.reason)
             for reply in self.rejections
         ]
         return lines

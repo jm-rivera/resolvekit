@@ -485,7 +485,7 @@ class MultiPackRunner:
         tracing = trace_enabled(trace)
         try:
             if _names_in is not None:
-                target_packs, reason = sorted(_names_in), "Name from a matcher"
+                target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
                 target_packs, reason = self._select_packs(
                     query, context, listed_only=_allowed is not None
@@ -766,7 +766,7 @@ class MultiPackRunner:
         )
 
     # ------------------------------------------------------------------
-    # Lookups for custom matchers
+    # Lookups for custom capabilities
     # ------------------------------------------------------------------
 
     def packs_in_scope(
@@ -870,7 +870,7 @@ class MultiPackRunner:
             if failure is None or isinstance(failure, TimeoutError):
                 # A TimeoutError from here would mean that *deadline* passed.
                 raise RuntimeError(
-                    "A domain failed to look up a name from a matcher"
+                    "A domain failed to look up a name from a capability"
                 ) from failure
             raise failure
         result = break_tie(result)

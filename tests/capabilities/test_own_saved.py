@@ -14,7 +14,7 @@ from resolvekit.capabilities import (
     Match,
     PreferTypes,
 )
-from resolvekit.errors import FingerprintError, MatcherBindingError
+from resolvekit.errors import CapabilityBindingError, FingerprintError
 from resolvekit.specs import Modules, RecordSource
 
 ROWS = [{"key": "A17", "name": "Aster Marine"}, {"key": "B28", "name": "Beetle Tools"}]
@@ -175,7 +175,7 @@ class NarrowModel(Capability):
 )
 def test_supplied_classes_must_fit_the_saved_ones(reopen, classes, message):
     # The message must name the class and the difference: it is part of the contract.
-    with pytest.raises(MatcherBindingError, match=message):
+    with pytest.raises(CapabilityBindingError, match=message):
         reopen(classes)
 
 

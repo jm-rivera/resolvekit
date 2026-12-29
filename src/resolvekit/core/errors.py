@@ -1017,7 +1017,7 @@ def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
         candidates=list(result.candidates),
         message=f"Resolution error for {text!r}: "
         f"reasons={[r.value for r in result.reasons]}",
-        hint=_matcher_hint(result),
+        hint=_capability_hint(result),
     )
     if result._cause is not None:
         error.__cause__ = result._cause.error
@@ -1027,33 +1027,33 @@ def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
 def _ambiguous_error(result: ResolutionResult) -> AmbiguousResolutionError:
     """Build the error for an ambiguous result."""
     return AmbiguousResolutionError(
-        candidates=list(result.candidates), hint=_matcher_hint(result)
+        candidates=list(result.candidates), hint=_capability_hint(result)
     )
 
 
-def _matcher_hint(result: ResolutionResult) -> str | None:
-    """Advise on a result that a custom matcher caused, or return None."""
-    answers = result._matcher_answers
+def _capability_hint(result: ResolutionResult) -> str | None:
+    """Advise on a result that a custom capability caused, or return None."""
+    answers = result._capability_answers
     if answers is None:
         return None
-    if ReasonCode.MATCHER_FAILED in result.reasons:
+    if ReasonCode.CAPABILITY_FAILED in result.reasons:
         why = f" ({answers.failure})" if answers.failure else ""
         return (
-            f"the custom matcher {answers.failed!r} failed{why}; "
+            f"the capability {answers.failed!r} failed{why}; "
             "an exception that it raised is in the log"
         )
     lines = answers.describe()
     said = ", ".join(lines[:3]) + (", ..." if len(lines) > 3 else "")
-    if ReasonCode.MATCHER_UNKNOWN_ENTITY in result.reasons:
+    if ReasonCode.CAPABILITY_UNKNOWN_ENTITY in result.reasons:
         return (
-            "the loaded data does not hold an entity that a custom matcher named; "
+            "the loaded data does not hold an entity that a capability named; "
             f"check the answers ({said})"
         )
-    if ReasonCode.MATCHER_REJECTED in result.reasons:
-        return f"a custom matcher said that the text names no entity ({said})"
-    if ReasonCode.MATCHER_CONFLICT in result.reasons:
+    if ReasonCode.CAPABILITY_REJECTED in result.reasons:
+        return f"a capability said that the text names no entity ({said})"
+    if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
         return (
-            f"custom matchers answered ({said}); an answer missing from .candidates "
+            f"capabilities answered ({said}); an answer missing from .candidates "
             "is not in the loaded data or is excluded by the filters, so check it; "
             "otherwise select an entity_id from .candidates"
         )

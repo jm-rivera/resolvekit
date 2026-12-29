@@ -37,7 +37,7 @@ class Verbosity(StrEnum):
 
     Attributes:
         MINIMAL: The decision: the query, status, entity, score, match tier,
-            reasons, hints, deciding source, pack, matcher answers and applied
+            reasons, hints, deciding source, pack, capability answers and applied
             rules.
         STANDARD: Also the sources, constraints, features and evidence text of
             each candidate, and the alternatives.
@@ -168,7 +168,7 @@ class Scorecard(BaseModel):
         trace_events: Raw trace events (FULL verbosity only)
         timing: Pipeline timing breakdown (FULL verbosity only)
         pack_id: Domain pack that handled the query
-        matcher_answers: What each custom matcher answered, or that it rejected
+        capability_answers: What each capability answered, or that it rejected
             the text or failed
         applied_rules: How ``min_tier``, a type preference or the first date of a
             group changed the outcome. Empty when none did
@@ -190,7 +190,7 @@ class Scorecard(BaseModel):
     trace_events: list[dict[str, Any]] = Field(default_factory=list)
     timing: PipelineTiming | None = Field(default=None)
     pack_id: str | None = Field(default=None)
-    matcher_answers: list[str] = Field(default_factory=list)
+    capability_answers: list[str] = Field(default_factory=list)
     applied_rules: list[str] = Field(default_factory=list)
 
     def as_text(self) -> str:
@@ -331,7 +331,7 @@ class ScorecardBuilder:
                 ]
             timing = self._extract_timing(trace_events)
 
-        answers = result._matcher_answers
+        answers = result._capability_answers
         normalized_text = query.normalized.normalized if query else ""
         if pack_normalizations is not None:
             by_pack = dict(pack_normalizations)
@@ -358,7 +358,7 @@ class ScorecardBuilder:
             trace_events=events_data,
             timing=timing,
             pack_id=winner_pack_id,
-            matcher_answers=answers.describe() if answers is not None else [],
+            capability_answers=answers.describe() if answers is not None else [],
             applied_rules=list(result._applied_rules),
         )
 
@@ -546,7 +546,7 @@ class ScorecardBuilder:
                 for ev in full_candidate.sources
                 if ev.match_tier is MatchTier.EXACT_NAME
                 and not ev.signals.get(SPELLING_EDITS_SIGNAL)
-                and not _is_matcher_answer(ev, result)
+                and not _is_capability_answer(ev, result)
             ]
             evidence_text = describe_features(
                 features_dict,
@@ -584,7 +584,7 @@ class ScorecardBuilder:
                 features_dict,
                 exact_name=summary.match_tier is MatchTier.EXACT_NAME
                 and not any(
-                    _is_matcher_answer(ev, result) for ev in summary.top_evidence
+                    _is_capability_answer(ev, result) for ev in summary.top_evidence
                 ),
             )
             return sources, [], key_features, evidence_text
@@ -693,16 +693,16 @@ class ScorecardBuilder:
         )
 
 
-def _is_matcher_answer(
+def _is_capability_answer(
     evidence: CandidateEvidence | CandidateEvidenceSummary, result: ResolutionResult
 ) -> bool:
-    """Whether a custom matcher gave this evidence.
+    """Whether a custom capability gave this evidence.
 
     The name it gives belongs to the entity, but is not the text of the query.
     """
-    answers = result._matcher_answers
+    answers = result._capability_answers
     return answers is not None and any(
-        evidence.source_name == answer.matcher
+        evidence.source_name == answer.capability
         and (evidence.matched_field, evidence.matched_value) == answer.reference
         for answer in answers.answers
     )

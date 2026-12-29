@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "type": "modules",
+      "ids": [
+        "geo.countries"
+      ]
+    }
+  ],
+  "trace": false,
+  "max_query_length": 1000,
+  "cache_size": 1024,
+  "default_timeout": null,
+  "capabilities": [
+    {
+      "type": "default_matching"
+    },
+    {
+      "type": "for_domain",
+      "domain": "geo",
+      "capabilities": [
+        {
+          "type": "custom",
+          "name": "saved.prefixed",
+          "version": "1",
+          "batch_size": 8,
+          "hint_keys": [
+            "sector",
+            "year"
+          ],
+          "overrides_stored": true,
+          "settings": {
+            "prefix": "code "
+          }
+        }
+      ]
+    }
+  ],
+  "warm": false
+}

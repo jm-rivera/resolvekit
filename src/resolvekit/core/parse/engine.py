@@ -3,7 +3,7 @@
 ``parse_documents`` serves ``Resolver.parse()`` and ``Resolver.parse_bulk()``. It
 takes each document through ``detect``, ``link_documents`` and ``_assemble``. An
 evaluation calls the first two for all its cases at once, so that their questions to
-custom matchers share batches.
+custom capabilities share batches.
 
 Cost model
 ----------
@@ -37,12 +37,12 @@ from resolvekit.core.errors_base import ResolvekitWarning
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
 
-    from resolvekit.core.model.matcher_answers import MentionScope, RowAnswers
+    from resolvekit.core.model.capability_answers import MentionScope, RowAnswers
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ReasonCode, ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.detect import _LinkedSpan
-    from resolvekit.core.parse.link import MentionMatchers, ParseBackend
+    from resolvekit.core.parse.link import MentionCapabilities, ParseBackend
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
     from resolvekit.core.registry import ParsePolicy
 
@@ -65,8 +65,8 @@ class ParseScope:
     min_score: float | None
 
     @cached_property
-    def for_matchers(self) -> MentionScope:
-        from resolvekit.core.model.matcher_answers import MentionScope
+    def for_capabilities(self) -> MentionScope:
+        from resolvekit.core.model.capability_answers import MentionScope
         from resolvekit.core.model.query import ResolutionContext
 
         return MentionScope(frozenset(self.packs), self.context or ResolutionContext())
@@ -78,7 +78,7 @@ class ParseCall:
 
     Attributes:
         backend: The resolver, as a ``ParseBackend``.
-        matchers: The resolver's custom matchers, if any.
+        capabilities: The resolver's custom capabilities, if any.
         include_nil: Whether an unlinked mention is reported as an entity.
         correct_spelling: Whether misspelt names are linked too.
         deadline: Monotonic time at which the call runs out of time.
@@ -87,7 +87,7 @@ class ParseCall:
     """
 
     backend: ParseBackend
-    matchers: MentionMatchers | None = None
+    capabilities: MentionCapabilities | None = None
     include_nil: bool = False
     correct_spelling: bool = False
     deadline: float | None = None
@@ -119,7 +119,7 @@ class _Mention:
             mention is matched.
         corrected_to: The entities that a misspelt or unaccented name stands for,
             or None for a stored name. A link to any other entity is not reported.
-        answers: The last answers of the custom matchers.
+        answers: The last answers of the custom capabilities.
         result: The decision before the caller's ``min_score``.
     """
 
@@ -179,8 +179,8 @@ def parse_documents(
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
     """Parse one or more documents, tagging row indices only for a column.
 
-    Without matchers each document is finished before the next one starts, so that a
-    timeout leaves the earlier ones complete. With matchers
+    Without capabilities each document is finished before the next one starts, so that a
+    timeout leaves the earlier ones complete. With capabilities
     every document is read before they are asked, so that a text in many documents
     is sent once.
 
@@ -201,9 +201,9 @@ def parse_documents(
             break
         document = detect(raw, scope, call, row_idx=index if tag_rows else None)
         documents.append(document)
-        if call.matchers is None:
+        if call.capabilities is None:
             link_documents([document], call)
-    if call.matchers is not None:
+    if call.capabilities is not None:
         link_documents(documents, call)
 
     parsed = [_assemble(document) for document in documents]
@@ -437,7 +437,7 @@ def _with_compatible(
 def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
     """Link the mentions of all documents, one step after the other.
 
-    Inexact matchers come last, so that they are asked once every document has the
+    search() comes last, so that it is asked once every document has the
     links it can have without them.
     """
     _link_found(documents, call)
@@ -452,7 +452,7 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
                 ],
                 call,
             )
-    if call.matchers is not None:
+    if call.capabilities is not None:
         _suggest([m for doc in documents for m in _open_mentions(doc)], call)
 
 
@@ -475,8 +475,8 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
             text, context = mention.hit.surface, mention.context
             result = (
                 call.backend._resolve_one(text, context=context, deadline=call.deadline)
-                if call.matchers is None
-                else call.matchers.match(text, context=context)
+                if call.capabilities is None
+                else call.capabilities.match(text, context=context)
             )
             _decide(mention, result, call)
             _combine(mention, answers, call)
@@ -510,7 +510,7 @@ def _link_unaccented(documents: Sequence[Document], call: ParseCall) -> None:
     A confirmed one replaces the stored names that are only a part of it, and rules
     out every later one that overlaps it. The stored names stay when it is not
     confirmed. Each round tries the names that no waiting name before them overlaps,
-    so the order of the text decides, and the matchers get every text of a round
+    so the order of the text decides, and the capabilities get every text of a round
     together.
     """
     from resolvekit.core.parse.result import DroppedSpan
@@ -550,7 +550,7 @@ def _link_unaccented(documents: Sequence[Document], call: ParseCall) -> None:
             for i in _overlapping(group.stored, mention.hit)
         }
         kept = [span for span in group.document.spans if id(span) not in replaced]
-        # Matchers are not asked again about a name that was not confirmed.
+        # Capabilities are not asked again about a name that was not confirmed.
         spans = kept + [
             span.outcome
             if isinstance(span, _Mention) and isinstance(span.outcome, DroppedSpan)
@@ -621,7 +621,7 @@ def _keeps_its_place(stored: _Mention | DroppedSpan, unaccented: _RawHit) -> boo
 
 
 def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
-    """Combine what the open mentions have with the answers of inexact matchers."""
+    """Combine what the open mentions have with the answers of search()."""
     from resolvekit.core.parse.link import dropped_span
 
     done = 0
@@ -650,21 +650,21 @@ def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
 def _ask(
     mentions: list[_Mention], call: ParseCall, *, exact: bool
 ) -> Iterator[RowAnswers]:
-    """Yield the matchers' answers for each mention, or no answers without matchers.
+    """Yield the capabilities' answers for each mention, or no answers without capabilities.
 
     Raises:
-        TimeoutError: If a matcher has to be called after the deadline.
+        TimeoutError: If a capability has to be called after the deadline.
     """
-    from resolvekit.core.model.matcher_answers import RowAnswers
+    from resolvekit.core.model.capability_answers import RowAnswers
 
-    if call.matchers is None:
+    if call.capabilities is None:
         yield from repeat(RowAnswers(), len(mentions))
         return
     questions = [
-        (m.hit.surface, m.scope.for_matchers if exact else _open_scope(m))
+        (m.hit.surface, m.scope.for_capabilities if exact else _open_scope(m))
         for m in mentions
     ]
-    replies = call.matchers.ask(questions, exact=exact)
+    replies = call.capabilities.ask(questions, exact=exact)
     for mention, answers in zip(mentions, replies, strict=True):
         mention.answers = (
             answers if exact else answers.after_rejections(mention.answers)
@@ -674,7 +674,7 @@ def _ask(
 
 def _open_scope(mention: _Mention) -> MentionScope:
     """Return the scope of the call without the domains that reject the mention."""
-    scope = mention.scope.for_matchers
+    scope = mention.scope.for_capabilities
     if mention.answers is None or not mention.answers.rejections:
         return scope
     return replace(scope, domains=mention.answers.open_domains(scope.domains))
@@ -697,13 +697,13 @@ def _combine(
 
     built = mention.result
     if (
-        call.matchers is None
+        call.capabilities is None
         or answers.decide_nothing
         or built is None
         or _failed(built)
     ):
         return
-    result = call.matchers.combine(
+    result = call.capabilities.combine(
         mention.hit.surface, context=mention.context, answers=answers, built=built
     )
     failed = _failed(result)
@@ -712,7 +712,7 @@ def _combine(
     if (
         not failed
         and _is_left_out(mention)
-        and ReasonCode.MATCHER_REJECTED not in result.reasons
+        and ReasonCode.CAPABILITY_REJECTED not in result.reasons
         and not _names_another(result, answers, built.entity_id)
     ):
         return
@@ -785,7 +785,7 @@ def _open_mentions(document: Document) -> list[_Mention]:
     """Return the mentions that a suggestion can still link.
 
     A mention is closed when it is linked, when it is ambiguous between entities
-    that share its name, when an exact matcher named an entity, when it is rejected
+    that share its name, when a match() named an entity, when it is rejected
     in every domain of the call, or when its lookup failed. It is also closed when
     another link or ambiguity overlaps it, since a suggestion loses to both. A
     corrected spelling stays open after its link, because the text as typed is not
@@ -849,12 +849,13 @@ def _is_left_out(mention: _Mention) -> bool:
 def _names_another(
     result: ResolutionResult, answers: RowAnswers, entity_id: str | None
 ) -> bool:
-    """Whether the matchers add an entity other than *entity_id* to the result."""
-    matchers = {answer.matcher for answer in answers.answers}
+    """Whether the capabilities add an entity other than *entity_id* to the result."""
+    capabilities = {answer.capability for answer in answers.answers}
     return any(
         candidate.entity_id != entity_id
         for candidate in result.candidates
-        if candidate.top_evidence and candidate.top_evidence[0].source_name in matchers
+        if candidate.top_evidence
+        and candidate.top_evidence[0].source_name in capabilities
     )
 
 
@@ -901,14 +902,14 @@ def _assemble(document: Document) -> tuple[list[ParsedEntity], list[DroppedSpan]
 
 
 def _warn_lost(documents: Iterable[list[DroppedSpan]]) -> None:
-    """Warn once with the number of mentions that a failed matcher took away."""
+    """Warn once with the number of mentions that a failed capability took away."""
     lost = sum(
-        len({(s.start, s.end) for s in dropped if s.reason == "matcher_failed"})
+        len({(s.start, s.end) for s in dropped if s.reason == "capability_failed"})
         for dropped in documents
     )
     if lost:
         warnings.warn(
-            f"{lost} mention(s) dropped because a custom matcher failed; "
+            f"{lost} mention(s) dropped because a capability failed; "
             "see dropped_spans and the log",
             ResolvekitWarning,
             skip_file_prefixes=(_PACKAGE,),

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.core.api._spec_inputs import validate_input_bindings
-from resolvekit.core.errors_base import MatcherBindingError
+from resolvekit.core.errors_base import CapabilityBindingError
 from resolvekit.core.util.saved_format import UNSUPPORTED_VERSION
 from resolvekit.evals._dataset import Dataset
 from resolvekit.evals._results.comparison import Comparison
@@ -41,10 +41,11 @@ class _InputError(ValueError):
 def _resolver(args: argparse.Namespace) -> Resolver:
     try:
         return _open(args)
-    except MatcherBindingError as exc:
+    except CapabilityBindingError as exc:
         raise _InputError(
-            f"{exc}. The command line cannot supply a matcher's function. Open the "
-            "resolver in Python with matchers=[...] and call Dataset.evaluate()."
+            f"{exc}. The command line cannot supply the class of a capability. Open "
+            "the resolver in Python with capability_types=[...] and call "
+            "Dataset.evaluate()."
         ) from exc
 
 

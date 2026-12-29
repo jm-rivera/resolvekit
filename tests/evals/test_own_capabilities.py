@@ -58,15 +58,15 @@ def register():
 
 
 @pytest.fixture
-def matcher(register):
+def capability(register):
     return Exact("register", register, version="1")
 
 
-def opened(matcher: Exact | Inexact, *matching):
-    return companies(capabilities=[*(matching or [DefaultMatching()]), matcher])
+def opened(capability: Exact | Inexact, *matching):
+    return companies(capabilities=[*(matching or [DefaultMatching()]), capability])
 
 
-def test_matchers_are_asked_in_batches_before_matching(register, matcher):
+def test_capabilities_are_asked_in_batches_before_matching(register, capability):
     cases = [Case(f"KX-{n}", expected=A17, id=n) for n in range(998)]
     cases += [
         Case("Tern Tools", expected=B28, id="stored"),
@@ -78,29 +78,29 @@ def test_matchers_are_asked_in_batches_before_matching(register, matcher):
         Case(None, expected=InvalidInput(), id="null"),
         Case("n/a", expected=Blocked(), id="blocked"),
     ]
-    with opened(matcher) as resolver:
+    with opened(capability) as resolver:
         report = Dataset(cases=cases).evaluate(resolver)
     report.assert_passed()
     assert [len(texts) for texts in register.calls] == [256, 256, 256, 232]
-    (use,) = report.matchers
+    (use,) = report.capabilities
     assert (use.name, use.calls, use.texts, use.reused) == ("register", 4, 1000, 0)
-    used = {row.case_id for row in report.rows if row.observed.matchers}
+    used = {row.case_id for row in report.rows if row.observed.capabilities}
     assert used == {*range(998), "repeat"}
-    assert report.summary()["matchers"][0]["rows"] == 999
+    assert report.summary()["capabilities"][0]["rows"] == 999
     assert Report.model_validate_json(report.to_json(full=True)) == report
     frame = report.to_pandas().set_index("case_id")
-    assert frame.loc["repeat", "matchers"] == ["register"]
+    assert frame.loc["repeat", "capabilities"] == ["register"]
 
 
-def test_an_evaluation_uses_its_own_answers_and_not_cached_ones(register, matcher):
-    with opened(matcher) as resolver:
+def test_an_evaluation_uses_its_own_answers_and_not_cached_ones(register, capability):
+    with opened(capability) as resolver:
         assert resolver.resolve_id("KX-1") == A17.entity_id
         register.answer = B28.entity_id
         report = Dataset(cases=[Case("KX-1", expected=B28)]).evaluate(resolver)
     report.assert_passed()
 
 
-def test_comparison_shares_the_answers_of_one_matcher_object(register, matcher):
+def test_comparison_shares_the_answers_of_one_capability_object(register, capability):
     dataset = Dataset(
         cases=[
             Case("KX-1", expected=A17, id="known"),
@@ -108,19 +108,19 @@ def test_comparison_shares_the_answers_of_one_matcher_object(register, matcher):
         ]
     )
     with (
-        opened(matcher) as baseline,
-        opened(matcher, ExactMatching()) as candidate,
+        opened(capability) as baseline,
+        opened(capability, ExactMatching()) as candidate,
         candidate.snapshot() as snapshot,
-        opened(replace(matcher, version="2")) as other,
+        opened(replace(capability, version="2")) as other,
     ):
         for arm in (candidate, snapshot):
             register.calls.clear()
             comparison = dataset.compare(baseline=baseline, candidate=arm)
             comparison.assert_no_regressions()
             assert register.calls == [["KX-1", "Aster Marine"]]
-            (use,) = comparison.candidate.matchers
+            (use,) = comparison.candidate.capabilities
             assert (use.calls, use.texts, use.reused, use.seconds) == (0, 0, 2, 0)
-            assert comparison.candidate.rows[0].observed.matchers == ("register",)
+            assert comparison.candidate.rows[0].observed.capabilities == ("register",)
         register.calls.clear()
         dataset.compare(baseline=baseline, candidate=other)
         assert len(register.calls) == 2
@@ -133,11 +133,11 @@ def test_an_arm_with_another_batch_sends_all_of_it(register):
         score = 0.8 if len(questions) == 1 else 0.6
         return [[near(score, id=A17.entity_id)] for _ in questions]
 
-    matcher = Inexact("model", similar)
+    capability = Inexact("model", similar)
     records = [
         {"key": "A17", "name": "Aster Marine", "alias": "Aster Boats", "reg": "777"}
     ]
-    selection = [DefaultMatching(), matcher]
+    selection = [DefaultMatching(), capability]
     with (
         companies(capabilities=selection) as full,
         companies(records, capabilities=selection) as small,
@@ -159,35 +159,35 @@ def test_an_arm_with_another_batch_sends_all_of_it(register):
         ]
 
 
-def test_a_failed_matcher_leaves_the_evidence_incomplete(register, matcher):
+def test_a_failed_capability_leaves_the_evidence_incomplete(register, capability):
     register.error = ConnectionError("down")
     dataset = Dataset(cases=[Case("KX-1", expected=A17), Case("KX-2", expected=A17)])
-    with opened(matcher) as baseline, opened(matcher) as candidate:
+    with opened(capability) as baseline, opened(capability) as candidate:
         comparison = dataset.compare(baseline=baseline, candidate=candidate)
     assert len(register.calls) == 2
     for report in (comparison.baseline, comparison.candidate):
         for row in report.rows:
             assert row.passed is None
             assert row.observed.status is Status.ERROR
-            assert row.observed.reasons == ("matcher_failed",)
-            assert row.observed.matchers == ("register",)
+            assert row.observed.reasons == ("capability_failed",)
+            assert row.observed.capabilities == ("register",)
 
 
-def test_a_failed_call_does_not_spoil_the_other_arm(register, matcher):
+def test_a_failed_call_does_not_spoil_the_other_arm(register, capability):
     def fail_once(questions):
         register.error = None if register.calls else ConnectionError("down")
         return register(questions)
 
-    matcher = replace(matcher, function=fail_once)
+    capability = replace(capability, function=fail_once)
     dataset = Dataset(cases=[Case("KX-1", expected=A17), Case("KX-2", expected=A17)])
-    with opened(matcher) as baseline, opened(matcher) as candidate:
+    with opened(capability) as baseline, opened(capability) as candidate:
         comparison = dataset.compare(baseline=baseline, candidate=candidate)
     assert [row.passed for row in comparison.baseline.rows] == [None, None]
     assert [row.passed for row in comparison.candidate.rows] == [True, True]
 
 
 def test_a_store_failure_is_reported_by_each_row(register, monkeypatch):
-    matcher = Inexact("model", register)
+    capability = Inexact("model", register)
 
     stored_text = MultiPackRunner.stored_text
     reads = []
@@ -200,20 +200,20 @@ def test_a_store_failure_is_reported_by_each_row(register, monkeypatch):
 
     monkeypatch.setattr(MultiPackRunner, "stored_text", fail_twice)
     dataset = Dataset(cases=[Case("KX-1", expected=A17), Case("KX-2", expected=A17)])
-    with opened(matcher) as resolver:
+    with opened(capability) as resolver:
         report = dataset.evaluate(resolver)
     assert [row.observed.status for row in report.rows] == [Status.ERROR] * 2
     # No row falls back to a call of its own.
     assert register.calls == []
 
 
-def test_a_timed_case_pays_for_its_matchers(register):
+def test_a_timed_case_pays_for_its_capabilities(register):
     def slow(questions):
         time.sleep(0.6)
         return register(questions)
 
-    matcher = Exact("register", slow)
-    with opened(matcher) as resolver:
+    capability = Exact("register", slow)
+    with opened(capability) as resolver:
         # Build the indexes first, so that the budget covers one lookup.
         resolver.resolve("Aster Marine")
         report = Dataset(
@@ -226,17 +226,17 @@ def test_a_timed_case_pays_for_its_matchers(register):
         ).evaluate(resolver)
     assert [row.passed for row in report.rows] == [True, None, None, True]
     # The register has no answer for "Tern Tools".
-    named = [row.observed.matchers for row in report.rows]
+    named = [row.observed.capabilities for row in report.rows]
     assert named == [("register",), ("register",), (), ("register",)]
     # Each timed case calls the function, as the public call does.
-    assert report.matchers[0].calls == 4
-    assert report.matchers[0].seconds >= 4 * 0.6
+    assert report.capabilities[0].calls == 4
+    assert report.capabilities[0].seconds >= 4 * 0.6
 
 
 @pytest.mark.parametrize("method", ["stored_text", "_run"])
 def test_built_in_lookups_are_charged_to_the_case(method, monkeypatch):
     """A case runs out of time when the public call does."""
-    matcher = Inexact("model", lambda asked: [None for _ in asked], version="1")
+    capability = Inexact("model", lambda asked: [None for _ in asked], version="1")
     if method == "stored_text":
         case = Case("weather balloon", expected=NoMatch(), timeout=0.5)
     else:
@@ -249,7 +249,7 @@ def test_built_in_lookups_are_charged_to_the_case(method, monkeypatch):
         time.sleep(cold.pop() if cold else 0)
         return built_in(*args, **kwargs)
 
-    with companies(capabilities=[DefaultMatching(), matcher]) as resolver:
+    with companies(capabilities=[DefaultMatching(), capability]) as resolver:
         Dataset(cases=[case]).evaluate(resolver).assert_passed()
         resolver.diagnostics.cache.clear()
         monkeypatch.setattr(MultiPackRunner, method, slowly)
@@ -273,7 +273,7 @@ def test_mentions_of_all_parse_cases_share_batches():
         calls.append(questions)
         return [Match(name=question.text) for question in questions]
 
-    matcher = Exact("register", confirm, batch_size=128)
+    capability = Exact("register", confirm, batch_size=128)
     records = [{"key": f"{n}", "name": f"Quilpen {n} Holdings"} for n in range(300)]
     options = [
         {},
@@ -310,7 +310,7 @@ def test_mentions_of_all_parse_cases_share_batches():
         id="key",
         name="name",
         namespace="company",
-        capabilities=[DefaultMatching(), matcher],
+        capabilities=[DefaultMatching(), capability],
         cache=False,
         warm=False,
     ) as resolver:
@@ -319,9 +319,9 @@ def test_mentions_of_all_parse_cases_share_batches():
     # The lookup is sent first, and its text is not sent again as a mention. Only
     # the option that changes the context makes another question of a text.
     assert [len(asked) for asked in calls] == [1, 128, 128, 128, 128, 87]
-    (use,) = report.matchers
+    (use,) = report.capabilities
     assert (use.calls, use.texts, use.reused) == (6, 600, 0)
-    unmarked = {row.case_id for row in report.rows if not row.observed.matchers}
+    unmarked = {row.case_id for row in report.rows if not row.observed.capabilities}
     assert unmarked == {"none", "suggest"}
 
 
@@ -352,12 +352,12 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
     assert calls == [["FK", "AG"]]
     for report in (comparison.baseline, comparison.candidate):
         assert [row.passed for row in report.rows] == [True] * 3
-        assert [row.observed.matchers for row in report.rows] == [
+        assert [row.observed.capabilities for row in report.rows] == [
             ("model",),
             (),
             ("model",),
         ]
-    (use,) = comparison.candidate.matchers
+    (use,) = comparison.candidate.capabilities
     assert (use.calls, use.texts, use.reused, use.seconds) == (0, 0, 2, 0)
 
 
@@ -371,7 +371,7 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
         unknown = Match(code=("nope", "1"))
         return [unknown if text == "Aster Boats" else None for text in texts]
 
-    matcher = Exact("register", fail_on_tern, batch_size=1)
+    capability = Exact("register", fail_on_tern, batch_size=1)
     dataset = Dataset(
         cases=[
             mention("Paid by Aster Boats", "Aster Boats", A17, id="faulty"),
@@ -381,7 +381,7 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
             mention("Aster Marine", "Aster Marine", A17, id="bad", domain="nowhere"),
         ]
     )
-    with opened(matcher) as resolver, pytest.warns(UserWarning, match="matcher"):
+    with opened(capability) as resolver, pytest.warns(UserWarning, match="capability"):
         report = dataset.evaluate(resolver)
     rows = {row.case_id: row for row in report.rows}
     assert {key: row.passed for key, row in rows.items()} == {
@@ -390,7 +390,7 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
         "lost": None,
         "bad": None,
     }
-    assert rows["lost"].observed.matchers == ("register",)
+    assert rows["lost"].observed.capabilities == ("register",)
     assert rows["bad"].observed.status is Status.ERROR
     assert rows["faulty"].observed.status is Status.ERROR
     assert register.calls == [["Aster Boats"], ["Aster Marine"], ["Tern Tools"]]

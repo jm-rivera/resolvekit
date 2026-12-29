@@ -378,7 +378,7 @@ class PipelineRunner:
         ], not candidates
 
     # ------------------------------------------------------------------
-    # Lookups for custom matchers
+    # Lookups for custom capabilities
     # ------------------------------------------------------------------
 
     def _exact_sources(self) -> list[CandidateSource]:
@@ -484,7 +484,7 @@ class PipelineRunner:
             entity_id: [
                 CandidateEvidence(
                     entity_id=entity_id,
-                    source_name="matcher",
+                    source_name="capability",
                     match_tier=MatchTier.EXACT_CODE,
                 )
             ]

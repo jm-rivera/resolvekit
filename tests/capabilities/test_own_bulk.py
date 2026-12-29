@@ -1,4 +1,4 @@
-"""Custom matchers in bulk()."""
+"""Custom capabilities in bulk()."""
 
 import csv
 
@@ -32,7 +32,7 @@ def inexact(function, **fields):
     return Inexact("model", function, **fields)
 
 
-def catalogue(*matchers, **kwargs):
+def catalogue(*capabilities, **kwargs):
     return Resolver.from_records(
         ROWS,
         id="key",
@@ -42,7 +42,7 @@ def catalogue(*matchers, **kwargs):
         namespace="co",
         cache=False,
         warm=False,
-        capabilities=[DefaultMatching(), *matchers],
+        capabilities=[DefaultMatching(), *capabilities],
         **kwargs,
     )
 
@@ -105,7 +105,7 @@ def test_rows_with_different_filters_are_different_questions():
         ]
     ]
     assert [row.entity_id for row in rows] == ["co/A17", None, "co/A17", "co/A17"]
-    assert rows[1].reasons == (ReasonCode.MATCHER_REJECTED,)
+    assert rows[1].reasons == (ReasonCode.CAPABILITY_REJECTED,)
 
 
 def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
@@ -116,7 +116,7 @@ def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
     rows.to_review(path)
     with path.open(newline="") as file:
         review = {row["value"]: row for row in csv.DictReader(file)}
-    assert review["Aster Marine"]["note"] == "matcher_rejected"
+    assert review["Aster Marine"]["note"] == "capability_rejected"
     assert review["Aster Marine"]["cand_1_id"] == "co/A17"
     assert review["zzqx"]["note"] == ""
     with pytest.warns(UserWarning):
@@ -151,7 +151,7 @@ def test_a_failed_batch_fails_only_its_own_rows():
     values = ["a", "b", "c", "Aster Marine", "d", "c"]
     with catalogue(exact(function, batch_size=2)) as resolver:
         rows = resolver.bulk(values=values, on_error="null")
-        failed = (ReasonCode.MATCHER_FAILED,)
+        failed = (ReasonCode.CAPABILITY_FAILED,)
         assert [row.status is ResolutionStatus.ERROR for row in rows.source] == [
             False,
             False,
@@ -185,7 +185,7 @@ def test_an_unloaded_code_system_is_reported_whatever_the_policy(on_error):
         resolver.bulk(values=["zzqx"], on_error=on_error)
 
 
-def test_matcher_time_is_not_charged_to_rows():
+def test_capability_time_is_not_charged_to_rows():
     function = Function({"zzqx": A17}, delay=0.4)
     with catalogue(exact(function), default_timeout=0.3) as resolver:
         assert resolver.resolve("zzqx").reasons == (ReasonCode.TIMEOUT,)
@@ -203,7 +203,7 @@ def test_matcher_time_is_not_charged_to_rows():
 @pytest.mark.parametrize(
     "context", [None, {"entity_types": pd.Series([["company"], ["fund"]])}]
 )
-def test_matcher_time_counts_towards_the_budget_of_the_call(context):
+def test_capability_time_counts_towards_the_budget_of_the_call(context):
     function = Function({"zzqx": A17}, delay=0.4)
     with catalogue(exact(function, batch_size=1)) as resolver:
         rows = resolver.bulk(

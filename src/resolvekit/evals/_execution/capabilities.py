@@ -1,4 +1,4 @@
-"""Ask custom matchers about the cases, in batches where no case has a timeout."""
+"""Ask custom capabilities about the cases, in batches where no case has a timeout."""
 
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.capabilities import Fail
 from resolvekit.core.api.loading.capabilities import data_identity
-from resolvekit.core.api.query.context import _normalize_domain, coerce_context
-from resolvekit.core.api.query.matchers import (
+from resolvekit.core.api.query.capabilities import (
     BoundMethod,
-    MatcherCall,
+    CapabilityCall,
     Reply,
     question_key,
 )
-from resolvekit.core.api.query.mentions import ResolverMentionMatchers
+from resolvekit.core.api.query.context import _normalize_domain, coerce_context
+from resolvekit.core.api.query.mentions import ResolverMentionCapabilities
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.core.parse.engine import (
@@ -33,12 +33,12 @@ from resolvekit.core.parse.engine import (
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.evals._inputs.collections import ParseCase
 from resolvekit.evals._inputs.resolution import Case, CaseId
-from resolvekit.evals._results.report import MatcherUse
+from resolvekit.evals._results.report import CapabilityUse
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
     from resolvekit.capabilities import Capability, Question
-    from resolvekit.core.model.matcher_answers import RowAnswers
+    from resolvekit.core.model.capability_answers import RowAnswers
     from resolvekit.evals._execution.custom import EvaluationCase
 
 # The replies of a method to each batch that it was sent.
@@ -101,20 +101,20 @@ class _Meter:
 
 
 @dataclass(frozen=True, slots=True)
-class AskedMatchers:
-    """What the matchers said about the cases, and how much work it took.
+class AskedCapabilities:
+    """What the capabilities said about the cases, and how much work it took.
 
     Attributes:
         shared: The questions of all cases without a timeout. Such a case repeats
-            its own without calling the functions again.
+            its own without calling the methods again.
         timed: The questions of each case with a timeout. It asks them as the
             public call does, so its budget covers the same work.
         unreadable: The answers of lookup cases whose stored data could not be read.
-        used: The matchers that answered or failed for each case.
+        used: The capabilities that answered or failed for each case.
     """
 
-    shared: MatcherCall | None = None
-    timed: dict[CaseId, MatcherCall] = field(default_factory=dict)
+    shared: CapabilityCall | None = None
+    timed: dict[CaseId, CapabilityCall] = field(default_factory=dict)
     unreadable: dict[CaseId, RowAnswers] = field(default_factory=dict)
     used: dict[CaseId, dict[str, None]] = field(default_factory=dict)
     _meters: tuple[_Meter, ...] = ()
@@ -124,25 +124,25 @@ class AskedMatchers:
             return timed.answered_by
         return tuple(self.used.get(case.id, ()))
 
-    def call(self, case: EvaluationCase) -> MatcherCall | None:
+    def call(self, case: EvaluationCase) -> CapabilityCall | None:
         """Return the questions that *case* starts from."""
         return self.timed.get(case.id, self.shared)
 
-    def uses(self) -> tuple[MatcherUse, ...]:
+    def uses(self) -> tuple[CapabilityUse, ...]:
         return tuple(
             _use(name, list(meters))
             for name, meters in groupby(self._meters, key=lambda m: m.method.name)
         )
 
     def _mark(self, case_id: CaseId, answers: RowAnswers) -> None:
-        names = [reply.matcher for reply in (*answers.answers, *answers.rejections)]
+        names = [reply.capability for reply in (*answers.answers, *answers.rejections)]
         if answers.failed is not None:
             names.append(answers.failed)
         self.used.setdefault(case_id, {}).update(dict.fromkeys(names))
 
 
-def _use(name: str, meters: list[_Meter]) -> MatcherUse:
-    return MatcherUse(
+def _use(name: str, meters: list[_Meter]) -> CapabilityUse:
+    return CapabilityUse(
         name=name,
         calls=sum(meter.calls for meter in meters),
         texts=sum(meter.texts for meter in meters),
@@ -151,21 +151,21 @@ def _use(name: str, meters: list[_Meter]) -> MatcherUse:
     )
 
 
-def ask_matchers(
+def ask_capabilities(
     resolver: Resolver, cases: Sequence[EvaluationCase], shared: SharedReplies
-) -> AskedMatchers:
-    """Ask the matchers about all lookup and parse cases without a timeout."""
+) -> AskedCapabilities:
+    """Ask the capabilities about all lookup and parse cases without a timeout."""
     # A closed resolver raises for each case, whose row then reports it.
-    step = resolver._resolve_flow.matchers
+    step = resolver._resolve_flow.capabilities
     if step is None or resolver._closed:
-        return AskedMatchers()
+        return AskedCapabilities()
     methods = step.methods
     meters = tuple(_Meter(method, shared.of(resolver, method)) for method in methods)
 
     def start(
         asks: Sequence[Callable[[Sequence[Question]], list[Reply]]],
-    ) -> MatcherCall:
-        return MatcherCall(
+    ) -> CapabilityCall:
+        return CapabilityCall(
             [
                 replace(method, ask=ask)
                 for method, ask in zip(methods, asks, strict=True)
@@ -178,7 +178,7 @@ def ask_matchers(
         for case in cases
         if case.timeout is not None
     }
-    asked = AskedMatchers(call, timed, _meters=meters)
+    asked = AskedCapabilities(call, timed, _meters=meters)
     untimed = [case for case in cases if case.id not in timed]
     with Operation(resolver):
         _ask_about_lookups(resolver, untimed, call, asked)
@@ -189,10 +189,10 @@ def ask_matchers(
 def _ask_about_lookups(
     resolver: Resolver,
     cases: Sequence[EvaluationCase],
-    call: MatcherCall,
-    asked: AskedMatchers,
+    call: CapabilityCall,
+    asked: AskedCapabilities,
 ) -> None:
-    # A case with min_tier accepts no suggestion, so it asks no inexact matcher.
+    # A case with min_tier accepts no suggestion, so it does not ask search().
     rows: dict[bool, dict] = {True: {}, False: {}}
     for case in cases:
         if not isinstance(case, Case) or case.from_system is not None:
@@ -207,7 +207,7 @@ def _ask_about_lookups(
                 )
                 rows[case.min_tier is None][case.id] = (text, context, domains)
     for suggestions, chosen in rows.items():
-        replies = resolver._ask_matchers(
+        replies = resolver._ask_capabilities(
             list(chosen.values()), suggestions=suggestions, call=call
         )
         for case_id, answers in zip(chosen, replies, strict=True):
@@ -220,15 +220,15 @@ def _ask_about_lookups(
 def _ask_about_mentions(
     resolver: Resolver,
     cases: Sequence[EvaluationCase],
-    call: MatcherCall,
-    asked: AskedMatchers,
+    call: CapabilityCall,
+    asked: AskedCapabilities,
 ) -> None:
     """Link the mentions of all parse cases, so that their questions share batches.
 
     Only the replies are kept. Each case is parsed again on its own.
     """
-    matchers = _CaseMatchers(resolver, call, deadline=None)
-    parse_call = ParseCall(backend=resolver, matchers=matchers)
+    capabilities = _CaseCapabilities(resolver, call, deadline=None)
+    parse_call = ParseCall(backend=resolver, capabilities=capabilities)
     documents = {}
     for case in cases:
         # A case that cannot be read raises again when it is parsed.
@@ -255,8 +255,8 @@ def _ask_about_mentions(
                 asked._mark(case_id, mention.answers)
 
 
-class _CaseMatchers(ResolverMentionMatchers):
-    """The matchers of all parse cases, where one faulty answer stops no other case."""
+class _CaseCapabilities(ResolverMentionCapabilities):
+    """The capabilities of all parse cases, where one faulty answer stops no other case."""
 
     def combine(self, text: str, **match: Any) -> ResolutionResult:
         try:

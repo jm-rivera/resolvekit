@@ -30,7 +30,7 @@ from resolvekit.evals import (
     Resolved,
 )
 from resolvekit.evals._cli import main
-from tests.fixtures.saved.write import INPUTS
+from tests.fixtures.saved.write import INPUTS, Prefixed
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SAVED = FIXTURES / "saved"
@@ -61,6 +61,15 @@ def test_saved_recipe_opens():
         assert resolver.resolve_id("mystery") is None
 
 
+def test_saved_recipe_with_a_capability_of_your_own_opens():
+    saved = (SAVED / "recipe_with_own_capability.json").read_bytes()
+    recipe = ResolverSpec.model_validate_json(saved)
+    with Resolver.from_spec(recipe, capability_types=[Prefixed]) as resolver:
+        [_, scope] = resolver.capabilities
+        assert scope == ForDomain("geo", [Prefixed("code ")])
+        assert resolver.resolve_id("code KEN") == "country/KEN"
+
+
 def test_saved_bundle_and_dataset_reproduce_the_saved_report(tmp_path):
     baseline = Report.model_validate_json((SAVED / "report.json").read_bytes())
     baseline.assert_passed()
@@ -74,19 +83,21 @@ def test_saved_bundle_and_dataset_reproduce_the_saved_report(tmp_path):
 
 
 def test_report_without_a_later_field_keeps_its_evidence():
-    # This report was saved before reports had a version or custom matchers.
-    saved = (FIXTURES / "evals/report_without_matchers.json").read_bytes()
+    # This report was saved before reports had a version or custom capabilities.
+    saved = (FIXTURES / "evals/report_without_capabilities.json").read_bytes()
     Report(**json.loads(saved)).assert_passed()
     report = Report.model_validate_json(saved)
     report.assert_passed()
     again = Report.model_validate_json(report.to_json(full=True))
     again.assert_passed()
     assert again == report
-    assert "matchers" not in report.summary()
+    assert "capabilities" not in report.summary()
 
 
 def test_changed_report_without_a_later_field_is_refused():
-    report = json.loads((FIXTURES / "evals/report_without_matchers.json").read_bytes())
+    report = json.loads(
+        (FIXTURES / "evals/report_without_capabilities.json").read_bytes()
+    )
     report["rows"][0]["reason"] = "edited"
     with pytest.raises(IncompleteEvidenceError, match="evidence is missing"):
         Report.model_validate(report).assert_passed()

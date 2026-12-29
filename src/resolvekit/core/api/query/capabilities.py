@@ -18,9 +18,9 @@ from resolvekit.capabilities._declarations import Raised
 from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.engine.interfaces import PipelineResult
 from resolvekit.core.engine.settle import (
+    CapabilityEvidence,
+    CapabilityHit,
     GetEntity,
-    MatcherEvidence,
-    MatcherHit,
     StoredText,
     list_guesses,
     settle,
@@ -37,7 +37,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.model.matcher_answers import Answer, Rejection, RowAnswers
+from resolvekit.core.model.capability_answers import Answer, Rejection, RowAnswers
 from resolvekit.core.model.result import Cause
 from resolvekit.core.util.normalization import NormalizationError
 
@@ -50,7 +50,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_MATCHER_REASONS = ((ReasonCode.MATCHER_EXACT,), (ReasonCode.MATCHER_SUGGESTION,))
+_CAPABILITY_REASONS = (
+    (ReasonCode.CAPABILITY_MATCH,),
+    (ReasonCode.CAPABILITY_SUGGESTION,),
+)
 
 # A prepared text with its row filters. The text is the query's ``raw_text``, and
 # the filters are the query's domains and the context.
@@ -183,7 +186,7 @@ def _call(method: BoundMethod, questions: list[Question]) -> list[Reply]:
         return [Fail(f"{type(error).__name__}{batch}")] * len(questions)
 
 
-class MatcherCall:
+class CapabilityCall:
     """The questions that one public call sends to the capabilities.
 
     Each method sees a question once, however many rows or documents raise it and
@@ -211,17 +214,17 @@ class MatcherCall:
         exact: bool,
         deadline: float | None = None,
     ) -> Iterator[RowAnswers]:
-        """Ask the exact or the inexact matchers, and yield the answers in order.
+        """Ask match() or search(), and yield the answers in order.
 
         A batch is sent when the caller needs an answer from it, so the answers
         that arrive before *deadline* can be used before it.
 
         Args:
             questions: Each text with its context and the domains it may match. A
-                matcher receives those of the domains in which its answers count,
+                capability receives those of the domains in which its answers count,
                 and is not asked if there are none.
-            exact: Which kind of matcher to ask.
-            deadline: Checked before each call. A running function is not stopped.
+            exact: Whether to ask match(). If not, search() is asked.
+            deadline: Checked before each call. A running method is not stopped.
 
         Raises:
             TimeoutError: If a call has to start after *deadline*.
@@ -295,7 +298,7 @@ def _with_reply(known: RowAnswers, method: BoundMethod, reply: Reply) -> RowAnsw
     return replace(known, answers=known.answers + new)
 
 
-class MatcherStep:
+class CapabilityStep:
     """The custom capabilities of one resolver.
 
     Args:
@@ -346,9 +349,9 @@ class MatcherStep:
         """The sink that the built-in matching reports to by default."""
         return self._runner.trace_sink
 
-    def start(self) -> MatcherCall:
+    def start(self) -> CapabilityCall:
         """Return the questions of one public call, which start empty."""
-        return MatcherCall(self.methods)
+        return CapabilityCall(self.methods)
 
     def ask(
         self,
@@ -357,17 +360,17 @@ class MatcherStep:
         suggestions: bool = True,
         deadline: float | None = None,
         trace: TraceSink | None = None,
-        call: MatcherCall | None = None,
+        call: CapabilityCall | None = None,
     ) -> list[RowAnswers]:
         """Ask about the rows and return the answers for each, in order.
 
-        Exact matchers are asked about every distinct question. Inexact ones are
-        asked about a row for which no exact matcher named an entity, in the domains
-        where none rejected it, if it has no stored owner there. Rows with the same
-        text and context share a question. A row whose stored data cannot be read is
+        match() is asked about every distinct question. search() is asked about a row
+        for which no match() named an entity, in the domains where none rejected it, if
+        it has no stored owner there. Rows with the same text and context share a
+        question. A row whose stored data cannot be read is
         reported as unreadable and does not stop the others.
         *call* continues earlier questions, whose replies are used again. Without
-        *suggestions*, no inexact matcher is asked.
+        *suggestions*, search() is not asked.
 
         Raises:
             TimeoutError: If *deadline* passes.
@@ -430,7 +433,7 @@ class MatcherStep:
         return bool(stored.owners) or stored.hidden_code
 
     def open_query(self, row: Row, answers: RowAnswers) -> Query:
-        """Return the query without the domains in which a matcher rejected it.
+        """Return the query without the domains in which a capability rejected it.
 
         A text rejected everywhere keeps its domains, which give the guesses that
         its result lists.
@@ -466,7 +469,7 @@ class MatcherStep:
         read = partial(self._get_entity, deadline=deadline)
         prefer = partial(self._prefer, preferred=answers.preferred, get_entity=read)
         # A preference belongs to the built-in result. It must not settle a conflict
-        # between that result and a matcher.
+        # between that result and a capability.
         built.result = prefer(built.result)
         scope = self._runner.packs_in_scope(query, context)
         # A mention may mean anything that the call allows. What detection adds
@@ -493,7 +496,7 @@ class MatcherStep:
                 chosen[owner.entity_id] = owner._applied_rules
             return owner
 
-        hits: list[MatcherHit] = []
+        hits: list[CapabilityHit] = []
         unknown = filtered = False
         for answer in answers.answers:
             # An overriding rejection leaves nothing to say about its domains.
@@ -540,7 +543,7 @@ class MatcherStep:
                     unknown = True
         settled = settle(
             built,
-            MatcherEvidence(
+            CapabilityEvidence(
                 exact=answers.exact,
                 stored=self._runner.stored_text(query, context, deadline=deadline)
                 if answers.exact and not answers.overriding
@@ -564,7 +567,7 @@ class MatcherStep:
                 ),
             )
         result = settled.result
-        if result.is_resolved and result.reasons in _MATCHER_REASONS:
+        if result.is_resolved and result.reasons in _CAPABILITY_REASONS:
             result._applied_rules = chosen.get(result.entity_id, ())
         if trace_enabled(trace):
             trace.emit(_trace_event(answers, settled.result))
@@ -623,10 +626,10 @@ class MatcherStep:
 
 def _hit(
     answer: Answer, pack_id: str, entity_id: str, *, outside: bool = False
-) -> MatcherHit:
+) -> CapabilityHit:
     field, value = answer.reference
-    return MatcherHit(
-        matcher=answer.matcher,
+    return CapabilityHit(
+        capability=answer.capability,
         pack_id=pack_id,
         entity_id=entity_id,
         field=field,
@@ -640,13 +643,13 @@ def _hit(
 def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
     return TraceEvent(
         event_type=EventType.DECIDED,
-        source="matchers",
+        source="capabilities",
         data={
             "status": result.status.value,
             "reasons": [reason.value for reason in result.reasons],
             "answers": [
                 {
-                    "matcher": answer.matcher,
+                    "capability": answer.capability,
                     "field": answer.reference[0],
                     "value": answer.reference[1],
                     "score": answer.score,
@@ -654,6 +657,6 @@ def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
                 }
                 for answer in answers.answers
             ],
-            "rejected_by": [reply.matcher for reply in answers.rejections],
+            "rejected_by": [reply.capability for reply in answers.rejections],
         },
     )

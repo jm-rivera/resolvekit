@@ -164,8 +164,8 @@ Label = Expectation | ParseExpectation | SuggestExpectation
 class Observation(_Evidence):
     """A frozen decision made by one execution of the resolver.
 
-    ``matchers`` names the custom matchers that gave an answer for the row, or
-    that failed on it.
+    ``capabilities`` names your own capabilities that gave an answer for the row, or that
+    failed on it.
     """
 
     status: Status
@@ -183,7 +183,7 @@ class Observation(_Evidence):
     projection_issue: str | None = None
     pack_failures: tuple[tuple[str, tuple[str, ...]], ...] = ()
     error_detail: str | None = None
-    matchers: tuple[str, ...] = ()
+    capabilities: tuple[str, ...] = ()
 
     @property
     def effective_context(self) -> dict[str, object] | None:
@@ -204,7 +204,7 @@ class Observation(_Evidence):
     def _frame_evidence(self, operation: str, prefix: str = "") -> dict[str, object]:
         return {
             f"{prefix}effective_context": self.effective_context,
-            f"{prefix}matchers": list(self.matchers) or None,
+            f"{prefix}capabilities": list(self.capabilities) or None,
             f"{prefix}spans": [span.model_dump(mode="json") for span in self.spans]
             if operation == "parse"
             else None,
@@ -327,16 +327,16 @@ class Metrics(_Evidence):
         )
 
 
-class MatcherUse(_Evidence):
-    """The work of one custom matcher during an evaluation.
+class CapabilityUse(_Evidence):
+    """The work of one capability of your own during an evaluation.
 
     Attributes:
-        name: The matcher.
-        calls: How often its function was called.
+        name: The capability.
+        calls: How often its methods were called.
         texts: How many questions those calls sent. The same text with another context
             is another question.
         reused: How many questions had an answer from the other arm of a comparison.
-        seconds: The time spent in the function. No row's ``timeout`` covers it.
+        seconds: The time spent in the methods. No row's ``timeout`` covers it.
     """
 
     name: str
@@ -356,7 +356,7 @@ class Report(_Evidence):
     rows: tuple[Row, ...]
     evaluator_versions: tuple[tuple[str, str], ...] = ()
     evidence_id: str | None = None
-    matchers: tuple[MatcherUse, ...] = ()
+    capabilities: tuple[CapabilityUse, ...] = ()
 
     @model_validator(mode="wrap")
     @classmethod
@@ -435,10 +435,10 @@ class Report(_Evidence):
     def summary(self) -> dict[str, object]:
         """Return aggregate metrics suitable for sharing."""
         metrics = self.metrics
-        matchers = [
+        capabilities = [
             use.model_dump()
-            | {"rows": sum(use.name in row.observed.matchers for row in self.rows)}
-            for use in self.matchers
+            | {"rows": sum(use.name in row.observed.capabilities for row in self.rows)}
+            for use in self.capabilities
         ]
         return {
             **metrics.model_dump(),
@@ -447,7 +447,7 @@ class Report(_Evidence):
             "parse": self.parse_metrics.summary(),
             "suggestion": self.suggestion_metrics.summary(),
             "calibration": self.calibration.summary(),
-            **({"matchers": matchers} if matchers else {}),
+            **({"capabilities": capabilities} if capabilities else {}),
         }
 
     def to_json(self, *, full: bool = False) -> str:

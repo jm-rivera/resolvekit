@@ -13,7 +13,7 @@ from resolvekit.capabilities._declarations import (
     SavedCapability,
     class_name,
 )
-from resolvekit.core.errors_base import MatcherBindingError
+from resolvekit.core.errors_base import CapabilityBindingError
 
 # The attributes that a class sets outside its settings.
 _COMPARED = ("version", "batch_size", "hint_keys", "overrides_stored")
@@ -29,7 +29,7 @@ def restore_capabilities(
         by_name: What :func:`capability_classes` returns.
 
     Raises:
-        MatcherBindingError: If a class is missing, or what a class builds differs
+        CapabilityBindingError: If a class is missing, or what a class builds differs
             from what was saved.
     """
 
@@ -51,7 +51,7 @@ def capability_classes(
 
     Raises:
         TypeError: If *types* is not a sequence of ``Capability`` classes.
-        MatcherBindingError: If two classes have one name.
+        CapabilityBindingError: If two classes have one name.
     """
     if not isinstance(types, Sequence) or isinstance(types, str):
         raise TypeError("capability_types must be a sequence of Capability classes")
@@ -64,7 +64,7 @@ def capability_classes(
             )
         name = class_name(kind)
         if by_name.setdefault(name, kind) is not kind:
-            raise MatcherBindingError(
+            raise CapabilityBindingError(
                 f"Two classes in capability_types are named {name!r}"
             )
     return by_name
@@ -75,7 +75,7 @@ def _restored(
 ) -> Capability:
     kind = by_name.get(saved.name)
     if kind is None:
-        raise MatcherBindingError(
+        raise CapabilityBindingError(
             f"The saved selection uses the capability {saved.name!r}. Pass its class "
             "in capability_types=[...]"
         )
@@ -83,11 +83,11 @@ def _restored(
         try:
             restored = TypeAdapter(kind).validate_python(saved.settings)
         except ValidationError as error:
-            raise MatcherBindingError(
+            raise CapabilityBindingError(
                 f"The class of {saved.name!r} does not accept the saved settings: {error}"
             ) from error
     elif saved.settings:
-        raise MatcherBindingError(
+        raise CapabilityBindingError(
             f"The class of {saved.name!r} has no fields for the saved settings "
             f"{', '.join(saved.settings)}"
         )
@@ -99,7 +99,7 @@ def _restored(
         if (given := getattr(restored, field)) != (expected := getattr(saved, field))
     ]
     if differences:
-        raise MatcherBindingError(
+        raise CapabilityBindingError(
             f"The class of {saved.name!r} differs from the saved one: "
             f"{'; '.join(differences)}"
         )

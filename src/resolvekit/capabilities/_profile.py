@@ -101,7 +101,7 @@ class ResolverProfile:
     parsing: Feature
     explicit_code_lookup: Feature
     suggestions: Feature
-    custom_matching: Feature
+    custom_capabilities: Feature
     settings: ResolverSettings | None = None
 
     def __post_init__(self) -> None:

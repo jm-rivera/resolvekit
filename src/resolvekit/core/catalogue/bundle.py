@@ -44,8 +44,8 @@ from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.errors import DataPackError
 from resolvekit.core.errors_base import (
     BundleError,
+    CapabilityBindingError,
     FingerprintError,
-    MatcherBindingError,
     ResolvekitWarning,
 )
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -382,7 +382,7 @@ def open_bundle(
                 # same one. The digests are checked on every runtime.
                 expected_id=None if differences else manifest.identity,
             )
-    except MatcherBindingError:
+    except CapabilityBindingError:
         # The caller's classes are at fault, and the bundle is valid.
         raise
     except (OSError, ValueError, TypeError, FingerprintError, DataPackError) as exc:
