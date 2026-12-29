@@ -94,6 +94,12 @@ def test_a_partial_name_is_listed_and_does_not_match(
         # A name without the bracket at its end.
         ("org", "Resources for the Future", "dc/s/ResourcesForTheFutureRff"),
         ("org", "Fond souverain", "org/oecd:agency:KAZ:4"),
+        # "mbH" is a legal form.
+        (
+            "org",
+            "German Investment and Development Company",
+            "org/oecd:agency:DEU:4",
+        ),
         # A country needs only part of its name.
         ("geo", "Czech", "country/CZE"),
     ],
@@ -153,3 +159,30 @@ def test_a_group_does_not_win_a_tie_on_part_of_its_name(
     result = resolvers["geo"].resolve("Middle East", as_result=True)
     assert result.is_ambiguous
     assert result.candidates[0].entity_id == "m49/145"
+
+
+def test_the_best_match_is_never_a_partial_name(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """Many names contain "Energy", and one company's name starts with it."""
+    result = resolvers["org"].resolve("Energy", as_result=True)
+    assert result.is_ambiguous
+    assert result.candidates[0].canonical_name.lower().startswith("energy")
+    best = resolvers["both"].resolve_id("Energy", on_ambiguous="best")
+    assert best == result.candidates[0].entity_id
+    # Only a corrected country ties with this one, and the tier drops the country.
+    farmer = resolvers["both"].resolve("Farmer", as_result=True)
+    assert farmer.is_ambiguous
+    strict = resolvers["both"].resolve("Farmer", as_result=True, min_tier="fts")
+    assert strict.status is ResolutionStatus.NO_MATCH
+    assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
+
+
+def test_records_of_your_own_match_on_the_first_words() -> None:
+    names = ["Danone SAS", "Müller GmbH & Co. KG", "Ministry of Health (Kenya)"]
+    data = [{"name": name} for name in names]
+    with Resolver.from_records(data, name="name", domain="org") as resolver:
+        found = [resolver.resolve_id(q) for q in ("Danone", "Müller")]
+        assert None not in found
+        assert resolver.resolve_id("Ministry of Health") is not None
+        assert resolver.resolve_id("Health") is None

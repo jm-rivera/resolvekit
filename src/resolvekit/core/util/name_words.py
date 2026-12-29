@@ -41,7 +41,7 @@ _FUNCTION_WORDS: Final = {
 }
 _LEGAL_FORMS: Final = frozenset(
     {
-        *("ab", "asa", "kgaa", "nv", "oyj", "se", "spa"),
+        *("ab", "asa", "kgaa", "mbh", "nv", "oyj", "se", "spa"),
         *("companies", "group", "groupe", "holding", "holdings"),
     }
 )

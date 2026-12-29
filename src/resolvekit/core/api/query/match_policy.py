@@ -229,9 +229,12 @@ class MatchPolicy:
         accepted = result.is_resolved and self._accepts(winning_match(result))
         missed = result.status is ResolutionStatus.NO_MATCH
         # Whether something is left to choose from, seen or not.
-        open_ended = bool(kept) or self._could_hide_match(result)
+        hidden = self._could_hide_match(result)
+        open_ended = hidden or any(
+            c.entity_id not in result._rejected_ids for c in kept
+        )
         if len(kept) == len(result.candidates) and (
-            accepted or missed or (result.is_ambiguous and open_ended)
+            accepted or missed or (result.is_ambiguous and (kept or hidden))
         ):
             return result
         update: dict[str, Any] = {"candidates": kept}

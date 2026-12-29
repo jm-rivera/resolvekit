@@ -77,13 +77,14 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
     def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
         """Refuse "Aviation" for an aviation agency, and accept "Samsung".
 
-        A company is known by the first words of its name. A bracket at the end of
-        a name holds an acronym or a remark, and may be left out.
+        A company is known by the first words of its name, and a record of the
+        general type "org" may be a company. A bracket at the end of a name holds an
+        acronym or a remark, and may be left out.
         """
         return (
             identifies_owner(text, name)
             or is_whole_name(text, without_end_bracket(name))
-            or (entity_type == "org.company" and starts_name(text, name))
+            or (entity_type in {"org", "org.company"} and starts_name(text, name))
         )
 
     @override

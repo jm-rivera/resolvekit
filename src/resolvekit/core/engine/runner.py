@@ -1266,8 +1266,11 @@ class PipelineRunner:
                 query, context, rivals, NullTraceSink(), truncated=truncated
             )
             if tie.entity_id not in refused:
-                listed = sorted(result.candidates, key=lambda c: c.entity_id in refused)
-                result = result.model_copy(update={"candidates": tuple(listed)})
+                # A long list may have cut off what the leader ties with.
+                listed = [c for c in tie.candidates if c.entity_id not in refused]
+                listed += [c for c in result.candidates if c.entity_id in refused]
+                update = {"candidates": tuple(listed[: len(result.candidates)])}
+                result = result.model_copy(update=update)
                 result._rejected_ids = frozenset(refused)
                 return result
 
