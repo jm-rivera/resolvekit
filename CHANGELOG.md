@@ -32,6 +32,10 @@
 
 **Changed behaviour.** `EntityRecord` has the fields `prominence` and `country_code`, which only resolvekit's own data sets. Read `entity.prominence` in place of `entity.attributes["prominence"]`. The build fields `source`, `source_reference`, `raw_entity_type`, `source_class_family` and `snapshot` of resolvekit's own data are no longer in `attributes`, and have no replacement. `to=` and `attributes` in `context=` no longer accept any of the seven names unless your own data has a column with that name. `centroid_lat` and `centroid_lon` stay.
 
+**Fixed.** `GenericPack` registered for `geo` or `org` searches for misspelt names as it does for other domains. The profile no longer describes the spelling dictionaries of `GeoPack` or `OrgPack` for it, and for `org` the search was off without a dictionary. Above 25,000 names the search is off for `geo` and `org` too, so `FuzzyMatching()` alone raises `ValueError`.
+
+**Changed behaviour.** A `SymSpellSource` that you create with `domain="org"` no longer returns only the entity types in the context. Pass `filter_entity_types=True` to keep that. `OrgSymSpellSource` passes it already.
+
 **Changed behaviour.** `parse()` uses the `parse_policy` of a pack class that you register for a domain, without adding rules for places. If your pack holds continents, set `excluded_types=frozenset({"geo.continent"})` to leave them out as before. Subclasses of `GenericPack` that do not set `parse_policy` keep their results, unless they are registered for `geo` or `org`.
 
 **Changed behaviour.** A subclass of a built-in pack that you register for another domain stores your records by the rules of the built-in pack. `from_records()` with an `OrgPack` subclass, or with a `GenericPack` subclass registered for `geo` or `org`, used to raise `IncompatibleFeatureSchemaError`. The `GenericPack` subclass reads a column such as `iso3` as a code only if you list it in `codes`.
