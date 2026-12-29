@@ -1,0 +1,105 @@
+"""Write one saved file of each format, which test_saved_formats.py opens.
+
+After a released version has written a format, keep its file and add a new one
+beside it. Run with ``uv run python -m tests.fixtures.saved.write``.
+"""
+
+import json
+import shutil
+from pathlib import Path
+
+from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
+from resolvekit.capabilities import (
+    ConfidenceThreshold,
+    DefaultMatching,
+    ForDomain,
+    PreferTypes,
+)
+from resolvekit.evals import Dataset
+from resolvekit.specs import Overlay, RecordSource
+
+HERE = Path(__file__).parent
+INPUTS = {
+    "companies": [
+        {"key": "17", "name": "Copper Finch", "reg": "007"},
+        {"key": "18", "name": "Tern Tools", "reg": "008"},
+    ],
+    "aliases": [{"reg": "007", "alias": "Sunbird"}],
+}
+LABELS = {
+    "version": 1,
+    "pack_id": "custom",
+    "cases": [
+        {"id": "alias", "input": "Sunbird", "expected": "custom/17", "to": "reg"},
+        {
+            "id": "context",
+            "input": "Tern Tools",
+            "expected": {
+                "kind": "resolved",
+                "pack_id": "custom",
+                "entity_id": "custom/18",
+            },
+            "min_tier": "exact",
+            "tags": {"source": "invoice"},
+        },
+        {"id": "blocked", "input": "mystery", "expected": {"kind": "blocked"}},
+        {"id": "absent", "input": "weather balloon", "expected": {"kind": "no_match"}},
+        {
+            "id": "parse",
+            "operation": "parse",
+            "input": "Sunbird left",
+            "expected": [
+                {
+                    "start": 0,
+                    "end": 7,
+                    "identity": {"pack_id": "custom", "entity_id": "custom/17"},
+                }
+            ],
+        },
+        {
+            "id": "suggest",
+            "operation": "suggest",
+            "input": "Copper F",
+            "expected": [{"pack_id": "custom", "entity_id": "custom/17"}],
+            "k": 1,
+        },
+    ],
+}
+
+
+def main() -> None:
+    recipe = ResolverSpec(
+        records=RecordSource(
+            "companies", name="name", id="key", codes=["reg"], cache=False
+        ),
+        overlays=[
+            Overlay("aliases", link_on=["reg"], add_aliases="alias", cache=False)
+        ],
+        capabilities=[
+            DefaultMatching(),
+            ForDomain("custom", [ConfidenceThreshold(0.8)]),
+            PreferTypes(["fund", "company"]),
+        ],
+        sentinel_blocklist=SentinelBlocklist(extra={"mystery"}),
+        warm=False,
+    )
+    (HERE / "recipe.json").write_text(
+        recipe.model_dump_json(indent=2) + "\n", encoding="utf-8"
+    )
+    labels = json.dumps(LABELS, indent=2) + "\n"
+    (HERE / "dataset.json").write_text(labels, encoding="utf-8")
+    shutil.rmtree(HERE / "bundle", ignore_errors=True)
+    with (
+        Resolver.from_spec(recipe, inputs=INPUTS) as resolver,
+        resolver.snapshot() as snapshot,
+    ):
+        snapshot.export(HERE / "bundle")
+        report = Dataset.from_json(labels).evaluate(resolver)
+    report.assert_passed()
+    (HERE / "report.json").write_text(
+        report.to_json(full=True) + "\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "pack_id": "custom",
+  "cases": [
+    {
+      "id": "alias",
+      "input": "Sunbird",
+      "expected": "custom/17",
+      "to": "reg"
+    },
+    {
+      "id": "context",
+      "input": "Tern Tools",
+      "expected": {
+        "kind": "resolved",
+        "pack_id": "custom",
+        "entity_id": "custom/18"
+      },
+      "min_tier": "exact",
+      "tags": {
+        "source": "invoice"
+      }
+    },
+    {
+      "id": "blocked",
+      "input": "mystery",
+      "expected": {
+        "kind": "blocked"
+      }
+    },
+    {
+      "id": "absent",
+      "input": "weather balloon",
+      "expected": {
+        "kind": "no_match"
+      }
+    },
+    {
+      "id": "parse",
+      "operation": "parse",
+      "input": "Sunbird left",
+      "expected": [
+        {
+          "start": 0,
+          "end": 7,
+          "identity": {
+            "pack_id": "custom",
+            "entity_id": "custom/17"
+          }
+        }
+      ]
+    },
+    {
+      "id": "suggest",
+      "operation": "suggest",
+      "input": "Copper F",
+      "expected": [
+        {
+          "pack_id": "custom",
+          "entity_id": "custom/17"
+        }
+      ],
+      "k": 1
+    }
+  ]
+}

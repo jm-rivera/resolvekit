@@ -160,10 +160,11 @@ class Dataset:
     def from_json(cls, data: str | bytes) -> Dataset:
         """Load a dataset from the JSON text that the command line reads.
 
-        The document is an object with a list of ``cases`` and an optional
-        dataset-wide ``pack_id``. Each case holds ``input``, ``expected``,
-        ``operation`` (``"resolve"`` by default, ``"parse"`` or ``"suggest"``)
-        and the keyword arguments of ``Case``, ``ParseCase`` or ``SuggestCase``.
+        The document is an object with a list of ``cases``, an optional
+        dataset-wide ``pack_id`` and an optional format ``version``, which is 1.
+        Each case holds ``input``, ``expected``, ``operation`` (``"resolve"`` by
+        default, ``"parse"`` or ``"suggest"``) and the keyword arguments of
+        ``Case``, ``ParseCase`` or ``SuggestCase``.
         Evaluators are functions, so the document cannot name them.
 
         Args:
@@ -173,7 +174,8 @@ class Dataset:
             The dataset.
 
         Raises:
-            ValueError: The text is not JSON, or has an unknown or invalid field.
+            ValueError: The text is not JSON, has an unknown or invalid field, or
+                has a later format version.
         """
         document = DatasetDocument.model_validate_json(data)
         return cls(cases=document.build_cases(), pack_id=document.pack_id)
