@@ -6,7 +6,12 @@ from pathlib import Path
 from typing import Any
 
 from resolvekit.builder.api import build, inspect, resume
-from resolvekit.builder.models import BuildOptions, BuildPlan, EntityFilter, ModuleRecipe
+from resolvekit.builder.models import (
+    BuildOptions,
+    BuildPlan,
+    EntityFilter,
+    ModuleRecipe,
+)
 from resolvekit.builder.sources.datacommons.models import (
     NormalizedChunk,
     NormalizedCode,
