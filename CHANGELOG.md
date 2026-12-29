@@ -73,7 +73,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `set_base_modules()` on `GeoDataPackBuilder` and `OrgDataPackBuilder` is also removed. Use `configure_byod()`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`.
 
-**Added.** `explain(verbosity="full")` gives the reason `short_input` when the exact geographic sources skip a text as a missing value or as too short.
+**Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 
 **Changed behaviour.** `resolvekit.calibration` raises an error in cases that it used to accept. A failed download or parse and an unknown adapter or domain used to be logged and left out. An example whose resolution ends in an error used to be kept without a label. An example with no match is still labelled. An empty evaluation set used to give metrics of 0.0. In `resolvekit.builder`, a failed CLDR, GeoNames or Wikidata request, or a pack's unreadable `metadata.json`, now fails the build. Multilingual country names no longer fall back to Babel, and `resolvekit[data]` no longer installs it.
 
