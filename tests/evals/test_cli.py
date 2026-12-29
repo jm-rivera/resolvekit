@@ -380,3 +380,9 @@ def test_from_json_builds_the_same_dataset_as_the_constructors():
 def test_from_json_rejects_a_document_it_does_not_understand(text):
     with pytest.raises(ValueError):
         Dataset.from_json(text)
+
+
+def test_from_json_names_the_row_that_is_wrong():
+    rows = '{"input": "x", "expected": "a"}, {"input": "y"}'
+    with pytest.raises(ValueError, match="case 1:"):
+        Dataset.from_json(f'{{"cases": [{rows}]}}')

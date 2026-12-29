@@ -41,9 +41,10 @@ class DatasetDocument(_Evidence):
     pack_id: str | None = None
 
     def build_cases(self) -> Iterator[EvaluationCase]:
-        for row in self.cases:
+        for index, row in enumerate(self.cases):
             try:
-                yield _case(**row)
+                case = _case(**row)
             # A missing or unknown field is a fault in the document.
-            except TypeError as exc:
-                raise ValueError(f"invalid dataset case: {exc}") from exc
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"invalid dataset case {index}: {exc}") from exc
+            yield case
