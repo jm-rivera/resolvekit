@@ -203,6 +203,7 @@ class MultiPackRunner:
                 type_prefixes=type_prefixes,
                 groups=self.groups,
                 retired=self._view.retired,
+                find_parent=self._view.get_entity,
             )
             scorer = pack.scorer
             if scorer is not None and scorer.score_band is not None:

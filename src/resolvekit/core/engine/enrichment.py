@@ -32,15 +32,13 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.model.result import LISTED_CANDIDATES
 from resolvekit.core.store import EntityStore
 
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import CandidateSource
 
 logger = logging.getLogger(__name__)
-
-# Candidates of an ambiguous result that show their parent.
-DESCRIBED_CANDIDATES = 3
 
 PARENT_RELATION_TYPES = frozenset(
     {"contained_in", "part_of", "member_of", "subsidiary_of"}
@@ -130,8 +128,12 @@ class ResultEnricher:
         sources: list[CandidateSource],
         pack_id: str | None,
         candidate_ordering_key: Callable[[str], int | None] | None,
+        *,
+        find_parent: Callable[[str], EntityRecord | None] | None = None,
     ) -> None:
         self._store = store
+        # An organization can belong to a country, which another store holds.
+        self._find_parent = find_parent or (store.get_entity if store else None)
         self._sources = sources
         self._pack_id = pack_id
         self._candidate_ordering_key = candidate_ordering_key
@@ -248,7 +250,7 @@ class ResultEnricher:
         parent_context: dict[str, tuple[str | None, str | None]] = {}
         if result.status == ResolutionStatus.AMBIGUOUS:
             parent_context = self._resolve_parent_context(
-                result.candidates[:DESCRIBED_CANDIDATES], entities
+                result.candidates[:LISTED_CANDIDATES], entities
             )
 
         enriched = []
@@ -316,9 +318,8 @@ class ResultEnricher:
 
         Absent entities are omitted.
         """
-        get_entity = self._store.get_entity if self._store is not None else None
         return {
-            summary.entity_id: derive_parent_context(entity, get_entity)
+            summary.entity_id: derive_parent_context(entity, self._find_parent)
             for summary in summaries
             if (entity := entities.get(summary.entity_id)) is not None
         }

@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.query import ResolutionContext
 
-# How many candidates a printed result lists.
-_MAX_SHOWN = 5
+# How many candidates a printed result lists, each with the place that it belongs to.
+LISTED_CANDIDATES = 5
 # The engine keeps the top candidates only, so the right one can be missing.
 NEXT_STEP = (
     "Pass the ID of the one you mean to entity(). If it is not listed, add context."
@@ -716,7 +716,7 @@ class ResolutionResult(BaseModel):
         """
         from resolvekit.core.errors import separating_code_systems
 
-        shown = self.candidates[:_MAX_SHOWN]
+        shown = self.candidates[:LISTED_CANDIDATES]
         ids = [c.entity_id for c in self.candidates]
         # There is one system for each candidate, or none at all.
         systems = separating_code_systems(self.candidates)

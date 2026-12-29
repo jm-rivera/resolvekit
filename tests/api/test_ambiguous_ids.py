@@ -54,3 +54,14 @@ def test_a_cut_list_says_that_the_right_one_can_be_missing():
     assert len(result.candidates) < len(rows)
     for shown in (repr(result), result._repr_html_()):
         assert "not listed" in shown
+
+
+def test_every_printed_ministry_has_its_country():
+    """The country of an organization is in the data of another domain."""
+    with Resolver.auto() as resolver:
+        result = resolver.resolve("Ministry of Health")
+        lines = [line for line in repr(result).splitlines() if "org/" in line]
+        assert len(lines) == 5
+        for candidate, line in zip(result.candidates, lines, strict=False):
+            country = resolver.entity(candidate.entity_id).relations[0].target_id
+            assert resolver.entity(country).canonical_name in line

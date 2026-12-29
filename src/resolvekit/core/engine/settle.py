@@ -10,10 +10,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Final, NamedTuple
 
-from resolvekit.core.engine.enrichment import (
-    DESCRIBED_CANDIDATES,
-    derive_parent_context,
-)
+from resolvekit.core.engine.enrichment import derive_parent_context
 from resolvekit.core.engine.interfaces import PipelineResult
 from resolvekit.core.engine.tier_utils import MAX_RESULT_CANDIDATES, match_strength
 from resolvekit.core.model import (
@@ -29,7 +26,7 @@ from resolvekit.core.model import (
     ScoreSummary,
 )
 from resolvekit.core.model.min_tier import winning_candidate
-from resolvekit.core.model.result import CandidateEvidenceSummary
+from resolvekit.core.model.result import LISTED_CANDIDATES, CandidateEvidenceSummary
 
 # The score of an answer that an exact matcher declares certain.
 EXACT_ANSWER_SCORE: Final[float] = 0.95
@@ -342,7 +339,7 @@ def _conflict(
         key=lambda c: match_strength(c.match_tier, corrected=c.is_spelling_correction),
     )
     packs = {c.pack_id for c in candidates}
-    described = [_with_parent(c, get_entity) for c in candidates[:DESCRIBED_CANDIDATES]]
+    described = [_with_parent(c, get_entity) for c in candidates[:LISTED_CANDIDATES]]
     return _decision(
         result,
         ResolutionResult(
@@ -350,7 +347,7 @@ def _conflict(
             pack_id=packs.pop() if len(packs) == 1 else None,
             match_tier=leading.match_tier,
             is_spelling_correction=leading.is_spelling_correction,
-            candidates=(*described, *candidates[DESCRIBED_CANDIDATES:]),
+            candidates=(*described, *candidates[LISTED_CANDIDATES:]),
             reasons=(ReasonCode.MATCHER_CONFLICT,),
         ),
     )
