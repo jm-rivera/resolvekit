@@ -130,20 +130,16 @@ class PipelineTiming(BaseModel):
 
     Attributes:
         generation_ms: Candidate generation time
-        constraints_ms: Constraint application time
         features_ms: Feature extraction time
         scoring_ms: Scoring time
-        decision_ms: Decision making time
         total_ms: Total pipeline time
     """
 
     model_config = ConfigDict(frozen=True)
 
     generation_ms: float | None = Field(default=None, ge=0.0)
-    constraints_ms: float | None = Field(default=None, ge=0.0)
     features_ms: float | None = Field(default=None, ge=0.0)
     scoring_ms: float | None = Field(default=None, ge=0.0)
-    decision_ms: float | None = Field(default=None, ge=0.0)
     total_ms: float | None = Field(default=None, ge=0.0)
 
 
@@ -636,19 +632,15 @@ class ScorecardBuilder:
         # Event timestamps by phase.
         phases: dict[str, list[datetime]] = {
             "generation": [],
-            "constraint": [],
             "features": [],
             "scoring": [],
-            "decision": [],
         }
 
         event_to_phase = {
             EventType.CANDIDATES_GENERATED: "generation",
             EventType.CANDIDATES_MERGED: "generation",
-            EventType.CONSTRAINT_APPLIED: "constraint",
             EventType.FEATURES_EXTRACTED: "features",
             EventType.SCORED: "scoring",
-            EventType.DECIDED: "decision",
         }
 
         for event in sorted_events:
@@ -668,27 +660,10 @@ class ScorecardBuilder:
                 0.0, (phases["generation"][-1] - first_ts).total_seconds() * 1000
             )
 
-        # Decision runs from the end of the last phase. Events from concurrent
-        # sources interleave, so clamp at 0 to pass PipelineTiming's ge=0 check.
-        decision_ms = None
-        if phases["decision"]:
-            ref_ts = (
-                phases["scoring"][-1:]
-                or phases["features"][-1:]
-                or phases["constraint"][-1:]
-                or phases["generation"][-1:]
-            )
-            if ref_ts:
-                decision_ms = max(
-                    0.0, (phases["decision"][0] - ref_ts[0]).total_seconds() * 1000
-                )
-
         return PipelineTiming(
             generation_ms=generation_ms,
-            constraints_ms=phase_duration_ms("constraint"),
             features_ms=phase_duration_ms("features"),
             scoring_ms=phase_duration_ms("scoring"),
-            decision_ms=decision_ms,
             total_ms=total_ms,
         )
 

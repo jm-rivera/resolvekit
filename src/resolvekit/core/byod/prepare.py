@@ -71,8 +71,8 @@ def prepare_standalone_pack(
 ) -> ByodBuildOutcome:
     """Build a standalone (base) BYOD pack from user-supplied records.
 
-    Owns the namespace guard, ``read_records``, domain ``KNOWN_CODE_SYSTEMS``
-    lookup, ``RecordSchema.resolve``, and ``build_byod_pack`` for
+    Owns the namespace guard, ``read_records``, the code systems
+    that a domain infers, ``RecordSchema.resolve``, and ``build_byod_pack`` for
     ``pack_type="base"``.
 
     Args:
@@ -166,16 +166,16 @@ def prepare_standalone_pack(
         if records and not any(entity_type in row for row in records):
             raise ValueError(f"Entity type column {entity_type!r} is missing")
 
-    # Inference hints for known code systems come from the domain's linker.
+    # Hints that tell which columns of the records hold codes.
     known_systems: frozenset[str] = frozenset()
     if domain == "geo":
-        from resolvekit.packs.geo.linker import GeoLinker
+        from resolvekit.packs.geo.normalizer import GEO_CODE_COLUMNS
 
-        known_systems = GeoLinker.KNOWN_CODE_SYSTEMS
+        known_systems = GEO_CODE_COLUMNS
     elif domain == "org":
-        from resolvekit.packs.org.linker import OrgLinker
+        from resolvekit.packs.org.normalizer import ORG_CODE_COLUMNS
 
-        known_systems = OrgLinker.KNOWN_CODE_SYSTEMS
+        known_systems = ORG_CODE_COLUMNS
 
     schema = RecordSchema.resolve(
         records,

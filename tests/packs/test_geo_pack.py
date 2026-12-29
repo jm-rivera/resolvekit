@@ -4,6 +4,7 @@ from resolvekit.core.model import GenerationContext, MatchTier
 from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
 from tests.conftest import MockEntityStore, make_query
+from tests.packs.sources import find_source
 
 
 class TestGeoExactCodeSource:
@@ -170,7 +171,7 @@ class TestGeoPack:
         assert pack.pack_id == "geo"
         assert len(pack.sources) >= 1
 
-    def test_symspell_dict_paths_plural_loads_all_dicts(self, tmp_path):
+    def test_small_dictionaries_are_all_loaded(self, tmp_path):
         import pytest
 
         pytest.importorskip("symspellpy")
@@ -180,8 +181,8 @@ class TestGeoPack:
         dict2 = tmp_path / "dict2.txt"
         dict2.write_text("germany\t100\n")
 
-        pack = GeoPack(symspell_dict_paths=[str(dict1), str(dict2)])
-        symspell_source = pack.get_source("geo_symspell")
+        pack = GeoPack(symspell_dict_paths_small=[str(dict1), str(dict2)])
+        symspell_source = find_source(pack, "geo_symspell")
         assert symspell_source is not None
 
         # The lazy build merges both dictionaries into one SymSpell instance.
@@ -205,7 +206,7 @@ class TestGeoPack:
             "Expected 'germany' from dict2 to be correctable"
         )
 
-    def test_symspell_dict_paths_plural_also_loads_fuzzy_retrieval(self, tmp_path):
+    def test_small_dictionaries_serve_fuzzy_retrieval(self, tmp_path):
         """Both GeoSymSpellSource and GeoFuzzyRetrievalSource share the same index."""
         import pytest
 
@@ -216,8 +217,8 @@ class TestGeoPack:
         dict2 = tmp_path / "d2.txt"
         dict2.write_text("portugal\t50\n")
 
-        pack = GeoPack(symspell_dict_paths=[str(dict1), str(dict2)])
-        fuzzy_retrieval = pack.get_source("geo_fuzzy_retrieval")
+        pack = GeoPack(symspell_dict_paths_small=[str(dict1), str(dict2)])
+        fuzzy_retrieval = find_source(pack, "geo_fuzzy_retrieval")
         assert fuzzy_retrieval is not None
 
         # Trigger lazy build via the symspell source, then fuzzy_retrieval borrows it.
@@ -231,29 +232,6 @@ class TestGeoPack:
         assert any(s.term == "portugal" for s in suggestions), (
             "Expected 'portugal' from dict2 to be present in fuzzy retrieval"
         )
-
-    def test_legacy_scalar_symspell_dict_path_still_works(self, tmp_path):
-        """``symspell_dict_path=`` loads one dictionary."""
-        import pytest
-
-        pytest.importorskip("symspellpy")
-
-        dict_path = tmp_path / "legacy.txt"
-        dict_path.write_text("italy\t80\n")
-
-        pack = GeoPack(symspell_dict_path=str(dict_path))
-        symspell_source = pack.get_source("geo_symspell")
-        assert symspell_source is not None
-        # The index is built lazily.
-        symspell_source._ensure_built()
-        assert symspell_source._sym_spell is not None
-
-        from symspellpy import Verbosity  # type: ignore[import-untyped]
-
-        suggestions = symspell_source._sym_spell.lookup(
-            "itally", Verbosity.CLOSEST, max_edit_distance=2
-        )
-        assert any(s.term == "italy" for s in suggestions)
 
 
 class TestSymSpellLoadAdditionalDictionary:
