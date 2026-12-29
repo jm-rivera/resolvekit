@@ -63,7 +63,7 @@ rk.parse("...",      context={...})
 rk.parse_bulk(values=..., context={...})
 ```
 
-`suggest()` takes no context. Narrow it with `domain=` or `entity_type=`.
+In `suggest()`, the context holds only hints for your own [rerankers](rerank-candidates.md). Narrow it with `domain=` or `entity_type=`.
 
 The pandas and polars accessors also accept it:
 

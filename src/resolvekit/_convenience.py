@@ -752,7 +752,6 @@ def parse(
     )
 
 
-@refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
 def suggest(
     prefix: str,
     *,
@@ -761,6 +760,7 @@ def suggest(
     entity_type: str | list[str] | None = None,
     to: str | list[str] | None = None,
     fuzzy: Literal["auto", "always", "never"] = "auto",
+    context: ResolutionContext | dict[str, Any] | None = None,
     timeout: float | None = None,
 ) -> list:
     """Return a ranked typeahead suggestion list for *prefix*.
@@ -778,6 +778,7 @@ def suggest(
             ``"iso3"``), or a fallback list. ``None`` (default) gives ``canonical_name``.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
             or ``"never"``.
+        context: Hints for capabilities of your own, as ``{"hints": {...}}``.
         timeout: Per-call time budget in seconds. ``0`` returns ``[]``. ``None``
             falls back to the resolver's ``default_timeout``.
 
@@ -792,6 +793,7 @@ def suggest(
         entity_type=entity_type,
         to=to,
         fuzzy=fuzzy,
+        context=context,
         timeout=timeout,
     )
 

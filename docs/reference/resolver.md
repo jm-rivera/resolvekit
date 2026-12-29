@@ -124,7 +124,7 @@ A recipe without overlays opens through `from_datapacks()`. A subclass that over
 
 Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
-`inputs` binds each named table. A recipe stores the name, version and settings of a [capability](api.md#capability) of your own, so pass its class with `capability_types=[...]`. Opening raises `CapabilityBindingError`, also a `ValueError`, if a class is missing, does not accept the saved settings, or has another `version`, `hint_keys` or `overrides_stored`. Other classes in `capability_types` are ignored. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+`inputs` binds each named table. A recipe stores the name, version and settings of a [capability](api.md#capability) of your own, so pass its class with `capability_types=[...]`. Opening raises `CapabilityBindingError`, also a `ValueError`, if a class is missing, does not accept the saved settings, or has another `version`, `hint_keys`, `candidate_limit` or `overrides_stored`. Other classes in `capability_types` are ignored. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, several sources, and ordered overlays.
 
@@ -420,7 +420,7 @@ To warm the active resolver, use [`rk.warm()`](api.md#warm).
 
 ---
 
-### `suggest(prefix, *, top_k=10, domain=None, entity_type=None, to=None, fuzzy="auto", timeout=None)` { #resolversuggest }
+### `suggest(prefix, *, top_k=10, domain=None, entity_type=None, to=None, fuzzy="auto", context=None, timeout=None)` { #resolversuggest }
 
 Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke autocomplete: it bypasses the resolve pipeline and the query cache, never raises a thresholded verdict, and returns `[]` for empty, whitespace-only, or below-floor prefixes. A module-level `rk.suggest()` wrapper is also available — see [`rk.suggest`](api.md#suggest).
 
@@ -432,6 +432,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), an attribute, or a list of them as a fallback chain. `None` renders `display` from the `canonical_name`. When an entity lacks the output, `display` is `None`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
+- **`context`** (`ResolutionContext | dict | None`, default: `None`) — Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
 
 **Returns** — `list[SuggestionResult]`, sorted best-first (see [`SuggestionResult`](api.md#suggestionresult)), length at most `top_k`. Never a verdict; an empty list means no suggestions.
@@ -439,7 +440,8 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 **Raises**
 
 - **`ValueError`** — When `domain` contains a dotted name, or nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`).
-- **`TypeError`** — When `context=` is passed. Narrow the suggestions with `domain` or `entity_type`.
+- **`TypeError`** — When `context=` holds a filter. Narrow the suggestions with `domain` or `entity_type`.
+- **`UnknownContextKeyError`** — When no capability reads a hint in `context`.
 - **`ResolverClosedError`** — When the resolver has been closed.
 
 **Example**

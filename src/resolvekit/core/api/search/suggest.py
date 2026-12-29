@@ -2,21 +2,47 @@
 
 from __future__ import annotations
 
+import logging
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
+    from resolvekit.core.api.query.capabilities import CapabilityStep
     from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
     from resolvekit.core.model.entity import EntityRecord
 
+from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.api.query.context import _normalize_domain
-from resolvekit.core.model.result import MatchClass, SuggestionResult
+from resolvekit.core.model.query import ResolutionContext
+from resolvekit.core.model.result import (
+    CandidateEvidenceSummary,
+    CandidateSummary,
+    MatchClass,
+    MatchTier,
+    ReasonCode,
+    SuggestionResult,
+)
 from resolvekit.core.renamed import reject_renamed_types
 
 # A shorter normalized prefix returns [] without reading the store.
 _MIN_PREFIX_LEN: int = 1
+
+# How closely each kind of match fits the text. A full name is 0, and each wrong
+# letter of a fuzzy match adds one.
+_LEVELS: dict[MatchClass, int] = {
+    MatchClass.EXACT_PREFIX: 1,
+    MatchClass.TOKEN_PREFIX: 1,
+    MatchClass.INFIX: 2,
+    MatchClass.FUZZY: 3,
+}
+
+# With this, a search reads as many names of a domain as it can.
+_WIDER_TOP_K = 100
+
+logger = logging.getLogger(__name__)
 
 
 class SuggestFlow:
@@ -40,6 +66,8 @@ class SuggestFlow:
         self._runner = runner
         self._query_preparer = query_preparer
         self._max_query_length = max_query_length
+        # Set once, by the loader, when the selection holds custom capabilities.
+        self.capabilities: CapabilityStep | None = None
 
     def suggest(
         self,
@@ -51,6 +79,7 @@ class SuggestFlow:
         spec: OutputSpec | None,
         fuzzy: Literal["auto", "always", "never"],
         deadline: float | None,
+        context: ResolutionContext | None = None,
     ) -> list[SuggestionResult]:
         """Return a ranked suggestion list for *prefix*.
 
@@ -65,6 +94,7 @@ class SuggestFlow:
             spec: Compiled output for ``display``. ``None`` gives the canonical name.
             fuzzy: Fuzzy policy propagated to the runner.
             deadline: Absolute monotonic deadline. ``None`` means no limit.
+            context: The hints that custom capabilities read.
 
         Returns:
             Sorted ``list[SuggestionResult]``, at most ``top_k`` entries.
@@ -98,14 +128,33 @@ class SuggestFlow:
 
         pack_filter = _normalize_domain(domain)
 
-        candidates = self._runner.suggest_prefix(
+        find = partial(
+            self._runner.suggest_prefix,
             query_norm=query_norm,
-            top_k=top_k,
             entity_type_prefixes=entity_type_prefixes,
             fuzzy=fuzzy,
             deadline=deadline,
             pack_filter=pack_filter,
         )
+        candidates = find(top_k=top_k)
+        capabilities = self.capabilities
+        if candidates and capabilities is not None and capabilities.reranks(None):
+            # The order depends on top_k, so the wider search only adds to the first.
+            # It returns all that it reads, because the limit of a reranker counts
+            # neither the exact matches nor the candidates of other domains.
+            found = {c.entity_id: c for c in candidates}
+            for more in find(
+                top_k=max(_WIDER_TOP_K, capabilities.candidate_limit), _every=True
+            ):
+                found.setdefault(more.entity_id, more)
+            candidates = _rerank(
+                raw,
+                found,
+                capabilities,
+                context=context or ResolutionContext(),
+                domains=pack_filter or self._runner.available_packs,
+                deadline=deadline,
+            )[: len(candidates)]
 
         from resolvekit.core.engine.suggest_rank import ranking_quality
 
@@ -136,6 +185,68 @@ class SuggestFlow:
             )
 
         return results
+
+
+def _rerank(
+    text: str,
+    found: dict[str, SuggestCandidate],
+    capabilities: CapabilityStep,
+    *,
+    context: ResolutionContext,
+    domains: frozenset[str],
+    deadline: float | None,
+) -> list[SuggestCandidate]:
+    """Return the candidates in the order of the rerankers.
+
+    The first order stands if one fails, because a typeahead has to show something.
+    """
+    try:
+        ranking = capabilities.rerank_suggestions(
+            text,
+            [_summary(candidate) for candidate in found.values()],
+            {entity_id: _level(candidate) for entity_id, candidate in found.items()},
+            context=context,
+            domains=domains,
+            deadline=deadline,
+        )
+    except TimeoutError:
+        logger.warning("suggest() ran out of time for its rerankers")
+        record_retrieval_failure(ReasonCode.TIMEOUT)
+        return list(found.values())
+    if ranking.failed is not None:
+        record_retrieval_failure(ReasonCode.CAPABILITY_FAILED)
+        return list(found.values())
+    order = [candidate.entity_id for candidate in ranking.candidates]
+    if ranking.answer is not None:
+        order = [ranking.answer.entity_id, *order]
+    return [found[entity_id] for entity_id in dict.fromkeys(order)]
+
+
+def _level(candidate: SuggestCandidate) -> int:
+    if candidate.exact_match:
+        return 0
+    return _LEVELS[candidate.match_class] + candidate.typo_count
+
+
+def _summary(candidate: SuggestCandidate) -> CandidateSummary:
+    tier = None  # No tier stands for the start of a name.
+    if candidate.exact_match:
+        tier = MatchTier.EXACT_NAME
+    elif candidate.match_class is MatchClass.FUZZY:
+        tier = MatchTier.FUZZY
+    evidence = CandidateEvidenceSummary(
+        source_name="suggest",
+        matched_field="name",
+        matched_value=candidate.matched_value,
+    )
+    return CandidateSummary(
+        entity_id=candidate.entity_id,
+        canonical_name=candidate.canonical_name,
+        entity_type=candidate.entity_type,
+        pack_id=candidate.pack_id,
+        match_tier=tier,
+        top_evidence=(evidence,),
+    )
 
 
 def _render_display(

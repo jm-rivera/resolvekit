@@ -35,6 +35,7 @@ nav = [
         { "Bring your own data" = "how-to/bring-your-own-data.md" },
         { "Configure matching" = "how-to/configure-matching.md" },
         { "Write your own capability" = "how-to/write-your-own-capability.md" },
+        { "Rerank candidates" = "how-to/rerank-candidates.md" },
         { "Rebuild a resolver from a recipe" = "how-to/rebuild-a-resolver.md" },
         { "Evaluate resolution" = "evaluation.md" },
         { "Deploy a verified resolver" = "how-to/deploy-a-resolver.md" },

@@ -23,6 +23,7 @@ _OWN = {
     "version": None,
     "hint_keys": [],
     "overrides_stored": False,
+    "candidate_limit": 100,
     "settings": {},
 }
 
@@ -58,6 +59,7 @@ _OWN = {
         (_OWN | {"hint_keys": [" "]}, False),
         (_OWN | {"hint_keys": "year"}, False),
         (_OWN | {"overrides_stored": 1}, False),
+        (_OWN | {"candidate_limit": 0}, False),
         (_OWN | {"settings": []}, False),
         (_OWN | {"module": "os"}, False),
     ],
