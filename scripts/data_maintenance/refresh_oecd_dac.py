@@ -191,6 +191,8 @@ def parse_codelist(raw_json: bytes, *, codelist_id: str) -> list[dict[str, Any]]
             continue
         name_en, name_fr = _narrative_en_fr(row.get("name", {}))
         result.append(project(row, name_en=name_en, name_fr=name_fr))
+    if not result:
+        raise ValueError(f"codelist {codelist_id} has no active rows")
     result.sort(key=sort_key)
     return result
 
@@ -282,11 +284,7 @@ def run(*, settings: OecdRefreshSettings) -> None:
 
     for name, cid in to_fetch.items():
         print(f"Fetching {name} (codelist {cid})...", file=sys.stderr)
-        try:
-            raw = fetch_codelist_json(cid)
-        except Exception as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            continue
+        raw = fetch_codelist_json(cid)
 
         if capture_dir is not None:
             out_path = capture_dir / f"codelist_{cid}.json"
@@ -304,8 +302,7 @@ def run(*, settings: OecdRefreshSettings) -> None:
             _yaml.safe_load(_OECD_DAC_YAML.read_text(encoding="utf-8")) or {}
         )
 
-    # A codelist not fetched this run (single refresh or fetch error) keeps its
-    # committed rows.
+    # A run for a single codelist keeps the committed rows of the others.
     merged: dict[str, list[dict[str, Any]]] = {}
     for name, cid in _CODELIST_IDS.items():
         committed_rows = committed_doc.get(name) or []

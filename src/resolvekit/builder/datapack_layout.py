@@ -17,20 +17,6 @@ from pathlib import Path
 type ModuleId = str
 
 
-def find_latest_datapack_dir(*, module_dir: Path) -> Path | None:
-    """Return the datapack directory for *module_dir*, or ``None`` if absent.
-
-    Args:
-        module_dir: The directory to inspect (one module's on-disk directory).
-
-    Returns:
-        The resolved datapack directory, or ``None`` when none is found.
-    """
-    if (module_dir / "metadata.json").is_file():
-        return module_dir
-    return None
-
-
 def iter_datapack_dirs(*, datapacks_root: Path) -> list[Path]:
     """Return all datapack directories under *datapacks_root*.
 

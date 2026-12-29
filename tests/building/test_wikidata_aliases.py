@@ -384,8 +384,8 @@ def test_malformed_qids_dropped_before_query() -> None:
     assert "country/FRA" in result
 
 
-def test_permanent_400_skips_batch_without_failing(tmp_path: Path) -> None:
-    """An HTTP 400 is permanent, so its batch is skipped and the chunk succeeds."""
+def test_permanent_400_raises_and_caches_no_chunk(tmp_path: Path) -> None:
+    """An HTTP 400 stops the chunk. The batches before it stay cached."""
     codes_by_entity = dict(
         [_codes_entry("Q1", "country/AA"), _codes_entry("Q2", "country/BB")]
     )
@@ -397,13 +397,15 @@ def test_permanent_400_skips_batch_without_failing(tmp_path: Path) -> None:
             side_effect=[[_make_binding("Q1", "Alpha")], http_400],
         ),
         patch("resolvekit.builder.sources.wikidata.aliases.time.sleep"),
+        pytest.raises(urllib.error.HTTPError),
     ):
-        result = fetch_wikidata_en_aliases(
+        fetch_wikidata_en_aliases(
             codes_by_entity=codes_by_entity, cache_dir=tmp_path, batch_size=1
         )
 
-    assert "country/AA" in result
-    assert "country/BB" not in result
+    cached = [path.name for path in tmp_path.iterdir()]
+    assert len(cached) == 1
+    assert "_batch_" in cached[0]
 
 
 def test_transient_5xx_raises_for_retry(tmp_path: Path) -> None:

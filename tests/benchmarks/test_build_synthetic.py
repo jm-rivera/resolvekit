@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import sqlite3
+from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
+from benchmarks.build.sources._geo_common import sample_entity_ids
 from benchmarks.build.sources.synthetic import build
 
 
@@ -126,3 +131,20 @@ def test_build_empty_store() -> None:
     store = _make_mock_store({})
     rows = build(store=store, seed=42)
     assert rows == []
+
+
+def test_build_propagates_store_error() -> None:
+    store = _make_mock_store({"country/FRA": "France"})
+    store.bulk_get_entities.side_effect = sqlite3.DatabaseError("malformed")
+    with pytest.raises(sqlite3.DatabaseError):
+        build(store=store)
+
+
+def test_sample_entity_ids_raises_without_database(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match=r"absent\.sqlite"):
+        sample_entity_ids(
+            entity_types=("geo.city",),
+            per_type_limits={"geo.city": 1},
+            seed=1,
+            db_path=tmp_path / "absent.sqlite",
+        )

@@ -23,6 +23,9 @@ Source of truth per field:
   and its hash no longer matches the released checksum, the script warns that
   the ``.gz`` asset is stale (re-run release_data).
 
+A catalogue module without its files or release details stops the script, so no
+module drops out of the manifest. ``UNBUILT_MODULE_IDS`` has the exceptions.
+
 This script does NOT touch per-module ``metadata.json`` (a build already writes
 correct checksums there) nor the release ledger.
 
@@ -58,6 +61,10 @@ logger = logging.getLogger(__name__)
 DATA_ROOT = PROJECT_ROOT / "src" / "resolvekit" / "_data"
 MANIFEST_PATH = DATA_ROOT / "manifest.json"
 SCHEMA_VERSION = 1
+
+# Catalogue modules that no data release has contained. Remove an ID here when
+# its pack is first released.
+UNBUILT_MODULE_IDS: frozenset[str] = frozenset({"geo.admin6", "org.igos"})
 
 MANIFEST_DRY_RUN_ENV = "RESOLVEKIT_MANIFEST_DRY_RUN"
 MANIFEST_CHECK_ENV = "RESOLVEKIT_MANIFEST_CHECK"
@@ -126,6 +133,11 @@ def build_manifest() -> tuple[dict[str, Any], list[str]]:
     lists remote modules whose materialized (rebuilt) SQLite no longer matches
     the released checksum, so the ``.gz`` asset is stale and release_data
     must be re-run before the manifest is trustworthy.
+
+    Raises:
+        FileNotFoundError: A pack has no metadata, or a bundled pack no database.
+        RuntimeError: A remote pack's metadata has no release details, or a
+            module in ``UNBUILT_MODULE_IDS`` has a pack.
     """
     modules: list[dict[str, Any]] = []
     stale_remote: list[str] = []
@@ -133,8 +145,12 @@ def build_manifest() -> tuple[dict[str, Any], list[str]]:
     for entry in catalog_entries():
         pack_dir = module_pack_dir(module_id=entry.module_id, datapacks_root=DATA_ROOT)
         meta_path = pack_dir / "metadata.json"
-        if not meta_path.exists():
-            logger.info("Skip %s (no pack at %s)", entry.module_id, pack_dir)
+        if entry.module_id in UNBUILT_MODULE_IDS:
+            if meta_path.exists():
+                raise RuntimeError(
+                    f"{entry.module_id} has a pack at {pack_dir}. "
+                    "Remove it from UNBUILT_MODULE_IDS."
+                )
             continue
 
         metadata = DataPackMetadata.from_file(meta_path)
@@ -146,12 +162,10 @@ def build_manifest() -> tuple[dict[str, Any], list[str]]:
                 not metadata.remote_artifacts
                 or "sqlite" not in metadata.remote_artifacts
             ):
-                logger.warning(
-                    "Skip %s (no release info in metadata — run "
-                    "scripts.release.release_data first)",
-                    entry.module_id,
+                raise RuntimeError(
+                    f"{entry.module_id} has no release details in {meta_path}. "
+                    "Run scripts.release.release_data first."
                 )
-                continue
             sqlite_spec = metadata.remote_artifacts["sqlite"]
             if materialized and sqlite_spec.sha256 != sha256_file(sqlite_path):
                 stale_remote.append(entry.module_id)
@@ -169,10 +183,9 @@ def build_manifest() -> tuple[dict[str, Any], list[str]]:
 
         # Bundled: the local SQLite is the shipped data.
         if not materialized:
-            logger.warning(
-                "Skip %s (no materialized SQLite at %s)", entry.module_id, sqlite_path
+            raise FileNotFoundError(
+                f"{entry.module_id} has no SQLite data at {sqlite_path}"
             )
-            continue
         modules.append(
             _bundled_row(
                 entry,
