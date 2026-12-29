@@ -25,7 +25,7 @@ def test_replay_rejects_unverified_database(tmp_path):
         {"parent": "missing"},
         {"name": "wikidataId/Q2"},
         {"lang": " "},
-        {"entity_type": "org.lending_entity"},
+        {"entity_type": "org.institution"},
         {"reference": ""},
     ],
 )
