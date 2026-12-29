@@ -88,10 +88,10 @@ inputs, applies the territory migration, both label passes and the inventory,
 rebuilds the search indexes and compares every output with package metadata.
 It creates a **new** cache directory only on success.
 
-The replay needs the country IDs as owners of administrative links. It checks
-the bundled `geo.countries` IDs against `COUNTRY_IDS_SHA256` in
-`replay_remote.py`, the digest of the reviewed set. Other changes to that pack,
-such as region links, do not affect the optional packs. After a deliberate ID
+The replay needs the IDs of countries and continental unions as owners of
+administrative links. It checks the IDs of the bundled packs against
+`IDS_SHA256` in `replay_remote.py`, the digests of the reviewed sets. Other
+changes to these packs, such as region links, do not affect the optional packs. After a deliberate ID
 change, review the inventory links before updating the digest.
 
 ```bash

@@ -25,7 +25,7 @@ def test_replay_rejects_unverified_database(tmp_path):
         {"parent": "missing"},
         {"name": "wikidataId/Q2"},
         {"lang": " "},
-        {"entity_type": "org.institution"},
+        {"entity_type": "org.lending_entity"},
         {"reference": ""},
     ],
 )
@@ -240,13 +240,13 @@ def test_replay_checks_country_ids_and_allows_other_changes(tmp_path):
     from contextlib import closing
 
     from resolvekit.builder.utils import sha256_file
-    from scripts.data_maintenance.replay_remote import DATA, verified_country_hash
+    from scripts.data_maintenance.replay_remote import DATA, verified_hash
 
     database = tmp_path / "entities.sqlite"
     shutil.copyfile(DATA / "geo" / "countries" / "entities.sqlite", database)
     with closing(sqlite3.connect(database)) as db, db:
         db.execute("DELETE FROM relations WHERE entity_id = 'country/XKS'")
-    assert verified_country_hash(database) == sha256_file(database)
+    assert verified_hash(database, "geo.countries") == sha256_file(database)
 
     for statement in (
         "UPDATE entities SET entity_id = 'country/XKX' WHERE entity_id = 'country/XKS'",
@@ -254,8 +254,8 @@ def test_replay_checks_country_ids_and_allows_other_changes(tmp_path):
     ):
         with closing(sqlite3.connect(database)) as db, db:
             db.execute(statement)
-        with pytest.raises(ValueError, match="Country IDs differ"):
-            verified_country_hash(database)
+        with pytest.raises(ValueError, match=r"geo\.countries differ"):
+            verified_hash(database, "geo.countries")
 
 
 def test_replay_stops_before_downloads_when_country_ids_differ(tmp_path, monkeypatch):
@@ -270,6 +270,6 @@ def test_replay_stops_before_downloads_when_country_ids_differ(tmp_path, monkeyp
         db.execute("CREATE TABLE entities(entity_id)")
         db.execute("INSERT INTO entities VALUES('country/FRA')")
     monkeypatch.setattr(replay_remote, "DATA", tmp_path / "data")
-    with pytest.raises(ValueError, match="Country IDs differ"):
+    with pytest.raises(ValueError, match=r"geo\.countries differ"):
         replay_remote.replay(tmp_path / "cache", inputs=tmp_path)
     assert not (tmp_path / "cache").exists()
