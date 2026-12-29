@@ -98,6 +98,7 @@ These class attributes describe the capability. Set them in the class body, with
 An index has to be built from the loaded names, and kept while the resolver is open. Write `open()` as a context manager that yields the object that answers. The resolver enters it before it is returned to you, and leaves it when it closes:
 
 ```python
+import os
 from collections.abc import Sequence
 from contextlib import contextmanager
 
@@ -121,7 +122,9 @@ class SemanticSearch(Capability):
         rows = sorted(set(catalogue.names()))  # (name, entity ID)
         file = catalogue.cache_dir("minilm-6") / "vectors.npy"
         if not file.exists():
-            np.save(file, embed([name for name, _ in rows]))
+            part = file.with_name(f"{os.getpid()}.npy")
+            np.save(part, embed([name for name, _ in rows]))
+            part.replace(file)  # another process may write the same file
         ids = [entity_id for _, entity_id in rows]
         yield _Index(self.accept_from, ids, np.load(file))
 
@@ -171,8 +174,6 @@ A nearest-neighbour search always finds something. Two checks remove many wrong 
 Give a class the `_bulk` form of a method when one call can answer many texts. It receives a list of at most `batch_size` questions, and returns a dictionary from questions to answers. A question that you leave out counts as `None`. Write one form or the other: `match()` or `match_bulk()`, `search()` or `search_bulk()`.
 
 ```python
-import os
-
 import httpx
 
 

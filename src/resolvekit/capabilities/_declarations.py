@@ -59,6 +59,9 @@ class Capability:
         hint_keys: The keys of ``context={"hints": {...}}`` that the capability
             reads. A call with any other hint raises. Several capabilities can read
             one key, and all of them get the same value.
+        overrides_stored: Whether the answers of :meth:`match` win over stored names
+            and over capabilities that do not set it. Set it only for answers that a
+            person has checked.
     """
 
     __slots__ = ()
