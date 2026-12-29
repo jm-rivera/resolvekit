@@ -29,7 +29,6 @@ from resolvekit.core.linking.base_linker import NameLinkKey
 from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit.core.registry import (
     builtin_record_rules,
-    get_pack_factory,
     record_rules_for,
 )
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
@@ -92,6 +91,8 @@ class ByodBuildOutcome(NamedTuple):
 
     Attributes:
         pack_dir: Path to the finished pack directory.
+        private: Whether the directory belongs to the caller, who removes it. A cached
+            build may be shared.
         linked: Rows linked to an existing base entity.
         minted: Rows minted as new entities.
         skipped: Unlinked rows silently dropped (``on_miss="skip"``).
@@ -100,6 +101,7 @@ class ByodBuildOutcome(NamedTuple):
     """
 
     pack_dir: Path
+    private: bool
     linked: int
     minted: int
     skipped: int
@@ -141,7 +143,8 @@ def build_byod_pack(
         on_miss: What to do with a row that does not link: ``"mint"``, ``"skip"``
             or ``"error"``.
         cache: Whether to cache the built pack.  ``False`` builds to a fresh
-            temp dir kept for the resolver's lifetime.
+            temp dir kept for the resolver's lifetime, and so does a pack from
+            outside that declares record rules.
         base_packs: Already loaded base artifact snapshots, in lookup order.
         parents: Prior overlay artifacts in visible composition order.
         borrowed_store: Live read-only catalogue used by public augmentation.
@@ -165,10 +168,8 @@ def build_byod_pack(
     if byod_missing_declared_id:
         key_options["byod_missing_declared_id"] = True
     rules = record_rules_for(domain)
-    pack = get_pack_factory(domain)
-    if pack is not None and rules is not builtin_record_rules(domain):
-        # The domain name does not identify the rules of a pack from outside.
-        key_options["pack"] = f"{pack.__module__}.{pack.__qualname__}"
+    # Nothing in the key identifies the rules of a pack from outside.
+    cache = cache and rules is builtin_record_rules(domain)
 
     base_packs = tuple(base_packs)
     mode: ByodWriteMode = "verified" if borrowed_store is not None else "standalone"
@@ -225,7 +226,9 @@ def build_byod_pack(
             if tally is not None:
                 if verified_pack is not None:
                     verified_pack.assert_unchanged()
-                return ByodBuildOutcome(hit_dir, *_report_fields(tally), verified_pack)
+                return ByodBuildOutcome(
+                    hit_dir, False, *_report_fields(tally), verified_pack
+                )
 
     build_dir, final_dir = prepare_build_dir(key, cache=cache)
 
@@ -251,7 +254,9 @@ def build_byod_pack(
         )
         verified_pack = validate_output(build_dir)
         if final_dir is None:
-            return ByodBuildOutcome(build_dir, *_report_fields(tally), verified_pack)
+            return ByodBuildOutcome(
+                build_dir, True, *_report_fields(tally), verified_pack
+            )
 
         write_cache_manifest(build_dir, key, tally)
         staged_content = verified_pack.content if verified_pack is not None else None
@@ -264,7 +269,9 @@ def build_byod_pack(
             raise ValueError(f"Published BYOD cache entry is missing: {final_dir}")
         if verified_pack is not None:
             verified_pack.assert_unchanged()
-        return ByodBuildOutcome(final_dir, *_report_fields(winner), verified_pack)
+        return ByodBuildOutcome(
+            final_dir, False, *_report_fields(winner), verified_pack
+        )
     except BaseException:
         shutil.rmtree(build_dir, ignore_errors=True)
         raise

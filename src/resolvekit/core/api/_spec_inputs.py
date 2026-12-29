@@ -246,8 +246,8 @@ def open_sources(
     with ExitStack() as pending:
         directories: list[SharedDirectory] = []
 
-        def retain(outcome: ByodBuildOutcome, cache: bool) -> Path:
-            if not cache:
+        def retain(outcome: ByodBuildOutcome) -> Path:
+            if outcome.private:
                 directory = SharedDirectory(outcome.pack_dir)
                 pending.callback(directory.acquire())
                 directories.append(directory)
@@ -275,7 +275,7 @@ def open_sources(
                         table=f"Input {layer.input!r}",
                         **layer._loader_options(),
                     )
-                retain(prep.outcome, layer.cache)
+                retain(prep.outcome)
                 outcomes[layer.input] = prep.outcome
                 pack = prep.output
                 stores.append_overlay(pack, load_options["sqlite_tuning"])
@@ -284,7 +284,7 @@ def open_sources(
         def build(table: RecordTable) -> Path:
             with _named_in_errors(table.input):
                 outcome = prepare_standalone_pack(data=table.data, **table.options)
-            return retain(outcome, table.options["cache"])
+            return retain(outcome)
 
         paths = [
             build(part) if isinstance(part, RecordTable) else part for part in parts

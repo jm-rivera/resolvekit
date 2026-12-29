@@ -74,9 +74,9 @@ class ParsePolicy:
 class RecordRules:
     """How a pack stores and links the user's records of its domain.
 
-    A pack declares them as the class attribute ``record_rules``. A pack without
-    the attribute has the rules of the built-in pack of its domain, or the generic
-    ones.
+    A pack declares them as the class attribute ``record_rules``, which a subclass
+    inherits. A pack without the attribute has the rules of the built-in pack of its
+    domain, or the generic ones.
     """
 
     # Must be the schema version of the pack's feature extractor.

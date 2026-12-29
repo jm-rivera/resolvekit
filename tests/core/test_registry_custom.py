@@ -91,7 +91,7 @@ class TestRecordRulesOfARegisteredPack:
             super().__init__(domain="currency")
 
     @pytest.mark.parametrize("codes", [None, ["duns"]])
-    def test_declared_rules_replace_a_cached_generic_build(
+    def test_a_cached_build_is_not_used_for_other_rules(
         self, codes, tmp_path, monkeypatch
     ):
         monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
@@ -109,6 +109,14 @@ class TestRecordRulesOfARegisteredPack:
         assert resolve_code() is None
         register_pack_factory("currency", self.CurrencyPack)
         assert resolve_code() == "currency/0"
+
+        # The same class with other rules, as after an edit.
+        edited = replace(
+            self.CurrencyPack.record_rules,
+            normalizer=GenericPack.record_rules.normalizer,
+        )
+        monkeypatch.setattr(self.CurrencyPack, "record_rules", edited)
+        assert resolve_code() is None
 
     def test_undeclared_rules_are_those_of_the_domain(self):
         class UndeclaredPack(OrgPack):
