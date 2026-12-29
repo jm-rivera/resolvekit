@@ -40,6 +40,7 @@ def test_discover_geo_region_entities_includes_subregions() -> None:
     result = discover_geo_region_entities(
         dc_api=dc_api,
         with_retries=_make_with_retries(),
+        discovery_parent_batch_size=DISCOVERY_PARENT_BATCH_SIZE,
         raw_type=PLACE_TYPE_GEO_REGION,
     )
 
@@ -70,6 +71,7 @@ def test_discover_geo_region_entities_skips_subregion_call_when_empty() -> None:
     discover_geo_region_entities(
         dc_api=dc_api,
         with_retries=_make_with_retries(),
+        discovery_parent_batch_size=DISCOVERY_PARENT_BATCH_SIZE,
         raw_type=PLACE_TYPE_GEO_REGION,
     )
 
@@ -88,6 +90,7 @@ def test_discover_geo_region_entities_non_geo_region_skips_subregion_call() -> N
     discover_geo_region_entities(
         dc_api=dc_api,
         with_retries=_make_with_retries(),
+        discovery_parent_batch_size=DISCOVERY_PARENT_BATCH_SIZE,
         raw_type="SomeOtherPlaceType",
     )
 

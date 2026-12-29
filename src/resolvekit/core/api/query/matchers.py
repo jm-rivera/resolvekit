@@ -20,10 +20,12 @@ from resolvekit.core.engine.settle import (
     MatcherEvidence,
     MatcherHit,
     StoredText,
+    list_guesses,
     settle,
 )
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
+from resolvekit.core.explain.sink import NullTraceSink
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     EntityRecord,
@@ -31,6 +33,7 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
+    ResolutionStatus,
 )
 from resolvekit.core.model.matcher_answers import Answer, Rejection, RowAnswers
 from resolvekit.core.util.normalization import NormalizationError
@@ -205,6 +208,11 @@ class MatcherStep:
         return bool(self._inexact)
 
     @property
+    def decides(self) -> bool:
+        """Whether any of the matchers is exact."""
+        return bool(self._exact)
+
+    @property
     def trace_sink(self) -> TraceSink:
         """The sink that the built-in matching reports to by default."""
         return self._runner.trace_sink
@@ -225,9 +233,10 @@ class MatcherStep:
         """Ask about the rows and return the answers for each, in order.
 
         Exact matchers are asked about every distinct question. Inexact ones are
-        asked about a row that has no stored owner and that no exact matcher
-        answered. Rows with the same text and context share a question. A row whose stored data
-        cannot be read is reported as unreadable and does not stop the others.
+        asked about a row for which no exact matcher named an entity, in the domains
+        where none rejected it, if it has no stored owner there. Rows with the same
+        text and context share a question. A row whose stored data cannot be read is
+        reported as unreadable and does not stop the others.
         *call* continues earlier questions, whose replies are used again. Without
         *suggestions*, no inexact matcher is asked.
 
@@ -254,20 +263,34 @@ class MatcherStep:
         call = call or self.start()
         answers = dict.fromkeys(range(len(rows)), RowAnswers(unreadable=True))
 
-        def put(pending: list[int], *, exact: bool) -> None:
+        def put(open_scopes: dict[int, frozenset[str]], *, exact: bool) -> None:
             questions = [
-                Question(rows[i][0].raw_text, rows[i][1], scopes[i]) for i in pending
+                Question(rows[i][0].raw_text, rows[i][1], domains)
+                for i, domains in open_scopes.items()
             ]
             replies = list(call.ask(questions, exact=exact, deadline=deadline))
             check_deadline(deadline)
-            answers.update(zip(pending, replies, strict=True))
+            for index, reply in zip(open_scopes, replies, strict=True):
+                answers[index] = (
+                    reply if exact else reply.after_rejections(answers[index])
+                )
 
-        put(list(scopes), exact=True)
+        put(scopes, exact=True)
         if self._inexact and suggestions:
-            for index in scopes:
-                if answers[index].decide_nothing:
-                    read(stored, index, partial(self._is_stored, rows[index], deadline))
-            put([index for index, found in stored.items() if not found], exact=False)
+            open_scopes = {
+                index: domains
+                for index, scope in scopes.items()
+                if not answers[index].answers
+                and answers[index].failed is None
+                and (domains := answers[index].open_domains(scope))
+            }
+            for index in open_scopes:
+                row = (self.open_query(rows[index], answers[index]), rows[index][1])
+                read(stored, index, partial(self._is_stored, row, deadline))
+            put(
+                {i: open_scopes[i] for i, found in stored.items() if not found},
+                exact=False,
+            )
         for index in unreadable:
             answers[index] = RowAnswers(unreadable=True)
         return list(answers.values())
@@ -280,14 +303,14 @@ class MatcherStep:
     def open_query(self, row: Row, answers: RowAnswers) -> Query:
         """Return the query without the domains in which a matcher rejected it.
 
-        A text rejected everywhere keeps its domains, so that the result can list
-        the built-in guesses.
+        A text rejected everywhere keeps its domains, which give the guesses that
+        its result lists.
         """
         query, context = row
         if not answers.rejections:
             return query
         scope = self._runner.packs_in_scope(query, context)
-        left = scope - answers.rejected_domains
+        left = answers.open_domains(scope)
         if not left or left == scope:
             return query
         return query.model_copy(update={"domains": left})
@@ -323,6 +346,16 @@ class MatcherStep:
         wide, filters = (
             (scope, context) if mention is None else (mention.domains, mention.context)
         )
+        open_scope = answers.open_domains(scope)
+        some_rejected, all_rejected = open_scope != scope, not open_scope
+        if mention is not None and all_rejected:
+            # Detection is no evidence in a domain that is ruled out, so the text is
+            # read as resolve() reads it.
+            query = query.model_copy(update={"domains": wide})
+            scope, context, mention = wide, filters, None
+        if not answers.exact:
+            # Suggestions count only where the text is not rejected.
+            scope, wide = answers.open_domains(scope), answers.open_domains(wide)
         chosen: dict[str | None, tuple[str, ...]] = {}
 
         def prefer_owner(owners: ResolutionResult) -> ResolutionResult:
@@ -384,11 +417,21 @@ class MatcherStep:
                 hits=tuple(hits),
                 unknown=unknown,
                 filtered=filtered,
-                rejected_domains=scope & answers.rejected_domains,
-                rejected=scope <= answers.rejected_domains,
+                rejected_domains=answers.rejected_domains,
+                some_rejected=some_rejected,
+                all_rejected=all_rejected,
             ),
             get_entity=read,
         )
+        if some_rejected and settled.result.status is ResolutionStatus.NO_MATCH:
+            settled = list_guesses(
+                settled,
+                built
+                if all_rejected
+                else self._runner.resolve_detailed(
+                    *row, deadline=deadline, trace_sink=NullTraceSink()
+                ),
+            )
         result = settled.result
         if result.is_resolved and result.reasons in _MATCHER_REASONS:
             result._applied_rules = chosen.get(result.entity_id, ())

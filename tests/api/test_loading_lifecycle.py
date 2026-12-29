@@ -11,7 +11,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core.api.loading import pack_loader, paths, store_builder
-from resolvekit.core.errors import IncompatibleFeatureSchemaError, UnknownOutputError
+from resolvekit.core.errors import IncompatibleFeatureSchemaError
 from resolvekit.core.linking import BaseNormalizer
 from resolvekit.core.registry import _pack_factories, register_pack_factory
 from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -74,11 +74,8 @@ class InjectedOpenError(Exception):
         ("second store", InjectedOpenError, 1),
         ("overlay policy", InjectedOpenError, 3),
         ("merge", InjectedOpenError, 3),
-        ("router", InjectedOpenError, 3),
         ("runner", InjectedOpenError, 3),
         ("resolver", InjectedOpenError, 3),
-        ("default output", UnknownOutputError, 3),
-        ("no factories", ValueError, 3),
     ],
 )
 def test_failed_open_closes_each_store_once(
@@ -92,8 +89,6 @@ def test_failed_open_closes_each_store_once(
             super().__init__(**options)
             fail()
 
-    default_to = None
-    match = None
     if stage == "second store":
         compose = store_builder.compose_base_module_store
 
@@ -105,7 +100,6 @@ def test_failed_open_closes_each_store_once(
         monkeypatch.setattr(
             store_builder, "compose_base_module_store", fail_second_store
         )
-        _skip_custom_factory(monkeypatch)
     elif stage == "overlay policy":
         monkeypatch.setattr(store_builder, "OverlayPolicy", fail)
     elif stage == "merge":
@@ -116,21 +110,12 @@ def test_failed_open_closes_each_store_once(
 
         init_merge = store_builder.MergingCompositeStore.__init__
         monkeypatch.setattr(store_builder.MergingCompositeStore, "__init__", fail_merge)
-    elif stage == "router":
-        monkeypatch.setattr(paths, "_build_router", fail)
     elif stage == "runner":
         monkeypatch.setattr(paths, "MultiPackRunner", fail)
-    elif stage == "default output":
-        default_to = "no_such_code_system"
-    elif stage == "no factories":
-        monkeypatch.setattr(pack_loader, "get_pack_factory", lambda domain: None)
-        match = "No valid packs found"
 
-    with pytest.raises(error, match=match) as caught:
+    with pytest.raises(error) as caught:
         resolver_class = FailedResolver if stage == "resolver" else Resolver
-        resolver_class.from_datapacks(
-            datapack_paths=datapack_paths, default_to=default_to, warm=False
-        )
+        resolver_class.from_datapacks(datapack_paths=datapack_paths, warm=False)
 
     connections, close_calls = tracked_handles
     assert len(connections) == store_count
@@ -146,17 +131,8 @@ def test_failed_open_closes_each_store_once(
     assert caught.value.__traceback__ is not None
 
 
-def _skip_custom_factory(monkeypatch):
-    get_factory = pack_loader.get_pack_factory
-    monkeypatch.setattr(
-        pack_loader,
-        "get_pack_factory",
-        lambda domain: None if domain == "custom" else get_factory(domain),
-    )
-
-
 @pytest.mark.parametrize("corrupt", [False, True])
-def test_unsupported_stores_open_before_factories_and_feature_validation(
+def test_all_stores_open_before_factories_and_feature_validation(
     datapack_paths, tracked_handles, monkeypatch, corrupt
 ):
     geo, custom, overlay = datapack_paths
@@ -230,25 +206,13 @@ def test_registered_factory_without_merge_normalizer_uses_base_normalizer(
         assert isinstance(normalizers[0], BaseNormalizer)
 
 
-@pytest.mark.parametrize("skip_custom", [False, True])
-def test_open_transfers_only_the_used_stores(
-    datapack_paths, tracked_handles, monkeypatch, skip_custom
-):
-    if skip_custom:
-        _skip_custom_factory(monkeypatch)
-
+def test_open_transfers_the_stores(datapack_paths, tracked_handles):
     connections, close_calls = tracked_handles
     with Resolver.from_datapacks(datapack_paths=datapack_paths, warm=False) as resolver:
         assert len(connections) == 3
         assert resolver.entity("country/USA").canonical_name == "United States"
-        if skip_custom:
-            assert resolver.domains == ["geo"]
-            assert {store._db_path.parent for store in close_calls} == set(
-                datapack_paths[1:]
-            )
-        else:
-            assert "Sunbird" in resolver.entity("custom/0").aliases
-            assert not close_calls
+        assert "Sunbird" in resolver.entity("custom/0").aliases
+        assert not close_calls
     assert close_calls == Counter(dict.fromkeys(connections, 1))
 
 
@@ -287,12 +251,12 @@ def test_failed_augmentation_preserves_parent_and_cache_ownership(
         published = set((cache_dir / "byod").iterdir())
         rows = [{"sku": "CF17", "alias": "Sunbird"}]
 
-        def fail_router(*args, **kwargs):
-            raise InjectedOpenError("child router")
+        def fail_runner(*args, **kwargs):
+            raise InjectedOpenError("child runner")
 
         with monkeypatch.context() as patch:
-            patch.setattr(paths, "_build_router", fail_router)
-            with pytest.raises(InjectedOpenError, match="child router") as caught:
+            patch.setattr(paths, "MultiPackRunner", fail_runner)
+            with pytest.raises(InjectedOpenError, match="child runner") as caught:
                 parent.augment(rows, link_on=["sku"], add_aliases="alias", cache=cache)
 
         assert parent.resolve_id("CF17", from_system="sku") == "custom/0"

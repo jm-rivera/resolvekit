@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 from pydantic import BaseModel
 
 from resolvekit.builder.pipeline.types import BuildExecutionError, ChunkWorkItem
+from resolvekit.builder.sources.datacommons.models import RawChunk
 from resolvekit.builder.sqlite import (
     insert_normalized_payload,
     staging_db_path,
@@ -188,11 +189,11 @@ def normalize_chunk(context: BuildContext, item: ChunkWorkItem) -> None:
     if not raw_path:
         raise BuildExecutionError(f"Missing raw path for chunk: {item.chunk_id}")
 
-    raw_payload = gzip_json_read(Path(raw_path))
+    raw_chunk = RawChunk.model_validate(gzip_json_read(Path(raw_path)))
 
     normalized_payload = context.adapters[item.domain].normalize_raw_chunk(
         item.domain,
-        raw_payload,
+        raw_chunk,
     )
     normalized_path = (
         context.normalized_dir / f"{item.chunk_id.replace(':', '_')}.json.gz"
@@ -232,12 +233,7 @@ def gzip_json_read(path: Path) -> dict[str, Any]:
     return cast(dict[str, Any], payload)
 
 
-def gzip_json_write(path: Path, payload: dict[str, Any] | BaseModel) -> None:
+def gzip_json_write(path: Path, payload: BaseModel) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    match payload:
-        case BaseModel():
-            with gzip.open(path, "wb") as handle:
-                handle.write(payload.model_dump_json().encode())
-        case _:
-            with gzip.open(path, "wt", encoding="utf-8") as handle:
-                json.dump(payload, handle)
+    with gzip.open(path, "wb") as handle:
+        handle.write(payload.model_dump_json().encode())

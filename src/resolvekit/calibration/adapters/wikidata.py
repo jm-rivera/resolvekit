@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,8 +18,6 @@ if TYPE_CHECKING:
     from resolvekit.calibration.dataset import LabeledExample
     from resolvekit.core.store import EntityStore
 
-logger = logging.getLogger(__name__)
-
 USER_AGENT = "ResolveKit/1.0 (calibration; https://github.com/jm-rivera/resolvekit)"
 REQUEST_DELAY = 1.0  # seconds between requests
 
@@ -28,20 +25,16 @@ DEFAULT_LANGUAGES = ["en", "es", "fr", "de"]
 
 
 def _load_cache(cache_path: Path) -> list[dict] | None:
-    if cache_path.exists():
-        try:
-            return json.loads(cache_path.read_text(encoding="utf-8"))
-        except Exception:
-            return None
-    return None
+    """Return the cached bindings, or None if the file is missing or not JSON."""
+    try:
+        return json.loads(cache_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
 
 
 def _save_cache(cache_path: Path, data: list[dict]) -> None:
-    try:
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(data), encoding="utf-8")
-    except Exception as exc:
-        logger.debug("Could not write cache %s: %s", cache_path, exc)
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(data), encoding="utf-8")
 
 
 def _fetch(

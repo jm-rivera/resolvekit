@@ -86,6 +86,14 @@ Country groups are in `src/resolvekit/builder/data/groups/`, one file per publis
 
 Data releases are separate from package releases, and each package version downloads the data release it is pinned to. Do not rename or change published assets. Released versions must be able to read the metadata. The steps are in [data-releases.md](data-releases.md).
 
+## Saved files
+
+Recipes, bundles, datasets, evaluation reports and data packs are read by later versions of the package.
+
+- Give a new field a default that keeps the behaviour of files without it. Do not change a default later.
+- Raise the format version when a field is removed or changes meaning, and keep a reader for each released version. For data packs, raise the major version of `ENTITY_SCHEMA_VERSION`.
+- `tests/fixtures/saved/` has one file of each format. Keep the files that a released version wrote, and add a new one beside them. A format that no release has written can change in place. Rewrite its files with `uv run python -m tests.fixtures.saved.write`.
+
 ## Before you open a pull request
 
 ```bash

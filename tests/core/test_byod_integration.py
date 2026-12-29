@@ -454,17 +454,12 @@ class TestFromRecordsOrgDomain:
             cache=False,
         ) as resolver:
             for query in [canonical, *aliases]:
-                result = resolver.resolve(query, as_result=True)
+                result = resolver.resolve(query)
                 assert result.entity_id == "org/foundation", query
                 assert result.match_tier == MatchTier.EXACT_NAME, query
-            assert (
-                resolver.resolve("0915", as_result=True).status
-                == ResolutionStatus.NO_MATCH
-            )
+            assert resolver.resolve("0915").status == ResolutionStatus.NO_MATCH
 
-            entity = resolver.resolve(
-                canonical, include_entity=True, as_result=True
-            ).entity
+            entity = resolver.resolve(canonical, include_entity=True).entity
             assert entity is not None
             normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
             assert {name.value: name.value_norm for name in entity.names} == {
@@ -499,7 +494,7 @@ class TestFromRecordsOrgDomain:
             cache=False,
         ) as resolver:
             for alias in ("Norfund", "NORFUND AS"):
-                result = resolver.resolve(alias, include_entity=True, as_result=True)
+                result = resolver.resolve(alias, include_entity=True)
                 assert result.entity_id == "org/fund"
                 assert result.match_tier == MatchTier.EXACT_NAME
                 assert result.entity is not None
@@ -516,7 +511,7 @@ class TestFromRecordsOrgDomain:
             aliases="alias",
             cache=False,
         ) as resolver:
-            assert resolver.resolve("en", as_result=True).entity_id != "org/fund"
+            assert resolver.resolve("en").entity_id != "org/fund"
 
     def test_alias_shared_with_another_org_canonical_name(self) -> None:
         with Resolver.from_records(
@@ -530,7 +525,7 @@ class TestFromRecordsOrgDomain:
             aliases="alias",
             cache=False,
         ) as resolver:
-            result = resolver.resolve("C&A Foundation", as_result=True)
+            result = resolver.resolve("C&A Foundation")
             assert {c.entity_id for c in result.candidates} == {"org/one", "org/two"}
 
     def test_alias_shared_with_country_code_is_ambiguous(self, tmp_path: Path) -> None:
@@ -546,7 +541,7 @@ class TestFromRecordsOrgDomain:
             cache=False,
         )
         with Resolver.from_datapacks(datapack_paths=[geo, org.pack_dir]) as resolver:
-            result = resolver.resolve("EC", as_result=True)
+            result = resolver.resolve("EC")
             assert result.is_ambiguous
             assert {c.entity_id for c in result.candidates} == {"geo/ECU", "org/0"}
 
@@ -575,9 +570,7 @@ class TestFromRecordsOrgDomain:
                 cache=False,
             ) as augmented,
         ):
-            assert (
-                augmented.resolve("CAF", as_result=True).entity_id == "org/foundation"
-            )
+            assert augmented.resolve("CAF").entity_id == "org/foundation"
 
     @pytest.mark.parametrize(
         ("label", "as_array"),
@@ -613,7 +606,7 @@ class TestFromRecordsOrgDomain:
                 cache=False,
             ) as augmented,
         ):
-            assert augmented.resolve("Telltale", as_result=True).entity_id == "org/inc"
+            assert augmented.resolve("Telltale").entity_id == "org/inc"
 
     def test_duplicate_alias_across_rows_and_augmentations(self) -> None:
         records = [
@@ -623,7 +616,7 @@ class TestFromRecordsOrgDomain:
         with Resolver.from_records(
             records, domain="org", name="name", id="id", aliases="alias", cache=False
         ) as resolver:
-            result = resolver.resolve("CA", as_result=True, include_entity=True)
+            result = resolver.resolve("CA", include_entity=True)
             assert result.entity_id == "org/one"
             assert result.entity is not None
             assert [n.value for n in result.entity.names if n.kind == "alias"] == [
@@ -635,7 +628,7 @@ class TestFromRecordsOrgDomain:
                 add_aliases="label",
                 cache=False,
             ) as augmented:
-                assert augmented.resolve("XYZ", as_result=True).entity_id == "org/one"
+                assert augmented.resolve("XYZ").entity_id == "org/one"
 
     def test_legacy_punctuation_collision_uses_original_spelling(
         self, tmp_path: Path
@@ -658,6 +651,4 @@ class TestFromRecordsOrgDomain:
                 cache=False,
             ) as augmented,
         ):
-            assert (
-                augmented.resolve("Telltale", as_result=True).entity_id == "org/punct"
-            )
+            assert augmented.resolve("Telltale").entity_id == "org/punct"

@@ -138,6 +138,7 @@ class ResultEnricher:
         candidate_ordering_key: Callable[[str], int | None] | None,
         country_scoped_type_prefixes: frozenset[str],
         country_relation_prefixes: frozenset[str],
+        context_keys: frozenset[str],
     ) -> None:
         self._store = store
         self._sources = sources
@@ -145,6 +146,7 @@ class ResultEnricher:
         self._candidate_ordering_key = candidate_ordering_key
         self._country_scoped_type_prefixes = country_scoped_type_prefixes
         self._country_relation_prefixes = country_relation_prefixes
+        self._context_keys = context_keys
 
     def finalize_result(
         self,
@@ -413,16 +415,15 @@ class ResultEnricher:
             if summary.entity_id in entities
         ]
 
-        if not context.entity_types and self._should_hint_types(result):
+        unused = self._context_keys - context._keys_in_use()
+        if "entity_types" in unused and self._should_hint_types(result):
             hints.append(RefinementHint.ENTITY_TYPES)
-        if not context.parent_ids and self._should_hint_parent(
+        if "parent_ids" in unused and self._should_hint_parent(
             candidate_entities, close_candidates
         ):
             hints.append(RefinementHint.PARENT_IDS)
-        if not context.country and self._should_hint_country(candidate_entities):
+        if "country" in unused and self._should_hint_country(candidate_entities):
             hints.append(RefinementHint.COUNTRY)
-        if not context.languages and self._should_hint_languages(candidate_entities):
-            hints.append(RefinementHint.LANGUAGES)
         return hints[:4]
 
     def _spelling_suggestions(
@@ -537,16 +538,6 @@ class ResultEnricher:
             ):
                 return True
         return False
-
-    def _should_hint_languages(self, entities: list[EntityRecord]) -> bool:
-        """Language hints help when candidate names span multiple languages."""
-        languages = {
-            name.lang
-            for entity in entities
-            for name in entity.names
-            if name.lang is not None
-        }
-        return len(languages) > 1
 
     def _close_candidates(
         self,

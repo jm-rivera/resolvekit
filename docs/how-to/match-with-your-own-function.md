@@ -60,37 +60,30 @@ A code system that no loaded domain has raises `UnknownCodeSystemError`.
 The same text can mean different entities in different rows. This function reads the country of each row:
 
 ```python
-banks = [
-    {"key": "CBK", "name": "Central Bank of Kenya"},
-    {"key": "BOG", "name": "Bank of Ghana"},
-]
-by_country = {"KE": "Central Bank of Kenya", "GH": "Bank of Ghana"}
-
-
-def central_bank(questions: list[Question]) -> list[list[Match]]:
+def government(questions: list[Question]) -> list[list[Match]]:
     answers = []
     for question in questions:
-        name = by_country.get(question.context.country)
-        known = name is not None and question.text.lower() == "the central bank"
-        answers.append([Match(name=name)] if known else [])
+        country = question.context.country
+        known = country is not None and question.text.lower() == "the government"
+        answers.append([Match(code=("iso2", country))] if known else [])
     return answers
 
 
-with Resolver.from_records(
-    banks,
-    name="name",
-    id="key",
+with Resolver.auto(
+    domains=["geo"],
     capabilities=[
         DefaultMatching(),
-        Matcher("central-bank", central_bank, evidence="exact"),
+        Matcher("government", government, evidence="exact"),
     ],
 ) as resolver:
     rows = resolver.bulk(
-        values=["the central bank", "the central bank"],
+        values=["the government", "the government"],
         context={"country": ["KE", "GH"]},
     )
-    print([row.entity_id for row in rows])  # ['custom/CBK', 'custom/BOG']
+    print([row.entity_id for row in rows])  # ['country/KEN', 'country/GHA']
 ```
+
+A key that none of the searched data can apply raises `UnknownContextKeyError` before the function is asked. A resolver with only your own records therefore accepts `entity_types` and `attributes`, and refuses `country`.
 
 `context.country` is the two- or three-letter code that the caller gave, in capitals. A country name arrives as its two-letter code. In `parse()`, the context is that of the call.
 
@@ -258,7 +251,7 @@ Choose the length and the margin on the same known texts. To let a reviewer pick
 
 Use `evidence="exact"` when an answer is certain, as with a register or a rule. Its matches take no score. The function is asked about every text, and its answers have a confidence of 0.95 and the tier `exact_code` or `exact_name`. If built-in matching finds the same entity with a higher confidence, the result keeps the higher one. Exact answers pass `min_tier="exact"` and can go into a crosswalk.
 
-Use `evidence="inexact"` when an answer is a suggestion. Every match needs a score from 0 to 1. A score outside that range raises `ValueError` in your function, so clip scores such as cosine similarity, as the example does. The function is asked only about texts that are not a stored name or code and that no exact matcher answered or rejected. It cannot return `Reject()`. An accepted suggestion has the tier `suggested`, and its confidence is the score, capped at 0.89. The resolver's confidence threshold does not apply to it.
+Use `evidence="inexact"` when an answer is a suggestion. Every match needs a score from 0 to 1. A score outside that range raises `ValueError` in your function, so clip scores such as cosine similarity, as the example does. The function is asked only about texts that are not a stored name or code and for which no exact matcher named an entity. If an exact matcher rejected the text in some domains, the function is asked about the others. It cannot return `Reject()`. An accepted suggestion has the tier `suggested`, and its confidence is the score, capped at 0.89. The resolver's confidence threshold does not apply to it.
 
 No `min_tier` accepts a suggestion, so a call with `min_tier` does not ask inexact functions. In a [review](reconcile-a-column-with-review.md), suggestions always go to the review file, and `to_crosswalk()` never stores them without a decision.
 
@@ -276,7 +269,7 @@ A text is stored when exact matching finds it as a name or code of an entity tha
 | One exact answer that is not in the loaded data | Text stored | Ambiguous |
 | `Reject()` | Any | No match, reason `matcher_rejected` |
 | `Reject()` from one exact matcher, an entity from another | Any | Ambiguous |
-| `Reject()` from one exact matcher, an entity that is not in the loaded data from another | Text not stored | No match, reason `matcher_unknown_entity` |
+| `Reject()` from one exact matcher, an entity that is not in the loaded data from another | Any | No match, reason `matcher_unknown_entity` |
 | One suggestion from `accept_from` up | No match | The suggestion |
 | One suggestion from `accept_from` up | The same entity | The built-in result, unchanged |
 | One suggestion from `accept_from` up | Another entity, or ambiguous | Ambiguous |
@@ -284,6 +277,8 @@ A text is stored when exact matching finds it as a name or code of an entity tha
 | One suggestion from `accept_from` up that is not in the loaded data | No match | No match, reason `matcher_unknown_entity` |
 | One suggestion from `accept_from` up that is not in the loaded data | A match | Ambiguous |
 | A suggestion below `accept_from` | Any | The built-in result, with the suggestion among its candidates |
+
+The rows for suggestions describe this version. How a suggestion ranks against full-text and fuzzy matches may change in a later release.
 
 An ambiguity that your function causes has the reason `matcher_conflict`, and `prefer_types` does not settle it. Its candidates are the entities that disagree and any weaker suggestions. If an answer gives a `name` that several entities share, `PreferTypes` and `prefer_types` choose between them as they do for typed text. If they do not settle the tie, the result is ambiguous.
 
@@ -310,7 +305,7 @@ with Resolver.auto(
     print(resolver.profile.for_domain("org").matchers[0].name)  # org-embeddings
 ```
 
-A `Reject()` counts in the same domains. If the matcher is in `ForDomain("org", ...)`, a text that it rejects can still match a place.
+A `Reject()` counts in the same domains. If the matcher is in `ForDomain("org", ...)`, a text that it rejects can still match a place, by its name or by the answer of another matcher. In `parse()`, a mention that is rejected in the domain that detected it can link to an entity that a matcher names in another domain. If nothing matches there, the text is rejected.
 
 ## Save and reopen
 

@@ -1,4 +1,4 @@
-"""Generic / custom domain pack."""
+"""Generic domain pack, for every domain without a pack of its own."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from resolvekit.packs.custom.sources import (
     CustomFuzzyRetrievalSource,
     CustomFuzzySource,
 )
-from resolvekit.shared.constraints import TypeConstraint
+from resolvekit.shared.constraints import AttributeConstraint, TypeConstraint
 from resolvekit.shared.sources.selection import select_sources
 
 # NFC, casefold and whitespace collapse.
@@ -42,7 +42,7 @@ CUSTOM_NORMALIZATION_PROFILE = NormalizationProfile(
 
 
 class GenericPack:
-    """Generic (custom-domain) pack.
+    """Generic pack, for ``custom`` and every domain without a registered pack.
 
     Domain-agnostic sources, a heuristic scorer, and caller-supplied type scope,
     suitable for any programmatically-built record set (products, projects,
@@ -72,6 +72,7 @@ class GenericPack:
         symspell_dict_path: Accepted but ignored to satisfy factory introspection.
         calibrator_path: Accepted but ignored (no calibration for custom packs).
         model_path: Accepted but ignored (no ML model for custom packs).
+        domain: The domain that the pack serves.
     """
 
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
@@ -83,7 +84,9 @@ class GenericPack:
         model_path: str | None = None,
         *,
         plan: DomainPlan | None = None,
+        domain: str = "custom",
     ) -> None:
+        self._domain = domain
 
         def fuzzy() -> list[CandidateSource]:
             # Retrieval is off when the catalogue has too many names to compare.
@@ -108,7 +111,8 @@ class GenericPack:
         )
 
         self._constraints: list[Constraint] = [
-            TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE)
+            TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE),
+            AttributeConstraint("custom_attribute_constraint"),
         ]
 
         self._feature_extractor: FeatureExtractor = CustomFeatureExtractor()
@@ -121,19 +125,16 @@ class GenericPack:
             else CustomDecisionPolicy()
         )
 
-        # Constant scoring prevents starvation of custom queries when mixed with
-        # geo/org packs. A standalone custom resolver has unambiguous routing.
         self._routing_hints = RoutingHints(
-            type_prefixes=["custom"],
+            type_prefixes=[domain],
             holds_other_types=True,
-            scoring_fn=lambda text, text_lower: 0.05,
         )
 
         self._merge_normalizer: Normalizer = CustomNormalizer()
 
     @property
     def pack_id(self) -> str:
-        return "custom"
+        return self._domain
 
     @property
     def group_entity_types(self) -> frozenset[str]:

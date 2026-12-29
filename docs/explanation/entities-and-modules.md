@@ -152,8 +152,8 @@ The first four geo modules and all seven org modules are **bundled**: they ship
 inside the wheel and work immediately after `pip install resolvekit`. No
 download needed.
 
-`geo.admin1` through `geo.cities` are **remote**: the data is fetched from a
-GitHub Release on first use and cached locally. On a fresh install,
+`geo.admin1` through `geo.cities` are **remote**: `rk.download()` fetches the data
+from a GitHub Release and caches it locally. On a fresh install,
 `rk.modules()` shows them as `is_available=False` until you download:
 
 ```python
@@ -161,32 +161,31 @@ rk.download("geo.admin1")   # one module
 rk.download("geo")          # all geo remote modules
 ```
 
+A downloaded module loads only when you name it, as in
+`Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"])`.
+
 !!! note
     `rk.modules()` lists every module with its `distribution`, `is_available`,
     `size_mb`, and `download_size_mb` fields, so you can inspect what's ready
-    before routing queries to those packs.
+    before you query those packs.
 
 ## How the resolver picks a module
 
-The default `Resolver.auto()` loads all installed modules except `org.channels` and routes each query
-based on entity type signals detected in the input. This is the AUTO routing
-mode. You don't specify which module to use; the router does it. Pass
-`domain="geo"` or `domain="org"` to search only that domain.
+The default `Resolver.auto()` loads all bundled modules except `org.channels`.
+Each query is looked up in every loaded domain, and the strongest match wins. Your
+own records are searched in the same way. Pass `domain="geo"` or `domain="org"` to
+search only that domain, or `entity_types` in the context to search the domains
+that hold those types.
 
 ```python
-rk.resolve_id("United States")  # routes to geo.countries -> "country/USA"
-rk.resolve_id("Republic of Korea")  # -> "country/KOR"
-```
-
-The router also includes any domain that holds the query as an exact name, so an
-organization is found even when its name reads like a place:
-
-```python
+rk.resolve_id("United States")  # -> "country/USA"
 rk.resolve_id("Bank of Thailand")  # -> "org/oecd:agency:THA:22"
 ```
 
-Lowercase and title-case text of up to three letters, such as "in" or "Aus",
-adds a domain this way only when the name comes from your own data.
+There is one exception. The short names of organizations are abbreviations in
+capitals, so lowercase and title-case text of up to three letters, such as "in" or
+"Aus", is not looked up in the organizations. It is if your own data has it as a
+name or a code, or if you pass `domain="org"` or organization types.
 
 Some donors report aid under the name of the country itself. `"Russia"` resolves
 to the country, and the agency follows it in `candidates`.
@@ -245,7 +244,7 @@ The graph drives three features:
 **Next**
 
 - [Reference: `Resolver`](../reference/resolver.md) — complete constructor
-  options, routing modes, and method signatures.
+  options and method signatures.
 - [Explanation: How resolution works](how-resolution-works.md) — the pipeline
   from raw text to a scored candidate: normalization, exact match, fuzzy match,
   typo correction, and a confidence score.

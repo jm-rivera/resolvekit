@@ -422,6 +422,30 @@ def test_a_rejection_counts_only_for_mentions_in_the_domains_of_the_matcher(base
     assert dropped(parsed, "World Bank") == {"matcher_rejected"}
 
 
+@pytest.mark.parametrize("make", ["exact", "inexact"])
+def test_a_mention_rejected_where_it_was_detected_can_mean_something_else(base, make):
+    """parse() gives the answer of resolve(), without the entity that is ruled out."""
+    in_geo = ForDomain("geo", [exact({"Jersey": Reject()})])
+    known = {"Jersey": [Match(id=WORLD_BANK, score=None if make == "exact" else 0.85)]}
+    names = replace((exact if make == "exact" else inexact)(known), name="names")
+    selection = [*base.capabilities, in_geo, names]
+    with base.variant(capabilities=selection) as resolver:
+        [mention] = resolver.parse("Made in Jersey")
+        assert (mention.entity_id, mention.pack_id) == (WORLD_BANK, "org")
+        assert resolver.resolve_id("Jersey") == WORLD_BANK
+        listed = [one.entity_id for one in mention.resolution.candidates]
+        assert "country/JEY" not in listed
+        assert mention.resolution.explain().entity_id == WORLD_BANK
+        assert resolver.parse("Made in Jersey", to="name")[0].output == "World Bank"
+    if make == "inexact":
+        [question] = names.function.questions[:1]
+        assert question.domains == {"org"}
+        # A suggestion for the domain that is ruled out does not count.
+        there = inexact({"Jersey": suggest(KENYA)})
+        parsed = parse(base, "Made in Jersey", in_geo, there)
+        assert dropped(parsed, "Jersey") == {"matcher_rejected"}
+
+
 def test_a_rejection_against_another_answer_is_ambiguous(base):
     names = replace(exact({"Kenya": [Match(id=KENYA)]}), name="names")
     [mention] = parse(base, "Aid to Kenya", exact({"Kenya": Reject()}), names)

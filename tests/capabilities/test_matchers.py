@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
-from typing import Self
+from typing import Self, get_type_hints
 
 import numpy as np
 import pytest
@@ -78,9 +78,9 @@ class World:
     tie: tuple[str, dict[str, str]]
 
 
-@pytest.fixture(scope="module", params=["one", "two", "two-auto"])
+@pytest.fixture(scope="module", params=["one", "two"])
 def world(request):
-    """One custom domain, or geo and org with explicit or automatic routing.
+    """One custom domain, or geo and org.
 
     ``other`` and ``third`` are in the second domain where there is one. ``only``
     is a filter that ``stored`` passes and ``other`` does not. ``tie`` is a name
@@ -113,7 +113,6 @@ def world(request):
         base = Resolver.auto(
             domains=["geo", "org"],
             warm=False,
-            routing_mode="explicit" if request.param == "two" else "auto",
         )
         case = World(
             base,
@@ -366,11 +365,8 @@ def test_a_rejection_against_another_exact_answer(world):
     assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
 
 
-@pytest.mark.parametrize("routing_mode", ["explicit", "auto"])
-def test_a_rejection_counts_only_in_the_domains_of_the_matcher(routing_mode):
-    with Resolver.auto(
-        domains=["geo", "org"], warm=False, routing_mode=routing_mode
-    ) as base:
+def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_org = ForDomain("org", [rejects()])
         tied = "African Development Bank"
         assert base.resolve(tied).status is AMBIGUOUS
@@ -384,6 +380,64 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher(routing_mode):
         assert ask(base, UNKNOWN, in_org, exact(kenya)).entity_id == kenya.id
         result = ask(base, UNKNOWN, in_org, exact(bank))
         assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+
+        # An inexact matcher is asked about the other domain, and only about it.
+        calls = []
+
+        def guess(match, text, *matchers):
+            asked = []
+
+            def suggest(questions):
+                asked.extend(question.domains for question in questions)
+                return [[match] for _ in questions]
+
+            model = Matcher("model", suggest, evidence="inexact", accept_from=0.8)
+            result = ask(base, text, *matchers, model)
+            calls.append(asked)
+            return result
+
+        near = Match(id="country/KEN", score=0.85)
+        for text in (UNKNOWN, "World Bank"):
+            result = guess(near, text, in_org)
+            assert (result.entity_id, calls[-1]) == ("country/KEN", [{"geo"}])
+            assert result.match_tier is MatchTier.SUGGESTED
+            assert "dc/s/WorldBank" not in ids(result)
+        selection = [*base.capabilities, in_org, inexact(near)]
+        with base.variant(capabilities=selection) as resolver:
+            card = resolver.resolve("World Bank").explain()
+            assert card.entity_id == "country/KEN"
+            assert "blocklist: rejected" in card.as_text()
+        # The text is stored in the open domain, so there is nothing to suggest.
+        assert guess(near, "France", in_org).entity_id == "country/FRA"
+        assert calls[-1] == []
+        for match in (
+            Match(id="dc/s/WorldBank", score=0.85),
+            Match(id="country/KEN", score=0.5),
+        ):
+            result = guess(match, "World Bank", in_org)
+            assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+            # What the text would have matched is still in view.
+            assert ids(result)[0] == "dc/s/WorldBank"
+        assert ids(result)[-1] == "country/KEN"
+
+
+def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
+    bank = Match(id="dc/s/WorldBank")
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
+        in_geo = ForDomain("geo", [rejects()])
+        result = ask(base, "Georgia", in_geo)
+        assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+        assert ids(result)[0] == "country/GEO"
+        # It is no rival of another answer.
+        assert ask(base, "Jersey", in_geo, exact(bank)).entity_id == bank.id
+        everywhere = ask(base, "Jersey", rejects(), exact(bank))
+        assert (everywhere.status, ids(everywhere)) == (AMBIGUOUS, [bank.id])
+        unknown = ask(base, "Jersey", in_geo, exact(Match(id="nowhere/1")))
+        assert unknown.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+
+
+def test_the_hints_of_a_question_can_be_read():
+    assert get_type_hints(Question)["context"] is ResolutionContext
 
 
 def test_only_an_exact_matcher_can_reject(world):
@@ -401,10 +455,19 @@ def test_a_question_holds_the_context_and_the_domains_of_its_row(world):
 
     matcher = Matcher("register", record, evidence="exact")
     domain = world.base.domains[0]
-    ask(world.base, UNKNOWN, matcher, context={"languages": ["fr"]}, domain=domain)
+    ask(
+        world.base,
+        UNKNOWN,
+        matcher,
+        context={"entity_types": {"geo.country"}},
+        domain=domain,
+    )
     ask(world.base, UNKNOWN, ForDomain(domain, [matcher]))
     ask(world.base, UNKNOWN, matcher)
-    contexts = [ResolutionContext(languages=["fr"]), *[ResolutionContext()] * 2]
+    contexts = [
+        ResolutionContext(entity_types={"geo.country"}),
+        *[ResolutionContext()] * 2,
+    ]
     assert [question.context for question in asked] == contexts
     assert [question.domains for question in asked] == [
         {domain},
@@ -754,12 +817,9 @@ def test_a_shared_name_follows_the_type_preference(world):
         assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
 
 
-@pytest.mark.parametrize("routing_mode", ["explicit", "auto"])
-def test_a_country_comes_before_an_agency_named_after_it(routing_mode):
+def test_a_country_comes_before_an_agency_named_after_it():
     agency = "org/oecd:agency:CYP:1"
-    with Resolver.auto(
-        domains=["geo", "org"], warm=False, routing_mode=routing_mode
-    ) as base:
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         assert ("Cyprus", agency) in list(base.names(domain="org"))
         assert ask(base, UNKNOWN, exact(Match(name="Cyprus"))).entity_id == (
             "country/CYP"
@@ -780,9 +840,7 @@ def test_a_country_comes_before_an_agency_named_after_it(routing_mode):
 def test_scope_of_a_matcher():
     calls = []
     matcher = exact(Match(code=("iso3", "KEN")), calls=calls)
-    with Resolver.auto(
-        domains=["geo", "org"], warm=False, routing_mode="explicit"
-    ) as base:
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         for scope, entity_id in (("geo", "country/KEN"), ("org", None)):
             selection = [*base.capabilities, ForDomain(scope, [matcher])]
             with base.variant(capabilities=selection) as resolver:

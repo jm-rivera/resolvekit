@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Protocol
+from typing import Annotated, Any, ClassVar, Literal, Protocol
 
 from pydantic import (
     BeforeValidator,
@@ -18,9 +18,9 @@ from pydantic import (
 )
 from pydantic_core import CoreSchema
 
-if TYPE_CHECKING:
-    from resolvekit.core.model.entity import EntityRecord
-    from resolvekit.core.model.query import ResolutionContext
+# typing.get_type_hints reads these names for Question and Records.
+from resolvekit.core.model.entity import EntityRecord
+from resolvekit.core.model.query import ResolutionContext
 
 
 class Capability:
@@ -343,8 +343,9 @@ class Matcher(Capability):
     the text is a stored name or code of other entities only, or another exact
     answer differs. The result is then ambiguous. A rejection gives no match, or an
     ambiguous result if another exact matcher names an entity. An inexact matcher
-    is asked about texts that exact matching did not find and that no exact matcher
-    answered or rejected, and only in calls without ``min_tier``.
+    is asked about texts that exact matching did not find and for which no exact
+    matcher named an entity, in the domains where none rejected the text, and only
+    in calls without ``min_tier``.
 
     ``bulk()`` asks about all distinct rows first, in batches. ``parse()`` and
     ``parse_bulk()`` ask only about the mentions they find from stored names, and
@@ -424,28 +425,11 @@ def _saved_form(value: object) -> object:
     )
 
 
-def _without_version(value: object) -> object:
-    """Read a declaration of the first saved form, which had a version in each."""
-    if not isinstance(value, Mapping):
-        return value
-    if value.get("type") == "source":
-        raise ValueError(
-            "this selection was saved with a SourceCapability, which no longer "
-            "exists. Use a Matcher, or a CandidateSource in a domain pack"
-        )
-    version = value.get("version")
-    # The version of a matcher belongs to the matcher, and True is not a version.
-    if value.get("type") == "matcher" or type(version) is not int or version != 1:
-        return value
-    return {key: item for key, item in value.items() if key != "version"}
-
-
 # The last validator listed runs first.
 _BY_TYPE = (
     Field(discriminator="type"),
     WrapValidator(_reject_subclass),
     BeforeValidator(_saved_form),
-    BeforeValidator(_without_version),
 )
 
 _Unscoped = (

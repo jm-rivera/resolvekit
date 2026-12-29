@@ -1,4 +1,4 @@
-"""Build DataPacks for the ``custom`` domain."""
+"""Build DataPacks for domains that use the generic matching rules."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from resolvekit.shared.build.base_builder import BaseDataPackBuilder
 
 
 class _CustomBuildNormalizer:
-    """Build-time normalizer for the custom domain.
+    """Build-time normalizer for the generic pack.
 
     Applies NFC, casefold and whitespace collapse, exactly as the query-time
     ``CUSTOM_NORMALIZATION_PROFILE`` in ``packs/custom/pack.py`` does. NFKC would
@@ -31,7 +31,7 @@ class _CustomBuildNormalizer:
 
 
 class GenericDataPackBuilder(BaseDataPackBuilder):
-    """Builds custom-domain DataPack artifacts."""
+    """Builds DataPack artifacts for the generic pack."""
 
     DOMAIN_PACK_ID = "custom"
     FEATURE_SCHEMA_VERSION = "custom.features.v1"

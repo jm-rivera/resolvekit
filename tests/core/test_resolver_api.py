@@ -25,6 +25,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.util import TextNormalizer
+from resolvekit.packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore
 
 # Threshold 0.8 and an inclusive 0.1 gap.
@@ -235,6 +236,7 @@ def test_ambiguous_results_include_display_metadata():
         store=store,
         sources=[MockAmbiguousSource()],
         pack_id="geo",
+        constraints=[GeoContainmentConstraint()],
         decision_policy=_DEFAULT_POLICY,
         type_prefixes=frozenset({"geo"}),
         country_relation_prefixes=frozenset({"country/"}),
@@ -275,6 +277,7 @@ def test_no_match_keeps_recovery_candidates_and_hints():
         store=store,
         sources=[MockLowConfidenceFTSSource()],
         pack_id="geo",
+        constraints=[GeoContainmentConstraint()],
         decision_policy=_DEFAULT_POLICY,
         type_prefixes=frozenset({"geo"}),
         country_relation_prefixes=frozenset({"country/"}),
@@ -395,14 +398,15 @@ class TestResolverFromDatapacks:
     def test_raises_on_no_valid_packs(self, tmp_path):
         import json
 
+        # The only datapack is of a domain that was not selected.
         (tmp_path / "metadata.json").write_text(
             json.dumps(
                 {
-                    "datapack_id": "unknown_v1",
-                    "module_id": "unknown.entities",
-                    "domain_pack_id": "unknown_domain",
+                    "datapack_id": "other_v1",
+                    "module_id": "other.entities",
+                    "domain_pack_id": "other",
                     "entity_schema_version": "1.0",
-                    "feature_schema_version": "unknown.features.v1",
+                    "feature_schema_version": "other.features.v1",
                     "normalizer_version": NORMALIZER_VERSION,
                     "build_timestamp": "2024-01-15T10:00:00Z",
                 }
@@ -419,7 +423,7 @@ class TestResolverFromDatapacks:
         import pytest
 
         with pytest.raises(ValueError, match="No valid packs found"):
-            Resolver.from_datapacks(datapack_paths=[tmp_path])
+            Resolver.from_datapacks(datapack_paths=[tmp_path], domains=["geo"])
 
     def test_raises_on_feature_schema_mismatch(self, geo_test_datapack):
         import json
@@ -442,14 +446,10 @@ class TestResolverFromDatapacks:
             # Restore so the session-scoped fixture stays usable for the rest of the suite.
             metadata_path.write_text(original)
 
-    @pytest.mark.parametrize("routing_mode", ["auto", "explicit", "hybrid"])
-    def test_domain_is_accepted_in_every_routing_mode(
-        self, geo_test_datapack, routing_mode
-    ):
+    def test_domain_is_accepted(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=routing_mode,
         )
 
         result = resolver.resolve("US", domain="geo")
@@ -459,13 +459,11 @@ class TestResolverFromDatapacks:
         assert explained.result.entity_id == result.entity_id
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
-        from resolvekit.core.api import RoutingMode
         from resolvekit.core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
             max_query_length=10,
         )
 
@@ -620,7 +618,6 @@ class TestResolverIntrospection:
         )
         info = resolver.info
         assert "geo" in info.domains
-        assert info.routing_mode is not None
         assert info.max_query_length is not None
         assert info.closed is False
 
@@ -1037,12 +1034,10 @@ class TestExplicitKwargs:
 
 class TestExplainedResolutionRepr:
     def test_repr_contains_status_and_entity(self, geo_test_datapack):
-        from resolvekit.core.api import RoutingMode
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
         )
         explained = resolver.resolve_explained("US")
         r = repr(explained)
@@ -1051,12 +1046,10 @@ class TestExplainedResolutionRepr:
         assert "country/USA" in r
 
     def test_repr_no_match(self, geo_test_datapack):
-        from resolvekit.core.api import RoutingMode
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
         )
         explained = resolver.resolve_explained("xyzzy_no_entity")
         r = repr(explained)

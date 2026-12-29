@@ -43,6 +43,45 @@ class GraphContribution:
     entity_validity_updates: list[dict[str, Any]] = field(default_factory=list)
 
 
+def name_row(
+    entity_id: str,
+    value: str,
+    *,
+    value_norm: str,
+    name_kind: str = "alias",
+    lang: str = "en",
+    is_preferred: int = 0,
+) -> dict[str, Any]:
+    """Build one ``names`` row."""
+    return {
+        "entity_id": entity_id,
+        "name_kind": name_kind,
+        "value": value,
+        "value_norm": value_norm,
+        "lang": lang,
+        "script": "",
+        "is_preferred": is_preferred,
+    }
+
+
+def relation_row(
+    entity_id: str,
+    relation_type: str,
+    target_id: str,
+    *,
+    valid_from: str | None = None,
+    valid_until: str | None = None,
+) -> dict[str, Any]:
+    """Build one ``relations`` row."""
+    return {
+        "entity_id": entity_id,
+        "relation_type": relation_type,
+        "target_id": target_id,
+        "valid_from": valid_from,
+        "valid_until": valid_until,
+    }
+
+
 def apply_contribution(
     *, conn: sqlite3.Connection, contribution: GraphContribution
 ) -> dict[str, int]:

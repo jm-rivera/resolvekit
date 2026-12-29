@@ -176,31 +176,3 @@ def canonicalize_relation_targets(*, db_path: Path) -> CanonicalizationReport:
         kept=kept,
         dropped_by_prefix=dropped_by_prefix,
     )
-
-
-def _explain_update_query_plan(conn: sqlite3.Connection) -> list[str]:
-    """Return EXPLAIN QUERY PLAN lines for the UPDATE statement (testing aid)."""
-    _placeholders = ",".join("?" for _ in _RELATION_TYPES)
-    _relation_type_filter = f"relation_type IN ({_placeholders})"
-    rows = conn.execute(
-        f"""
-        EXPLAIN QUERY PLAN
-        UPDATE relations
-           SET target_id = (
-               SELECT m.entity_id
-                 FROM _dcid_map m
-                WHERE m.dcid_value = relations.target_id
-           )
-         WHERE {_relation_type_filter}
-           AND NOT EXISTS (
-               SELECT 1 FROM entities e
-                WHERE e.entity_id = relations.target_id
-           )
-           AND EXISTS (
-               SELECT 1 FROM _dcid_map m
-                WHERE m.dcid_value = relations.target_id
-           )
-        """,
-        _RELATION_TYPES,
-    ).fetchall()
-    return [str(row) for row in rows]

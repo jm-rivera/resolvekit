@@ -378,16 +378,6 @@ def test_report_needs_an_overlay() -> None:
         Resolver.from_spec(spec, inputs={"companies": []}, return_report=True)
 
 
-def test_unknown_pack_rejected_before_reading_input():
-    spec = ResolverSpec(records=_company_source(domain="unregistered"))
-    with (
-        patch("resolvekit.core.api._spec_inputs.read_records") as read,
-        pytest.raises(ValueError, match="unregistered"),
-    ):
-        Resolver.from_spec(spec, inputs={"companies": []})
-    read.assert_not_called()
-
-
 @pytest.mark.parametrize(
     ("filename", "content"),
     [
@@ -426,21 +416,19 @@ _INVENTORY = {
 def test_named_overlays_open_one_runtime_on_the_final_catalogue():
     from resolvekit.capabilities import ExactMatching
 
-    spec = ResolverSpec.model_validate_json(
-        _inventory_spec(default_to="sku").model_dump_json()
-    )
+    spec = ResolverSpec.model_validate_json(_inventory_spec().model_dump_json())
     with (
         patch.object(Resolver, "_start_background_warmup") as warm,
         Resolver.from_spec(spec, inputs=_INVENTORY) as resolver,
     ):
         warm.assert_called_once_with()
-        assert resolver.resolve("Moonlight") == "S17"
+        assert resolver.resolve("Moonlight", to="sku") == "S17"
         assert resolver.profile.for_domain("custom").code_systems == {"reg", "sku"}
         paths = [pack.load_path for pack in resolver._selection.packs]
         assert len(paths) == 3
         child = resolver.variant(capabilities=[ExactMatching()])
     with child:
-        assert child.resolve("Moonlight") == "S17"
+        assert child.resolve("Moonlight", to="sku") == "S17"
         assert all(path.exists() for path in paths)
     assert all(not path.exists() for path in paths)
 
@@ -449,7 +437,6 @@ def test_named_overlays_open_one_runtime_on_the_final_catalogue():
     ("fail_at", "error", "match"),
     [
         ("link", ValueError, "unknown system"),
-        ("output", ValueError, "unknown output token"),
         ("warm", RuntimeError, "warm"),
     ],
 )
@@ -462,7 +449,7 @@ def test_failed_named_open_cleans_private_builds(
     inputs = dict(_INVENTORY)
     if fail_at == "link":
         inputs["inventory"] = [{"reg": "unknown", "sku": "S17"}]
-    spec = _inventory_spec(default_to="bad_output" if fail_at == "output" else "sku")
+    spec = _inventory_spec()
     with (
         patch.object(
             Resolver, "_start_background_warmup", side_effect=RuntimeError("warm")
@@ -492,7 +479,6 @@ def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, source: str
             "overlays": [
                 Overlay("codes", link_on=["iso3"], add_codes=["internal"], cache=False)
             ],
-            "default_to": "internal",
             "warm": False,
         }
     )
@@ -506,10 +492,10 @@ def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, source: str
         ) as resolver,
     ):
         assert isinstance(resolver, LocalResolver)
-        assert resolver.resolve("United Kingdom") == "Group7"
+        assert resolver.resolve("United Kingdom", to="internal") == "Group7"
 
 
-def test_named_overlay_ignores_layers_of_unregistered_domains(tmp_path):
+def test_named_overlay_ignores_layers_of_unselected_domains(tmp_path):
     with Resolver.from_records(
         [{"name": "Aster Marine"}], name="name", cache=False, warm=False
     ) as base:
@@ -523,14 +509,14 @@ def test_named_overlay_ignores_layers_of_unregistered_domains(tmp_path):
             update={
                 "datapack_id": unused_base.name,
                 "module_id": unused_base.name,
-                "domain_pack_id": "unregistered",
+                "domain_pack_id": "other",
             }
         ).to_file(unused_base / "metadata.json")
         metadata.model_copy(
             update={
                 "datapack_id": unused_overlay.name,
                 "module_id": unused_overlay.name,
-                "domain_pack_id": "unregistered",
+                "domain_pack_id": "other",
                 "pack_type": "overlay",
                 "base_module_ids": [unused_base.name],
                 "link_keys": ["name"],
@@ -540,6 +526,7 @@ def test_named_overlay_ignores_layers_of_unregistered_domains(tmp_path):
         spec = ResolverSpec(
             source="datapacks",
             datapack_paths=[path, unused_base, unused_overlay],
+            domains=["custom"],
             overlays=[
                 Overlay("updates", link_on=["name"], add_aliases="alias", cache=False)
             ],

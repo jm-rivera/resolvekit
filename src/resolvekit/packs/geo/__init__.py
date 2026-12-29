@@ -2,7 +2,6 @@
 
 from resolvekit.packs.geo.constraints import (
     GeoContainmentConstraint,
-    GeoMembershipConstraint,
     GeoTemporalConstraint,
     GeoTypeConstraint,
 )
@@ -29,7 +28,6 @@ __all__ = [
     "GeoFeatureExtractor",
     "GeoFeaturesV1",
     "GeoFuzzySource",
-    "GeoMembershipConstraint",
     "GeoNormalizer",
     "GeoPack",
     "GeoScorer",

@@ -6,11 +6,11 @@ import logging
 from pathlib import Path
 
 from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.errors import DataModuleNotFoundError
 from resolvekit.core.module_registry import (
     get_manifest_overrides,
     list_available_modules,
     load_module_metadata,
+    missing_module_error,
 )
 from resolvekit.core.remote import (
     cached_module_path,
@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 def download(target: str, *, force: bool = False) -> dict[str, Path]:
     """Download remote module data.
 
+    It loads only when named, as in
+    ``Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])``.
+
     Args:
         target: Module ID (``"geo.cities"``) or domain (``"geo"``)
         force: Re-download even if cached
@@ -37,7 +40,7 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 
 
 def download_all(*, force: bool = False) -> dict[str, Path]:
-    """Download all installed remote modules."""
+    """Download all installed remote modules. They load only when named."""
     available = list_available_modules()
     overrides = get_manifest_overrides()
     modules = {
@@ -100,6 +103,6 @@ def _resolve_download_targets(
             modules[module_id] = (metadata, path)
 
     if not modules:
-        raise DataModuleNotFoundError(target, searched=sorted(available))
+        raise missing_module_error(target, available)
 
     return modules

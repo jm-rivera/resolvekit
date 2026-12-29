@@ -14,16 +14,16 @@ import os
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import wraps
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from resolvekit._lazy import load_core
+from resolvekit.core.arguments import refuse_arguments
 from resolvekit.core.config import UNSET
 from resolvekit.core.config import configure as _configure_core
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
     from datetime import date
 
     from resolvekit.core.api.groups import Group, GroupList
@@ -52,10 +52,10 @@ def _reset_default_after_fork() -> None:
     Replace the singleton lock in case a vanished thread held it at fork.
     Subsequent singleton access in the child constructs a fresh resolver.
 
-    Do NOT call ``_default.close()`` here: the inherited SQLite connection
-    pool was opened by the parent; closing it from the child can deadlock
-    or write to the WAL under another process's lock. Drop the reference
-    and let GC run; the parent will close its own copy at exit.
+    Do NOT call ``_default.close()`` here: a thread that no longer exists may
+    hold one of the resolver's locks. Dropping the reference can free the
+    resolver at once. Its connection pools then leave the connections of the
+    parent open, and the parent closes them.
     """
     global _default, _default_pid, _lock
     _lock = threading.Lock()
@@ -126,46 +126,40 @@ def default() -> Resolver:
     """Return the active override or the singleton default resolver.
 
     The process default is created on first use with :meth:`Resolver.auto`
-    and reused until :func:`reset` or :func:`configure` is called.
+    and reused until :func:`reset` or :func:`configure` is called. It holds the
+    modules whose data ships with an installed package. Downloaded data loads by
+    name, as in ``Resolver.from_modules(module_ids=["geo.countries",
+    "geo.cities"])``.
     """
     return _get_default()
 
 
-def _reject_output_settings[**P](configure: Callable[P, None]) -> Callable[P, None]:
-    """Name the replacement when a removed output argument is passed."""
-
-    @wraps(configure)
-    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
-        removed = [name for name in ("default_to", "on_missing") if name in kwargs]
-        if removed:
-            raise TypeError(
-                f"configure() does not take {' or '.join(removed)}. "
-                'Use rk.to("iso3"), which returns a view with that output and '
-                "also takes on_missing=."
-            )
-        configure(*args, **kwargs)
-
-    return wrapper
-
-
-@_reject_output_settings
+@refuse_arguments(
+    default_to='use rk.to("iso3"), which returns a view with that output',
+    on_missing="pass it to rk.to()",
+)
 def configure(
     *,
     auto_download: bool | None | object = UNSET,
     cache_dir: str | Path | None | object = UNSET,
 ) -> None:
-    """Configure resolvekit runtime behavior and invalidate the singleton.
+    """Configure resolvekit runtime behavior and discard the default resolver.
 
-    Calling this function discards the cached default resolver so the next
-    lookup that uses the process default rebuilds it with the updated
-    configuration. Scoped bindings established by :func:`override` stay active.
+    The next lookup that uses the process default opens a new resolver with the
+    updated configuration. The old one is not closed: a resolver, view or group
+    obtained from it keeps working, and its connections are released when nothing
+    uses it. A result needs its resolver to be alive for ``explain()``, and for
+    shortcuts such as ``iso3`` when its ``entity`` is not populated. :func:`reset`
+    closes the resolver. Scoped bindings established by :func:`override` stay
+    active.
 
     Omitting a parameter leaves any previously configured value unchanged.
     The output of a lookup is not a process setting: use :func:`to`.
 
     Args:
-        auto_download: If True, remote packs are downloaded automatically
-            when needed. ``None`` resets to the default (disabled).
+        auto_download: If True, opening a resolver that names a remote module
+            downloads its data when it is missing. The default resolver names
+            none, so it never downloads. ``None`` resets to the default (disabled).
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
             ``None`` resets to the platform default (removes any custom path).
@@ -178,18 +172,21 @@ def configure(
         auto_download=auto_download,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         cache_dir=cache_dir,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     )
-    # Invalidate the singleton so the next call rebuilds with new config.
-    reset()
+    _take_default()
+
+
+def _take_default() -> Resolver | None:
+    """Discard the process default without closing it, and return it."""
+    global _default, _default_pid
+    with _lock:
+        taken, _default, _default_pid = _default, None, None
+    return taken
 
 
 def reset() -> None:
     """Close and discard the process default. Scoped bindings stay in place."""
-    global _default, _default_pid
-    with _lock:
-        if _default is not None:
-            _default.close()
-        _default = None
-        _default_pid = None
+    if (resolver := _take_default()) is not None:
+        resolver.close()
 
 
 atexit.register(reset)
@@ -221,11 +218,11 @@ def to(
     return _get_default().to(output, on_missing=on_missing)
 
 
+@refuse_arguments(as_result="omit to= for the result")
 def resolve(
     text: _LookupText | None,
     *,
-    to: _ResolveTarget = UNSET,
-    as_result: bool = False,
+    to: _ResolveTarget = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     from_system: str | None = None,
@@ -244,18 +241,13 @@ def resolve(
         text: The text or code to resolve.  ``str`` is used as-is.
             ``int`` and ``float`` are coerced to string (``840`` → ``"840"``;
             ``840.0`` → ``"840"``), matching the behaviour of :func:`bulk`
-            on numeric columns.  ``None`` returns a NO_MATCH result silently.
+            on numeric columns.  ``None`` is a text without a match.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
-            Omit or pass ``...`` to use the active resolver's ``default_to``.
-            When no default is set, both return a :class:`ResolutionResult`.
+            Omit it, or pass ``None``, for a :class:`ResolutionResult`.
             A list of names is a fallback chain that returns the first value the
             entity has. An entity with no value raises
             :class:`~resolvekit.errors.OutputMissingError`.
-            Pass ``None`` to always return a raw :class:`ResolutionResult`.
-        as_result: Return the full :class:`ResolutionResult` even when a
-            default output is configured — the readable equivalent of
-            ``to=None``.
         domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
             Only these are searched.
         context: Optional resolution context.
@@ -275,17 +267,13 @@ def resolve(
             leaves ties unbroken.
 
     Returns:
-        A :class:`~resolvekit.ResolutionResult` for an explicit raw request,
-        when ``text is None``, or when both the target and configured output
-        are absent. An explicit target returns the requested code, attribute,
-        or entity record, or ``None`` when nothing matches. A configured output
-        returns a string or ``None``.
+        A :class:`~resolvekit.ResolutionResult` without ``to``. With ``to``, the
+        requested code, attribute or entity record, or ``None`` when nothing
+        matches.
     """
-    effective_to = UNSET if to is ... else to
     return _get_default().resolve(
         text,
-        to=effective_to,
-        as_result=as_result,
+        to=to,
         domain=domain,
         context=context,
         from_system=from_system,
@@ -359,7 +347,7 @@ def resolve_id(
 def bulk(
     *,
     values: Any,
-    to: Any = UNSET,
+    to: Any = None,
     on_missing: Any = UNSET,
     output: Literal["series", "record", "frame"] = "series",
     domain: str | list[str] | None = None,
@@ -383,13 +371,9 @@ def bulk(
             or dict — resolves the values and returns a same-keyed dict).
         to: Optional pivot target (same semantics as scalar ``resolve()``,
             including a fallback list).
-            Omit to use the active resolver's ``default_to``.
-        on_missing: Miss policy override for the default output spec.
-            Omit to inherit the resolver's configured ``on_missing`` policy.
-            ``"auto"`` (default when using a spec) = raise for scalar
-            resolve/snap, null + ``UserWarning`` for bulk; ``"raise"`` raises
-            ``OutputMissingError`` on the first missing row; ``"null"``
-            returns ``None`` per row.
+        on_missing: Miss policy of ``to``. Omitted, ``"auto"`` or ``"null"``
+            returns ``None`` per row; ``"raise"`` raises
+            ``OutputMissingError`` on the first missing row.
         domain: Optional domain filter.
         context: Optional resolution context.
         output: Output shape — ``"series"`` (default), ``"record"``
@@ -426,15 +410,13 @@ def bulk(
             resolver's ``default_timeout``, if it has one.
 
     Returns:
-        :class:`~resolvekit.core.model.bulk_result.BulkResult` or native
-        series/list when a pivot spec is active.
+        :class:`~resolvekit.core.model.bulk_result.BulkResult`, or a native
+        series/list with ``to``.
     """
-    effective_to = UNSET if to is ... else to
-    effective_on_missing = UNSET if on_missing is ... else on_missing
     return _get_default().bulk(
         values=values,
-        to=effective_to,
-        on_missing=effective_on_missing,
+        to=to,
+        on_missing=on_missing,
         output=output,
         domain=domain,
         context=context,
@@ -455,7 +437,7 @@ def snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = UNSET,
+    to: Any = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     timeout: float | None = None,
@@ -473,8 +455,7 @@ def snap(
             must resemble one of those names or lead to the candidate in an
             unrestricted search, and must not exactly name an entity outside
             *candidates*. A larger value accepts looser matches.
-        to: Optional pivot (same semantics as :func:`resolve`).
-            Omit to use the active resolver's ``default_to``.
+        to: Optional pivot, as in :func:`resolve`. Omit for the entity ID.
         domain: Optional domain filter.
         context: Optional resolution context.
         timeout: Time budget in seconds for the whole call, including the
@@ -484,20 +465,18 @@ def snap(
             not limit the search.
 
     Returns:
-        The closest matching candidate (entity_id by default, pivoted when a
-        default spec is set, or pivoted via ``to``), or ``None`` when no
-        candidate is accepted.
+        The entity ID of the closest matching candidate, or its output for
+        ``to``. ``None`` when no candidate is accepted.
 
     Raises:
         ResolutionError: If ``timeout`` runs out, or the lookup of a candidate
             label fails.
     """
-    effective_to = UNSET if to is ... else to
     return _get_default().snap(
         query=query,
         candidates=candidates,
         max_distance=max_distance,
-        to=effective_to,
+        to=to,
         domain=domain,
         context=context,
         timeout=timeout,
@@ -637,6 +616,8 @@ def modules() -> list[ModuleInfo]:
 
     Returns the full catalog: bundled modules (always available) plus
     remote modules (``is_available=True`` only when their data is on disk).
+    The default resolver leaves out remote modules, available or not. Name them
+    in :meth:`Resolver.from_modules` to load them.
 
     Returns:
         List of :class:`~resolvekit.core.api.modules.ModuleInfo`, sorted by
@@ -650,6 +631,10 @@ def modules() -> list[ModuleInfo]:
 
 def download(target: str, *, force: bool = False) -> dict[str, Path]:
     """Download remote module data.
+
+    The default resolver does not load it. Name the modules that you need, as in
+    ``Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])``. To use
+    them in module-level functions too, pass that resolver to :func:`override`.
 
     Args:
         target: Module ID (``"geo.cities"``) or domain (``"geo"``)
@@ -666,6 +651,8 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 
 def download_all(*, force: bool = False) -> dict[str, Path]:
     """Download all installed remote modules.
+
+    The default resolver does not load them. See :func:`download`.
 
     Args:
         force: Re-download even if cached
@@ -760,13 +747,13 @@ def parse(
     )
 
 
+@refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
 def suggest(
     prefix: str,
     *,
     top_k: int = 10,
     domain: str | list[str] | None = None,
     entity_type: str | list[str] | None = None,
-    context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
     fuzzy: Literal["auto", "always", "never"] = "auto",
     timeout: float | None = None,
@@ -782,17 +769,8 @@ def suggest(
         domain: Domain pack filter (e.g. ``"geo"``).
         entity_type: Sub-type filter within a domain (e.g. ``"geo.country"``).
             Accepts a single string or list.
-        context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
-            Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
-            name like ``"France"``), ``entity_types``, ``parent_ids``,
-            ``languages``, ``attributes`` (pack-specific escape hatch), and
-            ``as_of``. An empty dict is treated as no context. Unknown keys raise
-            ``UnknownContextKeyError`` listing the valid keys.
-            context is validated for shape but does not yet affect suggest ranking.
         to: Output code system or name variant for ``display`` (e.g. ``"iso3"``),
-            or a fallback list. ``None`` (default) renders ``display`` with the
-            resolver's ``default_to``, or with ``canonical_name`` when it has
-            none.
+            or a fallback list. ``None`` (default) gives ``canonical_name``.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
             or ``"never"``.
         timeout: Per-call time budget in seconds. ``0`` returns ``[]``. ``None``
@@ -807,7 +785,6 @@ def suggest(
         top_k=top_k,
         domain=domain,
         entity_type=entity_type,
-        context=context,
         to=to,
         fuzzy=fuzzy,
         timeout=timeout,

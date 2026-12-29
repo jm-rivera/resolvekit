@@ -215,10 +215,10 @@ def test_geo_scope_is_used_for_stop_conditions_and_recovery():
         warm=False,
     ) as resolver:
         match = resolver.resolve(
-            "Australia", context={"entity_types": ["geo.subregion"]}, as_result=True
+            "Australia", context={"entity_types": ["geo.subregion"]}
         )
         assert match.entity_id == "m49/053"
-        miss = resolver.resolve("Frnace", context={"country": "DE"}, as_result=True)
+        miss = resolver.resolve("Frnace", context={"country": "DE"})
         assert miss.status == ResolutionStatus.NO_MATCH
         assert not miss.candidates
         assert not miss.refinement_hints
@@ -374,29 +374,19 @@ def test_built_in_constraints_let_sources_stop_early(pack):
     assert undeclared == []
 
 
-@pytest.mark.parametrize("difference", [-0.001, 0.0, 0.001])
-def test_competing_ambiguity_can_block_a_higher_tier_single(
-    geo_test_datapack, difference
-):
+def test_competing_ambiguity_yields_to_a_higher_tier_single(geo_test_datapack):
     with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
         runner = resolver._runner
         assert isinstance(runner, MultiPackRunner)
         exact = _contender("exact", MatchTier.EXACT_NAME, 0.85)
-        ambiguous = _contender(
-            "uncertain", MatchTier.FTS, 0.85 + difference, ambiguous=True
-        )
+        ambiguous = _contender("uncertain", MatchTier.FTS, 0.86, ambiguous=True)
         weak = _contender("weak", MatchTier.FUZZY, 0.5)
         for order in permutations((exact, ambiguous, weak)):
             result, winner = runner._merge_multiple_results(
                 {item.pack_id: item for item in order}, ResolutionContext()
             )
-            if difference < 0:
-                assert result == exact
-                assert winner == "exact"
-            else:
-                assert winner is None
-                assert result.is_ambiguous
-                assert {c.pack_id for c in result.candidates} == {"exact", "uncertain"}
+            assert result == exact
+            assert winner == "exact"
 
 
 @pytest.mark.parametrize("difference", [-0.05, -0.001, 0.0])
@@ -532,7 +522,6 @@ def test_exact_match_survives_truncated_fulltext_in_another_pack():
         records("org", companies) as org,
         Resolver.from_datapacks(
             datapack_paths=[r._selection.bases[0].load_path for r in (geo, org)],
-            routing_mode="hybrid",
             warm=False,
         ) as resolver,
     ):
@@ -569,7 +558,7 @@ def test_bundled_match_is_not_lost_to_another_pack(bundled, text, context, expec
 
 @pytest.mark.parametrize("code", ["GBR", "DNK", "BHR", "USA"])
 def test_country_code_out_of_scope_is_not_matched_to_an_org(bundled, code):
-    result = bundled.resolve(code, context={"country": "KE"}, as_result=True)
+    result = bundled.resolve(code, context={"country": "KE"})
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.pack_id == "geo"
 

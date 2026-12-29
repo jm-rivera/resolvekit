@@ -70,7 +70,9 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
     "DataPackNormalizerVersionError": lambda cls: cls(
         expected="2", found="1", module_id="geo.countries"
     ),
-    "DataPackNotAvailableError": lambda cls: cls(["geo.cities"], 12.0),
+    "DataPackNotAvailableError": lambda cls: cls(
+        ["geo.cities"], 12.0, other_release_module_ids=["geo.cities"]
+    ),
     "DataPackRuntimeVersionError": lambda cls: cls(
         required_version="2.0", installed_version="1.0", module_id="geo.countries"
     ),
@@ -78,7 +80,12 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
     "IncompatibleFeatureSchemaError": lambda cls: cls(
         pack_id="geo", datapack_version="1", extractor_version="2"
     ),
-    "IncompatibleVersionError": lambda cls: cls("1.0.0", "2.0.0", "schema"),
+    "IncompatibleVersionError": lambda cls: cls(
+        module_id="geo.countries",
+        field="entity_schema_version",
+        found="2.0",
+        supported="1.0",
+    ),
     "InvalidKeyError": lambda cls: cls("iso3", "?", "bad key"),
     "MissingModuleDependencyError": lambda cls: cls("geo.cities", ["geo.admin1"]),
     "ModuleConflictError": lambda cls: cls(
@@ -186,12 +193,14 @@ def test_ambiguous_link_error_message_contains_context() -> None:
 
 def test_incompatible_version_error_stores_versions() -> None:
     error = IncompatibleVersionError(
-        base_version="1.0.0",
-        overlay_version="2.0.0",
+        module_id="geo.countries",
         field="entity_schema_version",
+        found="2.0",
+        supported="1.0",
     )
-    assert error.base_version == "1.0.0"
-    assert error.overlay_version == "2.0.0"
+    assert error.module_id == "geo.countries"
+    assert error.found == "2.0"
+    assert error.supported == "1.0"
     assert error.field == "entity_schema_version"
 
 

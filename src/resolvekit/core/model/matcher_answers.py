@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities._declarations import Match
@@ -69,11 +69,12 @@ class MentionScope:
 class RowAnswers:
     """The answers that apply to one row.
 
-    They come from exact matchers or from inexact ones, because an exact answer
-    leaves nothing to ask an inexact matcher.
+    The matches come from exact matchers or from inexact ones, because an exact one
+    leaves nothing to ask an inexact matcher. Rejections come from exact matchers,
+    and can stand beside suggestions for the other domains.
 
     Attributes:
-        exact: Whether an exact matcher answered or rejected the text.
+        exact: Whether an exact matcher spoke, and no inexact one gave a match.
         answers: The matches, in the order of the matchers.
         rejections: The rejections, in the order of the matchers.
         failed: The name of the matcher that failed, or None.
@@ -108,6 +109,16 @@ class RowAnswers:
     def rejected_domains(self) -> frozenset[str]:
         """The domains in which the text names no entity, by a matcher's answer."""
         return frozenset().union(*(reply.domains for reply in self.rejections))
+
+    def open_domains(self, domains: frozenset[str]) -> frozenset[str]:
+        """Return the *domains* in which no matcher rejects the text."""
+        return domains - self.rejected_domains
+
+    def after_rejections(self, earlier: RowAnswers | None) -> RowAnswers:
+        """Return these answers of inexact matchers with the *earlier* rejections."""
+        if earlier is None or not earlier.rejections:
+            return self
+        return replace(self, rejections=earlier.rejections, exact=not self.answers)
 
     def describe(self) -> list[str]:
         """Return each reply as text, or the failure, with the matcher's name."""

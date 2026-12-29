@@ -9,7 +9,7 @@ from threading import Event
 import pytest
 
 import resolvekit as rk
-from resolvekit import Resolver, SentinelBlocklist
+from resolvekit import AmbiguousResolutionError, Resolver, SentinelBlocklist
 from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
@@ -20,7 +20,6 @@ from resolvekit.capabilities import (
     PreferTypes,
     ResolverSettings,
 )
-from resolvekit.core.engine.router import RoutingMode
 from resolvekit.core.model import ReasonCode
 from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit.packs.custom.sources import CustomExactCodeSource
@@ -79,8 +78,6 @@ def test_direct_construction_and_independent_variant():
 def test_profile_shows_open_settings():
     with catalogue() as resolver:
         settings = resolver.profile.settings
-        assert settings.routing_mode == "auto"
-        assert settings.default_to is None
         assert settings.default_timeout is None
         assert settings.normalizer == NormalizationProfile()
         assert settings.default_blocklist
@@ -88,11 +85,8 @@ def test_profile_shows_open_settings():
         size = settings.blocklist_size
     with (
         catalogue(
-            routing_mode=RoutingMode.HYBRID,
             max_query_length=50,
             default_timeout=5,
-            default_to=["reg", "name"],
-            on_missing="null",
             normalizer=ShoutNormalizer(),
             sentinel_blocklist=SentinelBlocklist(extra={"nothing"}),
         ) as resolver,
@@ -100,11 +94,8 @@ def test_profile_shows_open_settings():
     ):
         for opened in (resolver, peer):
             assert opened.profile.settings == ResolverSettings(
-                routing_mode=RoutingMode.HYBRID,
                 max_query_length=50,
                 default_timeout=5.0,
-                default_to=("reg", "name"),
-                on_missing="null",
                 normalizer="ShoutNormalizer",
                 blocklist_size=size + 1,
                 default_blocklist=False,
@@ -183,12 +174,15 @@ def test_bad_plan_fails_without_losing_baseline(selection):
         Resolver.from_records,
     ],
 )
-def test_threshold_argument_names_its_replacement(constructor):
+def test_removed_argument_names_its_replacement(constructor):
     with pytest.raises(TypeError, match=r"ConfidenceThreshold\(\.\.\.\)"):
         constructor(confidence_threshold=None)
     # Resolver() takes a runner and no capabilities.
     with pytest.raises(TypeError, match="decision policy of the runner"):
         Resolver(confidence_threshold=None)
+    for opened in (constructor, Resolver):
+        with pytest.raises(TypeError, match="domain="):
+            opened(routing_mode="auto")
 
 
 def test_capabilities_cannot_be_none():
@@ -218,7 +212,7 @@ def twins(**kwargs):
 
 def test_resolver_preference_yields_to_the_call():
     with (
-        twins(capabilities=[ConfidenceThreshold(0.5)]) as base,
+        twins(attrs=["key"], capabilities=[ConfidenceThreshold(0.5)]) as base,
         base.variant(
             capabilities=[*base.capabilities, PreferTypes("fund")]
         ) as resolver,
@@ -229,16 +223,17 @@ def test_resolver_preference_yields_to_the_call():
         assert resolver.fingerprint() != base.fingerprint()
         assert resolver.require_id("Twin") == "twin/B"
 
-        view = resolver.to("name")
+        view = resolver.to("key")
+        assert view.resolve("Twin") == "B"
+        assert view.resolve("Twin", prefer_types="company") == "A"
+        with pytest.raises(AmbiguousResolutionError):
+            view.resolve("Twin", prefer_types=None)
         calls = {
             "resolve": lambda **rule: resolver.resolve("Twin", **rule).entity_id,
             "resolve_id": lambda **rule: resolver.resolve_id(
                 "Twin", on_ambiguous="null", **rule
             ),
             "bulk": lambda **rule: resolver.bulk(values=["Twin"], **rule)[0].entity_id,
-            "view": lambda **rule: (
-                view.resolve("Twin", as_result=True, **rule).entity_id
-            ),
             "view id": lambda **rule: view.resolve_id(
                 "Twin", on_ambiguous="null", **rule
             ),

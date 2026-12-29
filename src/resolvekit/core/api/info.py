@@ -16,8 +16,6 @@ class ResolverInfo(BaseModel):
 
     Attributes:
         domains: Sorted tuple of loaded domain pack IDs.
-        routing_mode: Router mode string (``"auto"``, ``"explicit"``,
-            ``"hybrid"``).
         max_query_length: Maximum query length before truncation.
         closed: Whether the resolver has been closed.
         resolvekit_version: Installed library version string.
@@ -31,13 +29,13 @@ class ResolverInfo(BaseModel):
             cache is off.
         modules: Catalog of all installed modules, populated from the
             manifest on each ``info`` access.  Empty tuple when the manifest
-            cannot be read.
+            cannot be read.  An available remote module is loaded only if the
+            resolver names it; ``data_versions`` has the loaded modules.
     """
 
     model_config = ConfigDict(frozen=True)
 
     domains: tuple[str, ...]
-    routing_mode: str
     max_query_length: int
     closed: bool
     resolvekit_version: str
@@ -51,7 +49,6 @@ class ResolverInfo(BaseModel):
         return (
             f"ResolverInfo(domains={list(self.domains)!r}, "
             f"data_version={ver!r}, "
-            f"routing_mode={self.routing_mode!r}, "
             f"closed={self.closed})"
         )
 
@@ -71,7 +68,6 @@ class ResolverInfo(BaseModel):
 
         rows.append(_row("resolvekit_version", self.resolvekit_version))
         rows.append(_row("data_version", self.data_version or "<none>"))
-        rows.append(_row("routing_mode", self.routing_mode))
         rows.append(_row("max_query_length", str(self.max_query_length)))
         rows.append(_row("closed", str(self.closed).lower()))
 
@@ -121,7 +117,6 @@ class ResolverInfo(BaseModel):
 def build_resolver_info(
     *,
     domains: tuple[str, ...],
-    routing_mode: str,
     max_query_length: int,
     closed: bool,
     resolvekit_version: str,
@@ -136,7 +131,6 @@ def build_resolver_info(
 
     Args:
         domains: Sorted tuple of loaded domain pack IDs.
-        routing_mode: Router mode string (e.g. ``"auto"``, ``"explicit"``).
         max_query_length: Maximum query length before truncation.
         closed: Whether the resolver has been closed.
         resolvekit_version: Installed library version string.
@@ -163,7 +157,6 @@ def build_resolver_info(
 
     return ResolverInfo(
         domains=domains,
-        routing_mode=routing_mode,
         max_query_length=max_query_length,
         closed=closed,
         resolvekit_version=resolvekit_version,

@@ -163,3 +163,23 @@ def test_run_calibration_constructs_config(
     with best_json.open(encoding="utf-8") as fh:
         data = json.load(fh)
     assert "domain" in data, "Saved calibrator JSON should contain 'domain' key"
+
+
+def test_run_calibration_missing_examples_file_raises(
+    geo_datapack: Path, tmp_path: Path
+) -> None:
+    from resolvekit.core.api import Resolver
+
+    config = CalibrationRunConfig(
+        domain="geo",
+        build_resolver=lambda *, datapacks_root: Resolver.from_datapacks(
+            datapack_paths=[geo_datapack]
+        ),
+        fit_methods=_stub_fit_methods,
+        output_subdir="geo",
+        output_dir=tmp_path / "output",
+        examples_jsonl=tmp_path / "missing.jsonl",
+    )
+
+    with pytest.raises(FileNotFoundError, match=r"missing\.jsonl"):
+        run_calibration(config=config, adapters=["synthetic"])

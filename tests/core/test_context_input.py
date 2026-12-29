@@ -1,7 +1,7 @@
 """Tests for coerce_context, the context channel and its coercion.
 
 Covers:
-- dict accepted on resolve/suggest (surface-level smoke)
+- dict accepted on resolve (surface-level smoke)
 - an empty dict is treated as no context
 - typo'd key raises UnknownContextKeyError with valid-keys list and close-match hint
 - {"country": "France"} resolves to ISO code via the country tier
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -35,6 +36,9 @@ class _StoreReadError(RuntimeError):
 
 
 class _StubStore:
+    def context_keys(self, domains: frozenset[str] | None) -> frozenset[str]:
+        return _VALID_CONTEXT_KEYS
+
     def get_entity(self, entity_id: str) -> None:
         raise _StoreReadError(
             "store accessed during key-typo coercion — should not happen"
@@ -60,7 +64,6 @@ class TestValidContextKeys:
             "entity_types",
             "parent_ids",
             "country",
-            "languages",
             "attributes",
         }
         assert expected <= _VALID_CONTEXT_KEYS
@@ -72,16 +75,16 @@ class TestValidContextKeys:
 class TestNoneAndEmptyDict:
     def test_none_returns_none(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
-        assert coerce_context(None, resolver=resolver) is None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        assert coerce_context(None, resolver=resolver, domains=None) is None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     def test_empty_dict_returns_none(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
-        assert coerce_context({}, resolver=resolver) is None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        assert coerce_context({}, resolver=resolver, domains=None) is None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     def test_resolution_context_passthrough(self) -> None:
         ctx = ResolutionContext(country="FR")
         resolver = _StubResolver()  # type: ignore[arg-type]
-        result = coerce_context(ctx, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        result = coerce_context(ctx, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         assert result is ctx
 
 
@@ -89,7 +92,7 @@ class TestUnknownKeyError:
     def test_single_typo_raises_before_store_access(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
         with pytest.raises(UnknownContextKeyError) as exc_info:
-            coerce_context({"countyr": "FR"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+            coerce_context({"countyr": "FR"}, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         err = exc_info.value
         assert "countyr" in str(err)
         assert "country" in (err.hint or "")
@@ -98,7 +101,7 @@ class TestUnknownKeyError:
     def test_valid_keys_list_in_hint(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
         with pytest.raises(UnknownContextKeyError) as exc_info:
-            coerce_context({"zzz_unknown": "x"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+            coerce_context({"zzz_unknown": "x"}, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         err = exc_info.value
         for key in _VALID_CONTEXT_KEYS_SORTED:
             assert key in (err.hint or ""), f"{key!r} missing from hint: {err.hint!r}"
@@ -106,7 +109,9 @@ class TestUnknownKeyError:
     def test_multiple_unknown_keys(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
         with pytest.raises(UnknownContextKeyError) as exc_info:
-            coerce_context({"countyr": "FR", "zzz_bad": "x"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+            coerce_context(
+                {"countyr": "FR", "zzz_bad": "x"}, resolver=resolver, domains=None
+            )  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         err = exc_info.value
         assert "countyr" in str(err)
         assert "zzz_bad" in str(err)
@@ -116,7 +121,7 @@ class TestUnknownKeyError:
         resolver = _StubResolver()  # type: ignore[arg-type]
         # _StoreReadError would propagate if coerce_context reached the store.
         with pytest.raises(UnknownContextKeyError):
-            coerce_context({"countyr": "FR"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+            coerce_context({"countyr": "FR"}, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
 
 class TestUnknownContextKeyErrorClass:
@@ -145,31 +150,34 @@ class TestUnknownContextKeyErrorClass:
 class TestValidDictCoercion:
     def test_iso_code_country_passthrough(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
-        result = coerce_context({"country": "FR"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        result = coerce_context({"country": "FR"}, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         assert result is not None
         assert result.country == "FR"
 
     def test_iso3_code_country_passthrough(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
-        result = coerce_context({"country": "FRA"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        result = coerce_context({"country": "FRA"}, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         assert result is not None
         assert result.country == "FRA"
 
     def test_entity_types_coerced(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
-        result = coerce_context({"entity_types": {"geo.country"}}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        result = coerce_context(
+            {"entity_types": {"geo.country"}}, resolver=resolver, domains=None
+        )  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         assert result is not None
         assert result.entity_types == frozenset({"geo.country"})
 
     def test_mixed_valid_fields(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
         result = coerce_context(
-            {"country": "US", "languages": ["en"]},
+            {"country": "US", "parent_ids": ["country/USA"]},
+            domains=None,
             resolver=resolver,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         )
         assert result is not None
         assert result.country == "US"
-        assert result.languages == ["en"]
+        assert result.parent_ids == ["country/USA"]
 
 
 class TestAmbiguousHintDictForm:
@@ -221,20 +229,23 @@ class TestSuggestExport:
         params = list(sig.parameters)
         assert params[0] == "prefix"
 
-    def test_suggest_key_validation_before_store_access(self) -> None:
-        """suggest() with a bad key raises UnknownContextKeyError without resolving."""
-        from resolvekit.core.api.query.context import coerce_context
-        from resolvekit.core.errors import UnknownContextKeyError
+    @pytest.mark.parametrize("where", ["module", "resolver"])
+    def test_suggest_refuses_context_and_names_replacements(
+        self, where: str, tmp_path: Path
+    ) -> None:
+        import resolvekit as rk
+        from resolvekit import Resolver
 
-        resolver = _StubResolver()  # type: ignore[arg-type]
-        with pytest.raises(UnknownContextKeyError):
-            coerce_context({"countyr": "FR"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        with Resolver.from_datapacks(
+            datapack_paths=[_build_country_datapack(tmp_path)], warm=False
+        ) as resolver:
+            suggest = rk.suggest if where == "module" else resolver.suggest
+            with pytest.raises(TypeError, match=r"domain=.*entity_type="):
+                suggest("Fra", context={"country": "FR"})
 
 
-def _build_country_datapack(tmp_path: Path) -> Path:  # noqa: F821
+def _build_country_datapack(tmp_path: Path) -> Path:
     """Build a minimal geo datapack with France, Georgia, and both Koreas."""
-    from pathlib import Path
-
     from resolvekit.core.datapack import NORMALIZER_VERSION
 
     pack_dir = Path(tmp_path) / "country_name_pack"
@@ -341,7 +352,9 @@ class TestResolveCountryName:
     """Tests for _resolve_country_name called via coerce_context."""
 
     def test_france_resolves_to_fr(self, country_name_resolver) -> None:
-        result = coerce_context({"country": "France"}, resolver=country_name_resolver)
+        result = coerce_context(
+            {"country": "France"}, resolver=country_name_resolver, domains=None
+        )
         assert result is not None
         assert result.country == "FR"
 
@@ -349,7 +362,9 @@ class TestResolveCountryName:
         self, country_name_resolver
     ) -> None:
         """'Georgia' resolves to the country GEO (iso2 GE), not the US state."""
-        result = coerce_context({"country": "Georgia"}, resolver=country_name_resolver)
+        result = coerce_context(
+            {"country": "Georgia"}, resolver=country_name_resolver, domains=None
+        )
         assert result is not None
         assert result.country == "GE"
 
@@ -358,7 +373,9 @@ class TestResolveCountryName:
     ) -> None:
         """'Korea' matches both KP and KR."""
         with pytest.raises(ValueError) as exc_info:
-            coerce_context({"country": "Korea"}, resolver=country_name_resolver)
+            coerce_context(
+                {"country": "Korea"}, resolver=country_name_resolver, domains=None
+            )
         msg = str(exc_info.value)
         assert "ambiguous" in msg
         assert "did you mean" in msg
@@ -368,7 +385,9 @@ class TestResolveCountryName:
         self, country_name_resolver
     ) -> None:
         with pytest.raises(ValueError) as exc_info:
-            coerce_context({"country": "Atlantis"}, resolver=country_name_resolver)
+            coerce_context(
+                {"country": "Atlantis"}, resolver=country_name_resolver, domains=None
+            )
         msg = str(exc_info.value)
         assert "cannot resolve country name" in msg
         assert "Atlantis" in msg

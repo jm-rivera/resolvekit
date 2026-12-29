@@ -26,7 +26,14 @@ from resolvekit import (
     UnknownCodeSystemError,
     UnknownGroupSourceError,
 )
-from resolvekit.capabilities import DefaultMatching, Match, Matcher, Question
+from resolvekit.capabilities import (
+    DefaultMatching,
+    ForDomain,
+    Match,
+    Matcher,
+    Question,
+    Reject,
+)
 from resolvekit.core.api import group_columns, group_values, groups
 from resolvekit.core.groups import catalogue, lookup
 from resolvekit.core.module_registry import get_module_path
@@ -629,6 +636,55 @@ def test_what_can_change_is_matched_again(matched):
             for _ in range(2):
                 assert resolver.group("EU").contains("Frankreich")
         assert matched == [["Frankreich"]] * 2, option
+
+
+def test_exact_matchers_come_before_the_names_of_members():
+    """A column of a group is read as ``bulk()`` reads it."""
+    said = {
+        "France": Reject(),
+        "country/ESP": Reject(),
+        "Africa, regional": Reject(),
+        "Italy": [Match(id="country/KEN")],
+        "zzqx": [Match(id="country/DEU")],
+    }
+    asked = []
+
+    def answer(questions: list[Question]) -> list[list[Match] | Reject]:
+        asked.extend(question.text for question in questions)
+        return [said.get(question.text, []) for question in questions]
+
+    register = Matcher("register", answer, evidence="exact")
+    values = [*said, "Austria"]
+    inside = [False, False, False, False, True, True]
+    for scoped in (register, ForDomain("geo", [register])):
+        with Resolver.auto(
+            domains=["geo", "org"],
+            warm=False,
+            capabilities=[DefaultMatching(), scoped],
+        ) as resolver:
+            with pytest.warns(UserWarning):
+                assert resolver.group("EU").contains(values) == inside
+            with pytest.warns(UserWarning):
+                groups = resolver.group_of(values, source=INCOME)
+            assert groups[:4] == [None] * 4
+            assert groups[4:] == [HIGH] * 2
+            # A lookup in a code system asks no matcher.
+            asked.clear()
+            assert resolver.group("EU").contains(["FRA"], from_system="iso3") == [True]
+            assert asked == []
+    with (
+        Resolver.auto(
+            domains=["geo", "org"],
+            warm=False,
+            capabilities=[DefaultMatching(), ForDomain("org", [register])],
+        ) as resolver,
+        warnings.catch_warnings(),
+    ):
+        warnings.simplefilter("ignore")
+        # What org rejects can still be a country.
+        assert resolver.group("EU").contains(["France", "country/ESP"]) == [True] * 2
+        africa = resolver.group("Africa", source="OECD")
+        assert africa.contains(["Africa, regional"]) == [True]
 
 
 def test_a_text_is_matched_again_after_a_search_failed(monkeypatch, matched):

@@ -13,7 +13,7 @@ Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and t
 ```
 
 !!! note
-    Nairobi is not detected on a fresh bundled-only install. Detection is dictionary-first over the **loaded packs**. The bundled wheel includes countries, regions, continents, and continental unions — but not cities. Download the `geo.cities` pack to detect city spans like Nairobi. Results vary once remote packs are downloaded — additional spans may appear as ambiguous (with `entity_id=None`) when packs add new candidate matches.
+    The default resolver does not detect Nairobi. Detection is dictionary-first over the **loaded packs**. The bundled wheel includes countries, regions, continents, and continental unions — but not cities. To detect city spans like Nairobi, download the `geo.cities` pack and call `parse()` on `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. With more packs loaded, additional spans may appear as ambiguous (with `entity_id=None`), because packs add new candidate matches.
 
 ## Basic usage
 

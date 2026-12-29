@@ -11,6 +11,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from benchmarks.build.sources.geonames import COUNTRY_INFO_URL, GEONAMES_URL, build
 from resolvekit.core.model import EntityRecord
 from tests.conftest import MockEntityStore
@@ -46,7 +48,7 @@ def _build_country_info_file(tmp_path: Path, rows: list[tuple[str, str]]) -> Pat
 def _make_download_side_effect(alt_zip: Path, country_info: Path):
     """Return a download stub keyed on the ``url`` argument."""
 
-    def _download(*, url: str, cache_dir: Path | None) -> Path:
+    def _download(url: str, cache_dir: Path | None) -> Path:
         if url == GEONAMES_URL:
             return alt_zip
         if url == COUNTRY_INFO_URL:
@@ -107,7 +109,9 @@ def test_build_canonical_alias_casenoise(tmp_path: Path) -> None:
     store = _make_gbr_store()
 
     side_effect = _make_download_side_effect(zip_path, country_info)
-    with patch("benchmarks.build.sources.geonames._download", side_effect=side_effect):
+    with patch(
+        "benchmarks.build.sources.geonames.download_geonames", side_effect=side_effect
+    ):
         rows = build(store=store, languages=["en"])
 
     by_query = {r.text: r for r in rows}
@@ -150,7 +154,9 @@ def test_build_skips_isolanguages(tmp_path: Path) -> None:
     store = _make_gbr_store()
 
     side_effect = _make_download_side_effect(zip_path, country_info)
-    with patch("benchmarks.build.sources.geonames._download", side_effect=side_effect):
+    with patch(
+        "benchmarks.build.sources.geonames.download_geonames", side_effect=side_effect
+    ):
         rows = build(store=store, languages=["en"])
 
     assert rows == []
@@ -167,7 +173,9 @@ def test_build_language_filter(tmp_path: Path) -> None:
     store = _make_gbr_store()
 
     side_effect = _make_download_side_effect(zip_path, country_info)
-    with patch("benchmarks.build.sources.geonames._download", side_effect=side_effect):
+    with patch(
+        "benchmarks.build.sources.geonames.download_geonames", side_effect=side_effect
+    ):
         rows = build(store=store)
 
     queries = {r.text for r in rows}
@@ -175,19 +183,38 @@ def test_build_language_filter(tmp_path: Path) -> None:
     assert "英国" not in queries
 
 
-def test_build_returns_empty_when_countryinfo_missing(tmp_path: Path) -> None:
+def test_build_raises_when_countryinfo_has_no_countries(tmp_path: Path) -> None:
     tsv_rows = [["1", "2635167", "en", "United Kingdom", "", "", "", "", "", ""]]
     zip_path = _build_geonames_zip(tmp_path, tsv_rows)
-    # A comment-only countryInfo file gives an empty mapping.
     country_info = tmp_path / "countryInfo.txt"
     country_info.write_text("# no data\n", encoding="utf-8")
     store = _make_gbr_store()
 
     side_effect = _make_download_side_effect(zip_path, country_info)
-    with patch("benchmarks.build.sources.geonames._download", side_effect=side_effect):
-        rows = build(store=store, languages=["en"])
+    with (
+        patch(
+            "benchmarks.build.sources.geonames.download_geonames",
+            side_effect=side_effect,
+        ),
+        pytest.raises(ValueError, match=r"countryInfo\.txt"),
+    ):
+        build(store=store, languages=["en"])
 
-    assert rows == []
+
+def test_build_raises_on_broken_zip(tmp_path: Path) -> None:
+    zip_path = tmp_path / "alternateNames.zip"
+    zip_path.write_bytes(b"not a zip")
+    country_info = _build_country_info_file(tmp_path, [("GB", "2635167")])
+
+    side_effect = _make_download_side_effect(zip_path, country_info)
+    with (
+        patch(
+            "benchmarks.build.sources.geonames.download_geonames",
+            side_effect=side_effect,
+        ),
+        pytest.raises(zipfile.BadZipFile),
+    ):
+        build(store=_make_gbr_store(), languages=["en"])
 
 
 def test_build_respects_limit(tmp_path: Path) -> None:
@@ -200,19 +227,17 @@ def test_build_respects_limit(tmp_path: Path) -> None:
     store = _make_gbr_store()
 
     side_effect = _make_download_side_effect(zip_path, country_info)
-    with patch("benchmarks.build.sources.geonames._download", side_effect=side_effect):
+    with patch(
+        "benchmarks.build.sources.geonames.download_geonames", side_effect=side_effect
+    ):
         rows = build(store=store, languages=["en"], limit=1)
 
     assert len(rows) == 1
 
 
-def test_build_returns_empty_on_download_failure() -> None:
-    store = _make_gbr_store()
-
-    with patch(
-        "benchmarks.build.sources.geonames._download",
-        side_effect=OSError("network down"),
+def test_build_raises_on_download_failure() -> None:
+    with (
+        patch("pooch.retrieve", side_effect=OSError("network down")),
+        pytest.raises(OSError, match="network down"),
     ):
-        rows = build(store=store, languages=["en"])
-
-    assert rows == []
+        build(store=_make_gbr_store(), languages=["en"])

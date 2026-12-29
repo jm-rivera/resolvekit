@@ -60,12 +60,8 @@ for ent in doc.ents:
     if ent.label_ not in {"GPE", "LOC", "ORG"}:
         continue
 
-    # as_result=True returns a ResolutionResult regardless of any default_to
-    # view configured on the resolver. Without it, a resolver built with
-    # default_to="iso3" would return a string (or None) instead of a result
-    # object, and you'd lose entity_id and confidence.
-    res = resolver.resolve(ent.text, as_result=True)
-    if res is None or res.entity_id is None:
+    res = resolver.resolve(ent.text)
+    if res.entity_id is None:
         continue  # NIL span — not in the loaded packs
 
     # entity_type lives on the resolved candidate, not on the result itself.
@@ -88,18 +84,19 @@ Short or ambiguous spans — "Georgia", "IS", "Congo" — can link to the wrong 
 
 ```python
 # ✅ Constrain to geographic entities when the NER label is GPE or LOC
-# For states and provinces, download "geo.admin1" and add it to the set
+# For states and provinces, download "geo.admin1", name it in
+# Resolver.from_modules() and add the type to the set
 geo_context = ResolutionContext(entity_types=frozenset({"geo.country", "geo.region"}))
 
 for ent in doc.ents:
     if ent.label_ in {"GPE", "LOC"}:
-        res = resolver.resolve(ent.text, as_result=True, context=geo_context)
+        res = resolver.resolve(ent.text, context=geo_context)
     elif ent.label_ == "ORG":
-        res = resolver.resolve(ent.text, as_result=True)
+        res = resolver.resolve(ent.text)
     else:
         continue
 
-    if res and res.entity_id:
+    if res.entity_id:
         ...
 ```
 
@@ -128,6 +125,6 @@ Pass a `frozenset` or `set`, not a bare string: `entity_types=frozenset({"geo.co
 
 ## Next
 
-- [**`resolve()` reference**](../reference/api.md) — full parameter list including `context=`, `domain=`, and `as_result=`.
+- [**`resolve()` reference**](../reference/api.md) — full parameter list including `context=`, `domain=`, and `to=`.
 - [**Handle ambiguous matches**](handle-ambiguous-matches.md) — inspect candidates and set a tiebreak policy when a span could link to more than one entity.
 - [**How resolution works**](../explanation/how-resolution-works.md) — the scoring and calibration pipeline that runs behind each `resolve()` call.

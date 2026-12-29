@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections import deque
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from resolvekit.core.datapack import (
     DataPackMetadata,
@@ -16,8 +17,6 @@ from resolvekit.core.datapack import (
     _overlay_manifest_if_canonical,
 )
 from resolvekit.core.errors import (
-    DataModuleNotFoundError,
-    DataPackNotAvailableError,
     NoModulesInstalledError,
     OverlayConstraintError,
     UnknownDomainError,
@@ -25,6 +24,9 @@ from resolvekit.core.errors import (
 )
 from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.overlay_loader import OverlayLoader
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +73,7 @@ def _ensure_remote_data_available(
     """
     from resolvekit.core.config import get_auto_download, get_offline
     from resolvekit.core.remote import (
+        data_not_available_error,
         download_module_data,
         local_module_path,
     )
@@ -98,12 +101,7 @@ def _ensure_remote_data_available(
         return
 
     if get_offline() or not get_auto_download():
-        module_ids = [m.module_id for m in missing]
-        total_mb = sum(m.download_size_mb or 0 for m in missing)
-        raise DataPackNotAvailableError(
-            module_ids=module_ids,
-            total_size_mb=total_mb or None,
-        )
+        raise data_not_available_error(missing)
 
     logger.info(
         "Auto-downloading %d remote module(s): %s",
@@ -167,8 +165,8 @@ def _validate_module_dependencies(
     """Log any declared ``module_dependencies`` absent from the load set.
 
     ``module_dependencies`` are advisory cross-reference links. An explicit
-    selection is final and ``auto()`` loads what is available locally, so a
-    missing dependency is not an error.
+    selection is final and ``auto()`` loads only data that ships with a package,
+    so a missing dependency is not an error.
 
     An unknown module in the request raises ``DataModuleNotFoundError`` in
     :func:`_resolve_requested_module_paths`. The requirement of an overlay for
@@ -212,128 +210,131 @@ def _validate_overlay_relationships(
     )
 
 
-def _module_data_locally_available(
-    module_id: str,
-    path: Path,
-    manifest_overrides: dict[str, dict[str, object]],
-) -> bool:
-    """Return True if the module's sqlite is present on disk or in cache.
-
-    Used by ``Resolver.auto()`` / ``from_modules(None)`` to silently skip
-    remote modules the user hasn't opted into downloading.
-    """
-    from resolvekit.core.module_registry import load_module_metadata
-    from resolvekit.core.remote import is_cached
-
-    if not (path / "metadata.json").exists():
-        return False
-    metadata = load_module_metadata(module_id, path, overrides=manifest_overrides)
-    if metadata.distribution == "bundled":
-        return (path / metadata.store_file).exists()
-    return is_cached(metadata)
+def _ships_with_package(metadata: DataPackMetadata, path: Path) -> bool:
+    """Return whether the module's data is part of its installed package."""
+    return metadata.distribution == "bundled" and (path / metadata.store_file).exists()
 
 
-def _auto_domain_paths(domains: list[str]) -> list[str | Path]:
-    """Select locally available modules for a domain-filtered automatic open."""
-    from resolvekit.core.module_registry import get_manifest_overrides
-
-    available = list_available_modules()
-    if not available:
-        raise NoModulesInstalledError()
-    manifest_overrides = get_manifest_overrides()
-    domain_set = set(domains)
-    available_domains: set[str] = set()
-    filtered_paths: list[str | Path] = []
-    for module_id, path in available.items():
-        meta = DataPackMetadata.from_file(path / "metadata.json")
-        available_domains.add(meta.domain_pack_id)
-        if (
-            meta.domain_pack_id in domain_set
-            and module_id not in ON_REQUEST_MODULE_IDS
-            and _module_data_locally_available(module_id, path, manifest_overrides)
-        ):
-            filtered_paths.append(path)
-    missing_domains = sorted(domain_set - available_domains)
-    if missing_domains:
-        raise UnknownDomainError(missing_domains, sorted(available_domains))
-    return filtered_paths
-
-
-def _resolve_requested_module_paths(
-    module_ids: list[str] | None,
+def _default_module_paths(
+    available: dict[str, Path], domains: list[str] | None = None
 ) -> dict[str, Path]:
+    """Return the paths of the modules that load when the caller names none.
+
+    Only the installed packages decide this. Downloaded data never does, so the
+    default resolver gives the same answers on every machine with these packages.
+
+    An overlay stays selected when its base is not installed or has lost its data
+    file. :func:`_validate_overlay_relationships` then names both.
+    """
     from resolvekit.core.module_registry import (
         get_manifest_overrides,
         load_module_metadata,
     )
 
-    available = list_available_modules()
-    manifest_overrides = get_manifest_overrides()
-    auto_mode = module_ids is None
-    if auto_mode:
-        if not available:
-            raise NoModulesInstalledError()
-        # ``auto()`` and ``from_modules(None)`` never fetch from the network. They
-        # take modules whose data is bundled in the wheel or already cached, and
-        # skip those that load only on request.
-        requested = [
-            module_id
-            for module_id in available
-            if module_id not in ON_REQUEST_MODULE_IDS
-            and _module_data_locally_available(
-                module_id, available[module_id], manifest_overrides
-            )
+    overrides = get_manifest_overrides()
+    installed = {
+        module_id: load_module_metadata(module_id, path, overrides=overrides)
+        for module_id, path in available.items()
+    }
+    shipped = {
+        module_id
+        for module_id, metadata in installed.items()
+        if _ships_with_package(metadata, available[module_id])
+    }
+    selected: set[str] = set()
+    for module_id, metadata in installed.items():
+        if module_id not in shipped or module_id in ON_REQUEST_MODULE_IDS:
+            continue
+        if domains is not None and metadata.domain_pack_id not in domains:
+            continue
+        bases = metadata.base_module_ids or [] if metadata.is_overlay else []
+        remote = [
+            base
+            for base in bases
+            if base in installed and installed[base].distribution == "remote"
         ]
-        if not requested:
-            raise NoModulesInstalledError()
-    else:
-        assert module_ids is not None
-        requested = list(dict.fromkeys(module_ids))
+        if remote:
+            logger.warning(
+                "Module %s loads only by name, because it extends data that is "
+                "downloaded separately: %s",
+                module_id,
+                ", ".join(remote),
+            )
+            continue
+        selected.add(module_id)
+        selected.update(shipped.intersection(bases))
+    return _in_load_order(selected, available)
 
+
+def _auto_domain_paths(domains: list[str]) -> list[str | Path]:
+    """Return the default modules of some domains, in load order."""
+    available = list_available_modules()
+    if not available:
+        raise NoModulesInstalledError()
+    installed_domains = {
+        DataPackMetadata.from_file(path / "metadata.json").domain_pack_id
+        for path in available.values()
+    }
+    if missing := sorted(set(domains) - installed_domains):
+        raise UnknownDomainError(missing, sorted(installed_domains))
+    return list(_default_module_paths(available, domains).values())
+
+
+def _resolve_requested_module_paths(
+    module_ids: list[str] | None,
+) -> dict[str, Path]:
+    """Return the paths of the named modules, or of the default ones for ``None``."""
+    available = list_available_modules()
+    if module_ids is not None:
+        return _module_paths_with_bases(module_ids, available)
+    selected = _default_module_paths(available)
+    if not selected:
+        raise NoModulesInstalledError()
+    return selected
+
+
+def _module_paths_with_bases(
+    module_ids: Iterable[str], available: dict[str, Path]
+) -> dict[str, Path]:
+    """Return the paths of modules and of the bases of overlays, in load order.
+
+    The advisory ``module_dependencies`` are not followed.
+    """
+    from resolvekit.core.module_registry import (
+        get_manifest_overrides,
+        load_module_metadata,
+        missing_module_error,
+    )
+
+    manifest_overrides = get_manifest_overrides()
     resolved: dict[str, Path] = {}
-    queue = deque(requested)
+    queue = deque(module_ids)
     while queue:
         module_id = queue.popleft()
         if module_id in resolved:
             continue
         if module_id not in available:
-            raise DataModuleNotFoundError(module_id, searched=sorted(available))
+            raise missing_module_error(module_id, available)
         path = available[module_id]
         resolved[module_id] = path
-
         metadata = load_module_metadata(module_id, path, overrides=manifest_overrides)
-        # Only auto mode follows the advisory ``module_dependencies``. With explicit
-        # ``module_ids`` the load set is the named modules and the bases of
-        # overlays, whatever is cached, so that resolution is the same on every
-        # machine.
-        if auto_mode:
-            for dependency in metadata.module_dependencies:
-                if dependency in resolved:
-                    continue
-                if dependency not in available or not _module_data_locally_available(
-                    dependency, available[dependency], manifest_overrides
-                ):
-                    continue
-                queue.append(dependency)
         if metadata.is_overlay:
-            for dependency in metadata.base_module_ids or []:
-                if dependency in resolved:
-                    continue
-                if auto_mode and (
-                    dependency not in available
-                    or not _module_data_locally_available(
-                        dependency, available[dependency], manifest_overrides
-                    )
-                ):
-                    continue
-                queue.append(dependency)
+            queue.extend(metadata.base_module_ids or [])
 
-    # Keep the bundled precedence, then use a stable order for third-party
-    # packs, in auto and explicit mode alike. Registration and entry-point
-    # enumeration can vary across hosts.
+    return _in_load_order(resolved, available)
+
+
+def _in_load_order(
+    module_ids: Iterable[str], available: dict[str, Path]
+) -> dict[str, Path]:
+    """Return the paths of the modules in an order that is the same on every host.
+
+    The bundled modules keep their manifest order. Third-party ones follow by ID,
+    because registration and entry-point enumeration can vary.
+    """
     from resolvekit.core.module_registry import get_canonical_manifest_paths
 
-    manifest = get_canonical_manifest_paths()
-    ordered = [key for key in manifest if key in resolved]
-    ordered.extend(sorted(resolved.keys() - manifest.keys()))
-    return {key: resolved[key] for key in ordered}
+    remaining = set(module_ids)
+    manifest = [key for key in get_canonical_manifest_paths() if key in remaining]
+    ordered = manifest + sorted(remaining.difference(manifest))
+    return {key: available[key] for key in ordered}

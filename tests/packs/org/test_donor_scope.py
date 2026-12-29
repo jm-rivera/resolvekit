@@ -27,8 +27,8 @@ def org() -> Iterator[Resolver]:
 def test_out_of_scope_ministry_does_not_match(auto, org, recipient):
     context = {"parent_ids": [f"country/{recipient}"]}
     for resolver in (auto, org):
-        assert resolver.resolve(MINISTRY, as_result=True).entity_id == CZECH_MINISTRY
-        scoped = resolver.resolve(MINISTRY, context=context, as_result=True)
+        assert resolver.resolve(MINISTRY).entity_id == CZECH_MINISTRY
+        scoped = resolver.resolve(MINISTRY, context=context)
         assert scoped.status is ResolutionStatus.NO_MATCH
         assert not scoped.candidates
     assert scoped.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
@@ -48,11 +48,9 @@ def test_country_stays_a_hint(auto):
 
 def test_donor_scope_picks_the_ministry_of_a_shared_name(org):
     name = "Ministry of Foreign Affairs"
-    assert org.resolve(name, as_result=True).is_ambiguous
+    assert org.resolve(name).is_ambiguous
     for donor in ("NOR", "DNK"):
-        result = org.resolve(
-            name, context={"parent_ids": [f"country/{donor}"]}, as_result=True
-        )
+        result = org.resolve(name, context={"parent_ids": [f"country/{donor}"]})
         ids = [result.entity_id or "", *(c.entity_id for c in result.candidates)]
         assert all(i.startswith(f"org/oecd:agency:{donor}:") for i in ids if i)
 
@@ -65,7 +63,7 @@ def test_donor_scope_picks_the_ministry_of_a_shared_name(org):
     ],
 )
 def test_organizations_without_a_donor_country_stay_in_scope(org, name, entity_id):
-    result = org.resolve(name, context={"parent_ids": ["country/KEN"]}, as_result=True)
+    result = org.resolve(name, context={"parent_ids": ["country/KEN"]})
     ids = {result.entity_id, *(c.entity_id for c in result.candidates)}
     assert entity_id in ids
 

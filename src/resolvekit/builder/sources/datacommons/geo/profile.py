@@ -8,10 +8,12 @@ from typing import Any
 from resolvekit.builder.inspection import DiscoveredEntityFacts
 from resolvekit.builder.sources.datacommons import DataCommonsDomainProfile
 from resolvekit.builder.sources.datacommons.constants import DATACOMMONS_SOURCE
+from resolvekit.builder.sources.datacommons.geo.dc_api import GeoDcApi
 from resolvekit.builder.sources.datacommons.geo.discovery import (
     discover_entities,
     discover_entities_filtered,
 )
+from resolvekit.builder.sources.datacommons.geo.fetch import fetch_raw_chunk
 from resolvekit.builder.sources.datacommons.geo.mappings import (
     GEO_DEFAULT_RELATION_TYPE,
     GEO_DOMAIN,
@@ -20,6 +22,7 @@ from resolvekit.builder.sources.datacommons.geo.mappings import (
     to_name_kind,
 )
 from resolvekit.builder.sources.datacommons.specs import DataCommonsDomainSpec
+from resolvekit.packs.geo.normalizer import GeoNormalizer
 
 GEO_DOMAIN_PROFILE = DataCommonsDomainProfile(
     domain=GEO_DOMAIN,
@@ -71,7 +74,10 @@ def collect_geo_discovered_entity_facts(
 GEO_DOMAIN_SPEC = DataCommonsDomainSpec(
     domain=GEO_DOMAIN,
     profile=GEO_DOMAIN_PROFILE,
+    dc_api_factory=GeoDcApi,
     discover_entities=discover_entities,
     discover_entities_filtered=discover_entities_filtered,
+    fetch_raw_chunk=fetch_raw_chunk,
     collect_discovered_entity_facts=collect_geo_discovered_entity_facts,
+    code_normalizer=GeoNormalizer(),
 )

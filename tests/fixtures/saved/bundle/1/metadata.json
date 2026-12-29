@@ -1,0 +1,49 @@
+{
+  "datapack_id": "custom-byod-829932df4cd1abcb09b2e9fb",
+  "module_id": "custom-byod-829932df4cd1abcb09b2e9fb",
+  "domain_pack_id": "custom",
+  "module_dependencies": [],
+  "entity_schema_version": "1.0",
+  "feature_schema_version": "custom.features.v1",
+  "normalizer_version": "casefold.1",
+  "index_versions": {
+    "fts": "fts5",
+    "symspell": null
+  },
+  "build_timestamp": "2026-12-29T18:04:25.606787+00:00",
+  "source_datasets": [
+    "custom"
+  ],
+  "artifacts": null,
+  "description": null,
+  "checksums": {
+    "sqlite": "f56a979d037a903889835b36bc6098e5221a3f89061047e96abab942956af030"
+  },
+  "distribution": "bundled",
+  "remote_artifacts": null,
+  "data_version": null,
+  "min_resolvekit_version": null,
+  "pack_type": "byod_overlay",
+  "store_type": "sqlite",
+  "store_file": "entities.sqlite",
+  "link_keys": [
+    "reg"
+  ],
+  "base_module_ids": [
+    "custom"
+  ],
+  "allow_new_entities": true,
+  "byod": {
+    "version": 1,
+    "base": [
+      {
+        "module_id": "custom",
+        "datapack_id": "custom-byod",
+        "content_digest": "5360a9b2ef14c441c7f5c53731e5390bb079b6501a8a754b0bf7fde5902b8d1d"
+      }
+    ],
+    "parents": [],
+    "created_ids": []
+  },
+  "quality_metrics": null
+}

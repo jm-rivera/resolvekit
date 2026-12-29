@@ -45,11 +45,7 @@ def apply_name_rows(
     """
     before = int(conn.execute("SELECT COUNT(*) FROM names").fetchone()[0])
     conn.executemany(
-        """
-        INSERT OR IGNORE INTO names(
-            entity_id, name_kind, value, value_norm, lang, script, is_preferred
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
+        insert_prefix("names", conflict="IGNORE") + " VALUES (?, ?, ?, ?, ?, ?, ?)",
         rows,
     )
     after = int(conn.execute("SELECT COUNT(*) FROM names").fetchone()[0])

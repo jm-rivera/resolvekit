@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from benchmarks.build.sources.wikidata import build
 
 
@@ -280,7 +282,7 @@ def test_build_caches_fetch(tmp_path: Path) -> None:
     assert {r.text for r in rows_second} == {r.text for r in rows_first}
 
 
-def test_build_returns_empty_on_query_failure() -> None:
+def test_build_raises_on_query_failure(tmp_path: Path) -> None:
     store = _make_mock_store(_BASE_STORE)
 
     with (
@@ -289,7 +291,8 @@ def test_build_returns_empty_on_query_failure() -> None:
             side_effect=OSError("no network"),
         ),
         patch("benchmarks.build.sources.wikidata.time.sleep"),
+        pytest.raises(OSError, match="no network"),
     ):
-        rows = build(store=store, languages=["en"])
+        build(store=store, languages=["en"], cache_dir=tmp_path)
 
-    assert rows == []
+    assert list(tmp_path.iterdir()) == []

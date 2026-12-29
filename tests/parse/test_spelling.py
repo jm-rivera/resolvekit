@@ -182,7 +182,7 @@ def test_context_and_threshold_apply_to_corrections(resolver: rk.Resolver) -> No
 def test_unconfirmed_corrections_are_reported(
     resolver: rk.Resolver, monkeypatch: pytest.MonkeyPatch, text: str, options: Any
 ) -> None:
-    kenya = resolver.resolve("Kenya", as_result=True)
+    kenya = resolver.resolve("Kenya")
     monkeypatch.setattr(resolver, "_resolve_one", lambda *_, **__: kenya)
     result = resolver.parse(text, **options)
     assert links(result) == []

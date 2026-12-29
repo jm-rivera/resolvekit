@@ -196,6 +196,7 @@ def discover_entities_filtered_incremental(
         geo_region_types=geo_region_types,
         emit_entities=emit_entities,
         emit_progress=emit_progress,
+        discovery_parent_batch_size=discovery_parent_batch_size,
     )
     discover_requested_admin_entities_incremental(
         dc_api=dc_api,
@@ -292,7 +293,7 @@ def _discover_all_geo_entities(
     *,
     dc_api: GeoDcApi,
     with_retries: RetryFn,
-    discovery_parent_batch_size: int = DISCOVERY_PARENT_BATCH_SIZE,
+    discovery_parent_batch_size: int,
 ) -> set[str]:
     """Return the full unfiltered geo entity universe as an unsorted set.
 
@@ -314,6 +315,7 @@ def _discover_all_geo_entities(
                 dc_api=dc_api,
                 with_retries=with_retries,
                 raw_type=place_type,
+                discovery_parent_batch_size=discovery_parent_batch_size,
             )
         )
     discovered.add(UN_REGION_DCID)
@@ -375,7 +377,7 @@ def _discover_requested_country_scoped_children_incremental(
     countries: Callable[[], list[str]],
     emit_entities: DiscoveryBatchFn,
     emit_progress: DiscoveryProgressFn,
-    discovery_parent_batch_size: int = DISCOVERY_PARENT_BATCH_SIZE,
+    discovery_parent_batch_size: int,
 ) -> None:
     selected_child_types = [
         place_type

@@ -6,20 +6,26 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from numbers import Real
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.capabilities import Capability
-    from resolvekit.core.engine.router import RoutingMode
     from resolvekit.core.explain.sink import TraceSink
     from resolvekit.core.store.sqlite import SQLiteTuning
     from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
-# Replaces the removed confidence_threshold argument and recipe field.
-THRESHOLD_REPLACEMENT = "capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
+# What to write instead of each removed constructor argument and recipe field.
+REMOVED_OPTIONS = {
+    "confidence_threshold": (
+        "use capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
+    ),
+    "default_to": 'use Resolver.to("iso3"), which returns a view with that output',
+    "on_missing": "pass it to Resolver.to()",
+    "routing_mode": "every loaded domain is searched, and domain= limits a call",
+}
 
 
 def check_timeout(value: object, *, name: str = "timeout") -> float:
@@ -44,7 +50,6 @@ class MatchingOptions(TypedDict, total=False):
 class ResolverLoadOptions(MatchingOptions):
     """Keyword arguments at the public factory dispatch boundary."""
 
-    routing_mode: RoutingMode
     trace: bool | TraceSink
     normalizer: TextNormalizer | None
     max_query_length: int
@@ -52,8 +57,6 @@ class ResolverLoadOptions(MatchingOptions):
     sqlite_tuning: SQLiteTuning | None
     default_timeout: float | None
     sentinel_blocklist: SentinelBlocklist | None
-    default_to: str | list[str] | None
-    on_missing: Literal["raise", "null", "auto"]
     warm: bool
 
 
@@ -61,7 +64,6 @@ class ResolverLoadOptions(MatchingOptions):
 class OpenOptions:
     """Own values across opens while preserving explicitly supplied collaborators."""
 
-    routing_mode: RoutingMode
     trace: bool | TraceSink
     normalizer: TextNormalizer | None
     max_query_length: int
@@ -69,8 +71,6 @@ class OpenOptions:
     sqlite_tuning: SQLiteTuning | None
     default_timeout: float | None
     sentinel_blocklist: SentinelBlocklist | None
-    default_to: str | tuple[str, ...] | None
-    on_missing: Literal["raise", "null", "auto"]
     warm: bool
     # None selects pack defaults.
     capabilities: tuple[Capability, ...] | None = None
@@ -85,9 +85,7 @@ class OpenOptions:
         normalizer = self.normalizer
         if reopening and type(normalizer) is TextNormalizer:
             normalizer = TextNormalizer(normalizer._profile)
-        target = self.default_to
         options = ResolverLoadOptions(
-            routing_mode=self.routing_mode,
             trace=self.trace,
             normalizer=normalizer,
             max_query_length=self.max_query_length,
@@ -95,8 +93,6 @@ class OpenOptions:
             sqlite_tuning=self.sqlite_tuning,
             default_timeout=self.default_timeout,
             sentinel_blocklist=self.sentinel_blocklist,
-            default_to=list(target) if isinstance(target, tuple) else target,
-            on_missing=self.on_missing,
             warm=self.warm,
         )
         if reopening or self.capabilities is not None:
