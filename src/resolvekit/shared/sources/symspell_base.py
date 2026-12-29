@@ -470,7 +470,7 @@ class SymSpellSource(CandidateSource):
         except PackageNotFoundError:
             return None
         payload = [
-            4,  # Bump when changing how the index is laid out.
+            5,  # Bump when changing how the index is laid out.
             "observed" if self._observed_dicts else "standalone",
             [type(self).__module__, type(self).__qualname__],
             symspell_version,
