@@ -55,41 +55,43 @@ def test_bound_bulk_keeps_miss_precedence_and_warning_caller() -> None:
         module_ids=["geo.countries", "geo.continental_unions"],
         warm=False,
     ) as resolver:
-        strict = resolver.to("iso3", on_missing="raise")
-        view = resolver.to("iso3", on_missing="auto")
+        strict = resolver.to("iso3", on_no_value="raise")
+        view = resolver.to("iso3", on_no_value="auto")
         values = ["European Union"]
         with pytest.raises(OutputMissingError):
             strict.bulk(values=values)
         with pytest.raises(OutputMissingError):
-            view.bulk(values=values, on_missing="raise")
+            view.bulk(values=values, on_no_value="raise")
 
         raw = resolver.bulk(values=values, to=None)
         assert isinstance(raw, BulkResult)
         assert raw.source[0].is_resolved
         assert resolver.bulk(values=values, to="name") == values
         assert resolver.to("name").bulk(values=values) == values
+        with pytest.warns(UserWarning, match="1 row"):
+            assert view.bulk(values=values) == [None]
         for bound in (strict, view):
-            with pytest.raises(ValueError, match="output="):
-                bound.bulk(values=values, output="invalid", on_error="invalid")
-            with pytest.warns(UserWarning, match="column wholly empty") as caught:
-                assert bound.bulk(values=values, on_missing="auto") == [None]
+            with pytest.warns(UserWarning, match="1 row") as caught:
+                assert bound.bulk(values=values, on_no_value="warn") == [None]
             assert Path(caught[0].filename) == Path(__file__)
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
-                assert bound.bulk(values=values, on_missing="null") == [None]
+                assert bound.bulk(values=values, on_no_value="null") == [None]
 
 
 def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
     crosswalk = Crosswalk.from_dict({"Frogland": "country/FRA"})
     values = ["Frogland", "Germany"]
     assert r_geo.to("iso3").bulk(values=values, crosswalk=crosswalk) == ["FRA", "DEU"]
-    filled = r_geo.to("iso3").bulk(values=["zzznotacountry"], fill_value="?")
+    filled = r_geo.to("iso3").bulk(
+        values=["zzznotacountry"], fill_value="?", on_no_match="null"
+    )
     assert filled == ["?"]
 
 
-def test_unknown_on_missing_is_rejected(r_geo: Resolver) -> None:
-    with pytest.raises(ValueError, match="on_missing="):
-        r_geo.to("iso3", on_missing="nul")
+def test_unknown_on_no_value_is_rejected(r_geo: Resolver) -> None:
+    with pytest.raises(ValueError, match="on_no_value="):
+        r_geo.to("iso3", on_no_value="nul")
 
 
 class TestOutputViewSnap:

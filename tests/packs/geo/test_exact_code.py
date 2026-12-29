@@ -42,7 +42,12 @@ class TestSharedCodes:
     def test_integers_without_their_zeros_never_give_another_country(self, countries):
         codes = [4, 20, 76, 840]
         expected = ["AFG", "AND", "BRA", "USA"]
-        assert countries.bulk(values=codes, to="iso3") == ["AFG", None, None, "USA"]
+        assert countries.bulk(values=codes, to="iso3", on_ambiguous="null") == [
+            "AFG",
+            None,
+            None,
+            "USA",
+        ]
         assert (
             countries.bulk(values=codes, to="iso3", from_system="iso_numeric")
             == expected

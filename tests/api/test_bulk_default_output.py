@@ -1,4 +1,4 @@
-"""Tests for the bulk path with an output spec and the empty-column warning.
+"""Tests for the bulk path with an output spec.
 
 All tests call ``_bulk_dispatch`` directly and build spec manually to isolate
 the bulk path from the wiring of a view.
@@ -38,22 +38,18 @@ def _bulk(
     resolver: Resolver,
     values: list[str],
     *,
-    spec: OutputSpec | None = None,
-    to: object = None,
-    on_missing: str = "auto",
-    output: str = "series",
+    spec: OutputSpec | str,
+    on_no_value: str = "null",
 ) -> object:
     return _bulk_dispatch(
         resolver=resolver,
         values=values,
-        to=to,
-        output_spec=spec,
-        on_missing=on_missing,
-        output=output,
+        to=spec,
+        on_no_value=on_no_value,
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -75,26 +71,14 @@ def test_batch_raise_regression_code_system(r_geo: Resolver) -> None:
 
 def test_explicit_to_typo_raises(r_geo: Resolver) -> None:
     with pytest.raises(UnknownCodeSystemError):
-        _bulk(r_geo, ["France"], to="iso33")
+        _bulk(r_geo, ["France"], spec="iso33")
 
 
 def test_spec_path_returns_native_series(r_geo: Resolver) -> None:
     spec = compile_output_spec("iso3", "auto", known_systems=r_geo.code_systems())
-    result = _bulk(r_geo, ["France", "Germany"], spec=spec, output="series")
+    result = _bulk(r_geo, ["France", "Germany"], spec=spec)
     assert not isinstance(result, BulkResult)
     assert result == ["FRA", "DEU"]
-
-
-def test_spec_path_output_record_wraps_bulk_result(r_geo: Resolver) -> None:
-    spec = compile_output_spec("iso3", "auto", known_systems=r_geo.code_systems())
-    result = _bulk(r_geo, ["France", "Germany"], spec=spec, output="record")
-    assert isinstance(result, BulkResult)
-
-
-def test_spec_path_output_frame_wraps_bulk_result(r_geo: Resolver) -> None:
-    spec = compile_output_spec("iso3", "auto", known_systems=r_geo.code_systems())
-    result = _bulk(r_geo, ["France", "Germany"], spec=spec, output="frame")
-    assert isinstance(result, BulkResult)
 
 
 def test_chain_fallthrough_iso3_to_name(r_geo: Resolver) -> None:
@@ -107,25 +91,25 @@ def test_chain_fallthrough_iso3_to_name(r_geo: Resolver) -> None:
     assert result[0] == "European Union"
 
 
-def test_r6_warning_fires_when_column_wholly_empty(r_org: Resolver) -> None:
+def test_matches_without_the_output_are_counted(r_org: Resolver) -> None:
     spec = compile_output_spec("iso3", "auto", known_systems=r_org.code_systems())
 
-    with pytest.warns(
-        ResolvekitWarning, match="column wholly empty among resolved rows"
-    ):
-        result = _bulk(r_org, ["Microsoft", "Apple"], spec=spec)
+    with pytest.warns(ResolvekitWarning, match="2 rows"):
+        result = _bulk(r_org, ["Microsoft", "Apple"], spec=spec, on_no_value="warn")
 
     assert result == [None, None]
 
 
-def test_r6_no_warning_when_name_link_hits(r_geo: Resolver) -> None:
+def test_no_warning_when_name_link_hits(r_geo: Resolver) -> None:
     spec = compile_output_spec(
         ["iso3", "name"], "auto", known_systems=r_geo.code_systems()
     )
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        result = _bulk(r_geo, ["European Union", "France"], spec=spec)
+        result = _bulk(
+            r_geo, ["European Union", "France"], spec=spec, on_no_value="warn"
+        )
 
     user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
     assert not user_warnings, f"Unexpected UserWarning(s): {user_warnings}"
@@ -134,33 +118,16 @@ def test_r6_no_warning_when_name_link_hits(r_geo: Resolver) -> None:
     assert result[1] == "FRA"
 
 
-def test_no_warning_when_some_resolved_rows_have_value(r_geo: Resolver) -> None:
-    """A warning fires only when every resolved row lacks a value."""
-    spec = compile_output_spec("wikidata", "auto", known_systems=r_geo.code_systems())
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        result = _bulk(
-            r_geo, ["France", "European Union", "zzz_not_a_place"], spec=spec
-        )
-
-    user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
-    assert not user_warnings, f"Unexpected UserWarning(s): {user_warnings}"
-    assert result[0] == "Q142"  # France: resolved + has wikidata
-    assert result[1] is None  # EU: resolved but no wikidata
-    assert result[2] is None  # no_match: not a resolved row
-
-
 def test_warning_message_uses_full_chain_repr(r_org: Resolver) -> None:
     spec = compile_output_spec(
         ["iso3", "iso2"], "auto", known_systems=r_org.code_systems()
     )
 
     with pytest.warns(UserWarning, match=r"\['iso3', 'iso2'\]"):
-        _bulk(r_org, ["Microsoft"], spec=spec)
+        _bulk(r_org, ["Microsoft"], spec=spec, on_no_value="warn")
 
 
-def test_on_missing_raise_aborts_batch(r_geo: Resolver) -> None:
+def test_on_no_value_raise_aborts_batch(r_geo: Resolver) -> None:
     spec = compile_output_spec("wikidata", "auto", known_systems=r_geo.code_systems())
 
     # European Union lacks wikidata.
@@ -169,21 +136,21 @@ def test_on_missing_raise_aborts_batch(r_geo: Resolver) -> None:
             r_geo,
             ["European Union", "France"],
             spec=spec,
-            on_missing="raise",
+            on_no_value="raise",
         )
 
     assert exc_info.value.entity_id == "EuropeanUnion"
 
 
-def test_on_missing_raise_with_no_match_rows_does_not_raise(r_geo: Resolver) -> None:
-    """``on_missing='raise'`` ignores NO_MATCH rows, which have no entity."""
+def test_on_no_value_raise_with_no_match_rows_does_not_raise(r_geo: Resolver) -> None:
+    """``on_no_value='raise'`` ignores NO_MATCH rows, which have no entity."""
     spec = compile_output_spec("iso3", "auto", known_systems=r_geo.code_systems())
 
     result = _bulk(
         r_geo,
         ["zzz_not_a_place", "France"],
         spec=spec,
-        on_missing="raise",
+        on_no_value="raise",
     )
     assert result[0] is None
     assert result[1] == "FRA"

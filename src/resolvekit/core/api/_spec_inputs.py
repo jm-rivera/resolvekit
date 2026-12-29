@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from contextlib import ExitStack
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 from inspect import getattr_static
@@ -12,10 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.byod.intake import (
     is_missing_record_value,
-    missing_declared_id,
+    missing_declared_ids,
     read_records,
 )
 from resolvekit.core.byod.prepare import warn_user
+from resolvekit.core.errors import RecordsError
 from resolvekit.specs import Column, Datapacks, Modules, Overlay, RecordSource
 
 if TYPE_CHECKING:
@@ -140,42 +141,34 @@ def _freeze_records(
 
     available: set[str] = set()
     frozen: list[dict[str, Any]] = []
-    for row_number, row in enumerate(rows, start=1):
+    for index, row in enumerate(rows):
         if not isinstance(row, Mapping):
             raise ValueError(
-                f"Input {binding!r} row {row_number} must be a record mapping"
+                f"Input {binding!r} record {index} must be a record mapping"
             )
         if any(not isinstance(col, str) or not col.strip() for col in row):
             raise ValueError(
-                f"Input {binding!r} row {row_number} has an invalid column name"
+                f"Input {binding!r} record {index} has an invalid column name"
             )
         available.update(row)
         try:
             frozen.append(deepcopy(dict(row)))
         except Exception as exc:
             raise ValueError(
-                f"Cannot copy record input {binding!r} row {row_number}: {exc}"
+                f"Cannot copy record input {binding!r} record {index}: {exc}"
             ) from exc
 
     if (
         isinstance(declaration, RecordSource)
         and declaration.id is not None
-        and (problem := missing_declared_id(frozen, declaration.id))
+        and (problems := missing_declared_ids(frozen, declaration.id))
     ):
-        raise ValueError(f"Input {binding!r}: {problem}")
+        raise RecordsError(problems, table=binding)
     if frame_columns is not None and not frozen:
         available.update(columns)
     # Plain rows carry the only schema, so an empty table has none to check.
     if frozen or frame_columns is not None:
         _check_columns(binding, available, required)
-
-    if isinstance(declaration, RecordSource):
-        names = _columns(declaration.name)
-        for row_number, row in enumerate(frozen, start=1):
-            if all(is_missing_record_value(row.get(col)) for col in names):
-                raise ValueError(
-                    f"Input {binding!r} row {row_number} has no name in columns {names!r}"
-                )
     return frozen
 
 
@@ -202,10 +195,25 @@ def _warn_unstable_ids(source: RecordSource, rows: list[dict[str, Any]]) -> None
 
 @dataclass(frozen=True, slots=True)
 class RecordTable:
-    """A table to build into a datapack, with the options of ``from_records()``."""
+    """A table to build into a datapack, with the options of ``from_records()``.
+
+    ``input`` is its name in a recipe.
+    """
 
     data: Any
     options: Mapping[str, Any]
+    input: str | None = None
+
+
+@contextmanager
+def _named_in_errors(table: str | None) -> Iterator[None]:
+    """Add the name of the recipe input to the problems found in its records."""
+    try:
+        yield
+    except RecordsError as exc:
+        if table is None:
+            raise
+        raise RecordsError(exc.problems, table=table) from None
 
 
 def open_sources(
@@ -254,29 +262,29 @@ def open_sources(
             tables = _freeze_all(overlays, bindings or {})
             _, normalizer = _builder_for_domain(domain)
             for layer in overlays:
-                prep = prepare_augment_pack(
-                    data=tables[layer.input],
-                    loaded_modules={domain: list(stores.bases)},
-                    loaded_overlays=list(loaded.values()),
-                    store_for_domain=lambda _: stores.merged(normalizer),
-                    parents_verified=True,
-                    table=f"Input {layer.input!r}",
-                    **layer._loader_options(),
-                )
+                with _named_in_errors(layer.input):
+                    prep = prepare_augment_pack(
+                        data=tables[layer.input],
+                        loaded_modules={domain: list(stores.bases)},
+                        loaded_overlays=list(loaded.values()),
+                        store_for_domain=lambda _: stores.merged(normalizer),
+                        parents_verified=True,
+                        table=f"Input {layer.input!r}",
+                        **layer._loader_options(),
+                    )
                 retain(prep.outcome, layer.cache)
                 outcomes[layer.input] = prep.outcome
                 pack = prep.output
                 stores.append_overlay(pack, load_options["sqlite_tuning"])
                 loaded[pack.module_id] = pack
 
+        def build(table: RecordTable) -> Path:
+            with _named_in_errors(table.input):
+                outcome = prepare_standalone_pack(data=table.data, **table.options)
+            return retain(outcome, table.options["cache"])
+
         paths = [
-            retain(
-                prepare_standalone_pack(data=part.data, **part.options),
-                part.options["cache"],
-            )
-            if isinstance(part, RecordTable)
-            else part
-            for part in parts
+            build(part) if isinstance(part, RecordTable) else part for part in parts
         ]
         cold: dict[str, Any] = {**load_options, "warm": False}
         # Capabilities bind to the catalogue with every overlay in it, so the
@@ -336,7 +344,7 @@ def open_recipe(
         elif isinstance(source, RecordSource):
             rows = tables[source.input]
             _warn_unstable_ids(source, rows)
-            parts.append(RecordTable(rows, source._loader_options()))
+            parts.append(RecordTable(rows, source._loader_options(), source.input))
     return open_sources(
         cls,
         parts,

@@ -50,11 +50,10 @@ def _dispatch(resolver: MagicMock, values: list, **kwargs) -> object:
         resolver=resolver,
         values=values,
         to=kwargs.pop("to", None),
-        output=kwargs.pop("output", "series"),
         domain=None,
         context=None,
         from_system=None,
-        not_found=kwargs.pop("not_found", "null"),
+        on_no_match=kwargs.pop("on_no_match", "null"),
         on_error="raise",
         on_ambiguous="null",
         **kwargs,
@@ -124,12 +123,12 @@ def test_crosswalk_ignore_yields_none():
 
 
 def test_crosswalk_ignore_bypasses_not_found_raise():
-    """IGNORE is not a miss, so not_found='raise' does not apply."""
+    """IGNORE is not a miss, so on_no_match='raise' does not apply."""
     resolver = _mock_resolver_with_entity(results_by_text={}, entities_by_id={})
 
     cw = Crosswalk.from_dict({"Ruritania": IGNORE})
     result = _dispatch(
-        resolver, ["Ruritania"], to="iso3", crosswalk=cw, not_found="raise"
+        resolver, ["Ruritania"], to="iso3", crosswalk=cw, on_no_match="raise"
     )
     assert result == [None]
 
@@ -171,11 +170,10 @@ def test_crosswalk_bypasses_from_system():
         resolver=resolver,
         values=["Congo"],
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system="iso3",
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
         crosswalk=cw,
@@ -223,7 +221,7 @@ def test_crosswalk_unknown_id_nonstrict_null():
     )
 
     cw = Crosswalk.from_dict({"X": "country/ZZZ"}, strict=False)
-    result = _dispatch(resolver, ["X"], to="iso3", crosswalk=cw, not_found="null")
+    result = _dispatch(resolver, ["X"], to="iso3", crosswalk=cw, on_no_match="null")
     assert result == [None]
 
 
@@ -235,7 +233,7 @@ def test_crosswalk_unknown_id_nonstrict_raise():
 
     cw = Crosswalk.from_dict({"X": "country/ZZZ"}, strict=False)
     with pytest.raises(ResolutionError):
-        _dispatch(resolver, ["X"], to="iso3", crosswalk=cw, not_found="raise")
+        _dispatch(resolver, ["X"], to="iso3", crosswalk=cw, on_no_match="raise")
 
 
 def test_crosswalk_unknown_id_nonstrict_fill_value():

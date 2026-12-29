@@ -134,8 +134,9 @@ rk.bulk(values=iso2_codes, from_system="iso2", to="iso3")
 
 ### Handling unresolved rows
 
-By default, unresolved rows produce `None`. Use `fill_value` to write a string in
-the rows without a match. Ambiguous and empty rows keep `None`:
+By default, unresolved rows produce `None`, and one `ResolvekitWarning` counts
+them by cause. Use `fill_value` to write a string in these rows. Empty rows keep
+`None`:
 
 ```python
 rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
@@ -340,33 +341,32 @@ view.resolve("World Bank")                      # "World Bank"  (no iso3 — fal
 ```
 
 Control what a view does when an entity has no value for the output, or for any
-name in the chain, with `on_missing`:
+name in the chain, with `on_no_value`:
 
-| `on_missing` | scalar `resolve` / `snap` | `bulk` |
+| `on_no_value` | scalar `resolve` / `snap` | `bulk` |
 |---|---|---|
-| `"auto"` (default) | raises `OutputMissingError` | `None` per row + `ResolvekitWarning` |
+| `"auto"` (default) | raises `OutputMissingError` | `None` per row, counted in a `ResolvekitWarning` |
 | `"raise"` | raises `OutputMissingError` | raises on first miss |
 | `"null"` | returns `None` | `None` per row, no warning |
 
 ```python
-# Suppress the warning for bulk — get None silently on misses
-iso3 = rk.to("iso3", on_missing="null")
+# Accept entities without an ISO code: None, and not counted in the warning
+iso3 = rk.to("iso3", on_no_value="null")
 ```
 
-A per-call `to=` follows `"auto"`, and `bulk()` takes its own `on_missing=`. `bulk()` with a single
-name in `to=` gives `None` per row without the warning. To get `None` for one
-value, use a view:
+A per-call `to=` follows `"auto"`, and `bulk()` takes its own `on_no_value=`.
+To get `None` for one value, use a view:
 
 ```python
 rk.resolve("Kosovo", to="numeric")                       # raises OutputMissingError
-rk.to("numeric", on_missing="null").resolve("Kosovo")    # None
-rk.bulk(values=["Kosovo", "France"], to="numeric")       # [None, "250"]
+rk.to("numeric", on_no_value="null").resolve("Kosovo")    # None
+rk.bulk(values=["Kosovo", "France"], to="numeric")       # [None, "250"], with a warning
 ```
 
 !!! warning "Heads up"
     `"auto"` raises for scalar `resolve()` and `snap()`, but returns `None` with
-    a `ResolvekitWarning` for `bulk()`. If your bulk output has an unexpected empty
-    column, check for a `ResolvekitWarning` from the output chain.
+    a `ResolvekitWarning` for `bulk()`. The warning says how many matches have no
+    value for the output, and names a few.
 
 ## Output names in a language
 
@@ -401,7 +401,7 @@ entity.to("name:fr")                  # "Allemagne"  (entity-level)
 ```
 
 When an entity lacks the requested language variant, `EntityRecord.to()` returns
-`None`. The other calls follow [`on_missing`](#fall-back-when-a-code-is-missing),
+`None`. The other calls follow [`on_no_value`](#fall-back-when-a-code-is-missing),
 so `resolve()` raises `OutputMissingError`. To provide a fallback, pass a list of names to
 `rk.to()`, or to `to=` on `resolve()` and `bulk()`:
 

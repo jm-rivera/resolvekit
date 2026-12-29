@@ -72,9 +72,20 @@ def test_bulk_retries_timed_out_country_name_before_reusing_context(monkeypatch)
         assert bulk.source[1]._resolve_context.country == "CA"
 
 
-@pytest.mark.parametrize("output", ["record", "frame"])
-@pytest.mark.parametrize("metrics", [(0, "unknown", 1.5), (1, 10**100, -1)])
-def test_polars_bulk_preserves_attribute_types(output, metrics):
+@pytest.mark.parametrize(
+    ("metrics", "dtype"),
+    [
+        ((0, "unknown", 1.5), "Object"),
+        ((1, 10**100, -1), "Object"),
+        ((1, 2.5, 3), "Object"),
+        ((1, True, 3), "Object"),
+        ((1, None, 3), "Int64"),
+        ((1.5, None, 2.0), "Float64"),
+        ((True, None, False), "Boolean"),
+        (("a", None, "b"), "String"),
+    ],
+)
+def test_polars_bulk_preserves_attribute_types(metrics, dtype):
     pl = pytest.importorskip("polars")
     with Resolver.from_records(
         [
@@ -87,18 +98,15 @@ def test_polars_bulk_preserves_attribute_types(output, metrics):
         cache=False,
         warm=False,
     ) as resolver:
-        bulk = resolver.bulk(
+        column = resolver.bulk(
             values=pl.Series(
                 "birds", ["Copper Finch", "Indigo Wren", "Scarlet Tanager"]
             ),
             to="metric",
-            output=output,
+            on_no_value="null",
         )
-    if output == "record":
-        assert bulk.values.dtype == pl.Object
-        values = [record["value"] for record in bulk.values.to_list()]
-    else:
-        assert bulk.values.schema["value"] == pl.Object
-        values = bulk.values["value"].to_list()
+    assert column.name == "birds"
+    assert column.dtype == getattr(pl, dtype)
+    values = column.to_list()
     assert values == list(metrics)
     assert [type(value) for value in values] == [type(value) for value in metrics]
