@@ -8,7 +8,7 @@
 
 **Changed behaviour.** `Resolver.from_records()` and recipes with records refuse a table in which two records have the same ID. They used to become one entity with the first name and a mix of the attributes, so the second name was not found. To give an entity several aliases, put a list in the alias column of one record. `augment()` still accepts several rows for one entity.
 
-**Added.** `RecordsError` lists every record that `from_records()`, `augment()` or a recipe cannot use, and not only the first. Each entry of `problems` has the row, column, code and message. It is a `ValueError`, as before. Rows are counted from 0 everywhere. Messages about missing IDs counted from 1.
+**Added.** `RecordsError` lists every record that `from_records()`, `augment()` or a recipe cannot use, and not only the first. Each entry of `problems` has the row, column, code and message. `augment()` reports values that cannot be stored before rows that it cannot link, and a recipe reports missing IDs first. It is a `ValueError`, as before. Rows are counted from 0 everywhere. Messages about missing IDs counted from 1.
 
 **Changed behaviour.** `resolve()`, `bulk()`, `parse()`, `snap()` and the other calls that take `context=` raise a `UserWarning` when `entity_types` or `parent_ids` names something that nothing loaded can match. With organization data, any ISO 3166-1 country is a valid parent, because it limits national agencies to that donor. `entity_types` needs full types, so `{"geo"}` warns. For an unknown type, the warning names the module that holds it, or the nearest loaded type. Results do not change.
 

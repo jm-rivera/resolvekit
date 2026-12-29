@@ -569,7 +569,7 @@ class RecordSchema:
 
     def attribute_faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
         """Give the column and the fault of each attribute that cannot be stored."""
-        for column in self._attribute_columns(row):
+        for column in dict.fromkeys(self._attribute_columns(row)):
             value = row.get(column)
             if is_missing_record_value(value):
                 continue
@@ -578,21 +578,8 @@ class RecordSchema:
             except ValueError as exc:
                 yield column, str(exc)
 
-    def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
-        """Convert one raw row dict into a ``ByodRecord``.
-
-        Empty cells (None, NaN, empty/whitespace strings) are treated as absent
-        and excluded from codes, aliases, and attrs.
-
-        Args:
-            row: A single row dict from ``read_records``.
-
-        Returns:
-            A ``ByodRecord`` ready for the builder.
-        """
-        # This runs for every cell, cache hits included. In each role a non-blank
-        # exact ``str`` is stored unchanged, and so is an ordinary number in attrs.
-        # Every other value, subclasses included, goes through the helpers.
+    def identity(self, row: dict[str, Any]) -> tuple[str | None, str | None]:
+        """Return the entity ID and the name that *row* gives, or None for each."""
         get = row.get
 
         seed: str | None = None
@@ -621,6 +608,25 @@ class RecordSchema:
             if not is_missing_record_value(val):
                 canonical_name = str(val)
                 break
+        return seed, canonical_name
+
+    def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
+        """Convert one raw row dict into a ``ByodRecord``.
+
+        Empty cells (None, NaN, empty/whitespace strings) are treated as absent
+        and excluded from codes, aliases, and attrs.
+
+        Args:
+            row: A single row dict from ``read_records``.
+
+        Returns:
+            A ``ByodRecord`` ready for the builder.
+        """
+        # This runs for every cell, cache hits included. In each role a non-blank
+        # exact ``str`` is stored unchanged, and so is an ordinary number in attrs.
+        # Every other value, subclasses included, goes through the helpers.
+        get = row.get
+        seed, canonical_name = self.identity(row)
 
         # Alias columns accept a scalar or a list of aliases.
         aliases: list[str] = []
@@ -738,13 +744,14 @@ def normalize_records(
                 RecordProblem(index, column, "invalid_value", message)
                 for column, message in faults
             )
-            continue
-        records.append(record)
+            seed, name = schema.identity(row)
+        else:
+            records.append(record)
+            seed, name = record.entity_id_seed, record.canonical_name
         if not all_new:
             continue
-        if record.canonical_name is None:
+        if name is None:
             problems.append(_empty_name(index, schema.names))
-        seed = record.entity_id_seed
         if seed is not None and (first := first_rows.setdefault(seed, index)) != index:
             problems.append(
                 RecordProblem(

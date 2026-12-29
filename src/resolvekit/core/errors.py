@@ -945,7 +945,9 @@ class RecordsError(ValueError, ResolverError):
     The message lists the first ten problems, and ``problems`` holds them all.
 
     Attributes:
-        problems: Every problem found, in record order.
+        problems: Every problem found, in record order. A check that needs valid
+            records runs once an earlier one passes: ``augment()`` links rows once
+            every value is valid, and a recipe looks for missing IDs first.
         table: Name of the recipe input, or None outside a recipe.
     """
 

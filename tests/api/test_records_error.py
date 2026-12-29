@@ -18,18 +18,21 @@ def test_from_records_reports_every_problem() -> None:
         {"id": 2, "label": " ", "size": 2, "tags": "b"},
         {"id": 3, "label": "Birch", "size": float("inf"), "tags": ["c"]},
         {"id": "1", "label": "Cedar", "size": 4, "tags": "d"},
+        {"id": 3, "label": "", "size": 5, "tags": "e"},
         *({"id": n, "label": ""} for n in range(4, 24)),
     ]
     with pytest.raises(RecordsError) as caught:
         Resolver.from_records(
-            rows, name="label", id="id", attrs=["size", "tags"], cache=False
+            rows, name="label", id="id", attrs=["size", "tags", "size"], cache=False
         )
     assert _found(caught.value) == [
         (1, "label", "empty_name"),
         (2, "size", "invalid_value"),
         (2, "tags", "invalid_value"),
         (3, "id", "repeated_id"),
-        *((row, "label", "empty_name") for row in range(4, 24)),
+        (4, "label", "empty_name"),
+        (4, "id", "repeated_id"),
+        *((row, "label", "empty_name") for row in range(5, 25)),
     ]
 
 

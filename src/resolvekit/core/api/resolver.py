@@ -3786,11 +3786,9 @@ class Resolver:
         *,…)`` / ``parse`` / ``bulk`` where the *subject* is positional and
         *options* are keyword-only.
 
-        When the same ``id`` value appears in more than one row, the first
-        occurrence's ``canonical_name`` and ``entity_type`` win; later rows
-        with the same ``id`` do not replace them but still contribute their
-        codes and aliases, which accumulate onto the entity.  The build is
-        sized for up to ~1e5 rows; larger inputs are accepted but will be slower.
+        Each row needs an ``id`` of its own. Put several aliases of one
+        entity in one row, as a list.  The build is sized for up to ~1e5 rows; larger inputs
+        are accepted but will be slower.
 
         Args:
             data: Records in any supported form — ``list[dict]``, ``dict``

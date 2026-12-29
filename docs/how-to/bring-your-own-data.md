@@ -237,7 +237,8 @@ across changed source rows. An explicit mint cannot claim a visible or sibling
 entity ID. Generated IDs stay stable for the same rows, options, and parents within a
 build identity version. Use explicit ID seeds to preserve minted IDs when
 rebuilding an older layer across versions.
-Within one build, repeated explicit IDs refer to one entity. The first
+Within one `augment()` call, new rows that repeat an explicit ID refer to one
+entity. The first
 canonical name and the last value for each code system win. Two minted
 rows can therefore produce one entity. Use distinct IDs for distinct records.
 
