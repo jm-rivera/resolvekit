@@ -54,6 +54,10 @@ _CAPABILITY_REASONS = (
     (ReasonCode.CAPABILITY_SUGGESTION,),
 )
 
+_UNSEARCHED = ResolutionResult(
+    status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.NO_CANDIDATES,)
+)
+
 # A prepared text with its row filters. The text is the query's ``raw_text``, and
 # the filters are the query's domains and the context.
 type Row = tuple[Query, ResolutionContext]
@@ -489,14 +493,16 @@ class CapabilityStep:
         self,
         row: Row,
         answers: RowAnswers,
-        built: PipelineResult,
         *,
+        match: Callable[[], PipelineResult],
         guess: Callable[[], PipelineResult],
         trace: TraceSink,
         deadline: float | None = None,
     ) -> PipelineResult:
         """Combine the answers for one row with its merged built-in result.
 
+        *match* returns the built-in result. It is not called if an overriding answer
+        names an entity that the row may match, because then nothing else counts.
         *guess* returns the built-in result in every domain of the row. It is called if
         a domain rejected the text and the others have no match.
 
@@ -506,13 +512,10 @@ class CapabilityStep:
                 domain has.
         """
         if not answers.answered:
-            return built
+            return match()
         query, context = row
         read = partial(self._get_entity, deadline=deadline)
         prefer = partial(self._prefer, preferred=answers.preferred, get_entity=read)
-        # A preference belongs to the built-in result. It must not settle a conflict
-        # between that result and a capability.
-        built.result = prefer(built.result)
         scope = self._runner.packs_in_scope(query, context)
         # A mention may mean anything that the call allows. What detection adds
         # to that is evidence, so an answer beyond it is a contradiction.
@@ -583,6 +586,13 @@ class CapabilityStep:
                     filtered = True
                 elif not anywhere(overruled):
                     unknown = True
+        if answers.overriding and hits:
+            built = PipelineResult(result=_UNSEARCHED.model_copy())
+        else:
+            built = match()
+            # A preference belongs to the built-in result. It must not settle a
+            # conflict between that result and a capability.
+            built.result = prefer(built.result)
         settled = settle(
             built,
             CapabilityEvidence(

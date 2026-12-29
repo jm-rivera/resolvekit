@@ -30,6 +30,7 @@ from resolvekit.core.model.review_cells import (
     DATE,
     is_question_column,
     question_cells,
+    read_cells,
 )
 from resolvekit.core.util.decision_csv import (
     CsvTable,
@@ -58,14 +59,18 @@ def _read_review(path: Path) -> CsvTable:
     return read_csv_table(path, kind="review", required=("value", "chosen"))
 
 
-def _question(row: Mapping[str, str]) -> _Question:
-    """Return what a row of the file asks about: its text, and what the call must have."""
+def _key(row: Mapping[str, str]) -> Hashable:
+    """Return what makes the question of a row distinct, as ``Corrections`` reads it.
+
+    Raises:
+        ValueError: If a cell of the context cannot be read.
+    """
     cells = {
         name: cell.strip()
         for name, cell in row.items()
         if is_question_column(name) and cell.strip()
     }
-    return row["value"], frozenset(cells.items())
+    return row["value"], frozenset(read_cells(cells).items())
 
 
 def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
@@ -79,8 +84,9 @@ def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
         if name not in ("value", *asked, *written)
         and not _CANDIDATE_COLUMN.fullmatch(name)
     ]
-    fresh = {_question(row): row for row in new.rows}
+    fresh = {_key(row): row for row in new.rows}
     kept: list[dict[str, str]] = []
+    done = set()
     for row in earlier.rows:
         filled = {
             name: row[name]
@@ -88,13 +94,18 @@ def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
             if row.get(name, "").strip()
         }
         if filled:
-            kept.append({**row, **fresh.get(_question(row), {}), **filled})
-    done = {_question(row) for row in kept}
+            done.add(key := _key(row))
+            found = {
+                name: cell
+                for name, cell in fresh.get(key, {}).items()
+                if name in written
+            }
+            kept.append({**row, **found, **filled})
     columns = ["value", *asked, *written, *added]
     return CsvTable(
         columns,
         [{name: row.get(name, "") for name in columns} for row in kept]
-        + [row for row in new.rows if _question(row) not in done],
+        + [row for key, row in fresh.items() if key not in done],
         earlier.delimiter,
     )
 
@@ -438,7 +449,8 @@ class BulkResult:
         - ``status`` and ``match_tier``: the result. ``match_tier`` is empty if there
           is no match.
         - ``reason``: ``capability_rejected`` with the reasons, if a capability
-          rejected the text.
+          rejected the text, or ``filtered_by_constraint``, if the filters of the call
+          left no match.
         - ``cand_1_id``, ``cand_1_name``, ``cand_1_score`` and so on: the candidates.
           For a resolved row the first is the current match, so copy ``cand_1_id``
           to ``chosen`` to accept it.
@@ -473,7 +485,7 @@ class BulkResult:
                 **dict(cells),
                 "status": result.status.value,
                 "match_tier": tier.value if tier is not None else "",
-                "reason": _rejection_reason(result),
+                "reason": _review_reason(result),
             }
             for k, candidate in enumerate(_review_candidates(result)[:top_n], start=1):
                 score = candidate.score
@@ -638,8 +650,10 @@ class BulkResult:
         return f"{summary_html}\n{table_block}\n{hint_html}"
 
 
-def _rejection_reason(result: ResolutionResult) -> str:
-    """Say why capabilities rejected the text, or return an empty string."""
+def _review_reason(result: ResolutionResult) -> str:
+    """Say what excluded a match, or return an empty string."""
+    if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
+        return ReasonCode.FILTERED_BY_CONSTRAINT.value
     if ReasonCode.CAPABILITY_REJECTED not in result.reasons:
         return ""
     answers = result._capability_answers

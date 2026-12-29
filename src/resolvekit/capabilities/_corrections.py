@@ -48,7 +48,9 @@ class Corrections(Capability):
 
     A row with a context applies to the calls that have at least that context. Among
     the rows that apply, the exact text goes before the same text with other capitals
-    or spaces, and then the row with the most context wins.
+    or spaces, that goes before the text without a leading "the", and then the row with
+    the most context wins. ``group_of()`` and ``Group.contains()`` read a text without
+    its date, so they use only the rows without a context.
 
     Attributes:
         rows: The answers, with the columns of the file as keys.
@@ -134,7 +136,7 @@ class Corrections(Capability):
                 read, or two rows give one text and context different answers.
         """
         rows, numbers = [], []
-        for number, row in enumerate(_answers(Path(path)), start=2):
+        for number, row in _answers(Path(path)):
             if row["chosen"].strip():
                 rows.append(row)
                 numbers.append(number)
@@ -206,16 +208,16 @@ class _OpenCorrections(Capability):
     _rows: Mapping[str, Sequence[_Row]]
 
     def match(self, question: Question, /) -> Match | Reject | Fail | None:
-        rows = self._rows.get(folded(question.text))
+        text = folded(question.text)
+        # A mention that parse() finds in a sentence keeps its article.
+        rows = self._applying(text, question) or self._applying(
+            text.removeprefix("the "), question
+        )
         if not rows:
             return None
-        if any(row.context for row in rows):
-            cells = question_cells(question.context, question.from_system)
-            given = read_cells(cells)
-            rows = [row for row in rows if row.context.items() <= given.items()]
         exact = [row for row in rows if row.text == question.text]
         rows = exact or rows
-        most = max((len(row.context) for row in rows), default=0)
+        most = max(len(row.context) for row in rows)
         rows = [row for row in rows if len(row.context) == most]
         if len({row.entity_id for row in rows}) == 1:
             return rows[0].answer
@@ -227,29 +229,39 @@ class _OpenCorrections(Capability):
             "different answers"
         )
 
+    def _applying(self, text: str, question: Question) -> Sequence[_Row]:
+        """Return the rows of a text whose context the call has."""
+        rows = self._rows.get(text, ())
+        if not any(row.context for row in rows):
+            return rows
+        cells = question_cells(question.context, question.from_system)
+        given = read_cells(cells)
+        return [row for row in rows if row.context.items() <= given.items()]
 
-def _answers(path: Path) -> list[dict[str, str]]:
-    """Return the rows of a review file, or of a file that a crosswalk wrote."""
-    try:
-        return read_csv_table(path, kind="review", required=("value", "chosen")).rows
-    except ValueError:
-        try:
-            table = read_csv_table(
-                path, kind="crosswalk", required=("value", "entity_id")
-            )
-        except ValueError:
-            table = None
-        if table is None:
-            raise
-    return [
-        {
-            "value": row["value"],
-            "chosen": IGNORE
-            if row.get("action") == "ignore" or not row["entity_id"].strip()
-            else row["entity_id"],
-        }
-        for row in table.rows
-    ]
+
+def _answers(path: Path) -> Iterator[tuple[int, dict[str, str]]]:
+    """Yield the rows of a review file, or of a file that a crosswalk wrote.
+
+    Raises:
+        ValueError: If the file has the columns of neither, or cannot be read.
+    """
+    table = read_csv_table(path, kind="corrections", required=("value",))
+    for name in table.columns:
+        meant = name.strip().lower()
+        if is_question_column(meant) and not is_question_column(name):
+            raise ValueError(f"corrections: write the column {name!r} as {meant!r}")
+    if "chosen" in table.columns:
+        yield from zip(table.numbers, table.rows, strict=True)
+    elif "entity_id" in table.columns:
+        for number, row in zip(table.numbers, table.rows, strict=True):
+            if row["value"].strip():  # A crosswalk could hold a blank text.
+                chosen = row["entity_id"].strip() or IGNORE
+                yield number, {"value": row["value"], "chosen": chosen}
+    else:
+        raise ValueError(
+            f"corrections CSV must have the columns 'value' and 'chosen'; "
+            f"got {table.columns}"
+        )
 
 
 def _kept(row: Mapping[str, str]) -> dict[str, str]:
@@ -302,19 +314,16 @@ def _index(rows: Sequence[_Row]) -> dict[str, list[_Row]]:
         ValueError: If two rows give one text and context different answers.
     """
     index: dict[str, list[_Row]] = defaultdict(list)
+    decided: dict[tuple[str, frozenset[tuple[str, object]]], _Row] = {}
     for row in rows:
-        same = index[folded(row.text)]
-        for other in same:
-            if (other.text, other.context) == (
-                row.text,
-                row.context,
-            ) and other.entity_id != row.entity_id:
-                raise ValueError(
-                    f"corrections: {other.place} and {row.place} give {row.text!r} "
-                    "different answers. Keep one, or tell them apart with a context "
-                    "column, such as 'context.country'"
-                )
-        same.append(row)
+        other = decided.setdefault((row.text, frozenset(row.context.items())), row)
+        if other.entity_id != row.entity_id:
+            raise ValueError(
+                f"corrections: {other.place} and {row.place} give {row.text!r} "
+                "different answers. Keep one, or tell them apart with a context "
+                "column, such as 'context.country'"
+            )
+        index[folded(row.text)].append(row)
     return dict(index)
 
 

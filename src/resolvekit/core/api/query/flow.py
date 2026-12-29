@@ -273,17 +273,17 @@ class ResolveFlow:
             elif answers.unreadable is not None:
                 result = ResolutionResult._from_error(answers.unreadable.error)
             else:
-                details = (
-                    PipelineResult(result=built)
-                    if built is not None
-                    else match(
-                        capabilities.open_query(row, answers).domains, trace_sink
-                    )
-                )
+
+                def match_open() -> PipelineResult:
+                    if built is not None:
+                        return PipelineResult(result=built)
+                    open_query = capabilities.open_query(row, answers)
+                    return match(open_query.domains, trace_sink)
+
                 details = capabilities.settle(
                     row,
                     answers,
-                    details,
+                    match=match_open,
                     guess=partial(match, query.domains, NullTraceSink()),
                     trace=trace,
                     deadline=deadline,

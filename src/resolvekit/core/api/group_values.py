@@ -502,10 +502,12 @@ def read_column(
         call: The call to show in an error, with ``{}`` for the code system.
 
     Raises:
-        ValueError: If a value has only digits and there is no code system.
+        ValueError: If a value has only digits, there is no code system, and no
+            capability decided the value.
     """
     finder = resolver._group_finder
     counts = column.counts
+    capabilities = resolver._resolve_flow.capabilities
     publisher = published.publisher if published.shipped else None
     codes = {} if publisher is None else publisher_codes(publisher)
     coded = {
@@ -517,6 +519,9 @@ def read_column(
     members = index.placements(published.id)
     if from_system is None:
         digits = [text for text in counts if text.strip().isdecimal()]
+        if digits and capabilities is not None and capabilities.overrides:
+            said = finder.texts.match(digits, None)
+            digits = [t for t in digits if not (said[t].decided or said[t].rejected_in)]
         if digits:
             raise _digits_error(digits, resolver, index, call)
         ids = finder.entity_types(counts.keys()).keys()
@@ -536,7 +541,6 @@ def read_column(
 
     resolver._code_lookup.validate_system(from_system)
     runner = finder._runner
-    capabilities = resolver._resolve_flow.capabilities
     if capabilities is not None and (
         capabilities.decides if from_system is None else capabilities.overrides
     ):

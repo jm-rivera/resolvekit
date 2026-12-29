@@ -91,6 +91,8 @@ An answer wins over the stored names, over the built-in matching and over other 
 To use the answers in the module functions and in the pandas and polars accessors, make the resolver the default one for a block:
 
 ```python
+import resolvekit.pandas  # adds the .resolvekit accessor
+
 with rk.override(resolver):
     df["iso3"] = df["country"].resolvekit.resolve(to="iso3")
 ```
@@ -130,7 +132,9 @@ An answer applies to the calls that have at least the context of its row. Empty 
 
 `context.as_of` is written only for a value that has another result on another date. A call with `from_system=` adds the column `from_system`.
 
-The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, with the reason `filtered_by_constraint`.
+The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, and the value stays in the review file with the `reason` `filtered_by_constraint`.
+
+`group_of()` and `Group.contains()` read a text without its date, so they use only the rows without a context.
 
 ## Send fewer values to review
 
@@ -164,7 +168,7 @@ corrections = Corrections({
 
 ## Read prose with another resolver
 
-`parse()` follows the answers too. An answer for a column may be wrong in a sentence: `Congo` can mean one country in your table and the other in a report. Open a second resolver without the corrections to read text.
+`parse()` follows the answers too. An answer for a column may be wrong in a sentence: `Congo` can mean one country in your table and the other in a report. Open a second resolver without the corrections to read text. `parse()` applies an answer only to a name that it finds, and it looks for the names in the loaded data, so an answer for any other text does nothing in a sentence.
 
 ## Verify it worked
 
@@ -178,9 +182,9 @@ resolver.bulk(values=country).summary().ambiguous   # 0
 
 **`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error gives the row of each one and the nearest ID, for example `country/COG` for the code `COG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match.
 
-**`ValueError` from `from_csv`** names the row. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV.
+**`ValueError` from `from_csv`** names the row. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV. It also drops the zeros at the start of a code, so `004` becomes `4`. Import such a column as text.
 
-**An answer is not used.** Case and extra spaces do not count, unless the file also has a row with the exact text. Other differences do. Check that the call has every part of the context that the row has.
+**An answer is not used.** Case, extra spaces and a leading "the" do not count, unless the file also has a row with the exact text. Other differences do. Check that the call has every part of the context that the row has.
 
 ## See also
 
