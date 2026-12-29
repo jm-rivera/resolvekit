@@ -2,7 +2,7 @@
 
 A ``Crosswalk`` is an immutable map from value to entity ID. Values that match it
 when passed as ``crosswalk=`` to ``bulk()`` skip name resolution, including code
-detection, ``on_ambiguous``, ``not_found`` and ``from_system``. ``IGNORE`` entries
+detection, ``on_ambiguous`` and ``from_system``. ``IGNORE`` entries
 give ``None`` whatever ``to=`` asks for.
 """
 
@@ -51,7 +51,7 @@ class Crosswalk:
     Attributes:
         strict: If True, ``bulk()`` raises ``CrosswalkError`` when a mapped
             entity ID is not in the loaded data. If False, such values follow
-            the ``not_found`` policy.
+            the ``on_no_match`` policy.
     """
 
     _mapping: dict[str, str | None]

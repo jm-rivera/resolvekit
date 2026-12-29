@@ -1,279 +1,357 @@
-"""Pin output='frame' column names, order, dtypes, and index."""
+"""Columns that ``bulk(to=)`` and ``BulkResult.to()`` return, and their warning."""
 
 from __future__ import annotations
 
+import copy
+import pickle
+import warnings
+from collections.abc import Callable, Iterator
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import polars as pl
 import pytest
 
-from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
-from tests.bulk_stub import mock_resolver as _mock_resolver
-
-_EXPECTED_COLUMNS = [
-    "value",
-    "status",
-    "entity_id",
-    "score",
-    "pack_id",
-    "query_text",
-]
-
-
-def _make_result(
-    status: ResolutionStatus = ResolutionStatus.RESOLVED,
-    entity_id: str | None = "country/USA",
-) -> ResolutionResult:
-    return ResolutionResult(
-        status=status,
-        entity_id=entity_id,
-        reasons=(ReasonCode.EXACT_NAME_MATCH,),
-    )
-
-
-def _make_entity(entity_id: str = "country/USA", iso3: str = "USA") -> object:
-    from resolvekit.core.model.entity import CodeRecord, EntityRecord
-
-    return EntityRecord(
-        entity_id=entity_id,
-        entity_type="geo.country",
-        canonical_name="United States",
-        canonical_name_norm="united states",
-        codes=[
-            CodeRecord(system="iso3", value=iso3, value_norm=iso3.lower()),
-        ],
-    )
-
-
-def _dispatch_frame(values, *, resolver, to="iso3"):
-    return _bulk_dispatch(
-        resolver=resolver,
-        values=values,
-        to=to,
-        output="frame",
-        domain=None,
-        context=None,
-        from_system=None,
-        not_found="null",
-        on_error="raise",
-        on_ambiguous="null",
-    )
-
-
-def test_frame_pandas_column_names_and_order():
-    pd = pytest.importorskip("pandas")
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _dispatch_frame(
-        pd.Series(["United States"], name="country"), resolver=resolver
-    )
-
-    assert list(out.values.columns) == _EXPECTED_COLUMNS
-
-
-def test_frame_pandas_values():
-    pd = pytest.importorskip("pandas")
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _dispatch_frame(
-        pd.Series(["United States"], name="country"), resolver=resolver
-    )
-    df = out.values
-
-    assert df.loc[0, "value"] == "USA"
-    assert df.loc[0, "status"] == "resolved"
-    assert df.loc[0, "entity_id"] == "country/USA"
-
-
-def test_frame_pandas_index_preserved():
-    """orig_index is forwarded, so the DataFrame carries the original Series index."""
-    pd = pytest.importorskip("pandas")
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    orig = pd.Series(["United States"], index=[42], name="country")
-    out = _dispatch_frame(orig, resolver=resolver)
-
-    assert list(out.values.index) == [42]
-
-
-def test_frame_pandas_no_match_row():
-    pd = pytest.importorskip("pandas")
-    resolver = _mock_resolver({})  # everything is NO_MATCH
-
-    out = _dispatch_frame(pd.Series(["Atlantis"]), resolver=resolver)
-    df = out.values
-
-    assert list(df.columns) == _EXPECTED_COLUMNS
-    assert df.loc[0, "status"] == "no_match"
-    assert df.loc[0, "value"] is None
-
-
-def test_frame_pandas_mixed_rows():
-    pd = pytest.importorskip("pandas")
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _dispatch_frame(pd.Series(["United States", "Atlantis"]), resolver=resolver)
-    df = out.values
-
-    assert list(df.columns) == _EXPECTED_COLUMNS
-    assert len(df) == 2
-    assert df.loc[0, "value"] == "USA"
-    assert df.loc[1, "value"] is None
-
-
-def test_frame_polars_column_names_and_order():
-    pl = pytest.importorskip("polars")
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _dispatch_frame(pl.Series(["United States"]), resolver=resolver)
-
-    assert out.values.columns == _EXPECTED_COLUMNS
-
-
-def test_frame_polars_values():
-    pl = pytest.importorskip("polars")
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _dispatch_frame(pl.Series(["United States"]), resolver=resolver)
-    df = out.values
-
-    assert df["value"][0] == "USA"
-    assert df["status"][0] == "resolved"
-    assert df["entity_id"][0] == "country/USA"
-
-
-def test_frame_list_kind_returns_list_of_dicts():
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _dispatch_frame(["United States"], resolver=resolver)
-
-    records = out.values
-    assert isinstance(records, list)
-    assert records[0]["entity_id"] == "country/USA"
-    assert records[0]["status"] == "resolved"
-    assert records[0]["value"] == "USA"
-    assert list(records[0].keys()) == _EXPECTED_COLUMNS
-
-
-def test_spec_warn_fires_when_all_resolved_values_are_none():
-    import warnings
-
-    pd = pytest.importorskip("pandas")
-    from resolvekit.core.api.output_spec import compile_output_spec
-    from resolvekit.core.model.entity import EntityRecord
-
-    # The entity has no iso3 code, so apply_output returns None.
-    bare_entity = EntityRecord(
-        entity_id="country/TST",
-        entity_type="geo.country",
-        canonical_name="Testland",
-        canonical_name_norm="testland",
-        codes=[],  # no iso3
-    )
-    result_obj = ResolutionResult(
-        status=ResolutionStatus.RESOLVED,
-        entity_id="country/TST",
-        reasons=(ReasonCode.EXACT_NAME_MATCH,),
-    ).model_copy(update={"entity": bare_entity})
-
-    resolver = _mock_resolver({"Testland": result_obj})
-    resolver._runner.available_packs = frozenset({"geo"})
-
-    spec = compile_output_spec(
-        "iso3",
-        on_missing="null",
-        known_systems=frozenset({"iso3"}),
-    )
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        _bulk_dispatch(
-            resolver=resolver,
-            values=pd.Series(["Testland"]),
-            output="series",
-            domain=None,
-            context=None,
-            from_system=None,
-            not_found="null",
-            on_error="raise",
-            on_ambiguous="null",
-            output_spec=spec,
-        )
-
-    user_warns = [w for w in caught if issubclass(w.category, UserWarning)]
-    assert len(user_warns) == 1
-    assert "wholly empty" in str(user_warns[0].message)
-
-
-def test_frame_pandas_preserves_exact_values_and_duplicate_index():
-    from resolvekit import Resolver
-
-    pd = pytest.importorskip("pandas")
-    large = 2**53 + 1
-    values = pd.Series(["Finch", None, True], index=[7, 7, 1], dtype=object)
-    with Resolver.from_records(
-        [{"label": "Finch", "number": large}],
-        name="label",
-        attrs=["number"],
-        cache=False,
-        warm=False,
-    ) as resolver:
-        frame = resolver.bulk(
-            values=values.iloc[:2], to="number", output="frame"
-        ).values
-        assert frame.index.equals(values.index[:2])
-        assert frame["value"].tolist() == [large, None]
-        retained = (
-            resolver.bulk(values=values, to="number", output="frame", on_error="keep")
-            .values["value"]
-            .tolist()
-        )
-        assert retained == [large, None, True]
-        assert retained[2] is True
-
-
-@pytest.mark.parametrize(
-    ("numbers", "dtype"),
-    [
-        ([1, 2], "int64"),
-        ([1, None], "float64"),
-        ([1.5, 2.0], "float64"),
-        ([True, False], "bool"),
-        ([2**53 + 1, 1], "int64"),
-        ([2**53 + 1, None], "object"),
-        ([2**53 + 1, 0.5], "object"),
-        ([2**70, 1], "object"),
-        ([True, None], "object"),
-        ([None, None], "object"),
-        (["1", "2"], "object"),
-    ],
+import resolvekit as rk
+import resolvekit.pandas
+import resolvekit.polars
+from resolvekit import Resolver
+from resolvekit.errors import (
+    AmbiguousResolutionError,
+    OutputMissingError,
+    ResolutionError,
+    ResolvekitWarning,
+    ResolverClosedError,
 )
-def test_frame_pandas_uses_a_numeric_dtype_when_lossless(numbers, dtype):
-    from resolvekit.core.api.bulk.native import _pandas_values
+from resolvekit.specs import Column
 
-    pd = pytest.importorskip("pandas")
-    column = _pandas_values(numbers, pd.Index([7, 7]))
-    assert column.dtype == dtype
-    kept = [None if pd.isna(value) else value for value in column]
-    assert kept == numbers
+BIRDS = [
+    {"id": "finch", "name": "Copper Finch", "code": "CF", "size": 1},
+    {"id": "wren", "name": "Indigo Wren", "code": None, "size": 2},
+    {"id": "twin1", "name": "Twin", "code": "T1", "size": 3},
+    {"id": "twin2", "name": "Twin", "code": "T2", "size": 4},
+]
+# A match, a match without a code, a tie, no match, three empty inputs, an ignored one.
+ROWS = ["Copper Finch", "Indigo Wren", "Twin", "zzqq", None, "", " ", "skip", "zzqq"]
+IGNORED = rk.Crosswalk.from_dict({"skip": rk.IGNORE})
+SHAPES: dict[str, Callable[[list[Any]], Any]] = {
+    "list": list,
+    "tuple": tuple,
+    "dict": lambda rows: dict(enumerate(rows)),
+    "numpy": lambda rows: np.array(rows, dtype=object),
+    "pandas": lambda rows: pd.Series(rows, name="q", index=range(5, 5 + len(rows))),
+    "polars": lambda rows: pl.Series("q", rows),
+}
+
+
+@pytest.fixture(scope="module")
+def birds() -> Iterator[Resolver]:
+    with Resolver.from_records(
+        BIRDS, name="name", id="id", codes=["code"], attrs=["size"], cache=False
+    ) as resolver:
+        yield resolver
+
+
+def _message(caught: Any) -> str:
+    [warning] = caught
+    assert warning.category is ResolvekitWarning
+    assert warning.filename == __file__
+    return str(warning.message)
+
+
+def _cells(column: Any) -> list[Any]:
+    if isinstance(column, dict):
+        return list(column.values())
+    return column.tolist() if isinstance(column, np.ndarray) else list(column)
+
+
+def test_one_warning_counts_the_rows_of_each_cause(birds: Resolver) -> None:
+    rows = [*ROWS, True, "Coper Finch"]
+    with pytest.warns(ResolvekitWarning) as caught:
+        column = birds.bulk(values=rows, to="code", on_error="warn", crosswalk=IGNORED)
+    assert column == ["CF", *[None] * 9, "CF"]
+    lines = _message(caught).splitlines()
+    for text, count in (
+        ("'zzqq'", "2 rows"),
+        ("'Twin'", "1 row"),
+        ("'Indigo Wren'", "1 row"),
+        ("invalid_input_type", "1 row"),
+        ("'Coper Finch' read as Copper Finch", "1 row"),
+    ):
+        [line] = [line for line in lines if text in line]
+        assert line.strip().startswith(count)
+    for policy in ("on_no_match", "on_ambiguous", "on_no_value", "on_error"):
+        assert f'{policy}="null"' in lines[-1]
+    assert "bulk() without to=" in lines[-1]
+
+
+def test_a_warning_names_each_reading_of_a_text() -> None:
+    values = ["Congoo", "Congoo"]
+    context = {"country": pd.Series(["CD", "CG"])}
+    with Resolver.lite() as resolver:
+        for target, names in (
+            ("iso3", "'Congoo' read as {}"),
+            ("oecd:provider", "'Congoo' ({})"),
+        ):
+            with pytest.warns(ResolvekitWarning) as caught:
+                resolver.bulk(values=values, to=target, context=context)
+            message = _message(caught)
+            for name in ("Congo [DRC]", "Congo [Republic]"):
+                assert names.format(name) in message
+
+    kinds = ["a", "b", "c", "d", "e"]
+    rows = [{"name": "Twin", "id": kind, "kind": kind} for kind in kinds]
+    # The first two rows differ only in a candidate that the warning does not list.
+    types = [kinds[:4], [*kinds[:3], "e"], kinds[3:]]
+    with (
+        Resolver.from_records(
+            rows, name="name", id="id", entity_type=Column("kind"), cache=False
+        ) as resolver,
+        pytest.warns(ResolvekitWarning) as caught,
+    ):
+        context = {"entity_types": pd.Series(types)}
+        resolver.bulk(values=["Twin"] * 3, to="name", context=context)
+    [line] = [line for line in _message(caught).splitlines() if " ambiguous:" in line]
+    assert line.count("'Twin'") == 2
+    assert "'Twin' (custom/d or custom/e)" in line
+
+
+@pytest.mark.parametrize("text", ["", " "])
+def test_a_crosswalk_can_give_the_entity_of_blank_text(
+    birds: Resolver, text: str
+) -> None:
+    crosswalk = rk.Crosswalk.from_dict({text: "custom/finch"})
+    [found] = birds.bulk(values=[text], crosswalk=crosswalk).values
+    assert found.entity_id == "custom/finch"
+    assert birds.bulk(values=[text], to="code", crosswalk=crosswalk) == ["CF"]
+
+
+def test_an_accepted_cause_is_not_counted(birds: Resolver) -> None:
+    accepted = {
+        "on_no_match": "'zzqq'",
+        "on_ambiguous": "'Twin'",
+        "on_no_value": "'Indigo Wren'",
+    }
+    for policy, text in accepted.items():
+        with pytest.warns(ResolvekitWarning) as caught:
+            birds.bulk(values=ROWS, to="code", crosswalk=IGNORED, **{policy: "null"})
+        message = _message(caught)
+        assert text not in message
+        assert policy not in message
+        assert all(other in message for other in {*accepted.values()} - {text})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        birds.bulk(
+            values=ROWS, to="code", crosswalk=IGNORED, **dict.fromkeys(accepted, "null")
+        )
+        birds.bulk(values=[None, "", "skip"], to="code", crosswalk=IGNORED)
+        birds.bulk(values=[], to="code")
+        birds.bulk(values=[*ROWS, "Coper Finch", True], on_error="warn")
+
+
+def test_every_surface_warns_at_the_line_of_the_caller(birds: Resolver) -> None:
+    frame = pl.DataFrame({"q": ["zzqq", "Copper Finch"]})
+    texts = frame["q"].to_list()
+    series = pd.Series(texts)
+    expression = pl.col("q").resolvekit
+    calls: list[Callable[[], Any]] = [
+        lambda: birds.bulk(values=texts, to="code"),
+        lambda: birds.to("code").bulk(values=texts),
+        lambda: rk.bulk(values=texts, to="code"),
+        lambda: rk.to("code").bulk(values=texts),
+        lambda: series.resolvekit.bulk(to="code"),
+        lambda: series.resolvekit.resolve(to="code"),
+        lambda: frame.select(expression.resolve(to="code"))["q"],
+    ]
+    with rk.override(birds):
+        for call in calls:
+            with pytest.warns(ResolvekitWarning) as caught:
+                assert _cells(call()) == [None, "CF"]
+            assert "1 row without a match: 'zzqq'" in _message(caught)
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+@pytest.mark.parametrize("target", ["code", ["code", "size"], "size"])
+def test_a_result_gives_the_column_that_bulk_gives(
+    birds: Resolver, shape: str, target: Any
+) -> None:
+    accept = {"on_no_match": "null", "on_ambiguous": "best"}
+    for rows in (ROWS, []):
+        values = SHAPES[shape](rows)
+        for options in ({}, {"fill_value": "?"}):
+            direct = birds.bulk(
+                values=values,
+                to=target,
+                crosswalk=IGNORED,
+                on_no_value="null",
+                **accept,
+                **options,
+            )
+            result = birds.bulk(values=values, crosswalk=IGNORED, **accept)
+            column = result.to(target, on_no_value="null", **options)
+            assert type(column) is type(direct)
+            assert _cells(column) == _cells(direct)
+            if shape in ("pandas", "polars"):
+                assert column.dtype == direct.dtype
+                assert column.name == "q"
+            if shape == "pandas":
+                assert column.index.equals(values.index)
+            if shape == "dict":
+                assert column.keys() == values.keys()
+    if target == "code":
+        assert _cells(birds.bulk(values=["Twin"], **accept).to("code")) == ["T1"]
+
+
+def test_a_result_warns_only_about_matches_without_the_output(
+    birds: Resolver,
+) -> None:
+    result = birds.bulk(values=ROWS, crosswalk=IGNORED)
+    with pytest.warns(ResolvekitWarning) as caught:
+        assert result.to("code") == ["CF", *[None] * 8]
+    message = _message(caught)
+    assert "1 row matched" in message
+    assert "'Indigo Wren'" in message
+    assert "zzqq" not in message
+    assert "Twin" not in message
+    with pytest.raises(OutputMissingError):
+        result.to("code", on_no_value="raise")
+    with pytest.raises(ValueError, match="on_no_value"):
+        result.to("code", on_no_value="keep")  # type: ignore[arg-type]  # invalid
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert result.to("size")[1] == 2
+        assert result.failures.to("code", fill_value="?")[:2] == ["?", "?"]
+
+
+def test_a_result_without_its_resolver_gives_no_column() -> None:
+    def result() -> rk.BulkResult:
+        with Resolver.from_records(BIRDS, name="name", cache=False) as resolver:
+            detached = pickle.loads(pickle.dumps(resolver.bulk(values=["Twin"])))
+            with pytest.raises(ResolverClosedError):
+                detached.to("name")
+            found = resolver.bulk(values=["Copper Finch"])
+            assert copy.copy(found).to("name") == ["Copper Finch"]
+            return found
+
+    closed = result()
+    with pytest.raises(ResolverClosedError):
+        closed.to("name")
+
+
+def test_a_result_reads_each_entity_once(birds: Resolver, monkeypatch) -> None:
+    result = birds.bulk(values=["Copper Finch", "copper finch", "COPPER FINCH"] * 2)
+    read = []
+    lookup = birds._code_lookup
+    get_entity = lookup.get_entity
+    monkeypatch.setattr(
+        lookup, "get_entity", lambda *key: (read.append(key), get_entity(*key))[1]
+    )
+    assert result.to("code") == ["CF"] * 6
+    assert len(read) == 1
+
+
+def test_a_fill_value_takes_the_place_of_every_missing_output(
+    birds: Resolver,
+) -> None:
+    rows = [*ROWS, True]
+    filled = ["CF", "?", "?", "?", None, None, None, None, "?", "?"]
+    for policy in ("warn", "null"):
+        with pytest.warns(ResolvekitWarning) as caught:
+            column = birds.bulk(
+                values=rows,
+                to="code",
+                crosswalk=IGNORED,
+                fill_value="?",
+                on_error=policy,
+            )
+        assert column == filled
+        assert "2 rows without a match" in _message(caught)
+    for policy, error in (
+        ("on_no_match", ResolutionError),
+        ("on_ambiguous", AmbiguousResolutionError),
+        ("on_no_value", OutputMissingError),
+    ):
+        with (
+            warnings.catch_warnings(action="ignore"),
+            pytest.raises(error),
+        ):
+            birds.bulk(values=ROWS, to="code", fill_value="?", **{policy: "raise"})
+
+
+def test_options_of_the_output_need_an_output(birds: Resolver) -> None:
+    for option in ({"fill_value": "?"}, {"on_no_value": "null"}):
+        with pytest.raises(ValueError, match=r"\.to\("):
+            birds.bulk(values=["Twin"], **option)
+
+
+@pytest.mark.parametrize("name", ["output", "not_found", "on_missing"])
+def test_removed_arguments_name_their_replacement(birds: Resolver, name: str) -> None:
+    advice = {"output": "unnest", "not_found": "on_no_match", "on_missing": "on_no_val"}
+    values = ["Copper Finch"]
+    accessor = pd.Series(values).resolvekit
+    expression = pl.col("q").resolvekit
+    with rk.override(birds):
+        for call in (
+            lambda **old: birds.bulk(values=values, to="code", **old),
+            lambda **old: birds.to("code").bulk(values=values, **old),
+            lambda **old: rk.bulk(values=values, to="code", **old),
+            lambda **old: accessor.bulk(to="code", **old),
+            lambda **old: accessor.resolve(to="code", **old),
+            lambda **old: expression.resolve(to="code", **old),
+        ):
+            with pytest.raises(TypeError, match=advice[name]):
+                call(**{name: "null"})
+
+
+def test_a_polars_column_has_the_type_of_its_values(birds: Resolver, tmp_path) -> None:
+    known, lacking, unknown = "Copper Finch", "Indigo Wren", "zzqq"
+    quiet = {"on_no_match": "null", "on_no_value": "null", "on_error": "keep"}
+    for rows, target, dtype in (
+        ([known, lacking, unknown], "code", pl.String),
+        ([lacking, unknown], "code", pl.String),
+        ([], "code", pl.String),
+        ([known, unknown], "size", pl.Int64),
+        ([known, lacking], ["code", "size"], pl.String),
+    ):
+        column = birds.bulk(values=pl.Series("q", rows, pl.String), to=target, **quiet)
+        assert column.dtype == dtype
+        if dtype == pl.String:
+            path = tmp_path / "birds.parquet"
+            column.to_frame().write_parquet(path)
+            assert pl.read_parquet(path)["q"].to_list() == column.to_list()
+    kept = birds.bulk(
+        values=pl.Series("q", [known, True], dtype=pl.Object), to="code", **quiet
+    )
+    assert kept.dtype == pl.Object
+    assert kept.to_list() == ["CF", True]
+
+
+def test_a_list_in_the_context_is_one_value_for_every_row() -> None:
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        values = ["France", "Germany"]
+        context = {"entity_types": ["geo.country", "geo.city"]}
+        with warnings.catch_warnings(action="ignore"):  # No module has cities.
+            assert resolver.bulk(values=values, context=context, to="iso3") == [
+                resolver.resolve(value, context=context, to="iso3") for value in values
+            ]
+            expression = pl.col("q").resolvekit
+            frame = pl.DataFrame({"q": values})
+            with rk.override(resolver):
+                column = frame.select(expression.resolve(to="iso3", context=context))
+            assert column["q"].to_list() == ["FRA", "DEU"]
+        for context in (
+            {"country": ["FR", "DE"]},
+            {"as_of": ["2020-01-01", "2021-01-01"]},
+            {"entity_types": [["geo.country"], ["geo.country"]]},
+        ):
+            with pytest.raises(ValueError, match="Series"):
+                resolver.bulk(values=values, context=context)
+            with rk.override(resolver), pytest.raises(ValueError, match="Series"):
+                expression.resolve(to="iso3", context=context)
 
 
 def test_bulk_numpy_rejects_inputs_that_are_not_columns():
-    from resolvekit import Resolver
-
-    np = pytest.importorskip("numpy")
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         for values in (np.array("France"), np.array(840), np.array([["France"]])):
             with pytest.raises(ValueError, match="one-dimensional"):
@@ -281,9 +359,6 @@ def test_bulk_numpy_rejects_inputs_that_are_not_columns():
 
 
 def test_bulk_numpy_keeps_nested_values_in_single_cells():
-    from resolvekit import Resolver
-
-    np = pytest.importorskip("numpy")
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         empty = resolver.bulk(values=np.array([], dtype=object), to="aliases")
         assert empty.shape == (0,)

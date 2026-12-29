@@ -132,6 +132,6 @@ def apply_to_pivot(
         if entity_record is None:
             result.append(e)
             continue
-        output_val = apply_output(entity_record, spec, scalar=True)
+        output_val = apply_output(entity_record, spec)
         result.append(dataclasses.replace(e, output=output_val))
     return result

@@ -175,7 +175,7 @@ print(result)
 dtype: object
 ```
 
-`rk.bulk` returns a pandas `Series` when given one. Unresolved rows come back as `None`. It deduplicates identical inputs automatically, so large columns with repeated country names resolve each unique value once.
+`rk.bulk` returns a pandas `Series` when given one. Unresolved rows come back as `None`, and one warning counts them by cause and names the texts that were read by correcting the spelling. It deduplicates identical inputs automatically, so large columns with repeated country names resolve each unique value once.
 
 !!! warning "Heads up"
     `rk.bulk` needs the `pandas` extra. If you see `ImportError`, install it with `uv add "resolvekit[pandas]"` (or `pip install "resolvekit[pandas]"`).

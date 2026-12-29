@@ -82,11 +82,10 @@ def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
         resolver=resolver,
         values=["United States"],
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )

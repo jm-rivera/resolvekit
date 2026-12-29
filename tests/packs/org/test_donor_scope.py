@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 
+import pandas as pd
 import pytest
 
 from resolvekit import Resolver
@@ -82,7 +83,8 @@ def test_scope_applies_to_explicit_codes_and_bulk_rows(org):
     assert org.resolve_id(code, from_system=system, context=scope) is None
     rows = org.bulk(
         values=[MINISTRY, MINISTRY],
-        context={"parent_ids": [["country/KEN"], ["country/CZE"]]},
+        context={"parent_ids": pd.Series([["country/KEN"], ["country/CZE"]])},
         to="oecd:agency",
+        on_no_match="null",
     )
     assert rows == [None, code]

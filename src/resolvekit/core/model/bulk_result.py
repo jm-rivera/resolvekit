@@ -1,27 +1,16 @@
-"""BulkResult — return type for bulk() when output is rich (not scalar to=).
-
-Returned by ``bulk()`` ONLY when:
-- ``to=None`` (Series of ResolutionResult)
-- ``output="record"`` (Series-of-struct)
-- ``output="frame"`` (flattened DataFrame)
-
-For scalar ``to=`` (e.g. ``to="iso3"``), ``bulk()`` returns the native shape
-directly (``pd.Series``, ``pl.Series``, ``np.ndarray``, or ``list``).
-
-Note: ``source`` is a ``Sequence[ResolutionResult]`` (typically a ``list``),
-so ``BulkResult`` instances are not hashable — don't use as dict keys or set members.
-"""
+"""BulkResult: what ``bulk()`` returns without ``to=``."""
 
 from __future__ import annotations
 
 import csv
 import warnings
+import weakref
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
 
-from resolvekit.core.errors_base import ResolvekitWarning
+from resolvekit.core.errors_base import ResolvekitWarning, ResolverClosedError
 from resolvekit.core.model._repr import escape, next_container_id, scoped_table
 from resolvekit.core.model.crosswalk import IGNORE as _IGNORE_SENTINEL
 from resolvekit.core.model.crosswalk import Crosswalk
@@ -39,12 +28,14 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.util.row_notes import counted, listed
 
 if TYPE_CHECKING:
     import pandas as pd
     import polars as pl
 
     from resolvekit.core.explain.scorecard import Scorecard, Verbosity
+    from resolvekit.core.model.entity import EntityRecord
 
 
 class _TextOutcome(NamedTuple):
@@ -100,72 +91,89 @@ class ResolutionSummary(NamedTuple):
 
 @dataclass(slots=True, frozen=True)
 class BulkResult:
-    """Bulk resolution outcome with diagnostics and native-shape values.
+    """The result of every row of a ``bulk()`` call.
 
     Attributes:
-        values: The native output shape (``pd.Series``, ``pl.Series``,
-            ``np.ndarray``, ``list``, or ``tuple``).
-        source: Per-row ``ResolutionResult`` instances.
+        values: The result of each row in the shape of the input (``pd.Series``,
+            ``pl.Series``, ``np.ndarray``, ``list``, ``tuple`` or ``dict``). It is
+            ``None`` for a row without a match, and the input of a row that
+            ``on_error="keep"`` kept.
+        source: The ``ResolutionResult`` of each row, whatever its status.
         kind: Which native shape is in ``values``.
     """
 
     values: Any
     source: Sequence[ResolutionResult]
     kind: Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
+    # The resolver that made the result.
+    _resolver: weakref.ref[Any] | None = field(default=None, repr=False, compare=False)
+
+    def __getstate__(self) -> list[Any]:
+        """Leave out the weak reference, which cannot be pickled."""
+        return [self.values, self.source, self.kind, None]
+
+    def __copy__(self) -> BulkResult:
+        return replace(self)
 
     # ------------------------------------------------------------------
     # Conversion helpers
     # ------------------------------------------------------------------
 
-    def _is_frame_values(self) -> bool:
-        """Return True when ``values`` is a DataFrame (``output='frame'`` path)."""
-        try:
-            import pandas as pd
+    def to(
+        self,
+        target: str | list[str] | type[EntityRecord],
+        *,
+        on_no_value: Literal["warn", "null", "raise"] = "warn",
+        fill_value: str | None = None,
+    ) -> Any:
+        """Return an output of every row, as ``bulk(to=target)`` does.
 
-            if isinstance(self.values, pd.DataFrame):
-                return True
-        except ImportError:
-            pass
-        try:
-            import polars as pl
+        The policies given to ``bulk()`` hold: a row that ``on_ambiguous="best"``
+        settled gives the value of its first candidate. The warning counts only the
+        matches without a value.
 
-            if isinstance(self.values, pl.DataFrame):
-                return True
-        except ImportError:
-            pass
-        return False
+        Args:
+            target: A code system, an attribute, or a fallback list of names, as in
+                ``bulk()``.
+            on_no_value: Policy for a match without the output: ``"warn"`` (default)
+                gives ``None`` and counts the row in a warning, ``"null"`` gives
+                ``None``, and ``"raise"`` raises ``OutputMissingError``.
+            fill_value: Text for every row whose value would be ``None``. Empty
+                inputs and ``rk.IGNORE`` rows stay ``None``.
 
-    def to_list(self) -> list[Any]:
-        """Return results as a plain Python list.
+        Returns:
+            A column of values in the shape of the input.
 
         Raises:
-            TypeError: If this ``BulkResult`` came from ``output='frame'`` —
-                ``values`` is a DataFrame; access it directly or call
-                ``unnest()``.
+            ResolverClosedError: If the resolver is closed or no longer exists, as
+                for a result that was pickled.
         """
-        if self._is_frame_values():
-            raise TypeError(
-                "to_list() is not supported on output='frame' BulkResult; "
-                "access .values directly (it's a DataFrame) or call .unnest()"
+        resolver = self._resolver() if self._resolver is not None else None
+        if resolver is None:
+            raise ResolverClosedError(
+                "to() reads the values from the resolver, and it no longer exists",
+                hint="keep the resolver in a variable while you use the result, or "
+                "pass to= to bulk()",
             )
+        return resolver._output_of(
+            self, target, on_no_value=on_no_value, fill_value=fill_value
+        )
+
+    def to_list(self) -> list[Any]:
+        """Return ``values`` as a plain Python list."""
         if isinstance(self.values, list):
             return self.values
         if isinstance(self.values, tuple):
             return list(self.values)
         if isinstance(self.values, dict):
             return list(self.values.values())
-        try:
-            return list(self.values)
-        except TypeError:
-            return list(self.source)
+        return list(self.values)
 
     def to_pandas(self) -> pd.Series:
         """Return results as a ``pandas.Series``.
 
         Raises:
             ImportError: If pandas is not installed.
-            TypeError: If this ``BulkResult`` came from ``output='frame'`` —
-                ``values`` is already a DataFrame; access it directly.
         """
         try:
             import pandas as pd
@@ -174,11 +182,6 @@ class BulkResult:
                 "to_pandas() requires pandas. "
                 "Install with: pip install 'resolvekit[pandas]'"
             ) from exc
-        if self._is_frame_values():
-            raise TypeError(
-                "to_pandas() returns a Series; this BulkResult came from "
-                "output='frame' (values is a DataFrame). Access .values directly."
-            )
         if self.kind == "pandas":
             return self.values  # type: ignore[return-value]
         return pd.Series(self.to_list())
@@ -188,8 +191,6 @@ class BulkResult:
 
         Raises:
             ImportError: If polars is not installed.
-            TypeError: If this ``BulkResult`` came from ``output='frame'`` —
-                ``values`` is already a DataFrame; access it directly.
         """
         try:
             import polars as pl
@@ -198,11 +199,6 @@ class BulkResult:
                 "to_polars() requires polars. "
                 "Install with: pip install 'resolvekit[polars]'"
             ) from exc
-        if self._is_frame_values():
-            raise TypeError(
-                "to_polars() returns a Series; this BulkResult came from "
-                "output='frame' (values is a DataFrame). Access .values directly."
-            )
         if self.kind == "polars":
             return self.values  # type: ignore[return-value]
         return pl.Series(self.to_list(), dtype=pl.Object)
@@ -243,52 +239,18 @@ class BulkResult:
 
         Returns a new ``BulkResult`` filtered to rows where status is not
         ``RESOLVED``.  ``values`` is a plain ``list`` in the returned instance.
-
-        For ``output='frame'`` results, ``values`` is sliced as a DataFrame
-        (preserving columns and index) and ``kind`` is preserved so downstream code
-        keeps working with the same shape.
         """
-        fail_indices = [
+        values = self.to_list()
+        failed = [
             i
             for i, r in enumerate(self.source)
             if r.status != ResolutionStatus.RESOLVED
         ]
-        fail_source = [self.source[i] for i in fail_indices]
-        if self._is_frame_values():
-            # Preserve the frame shape and original kind for downstream code.
-            try:
-                import pandas as pd
-
-                if isinstance(self.values, pd.DataFrame):
-                    return BulkResult(
-                        values=self.values.iloc[fail_indices],
-                        source=fail_source,
-                        kind=self.kind,
-                    )
-            except ImportError:
-                pass
-            try:
-                import polars as pl
-
-                if isinstance(self.values, pl.DataFrame):
-                    return BulkResult(
-                        values=self.values[fail_indices],
-                        source=fail_source,
-                        kind=self.kind,
-                    )
-            except ImportError:
-                pass
-        fail_values: list[Any]
-        try:
-            # For dict kind, iterate values (not keys) so index-slicing works correctly.
-            all_values = self.to_list() if self.kind == "dict" else list(self.values)
-            fail_values = [all_values[i] for i in fail_indices]
-        except (TypeError, IndexError):
-            fail_values = list(fail_source)
         return BulkResult(
-            values=fail_values,
-            source=fail_source,
+            values=[values[i] for i in failed],
+            source=[self.source[i] for i in failed],
             kind="list",
+            _resolver=self._resolver,
         )
 
     def explain(
@@ -448,13 +410,17 @@ class BulkResult:
             corrections always need review. ``None`` accepts every resolved row
             except a custom matcher's suggestion, which always needs review.
 
+        Warns
+        -----
+        ResolvekitWarning
+            When rows with the same value have different outcomes. The file has one
+            decision for each value, so it leaves these values out. Review their
+            rows separately.
+
         Raises
         ------
         ValueError
-            When *min_tier* is not a known tier, or when a value to review also
-            occurs with a different resolution outcome in this result. The CSV
-            represents one decision per value. Review the conflicting rows
-            separately.
+            When *min_tier* is not a known tier.
         """
         path = Path(path)
 
@@ -464,8 +430,11 @@ class BulkResult:
         fieldnames += ["chosen", "note"]
 
         pending = self._rows_to_review(weakest_accepted(min_tier))
+        _, conflicts = self._text_outcomes(values=set(pending))
         rows: list[dict[str, Any]] = []
         for value, r in pending.items():
+            if value in conflicts:
+                continue
             tier = winning_match(r).match_tier if r.is_resolved else None
             row: dict[str, Any] = {
                 "value": value,
@@ -489,19 +458,18 @@ class BulkResult:
             row["note"] = _rejection_note(r)
             rows.append(row)
 
-        if pending:
-            _, conflicts = self._text_outcomes(values=set(pending))
-            if conflicts:
-                raise ValueError(
-                    f"Cannot export review for {min(conflicts)!r}: rows with this "
-                    "value have conflicting resolution outcomes. Review the rows "
-                    "separately."
-                )
-
         with path.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(rows)
+        if left_out := [value for value in pending if value in conflicts]:
+            warnings.warn(
+                f"to_review() left out {counted(len(left_out), 'value')} whose rows "
+                f"have different outcomes: {listed(left_out, repr)}. Review these "
+                "rows separately.",
+                ResolvekitWarning,
+                stacklevel=2,
+            )
 
     def to_crosswalk(
         self,

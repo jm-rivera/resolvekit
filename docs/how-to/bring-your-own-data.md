@@ -171,7 +171,7 @@ report.resolver.entity("Kenya").attributes["gdp_usd_bn"]   # 113.4
 ```
 
 An attribute is also an output. An entity without it follows the same
-[`on_missing` rule](convert-between-code-systems.md#fall-back-when-a-code-is-missing)
+[`on_no_value` rule](convert-between-code-systems.md#fall-back-when-a-code-is-missing)
 as one without a code:
 
 ```python

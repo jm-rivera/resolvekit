@@ -67,7 +67,9 @@ def test_has_rep_word() -> None:
 
 def test_na_stays_unmatched(auto: Resolver) -> None:
     assert auto.resolve_id("NA") is None
-    assert list(auto.bulk(values=["NA", "MALI REP"], to="iso3")) == [None, "MLI"]
+    assert list(
+        auto.bulk(values=["NA", "MALI REP"], to="iso3", on_no_match="null")
+    ) == [None, "MLI"]
     assert not auto.parse("NA").entities
 
 

@@ -132,7 +132,7 @@ class TestBulkPivotErrorPropagation:
         result = resolver.bulk(
             values=["United States", "zzz_not_a_country"],
             to="iso3",
-            not_found="null",
+            on_no_match="null",
         )
 
         assert result == ["USA", None]
