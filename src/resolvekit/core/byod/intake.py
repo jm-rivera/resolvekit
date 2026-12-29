@@ -413,7 +413,9 @@ class RecordSchema:
                 f"Available columns: {sorted(avail)}"
             )
         if link_on is not None:
-            attr_cols = [] if attrs is None or attrs == "rest" else attrs
+            attr_cols: list[str] = []
+            if attrs is not None and attrs != "rest":
+                attrs = attr_cols = list(attrs)
             for role, cols in (
                 ("id", [] if id is None else [id]),
                 ("alias", alias_cols),

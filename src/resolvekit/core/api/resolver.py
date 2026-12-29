@@ -4071,6 +4071,7 @@ class Resolver:
                 ``self.code_systems()``.
             ValueError: If the table lacks a column named in *add_codes*,
                 *add_aliases* or *add_attrs*, or one that *columns* maps to.
+                *columns* does not apply to *add_attrs*.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.

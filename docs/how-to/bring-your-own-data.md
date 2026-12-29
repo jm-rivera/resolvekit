@@ -129,7 +129,7 @@ to the same entity.
 
 `AugmentResult` fields: `resolver`, `linked`, `minted`, `skipped`, `ambiguous`, `errors`.
 
-`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases` or `add_attrs`, or if `columns` maps one of those, the name, the ID or a `link_on` system to it.
+`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases` or `add_attrs`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, which names its columns itself.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse
