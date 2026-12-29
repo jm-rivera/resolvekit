@@ -41,6 +41,7 @@ def test_org_resolution_is_independent_of_module_order(
         assert shared.status is ResolutionStatus.AMBIGUOUS
         assert {candidate.entity_id for candidate in shared.candidates} == {
             "org/oecd:agency:PER:10",
+            "org/oecd:channel:47131",
             "org/oecd:provider:978",
         }
         assert company.status is ResolutionStatus.RESOLVED

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from resolvekit.core.api.output_spec import UNSET, apply_output, apply_target
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import _resolution_error
+from resolvekit.core.linking.retired import replacement_of
 from resolvekit.core.model import MatchTier, ResolutionStatus
 
 if TYPE_CHECKING:
@@ -81,12 +82,15 @@ def _candidate_identity(
 ) -> tuple[str | None, str] | None:
     """Return the candidate's ID and the pack selected for a label.
 
-    Strings containing ``"/"`` are treated as entity IDs and returned as-is
-    (the caller's filter will discard them if they don't exist in the store).
+    Strings containing ``"/"`` are treated as entity IDs. A retired ID becomes the
+    ID that replaced it. The caller's filter discards an ID that no store has.
     Plain strings use ordinary label resolution; labels without a single
     resolved entity are skipped.
     """
     if "/" in candidate:
+        if replacement_of(candidate) is not None:
+            entity = resolver._runner.get_entity(candidate)
+            candidate = candidate if entity is None else entity.entity_id
         return None, candidate
     if domains is None and context is None and deadline is None:
         result = resolver._resolve_label(candidate)

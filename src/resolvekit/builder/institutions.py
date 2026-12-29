@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -31,6 +31,12 @@ from resolvekit.core.linking.retired import retired_ids
 from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 
+# How a query for each domain is normalized. A name stored in the same form is also
+# found with a typing error.
+_NAME_KEYS = {
+    "geo": _normalizer.normalize,
+    "org": TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize,
+}
 _INSTITUTIONS_YAML = Path(__file__).parent / "data" / "institutions.yaml"
 
 # "World Food Programme (WFP)"
@@ -79,7 +85,7 @@ def _read_records(
                     present.add(entity_id)
             for entity_id in sorted(present):
                 record = records[entity_id]
-                keys = ("name_kind", "value", "value_norm", "lang", "script")
+                keys = ("name_kind", "value", "lang", "script")
                 record.names = [
                     dict(zip(keys, row, strict=True))
                     for row in conn.execute(
@@ -111,11 +117,7 @@ def _with_acronym(name: dict[str, Any]) -> list[dict[str, Any]]:
     match = _ACRONYM_IN_BRACKETS.fullmatch(name["value"])
     if match is None:
         return [name]
-    parts = [
-        {**name, "value": value, "value_norm": _normalizer.normalize(value)}
-        for value in (match["name"], match["acronym"])
-    ]
-    return [name, *parts]
+    return [name, *({**name, "value": match[part]} for part in ("name", "acronym"))]
 
 
 def _add_names(
@@ -123,16 +125,18 @@ def _add_names(
     entity_id: str,
     names: list[dict[str, Any]],
     known: set[str],
+    normalize: Callable[[str], str],
 ) -> None:
     """Add the *names* whose text is not among the *known* ones, as aliases."""
-    normalize = TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize
     for name in names:
         # Data Commons built a few names from an ID ("Council_of Europe").
         if "_" in name["value"] or (key := normalize(name["value"])) in known:
             continue
         known.add(key)
         kind = "alias" if name["name_kind"] == "canonical" else name["name_kind"]
-        contribution.names.append({**name, "entity_id": entity_id, "name_kind": kind})
+        contribution.names.append(
+            {**name, "entity_id": entity_id, "name_kind": kind, "value_norm": key}
+        )
 
 
 def _add_code(
@@ -152,7 +156,8 @@ def _move(contribution: GraphContribution, entity_id: str, record: _Record) -> N
     """Add the institution that a UN statistics record describes."""
     match = _ACRONYM_IN_BRACKETS.fullmatch(record.canonical_name)
     name = match["name"] if match else record.canonical_name
-    norm = _normalizer.normalize(name)
+    normalize = _NAME_KEYS["org"]
+    norm = normalize(name)
     contribution.entities.append(
         {
             "entity_id": entity_id,
@@ -172,9 +177,8 @@ def _move(contribution: GraphContribution, entity_id: str, record: _Record) -> N
             "is_preferred": 1,
         }
     )
-    known = {TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize(name)}
     record.names = [part for row in record.names for part in _with_acronym(row)]
-    _add_names(contribution, entity_id, record.names, known)
+    _add_names(contribution, entity_id, record.names, {norm}, normalize)
     for system, value in record.codes.items():
         _add_code(contribution, entity_id, system, value)
 
@@ -194,7 +198,6 @@ def build_institution_contributions(
     curated: dict[str, list[str]] = _load_yaml(_INSTITUTIONS_YAML)["names"]
     records = _read_records(databases, named=curated)
     contributions = {domain: GraphContribution() for domain in databases}
-    normalize = TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize
 
     if "org" in databases:
         for entity_id in UN_STATISTICS_INSTITUTIONS:
@@ -204,7 +207,7 @@ def build_institution_contributions(
                 record.domain = "org"
 
     names = {
-        entity_id: {normalize(name["value"]) for name in record.names}
+        entity_id: {_NAME_KEYS[record.domain](name["value"]) for name in record.names}
         for entity_id, record in records.items()
     }
     retired = retired_ids()
@@ -214,7 +217,8 @@ def build_institution_contributions(
             continue
         contribution = contributions[new.domain]
         parts = [part for name in old.names for part in _with_acronym(name)]
-        _add_names(contribution, row.replacement, parts, names[row.replacement])
+        known = names[row.replacement]
+        _add_names(contribution, row.replacement, parts, known, _NAME_KEYS[new.domain])
         for system, value in old.codes.items():
             if system not in new.codes:
                 new.codes[system] = value
@@ -222,17 +226,16 @@ def build_institution_contributions(
 
     for entity_id, values in curated.items():
         if (record := records.get(entity_id)) is not None:
+            domain = record.domain
             aliases = [
-                {
-                    "name_kind": "alias",
-                    "value": value,
-                    "value_norm": _normalizer.normalize(value),
-                    "lang": "en",
-                }
-                for value in values
+                {"name_kind": "alias", "value": value, "lang": "en"} for value in values
             ]
             _add_names(
-                contributions[record.domain], entity_id, aliases, names[entity_id]
+                contributions[domain],
+                entity_id,
+                aliases,
+                names[entity_id],
+                _NAME_KEYS[domain],
             )
 
     _retarget(contributions, databases, records)

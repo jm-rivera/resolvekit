@@ -100,7 +100,7 @@ def test_org_preset_returns_explicit_org_module_split(tmp_path: Path) -> None:
     assert plan.recipes[0].entity_filter.include_entity_types == ["org.institution"]
     assert plan.recipes[0].entity_filter.include_relation_targets is False
     assert all(recipe.module_dependencies == [] for recipe in plan.recipes)
-    assert plan.recipes[3].entity_filter.include_entity_types == [
+    assert plan.recipes[2].entity_filter.include_entity_types == [
         "org.company",
         "org.corporation",
         "org.subsidiary",

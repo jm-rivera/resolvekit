@@ -109,7 +109,7 @@ def test_ifu_is_never_the_international_finance_corporation(mode: RoutingMode) -
         {"country": "US"},
         {"country": "DK"},
         {"parent_ids": ["country/KEN"]},
-        {"entity_types": ["org.development_finance_provider"]},
+        {"entity_types": ["org.institution"]},
         {"as_of": "2030-01-01"},
     ]
     domains = [None, "org", ["geo", "org"]]

@@ -623,7 +623,7 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
         )
         assert result.entity_id == provider
         assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
-        assert result.match_tier is MatchTier.EXACT_NAME
+        assert result.match_tier is MatchTier.EXACT_CODE
         assert provider in {c.entity_id for c in result.candidates}
         card = result.explain()
         assert card.status is ResolutionStatus.AMBIGUOUS

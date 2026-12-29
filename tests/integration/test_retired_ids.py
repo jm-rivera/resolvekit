@@ -11,6 +11,7 @@ import resolvekit
 from resolvekit import Crosswalk, Resolver
 from resolvekit.core.errors import DataModuleNotFoundError
 from resolvekit.core.linking.retired import retired_ids
+from resolvekit.evals import Case, Dataset
 
 DATA = Path(resolvekit.__file__).parent / "_data"
 UNICEF = "org/oecd:provider:963"
@@ -73,6 +74,18 @@ def test_a_parent_can_be_an_old_id(auto: Resolver) -> None:
             context={"parent_ids": [parent]},
         )
         assert result == "org/oecd:agency:1016:2"
+
+
+def test_a_candidate_can_be_an_old_id(auto: Resolver) -> None:
+    candidates = ["country/FRA", "undata-geo/G00601300"]
+    assert auto.snap(query="UNICEF", candidates=candidates) == UNICEF
+
+
+def test_an_evaluation_names_the_replacement_of_an_expected_id(auto: Resolver) -> None:
+    case = Case("UNICEF", expected="UN_Children_Fund", id="old")
+    report = Dataset(cases=[case], pack_id="org").evaluate(auto)
+    assert report.rows[0].passed is False
+    assert UNICEF in report.rows[0].issues[0]
 
 
 @pytest.mark.parametrize("module", ["org.providers", "org.lenders"])

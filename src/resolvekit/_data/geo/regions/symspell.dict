@@ -7,7 +7,7 @@
 (bioko)	1
 (brics)	1
 (cacm)	1
-(caricom)	1
+(caricom)	2
 (central	1
 (cis)	1
 (cis):	2
@@ -18,6 +18,7 @@
 (denmark,	1
 (eapo)	1
 (east)	1
+(ecglc)	1
 (ecowas)	1
 (eea)	1
 (efta)	1
@@ -272,8 +273,8 @@ caraïbes, régional	1
 caribbean	16
 caribbean & central america, regional	1
 caribbean community	1
+caribbean community (caricom)	1
 caribbean community and common market (caricom)	1
-caribbean community caricom	1
 caribbean,	1
 caribbean, regional	1
 caribbean:	12
@@ -373,8 +374,7 @@ chungcheongnam-do	1
 cis	1
 co-operation	1
 coastal	3
-comm	1
-comm.	1
+comm.	2
 commission	1
 committee	3
 common	5
@@ -557,10 +557,9 @@ eastern mediterranean: lower-middle income countries	1
 eastern mediterranean: middle income countries	1
 eastern mediterranean: upper-middle income countries	1
 ecglc	1
-econ	1
-econ comm of the great lakes countries ecglc	1
-econ.	1
+econ.	2
 econ. comm. of the great lakes countries	1
+econ. comm. of the great lakes countries (ecglc)	1
 economic	12
 economic and monetary community of central africa (emcca)	1
 economic and monetary community of central africa (emcca), not else specified	1

@@ -1,73 +1,22 @@
-(adb)	1
-(afdb)	1
 (afesd)	1
-(bis)	1
-(cdb)	1
-(ceb)	2
-(coe)	2
 (comic	2
 (concessional	1
-(core	1
-(eca)	1
-(ece)	1
-(eclac)	1
-(escap)	1
-(escwa)	1
 (fades)	1
-(fao)	5
-(financement	3
 (fonds	1
-(gef)	1
-(general)	1
-(général)	1
-(habitat)	1
-(iadb)	1
-(iaea)	1
-(ibrd)	1
-(icao)	1
-(ida)	1
-(ifad)	1
-(ifc)	1
-(ilo)	1
-(imf)	1
-(imo)	1
-(itc)	1
-(itu)	1
-(rapa)	1
-(unchs)	1
-(unctad)	1
-(undp)	1
-(undro)	1
-(unep)	1
-(unesco)	1
-(unfpa)	1
-(unhcr)	1
-(unicef)	1
-(unido)	1
-(unitar)	1
-(unrwa)	1
-(unu)	1
-(upu)	1
-(wb)	1
-(wfp)	1
-(who)	1
-(wipo)	1
-(wmo)	1
-(wto)	1
 a.	2
 activités	1
 adaptation	1
 adaptation fund	1
 adb	1
-afdb	1
+afdb	2
 afdb ordinary capital	1
 afdf	1
 afesd	1
 affaires	1
 affairs	1
 afoco	2
-afoco (financement au budget régulier)	1
 afoco core resources	1
+afoco financement au budget régulier	1
 africa	7
 africa finance corporation	1
 africaine	2
@@ -75,7 +24,7 @@ africains	1
 african	19
 african dev bank	1
 african development bank	1
-african development bank (afdb)	1
+african development bank afdb	1
 african development fund	1
 african export import bank	1
 african export-import bank	1
@@ -107,8 +56,8 @@ animal	2
 animale	1
 arab	19
 arab african international bank	1
+arab bank for economic dev in africa	1
 arab bank for economic dev in africa badea	1
-arab bank for economic dev. in africa	1
 arab bank for economic development in africa	1
 arab fund	1
 arab fund (afesd)	1
@@ -130,7 +79,7 @@ asia	6
 asian	7
 asian dev bank	1
 asian development bank	1
-asian development bank (adb)	1
+asian development bank adb	1
 asian forest cooperation organisation	1
 asian infrastructure investment bank	1
 asiatique	4
@@ -154,7 +103,7 @@ badea	1
 bafd	1
 bank	65
 bank for international settlements	1
-bank for international settlements (bis)	1
+bank for international settlements bis	1
 bank-ibrd	1
 bank-ida	1
 bank-miga	1
@@ -171,7 +120,7 @@ banque de développement de l'amérique latine	1
 banque de développement de la mer noire	1
 banque de développement des caraïbes	1
 banque de développement du conseil de l'europe	1
-banque de développement du conseil de l'europe (ceb)	1
+banque de développement du conseil de l'europe ceb	1
 banque de développement islamique	1
 banque européenne d'investissement	1
 banque européenne pour la reconstruction et le développement	1
@@ -191,7 +140,7 @@ bezos earth fund	2
 bid	1
 bid invest	1
 bill	2
-bill & melinda gates foundation	1
+bill melinda gates foundation	1
 biotechnologie	1
 biotechnology	1
 bis	1
@@ -226,12 +175,12 @@ cargill	2
 caribbean	5
 caribbean dev bank	1
 caribbean development bank	1
-caribbean development bank (cdb)	1
+caribbean development bank cdb	1
 carnegie	2
 carnegie corporation of new york	2
 catherine	4
 cdb	1
-ceb	1
+ceb	2
 cee-onu	1
 cef	1
 center	2
@@ -266,7 +215,7 @@ children's investment fund foundation	2
 cif	1
 ciff	1
 cipd	1
-cipd (financement au budget régulier)	1
+cipd financement au budget régulier	1
 citi	2
 citi foundation	1
 civil	2
@@ -276,7 +225,7 @@ climate investment funds	1
 climatique	1
 co-operation	2
 coal	2
-coe	1
+coe	2
 coffee	2
 colac	1
 commerce	5
@@ -299,7 +248,7 @@ conrad	2
 conrad n. hilton foundation	1
 conseil	4
 conseil de l'europe	1
-conseil de l'europe (coe)	1
+conseil de l'europe coe	1
 consolidation	1
 consultative	1
 consultative group on international agricultural research	1
@@ -308,17 +257,16 @@ coop	4
 cooperation	3
 coopération	2
 coordination	2
-core	3
-core,	1
+core	5
 corp	2
 corporacion	1
 corporacion andina de fomento	1
 corporation	8
 council	5
 council of europe	1
-council of europe (coe)	1
+council of europe coe	1
 council of europe development bank	1
-council of europe development bank (ceb)	1
+council of europe development bank ceb	1
 counter-terrorism	1
 countries	6
 covid-1	1
@@ -339,17 +287,16 @@ d'investissement	4
 d.	2
 dans	1
 david	3
-david & lucile packard foundation	1
 david and lucile packard foundation	1
+david lucile packard foundation	1
 de	47
 dell	2
 des	15
 deutsche	1
 deutsche postcode lotterie	1
-dev	20
+dev	22
 dev bank of the central african states bdeac	1
 dev bank_of the central african states	1
-dev.	2
 development	55
 development bank of latin america	1
 developmental	1
@@ -383,7 +330,7 @@ economic	23
 ecsc	1
 edf	1
 education	2
-educational,	2
+educational	2
 eec	1
 efficiency	1
 efsd	1
@@ -396,7 +343,7 @@ entente	1
 entente council	1
 environment	6
 escap	1
-escwa	1
+escwa	2
 escwa - united nations economic and social commission for western asia	1
 esf	1
 et	20
@@ -406,8 +353,8 @@ eurasian fund for stabilization and development	2
 eurofima	1
 europe	10
 european	13
+european bank for reconstruction and dev	1
 european bank for reconstruction and dev ebrd	1
-european bank for reconstruction and dev.	1
 european bank for reconstruction and development	1
 european coal and steel community	1
 european coal and steel community ecsc	1
@@ -429,15 +376,16 @@ facility	4
 fades	1
 fafd	1
 family	2
-fao	1
+fao	5
 fcp-onu	1
 fem	1
-fem (général)	1
+fem général	1
 femmes	1
 fida	1
 fiduciaires	1
 fight	1
 finance	7
+financement	3
 financial	1
 financière	1
 flar	1
@@ -454,7 +402,7 @@ fond monétaire islamique	1
 fondation	34
 fondation arcus	1
 fondation bernard van leer	1
-fondation bill & melinda gates	1
+fondation bill melinda gates	1
 fondation botnar	2
 fondation chanel	1
 fondation citi	1
@@ -497,7 +445,7 @@ fonds central d'intervention pour les urgences humanitaires	1
 fonds communs inter-institutions des nations unies	1
 fonds conjoint des objectifs de développement durable	1
 fonds d'adaptation	1
-fonds d'affectation spéciale de l'unidir (financement au budget régulier)	1
+fonds d'affectation spéciale de l'unidir financement au budget régulier	1
 fonds d'investissement climatique	1
 fonds de consolidation de la paix-onu	1
 fonds de résilience et de durabilité du fmi	1
@@ -514,11 +462,11 @@ fonds vert pour le climat	1
 food	12
 food and agriculture organisation	1
 food and agriculture organization	1
-food and agriculture organization (fao)	1
-food and agriculture organization (fao) international centers	1
-food and agriculture organization (fao) of the united nations	1
-food and agriculture organization (fao) regional centers	1
-food and agriculture organization (fao) regional office for asia and the pacific (rapa)	1
+food and agriculture organization fao	1
+food and agriculture organization fao international centers	1
+food and agriculture organization fao of the united nations	1
+food and agriculture organization fao regional centers	1
+food and agriculture organization fao regional office for asia and the pacific rapa	1
 for	68
 ford	2
 ford foundation	1
@@ -540,9 +488,9 @@ gatsby charitable foundation	2
 gavi	1
 gcf	1
 geeref	1
-gef	1
-gef (general)	1
-general	1
+gef	2
+gef general	1
+general	2
 genetic	1
 german	2
 german postcode lottery	2
@@ -552,7 +500,7 @@ global	9
 global alliance for vaccines and immunization	1
 global energy efficiency and renewable energy fund	1
 global environment facility	1
-global environment facility (gef)	1
+global environment facility gef	1
 global fund	1
 global green growth institute	1
 global partnership for education	1
@@ -573,9 +521,11 @@ groupe du développement des infrastructures privées	1
 growth	1
 guarantee	3
 génie	1
+général	1
 génétique	1
 h&m	2
 h&m foundation	1
+habitat	1
 harry	2
 hcr	1
 health	5
@@ -591,14 +541,14 @@ humanitaires	1
 iadb	1
 iaea	1
 ibec	1
-ibrd	1
+ibrd	2
 icao	1
 icgeb	1
-icgeb core, developmental	1
+icgeb core developmental	1
 icmp	1
 icmp core resources	1
 ico	1
-ida	1
+ida	2
 idb	1
 idb invest	1
 ifad	1
@@ -608,7 +558,7 @@ iic	1
 ikea	2
 ikea foundation	1
 ilo	1
-imf	5
+imf	6
 imf (concessional trust funds)	1
 imf concessional	1
 imf resilience and sustainability trust	1
@@ -634,46 +584,46 @@ inter-agency	1
 inter-american	5
 inter-american dev bank	1
 inter-american development bank	1
-inter-american development bank (iadb)	1
 inter-american development bank group	1
+inter-american development bank iadb	1
 inter-american investment corporation	1
 inter-institutions	1
 interaméricaine	1
 international	47
 international atomic energy agency	1
-international atomic energy agency (iaea)	1
+international atomic energy agency iaea	1
 international bank for economic cooperation	1
 international bank for economic cooperation ibec	1
 international bank for reconstruction and development	1
-international bank for reconstruction and development (ibrd)	1
+international bank for reconstruction and development ibrd	1
 international centre for genetic engineering and biotechnology	1
 international civil aviation organization	1
-international civil aviation organization (icao)	1
+international civil aviation organization icao	1
 international coffee organization	1
 international coffee organization ico	1
 international commission on missing persons	1
 international development association	1
-international development association (ida)	1
+international development association ida	1
 international finance corporation	1
-international finance corporation (ifc)	1
+international finance corporation ifc	1
 international fund for agricultural dev	1
 international fund for agricultural development	1
-international fund for agricultural development (ifad)	1
+international fund for agricultural development ifad	1
 international investment bank	1
 international investment bank iib	1
 international labour organisation	1
 international labour organization	1
-international labour organization (ilo)	1
+international labour organization ilo	1
 international maritime organization	1
-international maritime organization (imo)	1
+international maritime organization imo	1
 international monetary fund	1
-international monetary fund (imf)	1
+international monetary fund imf	1
 international telecommunication union	1
-international telecommunication union (itu)	1
+international telecommunication union itu	1
 international trade center	1
 international trade centre	1
-international trade centre (itc)	1
 international trade centre - regular budget	1
+international trade centre itc	1
 internationale	6
 interpol	2
 invest	2
@@ -694,7 +644,7 @@ itu	1
 jacobs	2
 jacobs foundation	1
 john	4
-john & catherine macarthur foundation	1
+john catherine macarthur foundation	1
 john d. and catherine t. macarthur foundation	1
 joint	3
 joint sdg	1
@@ -823,7 +773,7 @@ office	6
 office des nations unies contre la drogue et le crime	1
 oie	1
 omc	1
-omc – organisation mondiale du commerce	1
+omc organisation mondiale du commerce	1
 omidyar	2
 omidyar network fund, inc.	2
 oms-plan	1
@@ -846,10 +796,9 @@ open society foundations	2
 opep	2
 optimus	2
 ordinary	2
-org	1
+org	2
+org of arab petroleum exporting countries	1
 org of arab petroleum exporting countries oapec	1
-org.	1
-org. of arab petroleum exporting countries	1
 organisation	19
 organisation asiatique de coopération forestière	1
 organisation des états américains	1
@@ -913,6 +862,7 @@ protocole	1
 protocole de montréal	1
 préparation	1
 pspr-développement	1
+rapa	1
 recherche	1
 reconstruction	7
 recovery	2
@@ -926,14 +876,12 @@ renouvelables	1
 research	5
 reservas	2
 resilience	1
-resources	3
-resources)	1
+resources	4
 response	4
 rockefeller	2
 rockefeller foundation	1
 rptc	1
-régulier	2
-régulier)	3
+régulier	5
 réponse	1
 résilience	1
 sadf	1
@@ -960,7 +908,7 @@ southern	2
 special	1
 special arab aid fund for africa	1
 sprp	1
-sprp–developmental	1
+sprpdevelopmental	1
 spécial	1
 spéciale	1
 stabilization	2
@@ -1008,15 +956,15 @@ un covid-1	1
 un development coordination office	1
 un development programme	1
 un economic and social commission for asia and the pacific	1
-un economic and social commission for asia and the pacific (escap)	1
+un economic and social commission for asia and the pacific escap	1
 un economic and social commission for western asia	1
-un economic and social commission for western asia (escwa)	1
+un economic and social commission for western asia escwa	1
 un economic commission for africa	1
-un economic commission for africa (eca)	1
+un economic commission for africa eca	1
 un economic commission for europe	1
-un economic commission for europe (ece)	1
+un economic commission for europe ece	1
 un economic commission for latin america and the caribbean	1
-un economic commission for latin america and the caribbean (eclac)	1
+un economic commission for latin america and the caribbean eclac	1
 un general assembly	1
 un high commissioner for refugees	1
 un institute for disarmament research	1
@@ -1052,57 +1000,58 @@ un-world food programme	1
 un-world food programme wfp	1
 unaids	2
 uncdf	1
+unchs	1
 unctad	1
 undco	1
 undco core resources	1
-undp	1
+undp	2
 undro	1
 unece	1
 unep	1
 unesco	1
-unfpa	1
+unfpa	2
 unga	1
-unhcr	1
+unhcr	2
 unicef	2
 unidir	1
-unidir trust fund (core resources)	1
+unidir trust fund core resources	1
 unido	1
 unies	7
 union	6
 unitar	1
 united	32
-united nations centre for human settlements (unchs) (habitat)	1
+united nations centre for human settlements unchs habitat	1
 united nations children's fund	1
-united nations children's fund (unicef)	1
+united nations children's fund unicef	1
 united nations conference on trade and development	1
-united nations conference on trade and development (unctad)	1
 united nations conference on trade and development - regular budget	1
+united nations conference on trade and development unctad	1
 united nations development programme	1
-united nations development programme (undp)	1
+united nations development programme undp	1
 united nations disaster relief organization	1
-united nations disaster relief organization (undro)	1
+united nations disaster relief organization undro	1
 united nations economic commission for europe	1
-united nations educational, scientific and cultural organization	1
-united nations educational, scientific and cultural organization (unesco)	1
+united nations educational scientific and cultural organization	1
+united nations educational scientific and cultural organization unesco	1
 united nations environment programme	1
-united nations environment programme (unep)	1
+united nations environment programme unep	1
 united nations high commissioner for refugees	1
-united nations high commissioner for refugees (unhcr)	1
+united nations high commissioner for refugees unhcr	1
 united nations human settlements programme	1
 united nations industrial development organization	1
-united nations industrial development organization (unido)	1
+united nations industrial development organization unido	1
 united nations institute for training and research	1
-united nations institute for training and research (unitar)	1
+united nations institute for training and research unitar	1
 united nations office for disarmament affairs	1
 united nations population fund	1
-united nations population fund (unfpa)	1
+united nations population fund unfpa	1
 united nations relief and works agency for palestine refugees in the near east	1
-united nations relief and works agency for palestine refugees in the near east (unrwa)	1
+united nations relief and works agency for palestine refugees in the near east unrwa	1
 united nations university	1
-united nations university (unu)	1
+united nations university unu	1
 universal	2
 universal postal union	1
-universal postal union (upu)	1
+universal postal union upu	1
 university	2
 unoda	1
 unodc	1
@@ -1132,13 +1081,13 @@ west african development bank - boad	1
 west african monetary union	1
 west african monetary union umoa	1
 western	3
-wfp	1
+wfp	2
 who	1
 who-strategic	1
 who-strategic preparedness and response plan	1
 william	3
-william & flora hewlett foundation	1
 william and flora hewlett foundation	1
+william flora hewlett foundation	1
 wipo	1
 wmo	1
 woah	1
@@ -1146,32 +1095,32 @@ women	1
 works	2
 world	29
 world bank	1
-world bank (wb)	1
 world bank group	1
 world bank ibrd	1
 world bank ida	1
 world bank miga	1
+world bank wb	1
 world bank-ibrd	1
 world bank-ida	1
 world bank-miga	1
 world diabetes foundation	2
 world food programme	1
-world food programme (wfp)	1
+world food programme wfp	1
 world health organisation	1
 world health organization	1
-world health organization (who)	1
+world health organization who	1
 world intellectual property organization	1
-world intellectual property organization (wipo)	1
+world intellectual property organization wipo	1
 world meteorological organization	1
-world meteorological organization (wmo)	1
+world meteorological organization wmo	1
 world organisation for animal health	1
 world organization for animal health	1
 world tourism organisation	1
 world tourism organization	1
 world trade organisation	1
 world trade organization	1
-world trade organization (wto)	1
-wto	2
+world trade organization wto	1
+wto	3
 wto - international trade centre	1
 wto - world trade organization	1
 york	2
