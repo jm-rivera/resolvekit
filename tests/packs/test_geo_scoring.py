@@ -775,7 +775,7 @@ class TestGeoDecisionPolicy:
             query, ResolutionContext(), candidates, NullTraceSink()
         )
 
-        # 0.8 is below 0.9, so the confidence threshold resolves it.
+        # 0.8 is below exact_code_min_score (0.9), so the ordinary threshold resolves it.
         assert result_default.status == ResolutionStatus.RESOLVED
         # Low (0.75): 0.8 >= 0.75, early accept via exact code
         assert result_low.status == ResolutionStatus.RESOLVED

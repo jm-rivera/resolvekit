@@ -126,7 +126,7 @@ _CONTEXT = ResolutionContext()
 
 
 class _StaticSource(CandidateSource):
-    """Returns a fixed evidence list; with a configurable phase and tier."""
+    """Returns a fixed evidence list, with a configurable phase and tier."""
 
     def __init__(
         self, name, evidence, *, phase=SourcePhase.RETRIEVE, tier=MatchTier.FTS

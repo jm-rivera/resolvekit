@@ -222,7 +222,8 @@ def test_no_match_with_typo_emits_did_you_mean_candidates(
     """End-to-end: a typo query on a pack without a SymSpell dictionary.
 
     The SymSpell source returns no suggestions, so this checks only that resolve
-    does not raise. The unit tests above cover suggestions with mock sources.
+    returns NO_MATCH or RESOLVED. The unit tests above cover suggestions with mock
+    sources.
     """
 
     from resolvekit.core.api import Resolver

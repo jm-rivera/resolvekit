@@ -471,7 +471,7 @@ class TestSQLiteEntityStore:
         conn.close()
 
         store = SQLiteEntityStore(db_path)
-        # Single word that doesn't exist at all. No fallback should inflate results
+        # Single word that doesn't exist at all. No fallback should inflate results.
         results = store.search_fulltext("zzznomatch")
         assert results == []
 
@@ -540,7 +540,7 @@ class TestSQLiteEntityStore:
 
         db_path = tmp_path / "no_relations.db"
         conn = sqlite3.connect(db_path)
-        # Minimal schema without a relations table. Migration will fail gracefully
+        # Minimal schema without a relations table. Migration will fail gracefully.
         # because the DB is written before SQLiteEntityStore opens it.
         conn.executescript("""
             CREATE TABLE entities (

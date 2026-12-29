@@ -574,7 +574,7 @@ class TestPackSkipRelationIndex:
         assert result == frozenset({"country/A"})
 
     def test_no_over_prune_get_reverse_relations(self) -> None:
-        # Both stores hold contained_in; so both contribute edges.
+        # Both stores hold contained_in, so both contribute edges.
         store_a = _RelationStore(
             relations={("region/R", "contained_in"): ["country/A"]},
         )
