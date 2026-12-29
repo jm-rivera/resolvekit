@@ -24,7 +24,7 @@ The valid context keys are:
 
 | Key | Type | What it does |
 |-----|------|-------------|
-| `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts places to that country and what is inside it |
+| `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts places to that country and what is inside it, and chooses between national agencies with the same name |
 | `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.institution"]`                                  |
 | `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The parent itself is left out. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region, such as `"Africa"`, [means what it does in `within()`](list-entities-in-a-region.md#know-what-the-name-of-a-region-means). A country needs its ID, such as `"country/KEN"`. Entities of a custom data pack are not filtered |
 | `attributes` | `dict` | Restrict to records whose stored attributes have these values, e.g. `{"sex": "Female"}`. A list accepts any of its values |
@@ -121,7 +121,18 @@ rk.resolve_id(name, context={"parent_ids": ["country/CZE"]})
 # 'org/oecd:agency:CZE:9'
 ```
 
-Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way. It only helps to choose between them, because the country in a dataset is often the recipient and not the donor.
+Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way, because the country in a dataset is often the recipient and not the donor. It chooses between agencies with the same name:
+
+```python
+rk.resolve("Ministry of Finance").status
+# 'ambiguous'
+
+rk.resolve_id("Ministry of Finance", context={"country": "CZ"})
+# 'org/oecd:agency:CZE:3'
+
+rk.resolve_id("Ministry of Industry and Trade", context={"country": "KE"})
+# 'org/oecd:agency:CZE:9'
+```
 
 ## Use country names in context
 

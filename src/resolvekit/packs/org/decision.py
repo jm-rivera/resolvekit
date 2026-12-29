@@ -27,7 +27,7 @@ from resolvekit.core.util.name_words import (
 )
 from resolvekit.packs.org._acronym import is_acronym_like
 from resolvekit.packs.org._company import COMPANY_TYPES, names_for
-from resolvekit.packs.org._donor import agency_donor, context_names_donor
+from resolvekit.packs.org._donor import agency_donor, context_names_donor, is_country
 
 DEFAULT_SCORE_THRESHOLD = 0.7
 DEFAULT_MIN_GAP = 0.1
@@ -101,10 +101,13 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         context: ResolutionContext,
         gap: float,
     ) -> tuple[Candidate, ReasonCode] | None:
-        """Break a tie by parent org context, then by match tier.
+        """Break a tie by parent org context, then by country, then by match tier.
 
         Parent context: the only close candidate with a passing PARENT_SCOPE
         constraint wins with PARENT_CONTEXT_TIEBREAK.
+
+        Country: when every close candidate with the name is an OECD agency, the
+        only one of the caller's country wins with its own match reason.
 
         Match tier: when exactly one close candidate matched a code or name
         exactly and every other close candidate came only from full-text or
@@ -127,6 +130,10 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             ]
             if len(with_parent) == 1:
                 return with_parent[0], ReasonCode.PARENT_CONTEXT_TIEBREAK
+
+        agency = _agency_of_country(close_candidates, context)
+        if agency is not None:
+            return agency, self._resolved_reason(agency)
 
         winner = _sole_exact_match(close_candidates, context)
         if winner is None:
@@ -181,17 +188,35 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         return is_acronym_like(text)
 
 
-def _sole_donor(candidates: list[Candidate]) -> str | None:
-    """The country code of the one donor behind every name match, if any.
+def _carries_name(candidate: Candidate) -> bool:
+    """Whether a name or code matched, as typed or with its spelling corrected.
 
-    A name with its spelling corrected counts. Text-search hits do not, since they
-    do not carry the queried name.
+    Text-search hits do not, since they do not carry the queried name.
     """
+    return derive_candidate_match_tier(
+        candidate
+    ) not in _SEARCH_TIERS or is_spelling_correction(candidate)
+
+
+def _agency_of_country(
+    candidates: list[Candidate], context: ResolutionContext
+) -> Candidate | None:
+    """The one agency of the caller's country, when only agencies have the name."""
+    if not context.country:
+        return None
+    named = [(c, agency_donor(c.entity_id)) for c in candidates if _carries_name(c)]
+    if any(donor is None for _, donor in named):
+        return None
+    own = [c for c, donor in named if donor and is_country(donor, context.country)]
+    return own[0] if len(own) == 1 else None
+
+
+def _sole_donor(candidates: list[Candidate]) -> str | None:
+    """The country code of the one donor behind every name match, if any."""
     donors = {
         agency_donor(candidate.entity_id)
         for candidate in candidates
-        if derive_candidate_match_tier(candidate) not in _SEARCH_TIERS
-        or is_spelling_correction(candidate)
+        if _carries_name(candidate)
     }
     if len(donors) != 1:
         return None
