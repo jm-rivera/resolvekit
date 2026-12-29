@@ -50,21 +50,42 @@ def test_country_stays_a_hint(auto):
 
 
 @pytest.mark.parametrize(
-    ("name", "country", "entity_id"),
+    ("name", "context", "entity_id"),
     [
-        ("Ministry of Finance", "CZ", "org/oecd:agency:CZE:3"),
+        ("Ministry of Finance", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
         # More donors have this name than one lookup returns.
-        ("Ministry of Foreign Affairs", "CZE", "org/oecd:agency:CZE:2"),
-        ("Ministry of Finance", "KE", None),
+        ("Ministry of Foreign Affairs", {"country": "CZE"}, "org/oecd:agency:CZE:2"),
+        (
+            "Ministry of Finance",
+            {"country": "NO", "parent_ids": ["country/CZE", "country/NOR"]},
+            "org/oecd:agency:NOR:13",
+        ),
+        ("Ministry of Finance", {"country": "KE"}, None),
+        # Two agencies of Mexico have the name.
+        ("SEDATU", {"country": "MX"}, None),
+        # The Czech ministry has a longer name.
+        ("Ministry of Industry", {"country": "CZ"}, None),
+        # The international organization is no agency of a donor.
+        ("OSCE", {"country": "PE"}, None),
     ],
 )
 def test_country_chooses_between_agencies_with_the_same_name(
-    auto, org, name, country, entity_id
+    auto, org, name, context, entity_id
 ):
     for resolver in (auto, org):
-        result = resolver.resolve(name, context={"country": country})
+        result = resolver.resolve(name, context=context)
         assert result.entity_id == entity_id
         assert result.is_ambiguous is (entity_id is None)
+
+
+def test_country_leaves_a_tie_with_the_callers_own_organization(org):
+    rows = [{"name": MINISTRY, "undata": "own1"}]
+    with org.augment(
+        rows, link_on=["undata"], on_miss="mint", namespace="own", cache=False
+    ) as resolver:
+        for country in ("CZ", "KE"):
+            result = resolver.resolve(MINISTRY, context={"country": country})
+            assert result.is_ambiguous
 
 
 def test_donor_scope_picks_the_ministry_of_a_shared_name(org):

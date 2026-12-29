@@ -12,7 +12,7 @@
 
 **Fixed.** The name of a column in your own data no longer changes matching. Columns called `prominence` and `country_code` used to change scores, the order of suggestions and the country of a candidate, and `snapshot` made a group ignore `as_of`. They are now attributes like any other.
 
-**Fixed.** `country` in `context=` chooses between national agencies with the same name, as the documentation said. `resolve("Ministry of Finance", context={"country": "CZ"})` used to be ambiguous between 19 donors, and returns the Czech ministry. In the bundled data, 431 pairs of an agency name and its donor now resolve. A country without an agency of that name changes nothing.
+**Fixed.** `country` in `context=` chooses between national agencies with the same name, as the documentation said. `resolve("Ministry of Finance", context={"country": "CZ"})` used to be ambiguous between 19 donors, and returns the Czech ministry. In the bundled data, 427 pairs of an agency name and its donor now resolve. A country without an agency of that name changes nothing. The result stays ambiguous when another organization, such as one of your own, has the name too.
 
 **Changed behaviour.** `EntityRecord` has the fields `prominence` and `country_code`, which only resolvekit's own data sets. Read `entity.prominence` in place of `entity.attributes["prominence"]`. The build fields `source`, `source_reference`, `raw_entity_type`, `source_class_family` and `snapshot` of resolvekit's own data are no longer in `attributes`, and have no replacement. `to=` and `attributes` in `context=` no longer accept any of the seven names unless your own data has a column with that name. `centroid_lat` and `centroid_lon` stay.
 

@@ -15,7 +15,7 @@ from resolvekit.core.model import (
     MatchTier,
     ResolutionContext,
 )
-from resolvekit.packs.org._donor import agency_donor, context_names_donor
+from resolvekit.packs.org._donor import agency_donor, context_names_donor, is_country
 
 
 def _agency_alias_in_scope(
@@ -122,14 +122,13 @@ def _within_budget(ctx: GenerationContext, owners: Iterable[str]) -> list[str]:
 
     "Ministry of Foreign Affairs" has more owners than the budget. When the caller's
     country has an agency of the name, those of other donors are left out, because
-    they would lose the tie to it.
+    the country decides between them.
     """
     ids = list(owners)
     if len(ids) > ctx.budget:
         donors = {eid: agency_donor(eid) for eid in ids}
-        named = {
-            d for d in donors.values() if d and context_names_donor(d, ctx.context)
-        }
+        country = ctx.context.country or ""
+        named = {d for d in donors.values() if d and is_country(d, country)}
         if named:
             ids = [
                 eid

@@ -13,7 +13,6 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.iso_codes import iso3_to_iso2
-from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
 
 class CountryRelevanceConstraint(Constraint):
@@ -56,10 +55,7 @@ class CountryRelevanceConstraint(Constraint):
         for candidate in candidates:
             entity = entities.get(candidate.entity_id)
 
-            donor = agency_donor(candidate.entity_id)
-            matched = (
-                donor is not None and context_names_donor(donor, context)
-            ) or bool(
+            matched = bool(
                 entity
                 and entity.country_code
                 and entity.country_code.upper() in hint_countries
