@@ -1406,7 +1406,7 @@ With `strict=True`, an ID that the loaded data does not have raises [`Correction
 | `from_system` | The code system that the call must give. |
 | `context.country`, `context.as_of`, `context.entity_types`, `context.parent_ids`, `context.attributes.<name>`, `context.hints.<name>` | What the context of the call must have. An empty cell asks for nothing. Separate several values with <code>&#124;</code>. |
 
-A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, and then the row with the most context wins. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
+A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the", and then the row with the most context wins. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
 
 ```python
 >>> from resolvekit.capabilities import Corrections, Reject

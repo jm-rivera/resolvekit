@@ -180,7 +180,7 @@ resolver.bulk(values=country).summary().ambiguous   # 0
 
 ## Troubleshooting
 
-**`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error gives the row of each one and the nearest ID, for example `country/COG` for the code `COG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match.
+**`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error gives the row and the nearest ID of the first ten, for example `country/COG` for the code `COG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match.
 
 **`ValueError` from `from_csv`** names the row. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV. It also drops the zeros at the start of a code, so `004` becomes `4`. Import such a column as text.
 
