@@ -39,7 +39,7 @@ Resolve a text string or code against all loaded modules.
 | Name | Meaning |
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. `None` is a text without a match. |
-| `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_no_value="null")`](#to). |
+| `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. If loaded data has a code or attribute called `flag` or `numeric`, it replaces the built-in output for every entity. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_no_value="null")`](#to). |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
@@ -936,7 +936,9 @@ Frozen Pydantic model. Domain-neutral entity representation.
 | `names` | `list[NameRecord]` | All name records, including aliases in multiple languages. |
 | `codes` | `list[CodeRecord]` | Code identifiers (ISO, Wikidata, DCID, etc.). |
 | `relations` | `list[RelationRecord]` | Relations to other entities (containment, membership). |
-| `attributes` | `dict[str, str | int | float | bool]` | Domain-specific lightweight attributes (e.g. `prominence`). |
+| `attributes` | `dict[str, str | int | float | bool]` | Your own attribute columns, and `centroid_lat` and `centroid_lon` of the bundled countries. |
+| `prominence` | `float | None` | Weight from 0 to 1 that ranks entities with the same name. `None` in your own data. |
+| `country_code` | `str | None` | ISO alpha-2 code of the country that a place or organization is in, or a subdivision code that starts with it. `None` in your own data. |
 | `valid_from`, `valid_until` | `date | None` | Validity window. |
 
 **Convenience properties**
@@ -958,7 +960,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 |---|---|---|
 | `.code(system)` | `str | None` | Code value for a named system, e.g. `.code("wikidata")`. |
 | `.attribute(key, default=None)` | `Any` | Attribute by key, with optional default. |
-| `.to(system)` | `Any` | Pivot to a code system or computed property. Raises `UnknownCodeSystemError` if the system isn't recognized. |
+| `.to(system)` | `Any` | Pivot to a code system or computed property. A stored `flag` or `numeric` comes first, and an entity without one gives the computed value. Raises `UnknownCodeSystemError` if the system isn't recognized. |
 
 **Example**
 
@@ -972,8 +974,8 @@ Frozen Pydantic model. Domain-neutral entity representation.
 'Q183'
 >>> e.aliases[:3]
 ['Alemanha', 'Alemania', 'Allemagne']
->>> e.attribute("source")
-'datacommons'
+>>> e.attribute("centroid_lat")
+'51.165691'
 ```
 
 **Reading relations**

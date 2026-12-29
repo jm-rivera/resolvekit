@@ -15,7 +15,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, override
+from typing import Any, NamedTuple, override
 from urllib.parse import quote
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
@@ -28,7 +28,6 @@ from resolvekit.core.store._sqlite_pool import SQLitePool
 from resolvekit.core.store.interface import (
     EntityStore,
     SuggestEntity,
-    prominence_of,
 )
 from resolvekit.core.store.sqlite_helpers import (
     escape_fts5_query,
@@ -87,6 +86,50 @@ class SQLiteTuning:
             raise ValueError(f"cache_size_mb must be >= 1, got {self.cache_size_mb}")
         if self.mmap_size_mb < 0:
             raise ValueError(f"mmap_size_mb must be >= 0, got {self.mmap_size_mb}")
+
+
+# Attributes in resolvekit's own packs that serve matching or the build.
+_INTERNAL_ATTRIBUTES = (
+    "prominence",
+    "country_code",
+    "source",
+    "source_reference",
+    "raw_entity_type",
+    "source_class_family",
+    "snapshot",
+)
+
+
+class AttributeColumns(NamedTuple):
+    """SQL expressions over ``entities`` for three fields of ``EntityRecord``."""
+
+    attributes: str
+    prominence: str
+    country_code: str
+
+
+def attribute_columns(columns: Collection[str], *, shipped: bool) -> AttributeColumns:
+    """Return the expressions for a pack whose ``entities`` table has *columns*.
+
+    Args:
+        columns: Column names. Older packs lack ``attrs_json``.
+        shipped: Whether the pack is one of resolvekit's own. Every other pack
+            holds the user's attributes, whatever their names.
+    """
+    if "attrs_json" not in columns:
+        return AttributeColumns("NULL", "NULL", "NULL")
+    if not shipped:
+        return AttributeColumns("attrs_json", "NULL", "NULL")
+    # The JSON functions raise an error for malformed text and accept NULL.
+    text = "CASE WHEN json_valid(attrs_json) THEN attrs_json END"
+    internal = ", ".join(f"'$.{name}'" for name in _INTERNAL_ATTRIBUTES)
+    return AttributeColumns(
+        f"json_remove({text}, {internal})",
+        f"CASE WHEN json_type({text}, '$.prominence') IN ('integer', 'real')"
+        f" THEN CAST(json_extract({text}, '$.prominence') AS REAL) END",
+        f"CASE WHEN json_type({text}, '$.country_code') = 'text'"
+        f" THEN json_extract({text}, '$.country_code') END",
+    )
 
 
 def _chunked(lst: list[str], size: int) -> Generator[list[str], None, None]:
@@ -248,14 +291,28 @@ class SQLiteEntityStore(EntityStore):
 
     # Sorts the relations of an entity, for a layout without the packs' index.
     _relation_order = ""
+    # The columns of a layout that holds each field on its own. None means that
+    # the fields are read from the layout of the packs.
+    _attribute_columns: AttributeColumns | None = None
 
     def __init__(
         self,
         db_path: str | Path,
         *,
+        shipped: bool = False,
         tuning: SQLiteTuning | None = None,
         snapshot: SQLiteSnapshot | None = None,
     ) -> None:
+        """Open the database at *db_path*.
+
+        Args:
+            db_path: The database.
+            shipped: Whether it holds rows of resolvekit's own modules. Without
+                this, every row is user data.
+            tuning: Connection settings.
+            snapshot: The file generation to read. The store then opens the file
+                read-only.
+        """
         self._db_path = Path(db_path)
         if not self._db_path.exists():
             raise FileNotFoundError(f"Database not found: {db_path}")
@@ -286,9 +343,8 @@ class SQLiteEntityStore(EntityStore):
                 entity_columns = {
                     row[1] for row in conn.execute("PRAGMA table_info(entities)")
                 }
-            # Older stores have no such column.
-            self._attributes = (
-                "attrs_json" if "attrs_json" in entity_columns else "NULL"
+            self._columns = self._attribute_columns or attribute_columns(
+                entity_columns, shipped=shipped
             )
             # An ISO 15924 code has four letters. Builders accept any label, and
             # a longer one is no reason to refuse the entity.
@@ -330,8 +386,7 @@ class SQLiteEntityStore(EntityStore):
             _call_weakly(self._read_relations)
         )
 
-        # Where the rows came from: see mark_shipped().
-        self._shipped = False
+        self._shipped = shipped
         self._user_rows: EntityStore | None = None
 
     @property
@@ -450,17 +505,13 @@ class SQLiteEntityStore(EntityStore):
     def _connection(self) -> AbstractContextManager[sqlite3.Connection]:
         return self._pool.lease()
 
-    def mark_shipped(self, *, user_rows: EntityStore | None = None) -> None:
-        """Record that this store was built from resolvekit's shipped modules.
-
-        A new store treats every row as user data. The loader calls this once
-        for a store composed from bundled or remote modules.
+    def attach_user_rows(self, user_rows: EntityStore) -> None:
+        """Set the store that answers for the user rows of a shipped store.
 
         Args:
             user_rows: A store over the user modules composed in alongside the
-                shipped ones, if any. This store takes ownership and closes it.
+                shipped ones. This store takes ownership and closes it.
         """
-        self._shipped = True
         self._user_rows = user_rows
 
     def _user_store(self) -> EntityStore | None:
@@ -552,7 +603,7 @@ class SQLiteEntityStore(EntityStore):
         self, entity_ids: set[str]
     ) -> Iterable[tuple[str, Mapping[str, AttributeValue]]]:
         unread = []
-        texts = self._read_entity_column(self._attributes, entity_ids)
+        texts = self._read_entity_column(self._columns.attributes, entity_ids)
         for entity_id, text in texts.items():
             attributes = plain_attributes(text)
             if attributes is None:
@@ -815,20 +866,16 @@ class SQLiteEntityStore(EntityStore):
     @override
     def attribute_names(self) -> frozenset[str]:
         with self._connection() as conn:
-            columns = {
-                row["name"] for row in conn.execute("PRAGMA table_info(entities)")
-            }
-            if "attrs_json" not in columns:  # absent in older stores
-                return frozenset()
+            attributes = self._columns.attributes
             rows = conn.execute(
                 "SELECT DISTINCT attribute.key FROM entities, json_each("
-                "CASE WHEN json_valid(attrs_json) THEN attrs_json ELSE '{}' END"
+                f"CASE WHEN json_valid({attributes}) THEN {attributes} END"
                 ") AS attribute"
             )
             names = {row[0] for row in rows}
             # Python reads and writes NaN and Infinity. json_valid rejects them.
             for row in conn.execute(
-                "SELECT attrs_json FROM entities WHERE NOT json_valid(attrs_json)"
+                f"SELECT {attributes} FROM entities WHERE NOT json_valid({attributes})"
             ):
                 with contextlib.suppress(json.JSONDecodeError):
                     names.update(json.loads(row[0]))
@@ -1088,12 +1135,13 @@ class SQLiteEntityStore(EntityStore):
             cursor = conn.cursor()
             # Tuples are read faster than rows with named columns.
             cursor.row_factory = None
+            fields = ", ".join(self._columns)
             for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
                 placeholders = ",".join("?" * len(chunk))
 
                 entities = cursor.execute(
                     f"SELECT entity_id, entity_type, canonical_name,"
-                    f" canonical_name_norm, valid_from, valid_until, {self._attributes}"
+                    f" canonical_name_norm, valid_from, valid_until, {fields}"
                     f" FROM entities WHERE entity_id IN ({placeholders})",
                     chunk,
                 ).fetchall()
@@ -1128,14 +1176,16 @@ class SQLiteEntityStore(EntityStore):
                 ):
                     relations[row[0]].append(row[1:])
 
-                for *entity, attributes_json in entities:
+                for *entity, attributes, prominence, country_code in entities:
                     eid = entity[0]
                     result[eid] = EntityRecord._from_rows(
                         entity,
                         names=names.get(eid, ()),
                         codes=codes.get(eid, ()),
                         relations=relations.get(eid, ()),
-                        attributes=attributes_json,
+                        attributes=attributes,
+                        prominence=prominence,
+                        country_code=country_code,
                     )
 
         return result
@@ -1404,23 +1454,13 @@ class SQLiteEntityStore(EntityStore):
         with self._connection() as conn:
             for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
                 placeholders = ",".join("?" * len(chunk))
-                rows = conn.execute(
-                    f"SELECT * FROM entities WHERE entity_id IN ({placeholders})",
+                for entity_id, entity_type, name, prominence in conn.execute(
+                    "SELECT entity_id, entity_type, canonical_name,"
+                    f" {self._columns.prominence}"
+                    f" FROM entities WHERE entity_id IN ({placeholders})",
                     chunk,
-                ).fetchall()
-                # attrs_json is absent in older stores.
-                has_attrs = bool(rows) and "attrs_json" in rows[0].keys()  # noqa: SIM118 - sqlite3.Row iterates values, not keys
-                for row in rows:
-                    attrs: dict[str, Any] = {}
-                    attrs_json = row["attrs_json"] if has_attrs else None
-                    if attrs_json and '"prominence"' in attrs_json:
-                        with contextlib.suppress(json.JSONDecodeError):
-                            attrs = json.loads(attrs_json)
-                    details[row["entity_id"]] = (
-                        row["entity_type"],
-                        row["canonical_name"],
-                        prominence_of(attrs),
-                    )
+                ):
+                    details[entity_id] = (entity_type, name, prominence or 0.0)
         return details
 
     @override

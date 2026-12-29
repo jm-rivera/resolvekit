@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from resolvekit.core.model.capability_answers import RowAnswers
     from resolvekit.core.model.query import ResolutionContext
 
-# How many candidates a printed result lists.
-_MAX_SHOWN = 5
+# How many candidates a printed result lists, each with the place that it belongs to.
+LISTED_CANDIDATES = 5
 # The engine keeps the top candidates only, so the right one can be missing.
 NEXT_STEP = (
     "Pass the ID of the one you mean to entity(). If it is not listed, add context."
@@ -226,10 +226,10 @@ class CandidateSummary(BaseModel):
         top_evidence: Key evidence (limited to top 3)
         key_features: Selected features for transparency (limited set)
         parent_name: Human-readable name of the parent entity (e.g. country or
-            administrative container). Only populated for AMBIGUOUS results and
-            ``diagnostics.search`` hits.
-        parent_country: ISO alpha-2 code of the country the entity belongs to.
-            Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
+            administrative container). Filled for the first candidates of an
+            ambiguous result and for ``diagnostics.search`` hits, if it is known.
+        parent_country: ISO alpha-2 code of the country the entity belongs to,
+            filled as ``parent_name`` is.
         is_spelling_correction: True when the entity was found only after
             correcting the query's spelling or adding its missing accents.
             ``match_tier`` is then ``fuzzy``.
@@ -716,7 +716,7 @@ class ResolutionResult(BaseModel):
         """
         from resolvekit.core.errors import separating_code_systems
 
-        shown = self.candidates[:_MAX_SHOWN]
+        shown = self.candidates[:LISTED_CANDIDATES]
         ids = [c.entity_id for c in self.candidates]
         # There is one system for each candidate, or none at all.
         systems = separating_code_systems(self.candidates)

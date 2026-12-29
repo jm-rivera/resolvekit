@@ -131,10 +131,7 @@ def evidence_for_names(
         spec = geo_candidate_ordering_key(rec.entity_type) if rec is not None else None
         type_rank = 99 if spec is None else spec
         name_kind_rank = 0 if matched_field == "name.canonical" else 1
-        # Mirror extractor.py prominence coercion: only use the value when
-        # it's a real number; malformed/None falls back to the neutral 0.5.
-        prom_raw = rec.attributes.get("prominence") if rec is not None else None
-        prom = float(prom_raw) if isinstance(prom_raw, int | float) else 0.5
+        prom = 0.5 if rec is None or rec.prominence is None else rec.prominence
         return (
             type_rank,
             name_kind_rank,

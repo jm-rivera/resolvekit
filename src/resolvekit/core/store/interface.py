@@ -36,7 +36,7 @@ class SuggestEntity(NamedTuple):
         return cls(
             entity_type=record.entity_type,
             canonical_name=record.canonical_name,
-            prominence=prominence_of(record.attributes),
+            prominence=record.prominence or 0.0,
             names=[
                 (n.value_norm, record.entity_id, n.kind, n.is_preferred, n.value)
                 for n in record.names
@@ -44,12 +44,6 @@ class SuggestEntity(NamedTuple):
             if with_names
             else [],
         )
-
-
-def prominence_of(attributes: Mapping[str, object]) -> float:
-    """Return the stored prominence, or 0.0 when it is missing or not a number."""
-    value = attributes.get("prominence")
-    return float(value) if isinstance(value, (int, float)) else 0.0
 
 
 class EntityStore(ABC):

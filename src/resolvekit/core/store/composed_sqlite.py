@@ -20,6 +20,7 @@ import shutil
 import sqlite3
 import tempfile
 import time
+from collections.abc import Mapping
 from contextlib import closing, suppress
 from pathlib import Path
 from uuid import uuid4
@@ -29,14 +30,19 @@ from resolvekit.core.datapack import LoadedDataPack, retained_composition_cache
 from resolvekit.core.errors import ModuleConflictError
 from resolvekit.core.remote import remove_abandoned
 from resolvekit.core.sqlite_snapshot import FileGeneration, SQLiteSnapshot
-from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+from resolvekit.core.store.sqlite import (
+    AttributeColumns,
+    SQLiteEntityStore,
+    SQLiteTuning,
+    attribute_columns,
+)
 from resolvekit.core.store.sqlite_helpers import attached_db, connect_sqlite
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "6"
+CACHE_FORMAT_VERSION = "7"
 
 _COMPOSED_SUBDIR = "composed"
 
@@ -47,6 +53,9 @@ _STAGE_INFIX = ".tmp."
 # The order that the omitted idx_relations_entity gives.
 _RELATION_ORDER = "ORDER BY entity_id, relation_type, rowid"
 
+# The composed layout holds the fields of shipped and user rows in the same columns.
+_ATTRIBUTE_COLUMNS = AttributeColumns("attrs_json", "prominence", "country_code")
+
 
 class PersistentSQLiteEntityStore(SQLiteEntityStore):
     """SQLite store backed by a cache file that must NOT be deleted on close.
@@ -56,6 +65,7 @@ class PersistentSQLiteEntityStore(SQLiteEntityStore):
     """
 
     _relation_order = _RELATION_ORDER
+    _attribute_columns = _ATTRIBUTE_COLUMNS
 
     def __init__(
         self,
@@ -64,8 +74,9 @@ class PersistentSQLiteEntityStore(SQLiteEntityStore):
         snapshot: SQLiteSnapshot,
         code_systems: frozenset[str] | None = None,
         tuning: SQLiteTuning | None = None,
+        shipped: bool = False,
     ) -> None:
-        super().__init__(db_path, tuning=tuning, snapshot=snapshot)
+        super().__init__(db_path, shipped=shipped, tuning=tuning, snapshot=snapshot)
         # No index of the composed layout starts with the system, so listing the
         # systems reads the whole codes table.
         self._snapshot_code_systems = code_systems
@@ -120,6 +131,7 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
     """SQLite store that owns and removes a temporary backing directory."""
 
     _relation_order = _RELATION_ORDER
+    _attribute_columns = _ATTRIBUTE_COLUMNS
 
     def __init__(
         self,
@@ -128,9 +140,13 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
         temp_dir: str | Path,
         tuning: SQLiteTuning | None = None,
         lock: _StageLock | None = None,
+        shipped: bool = False,
     ) -> None:
         super().__init__(
-            db_path, tuning=tuning, snapshot=SQLiteSnapshot.capture(Path(db_path))
+            db_path,
+            shipped=shipped,
+            tuning=tuning,
+            snapshot=SQLiteSnapshot.capture(Path(db_path)),
         )
         # On Windows the last SQLite handle must close before removing files.
         # Do not capture the store, which the pool finalizer would then retain.
@@ -139,13 +155,17 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
 
 
 def _compose_cache_key(domain: str, loaded_packs: list[LoadedDataPack]) -> str:
-    """Key the physical composition by verified content in copy order."""
+    """Key the physical composition by verified content in copy order.
+
+    A shipped pack and a user's pack with the same content are copied differently.
+    """
     ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
     payload = json.dumps(
         {
             "domain": domain,
             "version": CACHE_FORMAT_VERSION,
             "packs": [pack.content.model_dump(mode="json") for pack in ordered],
+            "shipped": [pack.is_shipped for pack in ordered],
         },
         sort_keys=True,
     )
@@ -209,6 +229,7 @@ def _try_open_cached(
     cache_path: Path,
     *,
     tuning: SQLiteTuning | None,
+    shipped: bool,
 ) -> PersistentSQLiteEntityStore | None:
     if not cache_path.parent.exists():
         return None
@@ -218,7 +239,11 @@ def _try_open_cached(
             return None
         snapshot, code_systems = entry
         return PersistentSQLiteEntityStore(
-            cache_path, tuning=tuning, snapshot=snapshot, code_systems=code_systems
+            cache_path,
+            shipped=shipped,
+            tuning=tuning,
+            snapshot=snapshot,
+            code_systems=code_systems,
         )
     except (OSError, ValueError, sqlite3.Error) as exc:
         logger.debug("Ignoring invalid composition cache at %s: %s", cache_path, exc)
@@ -284,7 +309,7 @@ def _build_composed_db(
                     # DETACH cannot release a source while a transaction uses it.
                     conn.execute("BEGIN")
                     try:
-                        _copy_table(conn, table="entities")
+                        _copy_entities(conn, shipped=loaded.is_shipped)
                     except sqlite3.IntegrityError as exc:
                         raise _conflict(domain, ordered[:i], loaded) from exc
                     _copy_table(conn, table="names", conflict_clause="OR IGNORE")
@@ -398,7 +423,11 @@ def _open_temporary(
     for pack in loaded_packs:
         pack.assert_unchanged()
     return TemporarySQLiteEntityStore(
-        db_path, temp_dir=db_path.parent, tuning=tuning, lock=lock
+        db_path,
+        shipped=_holds_shipped_rows(loaded_packs),
+        temp_dir=db_path.parent,
+        tuning=tuning,
+        lock=lock,
     )
 
 
@@ -487,7 +516,9 @@ def _open_cached(
     tuning: SQLiteTuning | None,
 ) -> PersistentSQLiteEntityStore | None:
     """Open a valid cache entry whose sources have not changed since."""
-    cached = _try_open_cached(cache_path, tuning=tuning)
+    cached = _try_open_cached(
+        cache_path, tuning=tuning, shipped=_holds_shipped_rows(loaded_packs)
+    )
     if cached is None:
         return None
     try:
@@ -497,6 +528,10 @@ def _open_cached(
         cached.close()
         raise
     return cached
+
+
+def _holds_shipped_rows(loaded_packs: list[LoadedDataPack]) -> bool:
+    return any(pack.is_shipped for pack in loaded_packs)
 
 
 def compose_base_module_store(
@@ -527,7 +562,10 @@ def compose_base_module_store(
         loaded = loaded_packs[0]
         loaded.assert_unchanged()
         return SQLiteEntityStore(
-            loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
+            loaded.db_path,
+            shipped=loaded.is_shipped,
+            tuning=sqlite_tuning,
+            snapshot=loaded.sqlite_snapshot,
         )
 
     if len({pack.module_id for pack in loaded_packs}) != len(loaded_packs):
@@ -565,11 +603,13 @@ def _create_tables(conn: sqlite3.Connection) -> list[str]:
     """Create the tables without indexes, and return the SQL to create those.
 
     The tables are those of the packs, except that the full-text index also indexes
-    prefixes of one and two characters, and codes are stored in the primary
-    key instead of beside it. Creating an index over all rows is faster than
-    updating it for every row.
+    prefixes of one and two characters, codes are stored in the primary key instead
+    of beside it, and entities have columns for the prominence and country code.
+    Creating an index over all rows is faster than updating it for every row.
     """
     conn.executescript(SCHEMA_SQL)
+    conn.execute("ALTER TABLE entities ADD COLUMN prominence REAL")
+    conn.execute("ALTER TABLE entities ADD COLUMN country_code TEXT")
     indexes = conn.execute(
         "SELECT name, sql FROM sqlite_master"
         " WHERE type = 'index' AND sql IS NOT NULL ORDER BY rowid"
@@ -617,14 +657,37 @@ def _conflict(
     )
 
 
+def _copy_entities(conn: sqlite3.Connection, *, shipped: bool) -> None:
+    columns = {
+        str(column["name"])
+        for column in _table_columns(conn, alias="src", table="entities")
+    }
+    fields = attribute_columns(columns, shipped=shipped)
+    _copy_table(
+        conn,
+        table="entities",
+        expressions=dict(zip(_ATTRIBUTE_COLUMNS, fields, strict=True)),
+    )
+
+
 def _copy_table(
     conn: sqlite3.Connection,
     *,
     table: str,
     target: str = "main",
     conflict_clause: str = "",
+    expressions: Mapping[str, str] | None = None,
 ) -> None:
-    """Append a table of the attached pack ``src`` to the same table in *target*."""
+    """Append a table of the attached pack ``src`` to the same table in *target*.
+
+    Args:
+        conn: Connection to the composed database.
+        table: Table to copy.
+        target: Database that receives the rows.
+        conflict_clause: What to do with a row that breaks a constraint.
+        expressions: SQL for the columns that are not copied as they are.
+    """
+    expressions = expressions or {}
     target_columns = _table_columns(conn, alias=target, table=table)
     source_column_names = {
         str(column["name"]) for column in _table_columns(conn, alias="src", table=table)
@@ -633,8 +696,10 @@ def _copy_table(
     column_names = ", ".join(f'"{column["name"]}"' for column in target_columns)
     select_parts = []
     for column in target_columns:
-        name = column["name"]
-        if name in source_column_names:
+        name = str(column["name"])
+        if name in expressions:
+            select_parts.append(f'{expressions[name]} AS "{name}"')
+        elif name in source_column_names:
             select_parts.append(f'"{name}"')
         else:
             select_parts.append(f'{_default_sql(column)} AS "{name}"')

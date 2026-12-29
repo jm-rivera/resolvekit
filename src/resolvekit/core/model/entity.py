@@ -123,7 +123,16 @@ type _Rows = Sequence[tuple[Any, ...]]
 
 _HEAD = ("entity_id", "entity_type", "canonical_name", "canonical_name_norm")
 # The fields that a stored record builds on first use.
-_PARTS = ("names", "codes", "relations", "valid_from", "valid_until", "attributes")
+_PARTS = (
+    "names",
+    "codes",
+    "relations",
+    "valid_from",
+    "valid_until",
+    "attributes",
+    "prominence",
+    "country_code",
+)
 _UNREAD = "_unread"
 _ATTRIBUTE_TYPES = {str, int, float, bool}
 
@@ -144,7 +153,13 @@ class EntityRecord(_Record):
         relations: Relations to other entities
         valid_from: Start of validity period
         valid_until: End of validity period (None = still valid)
-        attributes: Domain-specific lightweight attributes
+        attributes: The user's own attribute columns, and those of resolvekit's
+            data that are meant for users, such as ``centroid_lat``
+        prominence: Weight from 0 to 1 that ranks entities with the same name. Only
+            resolvekit's own data sets it.
+        country_code: ISO 3166-1 alpha-2 code of the country that the entity is in,
+            or a subdivision code that starts with it. Only resolvekit's own data
+            sets it.
     """
 
     entity_id: str = Field(..., min_length=1)
@@ -157,6 +172,8 @@ class EntityRecord(_Record):
     valid_from: date | None = Field(default=None)
     valid_until: date | None = Field(default=None)
     attributes: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    prominence: float | None = Field(default=None)
+    country_code: str | None = Field(default=None)
 
     def _detached(self) -> EntityRecord:
         """Return a record whose mutable containers belong to the caller."""
@@ -205,6 +222,8 @@ class EntityRecord(_Record):
         codes: _Rows,
         relations: _Rows,
         attributes: str | None,
+        prominence: float | None = None,
+        country_code: str | None = None,
     ) -> EntityRecord:
         """Return the record of one entity from its rows, with values in field order.
 
@@ -235,7 +254,14 @@ class EntityRecord(_Record):
                     "canonical_name": name,
                     "canonical_name_norm": name if name == name_norm else name_norm,
                     _UNREAD: marshal.dumps(
-                        (names, codes, relations, attributes if loaded else None)
+                        (
+                            names,
+                            codes,
+                            relations,
+                            attributes if loaded else None,
+                            prominence,
+                            country_code,
+                        )
                     ),
                 }
             )
@@ -253,6 +279,8 @@ class EntityRecord(_Record):
                 "valid_from": valid_from,
                 "valid_until": valid_until,
                 "attributes": loaded,
+                "prominence": prominence,
+                "country_code": country_code,
             }
         )
 
@@ -274,7 +302,9 @@ class EntityRecord(_Record):
                     value = value.copy()
                 values.setdefault(part, value)
             return values
-        names, codes, relations, attributes = marshal.loads(unread)
+        names, codes, relations, attributes, prominence, country_code = marshal.loads(
+            unread
+        )
         for part in missing:
             value = None
             if part == "names":
@@ -286,6 +316,10 @@ class EntityRecord(_Record):
             elif part == "attributes":
                 loaded = json.loads(attributes) if attributes else {}
                 value = {intern(key): item for key, item in loaded.items()}
+            elif part == "prominence":
+                value = prominence
+            elif part == "country_code":
+                value = country_code
             values.setdefault(part, value)
         return values
 
@@ -406,7 +440,10 @@ class EntityRecord(_Record):
             system: Target pivot, which is a known computed property (``"iso2"``,
                 ``"iso3"``, ``"name"``, ``"flag"``, ``"continent"``,
                 ``"numeric"``, ``"aliases"``), a loaded code-system name
-                (e.g. ``"wikidata"``), or an attribute key.
+                (e.g. ``"wikidata"``), or an attribute key. A stored code or
+                attribute called ``flag`` or ``numeric`` comes before the
+                computed one. Without one, the entity gives the computed value,
+                also when other loaded entities have their own.
 
         Raises:
             UnknownCodeSystemError: When *system* doesn't match any routing branch.
@@ -478,7 +515,9 @@ def _pydantic_reads_parts() -> bool:
     head = dict.fromkeys(_HEAD, "x")
     whole = EntityRecord.model_validate(head)
     for use in uses:
-        record = EntityRecord._of({**head, _UNREAD: marshal.dumps(((), (), (), None))})
+        record = EntityRecord._of(
+            {**head, _UNREAD: marshal.dumps(((), (), (), None, None, None))}
+        )
         with contextlib.suppress(PydanticSerializationError):
             use(record)
         if _UNREAD in _get_values(record):

@@ -187,6 +187,7 @@ class TestEntityMerger:
             canonical_name="France",
             canonical_name_norm="france",
             valid_from=date(1789, 1, 1),
+            prominence=0.9,
         )
 
         overlay = EntityRecord(
@@ -195,12 +196,14 @@ class TestEntityMerger:
             canonical_name="France",
             canonical_name_norm="france",
             valid_from=date(1958, 10, 4),  # Fifth Republic
+            prominence=0.0,
         )
 
         merger = EntityMerger(MockNormalizer())
         merged = merger.merge(base, overlay)
 
         assert merged.valid_from == date(1958, 10, 4)
+        assert merged.prominence == 0.0
 
     def test_merge_keeps_base_dates_when_overlay_null(self):
         from resolvekit.core.merge import EntityMerger
@@ -212,6 +215,8 @@ class TestEntityMerger:
             canonical_name_norm="france",
             valid_from=date(1789, 1, 1),
             valid_until=None,
+            prominence=0.9,
+            country_code="FR",
         )
 
         overlay = EntityRecord(
@@ -228,6 +233,7 @@ class TestEntityMerger:
 
         # Base date preserved since overlay is None
         assert merged.valid_from == date(1789, 1, 1)
+        assert (merged.prominence, merged.country_code) == (0.9, "FR")
 
     def test_merge_preserves_entity_id_and_type(self):
         from resolvekit.core.merge import EntityMerger

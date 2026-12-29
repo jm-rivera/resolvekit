@@ -148,6 +148,7 @@ class PipelineRunner:
         type_prefixes: frozenset[str] = frozenset(),
         groups: LoadedGroups | None = None,
         retired: RetiredRecords | None = None,
+        find_parent: Callable[[str], EntityRecord | None] | None = None,
     ) -> None:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
@@ -188,6 +189,7 @@ class PipelineRunner:
             sources=self._sources,
             pack_id=pack_id,
             candidate_ordering_key=candidate_ordering_key,
+            find_parent=find_parent,
         )
         self._view = StoreView(
             [(pack_id, store)] if store is not None else [], retired=retired

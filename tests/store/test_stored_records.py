@@ -60,7 +60,9 @@ _EXPECTED = EntityRecord(
     ],
     valid_from=None,
     valid_until=None,
-    attributes={"level": 2, "area": 1.5, "capital": True, "source": "caf\u00e9"},
+    attributes={"level": 2, "area": 1.5, "capital": True, "motto": "caf\u00e9"},
+    prominence=1.0,
+    country_code="FR",
 )
 
 
@@ -69,7 +71,10 @@ def _write(conn: sqlite3.Connection, entity_id: str) -> None:
         "INSERT INTO entities VALUES (?, 'geo.city', 'Alpha', 'alpha', NULL, NULL, ?)",
         (
             entity_id,
-            '{"level": 2, "area": 1.5, "capital": true, "source": "caf\\u00e9"}',
+            '{"level": 2, "area": 1.5, "capital": true, "motto": "caf\\u00e9",'
+            ' "prominence": 1, "country_code": "FR", "source": "x", "snapshot": true,'
+            ' "source_reference": "x", "raw_entity_type": "x",'
+            ' "source_class_family": "x"}',
         ),
     )
     conn.executemany(
@@ -88,7 +93,7 @@ def _write(conn: sqlite3.Connection, entity_id: str) -> None:
 
 
 def _open(path: Path) -> SQLiteEntityStore:
-    return SQLiteEntityStore(path, snapshot=SQLiteSnapshot.capture(path))
+    return SQLiteEntityStore(path, shipped=True, snapshot=SQLiteSnapshot.capture(path))
 
 
 @pytest.fixture

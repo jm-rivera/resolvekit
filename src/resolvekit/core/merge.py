@@ -45,7 +45,7 @@ class EntityMerger:
         - names: Union with deduplication (normalized value, kind, language, script)
         - codes: Union with deduplication (system + normalized value)
         - relations: Union with deduplication (relation_type + target_id)
-        - valid_from, valid_until: Overlay wins if not None
+        - valid_from, valid_until, prominence, country_code: Overlay wins if not None
         - attributes: Deep merge, overlay wins on conflict
         """
         return EntityRecord(
@@ -85,6 +85,10 @@ class EntityMerger:
             if overlay.valid_until
             else base.valid_until,
             attributes={**base.attributes, **overlay.attributes},
+            prominence=base.prominence
+            if overlay.prominence is None
+            else overlay.prominence,
+            country_code=overlay.country_code or base.country_code,
         )
 
     def _merge_with_key(

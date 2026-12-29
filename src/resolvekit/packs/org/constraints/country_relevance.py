@@ -55,12 +55,11 @@ class CountryRelevanceConstraint(Constraint):
         for candidate in candidates:
             entity = entities.get(candidate.entity_id)
 
-            matched = False
-            if entity:
-                country_value = entity.attributes.get("country_code")
-                if country_value:
-                    org_countries = {str(country_value).upper()}
-                    matched = bool(org_countries & hint_countries)
+            matched = bool(
+                entity
+                and entity.country_code
+                and entity.country_code.upper() in hint_countries
+            )
 
             candidate.constraint_outcomes.append(
                 ConstraintOutcome(
