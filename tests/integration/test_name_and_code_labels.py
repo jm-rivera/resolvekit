@@ -91,7 +91,7 @@ def test_name_with_the_code_of_another_entity_finds_nothing(
 ) -> None:
     ctx = _context(store, label)
     assert retrieve_labelled(ctx, ctx.text_norm) == []
-    assert resolver.resolve(label, as_result=True).entity_id is None
+    assert resolver.resolve(label).entity_id is None
 
 
 @pytest.mark.parametrize(

@@ -64,9 +64,9 @@ def by_domains(request, resolver) -> Iterator[Resolver]:
 @pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
 @pytest.mark.parametrize("text", ["France", "FRA", "Norfund"])
 def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
-    default = resolver.resolve(text, as_result=True)
+    default = resolver.resolve(text)
     assert default.is_resolved
-    assert resolver.resolve(text, as_result=True, min_tier=tier) == default
+    assert resolver.resolve(text, min_tier=tier) == default
 
 
 @pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
@@ -79,12 +79,12 @@ def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
     ],
 )
 def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected):
-    default = resolver.resolve(text, as_result=True)
+    default = resolver.resolve(text)
     assert default.entity_id == expected
     assert default.match_tier is MatchTier.FUZZY
     assert default.is_spelling_correction
 
-    result = resolver.resolve(text, as_result=True, min_tier=tier)
+    result = resolver.resolve(text, min_tier=tier)
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
     assert (result.entity_id, result.entity, result.confidence) == (None, None, None)
@@ -101,14 +101,14 @@ def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected)
     ],
 )
 def test_correction_is_marked_as_one(by_domains, text, entity_id):
-    result = by_domains.resolve(text, as_result=True)
+    result = by_domains.resolve(text)
     assert (result.entity_id, result.match_tier) == (entity_id, MatchTier.FUZZY)
     assert result.is_spelling_correction
     assert result.candidates[0].is_spelling_correction
     [row] = by_domains.bulk(values=[text], to=None).source
     assert (row.entity_id, row.is_spelling_correction) == (entity_id, True)
 
-    strict = by_domains.resolve(text, as_result=True, min_tier="fts")
+    strict = by_domains.resolve(text, min_tier="fts")
     assert strict.status is ResolutionStatus.NO_MATCH
     assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
     [row] = by_domains.bulk(values=[text], to=None, min_tier="fts").source
@@ -116,7 +116,7 @@ def test_correction_is_marked_as_one(by_domains, text, entity_id):
 
 
 def test_corrected_organization_name_is_marked(resolver):
-    result = resolver.resolve("Norfnd", as_result=True)
+    result = resolver.resolve("Norfnd")
     assert result.entity_id == "org/oecd:agency:NOR:8"
     assert result.is_spelling_correction
 
@@ -137,7 +137,7 @@ def test_corrected_organization_name_is_marked(resolver):
     ],
 )
 def test_correction_does_not_replace_another_name(by_domains, text, replaced_by):
-    result = by_domains.resolve(text, as_result=True)
+    result = by_domains.resolve(text)
     assert result.entity_id != replaced_by
     # The candidates of a miss are its "did you mean" list.
     assert replaced_by not in {c.entity_id for c in result.candidates}
@@ -186,7 +186,7 @@ def test_correction_does_not_replace_another_name(by_domains, text, replaced_by)
 def test_country_behind_a_phrase_that_is_not_stored(
     by_domains, text, entity_id, corrected
 ):
-    result = by_domains.resolve(text, as_result=True)
+    result = by_domains.resolve(text)
     assert (result.entity_id, result.is_spelling_correction) == (entity_id, corrected)
     [row] = by_domains.bulk(values=[text], to=None).source
     assert (row.entity_id, row.is_spelling_correction) == (entity_id, corrected)
@@ -200,7 +200,7 @@ def test_country_behind_a_phrase_that_is_not_stored(
     )
     assert any("republic of" in line for line in result.explain().winner.evidence_text)
     assert result.explain().primary_source == "geo_optional_phrase"
-    exact = by_domains.resolve(entity_id.removeprefix("country/"), as_result=True)
+    exact = by_domains.resolve(entity_id.removeprefix("country/"))
     assert 0.7 < result.confidence < exact.confidence
     sources = {e.source_name for e in result.candidates[0].top_evidence}
     assert "geo_optional_phrase" in sources
@@ -227,7 +227,7 @@ def test_country_behind_a_phrase_is_not_corrected_to_a_candidate(by_domains):
     ],
 )
 def test_stored_name_that_holds_a_phrase_stays_exact(by_domains, text, entity_id):
-    result = by_domains.resolve(text, as_result=True)
+    result = by_domains.resolve(text)
     assert (result.entity_id, result.match_tier) == (entity_id, MatchTier.EXACT_NAME)
     assert not result.is_spelling_correction
 
@@ -405,8 +405,8 @@ def test_near_miss_suggestions_below_the_tier_are_dropped():
     ],
 )
 def test_refused_match_below_the_tier_reports_the_tier(resolver, text, reason):
-    assert resolver.resolve(text, as_result=True).reasons == (reason,)
-    strict = resolver.resolve(text, as_result=True, min_tier="exact")
+    assert resolver.resolve(text).reasons == (reason,)
+    strict = resolver.resolve(text, min_tier="exact")
     assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
     assert strict.candidates == ()
 
@@ -425,7 +425,7 @@ def test_resolve_id_and_cached_reads(resolver, on_ambiguous):
             resolver.resolve_id(TYPO, on_ambiguous=on_ambiguous, min_tier="exact")
             is None
         )
-    assert resolver.resolve(TYPO, as_result=True).entity_id == "country/FRA"
+    assert resolver.resolve(TYPO).entity_id == "country/FRA"
 
 
 def test_best_picks_among_accepted_candidates_only(resolver):
@@ -472,7 +472,7 @@ def test_code_shared_by_several_entities_is_exact_for_each():
         rows, name="name", id="id", codes=["plant"], cache=False
     ) as records:
         with pytest.raises(AmbiguousResolutionError) as caught:
-            records.resolve("7", from_system="plant", as_result=True, min_tier="exact")
+            records.resolve("7", from_system="plant", min_tier="exact")
         assert len(caught.value.candidates) == 2
 
 
@@ -563,10 +563,10 @@ def test_module_functions_and_accessors(resolver):
     ],
 )
 def test_explain_describes_the_underlying_decision(resolver, text, refused):
-    default = resolver.resolve(text, as_result=True)
+    default = resolver.resolve(text)
     results = [
-        resolver.resolve(text, as_result=True, min_tier="exact"),
-        resolver.resolve(text, as_result=True, min_tier="exact", timeout=30),
+        resolver.resolve(text, min_tier="exact"),
+        resolver.resolve(text, min_tier="exact", timeout=30),
         resolver.bulk(values=[text], to=None, min_tier="exact").source[0],
     ]
     for result in results:
@@ -624,14 +624,12 @@ def test_invalid_tier_raises_on_every_entry_point(resolver, value, hint):
     ],
 )
 def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provider):
-    tied = resolver.resolve(name, as_result=True)
+    tied = resolver.resolve(name)
     assert tied.is_ambiguous
     assert tied.explain().applied_rules == []
     beaten = {c.entity_id for c in tied.candidates} - {provider}
     for types in (PROVIDER, [PROVIDER], {PROVIDER}):
-        result = resolver.resolve(
-            name, as_result=True, prefer_types=types, min_tier="exact"
-        )
+        result = resolver.resolve(name, prefer_types=types, min_tier="exact")
         assert result.entity_id == provider
         assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
         assert result.match_tier is MatchTier.EXACT_NAME
@@ -650,15 +648,13 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
 
 
 def test_two_preferred_matches_stay_ambiguous(resolver):
-    assert resolver.resolve(
-        "Congo", as_result=True, prefer_types=["geo.country"]
-    ).is_ambiguous
+    assert resolver.resolve("Congo", prefer_types=["geo.country"]).is_ambiguous
 
 
 def test_preference_changes_no_resolved_match(resolver):
-    default = resolver.resolve("Norfund", as_result=True)
+    default = resolver.resolve("Norfund")
     assert default.is_resolved
-    assert resolver.resolve("Norfund", as_result=True, prefer_types=PROVIDER) == default
+    assert resolver.resolve("Norfund", prefer_types=PROVIDER) == default
 
 
 @pytest.mark.parametrize(
@@ -723,7 +719,7 @@ def test_invalid_preferred_types_raise(resolver, value, error):
 
 def test_unknown_preferred_type_warns(resolver):
     with pytest.warns(UserWarning, match=f"did you mean '{PROVIDER}'"):
-        result = resolver.resolve("UNAIDS", as_result=True, prefer_types=f"{PROVIDER}s")
+        result = resolver.resolve("UNAIDS", prefer_types=f"{PROVIDER}s")
     assert result.is_ambiguous
 
 
@@ -869,7 +865,7 @@ class TestUnmatchableContext:
         ) as own:
             found = []
             call = lambda: found.append(  # noqa: E731 - one call
-                own.resolve("Atlantis", context={"country": "Atlantis"}, as_result=True)
+                own.resolve("Atlantis", context={"country": "Atlantis"})
             )
             assert _context_warnings(call) == []
             assert found[0].is_resolved
@@ -913,13 +909,11 @@ class TestUnmatchableContext:
         self, module_ids, count
     ) -> None:
         with Resolver.from_modules(module_ids=module_ids, warm=False) as resolver:
-            plain = resolver.resolve("France", as_result=True)
+            plain = resolver.resolve("France")
             hinted = []
             caught = _context_warnings(
                 lambda: hinted.append(
-                    resolver.resolve(
-                        "France", context={"country": "ZZ"}, as_result=True
-                    )
+                    resolver.resolve("France", context={"country": "ZZ"})
                 )
             )
         assert len(caught) == count

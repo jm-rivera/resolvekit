@@ -14,16 +14,16 @@ import os
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import wraps
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from resolvekit._lazy import load_core
+from resolvekit.core.arguments import refuse_arguments
 from resolvekit.core.config import UNSET
 from resolvekit.core.config import configure as _configure_core
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
     from datetime import date
 
     from resolvekit.core.api.groups import Group, GroupList
@@ -131,24 +131,10 @@ def default() -> Resolver:
     return _get_default()
 
 
-def _reject_output_settings[**P](configure: Callable[P, None]) -> Callable[P, None]:
-    """Name the replacement when a removed output argument is passed."""
-
-    @wraps(configure)
-    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
-        removed = [name for name in ("default_to", "on_missing") if name in kwargs]
-        if removed:
-            raise TypeError(
-                f"configure() does not take {' or '.join(removed)}. "
-                'Use rk.to("iso3"), which returns a view with that output and '
-                "also takes on_missing=."
-            )
-        configure(*args, **kwargs)
-
-    return wrapper
-
-
-@_reject_output_settings
+@refuse_arguments(
+    default_to='use rk.to("iso3"), which returns a view with that output',
+    on_missing="pass it to rk.to()",
+)
 def configure(
     *,
     auto_download: bool | None | object = UNSET,
@@ -221,11 +207,11 @@ def to(
     return _get_default().to(output, on_missing=on_missing)
 
 
+@refuse_arguments(as_result="omit to= for the result")
 def resolve(
     text: _LookupText | None,
     *,
-    to: _ResolveTarget = UNSET,
-    as_result: bool = False,
+    to: _ResolveTarget = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     from_system: str | None = None,
@@ -247,15 +233,10 @@ def resolve(
             on numeric columns.  ``None`` returns a NO_MATCH result silently.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
-            Omit or pass ``...`` to use the active resolver's ``default_to``.
-            When no default is set, both return a :class:`ResolutionResult`.
+            Omit, or pass ``None`` or ``...``, for a :class:`ResolutionResult`.
             A list of names is a fallback chain that returns the first value the
             entity has. An entity with no value raises
             :class:`~resolvekit.errors.OutputMissingError`.
-            Pass ``None`` to always return a raw :class:`ResolutionResult`.
-        as_result: Return the full :class:`ResolutionResult` even when a
-            default output is configured — the readable equivalent of
-            ``to=None``.
         domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
             Only these are searched.
         context: Optional resolution context.
@@ -275,17 +256,13 @@ def resolve(
             leaves ties unbroken.
 
     Returns:
-        A :class:`~resolvekit.ResolutionResult` for an explicit raw request,
-        when ``text is None``, or when both the target and configured output
-        are absent. An explicit target returns the requested code, attribute,
-        or entity record, or ``None`` when nothing matches. A configured output
-        returns a string or ``None``.
+        A :class:`~resolvekit.ResolutionResult` without ``to``, or when
+        ``text is None``. With ``to``, the requested code, attribute or entity
+        record, or ``None`` when nothing matches.
     """
-    effective_to = UNSET if to is ... else to
     return _get_default().resolve(
         text,
-        to=effective_to,
-        as_result=as_result,
+        to=to,
         domain=domain,
         context=context,
         from_system=from_system,
@@ -359,7 +336,7 @@ def resolve_id(
 def bulk(
     *,
     values: Any,
-    to: Any = UNSET,
+    to: Any = None,
     on_missing: Any = UNSET,
     output: Literal["series", "record", "frame"] = "series",
     domain: str | list[str] | None = None,
@@ -383,13 +360,9 @@ def bulk(
             or dict — resolves the values and returns a same-keyed dict).
         to: Optional pivot target (same semantics as scalar ``resolve()``,
             including a fallback list).
-            Omit to use the active resolver's ``default_to``.
-        on_missing: Miss policy override for the default output spec.
-            Omit to inherit the resolver's configured ``on_missing`` policy.
-            ``"auto"`` (default when using a spec) = raise for scalar
-            resolve/snap, null + ``UserWarning`` for bulk; ``"raise"`` raises
-            ``OutputMissingError`` on the first missing row; ``"null"``
-            returns ``None`` per row.
+        on_missing: Miss policy of ``to``. Omitted, ``"auto"`` or ``"null"``
+            returns ``None`` per row; ``"raise"`` raises
+            ``OutputMissingError`` on the first missing row.
         domain: Optional domain filter.
         context: Optional resolution context.
         output: Output shape — ``"series"`` (default), ``"record"``
@@ -426,10 +399,10 @@ def bulk(
             resolver's ``default_timeout``, if it has one.
 
     Returns:
-        :class:`~resolvekit.core.model.bulk_result.BulkResult` or native
-        series/list when a pivot spec is active.
+        :class:`~resolvekit.core.model.bulk_result.BulkResult`, or a native
+        series/list with ``to``.
     """
-    effective_to = UNSET if to is ... else to
+    effective_to = None if to is ... else to
     effective_on_missing = UNSET if on_missing is ... else on_missing
     return _get_default().bulk(
         values=values,
@@ -455,7 +428,7 @@ def snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = UNSET,
+    to: Any = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     timeout: float | None = None,
@@ -473,8 +446,7 @@ def snap(
             must resemble one of those names or lead to the candidate in an
             unrestricted search, and must not exactly name an entity outside
             *candidates*. A larger value accepts looser matches.
-        to: Optional pivot (same semantics as :func:`resolve`).
-            Omit to use the active resolver's ``default_to``.
+        to: Optional pivot, as in :func:`resolve`. Omit for the entity ID.
         domain: Optional domain filter.
         context: Optional resolution context.
         timeout: Time budget in seconds for the whole call, including the
@@ -484,15 +456,14 @@ def snap(
             not limit the search.
 
     Returns:
-        The closest matching candidate (entity_id by default, pivoted when a
-        default spec is set, or pivoted via ``to``), or ``None`` when no
-        candidate is accepted.
+        The entity ID of the closest matching candidate, or its output for
+        ``to``. ``None`` when no candidate is accepted.
 
     Raises:
         ResolutionError: If ``timeout`` runs out, or the lookup of a candidate
             label fails.
     """
-    effective_to = UNSET if to is ... else to
+    effective_to = None if to is ... else to
     return _get_default().snap(
         query=query,
         candidates=candidates,
@@ -790,9 +761,7 @@ def suggest(
             ``UnknownContextKeyError`` listing the valid keys.
             context is validated for shape but does not yet affect suggest ranking.
         to: Output code system or name variant for ``display`` (e.g. ``"iso3"``),
-            or a fallback list. ``None`` (default) renders ``display`` with the
-            resolver's ``default_to``, or with ``canonical_name`` when it has
-            none.
+            or a fallback list. ``None`` (default) gives ``canonical_name``.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
             or ``"never"``.
         timeout: Per-call time budget in seconds. ``0`` returns ``[]``. ``None``

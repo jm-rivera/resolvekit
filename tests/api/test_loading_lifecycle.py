@@ -11,7 +11,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core.api.loading import pack_loader, paths, store_builder
-from resolvekit.core.errors import IncompatibleFeatureSchemaError, UnknownOutputError
+from resolvekit.core.errors import IncompatibleFeatureSchemaError
 from resolvekit.core.linking import BaseNormalizer
 from resolvekit.core.registry import _pack_factories, register_pack_factory
 from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -77,7 +77,6 @@ class InjectedOpenError(Exception):
         ("router", InjectedOpenError, 3),
         ("runner", InjectedOpenError, 3),
         ("resolver", InjectedOpenError, 3),
-        ("default output", UnknownOutputError, 3),
         ("no factories", ValueError, 3),
     ],
 )
@@ -92,7 +91,6 @@ def test_failed_open_closes_each_store_once(
             super().__init__(**options)
             fail()
 
-    default_to = None
     match = None
     if stage == "second store":
         compose = store_builder.compose_base_module_store
@@ -120,17 +118,13 @@ def test_failed_open_closes_each_store_once(
         monkeypatch.setattr(paths, "_build_router", fail)
     elif stage == "runner":
         monkeypatch.setattr(paths, "MultiPackRunner", fail)
-    elif stage == "default output":
-        default_to = "no_such_code_system"
     elif stage == "no factories":
         monkeypatch.setattr(pack_loader, "get_pack_factory", lambda domain: None)
         match = "No valid packs found"
 
     with pytest.raises(error, match=match) as caught:
         resolver_class = FailedResolver if stage == "resolver" else Resolver
-        resolver_class.from_datapacks(
-            datapack_paths=datapack_paths, default_to=default_to, warm=False
-        )
+        resolver_class.from_datapacks(datapack_paths=datapack_paths, warm=False)
 
     connections, close_calls = tracked_handles
     assert len(connections) == store_count

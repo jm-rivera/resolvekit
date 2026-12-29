@@ -9,7 +9,6 @@ import sqlite3
 import sys
 import unicodedata
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import asdict
 from functools import cache, cached_property
 from importlib.metadata import PackageNotFoundError, version
 from inspect import getattr_static
@@ -233,9 +232,6 @@ def _policy_identity(resolver: Resolver) -> dict[str, Any]:
         "routing": options.routing_mode,
         "max_query_length": options.max_query_length,
         "default_timeout": _number(options.default_timeout),
-        "output": asdict(resolver._output_spec)
-        if resolver._output_spec is not None
-        else None,
         "normalization": normalizer._profile.model_dump(mode="json"),
         "domain_normalization": {
             domain: profile.model_dump(mode="json")

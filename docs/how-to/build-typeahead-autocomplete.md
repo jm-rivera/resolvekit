@@ -130,8 +130,7 @@ r.suggest("united", domain="geo.country")
 
 ## Render the display with `to=`
 
-Each `SuggestionResult.display` is rendered with the resolver's `default_to`,
-or is the `canonical_name` when the resolver has none. Pass `to=`
+Each `SuggestionResult.display` is the `canonical_name`. Pass `to=`
 to render it as a code or name variant instead — same grammar as
 `resolve(to=...)`:
 
@@ -145,9 +144,8 @@ for s in r.suggest("germ", top_k=2, entity_type="geo.country", to="name:fr"):
 # Germany   -> Allemagne
 ```
 
-When an entity has no value for the requested output, `display` is `None` — the
-miss is coerced to null, never raised, even on a resolver built with
-`on_missing="raise"`. An unknown code system in `to=` raises `ValueError`
+When an entity has no value for the requested output, `display` is `None`.
+An unknown code system in `to=` raises `ValueError`
 (`UnknownOutputError`) up front.
 
 ## Read match_class and ranking_quality

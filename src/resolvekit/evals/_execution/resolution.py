@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.output_spec import UNSET
 from resolvekit.core.errors import AmbiguousResolutionError, OutputMissingError
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
@@ -142,17 +141,15 @@ def _observe_projection(
     raw_input: object,
     observed: Observation,
 ) -> Observation:
-    try:
-        value = resolver._resolve_output(
-            result, text=raw_input, to=case.to if case.to is not None else UNSET
+    if raw_input is None or case.to is None:
+        issue = (
+            "a null input returned a raw decision"
+            if raw_input is None
+            else "the case has no to= to give a projection"
         )
-        if value is result:
-            issue = (
-                "a null input returned a raw decision"
-                if raw_input is None
-                else "no default projection is configured"
-            )
-            return observed.model_copy(update={"projection_issue": issue})
+        return observed.model_copy(update={"projection_issue": issue})
+    try:
+        value = resolver._resolve_output(result, to=case.to)
         return observed.model_copy(update={"projection_evidence": capture(value)})
     except OutputMissingError:
         return observed.model_copy(update={"projection_evidence": capture(None)})

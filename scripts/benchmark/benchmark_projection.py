@@ -58,22 +58,23 @@ def main() -> None:
     ]
     db.close()
 
-    with Resolver.from_modules(
-        module_ids=["geo.countries"], warm=False, default_to="iso3"
-    ) as r:
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as r:
         r.warm()
+        view = r.to("iso3")
         expected = ["FRA", "CAN", "ITA", "BEL", "SWE", "ISL", "AUS", "JPN"]
         assert [r.resolve(n, to="iso3") for n in names] == expected
-        assert list(r.bulk(values=bulk)) == expected * 128
-        assert list(r.bulk(values=codes, from_system="iso2")) == expected * 128
+        assert list(r.bulk(values=bulk, to="iso3")) == expected * 128
+        assert (
+            list(r.bulk(values=codes, from_system="iso2", to="iso3")) == expected * 128
+        )
         tests: dict[str, Callable[[], object]] = {
-            "raw8": lambda: [r.resolve(n, to=None) for n in names],
-            "default8": lambda: [r.resolve(n) for n in names],
+            "raw8": lambda: [r.resolve(n) for n in names],
+            "view8": lambda: [view.resolve(n) for n in names],
             "explicit8": lambda: [r.resolve(n, to="iso3") for n in names],
-            "raw1024": lambda: r.bulk(values=bulk, to=None),
-            "default1024": lambda: r.bulk(values=bulk),
+            "raw1024": lambda: r.bulk(values=bulk),
+            "view1024": lambda: view.bulk(values=bulk),
             "explicit1024": lambda: r.bulk(values=bulk, to="iso3"),
-            "code1024": lambda: r.bulk(values=codes, from_system="iso2"),
+            "code1024": lambda: r.bulk(values=codes, from_system="iso2", to="iso3"),
             "distinct128": lambda: r.bulk(values=distinct, to=None),
             "distinct_iso128": lambda: r.bulk(values=distinct, to="iso3"),
         }

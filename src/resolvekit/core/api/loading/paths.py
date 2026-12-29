@@ -11,7 +11,7 @@ import logging
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.capabilities import Capability, DefaultMatching
 from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
@@ -78,8 +78,6 @@ def _build_resolver_from_paths(
     default_timeout: float | None = None,
     capabilities: Sequence[Capability] | None = None,
     sentinel_blocklist: SentinelBlocklist | None = None,
-    default_to: str | list[str] | None = None,
-    on_missing: Literal["raise", "null", "auto"] = "auto",
     warm: bool = True,
     prepare_overlays: Callable[
         [dict[str, _DomainStores], dict[str, LoadedDataPack]], None
@@ -113,8 +111,6 @@ def _build_resolver_from_paths(
         sqlite_tuning=sqlite_tuning,
         default_timeout=default_timeout,
         sentinel_blocklist=sentinel_blocklist,
-        default_to=tuple(default_to) if isinstance(default_to, list) else default_to,
-        on_missing=on_missing,
         warm=warm,
         capabilities=freeze_capabilities(capabilities)
         if capabilities is not None
@@ -230,7 +226,6 @@ def _build_resolver_from_paths(
             pack for pack in overlay_packs.values() if pack.pack_id in available_packs
         ]
 
-        target = options.default_to
         resolver = cls(
             runner=runner,
             normalizer=options.normalizer,
@@ -243,8 +238,6 @@ def _build_resolver_from_paths(
             sqlite_tuning=options.sqlite_tuning,
             default_timeout=options.default_timeout,
             sentinel_blocklist=options.sentinel_blocklist,
-            default_to=list(target) if isinstance(target, tuple) else target,
-            on_missing=options.on_missing,
             warm=options.warm,
         )
         resolver._pack_types = {

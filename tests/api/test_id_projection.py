@@ -15,11 +15,11 @@ def test_id_is_projected_before_materializing_public_candidates():
         for _ in range(2):
             assert resolver.resolve_id("France", context=context) == "country/FRA"
         assert detach.call_count == 0
-        rich = resolver.resolve("France", context=context, as_result=True)
+        rich = resolver.resolve("France", context=context)
         assert rich.candidates[0].entity_id == "country/FRA"
         rich.candidates[0].key_features["user"] = True
         assert resolver.resolve_id("France", context=context) == "country/FRA"
-        other = resolver.resolve("France", context=context, as_result=True)
+        other = resolver.resolve("France", context=context)
         assert "user" not in other.candidates[0].key_features
         assert other.explain().normalized_text == "france"
         assert detach.call_count == 2
@@ -39,7 +39,7 @@ def test_id_honours_scalar_method_bound_to_another_resolver():
         Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
         Resolver.from_modules(module_ids=["geo.countries"], warm=False) as other,
     ):
-        italy = other.resolve("Italy", as_result=True)
+        italy = other.resolve("Italy")
         with patch.object(other, "_resolve_input", return_value=italy):
             resolver.resolve = other.resolve
             assert resolver.resolve_id("France") == "country/ITA"
@@ -47,7 +47,7 @@ def test_id_honours_scalar_method_bound_to_another_resolver():
 
 def test_id_preserves_class_level_scalar_wrapper():
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
-        italy = resolver.resolve("Italy", as_result=True)
+        italy = resolver.resolve("Italy")
         with patch.object(Resolver, "resolve", return_value=italy) as wrapped:
             assert resolver.resolve_id("France") == "country/ITA"
             wrapped.assert_called_once()

@@ -208,8 +208,7 @@ def test_selections_without_matchers_are_saved_as_before(tmp_path):
         '"cache_size":1024,"default_timeout":null,"capabilities":['
         '{"type":"default_matching"},{"type":"confidence_threshold","value":0.6},'
         '{"type":"for_domain","domain":"custom","capabilities":['
-        '{"type":"prefer_types","types":["a"]}]}],"default_to":null,'
-        '"on_missing":"auto","warm":true}'
+        '{"type":"prefer_types","types":["a"]}]}],"warm":true}'
     )
     with (
         Resolver.from_records(
@@ -226,5 +225,5 @@ def test_selections_without_matchers_are_saved_as_before(tmp_path):
         manifest = snapshot.export(tmp_path / "bundle") / "manifest.json"
     # The digest covers every byte of the saved options.
     assert json.loads(manifest.read_bytes())["options_digest"] == (
-        "43a0a6b5cc9b0106fe5bb0829bdd3a4e537a08d136e2757b9a3059cba480ee6b"
+        "806f92237312080c3becb4a7f612f77a387018e10c2192e4cea7a16be994132a"
     )

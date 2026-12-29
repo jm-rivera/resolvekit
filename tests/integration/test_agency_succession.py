@@ -117,9 +117,7 @@ def test_ifu_is_never_the_international_finance_corporation(mode: RoutingMode) -
         for text, context, domain in product(
             ["IFU", "ifu", "Ifu", "I.F.U.", "(IFU)", "IFU Denmark"], contexts, domains
         ):
-            result = resolver.resolve(
-                text, context=context, domain=domain, as_result=True
-            )
+            result = resolver.resolve(text, context=context, domain=domain)
             found = {result.entity_id, *(c.entity_id for c in result.candidates)}
             assert IFC not in found, (text, context, domain)
 
@@ -131,7 +129,7 @@ def test_ifc_still_resolves(auto: Resolver) -> None:
 def test_three_letters_of_a_longer_name_do_not_match(auto: Resolver) -> None:
     """EAU, for the Emirates, is in the French name of their Red Crescent."""
     for context in ({"country": "ARE"}, {"parent_ids": ["country/ARE"]}):
-        result = auto.resolve("EAU", context=context, as_result=True)
+        result = auto.resolve("EAU", context=context)
         assert result.entity_id is None
         assert result.candidates[0].entity_id == "org/oecd:agency:ARE:22"
 
@@ -155,5 +153,5 @@ def test_three_letters_still_find_the_callers_own_organization(name: str) -> Non
     ):
         expected = own.resolve_id(name)
         assert expected is not None
-        found = own.resolve(name[:3], as_result=True)
+        found = own.resolve(name[:3])
         assert expected in {found.entity_id, *(c.entity_id for c in found.candidates)}

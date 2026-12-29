@@ -21,8 +21,7 @@ import resolvekit as rk
 rk.resolve(
     text: str,
     *,
-    to: str | list[str] | None = UNSET,
-    as_result: bool = False,
+    to: str | list[str] | None = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     from_system: str | None = None,
@@ -40,8 +39,7 @@ Resolve a text string or code against all loaded modules.
 | Name | Meaning |
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. |
-| `to` | Pivot the resolved entity to a specific representation. Omit (default) to use the active resolver's `default_to`, or return a raw `ResolutionResult` when no default is set. Pass `None` to always return a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value, whatever `on_missing` the resolver has. For `None` instead, use [`rk.to(..., on_missing="null")`](#to). A per-call `to=` overrides the configured default. |
-| `as_result` | Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to passing `to=None`. Cannot be combined with an explicit `to=`. |
+| `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_missing="null")`](#to). |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
@@ -52,8 +50,8 @@ Resolve a text string or code against all loaded modules.
 
 **Returns**
 
-- A [`ResolutionResult`](#resolutionresult) when `to=None` or `as_result=True`, or when no `default_to` is configured and `to` is omitted.
-- The pivot value directly (typically `str | None`) when `to` is set or a `default_to` is active.
+- A [`ResolutionResult`](#resolutionresult) without `to`.
+- The pivot value directly (typically `str | None`) when `to` is set.
 
 **Raises**
 
@@ -133,7 +131,7 @@ None
 rk.bulk(
     *,
     values: list | tuple | dict | pd.Series | pl.Series | np.ndarray,
-    to: str | list[str] | None = UNSET,
+    to: str | list[str] | None = None,
     on_missing: Literal["raise", "null", "auto"] = UNSET,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
@@ -159,8 +157,8 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | Name | Meaning |
 |---|---|
 | `values` | Input collection. Accepts a list, tuple, `dict`, pandas `Series`, polars `Series`, or NumPy array. A `dict` resolves its values and returns a same-keyed dict. `Added in v0.1.` |
-| `to` | Pivot each resolved entity. Omit to use the active resolver's `default_to`. Pass `None` to always return a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
-| `on_missing` | Miss policy override for the configured output chain. Omit to inherit the resolver's `on_missing` policy. `"auto"` = null per row with `UserWarning` for bulk; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. Applies to the configured output chain and to `to=`. |
+| `to` | Pivot each resolved entity. `None` (default) returns a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
+| `on_missing` | Miss policy of `to=`. Omitted or `"auto"` = null per row, with a `UserWarning` when `to` is a list and no resolved row has a value; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
@@ -533,7 +531,7 @@ Update process-wide settings and discard the cached process default. The next lo
 | `auto_download` | When `True`, remote packs are downloaded automatically on first use. Default `False`. |
 | `cache_dir` | Custom directory for cached remote data. |
 
-`configure()` does not set the output of a lookup. Passing `default_to` or `on_missing` raises `TypeError`. Use [`to()`](#to), or pass `default_to` to a [`Resolver`](resolver.md) constructor.
+`configure()` does not set the output of a lookup. Passing `default_to` or `on_missing` raises `TypeError`. Use [`to()`](#to).
 
 **Example**
 
@@ -665,9 +663,9 @@ Return the innermost active override. Otherwise return the shared [`Resolver`](r
 ### `override` { #override }
 
 ```python
-with rk.Resolver.from_spec({"source": "lite", "default_to": "iso3"}) as countries:
+with rk.Resolver.from_spec({"source": "lite"}) as countries:
     with rk.override(countries):
-        assert rk.resolve("France") == "FRA"
+        assert rk.resolve("France", to="iso3") == "FRA"
 ```
 
 `rk.override(resolver)` temporarily selects an open resolver for lookups in the current Python context. It yields that resolver and restores the previous binding on exit. The caller owns the resolver and must keep it open until all lookups finish. See [Override the default resolver](../how-to/override-the-default-resolver.md) for async tasks, lazy expressions and forked processes.
@@ -701,7 +699,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
 | `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
 | `context` | Accepted and key-validated, but does not yet affect ranking. Dict shorthand keys accepted (same as `resolve`). Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
-| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). Attribute names from the loaded data are not accepted and raise [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` with the resolver's `default_to`, or from `canonical_name` when it has none. |
+| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). Attribute names from the loaded data are not accepted and raise [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
@@ -903,10 +901,10 @@ Match Tier: exact_name
 When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". The list is empty when no rule changed the status or the entity.
 
 ```python
->>> r = rk.resolve("Frnace", as_result=True, min_tier="exact")
+>>> r = rk.resolve("Frnace", min_tier="exact")
 >>> r.explain().applied_rules
 ['min_tier="exact" refused country/FRA. It matched at tier fuzzy, by correcting the spelling. The result is no match.']
->>> r = rk.resolve("UNAIDS", as_result=True, prefer_types="org.development_finance_provider")
+>>> r = rk.resolve("UNAIDS", prefer_types="org.development_finance_provider")
 >>> r.explain().applied_rules
 ['prefer_types="org.development_finance_provider" chose org/oecd:provider:971 over org/oecd:agency:971:1.']
 ```
@@ -1060,7 +1058,7 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 
 | Method | Returns | Notes |
 |---|---|---|
-| `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
+| `.resolve(text, *, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Applies the bound spec. For a `ResolutionResult`, call `resolve()` on the resolver. |
 | `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
 | `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", fill_value=None, on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None, timeout=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
@@ -1477,8 +1475,6 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 | `routing_mode` | `RoutingMode` | How queries are dispatched across domains. |
 | `max_query_length` | `int` | Length at which a query is truncated. |
 | `default_timeout` | `float \| None` | Time budget of a call without `timeout=`, in seconds. |
-| `default_to` | `str \| tuple[str, ...] \| None` | Output of a call without `to=`. A tuple is a fallback chain. |
-| `on_missing` | `"raise" \| "null" \| "auto"` | Miss policy of `default_to`. |
 | `normalizer` | `NormalizationProfile \| str` | Normalization profile of a `TextNormalizer`, or the class name of a custom normalizer. Each domain also applies its own normalization. |
 | `blocklist_size` | `int \| None` | Number of blocked forms. `0` means the blocklist is off, and `None` that a custom blocklist class decides what is blocked. `parse()` always applies the default blocklist. |
 | `default_blocklist` | `bool` | Whether the blocked forms are the default ones. |
@@ -1698,7 +1694,7 @@ except EntityNotFoundError as e:
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 
-Raised at configuration or compile time when `default_to` contains a malformed token (including a malformed `name:` grammar segment in a per-call `to=`) or names a code system or attribute that nothing loaded has. A list in a per-call `to=` follows the same rule. A single unknown name in `resolve()`, `bulk()` or `snap()` raises [`UnknownCodeSystemError`](#unknowncodesystemerror) instead. `parse()`, `parse_bulk()` and `suggest()` raise `UnknownOutputError` for any name in `to=` that is not a code system or name variant, including an attribute from the loaded data.
+Raised when `rk.to()`, `Resolver.to()` or a list in `to=` has a malformed token or names a code system or attribute that nothing loaded has. A malformed `name:` token in a single `to=` raises it too. A single unknown name in `resolve()`, `bulk()` or `snap()` raises [`UnknownCodeSystemError`](#unknowncodesystemerror) instead. `parse()`, `parse_bulk()` and `suggest()` raise `UnknownOutputError` for any name in `to=` that is not a code system or name variant, including an attribute from the loaded data.
 
 ```python
 from resolvekit import UnknownOutputError  # or: from resolvekit.errors import UnknownOutputError

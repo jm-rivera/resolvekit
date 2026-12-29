@@ -159,7 +159,7 @@ def test_every_name_of_an_institution_reaches_one_record(
     auto: Resolver, names: tuple[str, ...], entity_id: str
 ) -> None:
     for name in names:
-        result = auto.resolve(name, as_result=True)
+        result = auto.resolve(name)
         ids = {result.entity_id, *(c.entity_id for c in result.candidates)}
         assert entity_id in ids, name
 

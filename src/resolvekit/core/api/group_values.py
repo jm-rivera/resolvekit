@@ -133,8 +133,6 @@ class TextMatcher:
         countries = held is None or COUNTRY_TYPE in held
         results = resolver._bulk_with_spec(
             values=new,
-            spec=None,
-            to=None,
             from_system=from_system,
             prefer_types=COUNTRY_TYPE if countries else UNSET,
         ).source

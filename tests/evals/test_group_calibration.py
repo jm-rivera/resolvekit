@@ -49,7 +49,7 @@ def test_calibrated_cross_pack_group_winner_retains_score(tmp_path, monkeypatch)
     with Resolver.from_datapacks(
         datapack_paths=[geo, custom], routing_mode=RoutingMode.EXPLICIT, warm=False
     ) as mixed:
-        result = mixed.resolve("European Union", domain=domains, as_result=True)
+        result = mixed.resolve("European Union", domain=domains)
         assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
         assert result.entity_id == expected.entity_id
         assert result.confidence == pytest.approx(probability)

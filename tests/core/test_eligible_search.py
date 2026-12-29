@@ -283,7 +283,7 @@ def test_snap_keeps_pack_qualification_from_resolved_labels():
         },
     )
     with Resolver(runner=runner, warm=False) as resolver:
-        assert resolver.resolve("Canada", as_result=True).pack_id == "geo"
+        assert resolver.resolve("Canada").pack_id == "geo"
         assert (
             resolver.snap(query="Example Fund", candidates=["Canada"], to="name")
             is None

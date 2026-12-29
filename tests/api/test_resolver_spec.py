@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from resolvekit import Resolver, ResolverSpec, SentinelBlocklist, UnknownOutputError
+from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
 from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
 from resolvekit.core.engine import RoutingMode
 from resolvekit.core.explain import MemoryTraceSink
@@ -23,22 +23,20 @@ class _CustomBlocklist(SentinelBlocklist):
 
 
 def test_json_round_trip_preserves_order_and_values() -> None:
-    output = ["iso3", "name:en"]
+    domains = ["geo", "org"]
     source = {
         "source": "datapacks",
         "datapack_paths": [Path("./base pack"), "overlay"],
-        "domains": ["geo", "org"],
+        "domains": domains,
         "routing_mode": "explicit",
-        "default_to": output,
-        "on_missing": "null",
         "cache_size": 0,
         "warm": False,
     }
     spec = ResolverSpec.model_validate(source)
-    output.reverse()
+    domains.reverse()
 
     assert spec.routing_mode is RoutingMode.EXPLICIT
-    assert spec.default_to == ("iso3", "name:en")
+    assert spec.domains == ("geo", "org")
     assert spec.datapack_paths == (Path("base pack"), Path("overlay"))
     assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
     assert ResolverSpec.model_validate(spec.model_dump(mode="json")) == spec
@@ -65,9 +63,8 @@ def test_json_round_trip_preserves_order_and_values() -> None:
         ({"source": "auto", "datapack_paths": ["pack"]}, "datapack_paths"),
         ({"source": "auto", "module_ids": ["geo.countries"]}, "module_ids"),
         ({"source": "auto", "routing_mode": "invalid"}, "routing_mode"),
-        ({"source": "auto", "on_missing": "invalid"}, "on_missing"),
-        ({"source": "auto", "default_to": [" "]}, "default_to"),
-        ({"source": "auto", "default_to": "name:english_too_long"}, "default_to"),
+        ({"source": "auto", "on_missing": "auto"}, r"Resolver\.to\("),
+        ({"source": "auto", "default_to": None}, r"Resolver\.to\("),
         ({"source": "auto", "default_timeout": float("inf")}, "default_timeout"),
         ({"source": "auto", "default_timeout": 0}, "default_timeout"),
         ({"source": "auto", "confidence_threshold": 0.8}, "ConfidenceThreshold"),
@@ -112,14 +109,13 @@ def test_data_dependent_validation_waits_for_resolver(geo_test_datapack: Path) -
         spec = ResolverSpec.model_validate(
             {
                 "source": "datapacks",
-                "datapack_paths": [geo_test_datapack],
-                "default_to": "unregistered_custom_code",
+                "datapack_paths": [geo_test_datapack / "missing"],
                 "warm": False,
             }
         )
         assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
 
-    with pytest.raises(UnknownOutputError, match="unregistered_custom_code"):
+    with pytest.raises(FileNotFoundError):
         Resolver.from_spec(spec)
 
 
@@ -191,7 +187,6 @@ def test_opens_datapack_with_runtime_dependencies(
             "source": "datapacks",
             "datapack_paths": [geo_test_datapack.name],
             "routing_mode": "explicit",
-            "default_to": ["iso3", "name"],
             "cache_size": 0,
             "max_query_length": 80,
             "default_timeout": 10,
@@ -212,7 +207,7 @@ def test_opens_datapack_with_runtime_dependencies(
         sentinel_blocklist=blocklist,
     ) as resolver:
         assert isinstance(resolver, LocalResolver)
-        assert resolver.resolve("United States", domain="geo") == "USA"
+        assert resolver.resolve_id("United States", domain="geo") == "country/USA"
         assert sink.get_events()
         assert resolver.info.cache is None
         assert resolver.info.max_query_length == 80
@@ -287,8 +282,7 @@ def test_a_saved_recipe_keeps_its_blocklist(
         return {
             name
             for name in names
-            if ReasonCode.SENTINEL_BLOCKED
-            in resolver.resolve(name, as_result=True).reasons
+            if ReasonCode.SENTINEL_BLOCKED in resolver.resolve(name).reasons
         }
 
     with Resolver.from_spec(restored) as resolver:

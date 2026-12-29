@@ -24,7 +24,7 @@ report.assert_passed()
 `NoMatch()` requires a genuine abstention. Label invalid inputs with
 `InvalidInput()` and blocked sentinels with `Blocked()`. To check a projected
 value alongside a raw decision, set `Case(to="reg", expected_projection="777")`.
-Omit `to` to check a resolver's configured default projection.
+A case with an `expected_projection` needs `to`.
 
 `Case` also takes `min_tier` and `prefer_types`, with the same values as
 `Resolver.resolve`, so that a case runs as your pipeline does. They are saved

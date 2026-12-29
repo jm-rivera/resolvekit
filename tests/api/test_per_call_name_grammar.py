@@ -9,7 +9,7 @@ Coverage:
 - Malformed grammar via resolve: resolve(to="name:") → UnknownOutputError
 - Malformed grammar via entity.to(): entity.to("name:") → UnknownOutputError
 - Per-call list: resolve/bulk(to=["iso3","name"]) → fallback chain
-- Regression: existing view/default_to grammar + chain still works
+- Regression: view grammar + chain still works
 """
 
 from __future__ import annotations
@@ -212,7 +212,6 @@ class TestPerCallChain:
     ) -> None:
         with Resolver.from_modules(
             module_ids=["geo.countries", "geo.continental_unions"],
-            on_missing="null",
             warm=False,
         ) as resolver:
             with pytest.raises(OutputMissingError):
@@ -241,7 +240,7 @@ class TestPerCallChain:
 
 
 # ---------------------------------------------------------------------------
-# Regression: existing view/default_to grammar + chain path still works
+# Regression: view grammar + chain path still works
 # ---------------------------------------------------------------------------
 
 
@@ -256,19 +255,3 @@ class TestRegressionViewPathUnchanged:
         view = r_geo.to(["iso3", "name"])
         result = view.resolve("Germany")
         assert result == "DEU"
-
-    def test_default_to_name_fr_works(self) -> None:
-        """Resolver.from_modules(default_to='name:fr') still works."""
-        r = Resolver.from_modules(module_ids=["geo.countries"], default_to="name:fr")
-        assert r.resolve("Germany") == "Allemagne"
-
-    def test_default_to_chain_iso3_name_works(self) -> None:
-        """Resolver.from_modules(default_to=['iso3','name']) still works."""
-        r = Resolver.from_modules(
-            module_ids=["geo.countries", "geo.continental_unions"],
-            default_to=["iso3", "name"],
-        )
-        assert r.resolve("Germany") == "DEU"
-        # European Union has no iso3, falls through to name.
-        result = r.resolve("European Union")
-        assert isinstance(result, str) and len(result) > 0

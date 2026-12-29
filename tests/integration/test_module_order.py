@@ -34,12 +34,8 @@ def test_org_resolution_is_independent_of_module_order(
         with Resolver.from_modules(
             module_ids=module_ids, routing_mode=RoutingMode.EXPLICIT, warm=False
         ) as resolver:
-            foundation = resolver.resolve(
-                "H&M Foundation", as_result=True, domain="org"
-            )
-            company = resolver.resolve(
-                "Abbott Laboratoris", as_result=True, domain="org"
-            )
+            foundation = resolver.resolve("H&M Foundation", domain="org")
+            company = resolver.resolve("Abbott Laboratoris", domain="org")
 
         assert foundation.status is ResolutionStatus.AMBIGUOUS
         # The duplicate record "HMFoundation" folds into the OECD provider.
@@ -64,7 +60,6 @@ def test_closer_spelling_in_another_type_does_not_hide_lender() -> None:
                 "world trade rganisation",
                 domain="org",
                 context={"entity_types": ["org.lending_entity"]},
-                as_result=True,
             )
             assert result.entity_id == "World_Trade_Organization"
 
@@ -77,7 +72,6 @@ def test_closest_eligible_spelling_excludes_farther_competitors() -> None:
             "world bank ibr",
             domain="org",
             context={"entity_types": ["org.lending_entity"]},
-            as_result=True,
         )
         assert result.entity_id == "World_Bank_IBRD"
 

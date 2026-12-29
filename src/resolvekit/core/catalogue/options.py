@@ -6,7 +6,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from numbers import Real
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from resolvekit.core.util.normalization import TextNormalizer
 
@@ -18,8 +18,14 @@ if TYPE_CHECKING:
     from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
-# Replaces the removed confidence_threshold argument and recipe field.
-THRESHOLD_REPLACEMENT = "capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
+# What to write instead of each removed constructor argument and recipe field.
+REMOVED_OPTIONS = {
+    "confidence_threshold": (
+        "use capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
+    ),
+    "default_to": 'use Resolver.to("iso3"), which returns a view with that output',
+    "on_missing": "pass it to Resolver.to()",
+}
 
 
 def check_timeout(value: object, *, name: str = "timeout") -> float:
@@ -52,8 +58,6 @@ class ResolverLoadOptions(MatchingOptions):
     sqlite_tuning: SQLiteTuning | None
     default_timeout: float | None
     sentinel_blocklist: SentinelBlocklist | None
-    default_to: str | list[str] | None
-    on_missing: Literal["raise", "null", "auto"]
     warm: bool
 
 
@@ -69,8 +73,6 @@ class OpenOptions:
     sqlite_tuning: SQLiteTuning | None
     default_timeout: float | None
     sentinel_blocklist: SentinelBlocklist | None
-    default_to: str | tuple[str, ...] | None
-    on_missing: Literal["raise", "null", "auto"]
     warm: bool
     # None selects pack defaults.
     capabilities: tuple[Capability, ...] | None = None
@@ -85,7 +87,6 @@ class OpenOptions:
         normalizer = self.normalizer
         if reopening and type(normalizer) is TextNormalizer:
             normalizer = TextNormalizer(normalizer._profile)
-        target = self.default_to
         options = ResolverLoadOptions(
             routing_mode=self.routing_mode,
             trace=self.trace,
@@ -95,8 +96,6 @@ class OpenOptions:
             sqlite_tuning=self.sqlite_tuning,
             default_timeout=self.default_timeout,
             sentinel_blocklist=self.sentinel_blocklist,
-            default_to=list(target) if isinstance(target, tuple) else target,
-            on_missing=self.on_missing,
             warm=self.warm,
         )
         if reopening or self.capabilities is not None:

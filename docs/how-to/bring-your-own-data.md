@@ -122,7 +122,7 @@ r.resolve("Kenya", to="gdp_usd_bn")                      # 113.4
 r.bulk(values=["Kenya", "France"], to="gdp_usd_bn")      # [113.4, None]
 ```
 
-A list in `to=`, `default_to` and views from `r.to()` return text, here `"113.4"`.
+A list in `to=` and views from `r.to()` return text, here `"113.4"`.
 
 Matching is case-insensitive on code values, so `"KEN"`, `"ken"`, and `"Ken"` all link
 to the same entity.
@@ -206,7 +206,7 @@ rows can therefore produce one entity. Use distinct IDs for distinct records.
 
 Save the base and overlay paths in load order. Reopen with
 `Resolver.from_datapacks(datapack_paths=[base_path, *overlay_paths], ...)` and
-pass the runtime options you need, such as `default_to` and `on_missing`.
+pass the runtime options you need, such as `capabilities` and `default_timeout`.
 An overlay built with earlier layers present requires that complete ordered
 prefix. Independent overlays on the same base can be combined when their
 creation claims do not conflict.

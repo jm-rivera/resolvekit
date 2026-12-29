@@ -239,11 +239,8 @@ class TestCacheOn:
         )
         entity = backend.result.entity
         assert entity is not None
-        assert resolver.resolve("France", as_result=True).entity is entity
-        assert (
-            resolver.resolve("France", include_entity=True, as_result=True).entity
-            is entity
-        )
+        assert resolver.resolve("France").entity is entity
+        assert resolver.resolve("France", include_entity=True).entity is entity
         assert entity.canonical_name == "France"
         assert backend.call_count == 2
         assert resolver.diagnostics.cache.info() == CacheInfo(0, 2, 8, 0)
@@ -275,12 +272,12 @@ class TestCacheOn:
 
         with monkeypatch.context() as patched:
             patched.setattr(backend, "resolve", late)
-            timed = resolver.resolve("hello", timeout=0.01, as_result=True)
+            timed = resolver.resolve("hello", timeout=0.01)
         assert timed.reasons == (ReasonCode.TIMEOUT,)
         info = resolver.diagnostics.cache.info()
         assert info is not None
         assert info.currsize == 0
-        untimed = resolver.resolve("hello", as_result=True)
+        untimed = resolver.resolve("hello")
         assert untimed.status is ResolutionStatus.NO_MATCH
         assert backend.call_count == 2
 

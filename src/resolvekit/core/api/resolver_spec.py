@@ -33,12 +33,10 @@ from resolvekit.capabilities._declarations import Selection
 from resolvekit.core.api._spec_fields import (
     Blocklist,
     Items,
-    NonBlankText,
     OrderedText,
     require_ordered_items,
 )
-from resolvekit.core.api.output_spec import OnMissing, _validate_grammar_only
-from resolvekit.core.catalogue.options import THRESHOLD_REPLACEMENT
+from resolvekit.core.catalogue.options import REMOVED_OPTIONS
 from resolvekit.core.engine import RoutingMode
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 from resolvekit.specs import Overlay, RecordSource
@@ -83,8 +81,6 @@ if TYPE_CHECKING:
         default_timeout: float | None
         sentinel_blocklist: SentinelBlocklist | None
         capabilities: Sequence[Capability]
-        default_to: str | Items[str] | None
-        on_missing: OnMissing
         warm: bool
         overlays: Items[Overlay]
 
@@ -134,8 +130,8 @@ class ResolverSpec(BaseModel):
 
     Use ``model_validate()`` or ``model_validate_json()`` to load configuration,
     ``model_dump_json()`` to save it, and ``model_json_schema()`` for its schema.
-    Validation checks the configuration only. Module discovery, path checks,
-    and output code-system validation happen when opening the resolver.
+    Validation checks the configuration only. Module discovery and path
+    checks happen when opening the resolver.
 
     A custom matcher is stored without its function. Pass the ``Matcher`` again
     in ``from_spec(spec, matchers=[...])``.
@@ -183,8 +179,6 @@ class ResolverSpec(BaseModel):
         description="All blocked texts. Omit for the defaults, or null for none.",
     )
     capabilities: Selection | None = None
-    default_to: NonBlankText | OrderedText | None = None
-    on_missing: OnMissing = "auto"
     warm: StrictBool = True
 
     if TYPE_CHECKING:
@@ -243,11 +237,9 @@ class ResolverSpec(BaseModel):
             return value
 
         fields = dict(value)
-        if "confidence_threshold" in fields:
-            raise ValueError(
-                "a recipe has no confidence_threshold field; "
-                f"use {THRESHOLD_REPLACEMENT}"
-            )
+        for name, replacement in REMOVED_OPTIONS.items():
+            if name in fields:
+                raise ValueError(f"a recipe has no {name} field; {replacement}")
         if "source" not in fields and info.mode != "json":
             selectors = [
                 source
@@ -267,14 +259,6 @@ class ResolverSpec(BaseModel):
         # A numeric Literal accepts True and 1.0 on some Pydantic versions.
         if type(value) is not int or value != 1:
             raise ValueError(f"unsupported ResolverSpec version {value!r}; expected 1")
-        return value
-
-    @field_validator("default_to")
-    @classmethod
-    def _validate_output_grammar(
-        cls, value: str | tuple[str, ...] | None
-    ) -> str | tuple[str, ...] | None:
-        _validate_grammar_only(list(value) if isinstance(value, tuple) else value)
         return value
 
     @model_validator(mode="after")

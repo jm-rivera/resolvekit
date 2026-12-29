@@ -51,7 +51,7 @@ def test_default_sink_constructs_no_events(monkeypatch, text, status):
     with Resolver.from_datapacks(
         datapack_paths=_PATHS, warm=False, cache_size=0
     ) as resolver:
-        result = resolver.resolve(text, as_result=True)
+        result = resolver.resolve(text)
     assert result.status is status
     assert calls == []
 
@@ -124,7 +124,7 @@ def test_failure_formats_traceback_only_for_live_sink(stage, enabled):
             patch.object(failing_object, method, side_effect=error),
             patch("traceback.format_exc", wraps=format_exc) as formatted,
         ):
-            result = resolver.resolve("France", as_result=True)
+            result = resolver.resolve("France")
 
     assert result.status is ResolutionStatus.ERROR
     assert result.reasons == (ReasonCode.INTERNAL_ERROR,)
