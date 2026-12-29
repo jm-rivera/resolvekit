@@ -1,22 +1,22 @@
 {
   "version": 1,
-  "source": "records",
-  "module_ids": null,
-  "datapack_paths": null,
-  "records": {
-    "input": "companies",
-    "name": "name",
-    "id": "key",
-    "aliases": null,
-    "codes": [
-      "reg"
-    ],
-    "attrs": null,
-    "entity_type": null,
-    "domain": "custom",
-    "namespace": null,
-    "cache": false
-  },
+  "sources": [
+    {
+      "input": "companies",
+      "type": "records",
+      "name": "name",
+      "id": "key",
+      "aliases": null,
+      "codes": [
+        "reg"
+      ],
+      "attrs": null,
+      "entity_type": null,
+      "domain": "custom",
+      "namespace": null,
+      "cache": false
+    }
+  ],
   "overlays": [
     {
       "input": "aliases",
@@ -32,7 +32,6 @@
       "cache": false
     }
   ],
-  "domains": null,
   "trace": false,
   "max_query_length": 1000,
   "cache_size": 1024,

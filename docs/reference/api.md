@@ -663,7 +663,7 @@ Return the innermost active override. Otherwise return the shared [`Resolver`](r
 ### `override` { #override }
 
 ```python
-with rk.Resolver.from_spec({"source": "lite"}) as countries:
+with rk.Resolver.lite() as countries:
     with rk.override(countries):
         assert rk.resolve("France", to="iso3") == "FRA"
 ```

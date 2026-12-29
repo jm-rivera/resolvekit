@@ -64,7 +64,7 @@ def _write_geo_base(path: Path, name: str = "geo.base") -> Path:
 class TestOverlayUniqueIds:
     def test_two_overlays_have_distinct_module_ids(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         # Both overlays use the default namespace ("geo"), so only the id suffix
         # keeps the second from overwriting the first in overlay_packs.
@@ -96,7 +96,7 @@ class TestOverlayUniqueIds:
     def test_same_content_same_module_id(self, tmp_path: Path) -> None:
         """Identical-content overlays produce the same module_id (cache stability)."""
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         data = [{"iso3": "FRA", "local": "Frankreich"}]
         r1 = r0.augment(data, link_on=["iso3"], add_aliases=["local"], cache=False)
@@ -111,7 +111,7 @@ class TestOverlayUniqueIds:
 
     def test_two_overlays_coexist_via_from_datapacks(self, tmp_path: Path) -> None:
         base_dir = _write_geo_base(tmp_path)
-        r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
+        r0 = Resolver.from_datapacks(datapack_paths=[base_dir])
 
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
@@ -132,7 +132,6 @@ class TestOverlayUniqueIds:
                 r1._loaded_overlays[0].base_path,
                 r2._loaded_overlays[0].base_path,
             ],
-            domains=["geo"],
         )
 
         result_fra = combined.resolve("Frankreich")

@@ -1,17 +1,8 @@
 """Serializable configuration for opening a resolver."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
-from pathlib import Path
-from typing import (
-    TYPE_CHECKING,
-    Annotated,
-    Any,
-    Literal,
-    Self,
-    TypedDict,
-    Unpack,
-    overload,
-)
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -21,8 +12,6 @@ from pydantic import (
     SerializationInfo,
     SerializerFunctionWrapHandler,
     StrictBool,
-    ValidationInfo,
-    WithJsonSchema,
     model_serializer,
     model_validator,
 )
@@ -32,101 +21,49 @@ from resolvekit.capabilities._declarations import Selection
 from resolvekit.core.api._spec_fields import (
     Blocklist,
     Items,
-    OrderedText,
     require_ordered_items,
 )
 from resolvekit.core.catalogue.options import REMOVED_OPTIONS
 from resolvekit.core.util.saved_format import check_format_version
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
-from resolvekit.specs import Overlay, RecordSource
+from resolvekit.specs import Datapacks, Modules, Overlay, RecordSource
 
 DEFAULT_MAX_QUERY_LENGTH = 1000
 DEFAULT_CACHE_SIZE = 1024
 
-type _PathItems = Items[Path | str] | list[Path] | list[str]
+type Source = Modules | Datapacks | RecordSource
 
-
-def _check_path(value: object) -> object:
-    if isinstance(value, (str, Path)) and not str(value).strip():
-        raise ValueError("datapack path must not be blank")
-    return value
-
-
-_PackPath = Annotated[
-    Path,
-    BeforeValidator(_check_path),
-    WithJsonSchema({"type": "string", "format": "path", "pattern": r"\S"}),
-]
-
-_OrderedPaths = Annotated[
-    tuple[_PackPath, ...], Field(min_length=1), BeforeValidator(require_ordered_items)
-]
-
-_Selector = Literal["auto", "lite", "modules", "datapacks", "records"]
-_SELECTOR_FIELDS = {
-    "modules": "module_ids",
-    "datapacks": "datapack_paths",
-    "records": "records",
+# What to write instead of each removed recipe field.
+_REMOVED_FIELDS = REMOVED_OPTIONS | {
+    "source": (
+        "list the data in sources: Modules() for 'auto', the four country-level "
+        "modules for 'lite', Modules([...]) for 'modules', Datapacks([...]) for "
+        "'datapacks' and RecordSource(...) for 'records'"
+    ),
+    "module_ids": "use sources=[Modules([...])]",
+    "datapack_paths": "use sources=[Datapacks([...])]",
+    "records": "use sources=[RecordSource(...)]",
+    "domains": "list only the wanted modules, datapacks and tables in sources",
 }
-
-
-if TYPE_CHECKING:
-
-    class _SpecOptions(TypedDict, total=False):
-        trace: bool
-        max_query_length: int
-        cache_size: int
-        default_timeout: float | None
-        sentinel_blocklist: SentinelBlocklist | None
-        capabilities: Sequence[Capability]
-        warm: bool
-        overlays: Items[Overlay]
-
-
-def _source_schema(
-    source: _Selector, *, required: tuple[str, ...] = (), optional: tuple[str, ...] = ()
-) -> dict[str, Any]:
-    properties: dict[str, Any] = {"source": {"const": source}}
-    for field in [*_SELECTOR_FIELDS.values(), "domains"]:
-        if field in required:
-            properties[field] = {"type": "object" if field == "records" else "array"}
-        elif field not in optional:
-            properties[field] = {"type": "null"}
-    return {"properties": properties, "required": list(required)}
 
 
 def _spec_schema(schema: dict[str, Any]) -> None:
     # None means omitted here. An explicit null is rejected.
     selection, _null = schema["properties"]["capabilities"]["anyOf"]
     schema["properties"]["capabilities"] = selection
-    schema["required"] = ["source"]
-    schema["oneOf"] = [
-        _source_schema("auto", optional=("domains",)),
-        _source_schema("lite", optional=("module_ids",)),
-        _source_schema("modules", required=("module_ids",), optional=("domains",)),
-        _source_schema(
-            "datapacks", required=("datapack_paths",), optional=("domains",)
-        ),
-        _source_schema("records", required=("records",)),
-    ]
-    schema["allOf"] = [
-        {
-            "if": {
-                "properties": {"overlays": {"minItems": 1}},
-                "required": ["overlays"],
-            },
-            "then": {"properties": {"domains": {"maxItems": 1}}},
-        },
-    ]
+
+
+def _repeated(names: Sequence[str]) -> list[str]:
+    return sorted(name for name, count in Counter(names).items() if count > 1)
 
 
 class ResolverSpec(BaseModel):
     """Immutable recipe for :meth:`Resolver.from_spec`.
 
-    Select modules or datapacks by passing one ordered collection. Pass
-    ``source="auto"`` or ``source="lite"`` explicitly to use those loaders.
-    ``"auto"`` selects the modules whose data ships with an installed package. Name
-    downloaded modules in ``module_ids``.
+    ``sources`` lists the data, and the resolver holds all of it. Each entry is
+    ``Modules``, ``Datapacks`` or ``RecordSource`` from ``resolvekit.specs``.
+    Sources can share a domain. The modules load first, and the other sources
+    follow in the order given.
 
     Use ``model_validate()`` or ``model_validate_json()`` to load configuration,
     ``model_dump_json()`` to save it, and ``model_json_schema()`` for its schema.
@@ -150,22 +87,14 @@ class ResolverSpec(BaseModel):
     )
 
     version: Literal[1] = 1
-    source: _Selector
-    module_ids: OrderedText | None = Field(
-        default=None, description="Required for modules. Optional for lite."
-    )
-    datapack_paths: _OrderedPaths | None = Field(
-        default=None,
-        description="Required for datapacks. Relative to the working directory.",
-    )
-    records: RecordSource | None = Field(default=None)
+    sources: Annotated[
+        tuple[Annotated[Source, Field(discriminator="type")], ...],
+        Field(min_length=1),
+        BeforeValidator(require_ordered_items),
+    ]
     overlays: Annotated[
         tuple[Overlay, ...], BeforeValidator(require_ordered_items)
     ] = ()
-    domains: OrderedText | None = Field(
-        default=None,
-        description="Optional domain filter for auto, modules, and datapacks.",
-    )
     trace: StrictBool = False
     max_query_length: int = Field(default=DEFAULT_MAX_QUERY_LENGTH, strict=True, ge=1)
     cache_size: int = Field(default=DEFAULT_CACHE_SIZE, strict=True, ge=0)
@@ -182,111 +111,57 @@ class ResolverSpec(BaseModel):
 
     if TYPE_CHECKING:
 
-        @overload
         def __init__(
             self,
             *,
-            source: Literal["auto"],
-            domains: Items[str] | None = None,
-            **options: Unpack[_SpecOptions],
-        ) -> None: ...
-
-        @overload
-        def __init__(
-            self,
-            *,
-            source: Literal["lite"],
-            module_ids: Items[str] | None = None,
-            **options: Unpack[_SpecOptions],
-        ) -> None: ...
-
-        @overload
-        def __init__(
-            self,
-            *,
-            module_ids: Items[str],
-            source: Literal["modules"] = "modules",
-            domains: Items[str] | None = None,
-            **options: Unpack[_SpecOptions],
-        ) -> None: ...
-
-        @overload
-        def __init__(
-            self,
-            *,
-            datapack_paths: _PathItems,
-            source: Literal["datapacks"] = "datapacks",
-            domains: Items[str] | None = None,
-            **options: Unpack[_SpecOptions],
-        ) -> None: ...
-
-        @overload
-        def __init__(
-            self,
-            *,
-            records: RecordSource,
-            source: Literal["records"] = "records",
-            **options: Unpack[_SpecOptions],
+            sources: Items[Source]
+            | list[Modules]
+            | list[Datapacks]
+            | list[RecordSource],
+            overlays: Items[Overlay] = (),
+            trace: bool = False,
+            max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
+            cache_size: int = DEFAULT_CACHE_SIZE,
+            default_timeout: float | None = None,
+            sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+            capabilities: Sequence[Capability] = ...,
+            warm: bool = True,
         ) -> None: ...
 
     @model_validator(mode="before")
     @classmethod
-    def _normalize_request(cls, value: Any, info: ValidationInfo) -> Any:
+    def _check_fields(cls, value: Any) -> Any:
         if not isinstance(value, Mapping):
             return value
 
-        fields = dict(value)
-        if "version" in fields:
-            check_format_version(fields["version"], kind="ResolverSpec")
-        for name, replacement in REMOVED_OPTIONS.items():
-            if name in fields:
+        if "version" in value:
+            check_format_version(value["version"], kind="ResolverSpec")
+        for name, replacement in _REMOVED_FIELDS.items():
+            if name in value:
                 raise ValueError(f"a recipe has no {name} field; {replacement}")
-        if "source" not in fields and info.mode != "json":
-            selectors = [
-                source
-                for source, field in _SELECTOR_FIELDS.items()
-                if fields.get(field) is not None
-            ]
-            if len(selectors) != 1:
-                raise ValueError(
-                    "provide source or exactly one of module_ids, datapack_paths, and records"
-                )
-            fields["source"] = selectors[0]
-        return fields
+        return value
 
     @model_validator(mode="after")
-    def _validate_source(self) -> Self:
-        if self.source == "modules" and self.module_ids is None:
-            raise ValueError("module_ids is required for source='modules'")
-        if self.module_ids is not None and self.source not in {"lite", "modules"}:
-            raise ValueError("module_ids requires source='lite' or 'modules'")
-        if self.source == "datapacks" and self.datapack_paths is None:
-            raise ValueError("datapack_paths is required for source='datapacks'")
-        if self.datapack_paths is not None and self.source != "datapacks":
-            raise ValueError("datapack_paths requires source='datapacks'")
-        if self.domains is not None and self.source == "lite":
-            raise ValueError("domains is not available for source='lite'")
-        if self.source == "records" and self.records is None:
-            raise ValueError("records is required for source='records'")
-        if self.records is not None and self.source != "records":
-            raise ValueError("records requires source='records'")
-        if self.domains is not None and self.records is not None:
-            raise ValueError("select the domain on RecordSource for source='records'")
-        if self.overlays and self.domains is not None and len(self.domains) != 1:
+    def _check_names(self) -> Self:
+        tables = self._tables()
+        names = [table.input for table in (*tables, *self.overlays)]
+        if repeated := _repeated(names):
             raise ValueError(
-                "overlays require one selected domain; narrow the domains filter"
+                f"several tables have the input name {repeated!r}; give each "
+                "RecordSource and Overlay a name of its own"
             )
-        declarations = (
-            (self.records, *self.overlays)
-            if self.records is not None
-            else self.overlays
-        )
-        names = [entry.input for entry in declarations]
-        if len(set(names)) != len(names):
-            raise ValueError("record input names must be distinct")
+        if repeated := _repeated([t.namespace or t.domain for t in tables]):
+            raise ValueError(
+                f"several record sources have the namespace {repeated!r}, which is the "
+                "domain by default; set a different namespace= on each RecordSource"
+            )
         if self.capabilities is None and "capabilities" in self.model_fields_set:
             raise ValueError("capabilities must be an ordered sequence")
         return self
+
+    def _tables(self) -> tuple[RecordSource, ...]:
+        """Return the sources that need a table in ``inputs``."""
+        return tuple(s for s in self.sources if isinstance(s, RecordSource))
 
     @model_serializer(mode="wrap")
     def _serialize(
@@ -309,8 +184,6 @@ class ResolverSpec(BaseModel):
             data["sentinel_blocklist"] = None
         if self.capabilities is None:
             data.pop("capabilities", None)
-        if self.records is None:
-            data.pop("records", None)
         if not self.overlays:
             data.pop("overlays", None)
         return data

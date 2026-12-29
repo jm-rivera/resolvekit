@@ -62,16 +62,12 @@ class TestResolverClose:
         assert resolver._closed
 
     def test_context_manager_resolve_works(self, geo_test_datapack):
-        with Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        ) as resolver:
+        with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
             result = resolver.resolve("US")
             assert result.status == ResolutionStatus.RESOLVED
 
     def test_resolve_after_context_manager_raises(self, geo_test_datapack):
-        with Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        ) as resolver:
+        with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
             pass
 
         with pytest.raises(ResolverClosedError):

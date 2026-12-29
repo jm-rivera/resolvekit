@@ -26,7 +26,7 @@ from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.overlay_loader import OverlayLoader
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -59,17 +59,12 @@ def _expand_datapack_input(path_or_name: str | Path) -> list[Path]:
 
 def _ensure_remote_data_available(
     datapack_paths: list[str | Path],
-    pack_filter: set[str],
 ) -> None:
     """Pre-scan all datapacks and handle remote data availability.
 
     Scans all modules to find which are remote and uncached, then either
     batch-downloads them (if auto_download is enabled) or raises a single
     error listing ALL missing modules with total size.
-
-    Only considers modules whose ``domain_pack_id`` is in *pack_filter*
-    (when non-empty), matching the filtering that
-    ``_load_and_separate_datapacks`` will apply later.
     """
     from resolvekit.core.config import get_auto_download, get_offline
     from resolvekit.core.remote import (
@@ -89,8 +84,6 @@ def _ensure_remote_data_available(
         metadata = _overlay_manifest_if_canonical(
             DataPackMetadata.from_file(meta_path), path
         )
-        if pack_filter and metadata.domain_pack_id not in pack_filter:
-            continue
         if metadata.distribution != "remote":
             continue
         if local_module_path(metadata, path) is not None:
@@ -114,12 +107,8 @@ def _ensure_remote_data_available(
 
 def _load_and_separate_datapacks(
     datapack_paths: list[str | Path],
-    pack_filter: set[str],
 ) -> tuple[dict[str, LoadedDataPack], dict[str, LoadedDataPack]]:
     """Load datapacks and separate into base and overlay packs.
-
-    Only loads and validates datapacks whose domain is in pack_filter (if specified).
-    This prevents validation errors for unrequested domains.
 
     Datapack paths must be explicit filesystem datapack paths.
     """
@@ -131,14 +120,6 @@ def _load_and_separate_datapacks(
 
     for path_or_name in datapack_paths:
         for resolved_path in _expand_datapack_input(path_or_name):
-            # Filter before loading, so that excluded remote packs are not downloaded.
-            if pack_filter:
-                meta_path = resolved_path / "metadata.json"
-                if meta_path.exists():
-                    metadata = DataPackMetadata.from_file(meta_path)
-                    if metadata.domain_pack_id not in pack_filter:
-                        continue
-
             loaded = loader.load(resolved_path)
 
             if loaded.metadata.store_type != "sqlite":
@@ -160,7 +141,6 @@ def _load_and_separate_datapacks(
 def _validate_module_dependencies(
     base_packs: dict[str, LoadedDataPack],
     overlay_packs: dict[str, LoadedDataPack],
-    pack_filter: set[str],
 ) -> None:
     """Log any declared ``module_dependencies`` absent from the load set.
 
@@ -174,9 +154,6 @@ def _validate_module_dependencies(
     """
     available_module_ids = set(base_packs) | set(overlay_packs)
     for loaded in [*base_packs.values(), *overlay_packs.values()]:
-        if pack_filter and loaded.pack_id not in pack_filter:
-            continue
-
         missing = [
             module_id
             for module_id in loaded.metadata.module_dependencies
@@ -194,20 +171,9 @@ def _validate_module_dependencies(
 def _validate_overlay_relationships(
     overlay_packs: dict[str, LoadedDataPack],
     base_packs: dict[str, LoadedDataPack],
-    pack_filter: set[str],
 ) -> None:
-    """Check that each overlay has its base, and that the two are compatible.
-
-    Only validates overlays whose domain is in pack_filter (if specified).
-    """
-    OverlayLoader().validate_stack(
-        base_packs,
-        [
-            overlay
-            for overlay in overlay_packs.values()
-            if not pack_filter or overlay.pack_id in pack_filter
-        ],
-    )
+    """Check that each overlay has its base, and that the two are compatible."""
+    OverlayLoader().validate_stack(base_packs, list(overlay_packs.values()))
 
 
 def _ships_with_package(metadata: DataPackMetadata, path: Path) -> bool:
@@ -291,6 +257,19 @@ def _resolve_requested_module_paths(
     if not selected:
         raise NoModulesInstalledError()
     return selected
+
+
+def _selected_module_paths(
+    selections: Iterable[Sequence[str] | None],
+) -> list[Path]:
+    """Return the paths of several selections together, in load order.
+
+    ``None`` selects the default modules. A module in several selections loads once.
+    """
+    paths: dict[str, Path] = {}
+    for ids in selections:
+        paths |= _resolve_requested_module_paths(None if ids is None else list(ids))
+    return list(_in_load_order(paths, paths).values())
 
 
 def _module_paths_with_bases(

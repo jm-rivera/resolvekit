@@ -166,9 +166,10 @@ Select the modules and matching behavior a script or service should use.
 ```python
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import ExactMatching
+from resolvekit.specs import Modules
 
 spec = ResolverSpec(
-    module_ids=["geo.countries"],
+    sources=[Modules("geo.countries")],
     capabilities=[ExactMatching()],
 )
 resolver = Resolver.from_spec(spec)

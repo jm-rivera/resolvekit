@@ -25,6 +25,7 @@ from resolvekit import (
     ResolutionContext,
     Resolver,
 )
+from resolvekit.capabilities import PreferTypes
 from resolvekit.core.api import modules as modules_catalogue
 from resolvekit.core.api.query.match_policy import match_policy_options
 from resolvekit.core.model import (
@@ -717,7 +718,13 @@ def test_unknown_preferred_type_warns(resolver):
 def test_known_preferred_types_do_not_warn(resolver):
     resolver.resolve("France", prefer_types=[PROVIDER, "org"])
     with Resolver.from_records([{"name": "Alpha"}], name="name", cache=False) as own:
-        assert own.resolve_id("Alpha", prefer_types="depot") is not None
+        assert own.resolve_id("Alpha", prefer_types="custom") == "custom/0"
+        with pytest.warns(UserWarning, match="depot"):
+            own.resolve_id("Alpha", prefer_types="depot")
+    with pytest.warns(UserWarning, match="depot"):
+        Resolver.from_records(
+            [{"name": "Alpha"}], name="name", capabilities=[PreferTypes("depot")]
+        ).close()
 
 
 # context: types and parents that no loaded module has
@@ -1010,12 +1017,15 @@ class TestUnmatchableContext:
 
             assert _context_warnings(query) == []
 
-    def test_types_are_unchecked_outside_the_catalogue(self) -> None:
+    def test_types_of_your_own_records_are_checked(self) -> None:
+        rows = [{"name": "Alpha", "kind": "depot"}, {"name": "Beta", "kind": "yard"}]
         with Resolver.from_records(
-            [{"name": "Alpha"}], name="name", cache=False
+            rows, name="name", entity_type="kind", cache=False
         ) as records:
-            context = {"entity_types": {"depot"}}
-            assert (
-                _context_warnings(lambda: records.resolve("Alpha", context=context))
-                == []
-            )
+            assert records.available_entity_types() == {"depot", "yard"}
+            for kind, warns in (("depot", False), ("depots", True)):
+                context = {"entity_types": {kind}}
+                found = _context_warnings(
+                    lambda context=context: records.resolve("Alpha", context=context)
+                )
+                assert bool(found) is warns

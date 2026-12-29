@@ -1,9 +1,7 @@
-"""Resolver specs validate independently and open through the existing loaders."""
+"""Resolver specs validate independently and open every source together."""
 
-import inspect
 import json
 from pathlib import Path
-from types import MappingProxyType
 from unittest.mock import patch
 
 import pytest
@@ -15,6 +13,7 @@ from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.model import ReasonCode
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit.specs import Datapacks, Modules, RecordSource
 
 
 class _CustomBlocklist(SentinelBlocklist):
@@ -22,24 +21,23 @@ class _CustomBlocklist(SentinelBlocklist):
 
 
 def test_json_round_trip_preserves_order_and_values() -> None:
-    domains = ["geo", "org"]
-    source = {
-        "source": "datapacks",
-        "datapack_paths": [Path("./base pack"), "overlay"],
-        "domains": domains,
-        "cache_size": 0,
-        "warm": False,
-    }
-    spec = ResolverSpec.model_validate(source)
-    domains.reverse()
+    sources = [
+        RecordSource("rows", name="title"),
+        Datapacks([Path("./base pack"), "overlay"]),
+        Modules("geo.countries"),
+        Modules(),
+    ]
+    spec = ResolverSpec(sources=sources, cache_size=0, warm=False)
+    sources.reverse()
 
-    assert spec.domains == ("geo", "org")
-    assert spec.datapack_paths == (Path("base pack"), Path("overlay"))
+    kinds = [source.type for source in spec.sources]
+    assert kinds == ["records", "datapacks", "modules", "modules"]
     assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
     assert ResolverSpec.model_validate(spec.model_dump(mode="json")) == spec
-    assert spec.model_dump(mode="json")["datapack_paths"] == [
-        "base pack",
-        "overlay",
+    assert spec.model_dump(mode="json")["sources"][1:] == [
+        {"type": "datapacks", "paths": ["base pack", "overlay"]},
+        {"type": "modules", "ids": ["geo.countries"]},
+        {"type": "modules", "ids": None},
     ]
     assert ResolverSpec.model_json_schema()["additionalProperties"] is False
     with pytest.raises(ValidationError, match="frozen"):
@@ -49,54 +47,73 @@ def test_json_round_trip_preserves_order_and_values() -> None:
 @pytest.mark.parametrize(
     ("config", "error"),
     [
-        ({}, "source"),
-        ({"source": "records"}, "source"),
-        ({"source": "modules"}, "module_ids"),
-        ({"source": "datapacks"}, "datapack_paths"),
-        ({"source": "modules", "module_ids": []}, "module_ids"),
-        ({"source": "modules", "module_ids": {"geo.countries"}}, "module_ids"),
-        ({"source": "lite", "domains": ["geo"]}, "domains"),
-        ({"source": "datapacks", "datapack_paths": [""]}, "datapack path"),
-        ({"source": "auto", "datapack_paths": ["pack"]}, "datapack_paths"),
-        ({"source": "auto", "module_ids": ["geo.countries"]}, "module_ids"),
-        ({"source": "auto", "routing_mode": "auto"}, "domain="),
-        ({"source": "auto", "on_missing": "auto"}, r"Resolver\.to\("),
-        ({"source": "auto", "default_to": None}, r"Resolver\.to\("),
-        ({"source": "auto", "default_timeout": float("inf")}, "default_timeout"),
-        ({"source": "auto", "default_timeout": 0}, "default_timeout"),
-        ({"source": "auto", "confidence_threshold": 0.8}, "min_tier="),
-        ({"source": "auto", "confidence_threshold": None}, "min_tier="),
+        ({}, "sources"),
+        ({"sources": []}, "sources"),
+        ({"sources": [{"ids": ["geo.countries"]}]}, "type"),
+        ({"sources": [{"type": "lite"}]}, "type"),
+        ({"sources": [{"type": "modules", "ids": []}]}, "ids"),
+        ({"sources": [{"type": "modules", "ids": {"geo.countries"}}]}, "ids"),
+        ({"sources": [{"type": "modules", "paths": ["pack"]}]}, "paths"),
+        ({"sources": [{"type": "datapacks"}]}, "paths"),
+        ({"sources": [{"type": "datapacks", "paths": [""]}]}, "datapack path"),
+        ({"sources": [{"type": "records", "name": "title"}]}, "input"),
+        ({"source": "auto"}, r"Modules\("),
+        ({"module_ids": ["geo.countries"]}, r"Modules\("),
+        ({"datapack_paths": ["pack"]}, r"Datapacks\("),
+        ({"records": {"input": "rows", "name": "title"}}, r"RecordSource\("),
+        ({"sources": [{"type": "modules"}], "domains": ["geo"]}, "in sources"),
+        ({"sources": [{"type": "modules"}], "routing_mode": "auto"}, "domain="),
+        ({"sources": [{"type": "modules"}], "on_missing": "auto"}, r"Resolver\.to\("),
+        ({"sources": [{"type": "modules"}], "default_to": None}, r"Resolver\.to\("),
+        (
+            {"sources": [{"type": "modules"}], "default_timeout": float("inf")},
+            "default_timeout",
+        ),
+        ({"sources": [{"type": "modules"}], "default_timeout": 0}, "default_timeout"),
+        ({"sources": [{"type": "modules"}], "confidence_threshold": 0.8}, "min_tier="),
+        ({"sources": [{"type": "modules"}], "confidence_threshold": None}, "min_tier="),
         *(
-            ({"source": "auto", "version": version}, "unsupported .* version")
+            (
+                {"sources": [{"type": "modules"}], "version": version},
+                "unsupported .* version",
+            )
             for version in (0, 2, True, 1.0, "1", None)
         ),
-        ({"source": "auto", "max_query_length": 0}, "max_query_length"),
-        ({"source": "auto", "cache_size": True}, "cache_size"),
-        ({"source": "auto", "warm": "false"}, "warm"),
-        ({"source": "auto", "trace": 1}, "trace"),
-        ({"source": "auto", "sentinel_blocklist": "canada"}, "sentinel_blocklist"),
-        ({"source": "auto", "sentinel_blocklist": [1]}, "sentinel_blocklist"),
+        ({"sources": [{"type": "modules"}], "max_query_length": 0}, "max_query_length"),
+        ({"sources": [{"type": "modules"}], "cache_size": True}, "cache_size"),
+        ({"sources": [{"type": "modules"}], "warm": "false"}, "warm"),
+        ({"sources": [{"type": "modules"}], "trace": 1}, "trace"),
         (
-            {"source": "auto", "sentinel_blocklist": _CustomBlocklist()},
+            {"sources": [{"type": "modules"}], "sentinel_blocklist": "canada"},
             "sentinel_blocklist",
         ),
-        ({"source": "auto", "normalizer": "my_module:normalizer"}, "normalizer"),
+        (
+            {"sources": [{"type": "modules"}], "sentinel_blocklist": [1]},
+            "sentinel_blocklist",
+        ),
+        (
+            {
+                "sources": [{"type": "modules"}],
+                "sentinel_blocklist": _CustomBlocklist(),
+            },
+            "sentinel_blocklist",
+        ),
+        (
+            {"sources": [{"type": "modules"}], "normalizer": "my_module:normalizer"},
+            "normalizer",
+        ),
     ],
 )
 def test_invalid_specs_fail_before_opening(
     config: dict[str, object], error: str
 ) -> None:
     with (
-        patch.object(Resolver, "auto") as auto,
-        patch.object(Resolver, "lite") as lite,
-        patch.object(Resolver, "from_modules") as modules,
-        patch.object(Resolver, "from_datapacks") as datapacks,
+        patch.object(Resolver, "from_datapacks") as open_packs,
         pytest.raises(ValidationError, match=error),
     ):
         Resolver.from_spec(config)
 
-    for constructor in (auto, lite, modules, datapacks):
-        constructor.assert_not_called()
+    open_packs.assert_not_called()
 
 
 def test_data_dependent_validation_waits_for_resolver(geo_test_datapack: Path) -> None:
@@ -105,8 +122,9 @@ def test_data_dependent_validation_waits_for_resolver(geo_test_datapack: Path) -
     ):
         spec = ResolverSpec.model_validate(
             {
-                "source": "datapacks",
-                "datapack_paths": [geo_test_datapack / "missing"],
+                "sources": [
+                    {"type": "datapacks", "paths": [geo_test_datapack / "missing"]}
+                ],
                 "warm": False,
             }
         )
@@ -117,59 +135,13 @@ def test_data_dependent_validation_waits_for_resolver(geo_test_datapack: Path) -
 
 
 def test_unvalidated_model_copy_is_rechecked() -> None:
-    spec = ResolverSpec(source="auto").model_copy(update={"cache_size": -1})
+    spec = ResolverSpec(sources=[Modules()]).model_copy(update={"cache_size": -1})
     with (
-        patch.object(Resolver, "auto") as auto,
+        patch.object(Resolver, "from_datapacks") as open_packs,
         pytest.raises(ValidationError, match="cache_size"),
     ):
         Resolver.from_spec(spec)
-    auto.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    ("config", "constructor", "selection"),
-    [
-        ({"source": "auto", "domains": ["geo"]}, "auto", {"domains": ["geo"]}),
-        ({"source": "lite"}, "lite", {"module_ids": None}),
-        (
-            {"source": "lite", "module_ids": ["geo.countries"]},
-            "lite",
-            {"module_ids": ["geo.countries"]},
-        ),
-        (
-            {"source": "modules", "module_ids": ["geo.countries"]},
-            "from_modules",
-            {"module_ids": ["geo.countries"], "domains": None},
-        ),
-        (
-            {"source": "datapacks", "datapack_paths": ["pack"], "domains": ["geo"]},
-            "from_datapacks",
-            {"datapack_paths": [Path("pack")], "domains": ["geo"]},
-        ),
-    ],
-)
-def test_dispatch_reuses_subclass_constructors_and_defaults(
-    config: dict[str, object], constructor: str, selection: dict[str, object]
-) -> None:
-    class LocalResolver(Resolver):
-        pass
-
-    original = getattr(Resolver, constructor)
-    expected = {
-        name: param.default
-        for name, param in inspect.signature(original).parameters.items()
-        if param.default is not inspect.Parameter.empty
-    }
-    # from_spec passes capabilities only when the spec sets them, so a subclass
-    # override's own default applies.
-    expected.pop("capabilities")
-    expected.update(selection)
-    with patch.object(LocalResolver, constructor) as open_resolver:
-        assert (
-            LocalResolver.from_spec(MappingProxyType(config))
-            is open_resolver.return_value
-        )
-    open_resolver.assert_called_once_with(**expected)
+    open_packs.assert_not_called()
 
 
 def test_opens_datapack_with_runtime_dependencies(
@@ -181,8 +153,7 @@ def test_opens_datapack_with_runtime_dependencies(
     monkeypatch.chdir(geo_test_datapack.parent)
     spec = ResolverSpec.model_validate(
         {
-            "source": "datapacks",
-            "datapack_paths": [geo_test_datapack.name],
+            "sources": [Datapacks([geo_test_datapack.name])],
             "cache_size": 0,
             "max_query_length": 80,
             "default_timeout": 10,
@@ -221,9 +192,7 @@ def test_opens_datapack_with_runtime_dependencies(
 
 
 def test_round_trip_reopens_base_and_overlay(geo_test_datapack: Path) -> None:
-    spec = ResolverSpec(
-        source="datapacks", datapack_paths=(geo_test_datapack,), warm=False
-    )
+    spec = ResolverSpec(sources=[Datapacks((geo_test_datapack,))], warm=False)
     with (
         Resolver.from_spec(spec) as base,
         base.augment(
@@ -235,8 +204,7 @@ def test_round_trip_reopens_base_and_overlay(geo_test_datapack: Path) -> None:
     ):
         overlay_path = augmented._loaded_overlays[0].load_path
         composed_spec = ResolverSpec(
-            source="datapacks",
-            datapack_paths=(geo_test_datapack, overlay_path),
+            sources=[Datapacks((geo_test_datapack, overlay_path))],
             warm=False,
         )
         with Resolver.from_spec(
@@ -264,7 +232,7 @@ def test_a_saved_recipe_keeps_its_blocklist(
     blocked: set[str],
     options: dict[str, bool],
 ) -> None:
-    spec = ResolverSpec(datapack_paths=[geo_test_datapack], warm=False, **fields)
+    spec = ResolverSpec(sources=[Datapacks([geo_test_datapack])], warm=False, **fields)
     text = spec.model_dump_json(**options)
     # An unset field is left out of the JSON.
     assert ("sentinel_blocklist" in json.loads(text)) == bool(fields)

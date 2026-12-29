@@ -90,7 +90,7 @@ r = Resolver.from_datapacks(datapack_paths=["/data/custom-geo-pack"])
 
 Each path must point to a directory containing a `metadata.json` file.
 
-A domain other than `geo` and `org` uses the matching rules of `custom`, unless a pack is registered for it. Pass `domains=` to load only some domains.
+A domain other than `geo` and `org` uses the matching rules of `custom`, unless a pack is registered for it. To leave out a domain, leave out its paths.
 
 ---
 
@@ -109,19 +109,24 @@ print(resolver.resolve_id("Germany"))
 resolver.close()
 ```
 
-| `source` | Data selection |
-| --- | --- |
-| `"auto"` | Load the installed modules whose data ships with their package. Supply `domains` to filter by domain. |
-| `"lite"` | Use the curated country-level selection or supply `module_ids`. |
-| `"modules"` | Supply `module_ids` and an optional `domains` filter. |
-| `"datapacks"` | Supply `datapack_paths` and an optional `domains` filter. Relative paths start from the working directory. |
-| `"records"` | Supply a `RecordSource` and bind its named table through `inputs=`. |
+`sources` lists the data, and one resolver holds all of it. The classes are in `resolvekit.specs`.
 
-Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
+| Source | Data |
+| --- | --- |
+| `Modules()` | The modules that `auto()` loads. |
+| `Modules(["geo.countries", "geo.regions"])` | Installed modules by ID, as in `from_modules()`. One ID can be a string. |
+| `Datapacks(["packs/projects"])` | Datapack directories. Relative paths start from the working directory. |
+| `RecordSource("projects", name="title", ...)` | A table that you pass in `inputs={"projects": ...}`, with the options of [`from_records()`](../how-to/bring-your-own-data.md#column-mapping). |
+
+Sources can share a domain. Each `RecordSource` needs an input name and a namespace of its own. Two sources with the same entity ID in one domain raise `ModuleConflictError`. The modules load first, and the other sources follow in the order given.
+
+A recipe without overlays opens through `from_datapacks()`. A subclass that overrides `auto()`, `lite()`, `from_modules()` or `from_records()` does not change how it opens. A recipe with overlays raises `ValueError` if the subclass overrides `from_datapacks()`, `augment()` or `store_for_domain()`.
+
+Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
 `inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `MatcherBindingError`, also a `ValueError`, if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
-See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
+See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, several sources, and ordered overlays.
 
 ---
 
@@ -802,7 +807,7 @@ r.diagnostics.cache.clear()
 
 ### `available_entity_types()`
 
-`frozenset[str]` — All entity type prefixes declared by the loaded packs.
+`frozenset[str]` — All entity types in the loaded data, such as `"geo.country"`. They include the types of your own records.
 
 ---
 

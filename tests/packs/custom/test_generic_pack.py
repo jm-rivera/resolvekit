@@ -220,7 +220,7 @@ class TestGenericPackResolution:
     def resolver(self, pack_dir: Path):  # type: ignore[no-untyped-def]
         from resolvekit.core.api.resolver import Resolver
 
-        return Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["custom"])
+        return Resolver.from_datapacks(datapack_paths=[pack_dir])
 
     def test_exact_name_resolves(self, resolver) -> None:  # type: ignore[no-untyped-def]
         result = resolver.resolve("Widget")
@@ -299,4 +299,4 @@ class TestGenericPackResolution:
         # The fixture loads the pack too. This test gives a clearer failure.
         from resolvekit.core.api.resolver import Resolver
 
-        Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["custom"])
+        Resolver.from_datapacks(datapack_paths=[pack_dir])

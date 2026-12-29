@@ -9,10 +9,16 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec
-from resolvekit.capabilities import ExactMatching
 from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.errors import ResolvekitWarning
-from resolvekit.specs import Column, EntityType, Overlay, RecordSource
+from resolvekit.specs import (
+    Column,
+    Datapacks,
+    EntityType,
+    Modules,
+    Overlay,
+    RecordSource,
+)
 
 
 def _company_source(**kwargs) -> RecordSource:
@@ -30,7 +36,7 @@ def test_rebuild_uses_ordered_overlays_and_bound_data() -> None:
         Overlay("additions", link_on=["name"], add_aliases=["nickname"], cache=False),
     ]
     spec = ResolverSpec(
-        records=_company_source(codes=["reg"]), overlays=declarations, warm=False
+        sources=[_company_source(codes=["reg"])], overlays=declarations, warm=False
     )
     declarations.reverse()
     spec = ResolverSpec.model_validate_json(spec.model_dump_json())
@@ -57,7 +63,7 @@ def test_rebuild_uses_ordered_overlays_and_bound_data() -> None:
 
 def test_recipe_maps_code_columns_as_the_methods_do() -> None:
     spec = ResolverSpec(
-        records=_company_source(codes={"reg": "registry_no"}),
+        sources=[_company_source(codes={"reg": "registry_no"})],
         overlays=[
             Overlay(
                 "updates",
@@ -107,7 +113,7 @@ def test_recipe_mapping_errors_name_the_bad_entry(
 
 def test_invalid_bindings_precede_any_base_open_or_rows() -> None:
     spec = ResolverSpec(
-        records=_company_source(), overlays=[Overlay("other", link_on=["name"])]
+        sources=[_company_source()], overlays=[Overlay("other", link_on=["name"])]
     )
 
     class Unreadable:
@@ -115,28 +121,36 @@ def test_invalid_bindings_precede_any_base_open_or_rows() -> None:
             raise AssertionError("read rows from an invalid binding")
 
     with (
-        patch.object(Resolver, "from_records") as open_records,
+        patch.object(Resolver, "from_datapacks") as open_packs,
         pytest.raises(ValueError, match=r"missing \['other'\].*extra \['typo'\]"),
     ):
         Resolver.from_spec(
             spec, inputs={"companies": Unreadable(), "typo": Unreadable()}
         )
-    open_records.assert_not_called()
+    open_packs.assert_not_called()
 
 
 def test_duplicate_declarations_and_empty_names_are_rejected() -> None:
-    with pytest.raises(ValidationError, match="input names must be distinct"):
+    with pytest.raises(ValidationError, match=r"'companies'.*name of its own"):
         ResolverSpec(
-            records=_company_source(),
+            sources=[_company_source()],
             overlays=[Overlay("companies", link_on=["name"])],
         )
     with pytest.raises(ValidationError, match="input"):
         Overlay(" ", link_on=["name"])
-    with pytest.raises(ValidationError, match="one selected domain"):
+    with pytest.raises(ValidationError, match=r"'rows'.*name of its own"):
         ResolverSpec(
-            source="auto",
-            domains=["geo", "org"],
-            overlays=[Overlay("companies", link_on=["name"])],
+            sources=[
+                RecordSource("rows", name="name"),
+                RecordSource("rows", name="name", domain="other"),
+            ]
+        )
+    with pytest.raises(ValidationError, match=r"'custom'.*namespace="):
+        ResolverSpec(
+            sources=[
+                RecordSource("rows", name="name"),
+                RecordSource("more", name="name", domain="b", namespace="custom"),
+            ]
         )
 
 
@@ -144,7 +158,7 @@ def test_runtime_multi_domain_rejects_before_reading_rows(
     geo_test_datapack: Path,
 ) -> None:
     spec = ResolverSpec(
-        source="auto", overlays=[Overlay("companies", link_on=["name"])]
+        sources=[Modules()], overlays=[Overlay("companies", link_on=["name"])]
     )
 
     class Unreadable:
@@ -166,7 +180,7 @@ def test_runtime_multi_domain_rejects_before_reading_rows(
             patch(
                 "resolvekit.core.api.loading.pack_loader._create_pack_instances"
             ) as build,
-            pytest.raises(ValueError, match=r"single selected domain.*'geo', 'custom'"),
+            pytest.raises(ValueError, match=r"one domain.*'geo', 'custom'"),
         ):
             Resolver.from_spec(spec, inputs={"companies": Unreadable()})
         build.assert_not_called()
@@ -189,14 +203,16 @@ def test_strict_frame_inputs_and_legacy_results(
     frame_type = pytest.importorskip(backend).DataFrame
     frame = frame_type([{"name": "Lunar Supply", "sku": key, "alias": "Bluebird"}])
     spec = ResolverSpec(
-        records=RecordSource(
-            "companies",
-            name="name",
-            id=configured_key,
-            aliases=alias_column,
-            namespace="company",
-            cache=False,
-        ),
+        sources=[
+            RecordSource(
+                "companies",
+                name="name",
+                id=configured_key,
+                aliases=alias_column,
+                namespace="company",
+                cache=False,
+            )
+        ],
         warm=False,
     )
     with pytest.raises(ValueError, match=f"Input 'companies'.*{error}"):
@@ -220,7 +236,7 @@ def test_strict_frame_inputs_and_legacy_results(
 
 
 def test_names_and_declared_ids_are_checked_in_each_row() -> None:
-    spec = ResolverSpec(records=_company_source(), warm=False)
+    spec = ResolverSpec(sources=[_company_source()], warm=False)
     rows = [{"key": "0017", "name": "Lunar Supply"}, {"name": "Umbra Furnishings"}]
     with pytest.raises(ValueError, match="ID column 'key' is missing in row 2"):
         Resolver.from_spec(spec, inputs={"companies": rows})
@@ -231,7 +247,7 @@ def test_names_and_declared_ids_are_checked_in_each_row() -> None:
 
 def test_lazy_frame_requires_explicit_collection() -> None:
     polars = pytest.importorskip("polars")
-    spec = ResolverSpec(records=_company_source(), warm=False)
+    spec = ResolverSpec(sources=[_company_source()], warm=False)
     data = polars.LazyFrame({"key": ["0017"], "name": ["Lunar Supply"]})
     with pytest.raises(ValueError, match=r"Input 'companies'.*call collect\(\)"):
         Resolver.from_spec(spec, inputs={"companies": data})
@@ -239,7 +255,7 @@ def test_lazy_frame_requires_explicit_collection() -> None:
 
 @pytest.mark.parametrize("kind", [Column("category"), EntityType("category")])
 def test_entity_type_column_and_literal_are_distinct(kind: Column | EntityType) -> None:
-    spec = ResolverSpec(records=_company_source(entity_type=kind), warm=False)
+    spec = ResolverSpec(sources=[_company_source(entity_type=kind)], warm=False)
     spec = ResolverSpec.model_validate_json(spec.model_dump_json(exclude_defaults=True))
     rows = [{"key": "0017", "name": "Lunar Supply", "category": "manufacturer"}]
     expected = "manufacturer" if isinstance(kind, Column) else "category"
@@ -253,7 +269,7 @@ def test_named_file_input_and_automatic_id(tmp_path: Path) -> None:
     csv = tmp_path / "companies.csv"
     csv.write_text("name\nLunar Supply\n", encoding="utf-8")
     spec = ResolverSpec(
-        records=RecordSource("companies", name=["name"], cache=False), warm=False
+        sources=[RecordSource("companies", name=["name"], cache=False)], warm=False
     )
     with (
         pytest.warns(UserWarning, match="companies") as caught,
@@ -265,7 +281,7 @@ def test_named_file_input_and_automatic_id(tmp_path: Path) -> None:
 
 def test_only_row_order_ids_in_a_recipe_warn() -> None:
     spec = ResolverSpec(
-        records=RecordSource("companies", name="name", cache=False), warm=False
+        sources=[RecordSource("companies", name="name", cache=False)], warm=False
     )
     rows = [{"name": "Lunar Supply"}]
     with warnings.catch_warnings():
@@ -301,7 +317,7 @@ def test_overlay_that_links_no_row_warns_with_its_counts(
     companies = [{"key": "0017", "name": "Lunar Supply", "reg": "R17"}]
     options = {**options, "link_on": ["reg"], "cache": cache}
     spec = ResolverSpec(
-        records=_company_source(codes=["reg"]),
+        sources=[_company_source(codes=["reg"])],
         overlays=[Overlay("updates", **options)],
         warm=False,
     )
@@ -374,7 +390,7 @@ def test_augment_warns_when_the_table_lacks_a_link_column(
 
 
 def test_report_needs_an_overlay() -> None:
-    spec = ResolverSpec(records=_company_source())
+    spec = ResolverSpec(sources=[_company_source()])
     with pytest.raises(ValueError, match="overlays"):
         Resolver.from_spec(spec, inputs={"companies": []}, return_report=True)
 
@@ -392,13 +408,13 @@ def test_named_file_rejects_duplicate_fields(tmp_path, filename, content):
     path.write_text(content, encoding="utf-8")
     with pytest.raises(ValueError, match="duplicate"):
         Resolver.from_spec(
-            ResolverSpec(records=_company_source()), inputs={"companies": path}
+            ResolverSpec(sources=[_company_source()]), inputs={"companies": path}
         )
 
 
 def _inventory_spec(**options):
     return ResolverSpec(
-        records=_company_source(codes=["reg"]),
+        sources=[_company_source(codes=["reg"])],
         overlays=[
             Overlay("inventory", link_on=["reg"], add_codes=["sku"], cache=False),
             Overlay("titles", link_on=["sku"], add_aliases="alias", cache=False),
@@ -462,26 +478,22 @@ def test_failed_named_open_cleans_private_builds(
     assert not list(tmp_path.glob("resolvekit-byod-*"))
 
 
-@pytest.mark.parametrize("source", ["auto", "lite", "modules", "datapacks"])
-def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, source: str):
+@pytest.mark.parametrize("kind", ["default", "modules", "datapacks"])
+def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, kind: str):
     class LocalResolver(Resolver):
-        _LITE_GEO_MODULE_IDS = ("geo.countries",)
+        pass
 
-    selection = {
-        "auto": {"domains": ["geo"]},
-        "lite": {},
-        "modules": {"module_ids": ["geo.countries"]},
-        "datapacks": {"datapack_paths": [geo_test_datapack]},
-    }[source]
-    spec = ResolverSpec.model_validate(
-        {
-            "source": source,
-            **selection,
-            "overlays": [
-                Overlay("codes", link_on=["iso3"], add_codes=["internal"], cache=False)
-            ],
-            "warm": False,
-        }
+    source = {
+        "default": Modules(),
+        "modules": Modules("geo.countries"),
+        "datapacks": Datapacks([geo_test_datapack]),
+    }[kind]
+    spec = ResolverSpec(
+        sources=[source],
+        overlays=[
+            Overlay("codes", link_on=["iso3"], add_codes=["internal"], cache=False)
+        ],
+        warm=False,
     )
     with (
         patch(
@@ -494,53 +506,6 @@ def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, source: str
     ):
         assert isinstance(resolver, LocalResolver)
         assert resolver.resolve("United Kingdom", to="internal") == "Group7"
-
-
-def test_named_overlay_ignores_layers_of_unselected_domains(tmp_path):
-    with Resolver.from_records(
-        [{"name": "Aster Marine"}], name="name", cache=False, warm=False
-    ) as base:
-        path = base._selection.bases[0].load_path
-        metadata = DataPackMetadata.from_file(path / "metadata.json")
-        unused_base = tmp_path / "unused-base"
-        unused_overlay = tmp_path / "unused-overlay"
-        shutil.copytree(path, unused_base)
-        shutil.copytree(path, unused_overlay)
-        metadata.model_copy(
-            update={
-                "datapack_id": unused_base.name,
-                "module_id": unused_base.name,
-                "domain_pack_id": "other",
-            }
-        ).to_file(unused_base / "metadata.json")
-        metadata.model_copy(
-            update={
-                "datapack_id": unused_overlay.name,
-                "module_id": unused_overlay.name,
-                "domain_pack_id": "other",
-                "pack_type": "overlay",
-                "base_module_ids": [unused_base.name],
-                "link_keys": ["name"],
-            }
-        ).to_file(unused_overlay / "metadata.json")
-
-        spec = ResolverSpec(
-            source="datapacks",
-            datapack_paths=[path, unused_base, unused_overlay],
-            domains=["custom"],
-            overlays=[
-                Overlay("updates", link_on=["name"], add_aliases="alias", cache=False)
-            ],
-            warm=False,
-        )
-        with Resolver.from_spec(
-            spec, inputs={"updates": [{"name": "Aster Marine", "alias": "Trawler"}]}
-        ) as resolver:
-            assert resolver.resolve_id("Trawler") == "custom/0"
-            with resolver.variant(capabilities=[ExactMatching()]) as variant:
-                assert variant.resolve_id("Trawler") == "custom/0"
-            with resolver.snapshot() as snapshot, snapshot.open() as reopened:
-                assert reopened.resolve_id("Trawler") == "custom/0"
 
 
 def test_named_overlay_rejects_artifacts_changed_during_intake(tmp_path):
@@ -562,7 +527,7 @@ def test_named_overlay_rejects_artifacts_changed_during_intake(tmp_path):
             yield {"name": "Sunbird", "alias": "Trawler"}
 
     spec = ResolverSpec(
-        datapack_paths=[pack],
+        sources=[Datapacks([pack])],
         overlays=[
             Overlay("updates", link_on=["name"], add_aliases="alias", cache=False)
         ],
@@ -574,7 +539,7 @@ def test_named_overlay_rejects_artifacts_changed_during_intake(tmp_path):
 
 def test_empty_overlay_rows_have_no_columns_to_check():
     spec = ResolverSpec(
-        records=RecordSource("base", name="name", codes=["sku"]),
+        sources=[RecordSource("base", name="name", codes=["sku"])],
         overlays=[Overlay("updates", link_on=["sku"], add_aliases="nick")],
     )
     rows = [{"name": "Copper Finch", "sku": "C17"}]

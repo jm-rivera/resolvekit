@@ -412,6 +412,7 @@ class TestResolverAuto:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
         from resolvekit import Resolver, ResolverSpec
+        from resolvekit.specs import Modules
 
         monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
         countries = _make_full_datapack(
@@ -441,23 +442,26 @@ class TestResolverAuto:
         register_module("geo.countries", countries)
         register_module("geo.cities", cities)
 
+        both = Modules(["geo.cities", "geo.countries"])
         for opened in (
             Resolver.auto(warm=False),
             Resolver.auto(domains=["geo"], warm=False),
             Resolver.from_modules(warm=False),
-            Resolver.from_spec(ResolverSpec(source="auto", warm=False)),
-            Resolver.from_spec(
-                ResolverSpec(source="auto", domains=["geo"], warm=False)
-            ),
+            Resolver.from_spec(ResolverSpec(sources=[Modules()], warm=False)),
         ):
             with opened:
                 assert opened.resolve_id("France") == "country/FRA"
                 assert opened.resolve_id("Lyon") is None
-        with Resolver.from_modules(
-            module_ids=["geo.countries", "geo.cities"], warm=False
-        ) as named:
-            assert named.resolve_id("France") == "country/FRA"
-            assert named.resolve_id("Lyon") == "city/Lyon"
+        for named in (
+            Resolver.from_modules(
+                module_ids=["geo.countries", "geo.cities"], warm=False
+            ),
+            # Each module loads once.
+            Resolver.from_spec(ResolverSpec(sources=[Modules(), both], warm=False)),
+        ):
+            with named:
+                assert named.resolve_id("France") == "country/FRA"
+                assert named.resolve_id("Lyon") == "city/Lyon"
 
     @pytest.mark.parametrize("domains", [None, ["geo"]])
     @pytest.mark.parametrize("base", ["not installed", "no data file", "remote"])
@@ -559,7 +563,7 @@ class TestResolverFromDatapacks:
             assert resolver.resolve_id("United States") == "country/USA"
 
     @pytest.mark.parametrize("symlink", [False, True])
-    def test_canonical_paths_report_only_selected_remote_modules(
+    def test_canonical_paths_report_the_missing_remote_modules(
         self, tmp_path: Path, remote_manifest, symlink: bool
     ):
         from resolvekit import Resolver
@@ -573,11 +577,13 @@ class TestResolverFromDatapacks:
                 pytest.skip("directory symlinks unavailable")
             remote_manifest[0] = link
         with pytest.raises(DataPackNotAvailableError) as error:
-            Resolver.from_datapacks(
-                datapack_paths=remote_manifest, domains=["geo"], warm=False
-            )
-        assert error.value.module_ids == ["geo.cities", "geo.admin1"]
-        assert error.value.total_size_mb == 4
+            Resolver.from_datapacks(datapack_paths=remote_manifest, warm=False)
+        assert error.value.module_ids == [
+            "geo.cities",
+            "org.companies",
+            "geo.admin1",
+        ]
+        assert error.value.total_size_mb == 6
 
     def test_from_datapacks_accepts_explicit_paths(self, tmp_path: Path):
         from resolvekit import Resolver

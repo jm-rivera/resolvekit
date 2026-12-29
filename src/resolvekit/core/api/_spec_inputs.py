@@ -1,12 +1,13 @@
-"""Bind and validate named sources for a declarative resolver build."""
+"""Bind the tables of a recipe and open all of its sources in one resolver."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass
 from inspect import getattr_static
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.byod.intake import (
@@ -15,21 +16,19 @@ from resolvekit.core.byod.intake import (
     read_records,
 )
 from resolvekit.core.byod.prepare import warn_user
-from resolvekit.specs import Column, Overlay, RecordSource
+from resolvekit.specs import Column, Datapacks, Modules, Overlay, RecordSource
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from resolvekit.core.api.loading.store_builder import _DomainStores
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.api.resolver_spec import ResolverSpec
     from resolvekit.core.byod.build import ByodBuildOutcome
-    from resolvekit.core.catalogue.options import OpenOptions, ResolverLoadOptions
+    from resolvekit.core.catalogue.options import OpenOptions
     from resolvekit.core.datapack import LoadedDataPack
 
 
 def _declarations(spec: ResolverSpec) -> tuple[RecordSource | Overlay, ...]:
-    return (spec.records, *spec.overlays) if spec.records is not None else spec.overlays
+    return (*spec._tables(), *spec.overlays)
 
 
 def validate_input_bindings(
@@ -180,13 +179,13 @@ def _freeze_records(
     return frozen
 
 
-def freeze_record_inputs(
-    spec: ResolverSpec, bindings: Mapping[str, object]
+def _freeze_all(
+    declarations: Sequence[RecordSource | Overlay], bindings: Mapping[str, object]
 ) -> dict[str, list[dict[str, Any]]]:
-    """Take a private copy of each table before the first BYOD build."""
+    """Take a private copy of each table before the first build from them."""
     return {
         declaration.input: _freeze_records(declaration, bindings[declaration.input])
-        for declaration in _declarations(spec)
+        for declaration in declarations
     }
 
 
@@ -201,58 +200,27 @@ def _warn_unstable_ids(source: RecordSource, rows: list[dict[str, Any]]) -> None
         )
 
 
-def _source_paths(cls: type[Resolver], spec: ResolverSpec) -> list[str | Path]:
-    """Resolve the existing base without opening a matching runtime."""
-    from resolvekit.core.api.loading.module_catalog import (
-        _auto_domain_paths,
-        _resolve_requested_module_paths,
-    )
+@dataclass(frozen=True, slots=True)
+class RecordTable:
+    """A table to build into a datapack, with the options of ``from_records()``."""
 
-    if spec.datapack_paths is not None:
-        return list(spec.datapack_paths)
-    if spec.source == "auto" and spec.domains is not None:
-        return _auto_domain_paths(list(spec.domains))
-    ids = spec.module_ids
-    if spec.source == "lite" and ids is None:
-        ids = cls._LITE_GEO_MODULE_IDS
-    return list(
-        _resolve_requested_module_paths(list(ids) if ids is not None else None).values()
-    )
+    data: Any
+    options: Mapping[str, Any]
 
 
-def _overridden_loader(cls: type[Resolver], spec: ResolverSpec) -> str | None:
-    """Name a public method that an overlay build would bypass on ``cls``."""
-    from resolvekit.core.api.resolver import Resolver
-
-    if cls is Resolver:
-        return None
-    source = spec.source if spec.source in {"auto", "lite"} else f"from_{spec.source}"
-    return next(
-        (
-            name
-            for name in (
-                source,
-                "from_modules",
-                "from_datapacks",
-                "augment",
-                "store_for_domain",
-            )
-            if getattr_static(cls, name) is not getattr_static(Resolver, name)
-        ),
-        None,
-    )
-
-
-def open_with_inputs(
+def open_sources(
     cls: type[Resolver],
-    spec: ResolverSpec,
-    inputs: Mapping[str, object] | None,
-    options: OpenOptions,
-    open_base: Callable[[ResolverLoadOptions], Resolver],
+    parts: Sequence[str | Path | RecordTable],
+    load_options: Mapping[str, Any],
+    *,
+    warm: bool,
+    overlays: Sequence[Overlay] = (),
+    bindings: Mapping[str, object] | None = None,
 ) -> tuple[Resolver, dict[str, ByodBuildOutcome]]:
-    """Bind the final matching and output plan only after all overlays are visible.
+    """Open datapack directories and tables together, in the order given.
 
-    Returns the resolver and the build outcome of each overlay, by input name.
+    Returns the resolver and the build outcome of each overlay, by input name. The
+    resolver owns the private builds, and a failed open deletes them.
     """
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
     from resolvekit.core.byod.build import _builder_for_domain
@@ -263,83 +231,117 @@ def open_with_inputs(
     from resolvekit.core.catalogue.opening import finish_open
     from resolvekit.core.catalogue.selection import SharedDirectory
 
-    if spec.overlays and (method := _overridden_loader(cls, spec)):
+    outcomes: dict[str, ByodBuildOutcome] = {}
+    with ExitStack() as pending:
+        directories: list[SharedDirectory] = []
+
+        def retain(outcome: ByodBuildOutcome, cache: bool) -> Path:
+            if not cache:
+                directory = SharedDirectory(outcome.pack_dir)
+                pending.callback(directory.acquire())
+                directories.append(directory)
+            return outcome.pack_dir
+
+        def prepare_overlays(
+            domains: dict[str, _DomainStores], loaded: dict[str, LoadedDataPack]
+        ) -> None:
+            if len(domains) != 1:
+                raise ValueError(
+                    f"Overlays need sources of one domain, got {tuple(domains)!r}. "
+                    "List only the modules, datapacks and tables of that domain"
+                )
+            domain, stores = next(iter(domains.items()))
+            tables = _freeze_all(overlays, bindings or {})
+            _, normalizer = _builder_for_domain(domain)
+            for layer in overlays:
+                prep = prepare_augment_pack(
+                    data=tables[layer.input],
+                    loaded_modules={domain: list(stores.bases)},
+                    loaded_overlays=list(loaded.values()),
+                    store_for_domain=lambda _: stores.merged(normalizer),
+                    parents_verified=True,
+                    table=f"Input {layer.input!r}",
+                    **layer._loader_options(),
+                )
+                retain(prep.outcome, layer.cache)
+                outcomes[layer.input] = prep.outcome
+                pack = prep.output
+                stores.append_overlay(pack, load_options["sqlite_tuning"])
+                loaded[pack.module_id] = pack
+
+        paths = [
+            retain(
+                prepare_standalone_pack(data=part.data, **part.options),
+                part.options["cache"],
+            )
+            if isinstance(part, RecordTable)
+            else part
+            for part in parts
+        ]
+        cold: dict[str, Any] = {**load_options, "warm": False}
+        # Capabilities bind to the catalogue with every overlay in it, so the
+        # overlays are built inside the open.
+        resolver = (
+            _build_resolver_from_paths(
+                cls=cls,
+                datapack_paths=paths,
+                prepare_overlays=prepare_overlays,
+                **cold,
+            )
+            if overlays
+            else cls.from_datapacks(datapack_paths=paths, **cold)
+        )
+        return finish_open(resolver, directories, warm=warm), outcomes
+
+
+def _overridden_loader(cls: type[Resolver]) -> str | None:
+    """Name a public method that an overlay build would bypass on ``cls``."""
+    from resolvekit.core.api.resolver import Resolver
+
+    return next(
+        (
+            name
+            for name in ("from_datapacks", "augment", "store_for_domain")
+            if getattr_static(cls, name) is not getattr_static(Resolver, name)
+        ),
+        None,
+    )
+
+
+def open_recipe(
+    cls: type[Resolver],
+    spec: ResolverSpec,
+    inputs: Mapping[str, object] | None,
+    options: OpenOptions,
+) -> tuple[Resolver, dict[str, ByodBuildOutcome]]:
+    """Open every source and overlay of a recipe in one resolver.
+
+    Returns the resolver and the build outcome of each overlay, by input name.
+    """
+    from resolvekit.core.api.loading.module_catalog import _selected_module_paths
+
+    if spec.overlays and (method := _overridden_loader(cls)):
         raise ValueError(
             f"A recipe with overlays cannot call the {method}() override on "
             f"{cls.__name__}. Open the base and add each layer with augment(), "
             "for example from_records().augment()."
         )
     bindings = validate_input_bindings(spec, inputs)
-    if not bindings:
-        return open_base(options.factory_kwargs()), {}
-
-    outcomes: dict[str, ByodBuildOutcome] = {}
-    with ExitStack() as pending:
-        directories: list[SharedDirectory] = []
-
-        def retain(path: Path, cache: bool) -> None:
-            if not cache:
-                directory = SharedDirectory(path)
-                pending.callback(directory.acquire())
-                directories.append(directory)
-
-        if spec.records is not None:
-            frozen = freeze_record_inputs(spec, bindings)
-            source = spec.records
-            _warn_unstable_ids(source, frozen[source.input])
-            if not spec.overlays:
-                resolver = cls.from_records(
-                    frozen[source.input],
-                    **source._loader_options(),
-                    **options.factory_kwargs(),
-                )
-                return resolver, outcomes
-            outcome = prepare_standalone_pack(
-                data=frozen[source.input], **source._loader_options()
-            )
-            retain(outcome.pack_dir, source.cache)
-            paths: list[str | Path] = [outcome.pack_dir]
-            selected = [source.domain]
-        else:
-            paths = _source_paths(cls, spec)
-            selected = list(spec.domains) if spec.domains is not None else None
-            frozen = None  # Check the resolved domain before touching overlay inputs.
-
-        def prepare_overlays(
-            domains: dict[str, _DomainStores], overlays: dict[str, LoadedDataPack]
-        ) -> None:
-            if len(domains) != 1:
-                raise ValueError(
-                    f"Named overlays require a single selected domain, got {tuple(domains)!r}. "
-                    "Choose one domain with the domains filter or a narrower base selection."
-                )
-            domain, stores = next(iter(domains.items()))
-            tables = (
-                frozen if frozen is not None else freeze_record_inputs(spec, bindings)
-            )
-            _, normalizer = _builder_for_domain(domain)
-            for layer in spec.overlays:
-                prep = prepare_augment_pack(
-                    data=tables[layer.input],
-                    loaded_modules={domain: list(stores.bases)},
-                    loaded_overlays=list(overlays.values()),
-                    store_for_domain=lambda _: stores.merged(normalizer),
-                    parents_verified=True,
-                    table=f"Input {layer.input!r}",
-                    **layer._loader_options(),
-                )
-                retain(prep.outcome.pack_dir, layer.cache)
-                outcomes[layer.input] = prep.outcome
-                pack = prep.output
-                stores.append_overlay(pack, options.sqlite_tuning)
-                overlays[pack.module_id] = pack
-
-        cold = replace(options, warm=False).factory_kwargs()
-        resolver = _build_resolver_from_paths(
-            cls=cls,
-            datapack_paths=paths,
-            packs=selected,
-            prepare_overlays=prepare_overlays,
-            **cold,
-        )
-        return finish_open(resolver, directories, warm=options.warm), outcomes
+    selections = [s.ids for s in spec.sources if isinstance(s, Modules)]
+    parts: list[str | Path | RecordTable] = [*_selected_module_paths(selections)]
+    tables = _freeze_all(spec._tables(), bindings)
+    for source in spec.sources:
+        if isinstance(source, Datapacks):
+            parts.extend(source.paths)
+        elif isinstance(source, RecordSource):
+            rows = tables[source.input]
+            _warn_unstable_ids(source, rows)
+            parts.append(RecordTable(rows, source._loader_options()))
+    return open_sources(
+        cls,
+        parts,
+        options.factory_kwargs(),
+        warm=options.warm,
+        overlays=spec.overlays,
+        bindings=bindings,
+    )

@@ -9,12 +9,13 @@ import pytest
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import (
     ExactMatching,
+    FuzzyMatching,
 )
 from resolvekit.core import overlay_loader
 from resolvekit.core.byod.builder import GenericDataPackBuilder
 from resolvekit.core.errors import UnknownOutputError
 from resolvekit.errors import ResolvekitWarning
-from resolvekit.specs import Overlay, RecordSource
+from resolvekit.specs import Datapacks, Modules, Overlay, RecordSource
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -253,18 +254,16 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
 @pytest.mark.parametrize(
     ("source", "method"),
     [
-        ({"records": RecordSource("base", name="name")}, "from_records"),
-        ({"records": RecordSource("base", name="name")}, "augment"),
-        ({"records": RecordSource("base", name="name")}, "store_for_domain"),
-        ({"source": "auto"}, "auto"),
-        ({"module_ids": ["geo.countries"]}, "from_modules"),
-        ({"datapack_paths": ["unused"]}, "from_datapacks"),
+        (RecordSource("base", name="name"), "augment"),
+        (Modules(), "store_for_domain"),
+        (Datapacks(["unused"]), "from_datapacks"),
     ],
 )
 def test_recipe_with_overlays_rejects_an_overridden_method(source, method):
     cls = type("LocalResolver", (Resolver,), {method: lambda *args, **kwargs: None})
     spec = ResolverSpec(
-        **source, overlays=[Overlay("layer", link_on=["name"], add_aliases="alias")]
+        sources=[source],
+        overlays=[Overlay("layer", link_on=["name"], add_aliases="alias")],
     )
     # Binding names are not checked first: no layer can be applied to this class.
     with pytest.raises(ValueError, match=rf"\b{method}\(\)"):
@@ -284,7 +283,7 @@ def test_recipe_overlays_keep_a_subclass_and_its_settings():
             return super()._start_background_warmup(*args, **kwargs)
 
     spec = ResolverSpec(
-        records=RecordSource("base", name="name", cache=False),
+        sources=[RecordSource("base", name="name", cache=False)],
         overlays=[Overlay("layer", link_on=["name"], add_codes=["reg"], cache=False)],
         capabilities=[ExactMatching()],
     )
@@ -302,22 +301,25 @@ def test_recipe_overlays_keep_a_subclass_and_its_settings():
     assert all(not Path(pack.load_path).exists() for pack in resolver._selection.packs)
 
 
-def test_recipe_without_overlays_uses_subclass_overrides():
+@pytest.mark.parametrize("selected", [None, (FuzzyMatching(),)])
+def test_recipe_without_overlays_uses_the_datapack_loader_of_a_subclass(selected):
     class LocalResolver(Resolver):
         @classmethod
-        def from_records(cls, data, **options):
+        def from_datapacks(cls, **options):
             options.setdefault("capabilities", [ExactMatching()])
-            return super().from_records(data, **options)
+            return super().from_datapacks(**options)
 
         def augment(self, *args, **kwargs):
             return super().augment(*args, **kwargs)
 
-    spec = ResolverSpec(records=RecordSource("base", name="name", cache=False))
+    recipe = {"sources": [RecordSource("base", name="name", cache=False)]}
+    if selected is not None:
+        recipe["capabilities"] = selected
     with LocalResolver.from_spec(
-        spec, inputs={"base": [{"name": "Lunar"}]}
+        recipe, inputs={"base": [{"name": "Lunar"}]}
     ) as resolver:
         assert isinstance(resolver, LocalResolver)
-        assert resolver.capabilities == (ExactMatching(),)
+        assert resolver.capabilities == (selected or (ExactMatching(),))
 
 
 @pytest.mark.parametrize("cache", [False, True])
@@ -336,7 +338,7 @@ def test_recipe_validates_each_new_overlay_once(tmp_path, monkeypatch, cache):
         for i in range(4)
     ]
     spec = ResolverSpec(
-        records=RecordSource("base", name="name", cache=False),
+        sources=[RecordSource("base", name="name", cache=False)],
         overlays=overlays,
         capabilities=[ExactMatching()],
         warm=False,

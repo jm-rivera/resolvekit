@@ -1,5 +1,6 @@
-"""Serializable declarations for named data supplied to a resolver recipe."""
+"""Serializable declarations of the data in a resolver recipe."""
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict
 
 from pydantic import (
@@ -8,6 +9,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    WithJsonSchema,
     field_validator,
 )
 
@@ -18,7 +20,14 @@ from resolvekit.core.api._spec_fields import (
     require_ordered_items,
 )
 
-__all__ = ["Column", "EntityType", "Overlay", "RecordSource"]
+__all__ = [
+    "Column",
+    "Datapacks",
+    "EntityType",
+    "Modules",
+    "Overlay",
+    "RecordSource",
+]
 
 _Namespace = Annotated[
     str, StringConstraints(strict=True, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
@@ -27,6 +36,19 @@ _OptionalColumns = Annotated[
     tuple[NonBlankText, ...], BeforeValidator(require_ordered_items)
 ]
 _ColumnMap = dict[NonBlankText, NonBlankText]
+
+
+def _check_path(value: object) -> object:
+    if isinstance(value, (str, Path)) and not str(value).strip():
+        raise ValueError("datapack path must not be blank")
+    return value
+
+
+_PackPath = Annotated[
+    Path,
+    BeforeValidator(_check_path),
+    WithJsonSchema({"type": "string", "format": "path", "pattern": r"\S"}),
+]
 
 
 def _copy_codes(
@@ -63,6 +85,48 @@ class EntityType(_Declaration):
         super().__init__(**{"type": "literal", "value": value, **data})
 
 
+class Modules(_Declaration):
+    """Load installed modules by ID.
+
+    ``Modules()`` loads the modules that :meth:`Resolver.auto` loads. With IDs, the
+    selection means what it does in :meth:`Resolver.from_modules`.
+    """
+
+    type: Literal["modules"]
+    ids: OrderedText | None = None
+
+    def __init__(self, ids: str | Items[str] | None = None, **data: Any) -> None:
+        # A saved recipe also comes through here, with its type. It holds a list.
+        if isinstance(ids, str) and "type" not in data:
+            ids = (ids,)
+        super().__init__(**{"type": "modules", "ids": ids, **data})
+
+
+class Datapacks(_Declaration):
+    """Load datapack directories by path.
+
+    Relative paths start from the working directory when the recipe opens.
+    """
+
+    type: Literal["datapacks"]
+    paths: Annotated[
+        tuple[_PackPath, ...],
+        Field(min_length=1),
+        BeforeValidator(require_ordered_items),
+    ]
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self, paths: Items[str | Path] | list[str] | list[Path]
+        ) -> None: ...
+
+    else:
+
+        def __init__(self, paths: Any = None, **data: Any) -> None:
+            super().__init__(**{"type": "datapacks", "paths": paths, **data})
+
+
 class _NamedInput(_Declaration):
     input: NonBlankText
 
@@ -83,13 +147,14 @@ class _RecordOptions(TypedDict):
 
 
 class RecordSource(_NamedInput):
-    """Build the base catalogue from a table bound to ``input`` at open time.
+    """Load the records of a table bound to ``input`` at open time.
 
     The options mean what they do in :meth:`Resolver.from_records`. ``codes``
     is a list of columns named after their code systems, or a
     ``{system: column}`` mapping.
     """
 
+    type: Literal["records"]
     name: NonBlankText | OrderedText
     id: NonBlankText | None = None
     aliases: NonBlankText | OrderedText | None = None
@@ -118,6 +183,11 @@ class RecordSource(_NamedInput):
             namespace: str | None = None,
             cache: bool = True,
         ) -> None: ...
+
+    else:
+
+        def __init__(self, input: Any = None, **data: Any) -> None:
+            super().__init__(**{"type": "records", "input": input, **data})
 
     def _loader_options(self) -> _RecordOptions:
         return {

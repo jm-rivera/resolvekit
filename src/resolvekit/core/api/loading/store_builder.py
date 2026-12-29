@@ -70,7 +70,6 @@ class _DomainStores:
 def _build_domain_stores(
     base_packs: dict[str, LoadedDataPack],
     overlay_packs: dict[str, LoadedDataPack],
-    pack_filter: set[str],
     *,
     cleanup: ExitStack,
     sqlite_tuning: SQLiteTuning | None = None,
@@ -78,9 +77,7 @@ def _build_domain_stores(
     """Open all base stores before opening any overlay, with per-domain cleanup."""
     bases_by_domain: dict[str, list[LoadedDataPack]] = {}
     for loaded in base_packs.values():
-        pack_id = loaded.pack_id
-        if not pack_filter or pack_id in pack_filter:
-            bases_by_domain.setdefault(pack_id, []).append(loaded)
+        bases_by_domain.setdefault(loaded.pack_id, []).append(loaded)
 
     domains: dict[str, _DomainStores] = {}
     for pack_id, loaded_list in bases_by_domain.items():

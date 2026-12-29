@@ -304,7 +304,7 @@ from resolvekit import ResolverSpec
 from resolvekit.specs import RecordSource
 
 spec = ResolverSpec(
-    records=RecordSource("companies", id="key", name="name", codes=["reg"]),
+    sources=[RecordSource("companies", id="key", name="name", codes=["reg"])],
     capabilities=[DefaultMatching(), rule],
 )
 saved = spec.model_dump_json()

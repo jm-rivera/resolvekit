@@ -58,7 +58,7 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
 
 def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
     spec = ResolverSpec(
-        records=RecordSource("companies", name="name", id="key", cache=False),
+        sources=[RecordSource("companies", name="name", id="key", cache=False)],
         overlays=[
             Overlay("registry", link_on=["name"], add_codes=["reg"], cache=False),
             Overlay("warehouse", link_on=["reg"], add_aliases="alias", cache=False),

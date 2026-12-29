@@ -58,7 +58,9 @@ def test_unusable_default_timeout_is_rejected_when_built(build, value) -> None:
 
 def test_unusable_default_timeout_is_rejected_by_a_spec() -> None:
     with pytest.raises(ValueError, match="default_timeout"):
-        Resolver.from_spec({"source": "auto", "default_timeout": math.inf})
+        Resolver.from_spec(
+            {"sources": [{"type": "modules"}], "default_timeout": math.inf}
+        )
 
 
 def test_numpy_default_timeout_is_stored_as_a_float() -> None:
@@ -156,22 +158,15 @@ def test_resolver_from_datapacks_kwargs_only() -> None:
         Resolver.from_datapacks(["/tmp/fake"])  # type: ignore[call-arg]
 
 
+@pytest.mark.parametrize(
+    ("opener", "replacement"),
+    [("from_modules", "module_ids="), ("from_datapacks", "datapack_paths=")],
+)
+def test_a_domain_filter_is_refused(opener: str, replacement: str) -> None:
+    with pytest.raises(TypeError, match=replacement):
+        getattr(Resolver, opener)(domains=["geo"])
+
+
 def test_resolver_auto_kwargs_only() -> None:
     with pytest.raises(TypeError):
         Resolver.auto(["geo"])  # type: ignore[call-arg]
-
-
-def test_resolver_from_modules_accepts_domains_kwarg() -> None:
-    import inspect
-
-    sig = inspect.signature(Resolver.from_modules)
-    assert "domains" in sig.parameters
-    assert "packs" not in sig.parameters
-
-
-def test_resolver_from_datapacks_accepts_domains_kwarg() -> None:
-    import inspect
-
-    sig = inspect.signature(Resolver.from_datapacks)
-    assert "domains" in sig.parameters
-    assert "packs" not in sig.parameters
