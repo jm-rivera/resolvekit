@@ -24,7 +24,7 @@ report = run_benchmark(
 print(report.to_markdown())
 ```
 
-`python -m benchmarks` writes `results/latest.json` (the stable machine-readable artifact) and `results/latest.md` (a rendered summary). Both are committed. The `RunConfig` in `benchmarks/__main__.py` is the canonical CI configuration; edit it there for reproducible scheduled runs.
+`python -m benchmarks` writes `results/latest.json` (the stable machine-readable artifact) and `results/latest.md` (a rendered summary). Both are committed. The `RunConfig` in `benchmarks/__main__.py` is the canonical CI configuration; edit it there for reproducible scheduled runs. On pull requests, `benchmark.yml` leaves out `geonamescache`, which takes over five minutes. Start the workflow by hand to run every tool.
 
 ## Layout
 

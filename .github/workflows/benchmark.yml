@@ -10,6 +10,10 @@ on:
       - 'pyproject.toml'
       - '.github/workflows/benchmark.yml'
 
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   benchmark:
     name: Run benchmark + eval gate
@@ -41,7 +45,20 @@ jobs:
         id: evaluate
         env:
           PYTHONUNBUFFERED: "1"
-        run: uv run --no-sync python -m benchmarks
+          # geonamescache scans every city for each of 2,148 names, which takes over
+          # five minutes and no gate reads. Start the workflow by hand to include it.
+          SKIPPED_TOOL: ${{ github.event_name == 'pull_request' && 'geonamescache' || '' }}
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import os
+          import sys
+
+          from benchmarks.__main__ import RunConfig, main
+          from benchmarks.core.toolspec import tool_registry
+
+          tools = [name for name in tool_registry() if name != os.environ["SKIPPED_TOOL"]]
+          sys.exit(main(config=RunConfig(tools=tools)))
+          EOF
 
       - name: Check eval gate
         env:
