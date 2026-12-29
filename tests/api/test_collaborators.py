@@ -14,7 +14,9 @@ from resolvekit.core.engine import PipelineResult
 from resolvekit.core.errors import UnknownDomainError
 from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.model import (
+    CandidateSummary,
     EntityRecord,
+    MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
@@ -252,6 +254,24 @@ class TestQueryDecisions:
             cache = resolver.diagnostics.cache.info()
             assert cache is not None
             assert (cache.hits, cache.misses, cache.currsize) == (2, 2, 2)
+
+    def test_snap_does_not_choose_between_two_owners_of_a_code(self) -> None:
+        owners = tuple(
+            CandidateSummary(entity_id=i, score=0.9, match_tier=MatchTier.EXACT_CODE)
+            for i in ("x/a", "x/b")
+        )
+
+        class SharedCode(_StubRunner):
+            def resolve_detailed(self, *_: Any, **__: Any) -> PipelineResult:
+                return PipelineResult(
+                    result=ResolutionResult(
+                        status=ResolutionStatus.AMBIGUOUS, candidates=owners
+                    )
+                )
+
+        with Resolver(runner=SharedCode()) as resolver:
+            assert resolver.snap(query="X1", candidates=["x/a", "x/b"]) is None
+            assert resolver.snap(query="X1", candidates=["x/b"]) == "x/b"
 
     def test_aggregate_trace_and_per_call_capture_keep_cache_policy(self) -> None:
         aggregate = MemoryTraceSink()

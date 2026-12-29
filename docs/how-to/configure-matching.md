@@ -110,7 +110,7 @@ resolver.close()
 
 A tie resolves when exactly one of the exact matches has a preferred type or a subtype. Pass a list to prefer several types. Their order has no effect. All other results stay the same. A type that no loaded module has raises a `ResolvekitWarning` when the resolver opens.
 
-`prefer_types=` on a call replaces the resolver's preference, and `prefer_types=None` turns it off for that call. The preference applies to `resolve()`, `resolve_id()`, `require_id()`, `bulk()`, `parse()`, `parse_bulk()`, output views, the module functions and the pandas and polars accessors. `parse()` and `parse_bulk()` have no `prefer_types` argument. It does not apply to `entity()`, `suggest()`, `snap()` or the names passed to the group methods.
+`prefer_types=` on a call replaces the resolver's preference, and `prefer_types=None` turns it off for that call. The preference applies to `resolve()`, `resolve_id()`, `require_id()`, `bulk()`, `parse()`, `parse_bulk()`, output views, the module functions and the pandas and polars accessors. `parse()` and `parse_bulk()` have no `prefer_types` argument. `snap()` uses the resolver's preference to choose between candidates that share the name or code in the query, and takes no `prefer_types` argument. The preference does not apply to `entity()`, `suggest()` or the names passed to the group methods.
 
 ## Select behavior for each domain
 
