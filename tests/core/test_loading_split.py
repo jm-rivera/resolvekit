@@ -42,7 +42,6 @@ class TestModuleImports:
     def test_import_paths(self):
         from resolvekit.core.api.loading import paths
 
-        assert hasattr(paths, "_build_router")
         assert hasattr(paths, "_build_resolver_from_paths")
 
     def test_import_loading_package(self):
@@ -53,7 +52,6 @@ class TestModuleImports:
             "_build_domain_stores",
             "_build_final_stores",
             "_build_resolver_from_paths",
-            "_build_router",
             "_create_pack_instance",
             "_create_pack_instances",
             "_ensure_remote_data_available",

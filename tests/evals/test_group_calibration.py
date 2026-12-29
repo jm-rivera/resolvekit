@@ -11,7 +11,6 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.calibration.models import PlattCalibrator, save_calibrator
-from resolvekit.core.engine import RoutingMode
 from resolvekit.core.model import ReasonCode
 from resolvekit.evals import Case, Dataset, Resolved
 
@@ -46,9 +45,7 @@ def test_calibrated_cross_pack_group_winner_retains_score(tmp_path, monkeypatch)
         custom = next((cache / "byod").glob("*/metadata.json")).parent
     domains = ["geo", "custom"]
     expected = Resolved(pack_id="geo", entity_id="EuropeanUnion")
-    with Resolver.from_datapacks(
-        datapack_paths=[geo, custom], routing_mode=RoutingMode.EXPLICIT, warm=False
-    ) as mixed:
+    with Resolver.from_datapacks(datapack_paths=[geo, custom], warm=False) as mixed:
         result = mixed.resolve("European Union", domain=domains, as_result=True)
         assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
         assert result.entity_id == expected.entity_id

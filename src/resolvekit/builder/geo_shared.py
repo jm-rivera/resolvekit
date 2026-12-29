@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -197,12 +196,6 @@ class GeoSharedStore:
             for unit_name in COVERAGE_UNITS
         }
 
-    def unit_state(self, unit_name: str) -> str:
-        """Return the state of a specific coverage unit."""
-        units = self.coverage_units()
-        unit = units.get(unit_name)
-        return unit.state if unit else UNIT_STATE_INVALID
-
     def ready_units(self) -> set[str]:
         """Return names of all coverage units in 'ready' state."""
         return {
@@ -301,15 +294,6 @@ class GeoSharedStore:
             update_last_refresh=True,
         )
 
-    def mark_invalid(self, unit_name: str) -> None:
-        """Mark a coverage unit as invalid (must be rebuilt before use)."""
-        self._update_unit(
-            unit_name,
-            lambda u: u.model_copy(
-                update={"state": UNIT_STATE_INVALID, "run_id": None}
-            ),
-        )
-
     def set_source_instance(self, source_instance: str) -> None:
         """Record the source instance used for shared geo data."""
         with self._write_lock():
@@ -337,27 +321,19 @@ class GeoSharedStore:
                 )
             self._write_manifest(manifest)
 
-    def can_claim_refresh(self, unit_name: str, run_id: str) -> bool:
-        """Check whether *run_id* may claim the refresh for *unit_name*.
+    def can_claim_refresh(self, unit_name: str) -> bool:
+        """Check whether a run may claim the refresh for *unit_name*.
 
         True for any unit that is not ready, including one that another run left
         in 'refreshing'.
         """
-        units = self.coverage_units()
-        unit = units.get(unit_name)
-        if unit is None:
-            return True
-        if unit.state == UNIT_STATE_READY:
-            return False
-        if unit.state == UNIT_STATE_REFRESHING and unit.run_id == run_id:
-            return True  # already owned by this run
-        # Invalid, or left refreshing by another run.
-        return True
+        return unit_name not in self.ready_units()
 
     def merge_temp_db(self, temp_db_path: Path, unit_name: str) -> int:
-        """Merge validated temporary staging DB into the shared store.
+        """Replace one coverage unit in the shared store from a staging DB.
 
-        Only entities of *unit_name*'s entity type are merged.
+        Only entities of *unit_name*'s entity type are copied from
+        *temp_db_path*. The replacement is one transaction.
         Returns the count of entities merged.
         """
         entity_type = UNIT_ENTITY_TYPE_MAP.get(unit_name)
@@ -474,18 +450,6 @@ class GeoSharedStore:
 
         return count
 
-    def entity_count_for_unit(self, unit_name: str) -> int:
-        """Count entities in the shared store matching a coverage unit type."""
-        entity_type = UNIT_ENTITY_TYPE_MAP.get(unit_name)
-        if entity_type is None:
-            return 0
-        with connect_sqlite(self.db_path) as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) FROM entities WHERE entity_type = ?",
-                (entity_type,),
-            ).fetchone()
-            return int(row[0]) if row else 0
-
     def copy_entities_to_db(
         self,
         entity_ids: set[str],
@@ -588,21 +552,3 @@ class GeoSharedStore:
         """Acquire the shared geo write lock for a refresh operation."""
         with self._write_lock():
             yield
-
-    @contextmanager
-    def temp_staging_db(self) -> Iterator[Path]:
-        """Create a temporary staging DB for isolated unit refresh.
-
-        The caller materializes data into this DB, validates it, and then
-        calls :meth:`merge_temp_db` to atomically merge into the shared store.
-        The temporary DB is cleaned up on exit.
-        """
-        temp_name = f".temp_refresh_{uuid.uuid4().hex}.sqlite"
-        temp_path = self.root / temp_name
-        try:
-            yield temp_path
-        finally:
-            for suffix in ("", "-wal", "-shm"):
-                candidate = temp_path.parent / (temp_path.name + suffix)
-                if candidate.exists():
-                    candidate.unlink(missing_ok=True)

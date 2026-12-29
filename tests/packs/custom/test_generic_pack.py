@@ -122,15 +122,6 @@ class TestGenericPackProtocol:
         assert hints is not None
         assert "custom" in hints.type_prefixes
 
-    def test_routing_hints_scoring_fn_constant(self) -> None:
-        pack = GenericPack()
-        hints = pack.routing_hints
-        assert hints is not None
-        assert hints.scoring_fn is not None
-        # Small positive constant so AUTO routing reaches custom
-        score = hints.scoring_fn("anything", "anything")
-        assert 0.0 < score <= 0.1
-
     def test_merge_normalizer_is_custom(self) -> None:
         pack = GenericPack()
         assert isinstance(pack.merge_normalizer, CustomNormalizer)

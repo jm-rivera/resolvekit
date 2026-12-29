@@ -20,7 +20,6 @@ from resolvekit.core.api.loading.pack_loader import (
 )
 from resolvekit.core.api.loading.paths import (
     _build_resolver_from_paths,
-    _build_router,
 )
 from resolvekit.core.api.loading.store_builder import (
     _build_domain_stores,
@@ -31,7 +30,6 @@ __all__ = [
     "_build_domain_stores",
     "_build_final_stores",
     "_build_resolver_from_paths",
-    "_build_router",
     "_create_pack_instance",
     "_create_pack_instances",
     "_ensure_remote_data_available",
