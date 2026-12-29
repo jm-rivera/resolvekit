@@ -180,7 +180,9 @@ def test_parse_finds_whole_names_of_institutions() -> None:
 
     text = (
         "The European Union funds the African Development Bank (AfDB)"
-        " and the\nCaribbean Community."
+        " and the\nCaribbean Community, with the"
+        " U.S. Department of Agriculture (USDA) and the"
+        " United States Environmental Protection Agency (EPA)."
     )
     with Resolver.auto(warm=False) as resolver:
         found = [(e.surface, e.entity_id) for e in resolver.parse(text)]
@@ -188,4 +190,9 @@ def test_parse_finds_whole_names_of_institutions() -> None:
         ("European Union", "EuropeanUnion"),
         ("African Development Bank (AfDB)", "org/oecd:provider:913"),
         ("Caribbean Community", "undata-geo/G00500130"),
+        ("U.S. Department of Agriculture (USDA)", "org/oecd:agency:USA:2"),
+        (
+            "United States Environmental Protection Agency (EPA)",
+            "org/oecd:agency:USA:32",
+        ),
     ]
