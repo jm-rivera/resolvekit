@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -1041,19 +1042,19 @@ def test_geo_preset_builds_disjoint_module_outputs(monkeypatch, tmp_path: Path) 
 
     import sqlite3
 
-    with sqlite3.connect(regions_loader.db_path) as conn:
+    with closing(sqlite3.connect(regions_loader.db_path)) as conn:
         region_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
-    with sqlite3.connect(countries_loader.db_path) as conn:
+    with closing(sqlite3.connect(countries_loader.db_path)) as conn:
         country_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
-    with sqlite3.connect(admin1_loader.db_path) as conn:
+    with closing(sqlite3.connect(admin1_loader.db_path)) as conn:
         admin1_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
-    with sqlite3.connect(cities_loader.db_path) as conn:
+    with closing(sqlite3.connect(cities_loader.db_path)) as conn:
         city_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
@@ -1205,11 +1206,13 @@ def test_build_filtered_geo_group_modules(monkeypatch, tmp_path: Path) -> None:
     assert outcome.status.value == "success"
 
     outputs = {release.module_id: release.output_path for release in outcome.releases}
-    with sqlite3.connect(outputs["geo.regions"] / "entities.sqlite") as conn:
+    with closing(sqlite3.connect(outputs["geo.regions"] / "entities.sqlite")) as conn:
         region_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
-    with sqlite3.connect(outputs["geo.continental_unions"] / "entities.sqlite") as conn:
+    with closing(
+        sqlite3.connect(outputs["geo.continental_unions"] / "entities.sqlite")
+    ) as conn:
         union_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
@@ -1247,7 +1250,9 @@ def test_build_filtered_org_family_modules(monkeypatch, tmp_path: Path) -> None:
     assert outcome.status.value == "success"
 
     outputs = {release.module_id: release.output_path for release in outcome.releases}
-    with sqlite3.connect(outputs["org.institutions"] / "entities.sqlite") as conn:
+    with closing(
+        sqlite3.connect(outputs["org.institutions"] / "entities.sqlite")
+    ) as conn:
         institution_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
@@ -1598,7 +1603,7 @@ def test_geo_build_pins_names_relations_fts(monkeypatch, tmp_path: Path) -> None
 
     loader = DataPackLoader().load(outcome.releases[0].output_path)
 
-    with sqlite3.connect(loader.db_path) as conn:
+    with closing(sqlite3.connect(loader.db_path)) as conn:
         rows = conn.execute(
             "SELECT value FROM names WHERE entity_id = 'country/USA' AND name_kind = 'canonical'"
         ).fetchall()
@@ -1688,7 +1693,7 @@ def test_reconcile_then_package_survival(monkeypatch, tmp_path: Path) -> None:
 
     loader = DataPackLoader().load(outcome.releases[0].output_path)
 
-    with sqlite3.connect(loader.db_path) as conn:
+    with closing(sqlite3.connect(loader.db_path)) as conn:
         entity_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
@@ -1786,7 +1791,7 @@ def test_two_run_incremental_reconcile_survival(monkeypatch, tmp_path: Path) -> 
     assert run2.status.value == "success"
 
     loader = DataPackLoader().load(run2.releases[0].output_path)
-    with sqlite3.connect(loader.db_path) as conn:
+    with closing(sqlite3.connect(loader.db_path)) as conn:
         entity_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }

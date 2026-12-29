@@ -138,7 +138,7 @@ def check_context_keys(
         else set()
     )
     if given:
-        compiled = resolver._compiled
+        compiled = resolver._opened.compiled
         searched = domains or resolver._runner.available_packs
         read = compiled.hint_keys(searched) if compiled is not None else frozenset()
         if unread := sorted(given - read):

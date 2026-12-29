@@ -209,6 +209,8 @@ class SymSpellSource(CandidateSource):
       under the resolvekit cache dir; intended for large dictionaries where the
       text build is expensive.  Keyed on symspellpy version, build params, and
       source-file fingerprints so stale entries are evicted automatically.
+    - filter_entity_types: Return only entities of the types in the context
+      (default: False)
 
     Subclasses can override:
     - _generate_fallback: Called when SymSpell is unavailable
@@ -228,6 +230,7 @@ class SymSpellSource(CandidateSource):
         name_kinds: set[str] | None = None,
         *,
         use_compiled_cache: bool = False,
+        filter_entity_types: bool = False,
     ) -> None:
         """Create a SymSpell source.
 
@@ -245,6 +248,7 @@ class SymSpellSource(CandidateSource):
             use_compiled_cache: Cache the built index as an authenticated
                 local file under the resolvekit cache dir.  Intended for large
                 dictionaries where the text build is expensive.
+            filter_entity_types: Return only entities of the types in the context.
         """
         self._name = name
         self._domain = domain
@@ -259,6 +263,7 @@ class SymSpellSource(CandidateSource):
         self._matched_field = matched_field
         self._name_kinds = name_kinds
         self._use_compiled_cache = use_compiled_cache
+        self._filter_entity_types = filter_entity_types
         # _sym_spell is None until the first query that needs it.
         self._observed_dicts: dict[str, ArtifactFile] = {}
         if dictionary_path is not None:
@@ -782,7 +787,7 @@ class SymSpellSource(CandidateSource):
                 ctx.budget,
                 deadline=deadline,
                 entity_types=ctx.context.entity_types
-                if self._domain == "org"
+                if self._filter_entity_types
                 else None,
                 retain_eligible=ctx.retain_eligible
                 if ctx.has_retrieval_scope or ctx.allowed_entity_ids is not None

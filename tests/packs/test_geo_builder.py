@@ -35,6 +35,7 @@ class TestGeoDataPackBuilder:
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
+        builder.close()
 
         assert db_path.exists()
 
@@ -57,6 +58,7 @@ class TestGeoDataPackBuilder:
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
+        builder.close()
 
         conn = sqlite3.connect(db_path)
         indexes = conn.execute(

@@ -69,7 +69,7 @@ class Snapshot:
             cleanup.callback(directory.acquire())
             try:
                 retained = retain_catalogue(
-                    resolver._selection, resolver._artifact_uses, directory.path
+                    resolver._selection, resolver._opened.artifact_uses, directory.path
                 )
                 if fingerprint(resolver) != identity:
                     raise FingerprintError(
