@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Self, get_type_hints
+from zlib import crc32
 
 import numpy as np
 import pytest
@@ -1433,40 +1434,32 @@ GUIDE = Path(__file__).parents[2] / "docs/how-to/write-your-own-capability.md"
 
 
 def _embed(texts: list[str]) -> np.ndarray:
-    """A stand-in for a model: a description lies midway between what it means."""
-    meanings = {
-        "the lender on H Street": ["World Bank"],
-        "the regional lender": ["African Development Bank", "Asian Development Bank"],
-    }
+    """A stand-in for a model that knows what one description means."""
 
-    def unit(vector: np.ndarray) -> np.ndarray:
-        return vector / (np.linalg.norm(vector) or 1)
+    def vector(name: str) -> np.ndarray:
+        name = "World Bank" if name == "the lender on H Street" else name
+        found = np.random.default_rng(crc32(name.encode())).normal(size=64)
+        return found / np.linalg.norm(found)
 
-    def spell(name: str) -> np.ndarray:
-        codes = [ord(char) % 256 for char in name]
-        return unit(np.bincount(codes, minlength=256))
-
-    return np.array(
-        [unit(sum(map(spell, meanings.get(text, [text])))) for text in texts]
-    )
+    return np.array([vector(text) for text in texts])
 
 
 class _Response:
-    def __init__(self, rows: list[dict[str, str]]) -> None:
+    def __init__(self, rows: list[dict[str, str | None]]) -> None:
         self._rows = rows
 
     def raise_for_status(self) -> None:
         pass
 
-    def json(self) -> list[dict[str, str]]:
+    def json(self) -> list[dict[str, str | None]]:
         return self._rows
 
 
 class _Client:
-    """A stand-in for an HTTP client whose service knows two texts."""
+    """A stand-in for an HTTP client whose service knows one company."""
 
-    def __init__(self, *, base_url: str, timeout: float) -> None:
-        pass
+    def __init__(self, *, base_url: str, headers: dict[str, str], timeout: float):
+        assert headers == {"Authorization": "Bearer secret"}
 
     def __enter__(self) -> Self:
         return self
@@ -1476,14 +1469,14 @@ class _Client:
 
     def post(self, url: str, json: dict[str, list[str]]) -> _Response:
         assert url == "/lookup"
-        known = {"KE-77-X": {"iso3": "KEN"}, "WB-1": {"name": "World Bank"}}
-        return _Response(
-            [{"query": name, **known.get(name, {})} for name in json["names"]]
-        )
+        known = {"Safaricom": "KEN"}
+        return _Response([{"iso3": known.get(name)} for name in json["names"]])
 
 
-def test_the_guide_prints_what_it_says(monkeypatch, capsys):
+def test_the_guide_prints_what_it_says(monkeypatch, capsys, tmp_path):
     """Run the Python blocks of the guide in order, as a reader would."""
+    monkeypatch.setenv("REGISTER_TOKEN", "secret")
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     for name, member in {
         "httpx": {"Client": _Client},
         "my_model": {"embed": _embed},
@@ -1499,7 +1492,16 @@ def test_the_guide_prints_what_it_says(monkeypatch, capsys):
         # The blank lines make a traceback point at the line in the guide.
         source = "\n" * text.count("\n", 0, block.start(1)) + block[1]
         exec(compile(source, str(GUIDE), "exec"), namespace)
-        said += re.findall(r"^ *print\(.*\)  # (.*)$", source, re.M)
+        said += re.findall(r"^ *print\(.*?\)(?:  # (.*))?$", source, re.M)
+    printed = capsys.readouterr().out.splitlines()
+    # A call without a comment prints something that the guide does not quote.
+    assert [p if s else "" for p, s in zip(printed, said, strict=True)] == said
 
-    assert {"registration", "register", "similar"} <= namespace.keys()
-    assert capsys.readouterr().out.splitlines() == said
+    # The guide defines this class and does not use it.
+    register = namespace["Register"]
+    assert isinstance(register, type)
+    with Resolver.auto(
+        domains=["geo"], warm=False, capabilities=[register("https://register.test")]
+    ) as resolver:
+        rows = resolver.bulk(values=["Safaricom", "zzqx"], to=None)
+        assert [row.entity_id for row in rows] == ["country/KEN", None]
