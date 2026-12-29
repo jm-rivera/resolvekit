@@ -60,7 +60,7 @@ print(repr(r))
 # AMBIGUOUS — candidates:
 #   Congo [DRC], CD: country/COD (score=0.94)
 #   Congo [Republic], CG: country/COG (score=0.93)
-# Pass the ID of the one you mean to entity().
+# Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 
 Pass the ID of the one you mean to [`entity()`](../reference/api.md#entity):
@@ -70,7 +70,7 @@ rk.entity("country/COG").to("iso3")
 # 'COG'
 ```
 
-To settle the same name in a whole column, record the choice in a [crosswalk](reconcile-a-column-with-review.md). When the rows have a column that tells the candidates apart, such as a country, pass it as [context](refine-resolution-with-context.md) instead. The repr shows three candidates, and `r.candidates` holds the others too.
+To settle the same name in a whole column, record the choice in a [crosswalk](reconcile-a-column-with-review.md). When the rows have a column that tells the candidates apart, such as a country, pass it as [context](refine-resolution-with-context.md) instead. `r.candidates` holds the best candidates only, so the one you mean can be missing when many entities share a name. Context finds it.
 
 ## Inspecting ambiguity without resolving
 

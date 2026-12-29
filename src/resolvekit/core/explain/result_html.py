@@ -34,19 +34,6 @@ def status_badge_html(status: ResolutionStatus) -> str:
     )
 
 
-def code_owners(result: ResolutionResult) -> list[str]:
-    """Return the code system in which each candidate alone owns the text."""
-    from resolvekit.core.errors import separating_code_systems
-
-    # There is one system for each candidate, or none at all.
-    return [
-        f"{candidate.entity_id} has it as a code (from_system={system!r})"
-        for candidate, system in zip(
-            result.candidates, separating_code_systems(result.candidates), strict=False
-        )
-    ]
-
-
 def result_repr_html(result: ResolutionResult) -> str:
     """Rich HTML rendering for Jupyter notebooks with sklearn-scoped CSS.
 
@@ -54,7 +41,7 @@ def result_repr_html(result: ResolutionResult) -> str:
     from one cell never bleed into another.  All user-supplied strings
     are HTML-escaped before interpolation.
     """
-    from resolvekit.core.model.result import ResolutionStatus
+    from resolvekit.core.model.result import NEXT_STEP, ResolutionStatus
 
     badge = status_badge_html(result.status)
     table_rows: list[str] = [f"<tr><th>status</th><td>{badge}</td></tr>"]
@@ -67,25 +54,15 @@ def result_repr_html(result: ResolutionResult) -> str:
     if result.pack_id:
         table_rows.append(f"<tr><th>pack</th><td>{escape(result.pack_id)}</td></tr>")
     if result.candidates:
-        names = ", ".join(
-            escape(
-                f"{c.canonical_name} ({c.entity_id})"
-                if c.canonical_name
-                else c.entity_id
-            )
-            for c in result.candidates[:5]
-        )
+        names = "<br>".join(escape(line) for line in result._candidate_lines())
         table_rows.append(
             f"<tr><th>candidates ({len(result.candidates)})</th><td>{names}</td></tr>"
         )
     if result.reasons:
         reasons = ", ".join(r.value for r in result.reasons)
         table_rows.append(f"<tr><th>reasons</th><td>{reasons}</td></tr>")
-    if result.status == ResolutionStatus.AMBIGUOUS:
-        table_rows.extend(
-            f"<tr><th>code</th><td>{escape(line)}</td></tr>"
-            for line in code_owners(result)
-        )
+    if result.status == ResolutionStatus.AMBIGUOUS and result.candidates:
+        table_rows.append(f"<tr><th>next</th><td>{escape(NEXT_STEP)}</td></tr>")
     rows_html = "\n".join(table_rows)
     return scoped_table(prefix="rk-result", rows_html=rows_html, css_class="rk-result")
 

@@ -6,6 +6,7 @@ import math
 import weakref
 from collections.abc import Iterator
 from enum import StrEnum
+from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
@@ -17,6 +18,13 @@ if TYPE_CHECKING:
     from resolvekit.core.explain.scorecard import Scorecard, Verbosity
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.query import ResolutionContext
+
+# How many candidates a printed result lists.
+_MAX_SHOWN = 5
+# The engine keeps the top candidates only, so the right one can be missing.
+NEXT_STEP = (
+    "Pass the ID of the one you mean to entity(). If it is not listed, add context."
+)
 
 
 class Cause:
@@ -123,10 +131,8 @@ class ReasonCode(StrEnum):
     These codes explain WHY a particular status was returned.
     They're invaluable for debugging and monitoring resolution quality.
 
-    Note: ``ResolutionResult.reasons`` is currently always a single-element
-    tuple. Callers should treat the field as ``(reason,)`` and avoid logic that
-    assumes multiple codes per result; this invariant may relax in a future
-    minor version, with notice.
+    Note: ``ResolutionResult.reasons`` has one element, except on an error result
+    whose searches failed in different ways, which has one for each way.
     """
 
     # Match reasons
@@ -327,12 +333,16 @@ class ResolutionResult(BaseModel):
     _candidate_preview_complete: bool = PrivateAttr(default=False)
 
     # The packs that failed, and the packs that answered although a retrieval
-    # source failed. Evaluation reports both.
+    # source failed. Evaluation reports both. See ``_unless_undecided``.
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = PrivateAttr(
         default=()
     )
 
-    # What failed, on an error result that came from an exception.
+    # True when a matcher rejected the text in every domain of the row. No search
+    # could then have found an answer.
+    _is_rejected: bool = PrivateAttr(default=False)
+
+    # The first exception, on an error result or beside ``_pack_failures``.
     _cause: Cause | None = PrivateAttr(default=None)
 
     # Strongest tier whose evidence was cut off, on an incomplete result. None
@@ -415,6 +425,30 @@ class ResolutionResult(BaseModel):
         )
         result._cause = Cause(error)
         return result
+
+    def _unless_undecided(self) -> ResolutionResult:
+        """Return an error in place of no match when part of the search failed.
+
+        The part that failed could have found the answer. The candidates stay in
+        view. Any other status stands, and so does a rejection in every domain.
+        """
+        if (
+            self.status is not ResolutionStatus.NO_MATCH
+            or not self._pack_failures
+            or self._is_rejected
+        ):
+            return self
+        reasons = (reason for _, reasons in self._pack_failures for reason in reasons)
+        return self.model_copy(
+            update={
+                "status": ResolutionStatus.ERROR,
+                "score": None,
+                "match_tier": None,
+                "is_spelling_correction": False,
+                "reasons": tuple(dict.fromkeys(reasons)),
+                "refinement_hints": (),
+            }
+        )
 
     # ------------------------------------------------------------------
     # Pickle support — drop the unpicklable weakref on serialization
@@ -610,7 +644,7 @@ class ResolutionResult(BaseModel):
 
         from resolvekit.core.explain.scorecard import ScorecardBuilder
 
-        if self._raw_decision is not None:
+        if self._raw_decision is not None and self.status is not ResolutionStatus.ERROR:
             card = self._raw_decision.explain(verbosity=verbosity)
             if not self._applied_rules:
                 return card
@@ -693,17 +727,27 @@ class ResolutionResult(BaseModel):
 
     def _candidate_lines(self) -> Iterator[str]:
         """Yield one line for each top candidate, and the number of the others."""
-        for c in self.candidates[:3]:
+        from resolvekit.core.errors import separating_code_systems
+
+        shown = self.candidates[:_MAX_SHOWN]
+        ids = [c.entity_id for c in self.candidates]
+        # There is one system for each candidate, or none at all.
+        systems = separating_code_systems(self.candidates)
+        for c, system in zip_longest(shown, systems[: len(shown)]):
             place = c.parent_name or c.parent_country
             label = ", ".join(filter(None, (c.canonical_name, place)))
-            score = f" (score={c.score:.2f})" if c.score is not None else ""
-            yield "  " + (f"{label}: " if label else "") + f"{c.entity_id}{score}"
-        if (others := len(self.candidates) - 3) > 0:
-            yield f"  and {others} more in .candidates"
+            line = (f"{label}: " if label else "") + c.entity_id
+            if ids.count(c.entity_id) > 1:  # Two domains hold the ID.
+                line += f", domain={c.pack_id!r}"
+            if c.score is not None:
+                line += f" (score={c.score:.2f})"
+            if system is not None:
+                line += f", from_system={system!r}"
+            yield line
+        if (others := len(self.candidates) - len(shown)) > 0:
+            yield f"and {others} more in .candidates"
 
     def __repr__(self) -> str:  # explicit by design
-        from resolvekit.core.explain.result_html import code_owners
-
         s = self.status.value
         if self.status == ResolutionStatus.RESOLVED:
             return (
@@ -715,22 +759,23 @@ class ResolutionResult(BaseModel):
                 return "\n".join(
                     [
                         "AMBIGUOUS — candidates:",
-                        *self._candidate_lines(),
-                        *(f"  {line}" for line in code_owners(self)),
-                        "Pass the ID of the one you mean to entity().",
+                        *(f"  {line}" for line in self._candidate_lines()),
+                        NEXT_STEP,
                     ]
                 )
-            return f"ResolutionResult(status='{s}', candidates=0)"
-        if self.status == ResolutionStatus.NO_MATCH:
+        elif self.status == ResolutionStatus.NO_MATCH:
             if self.candidates:
                 return "\n".join(
-                    ["NO_MATCH — closest candidates:", *self._candidate_lines()]
+                    [
+                        "NO_MATCH — closest candidates:",
+                        *(f"  {line}" for line in self._candidate_lines()),
+                    ]
                 )
-            return (
-                f"ResolutionResult(status='{s}', "
-                f"reasons={[r.value for r in self.reasons]})"
-            )
-        return f"ResolutionResult(status='{s}')"
+        else:
+            return f"ResolutionResult(status='{s}')"
+        return (
+            f"ResolutionResult(status='{s}', reasons={[r.value for r in self.reasons]})"
+        )
 
 
 class ResolutionResultList(list):

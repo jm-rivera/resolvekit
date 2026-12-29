@@ -22,6 +22,7 @@ import pytest
 import resolvekit as rk
 from resolvekit import (
     GroupCoverageError,
+    ResolutionError,
     Resolver,
     UnknownCodeSystemError,
     UnknownGroupSourceError,
@@ -694,7 +695,7 @@ def test_a_text_is_matched_again_after_a_search_failed(monkeypatch, matched):
             # SQLite refuses the expression, as it would for a damaged index.
             for name in ("escape_fts5_query", "escape_fts5_query_tokens"):
                 broken.setattr(sqlite_store, name, lambda *a, **k: '"')
-            with pytest.warns(UserWarning):
+            with pytest.raises(ResolutionError, match="store_error"):
                 union.contains("Zzyzx")
         for _ in range(2):
             with pytest.warns(UserWarning):

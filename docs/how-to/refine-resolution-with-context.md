@@ -208,7 +208,7 @@ print(repr(r))
 # AMBIGUOUS — candidates:
 #   Congo [DRC], CD: country/COD (score=0.94)
 #   Congo [Republic], CG: country/COG (score=0.93)
-# Pass the ID of the one you mean to entity().
+# Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 
 If you know which one you mean, pass its ID to `entity()`. If you know something about it, such as its country, add that to the context:
