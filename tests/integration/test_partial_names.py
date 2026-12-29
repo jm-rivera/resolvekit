@@ -10,7 +10,9 @@ from resolvekit.types import ReasonCode, ResolutionStatus
 from scripts.benchmark.record_answers import MODULES, ROOT
 
 # Labels that no rule or word list was tuned on. They are not in
-# benchmarks/data/no_match.parquet.
+# benchmarks/data/no_match.parquet. Three labels of the same list are left out,
+# because they are names in the catalogue: "Justice" (ministries of justice),
+# "Transition countries" (a UN group) and "Waste management" (Waste Management, Inc.).
 HELD_OUT = """
 Drinking water; Basic health; Debt service; Government spending; Rural areas;
 Economic infrastructure; Social services; Business support; Capital markets;
@@ -55,6 +57,10 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         # Half of the four identifying words, but only two.
         ("org", "Civil aviation", "org/oecd:agency:HRV:29"),
         ("geo", "Total", "DAC/DacMembers"),
+        # A company matches on its first words, and these come later in the name.
+        ("org", "Manufacturing", "figi/BBG001S6FRV3"),
+        # Only a company matches on its first words.
+        ("org", "Alaskan", "politicalParty/AlaskanIndependenceParty"),
     ],
 )
 def test_a_partial_name_is_listed_and_does_not_match(
@@ -76,6 +82,18 @@ def test_a_partial_name_is_listed_and_does_not_match(
         ("org", "World Organisation Animal Health", "org/oecd:provider:1054"),
         # Three identifying words, and at least half of them.
         ("org", "Croatian Civil Aviation", "org/oecd:agency:HRV:29"),
+        # Initials typed with spaces.
+        ("org", "U S Census Bureau", "dc/s/UsCensusBureau"),
+        ("org", "U. S. Census Bureau", "dc/s/UsCensusBureau"),
+        ("org", "Icahn Enterprises L P", "figi/BBG001S5NBT4"),
+        # Every word of the name is a common word.
+        ("org", "E ON SE", "figi/BBG001S69RM0"),
+        # The first words of a company's name, with or without its "The".
+        ("org", "Samsung", "figi/BBG001S6K037"),
+        ("org", "Goldman", "figi/BBG001SC07Z6"),
+        # A name without the bracket at its end.
+        ("org", "Resources for the Future", "dc/s/ResourcesForTheFutureRff"),
+        ("org", "Fond souverain", "org/oecd:agency:KAZ:4"),
         # A country needs only part of its name.
         ("geo", "Czech", "country/CZE"),
     ],
@@ -85,6 +103,20 @@ def test_text_that_identifies_the_entity_still_matches(
 ) -> None:
     for name in (domains, "both"):
         assert resolvers[name].resolve_id(text) == entity_id
+
+
+def test_spaced_initials_match_a_group(resolvers: dict[str, Resolver]) -> None:
+    """The org search drops single letters, so only the geo resolver finds these."""
+    assert resolvers["geo"].resolve_id("N A T O") == "groups/NATO"
+    assert resolvers["geo"].resolve_id("O P E C") == "groups/OPEC"
+
+
+def test_first_word_of_several_companies_is_ambiguous(
+    resolvers: dict[str, Resolver],
+) -> None:
+    result = resolvers["org"].resolve("Toyota", as_result=True)
+    assert result.is_ambiguous
+    assert all("TOYOTA" in c.canonical_name for c in result.candidates)
 
 
 def test_a_whole_name_comes_before_a_partial_one(
@@ -101,7 +133,15 @@ def test_a_whole_name_comes_before_a_partial_one(
 def test_a_partial_name_keeps_a_rival_from_matching(
     resolvers: dict[str, Resolver],
 ) -> None:
-    """A word of "Canara Bank" is not a misspelt Canada."""
+    """The Congo has "Belgian" in a former name, and so has a Belgian agency."""
+    assert resolvers["geo"].resolve_id("Belgian") == "country/COD"
+    assert resolvers["both"].resolve("Belgian", as_result=True).is_ambiguous
+
+
+def test_a_company_keeps_a_corrected_country_from_matching(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """The first word of "Canara Bank" is not a misspelt Canada."""
     assert resolvers["geo"].resolve_id("Canara") == "country/CAN"
     assert resolvers["both"].resolve("Canara", as_result=True).is_ambiguous
 

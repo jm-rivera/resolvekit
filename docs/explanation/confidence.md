@@ -102,7 +102,7 @@ print(result.confidence)              # ≈ 0.873
 print(result.candidates[0].entity_id) # country/DEU
 ```
 
-Text that is only part of the name of an organization or group is a near miss too, with the reason `partial_name`. Its confidence can be above the threshold:
+Text that is only part of the name of an organization or group is usually a near miss too, with the reason `partial_name`. Its confidence can be above the threshold:
 
 ```python
 result = rk.resolve("Aviation")

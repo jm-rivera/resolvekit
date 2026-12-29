@@ -381,7 +381,21 @@ def test_near_miss_suggestions_below_the_tier_are_dropped():
     )
     result = _apply(decision, min_tier="exact")
     assert (result.candidates, result.confidence) == ((), None)
-    assert result.reasons == decision.reasons
+    assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Aviation", ReasonCode.PARTIAL_NAME),
+        ("Germnyy", ReasonCode.WEAK_SPELLING_CORRECTION),
+    ],
+)
+def test_refused_match_below_the_tier_reports_the_tier(resolver, text, reason):
+    assert resolver.resolve(text, as_result=True).reasons == (reason,)
+    strict = resolver.resolve(text, as_result=True, min_tier="exact")
+    assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
+    assert strict.candidates == ()
 
 
 # ----------------------------------------------------------------------

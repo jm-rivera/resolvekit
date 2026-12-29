@@ -67,7 +67,6 @@ from resolvekit.core.model import (
 from resolvekit.core.model.query import NormalizedText, _SpanContext
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
-from resolvekit.core.util.name_words import identifies_owner
 from resolvekit.core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
@@ -1318,9 +1317,10 @@ class PipelineRunner:
         return {
             entity_id
             for entity_id, entity in entities.items()
-            if self._decision_policy._needs_whole_name(entity.entity_type)
-            and not any(
-                identifies_owner(typed, stored)
+            if not any(
+                self._decision_policy._text_identifies(
+                    typed, stored, entity.entity_type
+                )
                 for stored in (
                     entity.canonical_name_norm,
                     *(name.value_norm for name in entity.names),

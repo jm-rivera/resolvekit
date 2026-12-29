@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from resolvekit.capabilities._declarations import preferred_types
 from resolvekit.core.config import _Unset
@@ -213,6 +213,8 @@ class MatchPolicy:
             # The confidence of a near miss describes its first candidate.
             if kept[:1] != result.candidates[:1]:
                 update["confidence"] = None
+            if not kept and not _REFUSALS.isdisjoint(result.reasons):
+                update["reasons"] = (ReasonCode.BELOW_MIN_TIER,)
             return result.model_copy(update=update)
 
         update |= {"entity_id": None, "confidence": None}
@@ -232,6 +234,16 @@ class MatchPolicy:
             match_tier_rank(result._incomplete_tier or MatchTier.EXACT_CODE)
             >= match_tier_rank(self.weakest)
         )
+
+
+# Reasons for a near miss that are about its best candidate.
+_REFUSALS: Final = frozenset(
+    {
+        ReasonCode.BELOW_CONFIDENCE_THRESHOLD,
+        ReasonCode.PARTIAL_NAME,
+        ReasonCode.WEAK_SPELLING_CORRECTION,
+    }
+)
 
 
 def _is_exact(candidate: CandidateSummary) -> bool:

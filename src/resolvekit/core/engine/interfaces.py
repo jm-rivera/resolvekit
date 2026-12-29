@@ -663,10 +663,11 @@ class DecisionPolicy(ABC):
         """
         ...
 
-    def _needs_whole_name(self, entity_type: str) -> bool:
-        """Whether full-text search must find a whole name of such an entity.
+    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+        """Whether full-text search may match an entity by *text*.
 
-        Text that is only part of the name is then no match for the entity, unless
-        it identifies it. The default accepts any part of a name.
+        *text* consists of words of *name*, a stored name of the entity. Text that
+        identifies the entity by none of its names is no match for it. The default
+        accepts any part of a name.
         """
-        return False
+        return True
