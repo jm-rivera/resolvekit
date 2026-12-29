@@ -28,7 +28,7 @@ groups:
   - {iso3: BOL, until: 2001-07-01}
   - {iso3: BTN}
   - {iso3: CAF}
-  - {iso3: CIV, until: 2025-07-01}
+  - {iso3: CIV, label: Côte d’Ivoire, until: 2025-07-01}
   - {iso3: CMR, until: 2013-07-01}
   - {iso3: COD, label: 'Congo, Dem. Rep.'}
   - {iso3: COG, label: 'Congo, Rep.', until: 2013-07-01}
@@ -104,8 +104,7 @@ groups:
   - {iso3: BIH, until: 2014-07-01}
   - {iso3: BLZ, from: 2024-07-01}
   - {iso3: BOL, from: 2001-07-01, until: 2017-07-01}
-  - {iso3: CIV, from: 2025-07-01, until: 2026-07-01}
-  - {iso3: CIV, label: Côte d’Ivoire, from: 2026-07-01}
+  - {iso3: CIV, label: Côte d’Ivoire, from: 2025-07-01}
   - {iso3: CMR, from: 2013-07-01}
   - {iso3: COG, label: 'Congo, Rep.', from: 2013-07-01}
   - {iso3: CPV, label: Cabo Verde, from: 2009-07-01}

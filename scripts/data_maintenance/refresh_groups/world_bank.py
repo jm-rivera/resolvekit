@@ -115,15 +115,16 @@ def parse_lending_and_fragility(
     lending: defaultdict[tuple[str, str], dict[date, str]] = defaultdict(dict)
     fragile: defaultdict[tuple[str, str], dict[date, str]] = defaultdict(dict)
     columns = ("country", "country_name", "year", "fcv", "lending")
-    for code, name, year, fcv, category in read_columns(
-        read_sheet(file, "list"), columns, file
-    ):
+    rows = read_columns(read_sheet(file, "list"), columns, file)
+    # The Bank changes the spelling of a name between years. The newest one is kept.
+    names = {code: name for code, name, *_ in sorted(rows, key=lambda row: row[2])}
+    for code, _, year, fcv, category in rows:
         start = date(year, 7, 1)
         # The Bank is reviewing the lending categories of the 1990s.
         if start.year >= 2000:
-            lending[code, name][start] = category or ""
+            lending[code, names[code]][start] = category or ""
         if start.year >= 2005:
-            fragile[code, name][start] = fcv or ""
+            fragile[code, names[code]][start] = fcv or ""
     return [
         _history_list(
             "WB.LendingGroup",

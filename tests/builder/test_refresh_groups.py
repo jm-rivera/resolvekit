@@ -151,8 +151,11 @@ def test_year_of_the_class_history_is_the_one_in_which_the_fiscal_year_starts(pa
         (2025, "", "IBRD"),
         (2026, "Yes", "IDA"),
     ):
-        rows.append(["LBN", "Lebanon", year, fcv, "", lending, ""])
-        rows.append(["HTI", "Haiti", year, "Yes", "", "Blend", ""])
+        # A new spelling is no new economy.
+        lebanon = "Lebanon" if year < 2026 else "Lebanese Republic"
+        rows.append(["LBN", lebanon, year, fcv, "", lending, ""])
+        haiti = "Haiti" if year < 2026 else "Republic of Haiti"
+        rows.append(["HTI", haiti, year, "Yes", "", "Blend", ""])
     lending, fragile = world_bank.parse_lending_and_fragility(
         [_workbook({"list": rows})], packs, TODAY
     )
@@ -160,6 +163,9 @@ def test_year_of_the_class_history_is_the_one_in_which_the_fiscal_year_starts(pa
     assert lending.history_from == fragile.history_from == date(2025, 7, 1)
     assert _lines(lending, "IBD") == [("LBN", None, changed)]
     assert _lines(lending, "IDX") == [("LBN", changed, None)]
+    assert _lines(lending, "IDB") == [("HTI", None, None)]
+    labels = {member.label for group in lending.groups for member in group.members}
+    assert labels == {"Lebanese Republic", "Republic of Haiti"}
     assert _lines(fragile, "WB.FCV") == [("LBN", changed, None), ("HTI", None, None)]
 
 
