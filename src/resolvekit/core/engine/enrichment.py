@@ -449,7 +449,11 @@ class ResultEnricher:
             try:
                 suggestions = suggest(query_text)
             except Exception:
-                logger.debug("spelling_suggestions failed", exc_info=True)
+                logger.warning(
+                    "Spelling suggestions of source %r failed",
+                    source.name,
+                    exc_info=True,
+                )
                 continue
             for suggestion in suggestions:
                 if suggestion.term == query_text:

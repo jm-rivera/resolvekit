@@ -52,7 +52,7 @@ from resolvekit.capabilities._compiler import (
     freeze_capabilities,
 )
 from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
-from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
@@ -177,7 +177,8 @@ from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
 type _ResolveTarget = str | list[str] | type[EntityRecord] | None
 type _TextTarget = Literal["iso3", "iso2", "numeric", "name", "flag", "continent"]
-type _StringTargetResult = str | int | float | bool | list[str] | None
+type _ScalarOutput = str | int | float | bool | None
+type _StringTargetResult = _ScalarOutput | list[str]
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
 
 logger = logging.getLogger(__name__)
@@ -678,6 +679,7 @@ class Resolver:
         allowed_identities: frozenset[tuple[str | None, str]] | None = None,
         with_records: bool = True,
         deadline: float | None = None,
+        failed: list[ResolutionResult] | None = None,
     ) -> list[CandidateSummary]:
         """Search for ``diagnostics.search`` and ``snap``."""
         from resolvekit.core.api.search.ranked import ranked_search
@@ -692,6 +694,7 @@ class Resolver:
             allowed_identities=allowed_identities,
             with_records=with_records,
             deadline=deadline,
+            failed=failed,
         )
 
     def _resolve_label(
@@ -2053,7 +2056,7 @@ class Resolver:
         relation: str | None = None,
         as_of: date | str | None = None,
         to: str | None = None,
-    ) -> "list[EntityRecord] | list[str | None]":
+    ) -> "list[EntityRecord] | list[_ScalarOutput]":
         """Return resolved related entities for *entity_or_id*, deduped, in edge order.
 
         Resolves the input deterministically (EntityRecord used directly; a
@@ -2087,7 +2090,7 @@ class Resolver:
 
         Returns:
             ``list[EntityRecord]`` when *to* is ``None``;
-            ``list[str | None]`` when *to* is set.
+            a list of values when *to* is set, attributes in their stored type.
 
         Raises:
             EntityNotFoundError: String *entity_or_id* matches no entity.
@@ -2109,7 +2112,9 @@ class Resolver:
             if to is None:
                 return records
 
-            return cast("list[str | None]", [read_target(one, to) for one in records])
+            return cast(
+                "list[_ScalarOutput]", [read_target(one, to) for one in records]
+            )
 
     _GEO_HIERARCHY_TYPES: frozenset[str] = HIERARCHY_TYPES
 
@@ -2137,7 +2142,7 @@ class Resolver:
         max_depth: int | None = None,
         as_of: date | str | None = None,
         to: str | None = None,
-    ) -> "list[EntityRecord] | list[str | None]":
+    ) -> "list[EntityRecord] | list[_ScalarOutput]":
         """Return entities geographically contained in *container*, recursively.
 
         Reverse-walks ``contained_in`` edges from the resolved container with a
@@ -2211,12 +2216,12 @@ class Resolver:
                 today. Accepts a ``datetime.date`` or an ISO-8601 string
                 (``"2020-01-01"``). The members of a group are those on this
                 date. A ``Group`` keeps its own date when this is None.
-            to: Scalar pivot (e.g. "iso3"); returns code strings (None where
+            to: Scalar pivot (e.g. "iso3"); returns values (None where
                 absent) instead of EntityRecords.
 
         Returns:
-            ``list[EntityRecord]`` when *to* is None; ``list[str | None]`` when
-            *to* is set.
+            ``list[EntityRecord]`` when *to* is None; a list of values when
+            *to* is set, attributes in their stored type.
 
         Raises:
             EntityNotFoundError: *container* matches no entity.
@@ -2264,7 +2269,7 @@ class Resolver:
                     counts_country_links(node.entity_type) for node in start.nodes
                 ),
             )
-            values: list[EntityRecord] | list[str | None]
+            values: list[EntityRecord] | list[_ScalarOutput]
             if to is not None:
                 values = output_values(entity_ids, to, runner=self._runner)
             else:
@@ -2496,6 +2501,9 @@ class Resolver:
         except TimeoutError:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
             changed = False
+        settled = result
+        result = settled._unless_undecided()
+        changed |= result is not settled
         source = None
         if result.query_text is None:
             result = result.model_copy(update={"query_text": text})
@@ -2987,7 +2995,7 @@ class Resolver:
         with Operation(self):
             # A nested public suggestion owns its failures, even if its caller
             # is collecting evidence for a different query.
-            token = retrieval_failures.set(())
+            token = retrieval_failures.set(NO_FAILURES)
             try:
                 # A typeahead passes 0 once its own budget is spent.
                 spent = timeout == 0 and not isinstance(timeout, bool)
@@ -3001,7 +3009,8 @@ class Resolver:
                     fuzzy=fuzzy,
                     deadline=deadline,
                 )
-                return hits, retrieval_failures.get() or ()
+                failures = retrieval_failures.get() or NO_FAILURES
+                return hits, failures.reasons
             finally:
                 retrieval_failures.reset(token)
 
@@ -3455,7 +3464,8 @@ class Resolver:
 
         Raises:
             ResolutionTimeoutError: If ``timeout`` runs out.
-            ResolutionError: If the lookup of a candidate label fails.
+            ResolutionError: If the lookup of a candidate label fails, or if no
+                candidate is accepted and part of the search failed.
             TypeError: If *to* is of an unsupported type.
             UnknownOutputError: If nothing loaded has an output named in *to*.
         """
@@ -3802,7 +3812,7 @@ class Resolver:
                 that cannot be stored. It lists all of them.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard).
-            ValueError: If *name* is missing or a *codes* column does not exist
+            ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
                 in the records.
             ValueError: If a code system or attribute has the name of a built-in
                 output that would hide it from ``to=``, such as ``"flag"``.

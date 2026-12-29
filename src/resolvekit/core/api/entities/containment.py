@@ -236,7 +236,7 @@ class ContainmentAPI:
 
 def output_values(
     entity_ids: list[str], to: str, *, runner: ResolverBackend
-) -> list[str | None]:
+) -> list[str | int | float | bool | None]:
     """Return the output *to* for each ID that a store holds, or ``None``.
 
     Records are loaded only where the names and codes tables do not hold the value.
@@ -246,7 +246,7 @@ def output_values(
         to: Scalar pivot, already validated.
         runner: Backend to read from.
     """
-    output: list[str | None] = []
+    output: list[str | int | float | bool | None] = []
     for i in range(0, len(entity_ids), _VALUE_BATCH_SIZE):
         batch = entity_ids[i : i + _VALUE_BATCH_SIZE]
         values = _read_values(set(batch), to, runner=runner)
@@ -256,7 +256,7 @@ def output_values(
 
 def _read_values(
     entity_ids: set[str], to: str, *, runner: ResolverBackend
-) -> dict[str, str | None]:
+) -> dict[str, str | int | float | bool | None]:
     if to == "name":
         return {**runner.canonical_names_by_id(entity_ids)}
 
@@ -272,4 +272,4 @@ def _read_values(
     for batch in batched(sorted(entity_ids - values.keys()), _HOLE_BATCH_SIZE):
         records = runner.bulk_get_entities(list(batch))
         values.update((eid, read_output(record, to)) for eid, record in records.items())
-    return cast("dict[str, str | None]", values)
+    return cast("dict[str, str | int | float | bool | None]", values)

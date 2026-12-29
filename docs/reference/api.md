@@ -264,7 +264,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 
 **Returns** The best matching candidate (entity ID or pivot value), or `None` when below threshold.
 
-**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails.
+**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
 **Example**
 
@@ -849,7 +849,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a suggestion from an inexact [`Matcher`](#matcher)), or `"fallback"`. |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
-| `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. [`Matcher`](#matcher) lists the codes that custom matchers add. |
+| `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Matcher`](#matcher) lists the codes that custom matchers add. |
 | `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |
 | `query_text` | `str | None` | The original input text as seen by the resolver. |
 
@@ -1033,7 +1033,7 @@ A printed group shows its terms if its source is not open.
 
 **`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `ResolvekitWarning`.
 
-**`members(*, to=None)`** also returns the lines that are not countries, after the countries. A line that no loaded pack has is given by the publisher's code. With `to=`, a member without the code raises [`OutputMissingError`](#outputmissingerror).
+**`members(*, to=None)`** also returns the lines that are not countries, after the countries. A line that no loaded pack has is given by the publisher's code. With `to=`, values are text, and a member without one raises [`OutputMissingError`](#outputmissingerror).
 
 **`history(*, to=None)`** returns every period of membership that the list records, whatever the date of the group. Each one is a `Membership`, a named tuple with `member`, `valid_from` and `valid_until`. `member` is what `members(to=)` returns, with the same error for a missing code. `valid_from` is `None` where the source does not say. `valid_until` is the first day after membership, and `None` for a current member. The order is by `valid_from`, then `member`, with undated periods first.
 
@@ -1140,7 +1140,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
-| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each unique value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. If no value needs a decision, the file holds only the header. `Added in v0.1.` |
+| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each unique value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. If no value needs a decision, a new file holds only the header. If `path` is a review file already, its rows with a choice, a note, or text in an added column are kept. `Added in v0.1.` |
 | `.to_crosswalk(review=None, *, strict=True, min_tier="exact")` | [`Crosswalk`](#crosswalk) | Build a crosswalk from the resolved rows that need no review and the decisions in a filled review file (`review=` path). The `chosen` column overrides the resolved rows. Warns with the number of distinct values that have no entry. `Added in v0.1.` |
 | `.explain(verbosity="standard")` | `list[Scorecard | None]` | Scorecards for every row; `None` for detached rows. |
 
@@ -1304,7 +1304,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `RESOLVED` | `"resolved"` | A single entity matched above the threshold. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
-| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. |
+| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. If only part of a domain's search fails, such as the full-text search, a match stands and a text without a match is an error. |
 
 ---
 
@@ -1666,7 +1666,7 @@ A resolution attempt did not produce a usable result. `.iso2`, `.iso3`, `.name` 
 | `.status` | `ResolutionStatus` | The status that triggered the error. |
 | `.candidates` | `list[CandidateSummary]` | Available candidates (may be empty). |
 
-When the data of a domain cannot be read, `.__cause__` is the original exception, such as a `sqlite3.DatabaseError`.
+When data cannot be read, `.__cause__` is the original exception, such as a `sqlite3.DatabaseError`.
 
 ### `ResolutionTimeoutError(ResolutionError, TimeoutError)` { #resolutiontimeouterror }
 

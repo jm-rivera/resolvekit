@@ -416,7 +416,7 @@ class RecordSchema:
             # caller mapped explicitly must exist.
             raise ValueError(
                 f"name column {mapped_name!r} not found in records. "
-                f"Available columns: {sorted(avail)}"
+                f"Available columns: {sorted(avail, key=str)}"
             )
         attr_cols: list[str] = []
         if attrs is not None and attrs != "rest":
@@ -425,7 +425,7 @@ class RecordSchema:
         if missing_attr is not None:
             raise ValueError(
                 f"attribute column {missing_attr!r} not found in records. "
-                f"Available columns: {sorted(avail)}"
+                f"Available columns: {sorted(avail, key=str)}"
             )
         if link_on is not None:
             for role, cols in (
@@ -436,7 +436,7 @@ class RecordSchema:
                 if missing is not None:
                     raise ValueError(
                         f"{role} column {missing!r} not found in records. "
-                        f"Available columns: {sorted(avail)}"
+                        f"Available columns: {sorted(avail, key=str)}"
                     )
             # A literal ``name`` column follows a remapped one and precedes the
             # fallback columns that name a row without either.
@@ -446,7 +446,7 @@ class RecordSchema:
             if missing_name is not None:
                 raise ValueError(
                     f"name column {missing_name!r} not found in records. "
-                    f"Available columns: {sorted(avail)}"
+                    f"Available columns: {sorted(avail, key=str)}"
                 )
 
         # Resolve codes dict
@@ -475,7 +475,7 @@ class RecordSchema:
                     if avail and col not in avail:
                         raise ValueError(
                             f"codes column {col!r} (for system {system!r}) not found in "
-                            f"records. Available columns: {sorted(avail)}"
+                            f"records. Available columns: {sorted(avail, key=str)}"
                         )
                     codes_dict[system] = col
             else:
@@ -487,7 +487,7 @@ class RecordSchema:
                     if avail and actual_col not in avail:
                         raise ValueError(
                             f"codes column {actual_col!r} not found in records. "
-                            f"Available columns: {sorted(avail)}"
+                            f"Available columns: {sorted(avail, key=str)}"
                         )
                     codes_dict[col] = actual_col
         else:
@@ -506,7 +506,7 @@ class RecordSchema:
                 ):
                     raise ValueError(
                         f"lookup codes column {column!r} (for system {system!r}) "
-                        f"not found in records. Available columns: {sorted(avail)}"
+                        f"not found in records. Available columns: {sorted(avail, key=str)}"
                     )
 
         # Resolve entity_type

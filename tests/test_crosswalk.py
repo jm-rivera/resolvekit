@@ -92,9 +92,12 @@ def test_from_csv_refuses_an_unclear_action(tmp_path: pathlib.Path, row: str) ->
         Crosswalk.from_csv(path)
 
 
-def test_from_csv_reads_files_without_actions(tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_from_csv_reads_files_without_actions(
+    tmp_path: pathlib.Path, encoding: str
+) -> None:
     path = tmp_path / "cw.csv"
-    path.write_text("value,entity_id\nX,IGNORE\nY, co/1 \n", encoding="utf-8")
+    path.write_text("value,entity_id\nX,IGNORE\nY, co/1 \n", encoding=encoding)
     assert Crosswalk.from_csv(path) == Crosswalk.from_dict({"X": IGNORE, "Y": "co/1"})
 
 

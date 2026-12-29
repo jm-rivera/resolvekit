@@ -132,7 +132,7 @@ def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
         rows = resolver.bulk(values=["Aster Marine", "zzqx"])
     path = tmp_path / "review.csv"
     rows.to_review(path)
-    with path.open(newline="") as file:
+    with path.open(newline="", encoding="utf-8-sig") as file:
         review = {row["value"]: row for row in csv.DictReader(file)}
     assert review["Aster Marine"]["note"] == "matcher_rejected"
     assert review["Aster Marine"]["cand_1_id"] == "co/A17"
@@ -322,7 +322,7 @@ def test_suggestions_go_to_review_and_never_to_a_crosswalk(tmp_path):
         for min_tier in ("exact", None):
             path = tmp_path / "review.csv"
             rows.to_review(path, min_tier=min_tier)
-            with path.open(newline="") as file:
+            with path.open(newline="", encoding="utf-8-sig") as file:
                 assert [row["value"] for row in csv.DictReader(file)] == ["near"]
             with pytest.warns(UserWarning):
                 crosswalk = rows.to_crosswalk(min_tier=min_tier)

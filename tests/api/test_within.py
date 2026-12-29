@@ -609,7 +609,7 @@ class TestWithinToPivot:
 
 
 class TestWithinErrorCases:
-    def test_unknown_to_raises_unknown_code_system_error(self) -> None:
+    def test_unknown_to_raises_unknown_output_error(self) -> None:
         africa = _region("wikidataId/Q15", "Africa")
         resolver = _make_resolver(
             {"wikidataId/Q15": africa},
@@ -619,7 +619,7 @@ class TestWithinErrorCases:
         with pytest.raises(UnknownOutputError):
             resolver.within("Africa", to="no_such_system_xyz")
 
-    def test_non_scalar_to_raises_unknown_code_system_error(self) -> None:
+    def test_non_scalar_to_raises_unknown_output_error(self) -> None:
         africa = _region("wikidataId/Q15", "Africa")
         resolver = _make_resolver(
             {"wikidataId/Q15": africa},

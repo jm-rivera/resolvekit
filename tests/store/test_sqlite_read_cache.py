@@ -10,12 +10,11 @@ from pathlib import Path
 import pytest
 
 import resolvekit
-from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit.core.model import (
     CodeRecord,
     EntityRecord,
     NameRecord,
-    ReasonCode,
     RelationRecord,
 )
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
@@ -366,15 +365,17 @@ def test_fulltext_check_never_hides_a_match(
         assert found == search(text), text
 
 
-def test_unsearchable_text_is_reported_beside_an_unknown_word(
-    bundled: SQLiteEntityStore,
-) -> None:
-    token = retrieval_failures.set(())
+def test_a_nul_character_separates_words(bundled: SQLiteEntityStore) -> None:
+    text = next(
+        name for name, *_ in bundled.iter_suggest_names() if len(name.split()) == 2
+    )
+    token = retrieval_failures.set(NO_FAILURES)
     try:
-        assert bundled.search_fulltext("zzqx") == []
-        assert retrieval_failures.get() == ()
+        found = bundled.search_fulltext(text)
+        assert found
+        assert bundled.search_fulltext(text.replace(" ", "\0")) == found
         assert bundled.search_fulltext("zzqx a\0b") == []
-        assert retrieval_failures.get() == (ReasonCode.STORE_ERROR,)
+        assert retrieval_failures.get() == NO_FAILURES
     finally:
         retrieval_failures.reset(token)
 

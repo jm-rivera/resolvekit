@@ -202,10 +202,6 @@ class TestGeoScorer:
             def predict(self, features):
                 return 0.5
 
-            @property
-            def model_version(self):
-                return "mock"
-
         scorer = GeoScorer(model=_MockModel())
         t = scorer.decision_thresholds
         assert t.score_threshold == 0.6
@@ -218,10 +214,6 @@ class TestGeoScorer:
         class _MockModel:
             def predict(self, features):
                 return 0.5
-
-            @property
-            def model_version(self):
-                return "mock"
 
         scorer = GeoScorer(model=_MockModel())
         t = scorer.decision_thresholds

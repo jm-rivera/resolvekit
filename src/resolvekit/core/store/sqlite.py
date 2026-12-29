@@ -870,8 +870,8 @@ class SQLiteEntityStore(EntityStore):
                 """,
                 (*parameters, limit),
             ).fetchall()
-        except sqlite3.OperationalError:
-            record_retrieval_failure(ReasonCode.STORE_ERROR)
+        except sqlite3.DatabaseError as error:
+            record_retrieval_failure(ReasonCode.STORE_ERROR, error=error)
             logger.debug("FTS5 MATCH failed for expression: %s", fts_expr)
             return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]
@@ -889,9 +889,7 @@ class SQLiteEntityStore(EntityStore):
         """
         words = query_norm.split()
         searchable = [word for word in words if _ASCII_ALNUM.search(word)]
-        # Text that FTS5 cannot parse is not printable. Its search must run, and
-        # report the failure.
-        if self._rows_are_fixed and query_norm.isprintable():
+        if self._rows_are_fixed:
             complete = searchable[:-1] if prefix else searchable
             if not all(self._holds_word(conn, word) for word in complete):
                 return False
@@ -923,7 +921,7 @@ class SQLiteEntityStore(EntityStore):
                 "SELECT 1 FROM names_fts WHERE value_norm MATCH ? LIMIT 1",
                 (expression,),
             ).fetchone()
-        except sqlite3.OperationalError:
+        except sqlite3.DatabaseError:
             return None  # The ranked search reports the failure.
         return row is not None
 
@@ -1424,7 +1422,7 @@ class SQLiteEntityStore(EntityStore):
                     f" WHERE f.value_norm MATCH ? {clause}",
                     (*priority, expression, *parameters),
                 ).fetchall()
-            except sqlite3.OperationalError:
+            except sqlite3.DatabaseError:
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
                 return None
 
@@ -1463,8 +1461,8 @@ class SQLiteEntityStore(EntityStore):
             try:
                 if _count_matches(conn, expression) < _SUGGEST_MATCH_JOIN_MAX:
                     return list(_read_name_rows(conn, entity_ids, expression))
-            except sqlite3.OperationalError:
-                record_retrieval_failure(ReasonCode.STORE_ERROR)
+            except sqlite3.DatabaseError as error:
+                record_retrieval_failure(ReasonCode.STORE_ERROR, error=error)
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
         return _read_name_rows(conn, entity_ids)
 
@@ -1561,8 +1559,8 @@ class SQLiteEntityStore(EntityStore):
                     """,
                     (expression, *parameters, *priority, limit),
                 ).fetchall()
-            except sqlite3.OperationalError:
-                record_retrieval_failure(ReasonCode.STORE_ERROR)
+            except sqlite3.DatabaseError as error:
+                record_retrieval_failure(ReasonCode.STORE_ERROR, error=error)
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
                 return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]

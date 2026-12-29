@@ -75,8 +75,6 @@ class OrgPack:
         symspell_dict_paths: list[str] | None = None,
         plan: DomainPlan | None = None,
     ):
-        self._model_path = model_path
-
         paths = symspell_dict_paths
         if paths is None:
             paths = [symspell_dict_path] if symspell_dict_path else []
@@ -177,7 +175,3 @@ class OrgPack:
     def candidate_ordering_key(self, entity_type: str) -> int | None:
         """Org pack has no candidate ordering opinion; always returns None."""
         return None
-
-    def get_source(self, name: str) -> CandidateSource | None:
-        """Get a source by name."""
-        return next((s for s in self.sources if s.name == name), None)

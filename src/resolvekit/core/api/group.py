@@ -18,8 +18,6 @@ from resolvekit.core.model._repr import escape, scoped_table
 from resolvekit.core.util.row_notes import listed
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.groups import (
         GroupDefinition,
@@ -129,9 +127,9 @@ class Group:
         """Return the members that are countries or territories, sorted by ID.
 
         Args:
-            to: Code system or name to return, such as ``"iso3"`` or ``"name"``. None
-                returns entity IDs. A country without the code is left out, with a
-                warning.
+            to: Code system, attribute or name to return, such as ``"iso3"``. Values
+                are text. None returns entity IDs. A country without the value is
+                left out, with a warning.
 
         Raises:
             UnknownOutputError: If nothing loaded has an output named in *to*.
@@ -159,11 +157,12 @@ class Group:
         unspecified" in the aid statistics of the OECD.
 
         Args:
-            to: Code system or name to return, such as ``"iso3"`` or ``"name"``. None
-                returns entity IDs, and the publisher's code for a line that has none.
+            to: Code system, attribute or name to return, such as ``"iso3"``. Values
+                are text. None returns entity IDs, and the publisher's code for a
+                line that has none.
 
         Raises:
-            OutputMissingError: If a member does not have the code.
+            OutputMissingError: If a member does not have the value.
             UnknownOutputError: If nothing loaded has an output named in *to*.
         """
         return self._outputs(
@@ -186,7 +185,7 @@ class Group:
             The periods by first date, then member. Those without one come first.
 
         Raises:
-            OutputMissingError: If a member does not have the code.
+            OutputMissingError: If a member does not have the value.
             UnknownOutputError: If nothing loaded has an output named in *to*.
         """
         periods = self._definition.members
@@ -335,12 +334,7 @@ class Group:
             resolver._check_scalar_output(to)
             ids = {member.entity_id for member in members if member.entity_id}
             held = sorted(runner.entity_types_by_id(ids))
-            found: Mapping[str, str | None]
-            if to in runner.available_code_systems:
-                found = runner.codes_by_id(set(held), to)
-            else:
-                values_held = output_values(held, to, runner=runner)
-                found = dict(zip(held, values_held, strict=True))
+            found = dict(zip(held, output_values(held, to, runner=runner), strict=True))
         values: list[str] = []
         missing: list[Member] = []
         for member in members:
@@ -352,11 +346,11 @@ class Group:
             if value is None:
                 missing.append(member)
             else:
-                values.append(value)
+                values.append(str(value))
         return values, missing
 
     def _without(self, missing: list[Member], to: str, noun: str, *, count: int) -> str:
-        """Say how many members have no such code, and name the first ones."""
+        """Say how many members have no such value, and name the first ones."""
         with Operation(resolver := self._resolver()):
             names = resolver._runner.canonical_names_by_id(
                 {member.key for member in missing if member.label is None}
@@ -367,7 +361,7 @@ class Group:
         verb = "has" if len(missing) == 1 else "have"
         return (
             f"{len(missing)} of the {count} {noun} of {self.name} "
-            f"({self._source}) {verb} no {to!r} code: {names_shown}"
+            f"({self._source}) {verb} no value for {to!r}: {names_shown}"
         )
 
 

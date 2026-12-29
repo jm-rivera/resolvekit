@@ -160,14 +160,10 @@ class TextRenderer(ScorecardRenderer):
         timing = scorecard.timing
         if timing.generation_ms is not None:
             lines.append(f"  Generation: {timing.generation_ms:.2f}ms")
-        if timing.constraints_ms is not None:
-            lines.append(f"  Constraints: {timing.constraints_ms:.2f}ms")
         if timing.features_ms is not None:
             lines.append(f"  Features: {timing.features_ms:.2f}ms")
         if timing.scoring_ms is not None:
             lines.append(f"  Scoring: {timing.scoring_ms:.2f}ms")
-        if timing.decision_ms is not None:
-            lines.append(f"  Decision: {timing.decision_ms:.2f}ms")
         lines.append(f"  Total: {timing.total_ms:.2f}ms")
 
     def _render_candidate_details(

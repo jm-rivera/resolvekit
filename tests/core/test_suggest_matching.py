@@ -6,7 +6,7 @@ from contextlib import closing
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit.core.engine import suggest_rank
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.multi_runner import MultiPackRunner
@@ -188,13 +188,13 @@ def test_damaged_overlay_index_keeps_suggestions(tmp_path):
             pack_id="custom",
             decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
         )
-        token = retrieval_failures.set(())
+        token = retrieval_failures.set(NO_FAILURES)
         try:
             hits = runner.suggest_prefix(query_norm="app", top_k=5, fuzzy="never")
             assert [hit.entity_id for hit in hits] == ["a"]
             entity = overlay._suggest_entities(["a"], "app")["a"]
             assert {row[0] for row in entity.names} == {"apple", "apple tree"}
-            assert retrieval_failures.get() == (ReasonCode.STORE_ERROR,)
+            assert retrieval_failures.get().reasons == (ReasonCode.STORE_ERROR,)
         finally:
             retrieval_failures.reset(token)
 
@@ -210,11 +210,11 @@ def test_damaged_index_is_reported_once(tmp_path):
             pack_id="custom",
             decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
         )
-        token = retrieval_failures.set(())
+        token = retrieval_failures.set(NO_FAILURES)
         try:
             assert store._suggest_matches("app", None, 50) is None
             runner.suggest_prefix(query_norm="app", top_k=5, fuzzy="never")
-            assert retrieval_failures.get() == (ReasonCode.STORE_ERROR,)
+            assert retrieval_failures.get().reasons == (ReasonCode.STORE_ERROR,)
         finally:
             retrieval_failures.reset(token)
 

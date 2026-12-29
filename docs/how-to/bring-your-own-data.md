@@ -133,7 +133,8 @@ because the built-in outputs read them.
 **Empty columns.** A column that you list in `codes` or `attrs`, or that
 `attrs="rest"` picks up, is an output even when all its cells are empty, so
 `to="website"` gives no value for each row and no error. A listed column that is
-not in the data raises `ValueError`.
+not in the data raises `ValueError`. A table without rows has no columns to check
+or to pick up.
 
 ### Accepted data forms
 

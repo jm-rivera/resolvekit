@@ -645,6 +645,8 @@ def test_failing_domain_matters_only_if_it_can_hold_the_type(broken, monkeypatch
         if broken == "org":
             named = resolver.resolve("France", context={"country": "France", **typed})
             assert named.status is not ResolutionStatus.ERROR
+            unknown = resolver.resolve("Zzyzx", domain=["geo", "org"], context=typed)
+            assert unknown.status is ResolutionStatus.NO_MATCH
         else:
             with pytest.raises(ResolutionError):
                 resolver.resolve("Paris", context={"country": "France"})

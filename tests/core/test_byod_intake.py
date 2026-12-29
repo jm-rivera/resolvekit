@@ -18,6 +18,7 @@ from typing import ClassVar
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit.core.byod.intake import (
     RecordSchema,
     read_records,
@@ -251,6 +252,17 @@ class TestRecordSchemaResolve:
         )
         assert "iso3" in schema.codes
         assert "wikidata" in schema.codes
+
+    @pytest.mark.parametrize(
+        ("domain", "system"),
+        [("geo", "geonameid"), ("org", "lei"), ("custom", None)],
+    )
+    def test_a_domain_infers_its_code_columns(self, domain, system):
+        rows = [{"name": "Bluebird", "geonameid": "1", "lei": "2"}]
+        with Resolver.from_records(
+            rows, name="name", domain=domain, cache=False, warm=False
+        ) as resolver:
+            assert resolver.code_systems() == ({system} if system else set())
 
     def test_known_systems_not_inferred_when_codes_explicit(self):
         rows = [{"name": "France", "iso3": "FRA", "wikidata": "Q142"}]

@@ -72,8 +72,6 @@ def _detach_mutables(result: ResolutionResult) -> ResolutionResult:
     updates = {}
     if result.candidates:
         updates["candidates"] = _detach_candidates(result.candidates)
-    if result.trace is not None:
-        updates["trace"] = result.trace.model_copy(deep=True)
     detached = result.model_copy(update=updates)
     # Read as one mapping, because Pydantic looks up each private attribute slowly
     # and this runs on every cached call.
@@ -174,8 +172,8 @@ class _QueryCache:
 
         if id_only and result.is_resolved and result._before_yield is None:
             # Even internal projections get their own shell. A successful ID
-            # never needs mutable feature maps, trace data or candidate details.
-            return result.model_copy(update={"candidates": (), "trace": None})
+            # never needs mutable feature maps or candidate details.
+            return result.model_copy(update={"candidates": ()})
         return _detach_mutables(result)
 
     def info(self) -> CacheInfo:

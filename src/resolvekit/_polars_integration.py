@@ -187,6 +187,8 @@ def register() -> None:
             match_policy_options(min_tier, prefer_types)
             if timeout is not None:
                 check_timeout(timeout)
+            if isinstance(to, type):
+                raise TypeError("to= must be a string or a list of strings here")
             resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
