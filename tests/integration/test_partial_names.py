@@ -148,6 +148,71 @@ def test_text_that_identifies_the_entity_still_matches(
         assert resolvers[name].resolve_id(text) == entity_id
 
 
+@pytest.mark.parametrize(
+    ("misspelt", "word"),
+    [
+        ("Atlantis", "Atlantic"),
+        # In lower case, "antígua" is ambiguous.
+        ("ANTÍTUA", "ANTÍGUA"),
+        # Part of the names of several countries.
+        ("weseern", "western"),
+        # A country in the geo pack, and a tie when organizations are loaded.
+        ("belgias", "belgian"),
+        # Part of one country's name, which it identifies.
+        ("Anabia", "Arabia"),
+        ("Ameriaan", "American"),
+        ("Antllles", "Antilles"),
+    ],
+)
+def test_a_misspelt_part_of_a_name_matches_only_if_the_part_does(
+    resolvers: dict[str, Resolver], misspelt: str, word: str
+) -> None:
+    for name in ("geo", "both"):
+        expected = resolvers[name].resolve(word)
+        for result in (
+            resolvers[name].resolve(misspelt),
+            resolvers[name].bulk(values=[misspelt])[0],
+        ):
+            assert (result.status, result.entity_id) == (
+                expected.status,
+                expected.entity_id,
+            )
+            if not expected.is_resolved:
+                assert result.reasons == expected.reasons
+                listed = [c.entity_id for c in result.candidates]
+                own = [c.entity_id for c in expected.candidates]
+                assert listed[: len(own)] == own
+                assert all(c.is_spelling_correction for c in result.candidates)
+
+
+def test_a_misspelt_word_close_to_another_entity_is_ambiguous(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """A misspelt "thousand", which names Finland, is closer to a name of Rwanda."""
+    for name in ("geo", "both"):
+        assert resolvers[name].resolve_id("thousand") == "country/FIN"
+        result = resolvers[name].resolve("Thusand")
+        assert result.is_ambiguous
+        listed = [c.entity_id for c in result.candidates]
+        assert listed[0] == "country/FIN"
+        assert "country/RWA" in listed
+
+
+def test_a_word_that_is_corrected_to_itself_matches(
+    resolvers: dict[str, Resolver],
+) -> None:
+    for name in ("geo", "both"):
+        assert resolvers[name].resolve_id("RESPUBLIKASI") == "country/AZE"
+
+
+def test_a_misspelt_word_does_not_hide_the_others(
+    resolvers: dict[str, Resolver],
+) -> None:
+    for name in ("geo", "both"):
+        assert resolvers[name].resolve_id("united emieates") == "country/ARE"
+        assert resolvers[name].resolve_id("reputlic guinea") == "country/GIN"
+
+
 def test_spaced_initials_match_a_group(resolvers: dict[str, Resolver]) -> None:
     """The org search drops single letters, so only the geo resolver finds these."""
     assert resolvers["geo"].resolve_id("N A T O") == "groups/NATO"
