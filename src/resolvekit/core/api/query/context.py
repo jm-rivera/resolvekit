@@ -9,7 +9,6 @@ holds only codes: ISO alpha-2 where the country has one.
 from __future__ import annotations
 
 import sys
-import time
 from collections.abc import Mapping
 from datetime import date, datetime
 from numbers import Real
@@ -233,12 +232,11 @@ def _resolve_country_name(
     """
     from resolvekit.core.errors import _resolution_error
 
-    timeout = deadline - time.monotonic() if deadline is not None else None
     check_deadline(deadline)
     result = resolver._resolve_flow.resolve_label(
         name,
         context=ResolutionContext(entity_types=frozenset({"geo.country"})),
-        timeout=timeout,
+        deadline=deadline,
     )
     check_deadline(deadline)
     if result.status is ResolutionStatus.ERROR:

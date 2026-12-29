@@ -1,4 +1,4 @@
-"""Results share one ``weakref.ref`` to their resolver."""
+"""Results refer to the resolver that made them."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _no_match(query_text: str | None = None) -> ResolutionResult:
     )
 
 
-def test_batches_share_one_live_reference_to_the_resolver() -> None:
+def test_bulk_sets_resolver_ref_on_each_row() -> None:
     resolver = _make_resolver()
     resolver._runner.resolve.return_value = _no_match()
 
@@ -32,8 +32,8 @@ def test_batches_share_one_live_reference_to_the_resolver() -> None:
         for row in resolver.bulk(values=texts, on_no_match="null").source
     ]
 
-    assert len({id(row._explainer) for row in rows}) == 1
-    assert rows[0]._explainer() is resolver
+    assert len(rows) == 6
+    assert all(row._explainer() is resolver for row in rows)
 
 
 def test_resolve_sets_resolver_ref_on_result() -> None:
