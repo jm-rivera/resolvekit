@@ -870,7 +870,7 @@ class SQLiteEntityStore(EntityStore):
                 """,
                 (*parameters, limit),
             ).fetchall()
-        except sqlite3.OperationalError as error:
+        except sqlite3.DatabaseError as error:
             record_retrieval_failure(ReasonCode.STORE_ERROR, error=error)
             logger.debug("FTS5 MATCH failed for expression: %s", fts_expr)
             return []
@@ -921,7 +921,7 @@ class SQLiteEntityStore(EntityStore):
                 "SELECT 1 FROM names_fts WHERE value_norm MATCH ? LIMIT 1",
                 (expression,),
             ).fetchone()
-        except sqlite3.OperationalError:
+        except sqlite3.DatabaseError:
             return None  # The ranked search reports the failure.
         return row is not None
 
@@ -1422,7 +1422,7 @@ class SQLiteEntityStore(EntityStore):
                     f" WHERE f.value_norm MATCH ? {clause}",
                     (*priority, expression, *parameters),
                 ).fetchall()
-            except sqlite3.OperationalError:
+            except sqlite3.DatabaseError:
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
                 return None
 
@@ -1461,7 +1461,7 @@ class SQLiteEntityStore(EntityStore):
             try:
                 if _count_matches(conn, expression) < _SUGGEST_MATCH_JOIN_MAX:
                     return list(_read_name_rows(conn, entity_ids, expression))
-            except sqlite3.OperationalError as error:
+            except sqlite3.DatabaseError as error:
                 record_retrieval_failure(ReasonCode.STORE_ERROR, error=error)
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
         return _read_name_rows(conn, entity_ids)
@@ -1559,7 +1559,7 @@ class SQLiteEntityStore(EntityStore):
                     """,
                     (expression, *parameters, *priority, limit),
                 ).fetchall()
-            except sqlite3.OperationalError as error:
+            except sqlite3.DatabaseError as error:
                 record_retrieval_failure(ReasonCode.STORE_ERROR, error=error)
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
                 return []

@@ -1,9 +1,19 @@
 """A search that failed in part is an error where nothing matched."""
 
+import gc
+import sqlite3
+import weakref
+
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.capabilities import DefaultMatching, FuzzyMatching, Match, Matcher
+from resolvekit.capabilities import (
+    DefaultMatching,
+    FuzzyMatching,
+    Match,
+    Matcher,
+    Reject,
+)
 from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.core.store import sqlite as sqlite_store
@@ -90,6 +100,20 @@ def test_a_match_keeps_its_status(companies, broken):
     assert [hit.entity_id for hit in companies.parse("Aster Marine sails")] == [ASTER]
 
 
+def test_a_damaged_index_leaves_the_other_searches(monkeypatch, tmp_path):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    with _companies() as resolver:
+        [path] = tmp_path.rglob("*.sqlite")
+        path.chmod(0o644)
+        connection = sqlite3.connect(path)
+        connection.execute("DELETE FROM names_fts_data")
+        connection.commit()
+        connection.close()
+        for text in ("Aster Marine", "Aster Marin"):
+            assert resolver.resolve_id(text) == ASTER
+        assert resolver.resolve(UNKNOWN).reasons == (ReasonCode.STORE_ERROR,)
+
+
 def test_a_refused_match_is_an_error(companies, broken):
     weak = companies.resolve("Astr Mxrin")
     assert weak.status is ResolutionStatus.ERROR
@@ -132,6 +156,16 @@ def test_an_answer_of_a_matcher_stands(broken):
                 with pytest.raises(ResolutionError) as raised:
                     resolver.resolve_id(text)
                 assert isinstance(raised.value.__cause__, sqlite_store.sqlite3.Error)
+
+
+def test_a_rejection_stands(broken):
+    refuse = Matcher("refuse", lambda qs: [Reject() for _ in qs], evidence="exact")
+    with _companies(refuse) as resolver:
+        result = resolver.resolve(UNKNOWN)
+        assert result.status is ResolutionStatus.NO_MATCH
+        assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+        parsed = resolver.parse("Aster Marine sails", include_nil=True)
+    assert [span.reason for span in parsed.dropped_spans] == ["matcher_rejected"]
 
 
 @pytest.mark.parametrize(("evidence", "score"), [("exact", None), ("inexact", 0.8)])
@@ -189,6 +223,24 @@ def test_a_failed_build_is_named_by_every_later_lookup(monkeypatch):
             with pytest.raises(ResolutionError) as raised:
                 resolver.resolve_id("Zzyzx")
             assert isinstance(raised.value.__cause__, OSError)
+
+
+def test_a_failed_build_does_not_keep_the_resolver(monkeypatch):
+    resolver = Resolver.from_modules(module_ids=["geo.countries"], warm=False)
+    for source in resolver._runner._runners["geo"]._sources:
+        if hasattr(source, "_do_build"):
+            monkeypatch.setattr(type(source), "_do_build", lambda _: _fail_to_build())
+    del source
+    gc.collect()
+    gc.disable()
+    try:
+        resolver.warm()
+        resolver.close()
+        alive = weakref.ref(resolver)
+        del resolver
+        assert alive() is None
+    finally:
+        gc.enable()
 
 
 def _fail_to_build():

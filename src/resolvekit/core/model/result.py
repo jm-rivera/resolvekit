@@ -349,6 +349,10 @@ class ResolutionResult(BaseModel):
         default=()
     )
 
+    # True when a matcher rejected the text in every domain of the row. No search
+    # could then have found an answer.
+    _is_rejected: bool = PrivateAttr(default=False)
+
     # The first exception, on an error result or beside ``_pack_failures``.
     _cause: Cause | None = PrivateAttr(default=None)
 
@@ -437,9 +441,13 @@ class ResolutionResult(BaseModel):
         """Return an error in place of no match when part of the search failed.
 
         The part that failed could have found the answer. The candidates stay in
-        view, and any other status stands.
+        view. Any other status stands, and so does a rejection in every domain.
         """
-        if self.status is not ResolutionStatus.NO_MATCH or not self._pack_failures:
+        if (
+            self.status is not ResolutionStatus.NO_MATCH
+            or not self._pack_failures
+            or self._is_rejected
+        ):
             return self
         reasons = (reason for _, reasons in self._pack_failures for reason in reasons)
         return self.model_copy(

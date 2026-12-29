@@ -40,6 +40,7 @@ from resolvekit.core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit.core.model.result import Cause
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.fork import reset_in_forked_child
 from resolvekit.shared.sources._name_gap import NameGap
@@ -273,7 +274,7 @@ class SymSpellSource(CandidateSource):
         # after a failed build degrade gracefully via the None-guard in generate().
         self._build_attempted = False
         # Why the build failed, for the lookups that come after it.
-        self._build_error: Exception | None = None
+        self._build_error = Cause()
         # _built: set True inside the lock ONLY after _do_build() (or the
         # share_symspell_from borrow) completes successfully.  This is the flag
         # guarding the lock-free fast-path so no thread ever observes a half-built
@@ -304,6 +305,7 @@ class SymSpellSource(CandidateSource):
 
         Idempotent and thread-safe.  Overrides a no-op ``warm()`` on
         ``CandidateSource`` so callers can pre-warm expensive indexes.
+        A failed build is logged, and every lookup that needs it reports it.
         """
         self._ensure_built()
 
@@ -340,10 +342,9 @@ class SymSpellSource(CandidateSource):
         fully built (``_built=True``).  The flag is set inside the lock ONLY
         after a successful build so no thread ever sees a half-built index.
 
-        Failure handling: if ``_do_build()`` raises, ``_build_attempted`` is
-        set True (preventing retries) but ``_built`` stays False.  Callers
-        that reach this source after a failed build see ``_sym_spell=None``
-        and fall through to the graceful no-index path.
+        Failure handling: if ``_do_build()`` raises, the failure is recorded for
+        this lookup and every later one, and ``_built`` stays False.  Nothing is
+        retried.  Callers then see ``_sym_spell=None`` and find nothing.
 
         When a provider is set (via ``share_symspell_from``), the provider
         builds first and this source borrows its instance.
@@ -362,7 +363,7 @@ class SymSpellSource(CandidateSource):
             if self._build_attempted:
                 # A previous attempt failed; degrade without retrying.
                 failed = self if provider is None else provider
-                record_retrieval_failure(error=failed._build_error)
+                record_retrieval_failure(error=failed._build_error.error)
                 return
             self._build_attempted = True
             if provider is not None:
@@ -375,10 +376,14 @@ class SymSpellSource(CandidateSource):
                 try:
                     self._do_build()
                 except Exception as error:
-                    self._build_error = error
+                    logger.debug(
+                        "Could not build the index of %r", self._name, exc_info=True
+                    )
+                    self._build_error = Cause(error)
                     for file in self._observed_dicts.values():
                         file.mark_unverifiable()
-                    raise
+                    record_retrieval_failure(error=error)
+                    return
                 # Mark built only after _do_build() returns without raising.
                 self._built = True
 

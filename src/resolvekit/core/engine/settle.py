@@ -160,6 +160,7 @@ def settle(
     if evidence.all_rejected:
         # Nothing that built-in matching found counts.
         result = _decision(result, _NOTHING.model_copy())
+        result._is_rejected = True
         known = None
     hits = _best_hits(evidence.hits)
     decided = (_settle_exact if evidence.exact else _settle_suggestions)(
@@ -370,6 +371,7 @@ def _no_match(result: ResolutionResult, reason: ReasonCode) -> ResolutionResult:
 def _decision(built: ResolutionResult, decided: ResolutionResult) -> ResolutionResult:
     decided._pack_failures = built._pack_failures
     decided._cause = built._cause
+    decided._is_rejected = built._is_rejected
     return decided
 
 
