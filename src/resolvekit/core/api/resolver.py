@@ -3942,8 +3942,9 @@ class Resolver:
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
-                link when ``on_miss="error"``, or would create an entity with
-                the ID of a loaded one. It lists all of them.
+                link when ``on_miss="error"``, would create an entity with the
+                ID of a loaded one, or give one new entity different names. It
+                lists all of them.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.

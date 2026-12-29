@@ -1787,7 +1787,7 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `code` | Meaning |
 |---|---|
 | `missing_id` | The ID column has no value. Only recipes require one. |
-| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has another name. |
+| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name that would be lost. |
 | `empty_name` | No name column has a value. |
 | `invalid_value` | An attribute is not a finite scalar. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import itertools
 import shutil
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -55,6 +55,46 @@ def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Normali
     )
 
     return GenericDataPackBuilder, _CustomBuildNormalizer()
+
+
+class _CreatingRow(NamedTuple):
+    """A row of ``augment()`` for an entity that the loaded data does not have.
+
+    Attributes:
+        row: Position of the row.
+        record: The row.
+        forms: The normalized forms of its name.
+        aliases: The normalized aliases of the row.
+    """
+
+    row: int
+    record: ByodRecord
+    forms: tuple[str, ...]
+    aliases: frozenset[str]
+
+
+def _lost_names(
+    rows: Sequence[_CreatingRow], id_column: str | None
+) -> Iterator[RecordProblem]:
+    """Report the rows of one new entity whose name would not be stored.
+
+    An entity has the name of its first row, and the aliases and codes of all.
+    """
+    first = rows[0]
+    stored = set(first.forms).union(*(row.aliases for row in rows))
+    for row in rows[1:]:
+        name = row.record.canonical_name
+        codes = {**(row.record.lookup_codes or {}), **row.record.codes}
+        if row.forms and stored.isdisjoint(row.forms) and name not in codes.values():
+            yield RecordProblem(
+                row.row,
+                id_column,
+                "repeated_id",
+                f"the name {name!r} would be lost, because record {first.row} gives "
+                f"ID {row.record.entity_id_seed!r} the name "
+                f"{first.record.canonical_name!r}. Put it in an alias column",
+                same_as=first.row,
+            )
 
 
 class _IdInUseError(ValueError):
@@ -279,8 +319,7 @@ def _run_build(
         ambiguous = 0
         errors: list[str] = []
         problems: list[RecordProblem] = []
-        # The first row of each new entity, and the names that it has so far.
-        created: dict[str, tuple[int, set[str]]] = {}
+        created: dict[str, list[_CreatingRow]] = {}
 
         reserved_seeds = {
             seed for record in records if (seed := record.entity_id_seed) is not None
@@ -391,22 +430,15 @@ def _run_build(
             elif result.action == "mint":
                 minted += 1
                 assert result.entity_id is not None
-                first, known = created.setdefault(
-                    result.entity_id, (row_index, set(forms))
-                )
-                if forms and known.isdisjoint(forms):
-                    # Only the first name would be stored.
-                    problems.append(
-                        RecordProblem(
+                if pack_type == "overlay":
+                    created.setdefault(result.entity_id, []).append(
+                        _CreatingRow(
                             row_index,
-                            id_column,
-                            "repeated_id",
-                            f"ID {record.entity_id_seed!r} is already used by record "
-                            f"{first}, under another name",
-                            same_as=first,
+                            record,
+                            forms,
+                            frozenset(name["value_norm"] for name in names),
                         )
                     )
-                known.update(name["value_norm"] for name in names)
             elif on_miss == "error":
                 assert result.status != "linked"
                 problems.append(
@@ -425,8 +457,10 @@ def _run_build(
                 if result.status == "invalid_key":
                     errors.append(f"record {row_index}: {result.message}")
 
+        for rows in created.values():
+            problems += _lost_names(rows, id_column)
         if problems:
-            raise RecordsError(problems)
+            raise RecordsError(sorted(problems, key=lambda problem: problem.row))
         builder.finalize()
 
         if pack_type == "overlay":

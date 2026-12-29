@@ -80,8 +80,9 @@ example, if any row supplies ID `0`, the first row without an ID receives `1`.
 
 `from_records` raises [`RecordsError`](../reference/api.md#recordserror) if a
 record has no name, repeats an ID, or has an attribute that cannot be stored. The
-error lists every such record, so you can correct the table in one pass. Rows are
-counted from 0, as in a list or `DataFrame.iloc`:
+error lists every such record. Once you correct a record, its ID counts again, so a
+later record with that ID can be reported next. Rows are counted from 0, as in a list
+or `DataFrame.iloc`:
 
 ```python
 from resolvekit.errors import RecordsError
@@ -103,7 +104,7 @@ The message counts the problems of each kind, and gives the first records:
 ```text
 RecordsError: 202 problems in the records:
   164 empty names in 'supplier': records 238, 340, 502, 511, 640, ...
-  37 repeated IDs in 'supplier_id': records 1011 (same as 1010), 1034 (same as 1012), ...
+  37 repeated IDs in 'supplier_id': records 1011 (same as 1010), 1034 (same as 1012), ... Record 1011: ID 'S-88' is already used by record 1010
   record 161: attribute column 'rating' must contain a finite scalar value, got float
 ```
 
@@ -112,7 +113,8 @@ keeps the first that can be used:
 
 ```python
 except RecordsError as error:
-    rows = df.drop(index=df.index[[p.row for p in error.problems]])
+    bad = {p.row for p in error.problems}
+    rows = df.iloc[[row for row in range(len(df)) if row not in bad]]
     suppliers = Resolver.from_records(rows, name="supplier", id="supplier_id")
 ```
 

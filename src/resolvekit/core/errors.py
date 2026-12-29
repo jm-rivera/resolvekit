@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -895,6 +896,8 @@ _PROBLEM_NOUNS = {
     "invalid_key": "records without a usable link key",
     "id_in_use": "records with the ID of a loaded entity",
 }
+# The message of one such problem says no more than its kind.
+_TOLD_BY_KIND = frozenset({"missing_id", "empty_name"})
 _LISTED_KINDS = 10
 _LISTED_ROWS = 5
 
@@ -928,7 +931,11 @@ class RecordsError(ValueError, ResolverError):
         largest = sorted(kinds.values(), key=len, reverse=True)
         lines = [_describe_kind(kind) for kind in largest[:_LISTED_KINDS]]
         if (left := len(largest) - _LISTED_KINDS) > 0:
-            lines.append(f"and {left} more kinds")
+            hidden = Counter(
+                problem.code for kind in largest[-left:] for problem in kind
+            )
+            others = [f"{n} {_PROBLEM_NOUNS[code]}" for code, n in hidden.items()]
+            lines.append(f"and in other columns: {', '.join(others)}")
         count = len(self.problems)
         header = f"{count} {'problem' if count == 1 else 'problems'} in the records"
         if table is not None:
@@ -962,7 +969,10 @@ def _describe_kind(problems: Sequence[RecordProblem]) -> str:
         for problem in problems[:_LISTED_ROWS]
     ]
     more = ", ..." if len(problems) > _LISTED_ROWS else ""
-    return f"{text}: records {', '.join(rows)}{more}"
+    text += f": records {', '.join(rows)}{more}"
+    if first.code in _TOLD_BY_KIND:
+        return text
+    return f"{text}. Record {first.row}: {first.message}"
 
 
 class OutputMissingError(ResolverError):

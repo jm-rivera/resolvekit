@@ -803,7 +803,11 @@ def normalize_records(
                 for column, message in faults
             )
             usable = False
-            seed, name = schema.identity(row)
+            try:
+                seed, name = schema.identity(row)
+            except ValueError as error:
+                problems.append(RecordProblem(index, None, "invalid_value", str(error)))
+                continue
         else:
             records.append(record)
             seed, name = record.entity_id_seed, record.canonical_name
