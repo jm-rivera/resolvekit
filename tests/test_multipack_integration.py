@@ -232,23 +232,6 @@ class TestMultiPackIntegration:
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
 
-    def test_filter_to_single_pack(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.model import ResolutionStatus
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=multi_test_datapacks, domains=["geo"]
-        )
-
-        result = resolver.resolve("EU")
-        assert (
-            result.status != ResolutionStatus.RESOLVED or result.entity_id != "org/EU"
-        )
-
-        result = resolver.resolve("US")
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-
     def test_bulk_mixed_domains(self, multi_test_datapacks):
         from resolvekit.core.api import Resolver
         from resolvekit.core.model import ResolutionStatus
@@ -372,9 +355,7 @@ class TestCustomPackFactory:
             )
             conn.close()
 
-            resolver = Resolver.from_datapacks(
-                datapack_paths=[custom_path], domains=["custom"]
-            )
+            resolver = Resolver.from_datapacks(datapack_paths=[custom_path])
             assert resolver is not None
 
         finally:

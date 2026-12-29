@@ -388,9 +388,7 @@ class TestResolverOverlayPrecedence:
         assert merged.attributes["source"] == "overlay"
         assert merged.attributes["population"] == 68000000
 
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[base_dir, overlay_dir], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[base_dir, overlay_dir])
         assert resolver.resolve("France").entity_id == "geo/FRA"
 
     def test_resolver_rejects_unsupported_store_type(self, tmp_path: Path) -> None:
@@ -413,34 +411,3 @@ class TestResolverOverlayPrecedence:
             Resolver.from_datapacks(datapack_paths=[pack_dir])
 
         assert exc_info.value.store_type == "postgres"
-
-    def test_pack_filter_skips_unrequested_domains(self, tmp_path: Path) -> None:
-        from resolvekit.core.api.resolver import Resolver
-
-        geo_dir = tmp_path / "geo.base"
-        self._create_datapack(
-            path=geo_dir,
-            datapack_id="geo.base-v1",
-            module_id="geo.base",
-            domain_pack_id="geo",
-            entity_id="geo/FRA",
-            canonical_name="France",
-            attrs={"source": "geo"},
-        )
-
-        org_dir = tmp_path / "org.bad"
-        self._create_datapack(
-            path=org_dir,
-            datapack_id="org.bad-v1",
-            module_id="org.bad",
-            domain_pack_id="org",
-            entity_id="org/EU",
-            canonical_name="European Union",
-            attrs={},
-            store_type="postgres",
-        )
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_dir, org_dir], domains=["geo"]
-        )
-        assert resolver.resolve("France").entity_id == "geo/FRA"

@@ -44,9 +44,7 @@ def open_catalogue(
         verify_registered_pack_types(domains)
     cold = replace(options, warm=False).factory_kwargs(reopening=True)
     with retained_inputs_only(cache) if cache is not None else nullcontext():
-        child = cls.from_datapacks(
-            datapack_paths=[*paths], domains=list(domains), **cold
-        )
+        child = cls.from_datapacks(datapack_paths=[*paths], **cold)
     return finish_open(
         child,
         directories,

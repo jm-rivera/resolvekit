@@ -524,6 +524,14 @@ class SQLiteEntityStore(EntityStore):
             rows = conn.execute("SELECT entity_id FROM entities").fetchall()
             return {r["entity_id"] for r in rows}
 
+    def entity_types(self) -> frozenset[str]:
+        """Return every entity type in this store."""
+        with self._connection() as conn:
+            return frozenset(
+                kind
+                for (kind,) in conn.execute("SELECT DISTINCT entity_type FROM entities")
+            )
+
     @override
     def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         return self._read_entity_column("entity_type", entity_ids)

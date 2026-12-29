@@ -70,9 +70,9 @@ LABELS = {
 
 def main() -> None:
     recipe = ResolverSpec(
-        records=RecordSource(
-            "companies", name="name", id="key", codes=["reg"], cache=False
-        ),
+        sources=[
+            RecordSource("companies", name="name", id="key", codes=["reg"], cache=False)
+        ],
         overlays=[
             Overlay("aliases", link_on=["reg"], add_aliases="alias", cache=False)
         ],

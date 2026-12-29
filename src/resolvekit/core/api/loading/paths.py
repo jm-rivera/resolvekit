@@ -50,7 +50,6 @@ def _build_resolver_from_paths(
     *,
     cls: type[Resolver],
     datapack_paths: list[str | Path],
-    packs: list[str] | None,
     trace: bool | TraceSink,
     normalizer: TextNormalizer | None,
     max_query_length: int,
@@ -96,21 +95,17 @@ def _build_resolver_from_paths(
         else None,
     )
     _ensure_builtin_factories()
-    pack_filter = set(packs or [])
 
-    _ensure_remote_data_available(datapack_paths, pack_filter)
+    _ensure_remote_data_available(datapack_paths)
 
-    base_packs, overlay_packs = _load_and_separate_datapacks(
-        datapack_paths, pack_filter
-    )
-    _validate_module_dependencies(base_packs, overlay_packs, pack_filter)
-    _validate_overlay_relationships(overlay_packs, base_packs, pack_filter)
+    base_packs, overlay_packs = _load_and_separate_datapacks(datapack_paths)
+    _validate_module_dependencies(base_packs, overlay_packs)
+    _validate_overlay_relationships(overlay_packs, base_packs)
 
     with ExitStack() as cleanup:
         domains = _build_domain_stores(
             base_packs,
             overlay_packs,
-            pack_filter,
             cleanup=cleanup,
             sqlite_tuning=options.sqlite_tuning,
         )
@@ -134,10 +129,7 @@ def _build_resolver_from_paths(
         )
 
         if not available_packs:
-            raise ValueError(
-                f"No valid packs found in datapacks. "
-                f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
-            )
+            raise ValueError(f"No valid packs found in datapacks: {datapack_paths}")
 
         stores = _build_final_stores(
             domains, available_packs, pack_normalizers_for_merge
@@ -195,6 +187,9 @@ def _build_resolver_from_paths(
         resolver._pack_types = {
             key: type(pack) for key, pack in available_packs.items()
         }
+        resolver._readers = tuple(
+            reader for pack_id in available_packs for reader in domains[pack_id].readers
+        )
         resolver._artifact_uses = tuple(artifacts)
         resolver._compiled = compiled
         methods: dict[str, tuple[str, ...]] = {}
@@ -219,9 +214,6 @@ def _build_resolver_from_paths(
             resolver._options,
             trace=options.trace,
             capabilities=options.capabilities,
-        )
-        resolver._readers = tuple(
-            reader for pack_id in available_packs for reader in domains[pack_id].readers
         )
         # The runner now owns the final stores, including the children of composites.
         cleanup.pop_all()

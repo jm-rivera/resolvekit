@@ -20,7 +20,7 @@ def main() -> None:
         from resolvekit.specs import RecordSource
 
         recipe = ResolverSpec(
-            records=RecordSource("companies", name="name", id="key", cache=False),
+            sources=[RecordSource("companies", name="name", id="key", cache=False)],
             capabilities=[ExactMatching()],
         )
         inputs = {"companies": [{"key": "A17", "name": "Aster Marine"}]}

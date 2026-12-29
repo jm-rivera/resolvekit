@@ -5,6 +5,8 @@ using `Resolver.from_records` and `Resolver.augment`.
 
 Use [a recipe with named inputs](rebuild-a-resolver.md#rebind-named-tables) when you need to save the build settings and rebind tables. Named inputs check all declared columns and IDs. Direct calls to `Resolver.from_records()` warn when an explicit alias column is missing or a declared ID is missing or null, and keep the existing behavior during migration.
 
+To search your records and the bundled countries or organizations with one resolver, [list both in a recipe](rebuild-a-resolver.md#combine-sources).
+
 ## Resolve against your own records
 
 `Resolver.from_records` mints one entity per row and hands you a fully operational

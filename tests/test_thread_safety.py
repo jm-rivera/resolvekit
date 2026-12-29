@@ -93,7 +93,7 @@ def test_concurrent_resolve_is_consistent(countries_datapack: Path) -> None:
     errors: list[Exception] = []
 
     with Resolver.from_datapacks(
-        datapack_paths=[countries_datapack], domains=["geo"], cache_size=0
+        datapack_paths=[countries_datapack], cache_size=0
     ) as resolver:
 
         def worker() -> list[str | None]:

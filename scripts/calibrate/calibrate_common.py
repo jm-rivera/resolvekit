@@ -386,5 +386,4 @@ def build_countries_resolver(
             raise FileNotFoundError(f"Datapack missing: {d}")
     return Resolver.from_datapacks(
         datapack_paths=[str(p) for p in pack_dirs],
-        domains=["geo"],
     )

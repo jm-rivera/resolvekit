@@ -15,7 +15,7 @@ from resolvekit.capabilities import (
     PreferTypes,
 )
 from resolvekit.errors import FingerprintError, MatcherBindingError
-from resolvekit.specs import RecordSource
+from resolvekit.specs import Modules, RecordSource
 
 ROWS = [{"key": "A17", "name": "Aster Marine"}, {"key": "B28", "name": "Beetle Tools"}]
 
@@ -106,7 +106,7 @@ def reopen(request, tmp_path_factory):
     """Open the saved selection again with the given classes."""
     if request.param == "recipe":
         spec = ResolverSpec(
-            records=RecordSource("companies", id="key", name="name", cache=False),
+            sources=[RecordSource("companies", id="key", name="name", cache=False)],
             capabilities=SELECTION,
             warm=False,
         )
@@ -201,7 +201,7 @@ def test_a_live_object_cannot_be_saved():
         with pytest.raises(FingerprintError, match="Live"):
             resolver.fingerprint()
     with pytest.raises(ValueError, match="Live"):
-        ResolverSpec(source="auto", capabilities=[live])
+        ResolverSpec(sources=[Modules()], capabilities=[live])
 
 
 def test_fingerprint_covers_what_changes_an_answer():
@@ -241,7 +241,9 @@ def test_a_capability_without_a_version_has_no_fingerprint():
         for call in (resolver.fingerprint, resolver.snapshot):
             with pytest.raises(FingerprintError, match="model"):
                 call()
-    spec = ResolverSpec(source="auto", capabilities=[DefaultMatching(), unversioned])
+    spec = ResolverSpec(
+        sources=[Modules()], capabilities=[DefaultMatching(), unversioned]
+    )
     with Resolver.from_spec(spec, capability_types=[Model]) as resolver:
         assert resolver.capabilities == (DefaultMatching(), unversioned)
 
@@ -251,9 +253,11 @@ def test_selections_of_built_in_capabilities_are_saved_as_before(tmp_path):
         DefaultMatching(),
         ForDomain("custom", [PreferTypes(["a"])]),
     ]
-    assert ResolverSpec(source="auto", capabilities=selection).model_dump_json() == (
-        '{"version":1,"source":"auto","module_ids":null,"datapack_paths":null,'
-        '"domains":null,"trace":false,"max_query_length":1000,'
+    assert ResolverSpec(
+        sources=[Modules()], capabilities=selection
+    ).model_dump_json() == (
+        '{"version":1,"sources":[{"type":"modules","ids":null}],'
+        '"trace":false,"max_query_length":1000,'
         '"cache_size":1024,"default_timeout":null,"capabilities":['
         '{"type":"default_matching"},'
         '{"type":"for_domain","domain":"custom","capabilities":['
