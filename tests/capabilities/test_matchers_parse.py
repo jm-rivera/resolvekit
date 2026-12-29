@@ -557,9 +557,12 @@ def test_matcher_time_counts_towards_the_timeout(base):
     assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
     assert dropped(parsed, "FK") == {"lookup_failed"}
     # A corrected spelling is a link already.
-    late = inexact({"Bangladseh": suggest(KENYA)}, delay=1.2)
-    base.parse(MISSPELT, correct_spelling=True)
-    parsed = parse(base, MISSPELT, late, correct_spelling=True, timeout=1)
+    slow = {"delay": 1.2, "slow_on": "Bangladseh"}
+    late = inexact({"Bangladseh": suggest(KENYA)}, **slow)
+    with base.variant(capabilities=[*base.capabilities, late]) as resolver:
+        # Load the spelling index before the clock starts.
+        resolver.parse("Trade with Kenyaa today", correct_spelling=True)
+        parsed = resolver.parse(MISSPELT, correct_spelling=True, timeout=1)
     assert (links(parsed), parsed.timed_out) == ({"Bangladseh": BANGLADESH}, True)
     # A late reply without a suggestion is late too.
     parsed = parse(base, text, inexact(delay=1.2), domain="org", timeout=1)

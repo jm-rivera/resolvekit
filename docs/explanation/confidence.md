@@ -103,7 +103,17 @@ print(result.confidence)              # ≈ 0.873
 print(result.candidates[0].entity_id) # country/DEU
 ```
 
-[How resolution works](how-resolution-works.md#decision) gives the lengths.
+Text that is only part of the name of an organization or group is usually a near miss too, with the reason `partial_name`. Its confidence can be above the threshold:
+
+```python
+result = rk.resolve("Aviation")
+
+print(result.status)                  # no_match
+print(result.confidence)              # ≈ 0.85
+print(result.candidates[0].entity_id) # org/oecd:agency:HRV:29
+```
+
+[How resolution works](how-resolution-works.md#decision) gives the lengths and the rule for partial names.
 
 ## Confidence and the kind of match
 

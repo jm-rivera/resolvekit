@@ -146,7 +146,7 @@ The scorer weights several features, so these values are not guaranteed. For one
 
 ## Decision
 
-After scoring, a match must pass three checks:
+After scoring, a match must pass four checks:
 
 1. **Threshold** — the top candidate's confidence must be at or above the per-pack threshold (~0.70 for bundled packs). Below this, the result is `no_match`, with the near-miss confidence attached so you can distinguish a genuine miss from a bad input.
 
@@ -154,9 +154,13 @@ After scoring, a match must pass three checks:
 
 3. **Typed length** — a match that rests on a spelling correction needs enough typed text. One wrong letter needs at least five letters, and two need at least nine. Swapping two neighbouring letters counts as one, and a missing or extra accent as none. The length is the number of letters in the normalized text, including combining marks such as Hindi vowel signs, without spaces, digits or punctuation. Text that only lacks letters of the corrected name, or is the start of a name, is accepted at any length. `"Taiw"` and `"Swed"` are examples.
 
+4. **Whole name** — a full-text match to an organization, or to a group or statistical region such as "Landlocked Developing Countries", needs enough of one stored name. The text passes when the words it leaves out identify nothing: function words, legal forms such as "Inc" and "Group", and "countries". It also passes with at least three identifying words of the name and at least half of them. `"Canon"` finds Canon Inc., and `"Croatian Civil Aviation"` finds the Croatian Civil Aviation Agency. `"Aviation"` and `"Civil aviation"` do not. A bracket at the end of an organization's name can be left out, so `"Resources for the Future"` finds Resources for the Future (RFF). Initials can be typed with spaces, as in `"U S Census Bureau"`. A company, or a record of your own with the default type `org`, is also found by the first words of its name: `"Samsung"` finds Samsung Electronics, `"Toyota"` is ambiguous between several companies, and `"Manufacturing"` does not find Taiwan Semiconductor Manufacturing. A country or place can still be found by part of its name, as in `"Czech"`.
+
+A partial name that fails the fourth check is never the answer. If it would have won, another candidate that passes every check is the answer. If there is none, the result is `no_match` with the reason `partial_name`, and lists the names that contain the text. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first.
+
 A correction that fails the third check is never the answer, but it still competes. If it would have won, the result is `no_match` with the reason `weak_spelling_correction`, and it stays first in `result.candidates`. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first. This holds within a pack and across packs. An exact match in another pack still wins.
 
-The same checks apply to every pack, including custom data. `snap()` and `suggest()` do not apply the third one, and `parse(correct_spelling=True)` has stricter limits of its own.
+The first three checks apply to every pack, including custom data, and the fourth to the geo and org domains. `snap()` and `suggest()` do not apply the third and fourth, and `parse(correct_spelling=True)` has stricter limits of its own.
 
 When no pack finds a match, the result comes from the pack with the most confident candidate, with that pack's reason. If no candidate has a confidence, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
 
@@ -164,7 +168,7 @@ The three outcomes map directly to `result.status`:
 
 - `resolved` — one clear winner above threshold with sufficient gap
 - `ambiguous` — multiple candidates above threshold, gap too small
-- `no_match` — no candidate above threshold, a correction of text that is too short, or sentinel blocked
+- `no_match` — no candidate above threshold, a correction of text that is too short, only part of a name, or sentinel blocked
 
 ```python
 import resolvekit as rk
@@ -185,6 +189,11 @@ rk.resolve("zzznotacountry").status  # no_match
 result = rk.resolve("Belatrsu")
 result.reasons                     # (ReasonCode.WEAK_SPELLING_CORRECTION,)
 result.candidates[0].entity_id     # country/BLR
+
+# No match: one word of an agency's name
+result = rk.resolve("Aviation")
+result.reasons                     # (ReasonCode.PARTIAL_NAME,)
+result.candidates[0].entity_id     # org/oecd:agency:HRV:29
 ```
 
 ## Prominence-based tiebreaking

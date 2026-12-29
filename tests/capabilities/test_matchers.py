@@ -114,7 +114,7 @@ def world(request):
             other="dc/s/WorldBank",
             third="AfricanDevelopmentBank",
             shared=("European Union", {"EuropeanUnion", "European_Union"}),
-            unclear="Development Bank",
+            unclear="Central American Bank",
             code=("iso3", "FRA"),
             only={"entity_types": frozenset({"geo.country"})},
             tie=(
