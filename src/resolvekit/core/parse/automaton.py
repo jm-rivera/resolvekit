@@ -6,7 +6,7 @@ back to raw-string offsets via ``normalize_aligned``.  SMALL/LARGE tier gating
 ensures a country-only request never forces the city (LARGE) names resident.
 
 A match starts and ends at word boundaries of the raw text, so ``find`` looks up
-the text between each pair of boundaries in a dictionary of names. It tries only
+the text between each pair of boundaries in a table of names. It tries only
 the lengths that names with the same first characters have.
 """
 
@@ -338,7 +338,7 @@ class PackAutomaton:
                     spelling is not None
                     and spelling not in words.unaccented
                     and spelling not in names
-                    and names.find(name)[0] == row
+                    and names.first(name) == row
                 ):
                     head = _head(spelling)
                     self._lengths[head] = self._lengths.get(head, 0) | 1 << len(

@@ -61,10 +61,12 @@ class StringTable:
         self._strings = PackedStrings()
         hashes = self._pack(strings)
         self._mask = (1 << len(hashes).bit_length()) - 1
-        # The end of a hash is its bucket. The numbers in a bucket are linked, and 0
-        # stands for none, so number i is kept as i + 1.
+        # The end of a hash is its bucket. A bucket links the first number of each
+        # string in it, and _repeats links each number to the next one with the same
+        # string. 0 stands for none, so number i is kept as i + 1.
         self._first = array("I", [0]) * (self._mask + 1)
         self._next = array("I")
+        self._repeats = array("I")
         self._link(hashes)
 
     def extend(self, strings: Iterable[str]) -> None:
@@ -82,13 +84,33 @@ class StringTable:
     def _link(self, hashes: array[int]) -> None:
         """Link the newest strings, the last one first, so that numbers rise."""
         mask, first, following = self._mask, self._first, self._next
+        strings, repeats = self._strings, self._repeats
         before = len(following)
-        following.frombytes(bytes(following.itemsize * len(hashes)))
+        unlinked = bytes(following.itemsize * len(hashes))
+        following.frombytes(unlinked)
+        repeats.frombytes(unlinked)
         for i in range(len(hashes) - 1, -1, -1):
-            bucket = hashes[i] & mask
+            hashed = hashes[i]
+            bucket = hashed & mask
             number = before + i
-            following[number] = first[bucket]
-            first[bucket] = number + 1
+            # Strings from an earlier call cannot be the same, and they come last.
+            previous, other = 0, first[bucket]
+            while other > before and (
+                hashes[other - 1 - before] != hashed
+                or strings[other - 1] != strings[number]
+            ):
+                previous, other = other, following[other - 1]
+            if other > before:
+                # Take the place of the later number.
+                repeats[number] = other
+                following[number] = following[other - 1]
+            else:
+                previous = 0
+                following[number] = first[bucket]
+            if previous:
+                following[previous - 1] = number + 1
+            else:
+                first[bucket] = number + 1
 
     def __len__(self) -> int:
         return len(self._strings)
@@ -104,21 +126,29 @@ class StringTable:
         return self._strings.at(numbers)
 
     def __contains__(self, string: str) -> bool:
-        return bool(self.find(string))
+        return self.first(string) is not None
+
+    def first(self, string: str) -> int | None:
+        """Return the lowest number of *string*, or None if it is missing."""
+        number = self._first[hash(string) & self._mask]
+        if not number:
+            return None
+        encoded = string.encode("utf-8", "surrogatepass")
+        text, starts = self._strings._text, self._strings._starts
+        while number:
+            if text[starts[number - 1] : starts[number]] == encoded:
+                return number - 1
+            number = self._next[number - 1]
+        return None
 
     def find(self, string: str) -> list[int]:
         """Return the numbers of *string* in rising order, none if it is missing."""
-        number = self._first[hash(string) & self._mask]
-        if not number:
+        number = self.first(string)
+        if number is None:
             return []
-        encoded = string.encode("utf-8", "surrogatepass")
-        text, starts = self._strings._text, self._strings._starts
-        following = self._next
-        found = []
-        while number:
-            end = starts[number]
+        found = [number]
+        repeats = self._repeats
+        while number := repeats[number]:
             number -= 1
-            if text[starts[number] : end] == encoded:
-                found.append(number)
-            number = following[number]
+            found.append(number)
         return found
