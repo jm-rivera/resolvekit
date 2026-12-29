@@ -218,7 +218,10 @@ class ResolveFlow:
                     details = PipelineResult(result=built)
                 else:
                     details = self._runner.resolve_detailed(
-                        query, ctx, deadline=deadline, trace_sink=trace_sink
+                        matchers.open_query(row, answers),
+                        ctx,
+                        deadline=deadline,
+                        trace_sink=trace_sink,
                     )
                     details.result = self._prefer_group(details.result)
                 details = matchers.settle(

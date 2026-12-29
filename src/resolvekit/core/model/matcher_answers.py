@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities._declarations import Match
@@ -38,6 +38,19 @@ class Answer:
 
 
 @dataclass(frozen=True, slots=True)
+class Rejection:
+    """The reply of one exact matcher that the text names no entity.
+
+    Attributes:
+        matcher: The name of the matcher.
+        domains: The domains in which the rejection counts.
+    """
+
+    matcher: str
+    domains: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
 class MentionScope:
     """What the caller of ``parse()`` allows a mention to mean.
 
@@ -57,12 +70,14 @@ class MentionScope:
 class RowAnswers:
     """The answers that apply to one row.
 
-    They come from exact matchers or from inexact ones, because an exact answer
-    leaves nothing to ask an inexact matcher.
+    The matches come from exact matchers or from inexact ones, because an exact one
+    leaves nothing to ask an inexact matcher. Rejections come from exact matchers,
+    and can stand beside suggestions for the other domains.
 
     Attributes:
-        exact: Whether an exact matcher answered.
+        exact: Whether an exact matcher spoke, and no inexact one gave a match.
         answers: The matches, in the order of the matchers.
+        rejections: The rejections, in the order of the matchers.
         failed: The name of the matcher that failed, or None.
         unreadable: Why the loaded data could not be read for this row, so that
             nobody knows which matchers to ask, or None.
@@ -75,6 +90,7 @@ class RowAnswers:
 
     exact: bool = False
     answers: tuple[Answer, ...] = ()
+    rejections: tuple[Rejection, ...] = ()
     failed: str | None = None
     unreadable: Cause | None = None
     mention: MentionScope | None = None
@@ -83,10 +99,30 @@ class RowAnswers:
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
-        return not self.answers and self.failed is None and self.unreadable is None
+        return not self.answered and self.failed is None and self.unreadable is None
+
+    @property
+    def answered(self) -> bool:
+        """Whether a matcher named an entity or rejected the text."""
+        return bool(self.answers or self.rejections)
+
+    @property
+    def rejected_domains(self) -> frozenset[str]:
+        """The domains in which the text names no entity, by a matcher's answer."""
+        return frozenset().union(*(reply.domains for reply in self.rejections))
+
+    def open_domains(self, domains: frozenset[str]) -> frozenset[str]:
+        """Return the *domains* in which no matcher rejects the text."""
+        return domains - self.rejected_domains
+
+    def after_rejections(self, earlier: RowAnswers | None) -> RowAnswers:
+        """Return these answers of inexact matchers with the *earlier* rejections."""
+        if earlier is None or not earlier.rejections:
+            return self
+        return replace(self, rejections=earlier.rejections, exact=not self.answers)
 
     def describe(self) -> list[str]:
-        """Return each answer as text, or the failure, with the matcher's name."""
+        """Return each reply as text, or the failure, with the matcher's name."""
         if self.failed is not None:
             return [f"{self.failed}: failed"]
         lines = []
@@ -95,4 +131,4 @@ class RowAnswers:
             score = answer.match.score
             suffix = "" if score is None else f" ({score:.2f})"
             lines.append(f"{answer.matcher}: {field} {value!r}{suffix}")
-        return lines
+        return [*lines, *(f"{reply.matcher}: rejected" for reply in self.rejections)]

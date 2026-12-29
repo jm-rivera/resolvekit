@@ -103,7 +103,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), `matcher_rejected` (your own function said that the text names no entity), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
 ## Organization names that are ordinary words
 
@@ -206,7 +206,7 @@ Cities, admin areas and organizations are never corrected, because most words ar
 
 ## Use your own function
 
-A custom matcher can link abbreviations that `parse()` finds but cannot place, and can settle a name that several entities share. It cannot add mentions. See [Match with your own function](match-with-your-own-function.md#use-it-in-parse).
+A custom matcher can link abbreviations that `parse()` finds but cannot place, and can settle a name that several entities share. It can also reject a mention. It cannot add mentions. See [Match with your own function](match-with-your-own-function.md#use-it-in-parse).
 
 ## Limit the entity types
 

@@ -169,6 +169,8 @@ class ReasonCode(StrEnum):
     BELOW_MIN_TIER = "below_min_tier"
     # A custom matcher named an entity that no loaded domain holds.
     MATCHER_UNKNOWN_ENTITY = "matcher_unknown_entity"
+    # An exact custom matcher said that the text names no entity.
+    MATCHER_REJECTED = "matcher_rejected"
 
     # Ambiguous reasons
     AMBIGUOUS_LOW_GAP = "ambiguous_low_gap"
