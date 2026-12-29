@@ -26,7 +26,7 @@ from resolvekit import (
     UnknownCodeSystemError,
     UnknownGroupSourceError,
 )
-from resolvekit.capabilities import DefaultMatching, Match, Matcher
+from resolvekit.capabilities import DefaultMatching, Match, Matcher, Question
 from resolvekit.core.api import group_columns, group_values, groups
 from resolvekit.core.groups import catalogue, lookup
 from resolvekit.core.module_registry import get_module_path
@@ -614,8 +614,8 @@ def test_few_entity_types_are_remembered(monkeypatch):
 def test_what_can_change_is_matched_again(matched):
     """A custom matcher may answer differently, and a time limit cuts matching short."""
 
-    def answer(texts: list[str]) -> dict[str, list[Match]]:
-        return {text: [Match(id="country/FRA")] for text in texts}
+    def answer(questions: list[Question]) -> list[list[Match]]:
+        return [[Match(id="country/FRA")] for _ in questions]
 
     matcher = Matcher("teams", answer, evidence="exact")
     options: list[dict[str, Any]] = [

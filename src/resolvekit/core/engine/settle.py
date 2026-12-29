@@ -121,6 +121,10 @@ class MatcherEvidence:
             threshold, names an entity that no loaded domain holds.
         filtered: Whether the row's filters exclude an entity that such an answer
             names.
+        rejected_domains: The domains that the row may match and in which an exact
+            matcher rejected the text. The built-in result leaves them out, unless
+            they are all of the row's domains.
+        rejected: Whether they are all of the row's domains.
     """
 
     exact: bool
@@ -128,6 +132,8 @@ class MatcherEvidence:
     hits: tuple[MatcherHit, ...] = ()
     unknown: bool = False
     filtered: bool = False
+    rejected_domains: frozenset[str] = frozenset()
+    rejected: bool = False
 
 
 def settle(
@@ -185,20 +191,29 @@ def _settle_exact(
     hits: list[MatcherHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
-    owners = {owner.entity_id for owner in evidence.stored.owners}
+    owners = {
+        owner.entity_id
+        for owner in evidence.stored.owners
+        if owner.pack_id not in evidence.rejected_domains
+    }
     named = {hit.entity_id for hit in hits}
     if not named and not evidence.unknown:
-        # The row's filters exclude every entity the matchers named.
-        if owners:
+        nothing_left = result.status is ResolutionStatus.NO_MATCH
+        if evidence.rejected or (evidence.rejected_domains and nothing_left):
+            return _no_match(result, ReasonCode.MATCHER_REJECTED)
+        # The row's filters exclude every entity the matchers named, if any.
+        if owners or not evidence.filtered:
             return result
         return _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
-    if evidence.unknown and not named and not owners:
+    if evidence.unknown and not named and not evidence.stored.owners:
         return _no_match(result, ReasonCode.MATCHER_UNKNOWN_ENTITY)
     if (
         evidence.unknown
         or len(named) > 1
         or (owners and named.isdisjoint(owners))
         or hits[0].outside
+        # One matcher names an entity where another says that there is none.
+        or any(hit.pack_id in evidence.rejected_domains for hit in hits)
     ):
         listed = {c.entity_id: c for c in result.candidates}
         rivals = [

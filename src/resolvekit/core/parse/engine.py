@@ -677,6 +677,7 @@ def _combine(
     if (
         not failed
         and _is_left_out(mention)
+        and ReasonCode.MATCHER_REJECTED not in result.reasons
         and not _names_another(result, answers, built.entity_id)
     ):
         return
@@ -744,8 +745,8 @@ def _open_mentions(document: Document) -> list[_Mention]:
     """Return the mentions that a suggestion can still link.
 
     A mention is closed when it is linked, when it is ambiguous between entities
-    that share its name, when an exact matcher answered, or when its lookup
-    failed. It is also closed when another link or ambiguity overlaps it, since a
+    that share its name, when an exact matcher answered or rejected it, or when
+    its lookup failed. It is also closed when another link or ambiguity overlaps it, since a
     suggestion loses to both. A corrected spelling stays open after its link,
     because the text as typed is not a stored name. Every mention is closed when
     the caller's threshold is above the score of any suggestion.
@@ -761,7 +762,7 @@ def _open_mentions(document: Document) -> list[_Mention]:
     still_open = []
     for mention in mentions:
         result, exact = mention.result, mention.answers
-        if result is None or _failed(result) or exact is None or exact.answers:
+        if result is None or _failed(result) or exact is None or exact.answered:
             continue
         is_settled = _is_settled(mention)
         if (

@@ -13,6 +13,7 @@ from resolvekit.capabilities import (
     Match,
     Matcher,
     PreferTypes,
+    Question,
 )
 from resolvekit.errors import FingerprintError
 from resolvekit.specs import RecordSource
@@ -20,14 +21,15 @@ from resolvekit.specs import RecordSource
 ROWS = [{"key": "A17", "name": "Aster Marine"}, {"key": "B28", "name": "Beetle Tools"}]
 
 
-def register(texts: list[str]) -> dict[str, list[Match]]:
-    return {text: [Match(id="custom/A17")] for text in texts if text == "KX-1"}
+def register(questions: list[Question]) -> list[list[Match]]:
+    return [[Match(id="custom/A17")] if q.text == "KX-1" else [] for q in questions]
 
 
-def similar(texts: list[str]) -> dict[str, list[Match]]:
-    return {
-        text: [Match(id="custom/B28", score=0.8)] for text in texts if text == "zzqx"
-    }
+def similar(questions: list[Question]) -> list[list[Match]]:
+    return [
+        [Match(id="custom/B28", score=0.8)] if q.text == "zzqx" else []
+        for q in questions
+    ]
 
 
 EXACT = Matcher("register", register, evidence="exact", batch_size=8, version="2")

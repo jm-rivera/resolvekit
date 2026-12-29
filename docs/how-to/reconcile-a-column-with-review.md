@@ -86,7 +86,7 @@ Frnace,resolved,...,country/FRA,typo
 Atlantis,resolved,...,IGNORE,not a real place
 ```
 
-The `chosen` value is an entity ID (`country/COG`), not a code like `COG`. The same decisions then work for any output, such as `iso3` or `dcid`. The `note` column is for the reviewer and is ignored on read.
+The `chosen` value is an entity ID (`country/COG`), not a code like `COG`. The same decisions then work for any output, such as `iso3` or `dcid`. The `note` column is for the reviewer and is ignored on read. It holds `matcher_rejected` if a [custom matcher](match-with-your-own-function.md#reject-a-text) rejected the value, and is empty otherwise.
 
 ### 4. Build the crosswalk and re-run
 
