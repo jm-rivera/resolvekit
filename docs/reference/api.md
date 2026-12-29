@@ -840,7 +840,6 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. [`Matcher`](#matcher) lists the codes that custom matchers add. |
-| `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |
 | `query_text` | `str | None` | The original input text as seen by the resolver. |
 
 **Convenience properties**
@@ -863,6 +862,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 |---|---|---|
 | `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by score. |
 | `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: [`"minimal"`, `"standard"`, `"full"`](../explanation/scores.md#inspecting-a-decision), not case-sensitive. Raises `ExplainNotAvailableError` on detached results. |
+| `.refinements()` | `dict[str, ResolutionContext]` | For an ambiguous result, a context that selects each candidate, by entity ID. Each one adds a single filter to the context of the call and has been looked up. A candidate that no single filter selects is left out. Raises [`ResolutionError`](#resolutionerror) on detached results. |
 | `.to_dict()` | `dict` | JSON-serializable dict (delegates to `model_dump()`). |
 | `.to_json(indent=None)` | `str` | JSON string. |
 

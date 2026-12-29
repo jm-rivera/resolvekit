@@ -737,7 +737,7 @@ class SymSpellSource(CandidateSource):
     ) -> list[Any]:
         """Return SymSpell suggestions for *text*, or [] if unavailable.
 
-        Public interface used by the runner to produce ``DID_YOU_MEAN`` hints
+        Public interface used by the runner to suggest candidates
         without reaching into the source's internal dictionary.
         Triggers the lazy build on first call.
         """

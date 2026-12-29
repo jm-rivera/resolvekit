@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import weakref
+from collections.abc import Iterator
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -113,25 +114,6 @@ class MatchTier(StrEnum):
     # An inexact custom matcher proposed the entity.
     SUGGESTED = "suggested"
     FALLBACK = "fallback"
-
-
-class RefinementHint(StrEnum):
-    """Which ResolutionContext field would most improve the next attempt."""
-
-    ENTITY_TYPES = "entity_types"
-    PARENT_IDS = "parent_ids"
-    COUNTRY = "country"
-    DID_YOU_MEAN = "did_you_mean"
-
-
-# DID_YOU_MEAN is intentionally last: its multi-line output is a fallback,
-# not the default when the pipeline supplies multiple hints simultaneously.
-_REFINEMENT_HINT_PRIORITY: tuple[RefinementHint, ...] = (
-    RefinementHint.ENTITY_TYPES,
-    RefinementHint.COUNTRY,
-    RefinementHint.PARENT_IDS,
-    RefinementHint.DID_YOU_MEAN,
-)
 
 
 class ReasonCode(StrEnum):
@@ -325,7 +307,6 @@ class ResolutionResult(BaseModel):
     match_tier: MatchTier | None = Field(default=None)
     candidates: tuple[CandidateSummary, ...] = Field(default=(), max_length=10)
     reasons: tuple[ReasonCode, ...] = Field(default=())
-    refinement_hints: tuple[RefinementHint, ...] = Field(default=(), max_length=4)
     query_text: str | None = Field(default=None)
     trace: Trace | None = Field(default=None)
     is_spelling_correction: bool = Field(default=False)
@@ -450,6 +431,8 @@ class ResolutionResult(BaseModel):
         def __getattr__(self, name: str) -> object:
             if name == "confidence":
                 raise AttributeError("confidence is now score")
+            if name == "refinement_hints":
+                raise AttributeError("refinement_hints is now refinements()")
             return super().__getattr__(name)
 
     # ------------------------------------------------------------------
@@ -657,6 +640,39 @@ class ResolutionResult(BaseModel):
             raise ExplainNotAvailableError(hint="replay produced a different decision")
         return explained.scorecard
 
+    def refinements(self) -> dict[str, ResolutionContext]:
+        """Return a context for each candidate that one more filter selects.
+
+        ``resolver.resolve(text, context=...)`` with the context gives the
+        candidate. Each one adds a country, an entity type, a parent or an
+        attribute to the context of the original call, and has been looked up in
+        its domains. Custom matchers are not asked again. A candidate that no single
+        filter selects is left out.
+
+        Returns:
+            The contexts by entity ID, in the order of ``candidates``. Empty when
+            the result is not ambiguous, or when ``from_system`` was given.
+
+        Raises:
+            ResolutionError: If the resolver that gave the result is closed or no
+                longer referenced, or the result was loaded from JSON or a pickle.
+        """
+        from resolvekit.core.errors import ResolutionError
+
+        resolver = self._explainer() if self._explainer is not None else None
+        cause: RuntimeError | None = None
+        if resolver is not None:
+            try:
+                return resolver._refine(self)
+            except RuntimeError as exc:  # The resolver has been closed.
+                cause = exc
+        raise ResolutionError(
+            status=self.status,
+            candidates=self.candidates,
+            message="refinements() needs the resolver that gave the result",
+            hint="keep the resolver in a variable and open while you use the result",
+        ) from cause
+
     def _decision_signature(self) -> tuple[object, ...]:
         return (
             self.status,
@@ -693,41 +709,22 @@ class ResolutionResult(BaseModel):
         """Return the top *n* candidates by score."""
         return self.candidates[:n]
 
-    def _render_refinement_hint(self, hint: RefinementHint) -> str | None:
-        """Delegate to explain.result_html.render_refinement_hint."""
-        from resolvekit.core.explain.result_html import render_refinement_hint
-
-        return render_refinement_hint(self, hint)
-
-    def _did_you_mean_lines(self) -> str | None:
-        """Delegate to explain.result_html.did_you_mean_lines."""
-        from resolvekit.core.explain.result_html import did_you_mean_lines
-
-        return did_you_mean_lines(self)
-
-    def _refinement_hint(self) -> str | None:
-        """Delegate to explain.result_html.refinement_hint."""
-        from resolvekit.core.explain.result_html import refinement_hint
-
-        return refinement_hint(self)
-
-    def _disambiguate_hint(self) -> str | None:
-        """Delegate to explain.result_html.disambiguate_hint."""
-        from resolvekit.core.explain.result_html import disambiguate_hint
-
-        return disambiguate_hint(self)
-
     def _repr_html_(self) -> str:
         """Rich HTML rendering for Jupyter notebooks — delegates to explain.result_html."""
         from resolvekit.core.explain.result_html import result_repr_html
 
         return result_repr_html(self)
 
+    def _candidate_lines(self) -> Iterator[str]:
+        """Yield one line with the name, place, ID and score of each top candidate."""
+        for c in self.candidates[:3]:
+            place = c.parent_name or c.parent_country
+            label = ", ".join(filter(None, (c.canonical_name, place)))
+            score = f" (score={c.score:.2f})" if c.score is not None else ""
+            yield "  " + (f"{label}: " if label else "") + f"{c.entity_id}{score}"
+
     def __repr__(self) -> str:  # explicit by design
-        from resolvekit.core.explain.result_html import (
-            disambiguate_hint,
-            refinement_hint,
-        )
+        from resolvekit.core.explain.result_html import code_system_calls
 
         s = self.status.value
         if self.status == ResolutionStatus.RESOLVED:
@@ -736,32 +733,19 @@ class ResolutionResult(BaseModel):
                 f"score={self.score}, pack_id='{self.pack_id}')"
             )
         if self.status == ResolutionStatus.AMBIGUOUS:
-            lines: list[str] = []
-            for c in self.candidates[:3]:
-                label = c.canonical_name or c.entity_id
-                parts: list[str] = [label]
-                if c.parent_name:
-                    parts.append(c.parent_name)
-                elif c.parent_country:
-                    parts.append(c.parent_country)
-                description = ", ".join(parts)
-                score = f" (score={c.score:.2f})" if c.score is not None else ""
-                lines.append(f"  {description}{score}")
-            hint = disambiguate_hint(self)
-            if lines or hint:
-                header = "AMBIGUOUS — candidates:"
-                body = "\n".join(lines) if lines else "  (no candidate names available)"
-                tail = f"\n  try:\n    {hint}" if hint is not None else ""
-                return f"{header}\n{body}{tail}"
-            n = len(self.candidates)
-            return (
-                f"ResolutionResult(status='{s}', candidates={n}, "
-                f"hint='use .candidates or resolve_id() to surface ambiguity')"
-            )
+            if self.candidates:
+                lines = ["AMBIGUOUS — candidates:", *self._candidate_lines()]
+                if calls := code_system_calls(self):
+                    lines += ["  try:", *(f"    {call}" for call in calls)]
+                elif self._explainer is not None:
+                    lines.append("  .refinements() finds a context= that selects one")
+                return "\n".join(lines)
+            return f"ResolutionResult(status='{s}', candidates=0)"
         if self.status == ResolutionStatus.NO_MATCH:
-            hint = refinement_hint(self)
-            if hint is not None:
-                return f"NO_MATCH — try:\n  {hint}"
+            if self.candidates:
+                return "\n".join(
+                    ["NO_MATCH — closest candidates:", *self._candidate_lines()]
+                )
             return (
                 f"ResolutionResult(status='{s}', "
                 f"reasons={[r.value for r in self.reasons]})"

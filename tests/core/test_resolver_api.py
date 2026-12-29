@@ -20,7 +20,6 @@ from resolvekit.core.model import (
     GenerationContext,
     MatchTier,
     ReasonCode,
-    RefinementHint,
     RelationRecord,
     ResolutionStatus,
 )
@@ -163,7 +162,6 @@ def test_resolved_result_includes_pack_and_match_tier():
     assert result.status == ResolutionStatus.RESOLVED
     assert result.pack_id == "geo"
     assert result.match_tier == MatchTier.EXACT_CODE
-    assert result.refinement_hints == ()
 
 
 def test_blank_query_returns_explicit_no_match():
@@ -239,7 +237,6 @@ def test_ambiguous_results_include_display_metadata():
         constraints=[GeoContainmentConstraint()],
         decision_policy=_DEFAULT_POLICY,
         type_prefixes=frozenset({"geo"}),
-        country_relation_prefixes=frozenset({"country/"}),
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
@@ -252,11 +249,9 @@ def test_ambiguous_results_include_display_metadata():
     assert result.candidates[0].entity_type == "geo.city"
     assert result.candidates[0].pack_id == "geo"
     assert result.candidates[1].canonical_name == "Paris, Texas"
-    assert RefinementHint.PARENT_IDS in result.refinement_hints
-    assert RefinementHint.COUNTRY in result.refinement_hints
 
 
-def test_no_match_keeps_recovery_candidates_and_hints():
+def test_no_match_keeps_recovery_candidates():
     entities = {
         "city/Springfield_US": EntityRecord(
             entity_id="city/Springfield_US",
@@ -280,7 +275,6 @@ def test_no_match_keeps_recovery_candidates_and_hints():
         constraints=[GeoContainmentConstraint()],
         decision_policy=_DEFAULT_POLICY,
         type_prefixes=frozenset({"geo"}),
-        country_relation_prefixes=frozenset({"country/"}),
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
@@ -293,8 +287,6 @@ def test_no_match_keeps_recovery_candidates_and_hints():
     assert [candidate.entity_id for candidate in result.candidates] == [
         "city/Springfield_US"
     ]
-    assert RefinementHint.PARENT_IDS in result.refinement_hints
-    assert RefinementHint.COUNTRY in result.refinement_hints
 
 
 class TestResolverFromDatapacks:

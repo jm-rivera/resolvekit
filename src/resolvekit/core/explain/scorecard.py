@@ -18,7 +18,6 @@ from resolvekit.core.model import (
     MatchTier,
     Query,
     ReasonCode,
-    RefinementHint,
     ResolutionResult,
     ResolutionStatus,
 )
@@ -183,7 +182,6 @@ class Scorecard(BaseModel):
     score: float | None = Field(default=None, ge=0.0, le=1.0)
     match_tier: MatchTier | None = Field(default=None)
     reasons: list[ReasonCode] = Field(default_factory=list)
-    refinement_hints: list[RefinementHint] = Field(default_factory=list)
     primary_source: str | None = Field(default=None)
     winner: CandidateScorecard | None = Field(default=None)
     alternatives: list[CandidateScorecard] = Field(default_factory=list)
@@ -351,7 +349,6 @@ class ScorecardBuilder:
             score=result.score,
             match_tier=result.match_tier,
             reasons=list(result.reasons),
-            refinement_hints=list(result.refinement_hints),
             primary_source=primary_source,
             winner=winner,
             alternatives=alternatives,

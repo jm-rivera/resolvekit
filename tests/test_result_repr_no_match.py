@@ -1,104 +1,44 @@
-"""Tests for ResolutionResult.__repr__ NO_MATCH refinement-hint branch."""
+"""Tests for ``ResolutionResult.__repr__``."""
 
 from __future__ import annotations
 
 from resolvekit.core.model.result import (
     CandidateSummary,
     ReasonCode,
-    RefinementHint,
     ResolutionResult,
     ResolutionStatus,
 )
 
 
-def _no_match(
-    *,
-    refinement_hints: list[RefinementHint] | None = None,
-    query_text: str | None = "Paris",
-    candidates: list[CandidateSummary] | None = None,
-    reasons: list[ReasonCode] | None = None,
-) -> ResolutionResult:
+def _no_match(*, candidates: list[CandidateSummary] | None = None) -> ResolutionResult:
     return ResolutionResult(
         status=ResolutionStatus.NO_MATCH,
-        refinement_hints=refinement_hints or [],
-        query_text=query_text,
+        query_text="Paris",
         candidates=candidates or [],
-        reasons=reasons or [ReasonCode.NO_CANDIDATES],
+        reasons=[ReasonCode.NO_CANDIDATES],
     )
 
 
-def test_no_match_with_country_hint_renders_runnable_line() -> None:
-    result = _no_match(
-        refinement_hints=[RefinementHint.COUNTRY],
-        candidates=[
-            CandidateSummary(
-                entity_id="city/paris-fr",
-                pack_id="geo",
-                entity_type="geo.city",
-                canonical_name="Paris",
-            )
-        ],
+def test_no_match_names_the_closest_candidates() -> None:
+    r = repr(
+        _no_match(
+            candidates=[
+                CandidateSummary(entity_id="city/paris-fr", canonical_name="Paris"),
+                CandidateSummary(entity_id="city/paris-tx"),
+            ],
+        )
     )
-    r = repr(result)
-    assert r.startswith("NO_MATCH — try:")
-    assert "resolvekit.resolve(text='Paris'," in r
-    assert "context={'country':" in r
+    assert r.startswith("NO_MATCH")
+    assert "Paris: city/paris-fr" in r
+    assert "city/paris-tx" in r
+    assert "resolve(" not in r
 
 
-def test_no_match_with_entity_types_hint_renders_runnable_line() -> None:
-    result = _no_match(
-        refinement_hints=[RefinementHint.ENTITY_TYPES],
-        candidates=[
-            CandidateSummary(
-                entity_id="country/FRA",
-                entity_type="geo.country",
-                canonical_name="France",
-            )
-        ],
-    )
-    r = repr(result)
-    assert r.startswith("NO_MATCH — try:")
-    assert "entity_types" in r
-    assert "geo.country" in r
-
-
-def test_no_match_with_did_you_mean_hint_renders_canonical_resolves() -> None:
-    result = _no_match(
-        refinement_hints=[RefinementHint.DID_YOU_MEAN],
-        candidates=[
-            CandidateSummary(entity_id="city/paris-fr", canonical_name="Paris"),
-            CandidateSummary(entity_id="city/paris-tx", canonical_name="Paris, TX"),
-        ],
-    )
-    r = repr(result)
-    assert r.startswith("NO_MATCH — try:")
-    # canonical names from candidates (excluding query_text itself)
-    assert "resolvekit.resolve(text='Paris, TX')" in r
-
-
-def test_no_match_without_refinement_hints_renders_terse_form() -> None:
-    result = _no_match(refinement_hints=[], reasons=[ReasonCode.NO_CANDIDATES])
+def test_no_match_without_candidates_renders_terse_form() -> None:
     assert (
-        repr(result) == "ResolutionResult(status='no_match', reasons=['no_candidates'])"
+        repr(_no_match())
+        == "ResolutionResult(status='no_match', reasons=['no_candidates'])"
     )
-
-
-def test_no_match_without_query_text_renders_terse_form() -> None:
-    result = _no_match(
-        refinement_hints=[RefinementHint.COUNTRY],
-        query_text=None,
-    )
-    assert repr(result).startswith("ResolutionResult(status='no_match'")
-    assert "NO_MATCH — try:" not in repr(result)
-
-
-def test_no_match_with_unactionable_did_you_mean_falls_back_to_terse() -> None:
-    result = _no_match(
-        refinement_hints=[RefinementHint.DID_YOU_MEAN],
-        candidates=[],
-    )
-    assert repr(result).startswith("ResolutionResult(status='no_match'")
-    assert "NO_MATCH — try:" not in repr(result)
 
 
 def test_resolved_repr_unchanged() -> None:

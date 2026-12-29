@@ -81,13 +81,11 @@ def test_unknown_code_system_error_message_style() -> None:
 def test_ambiguous_resolution_error_inherits_and_has_hint() -> None:
     """AmbiguousResolutionError has a useful default hint.
 
-    With no candidate types an entity_types filter cannot help, so the hint
-    points to the candidates and on_ambiguous='best'.
+    It names the method that gives a context for each candidate.
     """
     err = AmbiguousResolutionError(candidates=None)
     assert err.hint is not None
-    assert ".candidates" in err.hint
-    assert "entity_types=" not in err.hint
+    assert "refinements()" in err.hint
 
 
 def test_explain_not_available_error_default_hint() -> None:

@@ -21,7 +21,6 @@ from resolvekit.core.model.result import (
     CandidateSummary,
     MatchTier,
     ReasonCode,
-    RefinementHint,
     ResolutionStatus,
 )
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -40,7 +39,6 @@ __all__ = [
     "Membership",
     "ModuleInfo",
     "ReasonCode",
-    "RefinementHint",
     "ResolutionContext",
     "ResolutionResult",
     "ResolutionStatus",

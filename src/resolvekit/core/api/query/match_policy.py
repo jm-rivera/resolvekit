@@ -145,7 +145,6 @@ class MatchPolicy:
                 if listed
                 else (winner, *result.candidates)[:MAX_RESULT_CANDIDATES],
                 "reasons": (ReasonCode.TYPE_PREFERENCE_TIEBREAK,),
-                "refinement_hints": (),
             }
         )
         resolved._explicit_candidates = ()
@@ -248,8 +247,6 @@ class MatchPolicy:
             ),
             "is_spelling_correction": False,
         }
-        if not kept:
-            update["refinement_hints"] = ()
         if missed:
             # The score of a near miss describes its first candidate.
             if kept[:1] != result.candidates[:1]:

@@ -56,9 +56,6 @@ def header_fields(scorecard: Scorecard) -> list[HeaderField]:
         HeaderField("Primary Source", _present(scorecard.primary_source), "code"),
         HeaderField("Pack", _present(scorecard.pack_id), "code"),
         HeaderField("Match Tier", () if tier is None else (tier.value,), "code"),
-        HeaderField(
-            "Refinement Hints", tuple(map(str, scorecard.refinement_hints)), "code"
-        ),
     ]
     return [field for field in fields if field.values]
 

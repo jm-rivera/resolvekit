@@ -200,27 +200,23 @@ rk.resolve("South Sudan", context={"as_of": date(2020, 1, 1)}).entity_id
 
 ## Handle AMBIGUOUS results: reading the hint
 
-When resolution stays `AMBIGUOUS`, the repr tells you which inputs to try next and, when candidates span different countries, ends with a copy-pasteable `context=` hint:
+When resolution stays `AMBIGUOUS`, the repr lists the candidates, and `refinements()` gives the context that selects each one:
 
 ```python
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (score=0.94)
-#   Congo [Republic], CG (score=0.93)
-#   try:
-#     resolvekit.resolve(text='Congo [DRC]')
-#   resolvekit.resolve(text='Congo [Republic]')
+#   Congo [DRC], CD: country/COD (score=0.94)
+#   Congo [Republic], CG: country/COG (score=0.93)
+#   .refinements() finds a context= that selects one
 ```
-
-The `refinement_hints` tuple on the result lists the constraints that could break the tie — `country`, `parent_ids`, `entity_types`, etc.:
 
 ```python
-r.refinement_hints
-# (RefinementHint.PARENT_IDS, RefinementHint.COUNTRY)
+{entity_id: context.country for entity_id, context in r.refinements().items()}
+# {'country/COD': 'CD', 'country/COG': 'CG'}
 ```
 
-For country-level ambiguity, the most direct fix is to use the more specific canonical name shown in the hint, or to add a `country=` context when the right country is known.
+Pass the context you choose to the next call. It keeps the filters of the first call and adds one: a country, an entity type, a parent or an attribute. A candidate that no single filter selects is left out.
 
 ## Next
 

@@ -52,27 +52,28 @@ entity_id = rk.resolve_id("Congo", on_ambiguous="best")
 
 *Added in v0.1.3.*
 
-When a result is `AMBIGUOUS`, its repr lists the top candidates with their containing region and ends with copy-pasteable resolution hints:
+When a result is `AMBIGUOUS`, its repr lists the top candidates with their containing region and their IDs:
 
 ```python
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (score=0.94)
-#   Congo [Republic], CG (score=0.93)
-#   try:
-#     resolvekit.resolve(text='Congo [DRC]')
-#   resolvekit.resolve(text='Congo [Republic]')
+#   Congo [DRC], CD: country/COD (score=0.94)
+#   Congo [Republic], CG: country/COG (score=0.93)
+#   .refinements() finds a context= that selects one
 ```
 
-For city-level ambiguity where candidates span multiple countries (requires remote geo data), the hint ends with a `context={'country': ...}` line you can paste directly into the next call.
-
-The `refinement_hints` tuple lists the context keys that could break the tie:
+`refinements()` returns a context for each candidate that one more filter selects, by entity ID:
 
 ```python
-r.refinement_hints
-# (RefinementHint.PARENT_IDS, RefinementHint.COUNTRY, RefinementHint.LANGUAGES)
+found = r.refinements()
+found["country/COG"].country
+# 'CG'
+rk.resolve("Congo", context=found["country/COG"]).entity_id
+# 'country/COG'
 ```
+
+The filter is a country, an entity type, a parent or an attribute. Each context has been looked up and gave its candidate. A candidate that no single filter selects is left out. The lookups run when you call the method, so use it to help a person choose, and not on every row of a large table.
 
 ## Inspecting ambiguity without resolving
 

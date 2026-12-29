@@ -20,11 +20,7 @@ if TYPE_CHECKING:
 
 
 class RoutingHints(BaseModel):
-    """The entity types that a pack holds, for choosing the packs to search.
-
-    ``type_prefixes`` is ordered. ``country_relation_prefixes`` is a set of
-    relation-target prefixes, such as ``frozenset({'country/'})``.
-    """
+    """The entity types that a pack holds, for choosing the packs to search."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -41,22 +37,6 @@ class RoutingHints(BaseModel):
         description=(
             "Whether the pack's short names are abbreviations written in capitals, "
             "so that the words 'in' and 'Aus' do not mean one of them."
-        ),
-    )
-    country_relation_prefixes: frozenset[str] = Field(
-        default_factory=frozenset,
-        description=(
-            "Relation target prefixes that identify country-relation targets "
-            "(e.g. frozenset({'country/'}))."
-        ),
-    )
-    country_scoped_type_prefixes: frozenset[str] = Field(
-        default_factory=frozenset,
-        description=(
-            "Entity-type prefixes for which a COUNTRY refinement hint is "
-            "meaningful (e.g. geographic types). Empty (the default) means a "
-            "country hint is only offered when an entity carries explicit "
-            "country metadata (a country_code attribute or a country relation)."
         ),
     )
 

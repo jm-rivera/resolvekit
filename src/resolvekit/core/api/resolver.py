@@ -96,6 +96,7 @@ from resolvekit.core.api.query.match_policy import (
 )
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.query.prepare import QueryPreparer
+from resolvekit.core.api.query.refinements import checked_refinements
 from resolvekit.core.api.resolver_spec import (
     DEFAULT_CACHE_SIZE,
     DEFAULT_MAX_QUERY_LENGTH,
@@ -2527,6 +2528,11 @@ class Resolver:
         """Read the record of a result whose caller did not ask for the entity."""
         with Operation(self):
             return self._code_lookup.get_entity(pack_id, entity_id)
+
+    def _refine(self, result: ResolutionResult) -> dict[str, ResolutionContext]:
+        """Return the contexts of ``result.refinements()``."""
+        with Operation(self):
+            return checked_refinements(self, result)
 
     def _hydrate(
         self,
