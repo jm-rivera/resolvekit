@@ -20,6 +20,7 @@ from resolvekit.core.api.output_spec import UNSET
 if TYPE_CHECKING:
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model.crosswalk import Crosswalk
 
 _REGISTERED: bool = False
 
@@ -66,8 +67,10 @@ def register() -> None:
             not_found: str = "null",
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
+            timeout: float | None = None,
         ) -> pl.Expr:
             """Resolve column values and pivot to a code or attribute.
 
@@ -101,10 +104,16 @@ def register() -> None:
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input string.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                crosswalk: Reviewed mappings that bypass resolution. Not supported
+                    together with per-row context. See :func:`resolvekit.bulk`.
                 min_tier: Weakest kind of match to accept: ``"exact"``,
                     ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
                 prefer_types: Entity types that break a tie. See
                     :func:`resolvekit.bulk`.
+                timeout: Time budget in seconds for each batch that Polars passes
+                    in. That is the whole column, or one group in a grouped or
+                    windowed expression. The clock starts when the batch runs.
+                    See :func:`resolvekit.bulk`.
 
             Returns:
                 Polars ``Expr`` of pivot values.
@@ -115,14 +124,23 @@ def register() -> None:
                 _is_per_row_value,
                 _to_plain_list,
             )
-            from resolvekit.core.api.bulk.rows import _validate_row_policies
+            from resolvekit.core.api.bulk.rows import (
+                _check_crosswalk_context,
+                _context_has_per_row_value,
+                _validate_row_policies,
+            )
             from resolvekit.core.api.output_spec import compile_output_spec
             from resolvekit.core.api.query.context import _validate_context_keys
             from resolvekit.core.api.query.match_policy import match_policy_options
+            from resolvekit.core.catalogue.options import check_timeout
 
             # Raise configuration errors directly, before Polars can wrap them.
             _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
             match_policy_options(min_tier, prefer_types)
+            if timeout is not None:
+                check_timeout(timeout)
+            if _context_has_per_row_value(context):
+                _check_crosswalk_context(crosswalk)
             resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
@@ -183,8 +201,10 @@ def register() -> None:
                     not_found=not_found,
                     on_error=on_error,
                     on_ambiguous=on_ambiguous,
+                    crosswalk=crosswalk,
                     min_tier=min_tier,
                     prefer_types=prefer_types,
+                    timeout=timeout,
                 )
                 if on_error == "keep":
                     result = [None if value is None else str(value) for value in result]

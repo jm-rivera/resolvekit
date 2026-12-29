@@ -18,6 +18,7 @@ from resolvekit.core.api.output_spec import UNSET
 if TYPE_CHECKING:
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model.crosswalk import Crosswalk
 
 _REGISTERED: bool = False
 
@@ -63,8 +64,10 @@ def register() -> None:
             not_found: str = "null",
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
+            timeout: float | None = None,
         ) -> pd.Series:
             """Resolve the Series and pivot to a code or attribute.
 
@@ -90,9 +93,13 @@ def register() -> None:
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                crosswalk: Reviewed mappings that bypass resolution. See
+                    :func:`resolvekit.bulk`.
                 min_tier: Weakest kind of match to accept: ``"exact"``,
                     ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
                 prefer_types: Entity types that break a tie. See
+                    :func:`resolvekit.bulk`.
+                timeout: Time budget in seconds shared by all rows. See
                     :func:`resolvekit.bulk`.
 
             Returns:
@@ -106,8 +113,10 @@ def register() -> None:
                 not_found=not_found,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
+                crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,
+                timeout=timeout,
             )
 
         def bulk(
@@ -121,8 +130,10 @@ def register() -> None:
             not_found: str = "null",
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
+            timeout: float | None = None,
         ) -> object:
             """Run bulk resolution on the Series.
 
@@ -149,9 +160,13 @@ def register() -> None:
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                crosswalk: Reviewed mappings that bypass resolution. See
+                    :func:`resolvekit.bulk`.
                 min_tier: Weakest kind of match to accept: ``"exact"``,
                     ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
                 prefer_types: Entity types that break a tie. See
+                    :func:`resolvekit.bulk`.
+                timeout: Time budget in seconds shared by all rows. See
                     :func:`resolvekit.bulk`.
 
             Returns:
@@ -171,8 +186,10 @@ def register() -> None:
                 not_found=not_found,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
+                crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,
+                timeout=timeout,
             )
 
     _REGISTERED = True
