@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, TypeAdapter
+from pydantic import Field, TypeAdapter, model_validator
 
+from resolvekit.core.util.saved_format import check_format_version
 from resolvekit.evals._execution.custom import EvaluationCase
 from resolvekit.evals._inputs.collections import ParseCase, Span, SuggestCase
 from resolvekit.evals._inputs.resolution import Case, Expectation, Resolved
@@ -37,8 +38,16 @@ def _case(
 
 
 class DatasetDocument(_Evidence):
+    version: Literal[1] = 1
     cases: tuple[dict[str, Any], ...]
     pack_id: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_version(cls, value: Any) -> Any:
+        if isinstance(value, dict) and "version" in value:
+            check_format_version(value["version"], kind="dataset")
+        return value
 
     def build_cases(self) -> Iterator[EvaluationCase]:
         for index, row in enumerate(self.cases):

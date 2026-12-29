@@ -10,7 +10,8 @@ import pytest
 # Snapshot the real manifest iterators at import time so individual tests
 # can opt back into them (see :func:`restore_real_manifest_iterators`).
 import resolvekit.core.module_registry as _registry_mod
-from resolvekit.core.errors import DataModuleNotFoundError
+from resolvekit import Resolver
+from resolvekit.core.errors import DataModuleNotFoundError, IncompatibleVersionError
 from resolvekit.core.module_registry import (
     _reset_registrations,
     get_module_path,
@@ -104,6 +105,28 @@ class TestModuleRegistry:
 
         with pytest.raises(DataModuleNotFoundError):
             get_module_path("geo.countries")
+
+    @pytest.mark.parametrize("extra", [{}, {"later": True}])
+    def test_module_from_a_later_version_is_named_when_requested(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        extra: dict[str, bool],
+    ) -> None:
+        readable = _make_module_dir(tmp_path / "a", module_id="geo.countries")
+        later = _make_module_dir(tmp_path / "b", module_id="geo.later")
+        path = later / "metadata.json"
+        metadata = json.loads(path.read_text())
+        path.write_text(json.dumps(metadata | {"entity_schema_version": "2.0"} | extra))
+        register_module("geo.countries", readable)
+        register_module("geo.later", later)
+
+        assert list(list_available_modules()) == ["geo.countries"]
+        assert "entity_schema_version 2.0" in caplog.text
+        with pytest.raises(IncompatibleVersionError):
+            get_module_path("geo.later")
+        with pytest.raises(IncompatibleVersionError):
+            Resolver.from_modules(module_ids=["geo.later"])
 
     def test_list_available_modules_includes_entry_points(
         self,

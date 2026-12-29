@@ -19,7 +19,6 @@ from resolvekit.core.datapack import (
 )
 from resolvekit.core.errors import (
     IncompatibleFeatureSchemaError,
-    IncompatibleVersionError,
     MissingModuleDependencyError,
     OverlayConstraintError,
 )
@@ -93,7 +92,7 @@ class OverlayLoader:
         Raises:
             FileNotFoundError: If directory or required files missing
             MissingModuleDependencyError: If overlay's base modules are missing
-            IncompatibleVersionError: If major version mismatch with base
+            IncompatibleVersionError: If the entity schema is not supported
             ValueError: If metadata invalid
         """
         loaded = self._base_loader.load(path)
@@ -216,25 +215,16 @@ class OverlayLoader:
         overlay_version: str,
         overlay_id: str,
     ) -> None:
-        """Check version compatibility between base and overlay.
+        """Warn about an overlay with a newer schema than its base.
+
+        The loader has already refused a pack with another major version.
 
         Args:
             base_version: Base pack entity schema version
             overlay_version: Overlay pack entity schema version
             overlay_id: Overlay pack ID (for error messages)
-
-        Raises:
-            IncompatibleVersionError: If major version mismatch
         """
         check = check_version_compatibility(base_version, overlay_version)
-
-        if not check.compatible:
-            raise IncompatibleVersionError(
-                base_version=base_version,
-                overlay_version=overlay_version,
-                field="entity_schema_version",
-            )
-
         if check.warning:
             logger.warning(
                 "Version mismatch for %s: %s (base: %s, overlay: %s)",
