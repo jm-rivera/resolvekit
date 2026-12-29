@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+import functools
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
@@ -223,9 +224,11 @@ def open_sources(
     *,
     warm: bool,
     overlays: Sequence[Overlay] = (),
-    bindings: Mapping[str, object] | None = None,
+    read_overlays: Callable[[], Mapping[str, list[dict[str, Any]]]] = dict,
 ) -> tuple[Resolver, dict[str, ByodBuildOutcome]]:
     """Open datapack directories and tables together, in the order given.
+
+    ``read_overlays`` gives the rows of each overlay, by input name.
 
     Returns the resolver and the build outcome of each overlay, by input name. The
     resolver owns the private builds, and a failed open deletes them.
@@ -259,7 +262,7 @@ def open_sources(
                     "List only the modules, datapacks and tables of that domain"
                 )
             domain, stores = next(iter(domains.items()))
-            tables = _freeze_all(overlays, bindings or {})
+            tables = read_overlays()
             _, normalizer = _builder_for_domain(domain)
             for layer in overlays:
                 with _named_in_errors(layer.input):
@@ -338,6 +341,11 @@ def open_recipe(
     selections = [s.ids for s in spec.sources if isinstance(s, Modules)]
     parts: list[str | Path | RecordTable] = [*_selected_module_paths(selections)]
     tables = _freeze_all(spec._tables(), bindings)
+    read_overlays = functools.cache(
+        functools.partial(_freeze_all, spec.overlays, bindings)
+    )
+    if tables:
+        read_overlays()  # Report a bad overlay before building a table.
     for source in spec.sources:
         if isinstance(source, Datapacks):
             parts.extend(source.paths)
@@ -351,5 +359,5 @@ def open_recipe(
         options.factory_kwargs(),
         warm=options.warm,
         overlays=spec.overlays,
-        bindings=bindings,
+        read_overlays=read_overlays,
     )

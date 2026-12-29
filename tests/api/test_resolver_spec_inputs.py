@@ -250,6 +250,13 @@ def test_names_and_declared_ids_are_checked_in_each_row() -> None:
     ]
     assert missing.value.table == invalid.value.table == "companies"
 
+    # Every table is read before the first one is built.
+    overlay = Overlay("codes", link_on=["name"], add_codes=["reg"])
+    spec = ResolverSpec(sources=[_company_source()], overlays=[overlay], warm=False)
+    codes = [{"name": "Lunar Supply"}]
+    with pytest.raises(ValueError, match=r"'codes' is missing column 'reg'"):
+        Resolver.from_spec(spec, inputs={"companies": rows, "codes": codes})
+
 
 def test_lazy_frame_requires_explicit_collection() -> None:
     polars = pytest.importorskip("polars")
