@@ -265,20 +265,22 @@ def _matching_options(capabilities: Sequence[Capability] | _Unset) -> MatchingOp
 
 
 def _refuse_confidence_threshold[**P, T](
-    constructor: Callable[P, T],
-) -> Callable[P, T]:
+    replacement: str,
+) -> Callable[[Callable[P, T]], Callable[P, T]]:
     """Name the replacement for the removed ``confidence_threshold`` argument."""
 
-    @wraps(constructor)
-    def checked(*args: P.args, **kwargs: P.kwargs) -> T:
-        if "confidence_threshold" in kwargs:
-            raise TypeError(
-                "there is no confidence_threshold argument; "
-                f"use {THRESHOLD_REPLACEMENT}"
-            )
-        return constructor(*args, **kwargs)
+    def decorate(constructor: Callable[P, T]) -> Callable[P, T]:
+        @wraps(constructor)
+        def checked(*args: P.args, **kwargs: P.kwargs) -> T:
+            if "confidence_threshold" in kwargs:
+                raise TypeError(
+                    f"there is no confidence_threshold argument; {replacement}"
+                )
+            return constructor(*args, **kwargs)
 
-    return checked
+        return checked
+
+    return decorate
 
 
 class Resolver:
@@ -307,7 +309,7 @@ class Resolver:
         result = resolver.resolve("US")
     """
 
-    @_refuse_confidence_threshold
+    @_refuse_confidence_threshold("set it on the decision policy of the runner")
     def __init__(
         self,
         runner: ResolverBackend,
@@ -1576,7 +1578,7 @@ class Resolver:
         }
 
     @classmethod
-    @_refuse_confidence_threshold
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_datapacks(
         cls,
         *,
@@ -1643,7 +1645,7 @@ class Resolver:
         )
 
     @classmethod
-    @_refuse_confidence_threshold
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_modules(
         cls,
         *,
@@ -1725,7 +1727,7 @@ class Resolver:
         )
 
     @classmethod
-    @_refuse_confidence_threshold
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def auto(
         cls,
         *,
@@ -1814,7 +1816,7 @@ class Resolver:
     )
 
     @classmethod
-    @_refuse_confidence_threshold
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def lite(
         cls,
         *,
@@ -3796,7 +3798,7 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
-    @_refuse_confidence_threshold
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_records(
         cls,
         data: Any,

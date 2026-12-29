@@ -124,7 +124,6 @@ def test_bad_plan_fails_without_losing_baseline(selection):
 @pytest.mark.parametrize(
     "constructor",
     [
-        Resolver,
         Resolver.auto,
         Resolver.lite,
         Resolver.from_modules,
@@ -135,6 +134,9 @@ def test_bad_plan_fails_without_losing_baseline(selection):
 def test_threshold_argument_names_its_replacement(constructor):
     with pytest.raises(TypeError, match=r"ConfidenceThreshold\(\.\.\.\)"):
         constructor(confidence_threshold=None)
+    # Resolver() takes a runner and no capabilities.
+    with pytest.raises(TypeError, match="decision policy of the runner"):
+        Resolver(confidence_threshold=None)
 
 
 def test_capabilities_cannot_be_none():
