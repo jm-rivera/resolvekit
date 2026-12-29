@@ -196,13 +196,13 @@ Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle
 Opening a bundle always checks its data files and settings, and an invalid bundle raises
 `resolvekit.errors.BundleError`. Bundles, recipes and comparisons that an earlier
 development version saved still open, except those with a `SourceCapability` and bundles with overlays.
-A report from an earlier development version opens, but it cannot be compared with a new run if it has a parse case or a case with a `ResolutionContext`.
+A report from an earlier development version opens, but it cannot be compared with a new run if it has a parse case, a case with a `ResolutionContext`, or an `Ambiguous()` label without candidates.
 If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
 Pass `strict=True` to raise `BundleError` instead.
 
 **Added.** Full evaluation reports and dataset files have a `version`, which is 1. Bundles and reports stay valid when a later version adds an optional field, because their digests cover the saved JSON. A recipe, dataset, report or bundle in an unknown format raises an error that names its version, before any error about its fields.
 
-**Changed behaviour.** Opening a data pack whose `entity_schema_version` has another major version raises `IncompatibleVersionError`. Only overlays were checked before, so a base pack from a later version could open and find no matches. The error now has `module_id`, `field`, `found` and `supported` in place of `base_version` and `overlay_version`. A pack that needs a later resolvekit now raises `DataPackRuntimeVersionError` even if it has fields that this version does not know. Without a request for it by ID, an installed module that cannot be read is skipped with a logged warning.
+**Changed behaviour.** Opening a data pack whose `entity_schema_version` has another major version raises `IncompatibleVersionError`. Only overlays were checked before, so a base pack from a later version could open and find no matches. The error now has `module_id`, `field`, `found` and `supported` in place of `base_version` and `overlay_version`. A pack that needs a later resolvekit now raises `DataPackRuntimeVersionError` even if it has fields that this version does not know. Without a request for it by ID, an installed module that fails either version check is skipped with a logged warning.
 
 **Added.** `RecordSource(codes=...)` and `Overlay(add_codes=...)` accept a `{"system": "column"}` mapping, and `Overlay` accepts `columns=`, as `Resolver.from_records()` and `Resolver.augment()` do.
 
