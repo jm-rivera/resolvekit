@@ -32,6 +32,7 @@ import importlib.resources
 import json
 import re
 import unicodedata
+from array import array
 from collections.abc import Collection, Iterator
 from functools import cache, lru_cache
 from itertools import combinations
@@ -42,6 +43,7 @@ from rapidfuzz.distance import OSA
 from resolvekit.core.parse._store_cache import StoreCache, drop_entries, entries_for
 from resolvekit.core.parse.offsets import normalize_aligned
 from resolvekit.core.util.normalization import NormalizationProfile
+from resolvekit.core.util.string_table import StringTable
 
 if TYPE_CHECKING:
     from resolvekit.core.store.interface import EntityStore
@@ -185,10 +187,21 @@ class SpellingIndex:
                 self.names[name] = kept
 
         self._max_length = max(map(len, self.names), default=0) + _MAX_EDITS
-        self._by_prefix: dict[str, list[str]] = {}
+        # Many names share a prefix. Each keeps its own list of names.
+        by_prefix: dict[str, list[str]] = {}
         for name in self.names:
-            for variant in _deletions(name[:_PREFIX_LENGTH]):
-                self._by_prefix.setdefault(variant, []).append(name)
+            by_prefix.setdefault(name[:_PREFIX_LENGTH], []).append(name)
+        self._by_prefix = list(by_prefix.values())
+        # Row in _variants -> the number of the prefix that it comes from.
+        self._variant_prefixes = array("I")
+
+        def variants() -> Iterator[str]:
+            for number, prefix in enumerate(by_prefix):
+                found = _deletions(prefix)
+                self._variant_prefixes.extend([number] * len(found))
+                yield from found
+
+        self._variants = StringTable(variants())
         # Text repeats its words, so most prefixes come up again.
         self._near = lru_cache(maxsize=_NEAR_CACHE_SIZE)(self._names_near)
 
@@ -252,7 +265,8 @@ class SpellingIndex:
         names = frozenset(
             name
             for variant in _deletions(prefix)
-            for name in self._by_prefix.get(variant, ())
+            for row in self._variants.find(variant)
+            for name in self._by_prefix[self._variant_prefixes[row]]
         )
         return names, max(map(len, names), default=-_MAX_EDITS)
 
