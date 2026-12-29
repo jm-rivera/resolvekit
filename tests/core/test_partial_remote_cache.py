@@ -17,7 +17,6 @@ import pytest
 from resolvekit import Resolver
 from resolvekit.core.api.loading import module_catalog
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
-from resolvekit.core.errors import DataPackNotAvailableError
 
 
 def _metadata(
@@ -48,24 +47,6 @@ def _metadata(
             ),
         }
     return DataPackMetadata(**kwargs)
-
-
-def test_from_datapacks_preflight_skips_uncached_excluded_domain(
-    tmp_path, monkeypatch, geo_test_datapack
-):
-    monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
-    monkeypatch.setattr("resolvekit.core.remote.is_cached", lambda metadata: False)
-    remote = tmp_path / "uncached"
-    remote.mkdir()
-    _metadata("org.remote", distribution="remote").to_file(remote / "metadata.json")
-
-    with Resolver.from_datapacks(
-        datapack_paths=[remote, geo_test_datapack], domains=["geo"], warm=False
-    ) as resolver:
-        assert resolver.domains == ["geo"]
-
-    with pytest.raises(DataPackNotAvailableError, match=r"org\.remote"):
-        Resolver.from_datapacks(datapack_paths=[remote, geo_test_datapack], warm=False)
 
 
 @pytest.fixture()
@@ -157,7 +138,7 @@ class TestValidateModuleDependencies:
             "geo.countries": _loaded_pack(countries, tmp_path / "geo_countries"),
         }
         # geo.admin2 is declared but remote-and-uncached: no error.
-        module_catalog._validate_module_dependencies(base_packs, {}, set())
+        module_catalog._validate_module_dependencies(base_packs, {})
 
     def test_remote_cached_dependency_is_soft(self, fake_registry, tmp_path):
         meta = fake_registry(
@@ -171,7 +152,7 @@ class TestValidateModuleDependencies:
         base_packs = {"geo.admin1": _loaded_pack(meta, tmp_path / "geo_admin1")}
         # geo.admin2 is remote and never auto-loaded, so its absence is soft
         # whether or not it is cached.
-        module_catalog._validate_module_dependencies(base_packs, {}, set())
+        module_catalog._validate_module_dependencies(base_packs, {})
 
     def test_bundled_dependency_not_loaded_is_soft(self, fake_registry, tmp_path):
         meta = fake_registry(
@@ -185,7 +166,7 @@ class TestValidateModuleDependencies:
         }
         # module_dependencies are advisory, so a selection without the declared
         # org.institutions is accepted although the registry has that module.
-        module_catalog._validate_module_dependencies(base_packs, {}, set())
+        module_catalog._validate_module_dependencies(base_packs, {})
 
     def test_uninstalled_dependency_is_soft(self, fake_registry, tmp_path):
         meta = fake_registry(
@@ -198,7 +179,7 @@ class TestValidateModuleDependencies:
         # The registry cannot tell an uninstalled dependency from a typo, and
         # partial installs are supported, so neither blocks loading. The release
         # pipeline checks pack integrity.
-        module_catalog._validate_module_dependencies(base_packs, {}, set())
+        module_catalog._validate_module_dependencies(base_packs, {})
 
 
 class TestResolveRequestedModulePaths:

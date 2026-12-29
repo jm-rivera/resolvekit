@@ -155,7 +155,7 @@ def test_a_view_of_a_closed_resolver_raises() -> None:
         lambda **kw: Resolver.from_modules(module_ids=["geo.countries"], **kw),
         lambda **kw: Resolver.from_datapacks(datapack_paths=["unused"], **kw),
         lambda **kw: Resolver.from_records([{"name": "A"}], name="name", **kw),
-        lambda **kw: Resolver.from_spec({"source": "lite"}, **kw),
+        lambda **kw: Resolver.from_spec({"sources": [{"type": "modules"}]}, **kw),
     ],
     ids=["init", "auto", "lite", "modules", "datapacks", "records", "spec"],
 )

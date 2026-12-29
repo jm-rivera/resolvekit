@@ -7,9 +7,10 @@ from pathlib import Path
 
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import ExactMatching
+from resolvekit.specs import Modules
 
 spec = ResolverSpec(
-    module_ids=["geo.countries"],
+    sources=[Modules("geo.countries")],
     capabilities=[ExactMatching()],
 )
 recipe_path = Path("countries.json")
@@ -20,26 +21,76 @@ print(resolver.resolve("France", to="iso3"))  # FRA
 resolver.close()
 ```
 
-Pass exactly one of `module_ids`, `datapack_paths`, or `records` to infer the source. Use `source="auto"` for local discovery or `source="lite"` for the curated set. The lite source also accepts `module_ids`. Explicit `"modules"` and `"datapacks"` sources accept their corresponding selector. Relative pack paths are interpreted from the process working directory.
+`sources` lists the data to load:
 
-In Python, selectors take lists or tuples and are stored as tuples. JSON uses arrays and needs an explicit `source`. `ResolverSpec.model_json_schema()` describes the wire format. Pass runtime options such as a custom normalizer or trace sink to `Resolver.from_spec()` in Python.
+| Source | Data |
+| --- | --- |
+| `Modules()` | The modules that `Resolver.auto()` loads |
+| `Modules(["geo.countries", "geo.regions"])` | Installed modules by ID |
+| `Datapacks(["packs/projects"])` | Datapack directories. Relative paths start from the working directory |
+| `RecordSource("projects", name="title")` | A table that you pass when you open the recipe |
+
+For the data of `Resolver.lite()`, list its modules: `Modules(["geo.countries", "geo.regions", "geo.continents", "geo.continental_unions"])`.
+
+In Python, lists and tuples are stored as tuples. JSON uses arrays, and each source has a `type`: `"modules"`, `"datapacks"` or `"records"`. `ResolverSpec.model_json_schema()` describes the wire format. Pass runtime options such as a custom normalizer or trace sink to `Resolver.from_spec()` in Python.
 
 Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capabilities are saved by type, with their settings. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding.
 
 A recipe also stores the texts that never match in `resolve()`, `bulk()`, `parse()` and `parse_bulk()`. `snap()` skips a candidate given as such a text. A text of more than 20 characters is never blocked. Set them with `sentinel_blocklist=SentinelBlocklist(extra={"missing", "see note"})`, or pass `None` to block nothing. `parse()` and `parse_bulk()` apply the default blocklist as well, also with `None`. JSON holds the full list of blocked texts, or `null`. A recipe without the field opens with the default blocklist of the installed version.
 
+## Combine sources
+
+One resolver can hold installed modules, datapacks and your own tables. This one finds countries and projects, in any call:
+
+```
+country/KEN
+projects/P1
+['projects/P1', 'country/KEN']
+```
+
+```python
+from resolvekit import Resolver, ResolverSpec
+from resolvekit.specs import Modules, RecordSource
+
+spec = ResolverSpec(
+    sources=[
+        Modules("geo.countries"),
+        RecordSource("projects", name="title", id="code", domain="projects"),
+    ],
+)
+projects = [{"code": "P1", "title": "Harbour bridge"}]
+with Resolver.from_spec(spec, inputs={"projects": projects}) as resolver:
+    print(resolver.resolve_id("Kenya"))
+    print(resolver.resolve_id("Harbour bridge"))
+    found = resolver.parse("The Harbour bridge in Kenya")
+    print([mention.entity_id for mention in found.entities])
+```
+
+Each table needs an input name and an entity-ID prefix of its own. The prefix is `namespace=`, or `domain=` if you omit it. Two tables can share a domain when their namespaces differ:
+
+```python
+RecordSource("projects", name="title", id="code", domain="projects")
+RecordSource("archive", name="title", id="code", domain="projects", namespace="archive")
+```
+
+A table with `domain="geo"` or `domain="org"` joins the bundled places or organizations, and uses their matching rules. Opening raises `ModuleConflictError` if two sources of one domain have the same entity ID.
+
+The modules load first, in a fixed order. The other sources follow in the order given.
+
 ## Rebind named tables
 
-Use `RecordSource` to name a base input and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities once, after applying the last overlay. Overlays require one selected domain, so filter a multi-domain base to one domain in the recipe.
+Use `RecordSource` to name a base table and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities once, after applying the last overlay. A recipe with overlays needs sources of one domain.
 
 ```python
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.specs import Overlay, RecordSource
 
 spec = ResolverSpec(
-    records=RecordSource(
-        "companies", id="key", name="name", namespace="company", codes=["reg"]
-    ),
+    sources=[
+        RecordSource(
+            "companies", id="key", name="name", namespace="company", codes=["reg"]
+        )
+    ],
     overlays=[Overlay("updates", link_on=["reg"], add_aliases=["nickname"])],
 )
 

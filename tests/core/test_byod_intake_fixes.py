@@ -24,9 +24,7 @@ def test_missing_mapped_name_column_raises(link_on: list[str] | None) -> None:
 
 
 def test_augment_missing_mapped_name_column_raises(tmp_path: Path) -> None:
-    r0 = Resolver.from_datapacks(
-        datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
-    )
+    r0 = Resolver.from_datapacks(datapack_paths=[_write_geo_base(tmp_path)])
     with pytest.raises(ValueError, match="'cuontry' not found"):
         r0.augment(
             [{"country": "France"}], link_on=["name"], columns={"name": "cuontry"}
@@ -34,9 +32,7 @@ def test_augment_missing_mapped_name_column_raises(tmp_path: Path) -> None:
 
 
 def _mint_repeated(tmp_path: Path, rows: list[dict[str, str]]) -> AugmentResult:
-    r0 = Resolver.from_datapacks(
-        datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
-    )
+    r0 = Resolver.from_datapacks(datapack_paths=[_write_geo_base(tmp_path)])
     return r0.augment(
         rows,
         link_on=["iso3"],
@@ -78,9 +74,7 @@ def test_repeated_explicit_id_mints_keep_first_value(tmp_path: Path) -> None:
 
 
 def test_alias_only_mint_takes_first_non_empty_alias(tmp_path: Path) -> None:
-    r0 = Resolver.from_datapacks(
-        datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
-    )
+    r0 = Resolver.from_datapacks(datapack_paths=[_write_geo_base(tmp_path)])
     report = r0.augment(
         [{"iso3": "ZZZ", "short": "", "long": "Zedonia Republic", "alt": "Zed"}],
         link_on=["iso3"],
