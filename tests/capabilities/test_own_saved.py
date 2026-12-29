@@ -258,6 +258,12 @@ class Passed(Capability):
 
 
 @dataclass(frozen=True)
+class Suffix:
+    text: str
+    kind: str = field(init=False, default="suffix")
+
+
+@dataclass(frozen=True)
 class Live(Capability):
     version = "1"
     client: object
@@ -272,9 +278,10 @@ class Live(Capability):
         Live(object()),
         Live(math.inf),
         Live({"a": [math.nan]}),
+        Live(Suffix("a")),
         Passed("a"),
     ],
-    ids=["object", "infinite", "nan", "init_var"],
+    ids=["object", "infinite", "nan", "computed", "init_var"],
 )
 def test_what_json_cannot_hold_is_not_saved(live):
     name = type(live).__name__

@@ -343,7 +343,7 @@ with Resolver.from_spec(
 
 `Resolver.from_bundle(path, capability_types=[...])` works the same way. Opening raises `CapabilityBindingError` if a class is missing, if it does not accept the saved settings, or if its `version`, `hint_keys` or `overrides_stored` differs from the saved one. You can pass classes that the file does not use.
 
-A field can hold a live object such as a client, but that resolver cannot be saved and has no fingerprint. Fields must hold values that JSON can store for both, so an infinite number or NaN is refused too. A field with `init=False` is not saved, because the class computes it again. Two different classes in one selection need different names. Keep an open client or an index in the object that `open()` yields.
+A field can hold a live object such as a client, but that resolver cannot be saved and has no fingerprint. Fields must hold values that JSON can store for both, so an infinite number or NaN is refused too. A field of the capability with `init=False` is not saved, because the class computes it again. Annotate it as `object` if Pydantic does not know its type. Two different classes in one selection need different names. Keep an open client or an index in the object that `open()` yields.
 
 ## Test it
 

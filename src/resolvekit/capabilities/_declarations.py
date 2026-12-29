@@ -546,7 +546,8 @@ def settings_of(capability: Capability) -> dict[str, Any]:
     except (PydanticUserError, PydanticSerializationError) as error:
         raise ValueError(
             f"Capability {capability.name!r} cannot be saved, because a field holds a "
-            "live object. Give it settings, and create the object in open()"
+            f"live object or a value of another type than it declares: {error}. Create "
+            "live objects in open()"
         ) from error
     return _canonical(capability, saved, capability.name)
 
@@ -554,11 +555,11 @@ def settings_of(capability: Capability) -> dict[str, Any]:
 def _canonical(value: object, saved: Any, path: str) -> Any:
     """Return *saved*, the JSON form of *value*, in a form that can be read again.
 
-    Sets are sorted, because their order differs between processes. Fields that the
-    constructor of a dataclass does not take are left out.
+    Sets are sorted, because their order differs between processes.
 
     Raises:
-        ValueError: If *value* holds an infinite number or NaN, which JSON lacks.
+        ValueError: If *value* holds an infinite number or NaN, which JSON lacks, or a
+            dataclass with a saved field that its constructor does not take.
     """
     # An author can choose to save such a number as text.
     if (
@@ -572,6 +573,14 @@ def _canonical(value: object, saved: Any, path: str) -> Any:
         )
     if isinstance(value, RootModel):
         return _canonical(value.root, saved, path)
+    if is_dataclass(value) and not isinstance(value, type) and isinstance(saved, dict):
+        # Such a field can tell two classes apart, so it cannot be left out either.
+        computed = {one.name for one in fields(value) if not one.init}
+        if refused := sorted(computed & saved.keys()):
+            raise ValueError(
+                f"Capability setting {path} cannot be saved, because the constructor of "
+                f"{type(value).__name__} does not take {', '.join(refused)}"
+            )
     if isinstance(saved, dict):
         # JSON keys are text, so the values are paired by their order.
         held = (
@@ -579,15 +588,9 @@ def _canonical(value: object, saved: Any, path: str) -> Any:
             if isinstance(value, Mapping)
             else [getattr(value, name, None) for name in saved]
         )
-        left_out = (
-            {one.name for one in fields(value) if not one.init}
-            if is_dataclass(value) and not isinstance(value, type)
-            else ()
-        )
         return {
             name: _canonical(one, inner, f"{path}.{name}")
             for (name, inner), one in _paired(saved.items(), held)
-            if name not in left_out
         }
     if isinstance(saved, list):
         held = value if isinstance(value, Collection) else ()
