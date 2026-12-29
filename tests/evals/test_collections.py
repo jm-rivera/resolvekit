@@ -25,7 +25,6 @@ TERN = Resolved(pack_id="custom", entity_id="company/B28")
 
 
 def test_parse_matches_original_unicode_offsets_and_qualified_links():
-    pytest.importorskip("ahocorasick_rs")
     text = "😀 Aster Boats joins Tern Tools."
     first = Span(start=2, end=13, identity=ASTER)
     second = Span(start=20, end=30, identity=TERN)
@@ -49,7 +48,6 @@ def test_parse_matches_original_unicode_offsets_and_qualified_links():
 
 
 def test_explicit_nil_and_parse_failure_never_conflate(monkeypatch):
-    pytest.importorskip("ahocorasick_rs")
     expected = [Span(start=0, end=11)]
     with companies() as resolver:
         needle = "Aster Boats"
@@ -95,7 +93,6 @@ def test_suggestion_rank_and_negative_prefix_metrics():
 
 
 def test_entities_the_catalogue_lacks_count_as_misses():
-    pytest.importorskip("ahocorasick_rs")
     checks = Dataset(
         cases=[
             ParseCase("Aster Boats", expected=[Span(start=0, end=11, identity=ASTER)]),
@@ -273,7 +270,6 @@ def test_suggestion_infix_failure_is_kept_alongside_prefix_hits(monkeypatch):
 def test_parse_keeps_incomplete_link_evidence_even_if_a_span_is_discarded(monkeypatch):
     from resolvekit.core.parse import detect
 
-    pytest.importorskip("ahocorasick_rs")
     unresolved = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
         reasons=(ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
@@ -385,7 +381,6 @@ def test_suggestion_deadline_distinguishes_latency_from_truncated_retrieval(
 
 
 def test_completed_parse_over_budget_keeps_links_and_records_latency(monkeypatch):
-    pytest.importorskip("ahocorasick_rs")
     from resolvekit.core.parse import automaton
     from resolvekit.evals._execution import collections
 
@@ -413,7 +408,6 @@ def test_completed_parse_over_budget_keeps_links_and_records_latency(monkeypatch
 
 
 def test_parse_with_a_failed_lookup_is_indeterminate(monkeypatch):
-    pytest.importorskip("ahocorasick_rs")
     from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
 
     with companies() as resolver:
@@ -434,7 +428,6 @@ def test_parse_with_a_failed_lookup_is_indeterminate(monkeypatch):
 
 
 def test_parse_warm_up_ignores_the_default_timeout(monkeypatch):
-    pytest.importorskip("ahocorasick_rs")
     from resolvekit.core.parse import automaton
     from resolvekit.evals._execution import collections
 
@@ -489,8 +482,6 @@ def test_collection_call_keeps_admission_during_country_lookup(monkeypatch, oper
     from resolvekit import Resolver
     from resolvekit.core.api.query import context as core_context
 
-    if operation == "parse":
-        pytest.importorskip("ahocorasick_rs")
     lookup = core_context._resolve_country_name
 
     def close_during_lookup(name, resolver, deadline=None):
@@ -526,7 +517,6 @@ def test_collection_evaluation_cannot_bypass_public_overrides(monkeypatch):
 
 
 def test_ignored_nil_covers_ambiguous_mentions(monkeypatch):
-    pytest.importorskip("ahocorasick_rs")
     tied = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS, reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,)
     )

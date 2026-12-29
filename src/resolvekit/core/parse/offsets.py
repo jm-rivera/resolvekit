@@ -65,10 +65,11 @@ from resolvekit.core.util.normalization import (
     NormalizationProfile,
 )
 
-# Whitespace / punctuation / digit patterns — mirrors TextNormalizer exactly.
-_WHITESPACE: re.Pattern[str] = re.compile(r"\s+")
-_PUNCTUATION: re.Pattern[str] = re.compile(r"[^\w\s\-']")
-_DIGITS: re.Pattern[str] = re.compile(r"\d")
+# Give the same text as the patterns of TextNormalizer. A single space is already
+# collapsed, so the first one leaves it out.
+_WHITESPACE: re.Pattern[str] = re.compile(r"[^\S ]\s*| \s+")
+_PUNCTUATION: re.Pattern[str] = re.compile(r"[^\w\s\-']+")
+_DIGITS: re.Pattern[str] = re.compile(r"\d+")
 _HTML_ENTITY_RE: re.Pattern[str] = re.compile(
     r"&(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#x[0-9a-fA-F]+);"
 )
@@ -127,36 +128,29 @@ def _apply_regex_sub(
     leading/trailing dropped chars are absorbed correctly.  Characters outside
     matches are copied 1:1.
     """
-    out_chars: list[str] = []
+    out: list[str] = []
     out_starts: list[int] = []
     out_ends: list[int] = []
     cursor = 0
 
     for m in pattern.finditer(text):
-        # Copy verbatim chars before this match.
-        for i in range(cursor, m.start()):
-            out_chars.append(text[i])
-            out_starts.append(starts[i])
-            out_ends.append(ends[i])
+        # Copy the text before this match.
+        out.append(text[cursor : m.start()])
+        out_starts += starts[cursor : m.start()]
+        out_ends += ends[cursor : m.start()]
 
         # All replacement chars inherit the match's raw span.
-        raw_start = starts[m.start()]
-        raw_end = ends[m.end() - 1]
-        repl: str = replacement_fn(m)
-        for ch in repl:
-            out_chars.append(ch)
-            out_starts.append(raw_start)
-            out_ends.append(raw_end)
+        repl = replacement_fn(m)
+        out.append(repl)
+        out_starts += [starts[m.start()]] * len(repl)
+        out_ends += [ends[m.end() - 1]] * len(repl)
 
         cursor = m.end()
 
-    # Copy tail.
-    for i in range(cursor, len(text)):
-        out_chars.append(text[i])
-        out_starts.append(starts[i])
-        out_ends.append(ends[i])
-
-    return "".join(out_chars), out_starts, out_ends
+    if not cursor:
+        return text, starts, ends
+    out.append(text[cursor:])
+    return "".join(out), out_starts + starts[cursor:], out_ends + ends[cursor:]
 
 
 def _apply_html_unescape(text: str, starts: list[int], ends: list[int]) -> _State:
@@ -275,61 +269,23 @@ def _apply_whitespace_collapse(text: str, starts: list[int], ends: list[int]) ->
     whole run (start of first char -> end of last char in the run).  Leading
     and trailing spaces are dropped entirely.
     """
-    out_chars: list[str] = []
-    out_starts: list[int] = []
-    out_ends: list[int] = []
-    i = 0
-
-    while i < len(text):
-        if text[i].isspace():
-            # Start of a whitespace run.
-            run_start = starts[i]
-            run_end = ends[i]
-            while i < len(text) and text[i].isspace():
-                run_end = ends[i]
-                i += 1
-            out_chars.append(" ")
-            out_starts.append(run_start)
-            out_ends.append(run_end)
-        else:
-            out_chars.append(text[i])
-            out_starts.append(starts[i])
-            out_ends.append(ends[i])
-            i += 1
-
-    # Strip leading/trailing spaces.
-    joined = "".join(out_chars)
-    stripped = joined.strip()
-    lead = len(joined) - len(joined.lstrip())
-    s = out_starts[lead : lead + len(stripped)]
-    e = out_ends[lead : lead + len(stripped)]
-    return stripped, s, e
+    text, starts, ends = _apply_regex_sub(
+        text, starts, ends, _WHITESPACE, lambda m: " "
+    )
+    stripped = text.strip()
+    lead = len(text) - len(text.lstrip())
+    kept = slice(lead, lead + len(stripped))
+    return stripped, starts[kept], ends[kept]
 
 
 def _apply_punctuation_strip(text: str, starts: list[int], ends: list[int]) -> _State:
     """Remove punctuation characters (keeps \\w, \\s, hyphens, apostrophes)."""
-    out_chars: list[str] = []
-    out_starts: list[int] = []
-    out_ends: list[int] = []
-    for i, ch in enumerate(text):
-        if not _PUNCTUATION.match(ch):
-            out_chars.append(ch)
-            out_starts.append(starts[i])
-            out_ends.append(ends[i])
-    return "".join(out_chars), out_starts, out_ends
+    return _apply_regex_sub(text, starts, ends, _PUNCTUATION, lambda m: "")
 
 
 def _apply_digit_strip(text: str, starts: list[int], ends: list[int]) -> _State:
     """Remove digit characters."""
-    out_chars: list[str] = []
-    out_starts: list[int] = []
-    out_ends: list[int] = []
-    for i, ch in enumerate(text):
-        if not _DIGITS.match(ch):
-            out_chars.append(ch)
-            out_starts.append(starts[i])
-            out_ends.append(ends[i])
-    return "".join(out_chars), out_starts, out_ends
+    return _apply_regex_sub(text, starts, ends, _DIGITS, lambda m: "")
 
 
 def _apply_casefold(text: str, starts: list[int], ends: list[int]) -> _State:
@@ -338,6 +294,11 @@ def _apply_casefold(text: str, starts: list[int], ends: list[int]) -> _State:
     Casefold can expand: ß->ss, ff->ff, etc.  All output chars from one input
     codepoint share that codepoint's raw (start, end).
     """
+    folded_text = text.casefold()
+    if len(folded_text) == len(text):
+        # Every character folds to at least one, so each folded to exactly one.
+        return folded_text, starts, ends
+
     out_chars: list[str] = []
     out_starts: list[int] = []
     out_ends: list[int] = []

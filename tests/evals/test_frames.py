@@ -105,7 +105,6 @@ def test_native_exports_include_qualified_collection_evidence():
 
     pytest.importorskip("pandas")
     pytest.importorskip("polars")
-    pytest.importorskip("ahocorasick_rs")
     entity = Resolved(pack_id="custom", entity_id="company/A17")
     checks = Dataset(
         cases=[
