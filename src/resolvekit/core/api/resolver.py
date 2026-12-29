@@ -3861,6 +3861,8 @@ class Resolver:
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
+            ValueError: If the table lacks a column named in *add_codes*,
+                *add_aliases* or *add_attrs*, or one that *columns* maps to.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.

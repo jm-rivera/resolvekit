@@ -413,6 +413,18 @@ class RecordSchema:
                 f"Available columns: {sorted(avail)}"
             )
         if link_on is not None:
+            attr_cols = [] if attrs is None or attrs == "rest" else attrs
+            for role, cols in (
+                ("id", [] if id is None else [id]),
+                ("alias", alias_cols),
+                ("attribute", attr_cols),
+            ):
+                missing = next((c for c in cols if avail and c not in avail), None)
+                if missing is not None:
+                    raise ValueError(
+                        f"{role} column {missing!r} not found in records. "
+                        f"Available columns: {sorted(avail)}"
+                    )
             # A literal ``name`` column follows a remapped one and precedes the
             # fallback columns that name a row without either.
             name_cols = list(dict.fromkeys([name_cols[0], "name", *name_cols[1:]]))
