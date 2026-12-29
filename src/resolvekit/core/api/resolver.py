@@ -177,7 +177,7 @@ from resolvekit.core.util.normalization import (
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
 type _ResolveTarget = str | list[str] | type[EntityRecord] | None
-type _TextTarget = Literal["iso3", "iso2", "numeric", "name", "flag", "continent"]
+type _TextTarget = Literal["iso3", "iso2", "name", "continent"]
 type _ScalarOutput = str | int | float | bool | None
 type _StringTargetResult = _ScalarOutput | list[str]
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult

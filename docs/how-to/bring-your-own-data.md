@@ -118,9 +118,9 @@ codes={"iso3": "country_code"}   # r.entity(iso3="KEN")
     `r.entity(sku="abc")` both match. Store code values in whatever case your data
     uses; resolvekit casefolds on lookup.
 
-**Names that `to=` already uses.** Your columns come first. `flag` and `numeric` are
-worked out from the ISO codes, and an output like them applies only where no loaded
-data has a code or attribute of that name. If one table has a `flag` column,
+**Names that `to=` already uses.** Your `flag` and `numeric` columns come first. The
+built-in ones are worked out from the ISO codes, and apply only where no loaded data
+has a code or attribute of that name. If one table has a `flag` column,
 `to="flag"` gives your value for every entity that has one and nothing for the others.
 `entity.flag` is still the emoji.
 
@@ -131,8 +131,12 @@ called `iso2` or `iso3`. The error lists every such column with what to do about
 Give a code system another name, or rename the attribute column in the data:
 
 ```python
-codes={"iso_numeric": "numeric"}   # r.resolve("Kenya", to="iso_numeric")
+codes={"my_name": "name"}   # r.resolve("Kenya", to="my_name")
 ```
+
+Declare a `numeric` column as an attribute. If it holds ISO 3166-1 numbers, you can
+also declare it as the code `iso_numeric`. Any other number under that name would
+replace the ISO number of the country.
 
 With `attrs="rest"` such columns are loaded with one warning. Read them from
 `entity.attributes`.

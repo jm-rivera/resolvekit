@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from resolvekit.core.errors import RecordProblem, RecordsError
-from resolvekit.core.model.entity_attributes import DERIVED_OUTPUTS, hidden_outputs
+from resolvekit.core.model.entity_attributes import hidden_outputs
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 # ---------------------------------------------------------------------------
@@ -284,8 +284,15 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     )
 
 
-def _other_name(system: str) -> str:
-    return "iso_numeric" if system == "numeric" else f"my_{system.replace(':', '_')}"
+def _code_remedy(system: str, column: str) -> str:
+    """Say what to do about a code whose name ``to=`` reads as something else."""
+    if hidden_outputs(attributes=[system]):
+        other = f"my_{system.replace(':', '_')}"
+        return f"use another name, such as {{{other!r}: {column!r}}}"
+    remedy = "declare the column as an attribute"
+    if system == "numeric":
+        remedy += ", or call the code 'iso_numeric' if it holds ISO 3166-1 numbers"
+    return remedy
 
 
 # ---------------------------------------------------------------------------
@@ -551,14 +558,7 @@ class RecordSchema:
         """
         hidden = hidden_outputs(codes=self.codes)
         problems = [
-            f"code system {system!r}: "
-            + (
-                "declare the column as an attribute"
-                if not hidden_outputs(attributes=[system])
-                and system not in DERIVED_OUTPUTS
-                else f"use another name, such as {{{_other_name(system)!r}: "
-                f"{self.codes[system]!r}}}"
-            )
+            f"code system {system!r}: {_code_remedy(system, self.codes[system])}"
             for system in hidden
         ]
         rest = self.attrs == "rest"
@@ -574,20 +574,12 @@ class RecordSchema:
         repeated.difference_update(hidden_outputs(codes=repeated))
         names = {name for name in attributes - repeated if isinstance(name, str)}
         hidden = hidden_outputs(attributes=names)
-        if rest and hidden:
-            from resolvekit.core.byod.prepare import warn_user
-
-            warn_user(
-                f"the columns {hidden!r} have the names of built-in outputs, which "
-                "to= returns. The columns are loaded as attributes. Rename them in "
-                "the data to read them with to="
-            )
-        elif hidden:
+        if not rest:
             problems += [
                 f"attribute column {column!r}: "
                 + (
                     "rename it in the data, or leave it out of the attributes"
-                    if hidden_outputs(codes=[column])
+                    if hidden_outputs(codes=[column]) or column in codes
                     else "declare it as a code"
                 )
                 for column in hidden
@@ -596,6 +588,14 @@ class RecordSchema:
             raise ValueError(
                 "to= would return a built-in output for these names. "
                 + "; ".join(problems)
+            )
+        if rest and hidden:
+            from resolvekit.core.byod.prepare import warn_user
+
+            warn_user(
+                f"the columns {hidden!r} have the names of built-in outputs, which "
+                "to= returns. The columns are loaded as attributes. Rename them in "
+                "the data to read them with to="
             )
 
     @cached_property

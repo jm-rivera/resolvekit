@@ -408,7 +408,8 @@ class EntityRecord(_Record):
                 ``"numeric"``, ``"aliases"``), a loaded code-system name
                 (e.g. ``"wikidata"``), or an attribute key. A stored code or
                 attribute called ``flag`` or ``numeric`` comes before the
-                computed one.
+                computed one. Without one, the entity gives the computed value,
+                also when other loaded entities have their own.
 
         Raises:
             UnknownCodeSystemError: When *system* doesn't match any routing branch.

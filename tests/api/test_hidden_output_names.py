@@ -70,6 +70,20 @@ def test_a_column_never_mixes_the_users_values_with_derived_ones(
         own_flags.group("G7").members(to=output)
 
 
+def test_an_empty_column_of_the_user_also_replaces_the_derived_output() -> None:
+    with (
+        Resolver.lite() as base,
+        base.augment(
+            [{"iso3": "KEN", "flag": None}],
+            link_on=["iso3"],
+            add_attrs=["flag"],
+            cache=False,
+        ) as own,
+    ):
+        found = own.bulk(values=["Kenya", "France"], to="flag", on_no_value="null")
+        assert found == [None, None]
+
+
 def test_the_entity_still_gives_its_own_flag_and_number(own_flags: Resolver) -> None:
     kenya = own_flags.resolve("Kenya", to=EntityRecord)
     assert (kenya.flag, kenya.numeric) == ("🇰🇪", "404")
@@ -77,7 +91,13 @@ def test_the_entity_still_gives_its_own_flag_and_number(own_flags: Resolver) -> 
 
 def test_an_unlisted_column_with_a_reserved_name_loads_with_one_warning() -> None:
     rows = [
-        {"label": "Aster Marine", "name": "x", "aliases": "y", "flag": "red", "size": 3}
+        {
+            "label": "Aster Marine",
+            "name": "x",
+            "aliases": "y",
+            "flag": "red",
+            "size": 3,
+        }
     ]
     with pytest.warns(ResolvekitWarning) as caught:
         own = Resolver.from_records(rows, name="label", attrs="rest", cache=False)
@@ -94,10 +114,12 @@ def test_an_unlisted_column_with_a_reserved_name_loads_with_one_warning() -> Non
 
 def test_every_refused_column_is_named() -> None:
     rows = [{"label": "Aster Marine", "aliases": "x", "iso2": "y", "numeric": "7"}]
-    with pytest.raises(ValueError, match=r"numeric.*aliases.*iso2"):
+    with pytest.raises(ValueError, match=r"numeric.*aliases.*iso2") as caught:
         Resolver.from_records(
             rows, name="label", codes=["numeric"], attrs=["aliases", "iso2"]
         )
+    # Any number under iso_numeric would replace the ISO number of a country.
+    assert "'numeric': declare the column as an attribute" in str(caught.value)
 
 
 @pytest.mark.parametrize("option", ["add_codes", "add_attrs"])
