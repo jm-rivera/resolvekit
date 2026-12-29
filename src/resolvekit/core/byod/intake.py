@@ -416,22 +416,27 @@ class RecordSchema:
             # caller mapped explicitly must exist.
             raise ValueError(
                 f"name column {mapped_name!r} not found in records. "
-                f"Available columns: {sorted(avail)}"
+                f"Available columns: {sorted(avail, key=str)}"
+            )
+        attr_cols: list[str] = []
+        if attrs is not None and attrs != "rest":
+            attrs = attr_cols = list(attrs)
+        missing_attr = next((c for c in attr_cols if avail and c not in avail), None)
+        if missing_attr is not None:
+            raise ValueError(
+                f"attribute column {missing_attr!r} not found in records. "
+                f"Available columns: {sorted(avail, key=str)}"
             )
         if link_on is not None:
-            attr_cols: list[str] = []
-            if attrs is not None and attrs != "rest":
-                attrs = attr_cols = list(attrs)
             for role, cols in (
                 ("id", [] if id is None else [id]),
                 ("alias", alias_cols),
-                ("attribute", attr_cols),
             ):
                 missing = next((c for c in cols if avail and c not in avail), None)
                 if missing is not None:
                     raise ValueError(
                         f"{role} column {missing!r} not found in records. "
-                        f"Available columns: {sorted(avail)}"
+                        f"Available columns: {sorted(avail, key=str)}"
                     )
             # A literal ``name`` column follows a remapped one and precedes the
             # fallback columns that name a row without either.
@@ -441,7 +446,7 @@ class RecordSchema:
             if missing_name is not None:
                 raise ValueError(
                     f"name column {missing_name!r} not found in records. "
-                    f"Available columns: {sorted(avail)}"
+                    f"Available columns: {sorted(avail, key=str)}"
                 )
 
         # Resolve codes dict
@@ -470,7 +475,7 @@ class RecordSchema:
                     if avail and col not in avail:
                         raise ValueError(
                             f"codes column {col!r} (for system {system!r}) not found in "
-                            f"records. Available columns: {sorted(avail)}"
+                            f"records. Available columns: {sorted(avail, key=str)}"
                         )
                     codes_dict[system] = col
             else:
@@ -482,7 +487,7 @@ class RecordSchema:
                     if avail and actual_col not in avail:
                         raise ValueError(
                             f"codes column {actual_col!r} not found in records. "
-                            f"Available columns: {sorted(avail)}"
+                            f"Available columns: {sorted(avail, key=str)}"
                         )
                     codes_dict[col] = actual_col
         else:
@@ -501,7 +506,7 @@ class RecordSchema:
                 ):
                     raise ValueError(
                         f"lookup codes column {column!r} (for system {system!r}) "
-                        f"not found in records. Available columns: {sorted(avail)}"
+                        f"not found in records. Available columns: {sorted(avail, key=str)}"
                     )
 
         # Resolve entity_type
@@ -584,6 +589,13 @@ class RecordSchema:
         if self.entity_type is not None and not self.entity_type_is_literal:
             assigned.add(self.entity_type)
         return frozenset(assigned)
+
+    def output_names(self, rows: Iterable[dict[str, Any]]) -> tuple[str, ...]:
+        """Return the codes and attributes that *rows* add, with or without values."""
+        names = {*self.codes, *self._listed_attrs}
+        if self.attrs == "rest":
+            names.update(set().union(*rows) - self._assigned_columns)
+        return tuple(sorted(name for name in names if isinstance(name, str)))
 
     @cached_property
     def _listed_attrs(self) -> tuple[str, ...]:

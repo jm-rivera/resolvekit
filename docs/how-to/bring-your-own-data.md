@@ -156,6 +156,12 @@ codes={"flag_code": "flag"}   # r.resolve("Aster Marine", to="flag_code")
 Codes can be called `iso2` and `iso3`, and an attribute can be called `continent`,
 because the built-in outputs read them.
 
+**Empty columns.** A column that you list in `codes` or `attrs`, or that
+`attrs="rest"` picks up, is an output even when all its cells are empty, so
+`to="website"` gives no value for each row and no error. A listed column that is
+not in the data raises `ValueError`. A table without rows has no columns to check
+or to pick up.
+
 ### Accepted data forms
 
 `data` (the first positional argument) accepts any of:

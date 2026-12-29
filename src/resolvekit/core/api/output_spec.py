@@ -9,6 +9,7 @@ UNSET               — sentinel distinguishing "omitted" from explicit None
 OutputTarget        — one link in an output chain (re-exported from name_grammar)
 OutputSpec          — compiled chain + on_no_value policy
 parse_name_grammar  — parse a ``name[:<lang|kind>][:<script>]`` token (re-exported)
+check_output_name   — reject a name that nothing loaded has
 compile_output_spec — validate and compile a raw output spec
 read_chain          — walk a chain
 read_target         — read a single ``to=`` output
@@ -31,7 +32,6 @@ from resolvekit.core.config import (
 )
 from resolvekit.core.errors import (
     OutputMissingError,
-    UnknownCodeSystemError,
     UnknownOutputError,
     _ambiguous_error,
     _resolution_error,
@@ -77,11 +77,39 @@ class OutputSpec:
 # ---------------------------------------------------------------------------
 
 
+def check_output_name(
+    name: str,
+    *,
+    known_names: frozenset[str],
+    known_attributes: Callable[[], frozenset[str]],
+) -> None:
+    """Raise if *name* is neither a fixed output nor a name in the loaded data.
+
+    Args:
+        name: One output name. The grammar of a ``name:`` token is not checked.
+        known_names: Code systems and declared columns in the resolver scope.
+        known_attributes: Returns the attribute names in the resolver scope.
+            Called only for a name that is not in *known_names*.
+
+    Raises:
+        UnknownOutputError: When nothing loaded has an output of this name.
+    """
+    if is_fixed_output(name) or name in known_names:
+        return
+    if name not in (attributes := known_attributes()):
+        raise UnknownOutputError(name, sorted(known_names | attributes | KNOWN_PIVOTS))
+
+
+def list_output_error(name: str) -> UnknownOutputError:
+    """Build the error for an output that is a list, where one value is needed."""
+    return UnknownOutputError(name, [], hint=f"{name!r} is a list, not one value")
+
+
 def compile_output_spec(
     output: str | list[str],
     on_no_value: str,
     *,
-    known_systems: frozenset[str],
+    known_names: frozenset[str],
     known_attributes: Callable[[], frozenset[str]] = frozenset,
 ) -> OutputSpec:
     """Normalize, parse, classify, and validate a raw output spec.
@@ -97,9 +125,8 @@ def compile_output_spec(
     Args:
         output: One token or a list of tokens.
         on_no_value: ``"raise"``, ``"null"`` or ``"auto"``.
-        known_systems: Code systems available in the resolver scope.
-        known_attributes: Returns the attribute names in the resolver scope.
-            Called only for a name that is not a code system.
+        known_names: See :func:`check_output_name`.
+        known_attributes: See :func:`check_output_name`.
 
     Returns:
         A frozen ``OutputSpec``.
@@ -130,12 +157,9 @@ def compile_output_spec(
         elif raw in KNOWN_PIVOTS:
             targets.append(OutputTarget(raw=raw, kind="computed"))
         else:
-            if raw not in known_systems and raw not in (
-                attributes := known_attributes()
-            ):
-                raise UnknownOutputError(
-                    raw, sorted(known_systems | attributes | KNOWN_PIVOTS)
-                )
+            check_output_name(
+                raw, known_names=known_names, known_attributes=known_attributes
+            )
             targets.append(OutputTarget(raw=raw, kind="code"))
 
     return OutputSpec(
@@ -175,41 +199,18 @@ def read_chain(entity: EntityRecord, spec: OutputSpec) -> str | None:
     return None
 
 
-def read_target(
-    entity: EntityRecord,
-    to: str | type[EntityRecord],
-    *,
-    known_systems: frozenset[str],
-    known_attributes: Callable[[], frozenset[str]],
-) -> object:
+def read_target(entity: EntityRecord, to: str | type[EntityRecord]) -> object:
     """Return the value of a single ``to=`` output, in its stored type, or ``None``.
 
-    The name is checked only when the entity lacks it. An empty string counts as no
-    value.
+    An empty string counts as no value.
 
     Args:
         entity: The entity to read.
-        to: One output name, or ``EntityRecord`` for the entity itself.
-        known_systems: Code systems available in the resolver scope.
-        known_attributes: Returns the attribute names in the resolver scope.
-
-    Raises:
-        UnknownCodeSystemError: When nothing loaded has an output of this name.
-        UnknownOutputError: When ``to`` is a malformed name-grammar token.
-        TypeError: When ``to`` is a list or other unsupported type.
+        to: One output name that was checked before the lookup, or ``EntityRecord``
+            for the entity itself.
     """
     value = read_output(entity, to)
-    if not isinstance(to, str) or (value is not None and value != ""):
-        return value
-    if (
-        not is_fixed_output(to)
-        and to not in known_systems
-        and to not in (attributes := known_attributes())
-    ):
-        raise UnknownCodeSystemError(
-            to, sorted(known_systems | attributes | KNOWN_PIVOTS)
-        )
-    return None
+    return None if value == "" else value
 
 
 def apply_output(entity: EntityRecord, spec: OutputSpec) -> str | None:
@@ -225,21 +226,13 @@ def apply_output(entity: EntityRecord, spec: OutputSpec) -> str | None:
     return value
 
 
-def apply_target(
-    entity: EntityRecord,
-    to: str | type[EntityRecord],
-    *,
-    known_systems: frozenset[str],
-    known_attributes: Callable[[], frozenset[str]],
-) -> object:
+def apply_target(entity: EntityRecord, to: str | type[EntityRecord]) -> object:
     """Return a single ``to=`` output of one entity. See :func:`read_target`.
 
     Raises:
         OutputMissingError: When the entity lacks the output.
     """
-    value = read_target(
-        entity, to, known_systems=known_systems, known_attributes=known_attributes
-    )
+    value = read_target(entity, to)
     if value is None and isinstance(to, str):
         raise missing_output(entity, to)
     return value

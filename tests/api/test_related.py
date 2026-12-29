@@ -22,7 +22,6 @@ from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
     ResolutionError,
-    UnknownCodeSystemError,
     UnknownOutputError,
 )
 from resolvekit.core.explain import NullTraceSink
@@ -209,43 +208,14 @@ def test_exact_alias_ambiguity_and_container_preference(
             lookup("GONE")
 
 
-def test_relation_pivot_validation_preserves_discovery_order(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class CustomResolver(Resolver):
-        _NON_SCALAR_PIVOTS = frozenset({"aliases", "sku"})
-
-    resolver = _make_resolver({}, resolver_type=CustomResolver)
-    code_reads: list[str] = []
-
-    def code_systems(_runner: PipelineRunner) -> frozenset[str]:
-        code_reads.append("code_systems")
-        return frozenset({"sku"})
-
-    monkeypatch.setattr(
-        PipelineRunner, "available_code_systems", property(code_systems)
-    )
-
-    for lookup, expected_reads in ((resolver.related, 0), (resolver.within, 1)):
+def test_relation_outputs_are_checked_before_the_lookup() -> None:
+    resolver = _make_resolver({})
+    for lookup in (resolver.related, resolver.within):
         with pytest.raises(TypeError):
             lookup("missing/id", to=cast(str, []), as_of="invalid")
-        assert len(code_reads) == expected_reads
-        code_reads.clear()
-
-        with pytest.raises(UnknownOutputError):
-            lookup("missing/id", to="name:", as_of="invalid")
-        assert len(code_reads) == expected_reads
-        code_reads.clear()
-
-        with pytest.raises(UnknownCodeSystemError):
-            lookup("missing/id", to="unknown", as_of="invalid")
-        assert len(code_reads) == (2 if lookup == resolver.related else 1)
-        code_reads.clear()
-
-    with pytest.raises(UnknownCodeSystemError, match="sku"):
-        resolver.related("missing/id", to="sku")
-    with pytest.raises(EntityNotFoundError, match="missing/id"):
-        resolver.within("missing/id", to="sku")
+        for output in ("name:", "unknown", "aliases"):
+            with pytest.raises(UnknownOutputError):
+                lookup("missing/id", to=output, as_of="invalid")
 
 
 class TestRelatedInputModes:
@@ -510,18 +480,18 @@ class TestRelatedToPivot:
 
         assert result == ["EUR"]
 
-    def test_non_scalar_to_raises_unknown_code_system_error(self) -> None:
+    def test_non_scalar_to_raises_unknown_output_error(self) -> None:
         france = _country("country/FRA", "France")
         resolver = _make_resolver({"country/FRA": france})
 
-        with pytest.raises(UnknownCodeSystemError):
+        with pytest.raises(UnknownOutputError):
             resolver.related(france, to="aliases")
 
-    def test_unknown_to_raises_unknown_code_system_error(self) -> None:
+    def test_unknown_to_raises_unknown_output_error(self) -> None:
         france = _country("country/FRA", "France")
         resolver = _make_resolver({"country/FRA": france})
 
-        with pytest.raises(UnknownCodeSystemError):
+        with pytest.raises(UnknownOutputError):
             resolver.related(france, to="no_such_system_xyz")
 
     def test_name_lang_pivot_returns_localized_names(self) -> None:
@@ -574,11 +544,11 @@ class TestRelatedToPivot:
 
         assert result == ["Europe", None]
 
-    def test_aliases_pivot_still_raises_unknown_code_system_error(self) -> None:
+    def test_aliases_pivot_still_raises_unknown_output_error(self) -> None:
         france = _country("country/FRA", "France")
         resolver = _make_resolver({"country/FRA": france})
 
-        with pytest.raises(UnknownCodeSystemError):
+        with pytest.raises(UnknownOutputError):
             resolver.related(france, to="aliases")
 
     def test_iso3_pivot_still_works_as_scalar(self) -> None:

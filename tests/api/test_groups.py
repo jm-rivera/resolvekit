@@ -30,8 +30,8 @@ from resolvekit import (
     ResolutionError,
     Resolver,
     ResolverError,
-    UnknownCodeSystemError,
     UnknownGroupSourceError,
+    UnknownOutputError,
 )
 from resolvekit.core.api import cache
 from resolvekit.core.engine import MultiPackRunner, loaded_groups
@@ -142,9 +142,9 @@ def test_codes_and_names(geo):
     assert group.countries() == [f"country/{code}" for code in G7]
     assert group.countries(to="name")[:2] == ["Canada", "Germany"]
     for read in (group.countries, group.members, group.history):
-        with pytest.raises(UnknownCodeSystemError) as caught:
+        with pytest.raises(UnknownOutputError) as caught:
             read(to="fips")
-        assert caught.value.system == "fips"
+        assert caught.value.token == "fips"
         assert "iso2" in caught.value.available
 
 

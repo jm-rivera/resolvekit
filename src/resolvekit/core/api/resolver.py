@@ -54,7 +54,6 @@ from resolvekit.capabilities._compiler import (
 from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
 from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit.core._warmup import background_warmup
-from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
@@ -72,7 +71,10 @@ from resolvekit.core.api.output_spec import (
     OutputSpec,
     apply_output,
     apply_target,
+    check_output_name,
     compile_output_spec,
+    list_output_error,
+    read_target,
     resolved_entity,
 )
 from resolvekit.core.api.policies import (
@@ -130,7 +132,6 @@ from resolvekit.core.engine import (
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
-    UnknownCodeSystemError,
     UnknownDomainError,
     _ambiguous_error,
     _resolution_error,
@@ -161,11 +162,9 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.entity_attributes import (
-    KNOWN_PIVOTS,
     _BundledCodeSystem,
     validate_pivot_target,
 )
-from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.renamed import reject_renamed_types
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
@@ -178,7 +177,8 @@ from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
 type _ResolveTarget = str | list[str] | type[EntityRecord] | None
 type _TextTarget = Literal["iso3", "iso2", "numeric", "name", "flag", "continent"]
-type _StringTargetResult = str | int | float | bool | list[str] | None
+type _ScalarOutput = str | int | float | bool | None
+type _StringTargetResult = _ScalarOutput | list[str]
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
 
 logger = logging.getLogger(__name__)
@@ -1129,14 +1129,60 @@ class Resolver:
         """
         return self._runner.available_attributes
 
+    @cached_property
+    def _declared_names(self) -> frozenset[str]:
+        """Return the code systems, and the columns that users' records declared.
+
+        A declared column without any value has no trace in the stored records.
+        """
+        return self.code_systems().union(
+            *(pack.metadata.declared_outputs for pack in self._selection.packs)
+        )
+
     def _compile_output(self, output: str | list[str], on_no_value: str) -> OutputSpec:
         """Compile an output chain against the names in the loaded data."""
         return compile_output_spec(
             output,
             on_no_value,
-            known_systems=self.code_systems(),
+            known_names=self._declared_names,
             known_attributes=self._attribute_names,
         )
+
+    def _output_target(
+        self, to: str | list[str] | type[EntityRecord]
+    ) -> OutputSpec | str | type[EntityRecord]:
+        """Check an output against the loaded data, and compile a fallback chain.
+
+        Callers use it before the lookup, so that a wrong name raises the same error
+        whether or not something matches.
+
+        Raises:
+            UnknownOutputError: When nothing loaded has an output of this name, or a
+                ``name:`` token is malformed.
+            TypeError: When *to* is of an unsupported type.
+        """
+        if isinstance(to, list):
+            return self._compile_output(to, "auto")
+        validate_pivot_target(to)
+        if isinstance(to, str):
+            check_output_name(
+                to,
+                known_names=self._declared_names,
+                known_attributes=self._attribute_names,
+            )
+        return to
+
+    def _check_scalar_output(self, to: str) -> None:
+        """Check an output of ``related()``, ``within()`` or a group.
+
+        Raises:
+            UnknownOutputError: As in :meth:`_output_target`, and for an output that
+                is a list.
+        """
+        if not isinstance(to, str):
+            raise TypeError(f"to= must be a string or None; got {type(to).__name__}")
+        if self._output_target(to) == "aliases":
+            raise list_output_error(to)
 
     def names(
         self, *, domain: str | list[str] | None = None
@@ -1993,10 +2039,6 @@ class Resolver:
                 code_kwargs=code_kwargs,
             )
 
-    # Non-scalar KNOWN_PIVOTS that return a list rather than a scalar string;
-    # related(to=) must reject these to keep the list[str | None] annotation honest.
-    _NON_SCALAR_PIVOTS: frozenset[str] = frozenset({"aliases"})
-
     def _resolve_entity_arg(self, entity_or_id: "str | EntityRecord") -> EntityRecord:
         """Resolve the source of a relation by exact ID or name."""
         return resolve_exact_reference(
@@ -2014,7 +2056,7 @@ class Resolver:
         relation: str | None = None,
         as_of: date | str | None = None,
         to: str | None = None,
-    ) -> "list[EntityRecord] | list[str | None]":
+    ) -> "list[EntityRecord] | list[_ScalarOutput]":
         """Return resolved related entities for *entity_or_id*, deduped, in edge order.
 
         Resolves the input deterministically (EntityRecord used directly; a
@@ -2043,47 +2085,23 @@ class Resolver:
             to: When given, pivot each resolved entity via
                 ``EntityRecord.to(to)`` and return code/attribute strings
                 instead of EntityRecord objects.  Must be a scalar code system
-                or attribute (e.g. ``"iso3"``); raises ``UnknownCodeSystemError``
+                or attribute (e.g. ``"iso3"``); raises ``UnknownOutputError``
                 for unknown or non-scalar pivots (e.g. ``"aliases"``).
 
         Returns:
             ``list[EntityRecord]`` when *to* is ``None``;
-            ``list[str | None]`` when *to* is set.
+            a list of values when *to* is set, attributes in their stored type.
 
         Raises:
             EntityNotFoundError: String *entity_or_id* matches no entity.
             AmbiguousResolutionError: String *entity_or_id* matches >1 entity.
-            UnknownCodeSystemError: *to* is unknown or non-scalar.
+            UnknownOutputError: *to* is unknown or a list.
             ResolverClosedError: Resolver is closed.
         """
 
         with Operation(self):
-            # Validate to= as a scalar pivot before doing any work.
             if to is not None:
-                scalar_pivots = KNOWN_PIVOTS - self._NON_SCALAR_PIVOTS
-                if to in self._NON_SCALAR_PIVOTS:
-                    available = sorted(
-                        self._runner.available_code_systems | scalar_pivots
-                    )
-                    raise UnknownCodeSystemError(
-                        to,
-                        available,
-                        hint=f"{to!r} returns a list, not a scalar; available scalars: {available}",
-                    )
-                # name / name:<lang|kind>[:<script>] tokens are always scalar (str | None).
-                # parse_name_grammar validates the grammar and raises UnknownOutputError
-                # on malformed tokens — let that propagate as-is.
-                _is_name_token = to == "name" or to.startswith("name:")
-                if _is_name_token:
-                    parse_name_grammar(to)  # raises UnknownOutputError on bad grammar
-                elif (
-                    to not in scalar_pivots
-                    and to not in self._runner.available_code_systems
-                ):
-                    available = sorted(
-                        self._runner.available_code_systems | scalar_pivots
-                    )
-                    raise UnknownCodeSystemError(to, available)
+                self._check_scalar_output(to)
 
             entity = self._resolve_entity_arg(entity_or_id)
 
@@ -2094,7 +2112,9 @@ class Resolver:
             if to is None:
                 return records
 
-            return pivot_entities(records, to)
+            return cast(
+                "list[_ScalarOutput]", [read_target(one, to) for one in records]
+            )
 
     _GEO_HIERARCHY_TYPES: frozenset[str] = HIERARCHY_TYPES
 
@@ -2122,7 +2142,7 @@ class Resolver:
         max_depth: int | None = None,
         as_of: date | str | None = None,
         to: str | None = None,
-    ) -> "list[EntityRecord] | list[str | None]":
+    ) -> "list[EntityRecord] | list[_ScalarOutput]":
         """Return entities geographically contained in *container*, recursively.
 
         Reverse-walks ``contained_in`` edges from the resolved container with a
@@ -2196,12 +2216,12 @@ class Resolver:
                 today. Accepts a ``datetime.date`` or an ISO-8601 string
                 (``"2020-01-01"``). The members of a group are those on this
                 date. A ``Group`` keeps its own date when this is None.
-            to: Scalar pivot (e.g. "iso3"); returns code strings (None where
+            to: Scalar pivot (e.g. "iso3"); returns values (None where
                 absent) instead of EntityRecords.
 
         Returns:
-            ``list[EntityRecord]`` when *to* is None; ``list[str | None]`` when
-            *to* is set.
+            ``list[EntityRecord]`` when *to* is None; a list of values when
+            *to* is set, attributes in their stored type.
 
         Raises:
             EntityNotFoundError: *container* matches no entity.
@@ -2211,7 +2231,7 @@ class Resolver:
                 and no place with this name has any of their members.
             GroupCoverageError: *container* is a group whose list does not go
                 back to *as_of*.
-            UnknownCodeSystemError: *to* is unknown or non-scalar.
+            UnknownOutputError: *to* is unknown or a list.
             ResolverClosedError: Resolver is closed.
 
         Examples:
@@ -2222,11 +2242,8 @@ class Resolver:
         """
 
         with Operation(self):
-            # Validate to= as a scalar pivot before doing any work.
             if to is not None:
-                validate_scalar_pivot(
-                    to, available_code_systems=self._runner.available_code_systems
-                )
+                self._check_scalar_output(to)
 
             as_of = coerce_as_of(as_of)
             start = self._group_finder.containment_start(container, as_of)
@@ -2252,7 +2269,7 @@ class Resolver:
                     counts_country_links(node.entity_type) for node in start.nodes
                 ),
             )
-            values: list[EntityRecord] | list[str | None]
+            values: list[EntityRecord] | list[_ScalarOutput]
             if to is not None:
                 values = output_values(entity_ids, to, runner=self._runner)
             else:
@@ -2714,19 +2731,13 @@ class Resolver:
             ResolutionTimeoutError: When pivoting and the time ran out.
             OutputMissingError: When the match has no value for ``to=``, or none
                 for any name in a ``to=`` list.
-            UnknownCodeSystemError: When the match lacks ``to=`` and nothing
-                loaded has a code system or attribute of that name.
-            UnknownOutputError: When a ``to=`` list has such a name, or a
-                ``name:`` token is malformed.
+            UnknownOutputError: When nothing loaded has a code system or attribute
+                named in ``to=``, or a ``name:`` token is malformed. This is
+                checked before the lookup.
             ResolverClosedError: If the resolver has been closed.
         """
-        chain: OutputSpec | None = None
-        if isinstance(to, list):
-            chain = self._compile_output(to, "auto")
-        elif to is not None:
-            validate_pivot_target(to)
-        # An output that the match lacks is checked against the open stores.
         with Operation(self):
+            target = None if to is None else self._output_target(to)
             result = self._resolve_input(
                 text,
                 domain=domain,
@@ -2738,11 +2749,11 @@ class Resolver:
             )
             if from_system is not None and result._explicit_candidates:
                 raise code_collision_error(result._explicit_candidates)
-            if to is None:
+            if target is None:
                 return result
-            if chain is not None:
-                return self._apply_chain(result, chain)
-            return self._resolve_output(result, to=cast("str | type[EntityRecord]", to))
+            if isinstance(target, OutputSpec):
+                return self._apply_chain(result, target)
+            return self._resolve_output(result, to=target)
 
     @staticmethod
     def _apply_chain(result: ResolutionResult, spec: OutputSpec) -> str | None:
@@ -2757,15 +2768,7 @@ class Resolver:
         entity = resolved_entity(result)
         if entity is None:
             return None
-        return cast(
-            _ResolveValue,
-            apply_target(
-                entity,
-                to,
-                known_systems=self.code_systems(),
-                known_attributes=self._attribute_names,
-            ),
-        )
+        return cast(_ResolveValue, apply_target(entity, to))
 
     def resolve_id(
         self,
@@ -2945,8 +2948,8 @@ class Resolver:
                 :meth:`resolve`.
             entity_type: Sub-type filter within a domain (e.g.
                 ``"geo.country"``).  Accepts a single string or list.
-            to: Output code system or name variant for ``display`` (e.g.
-                ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
+            to: Output code system, attribute or name variant for ``display``
+                (e.g. ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
                 ``canonical_name``.
             fuzzy: Fuzzy-matching policy.
                 ``"auto"`` (default) — fuzzy on small non-denylisted tiers
@@ -2964,7 +2967,7 @@ class Resolver:
         Raises:
             ResolverClosedError: If the resolver has been closed.
             ValueError: If *domain* contains dotted names (use *entity_type*
-                instead) or *to* references an unknown code system.
+                instead) or nothing loaded has an output named in *to*.
         """
         hits, _ = self._suggest_with_evidence(
             prefix,
@@ -3002,7 +3005,7 @@ class Resolver:
                     top_k=top_k,
                     domain=domain,
                     entity_type=entity_type,
-                    to=to,
+                    spec=None if to is None else self._compile_output(to, "null"),
                     fuzzy=fuzzy,
                     deadline=deadline,
                 )
@@ -3256,6 +3259,7 @@ class Resolver:
 
             _validate_min_score(min_score)
             self._validate_parse_domain(domain)
+            spec = None if to is None else self._compile_output(to, "null")
             try:
                 context = coerce_context(
                     context,
@@ -3306,9 +3310,7 @@ class Resolver:
             entities, dropped = parse_documents(
                 rows, scope=scope, call=call, tag_rows=bulk
             )
-            entities = apply_to_pivot(
-                entities, to, runner=self._runner, code_systems=self.code_systems()
-            )
+            entities = apply_to_pivot(entities, spec, runner=self._runner)
             parsed = ParseResult(
                 entities=entities,
                 dropped_spans=dropped,
@@ -3439,7 +3441,7 @@ class Resolver:
                 must resemble one of those names or lead to the candidate in an
                 unrestricted search, and must not exactly name an entity outside
                 *candidates*. A larger value accepts looser matches.
-            to: Output of the match, a string or ``EntityRecord``.  ``None``
+            to: Output of the match, a string, a fallback list or ``EntityRecord``.  ``None``
                 (default) returns its entity ID.
                 An output that the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
@@ -3465,15 +3467,17 @@ class Resolver:
             ResolutionError: If the lookup of a candidate label fails, or if no
                 candidate is accepted and part of the search failed.
             TypeError: If *to* is of an unsupported type.
+            UnknownOutputError: If nothing loaded has an output named in *to*.
         """
-        if to is not None:
-            validate_pivot_target(to)
         with Operation(self):
+            target = None if to is None else self._output_target(to)
+            chain = target if isinstance(target, OutputSpec) else None
             return self._snap_with_spec(
                 query=query,
                 candidates=candidates,
                 max_distance=max_distance,
-                to=to,
+                spec=chain,
+                to=target if chain is None else None,
                 domain=domain,
                 context=context,
                 timeout=timeout,
@@ -3808,7 +3812,7 @@ class Resolver:
                 that cannot be stored. It lists all of them.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard).
-            ValueError: If *name* is missing or a *codes* column does not exist
+            ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
                 in the records.
             ValueError: If a code system or attribute has the name of a built-in
                 output that would hide it from ``to=``, such as ``"flag"``.

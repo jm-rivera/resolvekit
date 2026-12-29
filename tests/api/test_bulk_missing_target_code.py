@@ -5,7 +5,7 @@ Behaviour:
   on_no_value "warn" (the bulk default) or "null", and raises under "raise".
 - resolve(), snap() and views raise for one value under "auto".
 - An attribute that some loaded entity has follows the same rules.
-- A mistyped or unknown system raises UnknownCodeSystemError whatever
+- A mistyped or unknown system raises UnknownOutputError whatever
   on_no_value is.
 
 Test entity: ``EuropeanUnion`` (a continental union).  It resolves cleanly from
@@ -25,7 +25,6 @@ from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.api.output_spec import UNSET
 from resolvekit.core.errors import (
     OutputMissingError,
-    UnknownCodeSystemError,
     UnknownOutputError,
 )
 
@@ -133,7 +132,7 @@ def test_an_attribute_follows_the_same_rule_as_a_code(r_geo: Resolver) -> None:
         ):
             with pytest.raises(OutputMissingError):
                 call()
-        with pytest.raises(UnknownCodeSystemError) as unknown:
+        with pytest.raises(UnknownOutputError) as unknown:
             resolver.bulk(values=["Germany"], to="gpd", on_no_value="null")
         assert "gdp" in unknown.value.available
         with pytest.raises(UnknownOutputError):
@@ -191,5 +190,5 @@ def test_typo_system_always_raises(r_geo: Resolver, on_no_value: str) -> None:
     assert "wikidataxxx" not in r_geo.code_systems(), (
         "test precondition: 'wikidataxxx' must not be a real code system"
     )
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         _bulk(r_geo, ["France"], to="wikidataxxx", on_no_value=on_no_value)

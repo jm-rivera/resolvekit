@@ -88,7 +88,6 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
     import resolvekit as rk
     import resolvekit.polars
     from resolvekit.core.errors import (
-        UnknownCodeSystemError,
         UnknownContextKeyError,
         UnknownOutputError,
     )
@@ -108,7 +107,7 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
         ]
         chain = frame.select(resolve(to=["fleet", "name"]))
         assert chain["q"].to_list() == ["7", "Birch Boats"]
-        with pytest.raises(UnknownCodeSystemError):
+        with pytest.raises(UnknownOutputError):
             resolve(to="fleat")
         for to in (["fleat"], "name:"):
             with pytest.raises(UnknownOutputError):
@@ -122,19 +121,21 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
                 resolve(to="fleet", context=context)
 
 
-def test_resolve_bad_to_raises_unknown_code_system():
-    """resolve(to='iso33') must raise UnknownCodeSystemError, not all-None."""
-    import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownCodeSystemError
+def test_resolve_bad_to_raises_unknown_output():
+    """resolve(to='iso33') must raise UnknownOutputError, not all-None."""
+    import resolvekit.polars
+    from resolvekit.core.errors import UnknownOutputError
 
     df = pl.DataFrame({"country": ["France"]})
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         df.with_columns(pl.col("country").resolvekit.resolve(to="iso33").alias("out"))
+    with pytest.raises(TypeError):
+        pl.col("country").resolvekit.resolve(to=resolvekit.EntityRecord)
 
 
 def test_resolve_validates_policy_before_pivot_before_domain_and_context():
     import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownCodeSystemError, UnknownDomainError
+    from resolvekit.core.errors import UnknownDomainError, UnknownOutputError
 
     resolve = pl.col("country").resolvekit.resolve
     options = {"domain": "bad_xyz", "context": {"unknown_key": True}}
@@ -144,7 +145,7 @@ def test_resolve_validates_policy_before_pivot_before_domain_and_context():
         resolve(to="aliases", on_ambiguous="typo", **options)
     with pytest.raises(ValueError, match="on_no_match="):
         resolve(to="aliases", on_no_match="typo", **options)
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         resolve(to="aliases", **options)
     with pytest.raises(UnknownDomainError):
         resolve(to="iso3", **options)
@@ -207,10 +208,10 @@ def test_resolve_on_error_keep_preserves_expression_string_dtype():
 def test_resolve_on_error_default_is_raise():
     """resolve() must default on_error='raise', not 'null'."""
     import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownCodeSystemError
+    from resolvekit.core.errors import UnknownOutputError
 
     df = pl.DataFrame({"country": ["France"]})
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         df.with_columns(pl.col("country").resolvekit.resolve(to="iso33").alias("out"))
 
 

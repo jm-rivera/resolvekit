@@ -6,14 +6,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 import resolvekit as rk
 from resolvekit import EntityRecord, OutputMissingError, ResolutionResult, Resolver
-from resolvekit.core.errors import UnknownCodeSystemError
+from resolvekit.core.errors import UnknownOutputError
 from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit.errors import ResolvekitWarning
 
 UNKNOWN = "zzz_not_a_place_xyzzy"
 
@@ -101,7 +104,7 @@ def test_bulk_returns_results_or_values(r: Resolver) -> None:
     assert isinstance(r.bulk(values=values), BulkResult)
     assert isinstance(r.bulk(values=values, to=None), BulkResult)
     assert r.bulk(values=values, to="iso3") == ["FRA", "DEU"]
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         r.bulk(values=values, to="iso33")
 
 
@@ -111,6 +114,135 @@ def test_snap_returns_the_entity_id_or_a_value(r: Resolver) -> None:
     assert r.snap(**call, to=None) == "country/USA"
     assert r.snap(**call, to="iso3") == "USA"
     assert r.to("iso3").snap(**call) == "USA"
+
+
+# Every method that takes to=, on a text that may match nothing.
+OUTPUT_CALLS = {
+    "resolve": lambda r, text, to: r.resolve(text, to=to),
+    "chain": lambda r, text, to: r.resolve(text, to=[to]),
+    "view": lambda r, text, to: r.to(to).resolve(text),
+    "bulk": lambda r, text, to: r.bulk(values=[text], to=to, on_no_match="null")[0],
+    "bulk-result": lambda r, text, to: r.bulk(values=[text], on_no_match="null").to(to)[
+        0
+    ],
+    "snap": lambda r, text, to: r.snap(query=text, candidates=["m/a", "m/b"], to=to),
+    "snap-chain": lambda r, text, to: r.snap(
+        query=text, candidates=["m/a", "m/b"], to=[to]
+    ),
+    "parse": lambda r, text, to: [e.output for e in r.parse(text, to=to).entities],
+    "suggest": lambda r, text, to: [s.display for s in r.suggest(text, to=to, top_k=1)],
+    "related": lambda r, text, to: r.related("m/a", to=to),
+    "within": lambda r, text, to: r.within("m/a", to=to),
+}
+
+
+@pytest.fixture(scope="module")
+def mines() -> Iterator[Resolver]:
+    rows = [
+        {"id": "a", "name": "Jasper Mine", "depth": 12, "site": None, "reg": None},
+        {"id": "b", "name": "Opal Mine", "depth": None, "site": None, "reg": None},
+    ]
+    with Resolver.from_records(
+        rows,
+        name="name",
+        id="id",
+        codes=["reg"],
+        attrs=["depth", "site"],
+        domain="m",
+        cache=False,
+    ) as own:
+        yield own
+
+
+@pytest.mark.parametrize("call", OUTPUT_CALLS.values(), ids=OUTPUT_CALLS)
+def test_an_unknown_output_is_refused_whether_or_not_something_matches(
+    mines: Resolver, call
+) -> None:
+    for text in ("Jasper Mine", UNKNOWN, ""):
+        with pytest.raises(UnknownOutputError, match="'depth'") as caught:
+            call(mines, text, "dept")
+        assert {"depth", "site", "reg", "name"} <= set(caught.value.available)
+
+
+@pytest.mark.parametrize("output", ["depth", "site", "reg"])
+@pytest.mark.parametrize("call", OUTPUT_CALLS.values(), ids=OUTPUT_CALLS)
+def test_a_declared_column_is_an_output_even_without_values(
+    mines: Resolver, call, output: str
+) -> None:
+    assert not call(mines, UNKNOWN, output)
+
+
+def test_declared_columns_are_kept_in_saved_data(tmp_path: Path) -> None:
+    rows = [{"name": "Jasper Mine", "site": None, "reg": None}]
+    options = {"name": "name", "domain": "m", "namespace": tmp_path.name}
+    with Resolver.from_records(rows, **options) as bare:
+        with pytest.raises(UnknownOutputError):
+            bare.resolve(UNKNOWN, to="site")
+        added = bare.augment(rows, link_on=["name"], add_attrs=["site"], cache=False)
+        with added:
+            assert added.resolve(UNKNOWN, to="site") is None
+            with added.snapshot() as saved:
+                saved.export(tmp_path / "bundle")
+    # The second table differs only in a column without values.
+    for _ in range(2):
+        with Resolver.from_records(rows, attrs=["site"], **options) as cached:
+            assert cached.resolve(UNKNOWN, to="site") is None
+    with Resolver.from_records(rows, attrs="rest", **options) as rest:
+        assert rest.resolve(UNKNOWN, to="site") is None
+    with Resolver.from_bundle(tmp_path / "bundle") as opened:
+        assert opened.resolve(UNKNOWN, to="site") is None
+
+
+@pytest.mark.parametrize(
+    "row", [{"name": "Jasper Mine"}, {"name": "Jasper Mine", None: ["spare cell"]}]
+)
+def test_a_listed_attribute_that_the_data_lacks_is_refused(row: dict) -> None:
+    with pytest.raises(ValueError, match="sitee"):
+        Resolver.from_records([row], name="name", attrs=["sitee"], cache=False)
+
+
+def test_related_entities_and_members_read_a_code_or_an_attribute() -> None:
+    """One member has the name as a code, one as an attribute, and one lacks it."""
+    with (
+        Resolver.lite() as base,
+        base.augment(
+            [{"iso3": "FRA", "key": "f"}],
+            link_on=["iso3"],
+            add_codes=["key"],
+            cache=False,
+        ) as coded,
+        coded.augment(
+            [{"iso3": "DEU", "key": 7}],
+            link_on=["iso3"],
+            add_attrs=["key"],
+            cache=False,
+        ) as own,
+    ):
+        g7 = own.group("G7")
+        with pytest.warns(ResolvekitWarning, match="5 of the 7"):
+            assert sorted(g7.countries(to="key")) == ["7", "f"]
+        inside = own.within("Western Europe", entity_type="geo.country", to="key")
+        assert {"f", 7, None} == set(inside)
+        assert own.related("France", to="key") == [None]
+
+
+def test_every_lookup_reads_an_attribute(mines: Resolver) -> None:
+    found = {
+        name: call(mines, "Jasper Mine", "depth")
+        for name, call in OUTPUT_CALLS.items()
+        if name not in ("related", "within")
+    }
+    assert found == {
+        "resolve": 12,
+        "chain": "12",
+        "view": "12",
+        "bulk": 12,
+        "bulk-result": 12,
+        "snap": 12,
+        "snap-chain": "12",
+        "parse": ["12"],
+        "suggest": ["12"],
+    }
 
 
 @pytest.mark.parametrize("on_no_value", ["auto", "raise", "null"])
