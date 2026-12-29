@@ -98,7 +98,7 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
             "value",
             "status",
             "match_tier",
-            "reason",
+            "match_reason",
             "cand_1_id",
             "cand_1_name",
             "cand_1_score",
@@ -316,7 +316,10 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
     # Congo has a choice, Côte only an added column, and nobody filled in Guinea.
     rows[0] |= {"chosen": "country/COG", "note": "asked Marie", "cand_1_id": "old"}
-    rows[2] |= {"reason": "capability_rejected"}
+    rows[0] |= {"cand_1_conf": "0.9", "reason": "a river too"}
+    rows[1] |= {"cand_1_conf": "0.9", "reason": ""}
+    # Released versions wrote the score as "conf".
+    rows[2] |= {"match_reason": "capability_rejected", "cand_1_conf": "0.9"}
     rows = [row | {"owner; date": "" if row is rows[2] else "Ana"} for row in rows]
     with path.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.DictWriter(fh, rows[0], delimiter=delimiter)
@@ -343,6 +346,8 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
         ("Mali", "", "", ""),
     ]
     assert updated[0]["cand_1_id"] == "country/COD"
+    assert updated[0]["reason"] == "a river too"
+    assert "cand_1_conf" not in updated[0]
     assert "cand_2_id" not in updated[0]
 
 
@@ -352,7 +357,6 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
         "country,amount\nKenya,3\n",
         "value,chosen,,\nCongo,country/COG,one,two\n",
         "value,chosen\nCongo, Republic,country/COG\n",
-        "value,chosen\nCongo\n",
     ],
 )
 def test_a_file_that_cannot_be_read_as_a_review_is_left_as_it_is(

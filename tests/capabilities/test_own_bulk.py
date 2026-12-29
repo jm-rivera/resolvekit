@@ -118,9 +118,11 @@ def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
                 review = {row["value"]: row for row in csv.DictReader(file)}
             # A row that a person filled in would come first.
             assert list(review) == values
-            assert review["Aster Marine"]["reason"] == "capability_rejected: closed"
+            assert (
+                review["Aster Marine"]["match_reason"] == "capability_rejected: closed"
+            )
             assert review["Aster Marine"]["cand_1_id"] == "co/A17"
-            assert review["zzqx"]["reason"] == ""
+            assert review["zzqx"]["match_reason"] == ""
 
 
 def test_a_text_is_stored_only_for_the_rows_whose_filters_allow_it():

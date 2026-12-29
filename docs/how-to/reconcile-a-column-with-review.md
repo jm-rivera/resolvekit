@@ -50,7 +50,7 @@ result.to_review("review.csv")
 ```
 
 ```csv
-value,status,match_tier,reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
+value,status,match_tier,match_reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
 Congo,ambiguous,,,country/COD,Congo [DRC],0.9409,country/COG,Congo [Republic],0.9343,,,,,
 Frnace,resolved,fuzzy,,country/FRA,France,0.9415,,,,,,,,
 Atlantis,resolved,fuzzy,,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,groups/NATO,North Atlantic Treaty Organization,0.3761,,
@@ -132,7 +132,7 @@ An answer applies to the calls that have at least the context of its row. Empty 
 
 `context.as_of` is written only for a value that has another result on another date. A call with `from_system=` adds the column `from_system`.
 
-The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, and the value stays in the review file with the `reason` `filtered_by_constraint`.
+The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, and the value stays in the review file with the `match_reason` `filtered_by_constraint`.
 
 `group_of()` and `Group.contains()` read a text without its date, so they use only the rows without a context.
 
@@ -147,7 +147,7 @@ Pass `min_tier` to `to_review`:
 | `"fts"` | codes, names, acronyms, and full-text matches |
 | `None` | every resolved value, including spelling corrections, except suggestions |
 
-The names mean the same as in [`resolve`](../reference/api.md#resolve). Values that a person has decided are left out at every setting. Suggestions come from [your own capability](write-your-own-capability.md) and always go to review, with the `match_tier` `suggested`. If such a capability rejected the value, `reason` holds `capability_rejected` and the reason that it gave.
+The names mean the same as in [`resolve`](../reference/api.md#resolve). Values that a person has decided are left out at every setting. Suggestions come from [your own capability](write-your-own-capability.md) and always go to review, with the `match_tier` `suggested`. If such a capability rejected the value, `match_reason` holds `capability_rejected` and the reason that it gave.
 
 Some results settle a tie between two entities. A tie settled by `prefer_types` counts as exact. A tie settled in favour of a group, such as `European Union`, is judged by how the group itself matched.
 

@@ -48,7 +48,9 @@ def test_every_method_follows_the_answers(base):
     )
     with with_corrections(base, corrections) as resolver:
         for text, entity_id in (("Congo", COG), ("France", KENYA), ("n/a", FRANCE)):
-            assert resolver.resolve_id(text) == entity_id
+            found = resolver.resolve(text)
+            assert found.entity_id == entity_id
+            assert [each.entity_id for each in found.candidates] == [entity_id]
             assert resolver.bulk(values=[text])[0].entity_id == entity_id
         assert resolver.resolve_id("FR", from_system="iso2") == FRANCE
         assert resolver.resolve_id("France", from_system="iso2") == KENYA
@@ -81,7 +83,13 @@ def test_capitals_and_spaces_count_only_beside_an_exact_text(base):
 
 def test_a_leading_article_does_not_count(base):
     corrections = Corrections(
-        {"Gambia": Reject(), "Congo": COG, "UK": FRANCE, "The Congo": COD}
+        {
+            "Gambia": Reject(),
+            "Congo": COG,
+            "UK": FRANCE,
+            "The Congo": COD,
+            "the  Zork": KENYA,
+        }
     )
     text = "Aid to the Gambia, the UK, Congo and the  Congo"
     with with_corrections(base, corrections) as resolver:
@@ -89,6 +97,9 @@ def test_a_leading_article_does_not_count(base):
             linked = [entity.entity_id for entity in parsed.entities]
             assert linked == [FRANCE, COG, COD]
         assert resolver.resolve("The Gambia").reasons == REJECTED
+        assert resolver.resolve_id("Zork") == KENYA
+        assert resolver.resolve_id("CONGO") == COG
+        assert resolver.resolve_id("THE CONGO") == COD
 
 
 def test_groups_follow_an_answer_for_a_number(base):
@@ -149,7 +160,7 @@ def test_a_filter_of_the_call_still_applies(base, tmp_path):
         rows = resolver.bulk(values=["Congo"], context=context)
         assert rows[0].reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
         rows.to_review(path)
-    assert [row["reason"] for row in reviewed(path)] == ["filtered_by_constraint"]
+    assert [row["match_reason"] for row in reviewed(path)] == ["filtered_by_constraint"]
 
 
 def test_corrections_win_over_other_capabilities():
@@ -222,6 +233,8 @@ def test_an_answer_is_an_id_or_a_reject():
         "value,entity_id\nX,\nY,country/FRA\n",
         "value,entity_id\nX,\nY,country/FRA\n,IGNORE\n,\n",
         "value;chosen;owner\nX;ignore;Ana\nZ;;Ana\nY;country/FRA;\n",
+        # A spreadsheet can leave out empty cells at the end, or add some.
+        "value,chosen,,\nX,IGNORE,,\nZ\nY,country/FRA\n",
     ],
 )
 def test_older_files_and_other_columns_are_read(tmp_path, text):
@@ -244,6 +257,8 @@ def test_a_recipe_and_a_bundle_keep_the_answers(tmp_path):
     )
     saved = ResolverSpec.model_validate_json(spec.model_dump_json())
     with Resolver.from_spec(spec) as resolver:
+        # Where the rows were read is no setting.
+        assert "_numbers" not in repr(resolver.profile)
         fingerprint = resolver.fingerprint()
         with resolver.snapshot() as snapshot:
             snapshot.export(tmp_path / "bundle")
@@ -385,9 +400,12 @@ def test_a_rewritten_cell_asks_the_same_question(tmp_path):
 
 def test_the_code_system_is_part_of_the_question(base, tmp_path):
     path = tmp_path / "review.csv"
-    base.bulk(values=["UK"], from_system="iso2").to_review(path)
+    call = {"values": ["UK"], "from_system": "iso2", "context": {"country": "GB"}}
+    base.bulk(**call).to_review(path)
     [row] = reviewed(path)
-    assert (row["value"], row["from_system"]) == ("UK", "iso2")
-    fill_in(path, "country/GBR")
+    cells = (row["value"], row["from_system"], row["context.country"])
+    assert cells == ("UK", "iso2", "GB")
+    row |= {"from_system": "ISO2", "chosen": "country/GBR"}
+    pd.DataFrame([row]).to_csv(path, index=False)
     with with_corrections(base, Corrections.from_csv(path)) as resolver:
-        assert resolver.bulk(values=["UK"], from_system="iso2", to="iso3") == ["GBR"]
+        assert resolver.bulk(**call, to="iso3") == ["GBR"]

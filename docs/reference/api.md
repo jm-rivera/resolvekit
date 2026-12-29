@@ -1389,7 +1389,7 @@ A [`Capability`](#capability) that holds the answers a person has checked. Its a
 | Member | Meaning |
 |---|---|
 | `Corrections(answers, *, strict=True)` | Takes a dictionary from each text to an entity ID, or to [`Reject(reason)`](#reject) for a text that names no entity. |
-| `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError`, with the row, for a file that it cannot follow. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
+| `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError` for a file that it cannot follow, and names the row or the column. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
 | `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. |
 | `.rows` | The answers, as dictionaries with the columns of the file. |
 | `len(corrections)` | The number of answers. |
@@ -1876,7 +1876,7 @@ except UnknownContextKeyError as e:
 
 ### `CorrectionsError(ValueError, ResolverError)` { #correctionserror }
 
-Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the row of each one, and the nearest ID if there is one.
+Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the row and the nearest ID of the first ten, and `offenders` lists every ID.
 
 | Attribute | Type | Meaning |
 |---|---|---|
