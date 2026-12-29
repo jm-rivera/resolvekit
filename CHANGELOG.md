@@ -16,7 +16,7 @@
 
 **Changed behaviour.** `Resolver.from_records()` raises `ValueError` for a column in `attrs` that is not in the data. It used to ignore it. A column that is listed but empty in every row is saved with the data, and `to=` accepts its name.
 
-**Changed behaviour.** `from_records()`, `augment()` and recipes raise `RecordsError` for a CSV row with more filled cells than the header, and give the row. An unquoted comma in a value makes such a row. The extra cells used to be ignored, so the later columns got the wrong values, and `attrs="rest"` raised a `TypeError`. Blank extra cells are allowed.
+**Changed behaviour.** `from_records()`, `augment()` and recipes raise `RecordsError` for a CSV row with more filled cells than the header, and give the row. An unquoted comma in a value makes such a row. `from_records()` and `augment()` used to ignore the extra cells, so the later columns got the wrong values, and raised a `TypeError` with `attrs="rest"`. A recipe raised a `ValueError` about a column name. Blank extra cells are allowed.
 
 **Fixed.** `attrs` and `add_attrs` accept columns whose names are numbers beside columns with text names, such as years in a dataframe. This used to raise a `TypeError`. The attribute has the number as text, so `to="2020"` returns it.
 

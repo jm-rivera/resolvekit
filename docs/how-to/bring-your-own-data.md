@@ -191,8 +191,11 @@ or to pick up.
 - A `polars.DataFrame` (requires `resolvekit[polars]`)
 
 A CSV row with more filled cells than the header raises `RecordsError`. Put quotation
-marks around a value that holds a comma. A column whose name is a number, such as a
-year in a dataframe, is read as text: `attrs=[2020]` gives the output `to="2020"`.
+marks around a value that holds a comma.
+
+With `attrs="rest"`, a column whose name is a number, such as a year in a dataframe,
+becomes an attribute with the number as text, so `to="2020"` reads it. A recipe takes
+only columns with text names.
 
 ## Attach external data to an existing resolver
 

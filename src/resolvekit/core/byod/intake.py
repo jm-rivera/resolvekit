@@ -162,6 +162,11 @@ def _attribute_value(column: str, value: object) -> str | int | float | bool | N
     )
 
 
+def _as_text(column: object) -> str:
+    """Return a column name as it is stored. An enum of strings gives its value."""
+    return str.__str__(column) if isinstance(column, str) else str(column)
+
+
 def missing_declared_ids(
     rows: list[dict[str, Any]], column: str
 ) -> list[RecordProblem]:
@@ -275,12 +280,11 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     if suffix == ".csv":
         with path.open(newline="", encoding="utf-8") as fh:
             reader = csv.DictReader(fh)
-            if strict_columns:
-                header = reader.fieldnames or ()
-                if len(header) != len(set(header)):
-                    raise ValueError("CSV file contains duplicate column names")
+            header = reader.fieldnames or ()
+            if strict_columns and len(header) != len(set(header)):
+                raise ValueError("CSV file contains duplicate column names")
             rows = list(reader)
-        _check_row_lengths(rows, reader.fieldnames or ())
+        _check_row_lengths(rows, header)
         return rows
 
     hook = _unique_fields if strict_columns else None
@@ -588,8 +592,8 @@ class RecordSchema:
         attributes = (
             available - self._assigned_columns if rest else set(self._listed_attrs)
         )
-        texts = Counter(map(str, attributes))
-        if same := [column for column in attributes if texts[str(column)] > 1]:
+        texts = Counter(map(_as_text, attributes))
+        if same := [column for column in attributes if texts[_as_text(column)] > 1]:
             raise ValueError(
                 f"attribute columns {sorted(same, key=repr)!r} have the same name"
             )
@@ -643,12 +647,16 @@ class RecordSchema:
         names = {*self.codes, *self._listed_attrs}
         if self.attrs == "rest":
             names.update(set().union(*rows) - self._assigned_columns)
-        return tuple(sorted(map(str, names)))
+        return tuple(sorted(map(_as_text, names)))
 
     @cached_property
     def _listed_attrs(self) -> tuple[str, ...]:
         """Explicit attribute columns in output order."""
-        return () if self.attrs == "rest" else tuple(sorted(self.attrs or (), key=str))
+        return (
+            ()
+            if self.attrs == "rest"
+            else tuple(sorted(self.attrs or (), key=_as_text))
+        )
 
     @cached_property
     def _seed_column(self) -> str:
@@ -666,7 +674,11 @@ class RecordSchema:
 
     def _attribute_columns(self, row: dict[str, Any]) -> Sequence[str]:
         if self.attrs == "rest":
-            return sorted(row.keys() - self._assigned_columns, key=str)
+            columns = row.keys() - self._assigned_columns
+            try:
+                return sorted(columns)
+            except TypeError:  # Names of several types. A key slows every other row.
+                return sorted(columns, key=_as_text)
         return self._listed_attrs
 
     def attribute_faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
@@ -796,12 +808,12 @@ class RecordSchema:
                 or kind is int
                 or kind is bool
             ):
-                attrs[str(col)] = val
+                attrs[col if type(col) is str else _as_text(col)] = val
             elif (
                 not is_missing_record_value(val)
                 and (value := _attribute_value(col, val)) is not None
             ):
-                attrs[str(col)] = value
+                attrs[_as_text(col)] = value
 
         # entity_type
         entity_type: str | None = None
