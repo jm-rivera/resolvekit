@@ -595,6 +595,8 @@ class ResolutionResult(BaseModel):
         underlying ambiguous decision. When ``min_tier``, ``prefer_types`` or
         ``PreferTypes`` changed the outcome, the scorecard describes the decision
         the rule was applied to, and ``applied_rules`` says what the rule did.
+        For a ``bulk()`` row before the first date of a group in ``parent_ids``,
+        ``applied_rules`` names the group and the date.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum

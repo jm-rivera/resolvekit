@@ -12,6 +12,7 @@ from resolvekit.core.api.query.match_policy import warn_caller
 from resolvekit.core.errors import GroupCoverageError
 from resolvekit.core.model import ResolutionResult
 from resolvekit.core.util.row_notes import (
+    LISTED,
     ambiguous_note,
     corrected_note,
     counted,
@@ -116,8 +117,12 @@ def _warn_rows(
         texts = dict.fromkeys(map(text, unmatched))
         notes.append(f"{count(unmatched)} without a match: {listed(texts, repr)}.")
     if ambiguous := causes.get("on_ambiguous"):
+        # Only the listed candidates count, so that no example repeats.
         meanings = dict.fromkeys(
-            (text(position), tuple(c.entity_id for c in decisions[position].candidates))
+            (
+                text(position),
+                tuple(c.entity_id for c in decisions[position].candidates[:LISTED]),
+            )
             for position in ambiguous
         )
         notes.append(ambiguous_note(count(ambiguous), meanings))

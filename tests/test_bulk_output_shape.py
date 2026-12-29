@@ -24,6 +24,7 @@ from resolvekit.errors import (
     ResolvekitWarning,
     ResolverClosedError,
 )
+from resolvekit.specs import Column
 
 BIRDS = [
     {"id": "finch", "name": "Copper Finch", "code": "CF", "size": 1},
@@ -98,6 +99,22 @@ def test_a_warning_names_each_reading_of_a_text() -> None:
             message = _message(caught)
             for name in ("Congo [DRC]", "Congo [Republic]"):
                 assert names.format(name) in message
+
+    kinds = ["a", "b", "c", "d", "e"]
+    rows = [{"name": "Twin", "id": kind, "kind": kind} for kind in kinds]
+    # The first two rows differ only in a candidate that the warning does not list.
+    types = [kinds[:4], [*kinds[:3], "e"], kinds[3:]]
+    with (
+        Resolver.from_records(
+            rows, name="name", id="id", entity_type=Column("kind"), cache=False
+        ) as resolver,
+        pytest.warns(ResolvekitWarning) as caught,
+    ):
+        context = {"entity_types": pd.Series(types)}
+        resolver.bulk(values=["Twin"] * 3, to="name", context=context)
+    [line] = [line for line in _message(caught).splitlines() if " ambiguous:" in line]
+    assert line.count("'Twin'") == 2
+    assert "'Twin' (custom/d or custom/e)" in line
 
 
 @pytest.mark.parametrize("text", ["", " "])
