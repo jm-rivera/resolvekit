@@ -91,7 +91,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | `bulk(output="frame")` or `"record"` | `result = bulk(...)`, then `result.unnest()` for the columns and `result.to("iso3")` for the values |
 | `Resolver.auto(routing_mode=...)` | Leave it out. Every loaded domain is searched, and `domain=` limits a call |
 | `context={"languages": [...]}` | Leave it out. Names in every language are searched |
-| `suggest(text, context=...)` | `domain=` or `entity_type=` |
+| `suggest(text, context=...)` | `domain=` or `entity_type=`. `context=` takes only `hints` |
 | `resolver.members_of("EU")` | `resolver.group("EU").countries()` |
 | `resolver.members_of("EU", as_of=day, as_codes="iso3")` | `resolver.group("EU", as_of=day).countries(to="iso3")` |
 | `resolver.is_member("France", "EU")` | `resolver.group("EU").contains("France")` |
@@ -166,7 +166,7 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 
 ## You wrote your own matching
 
-[`Capability`](write-your-own-capability.md) is the supported way to add your own matching. Write `match()` for answers that are certain and `search()` for scored candidates.
+[`Capability`](write-your-own-capability.md) is the supported way to add your own matching. Write `match()` for answers that are certain, `search()` for scored candidates, and `rerank()` to put candidates in order.
 
 The names in `resolvekit.extensions`, such as `CandidateSource`, `Constraint` and `Scorer`, can change in any release. If you keep using them:
 
