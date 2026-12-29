@@ -326,6 +326,8 @@ def test_bulk_result_unnest_keeps_the_pandas_index(as_frame: bool) -> None:
     assert isinstance(df, pd.DataFrame)
     assert df.index.tolist() == [7, 3]
     assert df["status"].to_dict() == {7: "resolved", 3: "no_match"}
+    if as_frame:
+        assert bulk.failures.unnest().index.tolist() == [3]
 
 
 def test_bulk_result_unnest_returns_polars_dataframe_when_kind_polars() -> None:
