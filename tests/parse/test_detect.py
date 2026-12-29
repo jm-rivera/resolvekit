@@ -6,6 +6,8 @@ and domain priority, NIL vs RESOLVED resolution, and non-overlapping span surviv
 
 from __future__ import annotations
 
+from itertools import permutations
+
 import pytest
 
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
@@ -290,4 +292,22 @@ def test_three_span_cluster_resolves_correctly() -> None:
     )
     result = arbitrate_cross_pack([geo_a, org_b])
     assert len(result) == 1
-    assert result[0].entity_id == "org/B"
+    assert result[0].entity_id == "country/A"
+
+    # Neither name holds the other, so the one with the higher score stays.
+    result = arbitrate_cross_pack([geo_a._replace(end=6), org_b])
+    assert [span.entity_id for span in result] == ["org/B"]
+
+    # "Kenya" stays when "Kenya Water Fund for South" loses to "South Sudan".
+    inside = org_b._replace(start=0, end=3, pack_id="custom", entity_id="in")
+    after = org_b._replace(start=8, end=14, entity_id="after")
+    result = arbitrate_cross_pack([geo_a, inside, after])
+    assert [span.entity_id for span in result] == ["in", "after"]
+
+    # Each of these beats one of the others. Their order does not matter.
+    longest = geo_a._replace(start=4, end=20, pack_id="custom", entity_id="longest")
+    short = org_b._replace(start=4, end=9, score=0.9, entity_id="short")
+    before = geo_a._replace(end=6, score=0.7, entity_id="before")
+    for spans in permutations([longest, short, before]):
+        result = arbitrate_cross_pack(list(spans))
+        assert [span.entity_id for span in result] == ["short"]

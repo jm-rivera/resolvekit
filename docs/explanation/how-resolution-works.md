@@ -92,7 +92,7 @@ The match tier is `fts`, or `fuzzy` when the rest lacks its accents, the score i
 
 **Fuzzy (rapidfuzz)** — computes edit-distance similarity between the query and candidate names. Catches close variants.
 
-**SymSpell typo correction** — generates spelling corrections for the input before re-running exact and name lookups. `"Germny"` → corrected to `"germany"` → matches the name of `country/DEU`. The result and the candidate report the tier `fuzzy` and set `is_spelling_correction=True`, because the text as typed is not a name of the entity. When several packs answer the same query, a corrected match ranks level with a full-text match in every pack, and below a code, name or acronym match. The more confident of two level matches comes first, and the result is `ambiguous` when their confidences are close.
+**SymSpell typo correction** — generates spelling corrections for the input before re-running exact and name lookups. `"Germny"` → corrected to `"germany"` → matches the name of `country/DEU`. The result and the candidate report the tier `fuzzy` and set `is_spelling_correction=True`, because the text as typed is not a name of the entity. When several packs answer the same query, a corrected match ranks level with a full-text match in every pack, and below a code, name or acronym match. Of two level matches, the one with the higher score comes first, and the result is `ambiguous` when their scores are close.
 
 The result and the candidate set `is_spelling_correction=True` when the strongest evidence comes only from a correction. This applies at every tier: `"Untied Kingdm"` is two edits from "united kingdom" and is reported as `fts`. `min_tier` refuses all of these matches.
 
@@ -231,12 +231,12 @@ Status: RESOLVED
 Entity: country/USA
 Score: 95.5%
 Reasons: exact_name_match
+Primary Source: geo_exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
-  Primary Source: geo_exact_name
   Sources:
     - geo_exact_name on name.canonical (score: 1.000)
       matched "united states"
@@ -248,15 +248,15 @@ Match Details:
     fuzzy_edit_sim: 1.000
     ...
   Why this match:
-    - matched canonical name exactly
+    - matched name "united states" exactly
     - very close edit-distance match
 ```
 
-`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input matched a name, not a code. The score is high but not as high as submitting `"USA"` directly.
 
 If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
 
-Verbosity levels are `"minimal"` (status + entity_id + score), `"standard"` (adds sources, features, and alternatives), and `"full"` (adds trace events and timing).
+Verbosity levels are `"minimal"` (the decision: status, entity ID, score, and the other lines above "Match Details"), `"standard"` (adds sources, constraints, features, evidence, and alternatives), and `"full"` (adds trace events and timing).
 
 ## Why results are deterministic
 

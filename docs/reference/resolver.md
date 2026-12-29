@@ -732,7 +732,7 @@ Resolves with full tracing and returns an `ExplainedResolution`. Backs `result.e
 
 **Parameters**
 
-- **`verbosity`** (`"minimal" | "standard" | "full"`, default: `"standard"`) — Detail level for the explanation.
+- **`verbosity`** (`"minimal" | "standard" | "full"`, default: `"standard"`) — Detail level for the explanation. Not case-sensitive.
 
 **Returns** — `ExplainedResolution` with a `.result` attribute (a `ResolutionResult`) and a scorecard.
 

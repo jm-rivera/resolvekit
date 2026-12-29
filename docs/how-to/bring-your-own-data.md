@@ -94,6 +94,18 @@ codes={"iso3": "country_code"}   # r.entity(iso3="KEN")
     `r.entity(sku="abc")` both match. Store code values in whatever case your data
     uses; resolvekit casefolds on lookup.
 
+**Names that `to=` already uses.** `name`, `flag`, `continent`, `iso2`, `iso3`,
+`numeric`, `aliases` and every name that starts with `name:` are built-in outputs.
+A code or attribute that one of them would hide raises `ValueError`. Give the code
+system another name, or rename the attribute column in the data:
+
+```python
+codes={"flag_code": "flag"}   # r.resolve("Aster Marine", to="flag_code")
+```
+
+Codes can be called `iso2` and `iso3`, and an attribute can be called `continent`,
+because the built-in outputs read them.
+
 ### Accepted data forms
 
 `data` (the first positional argument) accepts any of:
@@ -165,7 +177,7 @@ to the same entity.
 
 `AugmentResult` fields: `resolver`, `linked`, `minted`, `skipped`, `ambiguous`, `errors`.
 
-`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases` or `add_attrs`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, which names its columns itself.
+`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases` or `add_attrs`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, which names its columns itself. A code or attribute that a [built-in output](#column-mapping) would hide also raises `ValueError`.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse
