@@ -24,10 +24,6 @@ from resolvekit.packs.org.build.builder import OrgDataPackBuilder
 from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 from resolvekit.shared import BaseDataPackBuilder
 
-# ---------------------------------------------------------------------------
-# Shared fixture helpers
-# ---------------------------------------------------------------------------
-
 
 def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:
     """Build a minimal geo base pack under *path* and return the pack dir.
@@ -39,7 +35,6 @@ def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:
     pack_dir = path / "geo.base"
     pack_dir.mkdir(parents=True, exist_ok=True)
 
-    # Write entities via the shared builder.
     builder = BaseDataPackBuilder(output_dir=pack_dir)
     builder.create_database()
     builder.add_entity(
@@ -57,7 +52,6 @@ def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:
     builder.finalize()
     builder.close()
 
-    # Write metadata expected by the pack loader.
     metadata = {
         "datapack_id": "geo.base-byod-fixture-v1",
         "module_id": "geo.base",
@@ -77,14 +71,8 @@ def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:
     return pack_dir
 
 
-# ---------------------------------------------------------------------------
-# 1. augment adds an alias → resolves by that alias (closes doc §10)
-# ---------------------------------------------------------------------------
-
-
 class TestAugmentAddsAlias:
     def test_alias_resolves_by_name(self, tmp_path: Path) -> None:
-        """Augmenting with add_aliases makes the new alias resolve to the base entity."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
@@ -100,7 +88,6 @@ class TestAugmentAddsAlias:
         )
 
     def test_original_name_still_resolves(self, tmp_path: Path) -> None:
-        """The base entity's original name still resolves after augment."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
         r1 = r0.augment(
@@ -112,21 +99,9 @@ class TestAugmentAddsAlias:
         assert result.entity_id == "geo/FRA"
 
 
-# ---------------------------------------------------------------------------
-# 2. augment add_codes queryable
-# ---------------------------------------------------------------------------
-
-
 class TestAugmentAddCodes:
     def test_added_code_queryable_via_entity(self, tmp_path: Path) -> None:
-        """After augment with add_codes, resolver.entity(internal_id=...) works.
-
-        Note: entity() casefolds the lookup value before the store query, so the
-        test uses an already-lowercase code ("x42") that round-trips through
-        BaseNormalizer unchanged.  Mixed-case codes (e.g. "X42") are stored as-is
-        by BaseNormalizer but entity() would pass "x42" — a known limitation of
-        the generic code path for custom domain codes.
-        """
+        """After augment with add_codes, resolver.entity(internal_id=...) works."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
@@ -141,14 +116,8 @@ class TestAugmentAddCodes:
         assert rec.entity_id == "geo/FRA", f"expected geo/FRA, got {rec.entity_id!r}"
 
 
-# ---------------------------------------------------------------------------
-# 3. from_records standalone: resolves name + code
-# ---------------------------------------------------------------------------
-
-
 class TestFromRecordsStandalone:
     def test_resolve_by_name(self, tmp_path: Path) -> None:
-        """from_records with domain='custom' resolves the canonical name."""
         r = Resolver.from_records(
             [{"id": "w1", "label": "Widget", "sku": "ABC"}],
             domain="custom",
@@ -191,18 +160,12 @@ class TestFromRecordsStandalone:
         assert r.resolve("Beta").entity_id == "custom/1"
 
 
-# ---------------------------------------------------------------------------
-# 4. mint-on-miss e2e
-# ---------------------------------------------------------------------------
-
-
 class TestMintOnMiss:
     def test_mint_on_miss_resolves_by_name(self, tmp_path: Path) -> None:
-        """augment(on_miss='mint') creates a new entity that resolves by its name."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
-        # "ZZZ" does not exist in the base — it will be minted.
+        # "ZZZ" is not in the base, so it is minted.
         r1 = r0.augment(
             [{"iso3": "ZZZ", "local": "Zedonia"}],
             link_on=["iso3"],
@@ -211,7 +174,6 @@ class TestMintOnMiss:
             namespace="extra",
         )
 
-        # The minted entity's alias "Zedonia" should resolve.
         result = r1.resolve("Zedonia")
         assert result.is_resolved, (
             f"expected minted entity to resolve, got status={result.status}"
@@ -220,11 +182,6 @@ class TestMintOnMiss:
         assert result.entity_id.startswith("extra/"), (
             f"minted entity_id should start with 'extra/', got {result.entity_id!r}"
         )
-
-
-# ---------------------------------------------------------------------------
-# 5. return_report=True → AugmentResult; happy path → bare Resolver
-# ---------------------------------------------------------------------------
 
 
 class TestReturnReport:
@@ -240,7 +197,6 @@ class TestReturnReport:
         assert isinstance(result, Resolver), f"expected Resolver, got {type(result)}"
 
     def test_return_report_true_gives_augment_result(self, tmp_path: Path) -> None:
-        """augment(return_report=True) returns an AugmentResult with counts."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
@@ -254,14 +210,12 @@ class TestReturnReport:
             f"expected AugmentResult, got {type(report)}"
         )
         assert isinstance(report.resolver, Resolver)
-        # One row linked to FRA.
         assert report.linked == 1
         assert report.minted == 0
         assert report.skipped == 0
         assert report.ambiguous == 0
 
     def test_return_report_with_skip(self, tmp_path: Path) -> None:
-        """Skipped rows are counted in AugmentResult.skipped."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
@@ -280,14 +234,8 @@ class TestReturnReport:
         assert report.skipped == 1
 
 
-# ---------------------------------------------------------------------------
-# 6. Error cases
-# ---------------------------------------------------------------------------
-
-
 class TestErrorCases:
     def test_empty_link_on_raises(self, tmp_path: Path) -> None:
-        """augment with empty link_on raises ValueError."""
         pack_dir = _write_geo_base(tmp_path)
         r = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
@@ -320,7 +268,6 @@ class TestErrorCases:
             )
 
     def test_invalid_namespace_in_augment_raises(self, tmp_path: Path) -> None:
-        """augment with namespace='../evil' raises ValueError."""
         pack_dir = _write_geo_base(tmp_path)
         r = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
@@ -333,22 +280,14 @@ class TestErrorCases:
             )
 
 
-# ---------------------------------------------------------------------------
-# 7. Multi-row-per-entity e2e (regression guard)
-# ---------------------------------------------------------------------------
-
-
 class TestMultiRowPerEntityIntegration:
     def test_two_rows_same_base_entity_no_crash_aliases_both_resolve(
         self, tmp_path: Path
     ) -> None:
-        """Two augment rows for the same base entity — no crash, both aliases
-        resolve through the new resolver.
-        """
+        """Both aliases of two rows for one base entity resolve."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
-        # Two rows both keyed to geo/FRA (iso3=FRA), each adding a different alias.
         report = r0.augment(
             [
                 {"iso3": "FRA", "local": "République française"},
@@ -373,11 +312,6 @@ class TestMultiRowPerEntityIntegration:
         assert res2.entity_id == "geo/FRA", (
             f"second alias should resolve to geo/FRA, got {res2.entity_id!r}"
         )
-
-
-# ---------------------------------------------------------------------------
-# 8. augment(columns=...) e2e
-# ---------------------------------------------------------------------------
 
 
 class TestAugmentColumnsRename:
@@ -423,14 +357,8 @@ class TestAugmentColumnsRename:
             base.augment([], link_on=["iso3"], **options).close()
 
 
-# ---------------------------------------------------------------------------
-# 9. from_records — geo and org domain smoke tests
-# ---------------------------------------------------------------------------
-
-
 class TestFromRecordsGeoDomain:
     def test_resolve_by_name(self) -> None:
-        """from_records(domain='geo') mints a standalone geo pack; name resolves."""
         r = Resolver.from_records(
             [{"name": "France", "iso3": "FRA"}],
             domain="geo",
@@ -475,7 +403,7 @@ class TestFromRecordsGeoDomain:
 
 class TestFromRecordsOrgDomain:
     def test_resolve_by_name(self) -> None:
-        """from_records(domain='org') mints a standalone org pack; name resolves."""
+        """from_records(domain='org') mints a standalone org pack whose names resolve."""
         r = Resolver.from_records(
             [{"name": "World Health Organization", "acronym": "WHO"}],
             domain="org",
@@ -488,7 +416,7 @@ class TestFromRecordsOrgDomain:
         )
 
     def test_resolve_by_code(self) -> None:
-        """from_records(domain='org') — entity lookup by code resolves, case-insensitively."""
+        """An org entity lookup by code ignores case."""
         r = Resolver.from_records(
             [{"name": "World Health Organization", "acronym": "who"}],
             domain="org",

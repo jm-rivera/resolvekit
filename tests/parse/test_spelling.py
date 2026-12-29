@@ -353,9 +353,7 @@ def test_name_words_list_the_current_holders_of_each_name() -> None:
     )
 
 
-# ----------------------------------------------------------------------
-# Names typed without their accents, found without correct_spelling
-# ----------------------------------------------------------------------
+# Names typed without their accents, found without correct_spelling.
 
 _PLACES = {
     "lodz": "Łódź",

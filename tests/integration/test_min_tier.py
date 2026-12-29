@@ -56,9 +56,7 @@ def by_domains(request, resolver) -> Iterator[Resolver]:
         yield countries
 
 
-# ----------------------------------------------------------------------
 # min_tier: what each tier accepts
-# ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
@@ -255,9 +253,7 @@ def test_a_group_name_without_countries_is_not_an_exact_match(resolver):
     assert resolver.resolve_id(text, min_tier="exact") is None
 
 
-# ----------------------------------------------------------------------
 # min_tier: decisions the bundled data does not produce on demand
-# ----------------------------------------------------------------------
 
 
 def _candidate(entity_id, tier, *, corrected=False, entity_type=None):
@@ -411,9 +407,7 @@ def test_refused_match_below_the_tier_reports_the_tier(resolver, text, reason):
     assert strict.candidates == ()
 
 
-# ----------------------------------------------------------------------
 # min_tier: every path
-# ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("on_ambiguous", ["raise", "null", "best"])
@@ -608,9 +602,7 @@ def test_invalid_tier_raises_on_every_entry_point(resolver, value, hint):
         assert hint in str(caught.value)
 
 
-# ----------------------------------------------------------------------
 # prefer_types
-# ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -734,9 +726,7 @@ def test_known_preferred_types_do_not_warn(resolver):
         assert own.resolve_id("Alpha", prefer_types="depot") is not None
 
 
-# ---------------------------------------------------------------------------
 # context: types and parents that no loaded module has
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

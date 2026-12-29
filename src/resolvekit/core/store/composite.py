@@ -85,7 +85,6 @@ class CompositeStore(EntityStore):
         fields: set[str] | None = None,
         limit: int = 10,
     ) -> list[tuple[str, float, int]]:
-        # Simple merge: concatenate in store order and trim
         results: list[tuple[str, float, int]] = []
         seen: set[str] = set()
         for store in self._stores:
@@ -104,7 +103,6 @@ class CompositeStore(EntityStore):
         return results
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
-        # Fill from highest priority store first
         result: dict[str, EntityRecord] = {}
         remaining = list(entity_ids)
         for store in self._stores:
