@@ -8,7 +8,6 @@ import pytest
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import (
     ConfidenceThreshold,
-    DefaultMatching,
     ExactMatching,
 )
 from resolvekit.core import overlay_loader
@@ -296,7 +295,7 @@ def test_recipe_without_overlays_uses_subclass_overrides():
     class LocalResolver(Resolver):
         @classmethod
         def from_records(cls, data, **options):
-            options.setdefault("confidence_threshold", 0.42)
+            options.setdefault("capabilities", [ConfidenceThreshold(0.42)])
             return super().from_records(data, **options)
 
         def augment(self, *args, **kwargs):
@@ -307,7 +306,7 @@ def test_recipe_without_overlays_uses_subclass_overrides():
         spec, inputs={"base": [{"name": "Lunar"}]}
     ) as resolver:
         assert isinstance(resolver, LocalResolver)
-        assert resolver.capabilities == (DefaultMatching(), ConfidenceThreshold(0.42))
+        assert resolver.capabilities == (ConfidenceThreshold(0.42),)
 
 
 @pytest.mark.parametrize("cache", [False, True])

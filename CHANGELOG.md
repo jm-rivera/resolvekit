@@ -155,6 +155,8 @@ declared ID disqualifies a catalogue from verified evaluation.
 Inspect `resolver.profile` and compare independent `resolver.variant()` instances
 on the same catalogue. `ResolverSpec` accepts typed selections and versioned recipes.
 
+**Changed behaviour.** The `confidence_threshold=` argument of `Resolver()`, `auto()`, `lite()`, `from_modules()`, `from_datapacks()` and `from_records()` is removed, and passing it raises `TypeError`. Use `capabilities=[ConfidenceThreshold(0.85)]`. Matches are the same with the built-in packs. A registered pack whose decision policy takes no threshold now raises `ValueError`, where the argument logged a warning. For a resolver built from your own runner, set the threshold on its decision policy. `parse()` and `parse_bulk()` keep their `confidence_threshold=` argument. Bundles that an earlier development version saved with the argument still open.
+
 **Added.** Evaluate labelled cases and compare paired decisions with
 `resolvekit.evals`. Use `resolver.fingerprint()` to verify the effective inputs
 and `resolver.snapshot()` to retain them for independent offline runs.

@@ -16,6 +16,7 @@ from resolvekit.capabilities import (
     ForDomain,
     PreferTypes,
 )
+from resolvekit.core.catalogue.identity import canonical_json
 from resolvekit.errors import BundleError
 from resolvekit.specs import Overlay, RecordSource
 
@@ -248,6 +249,30 @@ def test_first_bundle_format_still_opens(tmp_path):
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(BundleError, match="SourceCapability"):
         Resolver.from_bundle(source)
+
+
+def test_bundle_with_a_threshold_field_still_opens(tmp_path):
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch"}],
+            name="name",
+            capabilities=[DefaultMatching(), ConfidenceThreshold(0.25)],
+            cache=False,
+            warm=False,
+        ) as original,
+        original.snapshot() as snapshot,
+    ):
+        source = snapshot.export(tmp_path / "exported")
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    # Earlier development versions saved the threshold outside the capabilities.
+    manifest["options"].update(capabilities=None, confidence_threshold=0.25)
+    manifest["options_digest"] = hashlib.sha256(
+        canonical_json(manifest["options"])
+    ).hexdigest()
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with Resolver.from_bundle(source) as replay:
+        assert replay.capabilities == (DefaultMatching(), ConfidenceThreshold(0.25))
 
 
 def test_import_hashes_each_private_database_once(tmp_path, monkeypatch):

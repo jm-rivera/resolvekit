@@ -247,8 +247,6 @@ def _bind_matchers(
 def compile_capabilities(
     capabilities: tuple[Capability, ...],
     domains: Mapping[str, DomainAvailability],
-    *,
-    legacy_threshold: float | None = None,
 ) -> CompiledCapabilities:
     """Validate matching against store facts before building sources or policies."""
     selection = _locate_capabilities(capabilities, domains)
@@ -260,7 +258,6 @@ def compile_capabilities(
             domain,
             availability,
             tuple(located for located in selection if located.applies_to(domain)),
-            legacy_threshold,
         )
         plans[domain] = plan
         profiles[domain] = profile
@@ -310,13 +307,9 @@ def _compile_domain(
     domain: str,
     availability: DomainAvailability,
     selection: tuple[_Located, ...],
-    legacy_threshold: float | None,
 ) -> tuple[DomainPlan, DomainProfile]:
     declarations: dict[Matching, str] = {}
-    threshold = legacy_threshold
-    threshold_path = (
-        None if legacy_threshold is None else "confidence_threshold (legacy)"
-    )
+    threshold = threshold_path = None
     if declared := _effective(selection, ConfidenceThreshold):
         threshold, threshold_path = declared[0].value, declared[1]
     preference = _effective(selection, PreferTypes)

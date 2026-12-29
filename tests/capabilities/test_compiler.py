@@ -203,7 +203,7 @@ def test_pack_owned_matching_accepts_one_threshold():
 
 def test_integer_and_float_thresholds_share_an_identity():
     whole, real = (
-        compile_capabilities((DefaultMatching(),), _CUSTOM, legacy_threshold=value)
+        compile_capabilities((DefaultMatching(), ConfidenceThreshold(value)), _CUSTOM)
         for value in (1, 1.0)
     )
     assert repr(whole.identity) == repr(real.identity)
