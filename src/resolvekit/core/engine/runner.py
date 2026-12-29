@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
 
 from resolvekit.core._retrieval_health import (
+    NO_FAILURES,
+    RetrievalFailures,
     record_retrieval_failure,
     retrieval_failures,
 )
@@ -68,6 +70,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.query import NormalizedText, _SpanContext
+from resolvekit.core.model.result import Cause
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
 from resolvekit.core.util.normalization import fold_for_match
@@ -1035,12 +1038,13 @@ class PipelineRunner:
         def _make_result(
             result: ResolutionResult, final_candidates: list[Candidate] | None = None
         ) -> PipelineResult:
+            # A failure while the result is described cannot have hidden a match.
+            failures = retrieval_failures.get()
             if _ranked:
-                failures = retrieval_failures.get()
-                if failures:
-                    result = result.model_copy()
-                    result._pack_failures = ((self._pack_id or "unknown", failures),)
-                return PipelineResult(result=result, candidates=final_candidates)
+                return PipelineResult(
+                    result=self._with_failures(result, failures),
+                    candidates=final_candidates,
+                )
             enriched_result = self._enricher.finalize_result(
                 result=result,
                 final_candidates=final_candidates,
@@ -1083,13 +1087,8 @@ class PipelineRunner:
                     if item.entity_id in probabilities
                     and probabilities[item.entity_id] == item.score
                 )
-            failures = retrieval_failures.get()
-            if failures:
-                enriched_result._pack_failures = (
-                    (self._pack_id or "unknown", failures),
-                )
             return PipelineResult(
-                result=enriched_result,
+                result=self._with_failures(enriched_result, failures),
                 candidates=final_candidates,
             )
 
@@ -1103,7 +1102,7 @@ class PipelineRunner:
         feature_extractor = self._feature_extractor
         scorer = self._scorer
 
-        token = retrieval_failures.set(())
+        token = retrieval_failures.set(NO_FAILURES)
         try:
             # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
@@ -1223,6 +1222,18 @@ class PipelineRunner:
             return _make_result(ResolutionResult._from_error(e))
         finally:
             retrieval_failures.reset(token)
+
+    def _with_failures(
+        self, result: ResolutionResult, failures: RetrievalFailures | None
+    ) -> ResolutionResult:
+        """Attach the failures of a search to its result."""
+        if failures is None or not failures.reasons:
+            return result
+        result = result.model_copy()
+        result._pack_failures = ((self._pack_id or "unknown", failures.reasons),)
+        if result._cause is None and failures.error is not None:
+            result._cause = Cause(failures.error)
+        return result
 
     def _sources_for(self, context: ResolutionContext) -> list[CandidateSource]:
         """Return the sources to run, in order.

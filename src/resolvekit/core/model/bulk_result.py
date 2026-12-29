@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import csv
+import re
 import warnings
 import weakref
 from collections.abc import Sequence
@@ -28,6 +28,11 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.util.decision_csv import (
+    CsvTable,
+    read_csv_table,
+    write_csv_table,
+)
 from resolvekit.core.util.row_notes import counted, listed
 
 if TYPE_CHECKING:
@@ -44,6 +49,50 @@ class _TextOutcome(NamedTuple):
     ignored: bool
     pack_id: str | None
     candidates: tuple[tuple[str | None, str], ...]
+
+
+_CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score)")
+
+
+def _read_review(path: Path) -> CsvTable:
+    """Return the review file at *path*, or an empty table if there is none."""
+    if not path.exists() or path.stat().st_size == 0:
+        return CsvTable([], [], ",")
+    return read_csv_table(path, kind="review", required=("value", "chosen"))
+
+
+def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
+    """Put the rows that a person filled in before the new ones."""
+    added = [
+        name
+        for name in earlier.columns
+        if name not in new.columns and not _CANDIDATE_COLUMN.fullmatch(name)
+    ]
+    fresh = {row["value"]: row for row in new.rows}
+    kept: list[dict[str, str]] = []
+    for row in earlier.rows:
+        filled = {
+            name: row[name]
+            for name in ("chosen", "note", *added)
+            if row.get(name, "").strip()
+        }
+        # to_review() writes these notes itself.
+        written = (
+            ReasonCode.CAPABILITY_REJECTED.value,
+            fresh.get(row["value"], {}).get("note"),
+        )
+        if "note" in filled and filled["note"] in written:
+            del filled["note"]
+        if filled:
+            kept.append({**fresh.get(row["value"], row), **filled})
+    columns = [*new.columns, *added]
+    done = {row["value"] for row in kept}
+    return CsvTable(
+        columns,
+        [{name: row.get(name, "") for name in columns} for row in kept]
+        + [row for row in new.rows if row["value"] not in done],
+        earlier.delimiter,
+    )
 
 
 def _is_certain(row: ResolutionResult, weakest: MatchTier | None) -> bool:
@@ -387,6 +436,11 @@ class BulkResult:
         ``to_crosswalk`` leaves out for the same *min_tier*. ERROR rows, rows
         decided by a crosswalk and rows with ``query_text=None`` are omitted.
 
+        If *path* is a review file already, rows with a choice, a note or text in a
+        column that a person added stay. When one of these values still needs a
+        decision, only its status and candidates are updated. Rows that nobody
+        filled in are replaced.
+
         The file always includes the header, even when no value needs a decision.
 
         Columns: ``value``, ``status``, ``match_tier``, then for k in 1..top_n:
@@ -400,7 +454,7 @@ class BulkResult:
         Parameters
         ----------
         path:
-            Destination file path; created / overwritten as UTF-8 text.
+            Review file to create or update, as UTF-8 with a byte order mark.
         top_n:
             Number of candidate columns to include.  Defaults to 3.
         min_tier:
@@ -420,9 +474,12 @@ class BulkResult:
         Raises
         ------
         ValueError
-            When *min_tier* is not a known tier.
+            When *min_tier* is not a known tier, or *path* holds a file without
+            the columns ``value`` and ``chosen``, or that cannot be read. The file
+            is then left as it is.
         """
         path = Path(path)
+        earlier = _read_review(path)
 
         fieldnames = ["value", "status", "match_tier"]
         for k in range(1, top_n + 1):
@@ -431,12 +488,12 @@ class BulkResult:
 
         pending = self._rows_to_review(weakest_accepted(min_tier))
         _, conflicts = self._text_outcomes(values=set(pending))
-        rows: list[dict[str, Any]] = []
+        rows: list[dict[str, str]] = []
         for value, r in pending.items():
             if value in conflicts:
                 continue
             tier = winning_match(r).match_tier if r.is_resolved else None
-            row: dict[str, Any] = {
+            row = {
                 "value": value,
                 "status": r.status.value,
                 "match_tier": tier.value if tier is not None else "",
@@ -458,10 +515,9 @@ class BulkResult:
             row["note"] = _rejection_note(r)
             rows.append(row)
 
-        with path.open("w", newline="", encoding="utf-8") as fh:
-            writer = csv.DictWriter(fh, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(rows)
+        write_csv_table(
+            path, _with_filled_rows(earlier, CsvTable(fieldnames, rows, ","))
+        )
         if left_out := [value for value in pending if value in conflicts]:
             warnings.warn(
                 f"to_review() left out {counted(len(left_out), 'value')} whose rows "
@@ -543,45 +599,36 @@ class BulkResult:
         # Overlay manual decisions from the review file.
         manual: dict[str, Any] = {}
         if review is not None:
-            review_path = Path(review)
-            with review_path.open(newline="", encoding="utf-8") as fh:
-                reader = csv.DictReader(fh)
-                # Validate required columns are present before iterating.
-                if reader.fieldnames is None or not {
-                    "value",
-                    "chosen",
-                }.issubset(set(reader.fieldnames)):
-                    got = list(reader.fieldnames) if reader.fieldnames else []
+            table = read_csv_table(
+                Path(review), kind="review", required=("value", "chosen")
+            )
+            for row in table.rows:
+                chosen = row["chosen"]
+                if not chosen.strip():
+                    continue  # still pending
+                value = row["value"]
+                listed = (
+                    {c.entity_id for c in _review_candidates(pending[value])}
+                    if value in pending
+                    else set()
+                )
+                if chosen not in listed:
+                    chosen = chosen.strip()
+                if value in conflicts:
                     raise ValueError(
-                        f"review CSV must have columns 'value','chosen'; got {got}"
+                        f"Cannot apply review decision for {value!r}: rows with "
+                        "this value have conflicting resolution outcomes. "
+                        "Review the rows separately."
                     )
-                for row in reader:
-                    chosen = row["chosen"]
-                    if not chosen.strip():
-                        continue  # still pending
-                    value = row["value"]
-                    listed = (
-                        {c.entity_id for c in _review_candidates(pending[value])}
-                        if value in pending
-                        else set()
+                if chosen == "IGNORE" and chosen in listed:
+                    raise ValueError(
+                        f"The choice 'IGNORE' for {value!r} is unclear, because a "
+                        "candidate has that ID. Remove it from the file and add "
+                        "the decision with Crosswalk.from_dict()."
                     )
-                    if chosen not in listed:
-                        chosen = chosen.strip()
-                    if value in conflicts:
-                        raise ValueError(
-                            f"Cannot apply review decision for {value!r}: rows with "
-                            "this value have conflicting resolution outcomes. "
-                            "Review the rows separately."
-                        )
-                    if chosen == "IGNORE" and chosen in listed:
-                        raise ValueError(
-                            f"The choice 'IGNORE' for {value!r} is unclear, because a "
-                            "candidate has that ID. Remove it from the file and add "
-                            "the decision with Crosswalk.from_dict()."
-                        )
-                    decision = _IGNORE_SENTINEL if chosen == "IGNORE" else chosen
-                    if manual.setdefault(value, decision) != decision:
-                        raise ValueError(f"Conflicting review decisions for {value!r}")
+                decision = _IGNORE_SENTINEL if chosen == "IGNORE" else chosen
+                if manual.setdefault(value, decision) != decision:
+                    raise ValueError(f"Conflicting review decisions for {value!r}")
 
         # Manual overrides auto on key collision (human decided).
         merged: dict[str, Any] = {**auto, **manual}

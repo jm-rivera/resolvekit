@@ -51,6 +51,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.query import _SpanContext
+from resolvekit.core.model.result import Cause
 from resolvekit.core.registry import DomainPack
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
@@ -503,6 +504,7 @@ class MultiPackRunner:
             results: dict[str, ResolutionResult] = {}
             candidates_by_pack: dict[str, list[Candidate]] = {}
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
+            cause: Cause | None = None
             pack_normalizations: list[tuple[str, str]] = []
 
             for pack_id in target_packs:
@@ -562,11 +564,16 @@ class MultiPackRunner:
                         trace_sink=trace,
                         deadline=deadline,
                     )
-                results[pack_id] = run_result.result
-                if run_result.result.status is ResolutionStatus.ERROR:
-                    failures.append((pack_id, run_result.result.reasons))
-                else:
-                    failures.extend(run_result.result._pack_failures)
+                results[pack_id] = found = run_result.result
+                failed = found.status is ResolutionStatus.ERROR
+                # A pack without the requested types could not have held the answer.
+                if (failed or found._pack_failures) and self._may_hold_types(
+                    pack_id, context
+                ):
+                    failures += (
+                        [(pack_id, found.reasons)] if failed else found._pack_failures
+                    )
+                    cause = cause or found._cause
                 if run_result.candidates:
                     candidates_by_pack[pack_id] = run_result.candidates
 
@@ -590,6 +597,7 @@ class MultiPackRunner:
                 candidates = [candidate for _, candidate in ranked]
                 result = ResolutionResult(status=ResolutionStatus.NO_MATCH)
                 result._pack_failures = tuple(failures)
+                result._cause = cause
                 return PipelineResult(result=result, candidates=candidates)
 
             answered = {r.entity_id for r in results.values() if r.is_resolved}
@@ -620,6 +628,7 @@ class MultiPackRunner:
             if failures:
                 merged_result = merged_result.model_copy()
                 merged_result._pack_failures = tuple(failures)
+                merged_result._cause = merged_result._cause or cause
 
             winning_candidates = self._find_winning_candidates(
                 merged_result, candidates_by_pack, winning_pack_id
@@ -998,8 +1007,8 @@ class MultiPackRunner:
                     )
                 except NormalizationError:
                     pass
-                except Exception:
-                    record_retrieval_failure()
+                except Exception as error:
+                    record_retrieval_failure(error=error)
 
             literals = runner._suggest_literals(
                 query_norm=pack_query_norm,

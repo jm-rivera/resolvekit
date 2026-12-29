@@ -254,6 +254,13 @@ class DataPackMetadata(BaseModel):
         default=False,
         description="A standalone BYOD build generated an ID despite a missing declared ID value.",
     )
+    shipped: StrictBool = Field(
+        default=False,
+        description=(
+            "Set in the copies of resolvekit's own modules in snapshots and bundles, "
+            "because a later version pins other data."
+        ),
+    )
     quality_metrics: dict[str, float | int] | None = Field(
         default=None,
         description=(
@@ -338,6 +345,8 @@ class DataPackMetadata(BaseModel):
             data.pop("byod", None)
         if not self.byod_missing_declared_id:
             data.pop("byod_missing_declared_id", None)
+        if not self.shipped:
+            data.pop("shipped", None)
         return data
 
     @property
@@ -543,6 +552,7 @@ class LoadedDataPack:
                 "artifacts",
                 "store_file",
                 "source_datasets",
+                "shipped",
             },
         )
         payload = json.dumps(
@@ -553,6 +563,22 @@ class LoadedDataPack:
             module_id=self.module_id,
             datapack_id=self.metadata.datapack_id,
             content_digest=hashlib.sha256(payload.encode()).hexdigest(),
+        )
+
+    @cached_property
+    def is_shipped(self) -> bool:
+        """Whether this is one of resolvekit's own modules, at any path.
+
+        The database has the digest that the manifest pins for the module ID, or
+        the pack is a copy that a snapshot or bundle made of such a module. All
+        other packs hold user data.
+        """
+        # Imported here because module_registry imports this module.
+        from resolvekit.core.module_registry import get_pinned_digests
+
+        return (
+            self.metadata.shipped
+            or get_pinned_digests().get(self.module_id) == self.sqlite_snapshot.digest
         )
 
     def assert_unchanged(self) -> None:

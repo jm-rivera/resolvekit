@@ -700,7 +700,7 @@ def _combine(
         call.capabilities is None
         or answers.decide_nothing
         or built is None
-        or _failed(built)
+        or not _can_combine(built)
     ):
         return
     result = call.capabilities.combine(
@@ -717,7 +717,7 @@ def _combine(
     ):
         return
     # The failures of the built-in match are recorded already.
-    _decide(mention, result, call, record=failed)
+    _decide(mention, result, call, record=failed and not _failed(built))
 
 
 def _decide(
@@ -803,7 +803,9 @@ def _open_mentions(document: Document) -> list[_Mention]:
     still_open = []
     for mention in mentions:
         result, exact = mention.result, mention.answers
-        if result is None or _failed(result) or exact is None or exact.answers:
+        if result is None or not _can_combine(result):
+            continue
+        if exact is None or exact.answers:
             continue
         if not _open_scope(mention).domains:
             continue
@@ -826,6 +828,14 @@ def _failed(result: ResolutionResult) -> bool:
     from resolvekit.core.model.result import ResolutionStatus
 
     return result.status is ResolutionStatus.ERROR
+
+
+def _can_combine(result: ResolutionResult) -> bool:
+    """Whether a capability's answer can still count beside the built-in match.
+
+    It does when only part of the search failed and nothing matched.
+    """
+    return not _failed(result) or result._raw_decision is not None
 
 
 def _is_settled(mention: _Mention) -> bool:

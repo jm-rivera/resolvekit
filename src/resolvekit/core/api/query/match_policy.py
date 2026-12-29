@@ -81,6 +81,7 @@ class MatchPolicy:
             update={"query_text": result.query_text}
         )
         place._pack_failures = result._pack_failures
+        place._cause = result._cause
         other = self._decide(place, get_entity)
         if not self._accepts(winning_match(result)):
             rule = self._refusal(result, other)

@@ -218,7 +218,7 @@ def test_every_bulk_shape_sends_a_guess_to_review(resolver, tmp_path: Path):
     for number, result in enumerate(results):
         review = tmp_path / f"{number}.csv"
         result.to_review(review)
-        with review.open(encoding="utf-8", newline="") as fh:
+        with review.open(encoding="utf-8-sig", newline="") as fh:
             rows = {row["value"]: row for row in csv.DictReader(fh)}
         assert set(rows) == {"Frnace", "Congo"}
         assert rows["Frnace"]["cand_1_id"] == "country/FRA"
@@ -281,7 +281,7 @@ def test_review_export_leaves_out_conflicted_values(
         result.to_review(review)
 
     assert [warning.filename for warning in caught] == [__file__]
-    with review.open(encoding="utf-8", newline="") as fh:
+    with review.open(encoding="utf-8-sig", newline="") as fh:
         assert list(csv.DictReader(fh)) == []
 
 
@@ -340,7 +340,7 @@ def test_review_export_ignores_rows_that_never_used_their_context(
     review = tmp_path / "review.csv"
     result.to_review(review)
 
-    with review.open(encoding="utf-8", newline="") as fh:
+    with review.open(encoding="utf-8-sig", newline="") as fh:
         assert [row["value"] for row in csv.DictReader(fh)] == [value]
 
 

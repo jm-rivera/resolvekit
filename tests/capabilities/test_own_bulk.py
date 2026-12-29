@@ -109,16 +109,19 @@ def test_rows_with_different_filters_are_different_questions():
 
 
 def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
-    function = Function({"Aster Marine": Reject()})
-    with catalogue(exact(function)) as resolver:
-        rows = resolver.bulk(values=["Aster Marine", "zzqx"])
+    function = Function({"Aster Marine": Reject("closed")})
     path = tmp_path / "review.csv"
-    rows.to_review(path)
-    with path.open(newline="") as file:
-        review = {row["value"]: row for row in csv.DictReader(file)}
-    assert review["Aster Marine"]["note"] == "capability_rejected"
-    assert review["Aster Marine"]["cand_1_id"] == "co/A17"
-    assert review["zzqx"]["note"] == ""
+    with catalogue(exact(function)) as resolver:
+        for values in (["Aster Marine", "zzqx"], ["zzqx", "Aster Marine"]):
+            rows = resolver.bulk(values=values)
+            rows.to_review(path)
+            with path.open(newline="", encoding="utf-8-sig") as file:
+                review = {row["value"]: row for row in csv.DictReader(file)}
+            # A row that a person filled in would come first.
+            assert list(review) == values
+            assert review["Aster Marine"]["note"] == "capability_rejected: closed"
+            assert review["Aster Marine"]["cand_1_id"] == "co/A17"
+            assert review["zzqx"]["note"] == ""
     with pytest.warns(UserWarning):
         assert "Aster Marine" not in rows.to_crosswalk()
 
@@ -304,7 +307,7 @@ def test_suggestions_go_to_review_and_never_to_a_crosswalk(tmp_path):
         for min_tier in ("exact", None):
             path = tmp_path / "review.csv"
             rows.to_review(path, min_tier=min_tier)
-            with path.open(newline="") as file:
+            with path.open(newline="", encoding="utf-8-sig") as file:
                 assert [row["value"] for row in csv.DictReader(file)] == ["near"]
             with pytest.warns(UserWarning):
                 crosswalk = rows.to_crosswalk(min_tier=min_tier)

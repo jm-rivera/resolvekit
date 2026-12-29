@@ -1117,6 +1117,16 @@ def test_error_says_when_the_cache_holds_another_release(
         ensure_datapack_ready(remote_metadata, package)
     assert damaged.value.other_release_module_ids == []
 
+    # Metadata of a later version, with a field that this one does not know.
+    later = remote_metadata.model_dump() | {
+        "later": True,
+        "min_resolvekit_version": "999.0",
+    }
+    (published / "metadata.json").write_text(json.dumps(later))
+    with pytest.raises(DataPackNotAvailableError) as unreadable:
+        ensure_datapack_ready(remote_metadata, package)
+    assert unreadable.value.other_release_module_ids == []
+
 
 @pytest.mark.parametrize(
     "changes",
@@ -1143,16 +1153,17 @@ def test_published_path_opens_as_shipped_data_from_any_cache(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from resolvekit.core.api.loading import store_builder
+    from resolvekit.core import module_registry
 
-    # tests/core runs with an empty manifest; list this module as it is shipped.
-    monkeypatch.setattr(
-        store_builder,
-        "get_canonical_manifest_paths",
-        lambda: {remote_metadata.module_id: tmp_path / "wheel"},
-    )
     metadata = remote_metadata.model_copy(
         update={"normalizer_version": NORMALIZER_VERSION}
+    )
+    # tests/core runs with an empty manifest; list this module as it is shipped.
+    entry = metadata.model_dump(include={"distribution", "remote_artifacts"})
+    monkeypatch.setattr(
+        module_registry,
+        "iter_manifest_entries",
+        lambda: iter([(metadata.module_id, tmp_path / "wheel", entry)]),
     )
     published = download_module_data(metadata)
     monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
@@ -1160,7 +1171,7 @@ def test_published_path_opens_as_shipped_data_from_any_cache(
         monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
         loaded = DataPackLoader().load(published)
         assert loaded.base_path == published
-        assert store_builder.is_shipped(loaded)
+        assert loaded.is_shipped
 
     # Outside its own cache there is no second copy to fall back to.
     (published / "entities.sqlite").write_bytes(b"corrupt")

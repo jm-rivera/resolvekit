@@ -225,9 +225,18 @@ def finish_span(
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
 
-    # A timeout or store error decides nothing about the mention, so it is
-    # neither a link nor a NIL.
-    if result.status is ResolutionStatus.ERROR:
+    # The resolver has applied the pack's threshold, so the caller's threshold
+    # can only be stricter.
+    refused = (
+        min_score is not None
+        and result.score is not None
+        and result.status == ResolutionStatus.RESOLVED
+        and result.score < min_score
+    )
+
+    # A timeout or a failed search decides nothing about the mention, so it is
+    # neither a link nor a NIL. What failed could have beaten a refused match.
+    if result.status is ResolutionStatus.ERROR or (refused and result._pack_failures):
         return _dropped(
             "capability_failed"
             if ReasonCode.CAPABILITY_FAILED in result.reasons
@@ -237,17 +246,9 @@ def finish_span(
     if ReasonCode.CAPABILITY_REJECTED in result.reasons:
         return _dropped("capability_rejected")
 
-    # The resolver has applied the pack's threshold, so the caller's threshold
-    # can only be stricter.
-    if (
-        min_score is not None
-        and result.score is not None
-        and result.status == ResolutionStatus.RESOLVED
-        and result.score < min_score
-    ):
+    if refused:
         from resolvekit.core.model.result import ResolutionResult
 
-        previous = result
         result = ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
             score=result.score,
@@ -255,8 +256,6 @@ def finish_span(
             reasons=(ReasonCode.BELOW_THRESHOLD,),
             query_text=result.query_text,
         )
-        # Keep pack failures from the normal decision through the demotion.
-        result._pack_failures = previous._pack_failures
 
     if result.status == ResolutionStatus.NO_MATCH:
         if not include_nil:
