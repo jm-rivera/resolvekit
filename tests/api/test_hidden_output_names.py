@@ -133,7 +133,7 @@ def test_an_attribute_with_the_name_of_a_code_from_another_column_is_refused() -
         assert own.resolve("Aster Marine", to="sku") == "S1"
         assert own.entity("Aster Marine").attributes == {"sku": "old"}
         # The link column holds the code, and "sku" another value.
-        with pytest.raises(ValueError, match="'sku'"):
+        with pytest.raises(ValueError, match="'sku': rename"):
             own.augment(
                 [{"sku": "old", "new_sku": "S1"}],
                 link_on=["sku", "name"],
@@ -141,6 +141,11 @@ def test_an_attribute_with_the_name_of_a_code_from_another_column_is_refused() -
                 add_attrs=["sku"],
                 cache=False,
             )
+    years = {"label": "Aster Marine", 2020: 1, "code": "S1"}
+    with pytest.raises(ValueError, match="'2020'"):
+        Resolver.from_records(
+            [years], **options | {"codes": {"2020": "code"}}, attrs=[2020, "code"]
+        )
 
 
 @pytest.mark.parametrize("option", ["add_codes", "add_attrs"])

@@ -602,14 +602,14 @@ class RecordSchema:
         codes = dict(self.codes)
         if len(link_on) == 1:
             codes = (self.lookup_codes or {}) | codes
-        repeated = {system for system, column in codes.items() if system == column}
+        repeated = {name for name, column in codes.items() if name == _as_text(column)}
         repeated.difference_update(hidden_outputs(codes=repeated))
-        names = {name for name in attributes - repeated if isinstance(name, str)}
+        names = texts.keys() - repeated
         # A code comes before an attribute of the same name.
         elsewhere = {
             system
             for system, column in {**(self.lookup_codes or {}), **self.codes}.items()
-            if system != column
+            if system != _as_text(column)
         }
         hidden = sorted({*hidden_outputs(attributes=names), *names & elsewhere})
         if not rest:
@@ -617,7 +617,8 @@ class RecordSchema:
                 f"attribute column {column!r}: "
                 + (
                     "rename it in the data, or leave it out of the attributes"
-                    if hidden_outputs(codes=[column]) or column in codes
+                    if hidden_outputs(codes=[column])
+                    or column in codes.keys() | elsewhere
                     else "declare it as a code"
                 )
                 for column in hidden
