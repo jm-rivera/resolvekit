@@ -1,0 +1,32 @@
+id: CARICOM
+publisher: CARICOM
+name: Member states
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q205995
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 2003-01-01
+check_after: 2027-12-24
+note: Associate members are not listed. Haiti was the last to join, in July 2002. Sources differ on the day.
+groups:
+- id: groups/CARICOM
+  name: Caribbean Community
+  names: [CARICOM, Caribbean Community and Common Market]
+  entities: [undata-geo/G00500130]
+  members:
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BRB}
+  - {iso3: DMA}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MSR}
+  - {iso3: SUR}
+  - {iso3: TTO}
+  - {iso3: VCT}

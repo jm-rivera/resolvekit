@@ -1,0 +1,50 @@
+id: NATO
+publisher: NATO
+name: Member countries
+edition: March 2024
+published: 2024-03-07
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q7184
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 1949-04-04
+check_after: 2027-12-25
+note: Compared with https://www.nato.int/en/about-us/organization/nato-member-countries.
+groups:
+- id: groups/NATO
+  name: North Atlantic Treaty Organization
+  names: [NATO members, NATO countries]
+  members:
+  - {iso3: ALB, from: 2009-04-01}
+  - {iso3: BEL, from: 1949-04-04}
+  - {iso3: BGR, from: 2004-03-29}
+  - {iso3: CAN, from: 1949-04-04}
+  - {iso3: CZE, from: 1999-03-12}
+  - {iso3: DEU, from: 1955-05-06}
+  - {iso3: DNK, from: 1949-04-04}
+  - {iso3: ESP, from: 1982-05-30}
+  - {iso3: EST, from: 2004-03-29}
+  - {iso3: FIN, from: 2023-04-04}
+  - {iso3: FRA, from: 1949-04-04}
+  - {iso3: GBR, from: 1949-04-04}
+  - {iso3: GRC, from: 1952-02-18}
+  - {iso3: HRV, from: 2009-04-01}
+  - {iso3: HUN, from: 1999-03-12}
+  - {iso3: ISL, from: 1949-04-04}
+  - {iso3: ITA, from: 1949-04-04}
+  - {iso3: LTU, from: 2004-03-29}
+  - {iso3: LUX, from: 1949-04-04}
+  - {iso3: LVA, from: 2004-03-29}
+  - {iso3: MKD, from: 2020-03-27}
+  - {iso3: MNE, from: 2017-06-05}
+  - {iso3: NLD, from: 1949-04-04}
+  - {iso3: NOR, from: 1949-04-04}
+  - {iso3: POL, from: 1999-03-12}
+  - {iso3: PRT, from: 1949-04-04}
+  - {iso3: ROU, from: 2004-03-29}
+  - {iso3: SVK, from: 2004-03-29}
+  - {iso3: SVN, from: 2004-03-29}
+  - {iso3: SWE, from: 2024-03-07}
+  - {iso3: TUR, from: 1952-02-18}
+  - {iso3: USA, from: 1949-04-04}

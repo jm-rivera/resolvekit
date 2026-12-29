@@ -11,6 +11,7 @@ The public surface lives at :func:`resolvekit.bulk` (convenience layer) and
 from __future__ import annotations
 
 import math
+import sqlite3
 import time
 import warnings
 import weakref
@@ -37,11 +38,13 @@ from resolvekit.core.api.query.context import (
     _with_resolved_country,
     coerce_context,
 )
-from resolvekit.core.api.query.match_policy import MatchPolicy
+from resolvekit.core.api.query.match_policy import MatchPolicy, warn_caller
 from resolvekit.core.errors import (
     CrosswalkError,
+    GroupCoverageError,
     OutputMissingError,
     ResolutionError,
+    ResolverError,
     UnknownCodeSystemError,
     _matcher_hint,
     _resolution_error,
@@ -62,6 +65,9 @@ from resolvekit.core.util.lookup_input import coerce_lookup_input
 if TYPE_CHECKING:
     from resolvekit.core.model.matcher_answers import RowAnswers
 
+# The context of a row, its cache key, and the error of a parent group whose list
+# starts after the date of the row.
+type _RowContext = tuple[Any, Any, GroupCoverageError | None]
 # Resolver._ask_matchers, passed only when the resolver has custom matchers.
 type _AskMatchers = Callable[..., list[RowAnswers | None]]
 
@@ -290,7 +296,7 @@ def _ask_ahead(
     *,
     domains: frozenset[str] | None,
     reviewed: dict[str, ResolutionResult],
-    row_context: Callable[[int], tuple[Any, Any]] | None,
+    row_context: Callable[[int], _RowContext] | None,
     fixed_context: Any,
     deadline: float | None,
 ) -> dict[Hashable, RowAnswers | None]:
@@ -309,7 +315,9 @@ def _ask_ahead(
             if row_context is None:
                 rows.setdefault(text, (text, fixed_context, domains))
             else:
-                context, context_key = row_context(index)
+                context, context_key, uncovered = row_context(index)
+                if uncovered is not None:
+                    continue
                 rows.setdefault((text, context_key), (text, context, domains))
         except Exception:
             continue
@@ -320,6 +328,36 @@ def _ask_ahead(
             raise
         return {}
     return dict(zip(rows, answers, strict=True))
+
+
+def _coverage_error(context: Any, resolver: Any) -> GroupCoverageError | None:
+    """Return the error of a parent group whose list starts after ``as_of``."""
+    if (
+        context is None
+        or not context.parent_ids
+        or context.as_of is None
+        or not resolver._loaded_modules
+    ):
+        return None
+    try:
+        resolver._group_finder.check_parents(context.parent_ids, context.as_of)
+    except GroupCoverageError as error:
+        return error
+    except (sqlite3.Error, ResolverError, ValueError):
+        return None  # The lookup of the row reports it.
+    return None
+
+
+def _warn_uncovered(errors: list[GroupCoverageError]) -> None:
+    """Count the rows of a column of dates that are before the list of a parent."""
+    starts = dict.fromkeys(f"{e.name} on {e.history_from}" for e in errors)
+    rows = (
+        "1 row has a date" if len(errors) == 1 else f"{len(errors):,} rows have dates"
+    )
+    warn_caller(
+        f"{rows} before the first date of a group in parent_ids, and no match. "
+        f"First dates: {'; '.join(starts)}."
+    )
 
 
 def _resolve_rows(
@@ -361,13 +399,17 @@ def _resolve_rows(
             if call_deadline is None:
                 raise
             ask_matchers = None  # Every row that needs a lookup times out.
-    typed_contexts: dict[Any, tuple[Any, Any]] = {}
+    if error := _coverage_error(fixed_context, resolver):
+        raise error
+    typed_contexts: dict[Any, _RowContext] = {}
     reviewed = (
         _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
     )
     checked_contexts: set[Any] = set()
+    checked_names: set[tuple[str, str]] = set()
+    used_parents: dict[str, None] = {}  # In the order of the rows.
 
-    def typed_context(row_index: int, deadline: float | None) -> tuple[Any, Any]:
+    def typed_context(row_index: int, deadline: float | None) -> _RowContext:
         assert columns is not None
         # The fixed hints and column order apply to all rows in the batch.
         signature = tuple(_typed_key(values[row_index]) for values in columns.values())
@@ -380,7 +422,10 @@ def _resolve_rows(
             )
             check_deadline(deadline)
             validated_key = validated._cache_key() if validated is not None else ()
-            typed_contexts[signature] = (validated, validated_key)
+            uncovered = _coverage_error(validated, resolver)
+            if uncovered is not None and "as_of" not in columns:
+                raise uncovered
+            typed_contexts[signature] = (validated, validated_key, uncovered)
         return typed_contexts[signature]
 
     # Matchers run before the first row, so their time is not charged to any row.
@@ -399,6 +444,7 @@ def _resolve_rows(
         if ask_matchers is not None
         else {}
     )
+    uncovered_at: dict[int, GroupCoverageError] = {}
     seen: dict[str | tuple[str, Any], int] = {}
     results: list[ResolutionResult] = []
     originals: list[Any] = []
@@ -421,7 +467,9 @@ def _resolve_rows(
         text = None
         key = None
         resolving_fixed_country = False
+        checking_context = False
         in_scope = False
+        uncovered = None
         try:
             text = (
                 original if isinstance(original, str) else coerce_lookup_input(original)
@@ -430,10 +478,10 @@ def _resolve_rows(
                 indexer.append(None)
                 continue
             row_context = fixed_context
-            signature = None
+            context_key = None
             key = text
             if columns is not None:
-                row_context, context_key = typed_context(row_index, deadline)
+                row_context, context_key, uncovered = typed_context(row_index, deadline)
                 key = (text, context_key)
             in_scope = country_name is None
             prior = seen.get(key) if not fixed or type(original) is not str else None
@@ -443,7 +491,21 @@ def _resolve_rows(
             review_result = reviewed.get(text) if reviewed else None
             if deadline is not None and review_result is None:
                 check_deadline(deadline)
-            if review_result is not None:
+            if uncovered is not None:
+                uncovered_at[len(results)] = uncovered
+                result = ResolutionResult(
+                    status=ResolutionStatus.NO_MATCH,
+                    query_text=text,
+                    reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
+                )._bind_explanation(
+                    ref,
+                    domain=domains,
+                    context=row_context,
+                    timeout=timeout,
+                    # Resolving the row again would raise the coverage error.
+                    source="group_coverage",
+                )
+            elif review_result is not None:
                 result = review_result._bind_explanation(
                     ref, source=review_result._explanation_source
                 )
@@ -458,17 +520,18 @@ def _resolve_rows(
                     country_name = None
                     row_context = fixed_context
                     in_scope = True
-                if (
-                    signature not in checked_contexts
-                    and (
-                        from_system is not None
-                        or resolver._sentinel_result(text) is None
-                    )
-                    and resolver._warn_unmatchable_context(
-                        row_context, text, deadline=deadline
-                    )
+                if context_key not in checked_contexts and (
+                    from_system is not None or resolver._sentinel_result(text) is None
                 ):
-                    checked_contexts.add(signature)
+                    checking_context = True
+                    checked = resolver._warn_unmatchable_context(
+                        row_context, text, deadline=deadline, checked=checked_names
+                    )
+                    checking_context = False
+                    if checked:
+                        checked_contexts.add(context_key)
+                        if row_context is not None and row_context.parent_ids:
+                            used_parents.update(dict.fromkeys(row_context.parent_ids))
                 result = resolver._resolve_inner(
                     text,
                     normalized_domain=domains,
@@ -482,11 +545,15 @@ def _resolve_rows(
                     **options,
                     **({"matcher_answers": asked.get(key)} if asked else {}),
                 )
+        except GroupCoverageError:
+            raise  # The call has one date, so this is no error of a row.
         except Exception as exc:
             if ask_matchers is not None and isinstance(exc, UnknownCodeSystemError):
                 raise  # The matcher names a code system that no domain has.
             if (
                 resolving_fixed_country
+                # A parent that cannot be read is an error of the call.
+                or (checking_context and isinstance(exc, ValueError))
                 or on_error == "raise"
                 or isinstance(exc, Warning)  # The caller turned warnings into errors.
             ) and not isinstance(exc, TimeoutError):
@@ -521,6 +588,10 @@ def _resolve_rows(
         results.append(result)
         originals.append(original)
 
+    if uncovered_at:
+        _warn_uncovered([uncovered_at[i] for i in indexer if i in uncovered_at])
+    if used_parents:
+        resolver._warn_parent_terms(used_parents)
     return results, originals, indexer, missing
 
 

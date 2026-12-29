@@ -1,0 +1,35 @@
+id: OPEC
+publisher: OPEC
+name: Member countries
+edition: May 2026
+published: 2026-05-01
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q7795
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 2009-01-01
+check_after: 2027-12-24
+note: Indonesia was a member until the end of 2008. Its return is known by month, January to November 2016. Gabon was also a member from 1975 to 1995 and Ecuador from 1973 to 1992. The days of those periods are not confirmed, so the list answers from 1 January 2009.
+groups:
+- id: groups/OPEC
+  name: Organization of the Petroleum Exporting Countries
+  names: [OPEC countries, OPEC members]
+  entities: [undata-geo/G00500470]
+  members:
+  - {iso3: AGO, until: 2024-01-01}
+  - {iso3: ARE, until: 2026-05-01}
+  - {iso3: COG, from: 2018-06-22}
+  - {iso3: DZA}
+  - {iso3: ECU, until: 2020-01-01}
+  - {iso3: GAB, from: 2016-07-01}
+  - {iso3: GNQ, from: 2017-05-25}
+  - {iso3: IDN, from: 2016-01-01, until: 2016-12-01}
+  - {iso3: IRN}
+  - {iso3: IRQ}
+  - {iso3: KWT}
+  - {iso3: LBY}
+  - {iso3: NGA}
+  - {iso3: QAT, until: 2019-01-01}
+  - {iso3: SAU}
+  - {iso3: VEN}

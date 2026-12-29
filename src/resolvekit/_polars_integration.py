@@ -131,7 +131,11 @@ def register() -> None:
             )
             from resolvekit.core.api.output_spec import compile_output_spec
             from resolvekit.core.api.query.context import _validate_context_keys
-            from resolvekit.core.api.query.match_policy import match_policy_options
+            from resolvekit.core.api.query.match_policy import (
+                CallSite,
+                match_policy_options,
+                warnings_at,
+            )
             from resolvekit.core.catalogue.options import check_timeout
 
             # Raise configuration errors directly, before Polars can wrap them.
@@ -155,6 +159,7 @@ def register() -> None:
             # Capture bindings now. Country lookups and row validation stay
             # inside bulk dispatch at collection time.
             source = self._expr
+            site = CallSite.of_caller()
             fields: dict[str, str] = {}
             bindings: dict[str, Any] = {}
             if isinstance(context, dict):
@@ -191,21 +196,22 @@ def register() -> None:
                         key: series.struct.field(name) for key, name in fields.items()
                     }
 
-                result = resolver.bulk(
-                    values=values.to_list(),
-                    to=to,
-                    output="series",
-                    domain=domains,
-                    context=batch_context,
-                    from_system=from_system,
-                    not_found=not_found,
-                    on_error=on_error,
-                    on_ambiguous=on_ambiguous,
-                    crosswalk=crosswalk,
-                    min_tier=min_tier,
-                    prefer_types=prefer_types,
-                    timeout=timeout,
-                )
+                with warnings_at(site):
+                    result = resolver.bulk(
+                        values=values.to_list(),
+                        to=to,
+                        output="series",
+                        domain=domains,
+                        context=batch_context,
+                        from_system=from_system,
+                        not_found=not_found,
+                        on_error=on_error,
+                        on_ambiguous=on_ambiguous,
+                        crosswalk=crosswalk,
+                        min_tier=min_tier,
+                        prefer_types=prefer_types,
+                        timeout=timeout,
+                    )
                 if on_error == "keep":
                     result = [None if value is None else str(value) for value in result]
                 return pl.Series(values=result, dtype=pl.String)
