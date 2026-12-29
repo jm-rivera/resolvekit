@@ -1,11 +1,9 @@
 """Unit tests for the groups enricher (builder/groups.py).
 
-Tests that enrich_groups correctly creates entities, aliases, member_of
-relations, handles idempotency, warns on unknown iso3, and writes null
-bounds for snapshot entries.
+Tests that enrich_groups correctly creates entities and aliases, removes the
+country links to published groups, and handles idempotency.
 """
 
-import logging
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -55,7 +53,6 @@ CREATE TABLE IF NOT EXISTS relations (
 CREATE VIRTUAL TABLE IF NOT EXISTS names_fts USING fts5(entity_id, value_norm);
 """
 
-# Minimal country set: DEU, FRA, GBR (enough to test member_of without loading all 200+)
 _SEED_COUNTRIES = [
     ("country/DEU", "Germany", "DEU"),
     ("country/FRA", "France", "FRA"),
@@ -84,9 +81,8 @@ def _build_staging_db(tmp_path: Path) -> Path:
 
 def _minimal_groups_yaml(tmp_path: Path, groups_data: list[dict[str, Any]]) -> Path:
     """Write a minimal groups.yaml and return its path."""
-    data = {"version": 1, "groups": groups_data}
     path = tmp_path / "groups.yaml"
-    path.write_text(yaml.dump(data, allow_unicode=True))
+    path.write_text(yaml.dump({"version": 1, "groups": groups_data}))
     return path
 
 
@@ -129,7 +125,6 @@ def test_enrich_groups_inserts_entities(tmp_path: Path) -> None:
                 "canonical_name": "Test Organisation",
                 "aliases": ["TEST"],
                 "snapshot": False,
-                "members": [{"iso3": "DEU"}],
             }
         ],
     )
@@ -160,7 +155,6 @@ def test_enrich_groups_inserts_aliases(tmp_path: Path) -> None:
                 "canonical_name": "Test Organisation",
                 "aliases": ["TEST", "T.E.S.T."],
                 "snapshot": False,
-                "members": [],
             }
         ],
     )
@@ -179,48 +173,6 @@ def test_enrich_groups_inserts_aliases(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_enrich_groups_inserts_member_of_relations(tmp_path: Path) -> None:
-    """member_of relations appear with correct valid_from / valid_until."""
-    db_path = _build_staging_db(tmp_path)
-    yaml_path = _minimal_groups_yaml(
-        tmp_path,
-        [
-            {
-                "id": "groups/TEST_ORG",
-                "type": "geo.organization",
-                "canonical_name": "Test Organisation",
-                "aliases": ["TEST"],
-                "snapshot": False,
-                "members": [
-                    {"iso3": "DEU", "valid_from": "2000-01-01"},
-                    {
-                        "iso3": "FRA",
-                        "valid_from": "1999-01-01",
-                        "valid_until": "2010-01-01",
-                    },
-                    {"iso3": "GBR"},
-                ],
-            }
-        ],
-    )
-    _run_enrich_groups(db_path, yaml_path)
-
-    conn = sqlite3.connect(db_path)
-    rows = conn.execute(
-        """
-        SELECT entity_id, valid_from, valid_until FROM relations
-        WHERE target_id = 'groups/TEST_ORG' AND relation_type = 'member_of'
-        """,
-    ).fetchall()
-    conn.close()
-
-    by_eid = {r[0]: (r[1], r[2]) for r in rows}
-    assert by_eid["country/DEU"] == ("2000-01-01", None)
-    assert by_eid["country/FRA"] == ("1999-01-01", "2010-01-01")
-    assert by_eid["country/GBR"] == (None, None)
-
-
-@pytest.mark.unit
 def test_enrich_groups_idempotent(tmp_path: Path) -> None:
     """Calling enrich_groups twice produces the same row counts."""
     db_path = _build_staging_db(tmp_path)
@@ -233,7 +185,6 @@ def test_enrich_groups_idempotent(tmp_path: Path) -> None:
                 "canonical_name": "Test Organisation",
                 "aliases": ["TEST"],
                 "snapshot": False,
-                "members": [{"iso3": "DEU"}, {"iso3": "FRA"}],
             }
         ],
     )
@@ -262,159 +213,54 @@ def test_enrich_groups_idempotent(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_enrich_groups_empty_members_replaces_membership_scope(tmp_path: Path) -> None:
-    """An explicit empty members list clears the group's existing memberships."""
-    db_path = _build_staging_db(tmp_path)
-    conn = sqlite3.connect(db_path)
-    conn.executemany(
-        "INSERT INTO relations VALUES (?, ?, ?, ?, ?)",
-        [
-            ("country/DEU", "member_of", "groups/TEST_ORG", None, None),
-            ("country/FRA", "member_of", "groups/OTHER", None, None),
-        ],
-    )
-    conn.commit()
-    conn.close()
-    yaml_path = _minimal_groups_yaml(
-        tmp_path,
-        [
-            {
-                "id": "groups/TEST_ORG",
-                "type": "geo.organization",
-                "canonical_name": "Test Organisation",
-                "aliases": ["TEST"],
-                "snapshot": False,
-                "members": [],
-            }
-        ],
-    )
-
-    _run_enrich_groups(db_path, yaml_path)
-
-    conn = sqlite3.connect(db_path)
-    assert (
-        conn.execute(
-            "SELECT 1 FROM relations WHERE target_id = 'groups/TEST_ORG' "
-            "AND relation_type = 'member_of'"
-        ).fetchone()
-        is None
-    )
-    assert conn.execute(
-        "SELECT 1 FROM relations WHERE target_id = 'groups/OTHER' "
-        "AND relation_type = 'member_of'"
-    ).fetchone() == (1,)
-    conn.close()
-
-
-@pytest.mark.unit
-def test_enrich_groups_without_members_leaves_existing_memberships_untouched(
+def test_enrich_groups_removes_country_links_to_published_groups(
     tmp_path: Path,
 ) -> None:
-    """Groups that only declare aliases do not claim an existing membership scope."""
+    """Only the catalogue holds which countries belong to a published group."""
     db_path = _build_staging_db(tmp_path)
+    kept = {
+        # Geography, and another country.
+        ("country/FRA", "contained_in", "m49/155"),
+        ("country/GLP", "contained_in", "country/FRA"),
+        # A category that no list publishes.
+        ("country/FRA", "contained_in", "DAC/CountriesUnallocatedByIncome"),
+        # A place in an outermost region, and a region of a group.
+        ("geo/place", "contained_in", "EuropeanUnion"),
+        ("undata-geo/G00404100", "contained_in", "undata-geo/G00404000"),
+        # Another kind of link.
+        ("country/FRA", "shares_code:dcid", "EuropeanUnion"),
+    }
+    removed = {
+        ("country/DEU", "member_of", "groups/NATO"),
+        ("country/DEU", "member_of", "EuropeanUnion"),
+        ("country/DEU", "contained_in", "EuropeanUnion"),
+        # Records that stand for the groups OECD and OECD.DAC.
+        ("country/DEU", "contained_in", "undata-geo/G00406000"),
+        ("country/DEU", "contained_in", "DAC/DacMembers"),
+    }
     conn = sqlite3.connect(db_path)
-    conn.execute(
-        "INSERT INTO relations VALUES (?, ?, ?, ?, ?)",
-        ("country/DEU", "member_of", "groups/TEST_ORG", None, None),
+    conn.executemany(
+        "INSERT INTO entities VALUES (?, ?, 'name', 'name', NULL, NULL, NULL)",
+        [
+            ("country/GLP", "geo.country"),
+            ("geo/place", "geo.admin2"),
+            ("undata-geo/G00404100", "geo.region"),
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO relations VALUES (?, ?, ?, NULL, NULL)", kept | removed
     )
     conn.commit()
     conn.close()
-    yaml_path = _minimal_groups_yaml(
-        tmp_path,
-        [
-            {
-                "id": "groups/TEST_ORG",
-                "type": "geo.organization",
-                "canonical_name": "Test Organisation",
-                "aliases": ["TEST"],
-                "snapshot": False,
-            }
-        ],
-    )
 
-    _run_enrich_groups(db_path, yaml_path)
+    _run_enrich_groups(db_path, _minimal_groups_yaml(tmp_path, []))
 
     conn = sqlite3.connect(db_path)
-    assert conn.execute(
-        "SELECT 1 FROM relations WHERE entity_id = 'country/DEU' "
-        "AND target_id = 'groups/TEST_ORG' AND relation_type = 'member_of'"
-    ).fetchone() == (1,)
-    conn.close()
-
-
-@pytest.mark.unit
-def test_enrich_groups_unknown_iso3_warns(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Unknown iso3 code emits a warning and is skipped; valid members still inserted."""
-    db_path = _build_staging_db(tmp_path)
-    yaml_path = _minimal_groups_yaml(
-        tmp_path,
-        [
-            {
-                "id": "groups/TEST_ORG",
-                "type": "geo.organization",
-                "canonical_name": "Test Organisation",
-                "aliases": ["TEST"],
-                "snapshot": False,
-                "members": [
-                    {"iso3": "ZZZ"},  # bogus
-                    {"iso3": "DEU"},  # valid
-                ],
-            }
-        ],
-    )
-
-    with caplog.at_level(logging.WARNING):
-        _run_enrich_groups(db_path, yaml_path)
-
-    assert any("ZZZ" in msg for msg in caplog.messages)
-
-    conn = sqlite3.connect(db_path)
-    rows = conn.execute(
-        "SELECT entity_id FROM relations WHERE target_id = 'groups/TEST_ORG'"
+    links = conn.execute(
+        "SELECT entity_id, relation_type, target_id FROM relations"
     ).fetchall()
     conn.close()
-
-    entity_ids = {r[0] for r in rows}
-    assert "country/DEU" in entity_ids
-    # ZZZ is not in the DB; its relation should be skipped entirely
-    assert not any("ZZZ" in eid for eid in entity_ids)
-
-
-@pytest.mark.unit
-def test_enrich_groups_snapshot_null_bounds(tmp_path: Path) -> None:
-    """Snapshot group: all member relations have null valid_from and valid_until."""
-    db_path = _build_staging_db(tmp_path)
-    yaml_path = _minimal_groups_yaml(
-        tmp_path,
-        [
-            {
-                "id": "groups/SNAP28",
-                "type": "geo.organization",
-                "canonical_name": "Snapshot Group 28",
-                "aliases": ["SNAP28"],
-                "snapshot": True,
-                "members": [
-                    {"iso3": "DEU"},
-                    {"iso3": "FRA"},
-                    {"iso3": "GBR"},
-                ],
-            }
-        ],
-    )
-    _run_enrich_groups(db_path, yaml_path)
-
-    conn = sqlite3.connect(db_path)
-    rows = conn.execute(
-        "SELECT valid_from, valid_until FROM relations WHERE target_id = 'groups/SNAP28'"
-    ).fetchall()
-    conn.close()
-
-    assert len(rows) == 3
-    for vf, vu in rows:
-        assert vf is None, f"Expected null valid_from, got {vf!r}"
-        assert vu is None, f"Expected null valid_until, got {vu!r}"
+    assert set(links) == kept
 
 
 @pytest.mark.unit
@@ -430,7 +276,6 @@ def test_enrich_groups_snapshot_entity_attrs_json(tmp_path: Path) -> None:
                 "canonical_name": "Snapshot Group 28",
                 "aliases": ["SNAP28"],
                 "snapshot": True,
-                "members": [],
             }
         ],
     )
@@ -447,77 +292,3 @@ def test_enrich_groups_snapshot_entity_attrs_json(tmp_path: Path) -> None:
     assert row is not None
     attrs = json.loads(row[0])
     assert attrs.get("snapshot") is True
-
-
-@pytest.mark.unit
-def test_enrich_groups_replaces_obsolete_fy27_income_memberships(
-    tmp_path: Path,
-) -> None:
-    """FY27 rebuild removes the six income-band memberships carried over from FY26."""
-    source_db = (
-        Path(__file__).resolve().parents[2]
-        / "src/resolvekit/_data/geo/countries/entities.sqlite"
-    )
-    db_path = tmp_path / "countries.sqlite"
-    with (
-        sqlite3.connect(source_db) as source_conn,
-        sqlite3.connect(db_path) as target_conn,
-    ):
-        source_conn.backup(target_conn)
-
-    income_groups = (
-        "groups/WB.IncomeGroup.High",
-        "groups/WB.IncomeGroup.UpperMiddle",
-        "groups/WB.IncomeGroup.LowerMiddle",
-        "groups/WB.IncomeGroup.Low",
-    )
-    previous_memberships = [
-        ("country/FSM", "groups/WB.IncomeGroup.LowerMiddle"),
-        ("country/JOR", "groups/WB.IncomeGroup.LowerMiddle"),
-        ("country/LKA", "groups/WB.IncomeGroup.LowerMiddle"),
-        ("country/PHL", "groups/WB.IncomeGroup.LowerMiddle"),
-        ("country/VNM", "groups/WB.IncomeGroup.LowerMiddle"),
-        ("country/TGO", "groups/WB.IncomeGroup.Low"),
-    ]
-    conn = sqlite3.connect(db_path)
-    conn.executemany(
-        "INSERT INTO relations VALUES (?, 'member_of', ?, NULL, NULL)",
-        previous_memberships,
-    )
-    placeholders = ", ".join("?" for _ in income_groups)
-    seeded_count = conn.execute(
-        "SELECT COUNT(*) FROM relations WHERE relation_type = 'member_of' "
-        f"AND target_id IN ({placeholders})",
-        income_groups,
-    ).fetchone()
-    conn.commit()
-    conn.close()
-    assert seeded_count == (223,)
-
-    from resolvekit.builder import groups as groups_module
-
-    _run_enrich_groups(db_path, groups_module._GROUPS_YAML_PATH)
-
-    conn = sqlite3.connect(db_path)
-    final_count = conn.execute(
-        "SELECT COUNT(*) FROM relations WHERE relation_type = 'member_of' "
-        f"AND target_id IN ({placeholders})",
-        income_groups,
-    ).fetchone()
-    expected_memberships = {
-        "country/FSM": "groups/WB.IncomeGroup.UpperMiddle",
-        "country/JOR": "groups/WB.IncomeGroup.UpperMiddle",
-        "country/LKA": "groups/WB.IncomeGroup.UpperMiddle",
-        "country/PHL": "groups/WB.IncomeGroup.UpperMiddle",
-        "country/VNM": "groups/WB.IncomeGroup.UpperMiddle",
-        "country/TGO": "groups/WB.IncomeGroup.LowerMiddle",
-    }
-    assert final_count == (217,)
-    for country_id, expected_group in expected_memberships.items():
-        assert conn.execute(
-            "SELECT target_id FROM relations WHERE entity_id = ? "
-            "AND relation_type = 'member_of' "
-            f"AND target_id IN ({placeholders})",
-            (country_id, *income_groups),
-        ).fetchall() == [(expected_group,)]
-    conn.close()
