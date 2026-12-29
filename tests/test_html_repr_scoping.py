@@ -1,7 +1,6 @@
-"""sklearn-scoped CSS in _repr_html_ (no global style leakage).
+"""CSS in _repr_html_ is scoped so that no style leaks into the page.
 
-Covers ResolutionResult._repr_html_, BulkResult._repr_html_, and the
-cross-verb snap hint in BulkResult when NO_MATCH rows are present.
+Also covers the snap() hint that BulkResult shows for NO_MATCH rows.
 """
 
 from __future__ import annotations
@@ -13,10 +12,6 @@ import pytest
 
 from resolvekit.core.model.bulk_result import BulkResult, ResolutionSummary
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _resolved_result(*, query_text: str = "United States") -> ResolutionResult:
@@ -53,11 +48,6 @@ def _make_bulk(
         source=tuple(sources),
         kind=kind,  # type: ignore[arg-type]
     )
-
-
-# ---------------------------------------------------------------------------
-# ResolutionResult._repr_html_ — scoped CSS
-# ---------------------------------------------------------------------------
 
 
 def _extract_container_ids(html: str) -> list[str]:
@@ -110,31 +100,23 @@ def test_repr_html_no_global_class_leak() -> None:
 
 
 def test_repr_html_result_contains_status() -> None:
-    """Rendered HTML contains the status value."""
     result = _resolved_result()
     html = result._repr_html_()
     assert "resolved" in html
 
 
 def test_repr_html_result_contains_entity_id() -> None:
-    """Rendered HTML contains the entity_id when present."""
     result = _resolved_result()
     html = result._repr_html_()
     assert "country/USA" in html
 
 
 def test_repr_html_no_match_result_renders_cleanly() -> None:
-    """NO_MATCH result renders without errors."""
     result = _no_match_result()
     html = result._repr_html_()
     assert "no_match" in html
     ids = _extract_container_ids(html)
     assert ids, "NO_MATCH render has no rk-container-N id"
-
-
-# ---------------------------------------------------------------------------
-# BulkResult._repr_html_ — scoped CSS
-# ---------------------------------------------------------------------------
 
 
 def test_bulk_repr_html_no_global_class_leak() -> None:
@@ -164,11 +146,6 @@ def test_bulk_repr_html_counter_advances() -> None:
     ids2 = _extract_container_ids(html2)
     assert ids1 and ids2
     assert ids1[0] != ids2[0], "Two BulkResult renders must get distinct container IDs"
-
-
-# ---------------------------------------------------------------------------
-# Cross-pollination IV: snap hint when NO_MATCH rows exist
-# ---------------------------------------------------------------------------
 
 
 def test_bulk_result_repr_html_includes_snap_hint_on_no_match() -> None:
@@ -203,15 +180,8 @@ def test_bulk_result_repr_html_query_text_in_hint() -> None:
     assert "Atlantis" in html
 
 
-# ---------------------------------------------------------------------------
-# BulkResult dataclass structure
-# ---------------------------------------------------------------------------
-
-
 def test_bulk_result_is_dataclass_not_pydantic() -> None:
-    """BulkResult is a dataclass, not a pydantic BaseModel."""
     assert dataclasses.is_dataclass(BulkResult), "BulkResult must be a dataclass"
-    # Confirm no pydantic ancestry
     from pydantic import BaseModel
 
     assert not issubclass(BulkResult, BaseModel), (
@@ -220,7 +190,6 @@ def test_bulk_result_is_dataclass_not_pydantic() -> None:
 
 
 def test_bulk_result_iter_and_len() -> None:
-    """BulkResult supports __iter__ and __len__."""
     sources = [_resolved_result(), _no_match_result()]
     bulk = _make_bulk(sources)
     assert len(bulk) == 2
@@ -230,7 +199,6 @@ def test_bulk_result_iter_and_len() -> None:
 
 
 def test_bulk_result_getitem_by_index() -> None:
-    """BulkResult[i] returns the i-th ResolutionResult."""
     sources = [_resolved_result(), _no_match_result()]
     bulk = _make_bulk(sources)
     assert bulk[0].status == ResolutionStatus.RESOLVED
@@ -271,7 +239,6 @@ def test_bulk_result_summary_is_resolution_summary() -> None:
 
 
 def test_bulk_result_failures_excludes_resolved() -> None:
-    """failures property contains only non-RESOLVED rows."""
     sources = [_resolved_result(), _no_match_result(), _ambiguous_result()]
     bulk = _make_bulk(sources)
     failures = bulk.failures
@@ -280,7 +247,6 @@ def test_bulk_result_failures_excludes_resolved() -> None:
 
 
 def test_bulk_result_failures_empty_when_all_resolved() -> None:
-    """failures is empty when all rows are RESOLVED."""
     sources = [_resolved_result(), _resolved_result(query_text="Germany")]
     bulk = _make_bulk(sources)
     assert len(bulk.failures) == 0
@@ -339,13 +305,7 @@ def test_bulk_result_unnest_returns_polars_dataframe_when_kind_polars() -> None:
     assert "entity_id" in df.columns
 
 
-# ---------------------------------------------------------------------------
-# Optional: pandas / polars integration (skipped when not installed)
-# ---------------------------------------------------------------------------
-
-
 def test_bulk_result_to_pandas_returns_pandas_series() -> None:
-    """to_pandas() returns a pd.Series when pandas is installed."""
     pd = pytest.importorskip("pandas")
     sources = [_resolved_result()]
     bulk = BulkResult(values=["country/USA"], source=tuple(sources), kind="list")
@@ -355,7 +315,6 @@ def test_bulk_result_to_pandas_returns_pandas_series() -> None:
 
 
 def test_bulk_result_to_polars_returns_polars_series() -> None:
-    """to_polars() returns a pl.Series when polars is installed."""
     pl = pytest.importorskip("polars")
     sources = [_resolved_result()]
     bulk = BulkResult(values=["country/USA"], source=tuple(sources), kind="list")

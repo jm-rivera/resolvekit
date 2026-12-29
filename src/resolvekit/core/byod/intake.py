@@ -55,7 +55,7 @@ class ByodRecord:
 # Namespace guard
 # ---------------------------------------------------------------------------
 
-_DOMAIN_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+_DOMAIN_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]*")
 
 
 def validate_namespace(namespace: str) -> str:
@@ -74,7 +74,7 @@ def validate_namespace(namespace: str) -> str:
     Raises:
         ValueError: When *namespace* does not match the pattern.
     """
-    if not _DOMAIN_NAME_RE.match(namespace):
+    if not _DOMAIN_NAME_RE.fullmatch(namespace):
         raise ValueError(
             f"Invalid namespace {namespace!r}: must match "
             r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$ (no slashes, dots, or leading dashes)"

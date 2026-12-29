@@ -1,14 +1,4 @@
-"""Regression tests for resolver entry-point validation.
-
-Covers:
-- #8:  resolve_id(on_ambiguous=<typo>) raises a named ValueError eagerly.
-- #15: as_of= on group/groups/related/within coerces ISO date strings
-       and raises a clear ValueError on bad strings.
-- #23: available_entity_types() returns fine-grained types accepted by
-       ResolutionContext(entity_types=...).
-- #32: parse(confidence_threshold=<non-numeric / out-of-range>) raises eagerly.
-- #33: parse(domain=<unknown>) raises UnknownDomainError, like resolve().
-"""
+"""Tests for argument validation at the resolver entry points."""
 
 from __future__ import annotations
 
@@ -23,10 +13,6 @@ from resolvekit.core.api.resolver import (
     coerce_as_of,
 )
 from resolvekit.core.errors import UnknownDomainError
-
-# ---------------------------------------------------------------------------
-# Pure-helper unit tests (no data needed)
-# ---------------------------------------------------------------------------
 
 
 class TestOnAmbiguousValidation:
@@ -93,11 +79,6 @@ class TestConfidenceThresholdValidation:
             _validate_confidence_threshold(5.0)
 
 
-# ---------------------------------------------------------------------------
-# Integration tests against the synthetic geo fixture
-# ---------------------------------------------------------------------------
-
-
 class TestResolveIdOnAmbiguousValidation:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
@@ -138,11 +119,6 @@ class TestParseValidation:
     def test_parse_bulk_unknown_domain_raises(self, resolver: Any) -> None:
         with pytest.raises(UnknownDomainError):
             resolver.parse_bulk(values=["United States"], domain="xyz")
-
-
-# ---------------------------------------------------------------------------
-# Integration tests requiring bundled module data
-# ---------------------------------------------------------------------------
 
 
 def _bundled_geo_available() -> bool:
@@ -231,5 +207,5 @@ class TestRelationshipAsOfCoercion:
             resolver.group("European Union", as_of="not-a-date")
 
     def test_groups_accepts_iso_string(self, resolver: Any) -> None:
-        # Should not raise an internals-deep AttributeError.
+        # An ISO date string is accepted.
         assert resolver.groups("EU", member="France", as_of="2020-01-01")

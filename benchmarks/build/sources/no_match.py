@@ -1,4 +1,4 @@
-"""Curated queries that intentionally match nothing — tests abstention."""
+"""Curated queries that intentionally match nothing, to test abstention."""
 
 from __future__ import annotations
 

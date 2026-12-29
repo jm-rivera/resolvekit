@@ -683,7 +683,6 @@ rk.suggest(
     top_k: int = 10,
     domain: str | list[str] | None = None,
     entity_type: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
     to: str | list[str] | None = None,
     fuzzy: Literal["auto", "always", "never"] = "auto",
     timeout: float | None = None,
@@ -700,12 +699,13 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `top_k` | Maximum suggestions to return. Clamped to `[1, 100]`. Default `10`. |
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
 | `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
-| `context` | Accepted and key-validated, but does not yet affect ranking. Dict shorthand keys accepted (same as `resolve`). Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). Attribute names from the loaded data are not accepted and raise [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` with the resolver's `default_to`, or from `canonical_name` when it has none. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
+
+`suggest()` takes no `context`, and passing one raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
 
 **Example**
 
@@ -1151,7 +1151,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
 
-Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting resolved rows and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
+Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. Rows of one value conflict when their status, entity or candidates differ. Rows under different domains or contexts that gave the same outcome do not conflict, and ERROR rows do not count. `.to_review()` raises `ValueError` when a value to review has conflicting rows. `.to_crosswalk()` leaves out conflicting values and raises `ValueError` when a filled CSV supplies a choice for one.
 
 See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the full workflow and CSV formats.
 

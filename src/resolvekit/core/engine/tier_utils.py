@@ -2,8 +2,7 @@
 
 These utilities are consumed by sources (to decide when to skip), by the
 decision policy (to build candidate summaries), and by the pipeline runner
-(to check for cut-off evidence).  Factoring them here keeps sources from
-importing the full runner module.
+(to check for cut-off evidence). Sources can import them without the runner.
 """
 
 import unicodedata
@@ -210,9 +209,9 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
 
     One wrong letter is accepted in a text of five letters or more, and two in a
     text of nine or more. Swapping two neighbouring letters counts as one, and a
-    missing or extra accent as none, also in letters such as "ł". The length is the number of letters and
-    combining marks in the whole of *typed*, the normalized query. Spaces, digits
-    and punctuation do not count.
+    missing or extra accent as none, also in letters such as "ł". The length is
+    the number of letters and combining marks in the whole of *typed*, the
+    normalized query. Spaces, digits and punctuation do not count.
 
     A correction is never weak when *typed* only lacks letters of a corrected
     text, as "taiw" does for "taiwan".
@@ -271,7 +270,6 @@ def build_candidate_summary(
 ) -> CandidateSummary:
     """Build a CandidateSummary with evidence and features from a full Candidate."""
     corrected = is_spelling_correction(candidate)
-    # Top evidence: sorted by score, capped
     sorted_evidence = sorted(
         candidate.sources, key=lambda e: e.raw_score or 0.0, reverse=True
     )
@@ -284,7 +282,6 @@ def build_candidate_summary(
         for ev in sorted_evidence[:max_evidence]
     ]
 
-    # Key features: extract from feature vector if available
     key_features: dict[str, float | bool | None] = {}
     if candidate.features is not None and hasattr(candidate.features, "to_dict"):
         feat_dict = candidate.features.to_dict()
@@ -308,7 +305,6 @@ def build_candidate_summary(
     )
 
 
-# Decision thresholds - extracted as constants for configurability
 DEFAULT_FALLBACK_SCORE = 0.5
 DEFAULT_BUDGET = 50
 DEFAULT_TOP_K_RESULTS = 5

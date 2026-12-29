@@ -90,31 +90,28 @@ class InvalidKeyError(LinkError):
 
 
 class IncompatibleVersionError(DataPackError):
-    """Schema versions are incompatible.
-
-    Raised when overlay and base packs have incompatible schema versions
-    (major version mismatch).
+    """A datapack has a schema that this resolvekit cannot read.
 
     Attributes:
-        base_version: The base pack's schema version
-        overlay_version: The overlay pack's schema version
-        field: Which schema field is incompatible (e.g., "entity_schema_version")
+        module_id: The module of the datapack
+        field: The metadata field with the version (e.g., "entity_schema_version")
+        found: The version in the datapack
+        supported: The version that this resolvekit reads
     """
 
     code = "incompatible_version"
 
     def __init__(
-        self,
-        base_version: str,
-        overlay_version: str,
-        field: str,
+        self, *, module_id: str, field: str, found: str, supported: str
     ) -> None:
-        self.base_version = base_version
-        self.overlay_version = overlay_version
+        self.module_id = module_id
         self.field = field
+        self.found = found
+        self.supported = supported
         super().__init__(
-            f"incompatible {field}: base has {base_version}, "
-            f"overlay has {overlay_version} (major version mismatch)"
+            f"datapack '{module_id}' has {field} {found}, and this resolvekit reads "
+            f"{supported}. Install a resolvekit version that reads {found}, or "
+            "rebuild the datapack with this one."
         )
 
 
@@ -429,6 +426,30 @@ def _single_candidate_type(
     return next((t for t, n in type_counts.items() if n == 1), None)
 
 
+def separating_code_systems(
+    candidates: Sequence[CandidateSummary] | None,
+) -> list[str]:
+    """Return one code system for each candidate that only it owns the text in.
+
+    The list is empty unless there are several candidates and each has a system.
+    """
+    owned = [
+        {
+            evidence.matched_field.removeprefix("code.")
+            for evidence in candidate.top_evidence
+            if evidence.matched_field and evidence.matched_field.startswith("code.")
+        }
+        for candidate in candidates or ()
+    ]
+    systems: list[str] = []
+    for index, own in enumerate(owned):
+        sole = own.difference(*owned[:index], *owned[index + 1 :])
+        if not sole:
+            return []
+        systems.append(min(sole))
+    return systems if len(systems) > 1 else []
+
+
 def entity_types_would_disambiguate(
     candidates: Sequence[CandidateSummary] | None,
 ) -> bool:
@@ -459,8 +480,14 @@ def _ambiguous_resolution_hint(
     Suggests ``entity_types`` only when a single-type filter would actually
     reduce the candidate set (see :func:`entity_types_would_disambiguate`).
     For same-type ambiguity it points callers at the candidate set itself
-    instead of steering them to a filter that cannot help.
+    instead of steering them to a filter that cannot help. A code that belongs to
+    several entities needs its code system.
     """
+    if systems := separating_code_systems(candidates):
+        return (
+            f"the text is a code in several systems; pass from_system= with one of "
+            f"{', '.join(map(repr, systems))}"
+        )
     if entity_types_would_disambiguate(candidates):
         return (
             "use context={'entity_types': {...}} to keep the matching type, "
