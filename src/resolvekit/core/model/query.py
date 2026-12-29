@@ -58,7 +58,7 @@ class ResolutionContext(BaseModel):
         entity_types: Entity type hints (e.g., {"geo.country", "geo.admin1"})
         parent_ids: IDs of containers. A group, a region or a container in your own
             data can also be given by its name
-        country: ISO 3166-1 country code hint — alpha-2 or alpha-3 (useful for geo + org)
+        country: ISO 3166-1 alpha-2 or alpha-3 country code hint, used by geo and org
         languages: Preferred languages for name matching
         attributes: Escape hatch for domain-specific attributes (use sparingly)
     """
@@ -126,13 +126,9 @@ class ResolutionContext(BaseModel):
     def _cache_key(self) -> tuple:  # type: ignore[type-arg]
         """Return a stable, content-based hashable key for dedup and cache keying.
 
-        Used by the query cache and per-row bulk deduplication
-        instead of ``id(self)`` so that two structurally-equal ``ResolutionContext``
-        objects share the same cache entry — which is required for per-row bulk
-        context where a fresh instance is constructed for each unique row signature.
-
-        Cost: O(|attributes|) — one ``sorted()`` on the small ``attributes`` dict.
-        All other fields are scalars or short frozensets already on the model.
+        The query cache and bulk deduplication use it so that equal contexts
+        share an entry. Per-row bulk context builds a new instance for each row
+        signature.
         """
         return (
             self.as_of,

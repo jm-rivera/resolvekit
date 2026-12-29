@@ -40,10 +40,6 @@ _DEFAULT_POLICY = ThresholdDecisionPolicy(
     confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_resolver(
     entities: dict[str, EntityRecord],
@@ -252,11 +248,6 @@ def test_relation_pivot_validation_preserves_discovery_order(
         resolver.within("missing/id", to="sku")
 
 
-# ---------------------------------------------------------------------------
-# Unit: related() — input modes
-# ---------------------------------------------------------------------------
-
-
 class TestRelatedInputModes:
     def test_entity_record_input_resolves_known_target(self) -> None:
         europe = _region("region/EUR", "Europe")
@@ -316,11 +307,6 @@ class TestRelatedInputModes:
         assert result[0].entity_id == "region/EUR"
 
 
-# ---------------------------------------------------------------------------
-# Unit: related() — error cases
-# ---------------------------------------------------------------------------
-
-
 class TestRelatedErrorCases:
     def test_unknown_string_raises_entity_not_found_error(self) -> None:
         resolver = _make_resolver({})
@@ -329,7 +315,7 @@ class TestRelatedErrorCases:
             resolver.related("NoSuchPlaceXYZ")
 
     def test_near_miss_raises_not_fuzzy_guessed(self) -> None:
-        # "Westeurop" is a near-miss for "Western Europe" but must NOT fuzzy-match.
+        # A near-miss must not fuzzy-match.
         europe = _region("region/EUR", "Europe")
         resolver = _make_resolver(
             {"region/EUR": europe},
@@ -360,14 +346,9 @@ class TestRelatedErrorCases:
             resolver.related(france)
 
 
-# ---------------------------------------------------------------------------
-# Unit: related() — edge filtering
-# ---------------------------------------------------------------------------
-
-
 class TestRelatedEdgeFiltering:
     def test_omits_unresolvable_targets(self) -> None:
-        # "WesternEurope" is not in the store — must be omitted, not fuzzy-guessed.
+        # "WesternEurope" is not in the store, so it is omitted.
         europe = _region("region/EUR", "Europe")
         france = _country(
             "country/FRA",
@@ -384,7 +365,6 @@ class TestRelatedEdgeFiltering:
         entity_ids = [e.entity_id for e in result]
         assert "region/EUR" in entity_ids
         assert "WesternEurope" not in entity_ids
-        # Only the resolvable target is returned.
         assert len(result) == 1
 
     def test_relation_filter(self) -> None:
@@ -419,11 +399,6 @@ class TestRelatedEdgeFiltering:
         result = resolver.related(france)
 
         assert result == []
-
-
-# ---------------------------------------------------------------------------
-# Unit: related() — as_of temporal filtering
-# ---------------------------------------------------------------------------
 
 
 class TestRelatedTemporalFiltering:
@@ -510,11 +485,6 @@ class TestRelatedTemporalFiltering:
         assert len(result) == 1
 
 
-# ---------------------------------------------------------------------------
-# Unit: related() — to= pivot
-# ---------------------------------------------------------------------------
-
-
 class TestRelatedToPivot:
     def test_to_returns_code_strings(self) -> None:
         france = _country(
@@ -555,7 +525,6 @@ class TestRelatedToPivot:
             resolver.related(france, to="no_such_system_xyz")
 
     def test_name_lang_pivot_returns_localized_names(self) -> None:
-        # Europe has a French name; the region entity doesn't — expect [None].
         europe_fr = EntityRecord(
             entity_id="region/EUR",
             entity_type="geo.region",
@@ -583,7 +552,7 @@ class TestRelatedToPivot:
             entity_type="geo.region",
             canonical_name="Other",
             canonical_name_norm="other",
-            # No French name record — pivot must return None, not raise.
+            # With no French name record, the pivot returns None.
         )
         france = _country(
             "country/FRA",
@@ -603,7 +572,6 @@ class TestRelatedToPivot:
 
         result = resolver.related(france, relation="contained_in", to="name:fr")
 
-        # region/EUR has a French name; region/OTH doesn't → None.
         assert result == ["Europe", None]
 
     def test_aliases_pivot_still_raises_unknown_code_system_error(self) -> None:
@@ -637,14 +605,8 @@ class TestRelatedToPivot:
         assert result == ["EUR"]
 
 
-# ---------------------------------------------------------------------------
-# Unit: related() — dedup
-# ---------------------------------------------------------------------------
-
-
 class TestRelatedDedup:
     def test_dedup_preserves_first_seen_edge_order(self) -> None:
-        # Two edges that both resolve to the same entity_id — only first kept.
         europe = _region("region/EUR", "Europe")
         france = _country(
             "country/FRA",
@@ -660,11 +622,6 @@ class TestRelatedDedup:
 
         assert len(result) == 1
         assert result[0].entity_id == "region/EUR"
-
-
-# ---------------------------------------------------------------------------
-# Unit: unresolved_relations()
-# ---------------------------------------------------------------------------
 
 
 class TestUnresolvedRelations:
@@ -687,7 +644,6 @@ class TestUnresolvedRelations:
             "Earth",
             "WesternEurope",
         ]
-        # Each dict has the documented keys.
         for d in result:
             assert set(d.keys()) == {
                 "relation_type",
@@ -710,7 +666,6 @@ class TestUnresolvedRelations:
 
         result = resolver.diagnostics.unresolved_relations(france)
 
-        # Only the dangling edge is reported.
         assert len(result) == 1
         assert result[0]["target_id"] == "WesternEurope"
 
@@ -741,7 +696,7 @@ class TestUnresolvedRelations:
             resolver.diagnostics.unresolved_relations(france)
 
     def test_no_as_of_filter_returns_expired_edges(self) -> None:
-        # Expired edges (valid_until in the past) must be reported — no as_of filter.
+        # Expired edges are reported too.
         france = _country(
             "country/FRA",
             "France",
@@ -782,11 +737,6 @@ class TestUnresolvedRelations:
         assert result[0]["valid_until"] == "2010-01-01"
 
 
-# ---------------------------------------------------------------------------
-# Guard: RelationRecord not in public __all__
-# ---------------------------------------------------------------------------
-
-
 def test_relation_record_not_in_public_all() -> None:
     assert "RelationRecord" not in resolvekit.__all__, (
         "RelationRecord must not appear in resolvekit.__all__ — "
@@ -794,9 +744,7 @@ def test_relation_record_not_in_public_all() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Accepted references: entity IDs and stored names
-# ---------------------------------------------------------------------------
+# Accepted references: entity IDs and stored names.
 
 
 @pytest.fixture(scope="module")
@@ -887,9 +835,7 @@ def test_every_exact_owner_of_a_name_is_ambiguous() -> None:
             assert owners == {"org/oecd:channel:41110", "org/oecd:provider:971"}
 
 
-# ---------------------------------------------------------------------------
-# Several packs: one ID in two packs, and a store that fails
-# ---------------------------------------------------------------------------
+# Several packs: one ID in two packs, and a store that fails.
 
 
 class _Store(MockEntityStore):

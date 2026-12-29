@@ -1,7 +1,7 @@
 """Explainer structural protocol.
 
-Any object that implements the methods below with these signatures satisfies
-``Explainer`` — including ``Resolver`` — without importing the concrete facade.
+Any object with these methods satisfies ``Explainer``, including ``Resolver``,
+so callers need not import the concrete facade.
 """
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
@@ -20,9 +20,9 @@ class Explainer(Protocol):
 
     A result also reads its entity through it when the caller asked for none.
 
-    ``Resolver`` conforms structurally — no explicit ``implements`` needed.
-    The weakref in ``ResolutionResult._explainer`` is typed as
-    ``weakref.ref[Explainer]`` so the model layer never imports the facade.
+    ``Resolver`` conforms without declaring it. ``ResolutionResult._explainer``
+    is typed ``weakref.ref[Explainer]``, so the model layer does not import the
+    facade.
     """
 
     def resolve_explained(

@@ -2,12 +2,12 @@
 
 Reads ``data/oecd_dac.yaml``, ``data/oecd_channels.yaml`` and
 ``data/oecd_crosswalk.yaml`` at build time and computes entities, names, codes,
-and relations for the geo and/or org staging SQLite DBs. Returns a ``GraphContribution`` per domain; the pipeline
-writes them via ``apply_contribution``. Idempotent on re-run (INSERT OR IGNORE
-throughout via the contribution writer).
+and relations for the geo and/or org staging SQLite DBs. Returns a
+``GraphContribution`` per domain, which the pipeline writes with
+``apply_contribution``. Re-running is safe because the writer uses INSERT OR
+IGNORE.
 
-Registered in ``pipeline/enrich.py`` via a single out-of-loop invocation
-(both DBs passed at once) because the enricher spans two domains.
+``pipeline/enrich.py`` calls it once with both DBs because it spans two domains.
 """
 
 from __future__ import annotations
@@ -37,10 +37,6 @@ CHANNEL_ENTITY_TYPE = "org.channel"
 INSTITUTION_ENTITY_TYPE = "org.institution"
 
 _normalizer = TextNormalizer()
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Internal helpers
-# ──────────────────────────────────────────────────────────────────────────────
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -72,14 +68,10 @@ def _validate_crosswalk(
     geo_db: Path | None,
     org_db: Path | None,
 ) -> dict[str, Literal["geo", "org"]]:
-    """Verify every non-null crosswalk target exists in one of the staging DBs.
+    """Map each crosswalk target found in the staging DBs to "geo" or "org".
 
-    Returns a mapping of entity_id -> "geo" | "org" for every confirmed target,
-    so callers can route writes without re-querying.
-
-    Skips None values (the "not yet mapped" sentinel) and skips entries whose
-    target DB is unavailable in this build. Raises ValueError with the offending
-    key when an entity_id is non-null but found in neither available DB.
+    None values mean "not yet mapped" and are skipped. A target found in neither
+    available DB is logged and left out.
     """
     sections = [
         (name, section)
@@ -114,11 +106,7 @@ def _validate_crosswalk(
                     target_db[entity_id] = "org"
                     found = True
 
-                # Log a warning when a non-null crosswalk target is absent from all
-                # available DBs. Partial or filtered builds may not include the full
-                # entity corpus, so a missing entity might simply not be ingested yet
-                # rather than truly missing. We skip gracefully and don't attach the
-                # OECD code to that entity.
+                # Partial or filtered builds may lack the entity, so warn and skip it.
                 if not found:
                     logger.warning(
                         "oecd_dac crosswalk: %r[%r] = %r not found in any available DB"
@@ -272,9 +260,7 @@ def _attach_dotstat_code(
         )
 
 
-# ──────────────────────────────────────────────────────────────────────────────
 # Per-section upsert helpers
-# ──────────────────────────────────────────────────────────────────────────────
 
 
 def _upsert_recipients(
@@ -293,7 +279,7 @@ def _upsert_recipients(
             iso3 = iso3.upper()
             entity_id = iso3_map.get(iso3)
             if entity_id is None:
-                # iso3 in OECD but not in geo DB (e.g. XKX/Kosovo) — treat as region
+                # The geo DB has no entity for this iso3 (e.g. XKX, Kosovo).
                 logger.debug(
                     "oecd_dac: recipient iso3 %r not in geo DB — creating region entity",
                     iso3,
@@ -361,7 +347,7 @@ def _upsert_multilateral_providers(
 ) -> None:
     for row in providers:
         if row.get("iso3"):
-            continue  # country providers handled in geo contribution
+            continue  # country providers are handled in the geo contribution
         code = str(row["code"])
         name_en = row.get("name_en") or ""
         name_fr = row.get("name_fr")
@@ -371,11 +357,9 @@ def _upsert_multilateral_providers(
         if mapped_entity_id is not None:
             db_label = crosswalk_target_db.get(mapped_entity_id)
             if db_label == "geo" and geo_contrib is not None:
-                # For EuropeanUnion the OECD provider name ("EU Institutions") is an
-                # org/donor label, not a geographic alias of the EU.  Suppress the
-                # name injection so that "EU Institutions" resolves to the dedicated
-                # DAC/EUInstitutions entity instead of hijacking EuropeanUnion.  The
-                # oecd:provider code is still attached for crosswalk coverage.
+                # "EU Institutions" is a donor label and must resolve to
+                # DAC/EUInstitutions, so it is not added as a name of EuropeanUnion.
+                # The oecd:provider code is still attached.
                 suppress_name = mapped_entity_id == "EuropeanUnion"
                 _attach_names_and_code(
                     geo_contrib,
@@ -386,11 +370,8 @@ def _upsert_multilateral_providers(
                     code_value=code,
                 )
                 if suppress_name:
-                    # Suppressing the insert is not enough: an earlier build may
-                    # have already injected the donor label as an alias on the geo
-                    # entity (it persists in the reused staging store). Delete it so
-                    # the name resolves to the dedicated DAC entity on every build,
-                    # not just a from-scratch one.
+                    # The staging store is reused between builds and may already
+                    # hold the label as an alias, so delete it too.
                     for label in (name_en, name_fr):
                         if label:
                             geo_contrib.names_to_delete.append(
@@ -399,8 +380,7 @@ def _upsert_multilateral_providers(
                                     "value_norm": _normalizer.normalize(label),
                                 }
                             )
-                # dotstat code is crosswalk coverage — attach even when the donor
-                # name is suppressed (EU Institutions case).
+                # The dotstat code is attached even when the name is suppressed.
                 _attach_dotstat_code(
                     geo_contrib,
                     entity_id=mapped_entity_id,
@@ -420,7 +400,7 @@ def _upsert_multilateral_providers(
                     entity_id=mapped_entity_id,
                     dotstatcode=row.get("dotstatcode"),
                 )
-            # if target DB is unavailable, skip gracefully
+            # An unavailable target DB is skipped.
         elif org_contrib is not None:
             entity_id = f"org/oecd:provider:{code}"
             _insert_entity(
@@ -512,7 +492,7 @@ def _upsert_channels(
     crosswalk_channels: dict[str, Any],
     crosswalk_target_db: dict[str, Literal["geo", "org"]],
 ) -> None:
-    # Pass 1: create entities / attach codes
+    # Pass 1: create entities and attach codes
     for row in channels:
         code = row["code"]
         mapped_entity_id = crosswalk_channels.get(code)
@@ -535,11 +515,11 @@ def _upsert_channels(
             )
         _insert_code(contrib, entity_id=entity_id, system="oecd:channel", value=code)
 
-    # Pass 2: parent_of relations (org-only entities; geo targets are pre-existing)
+    # Pass 2: parent_of relations
     for row in channels:
         code, category = row["code"], row["category"]
         if code == category:
-            continue  # top-level bucket — no parent relation
+            continue  # a top-level category has no parent
 
         child_mapped = crosswalk_channels.get(code)
         parent_mapped = crosswalk_channels.get(category)
@@ -558,8 +538,7 @@ def _upsert_channels(
             crosswalk_target_db.get(parent_id, "org") if parent_mapped else "org"
         )
 
-        # Only write relation when both child and parent are in org contribution
-        # (geo entities are pre-existing)
+        # Both ends must be org entities. Geo targets get no parent relation.
         if child_db == "org" and parent_db == "org" and org_contrib is not None:
             _insert_relation(
                 org_contrib,
@@ -575,8 +554,8 @@ def _resolve_multilateral_donor_entity(
 ) -> str:
     """Return the subsidiary_of target entity_id for a multilateral donor agency.
 
-    Prefers the crosswalk-mapped entity (a geo or org entity the provider was
-    linked to). Falls back to the OECD-created provider entity in org_db.
+    The crosswalk-mapped entity (geo or org) if there is one, else the provider
+    entity that the OECD data creates in the org DB.
     """
     mapped = crosswalk_providers.get(donor_code)
     if mapped is not None:
@@ -602,7 +581,7 @@ def _upsert_agencies(
         donor_iso3 = provider_iso3_map.get(donor_code)
 
         if donor_iso3 is not None:
-            # Country donor path: composite code pairs the donor's ISO3 with the agency code
+            # Country donor: the composite code is the donor's ISO3 and the agency code.
             composite_code = f"{donor_iso3}:{code}"
             entity_id = crosswalk_agencies.get(composite_code)
             if entity_id is None:
@@ -640,7 +619,7 @@ def _upsert_agencies(
             )
 
         elif donor_code in all_provider_codes:
-            # Multilateral donor path — donor exists as a provider but has no iso3
+            # Multilateral donor: a provider with no iso3.
             composite_code = f"{donor_code}:{code}"
             entity_id = f"org/oecd:agency:{donor_code}:{code}"
             _insert_entity(
@@ -685,11 +664,6 @@ def _upsert_agencies(
             )
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Public surface
-# ──────────────────────────────────────────────────────────────────────────────
-
-
 def load_workbook_channels() -> list[dict[str, Any]]:
     """Return the channel rows extracted from the DAC and CRS code workbook."""
     return _load_yaml(_OECD_CHANNELS_YAML).get("channels") or []
@@ -701,9 +675,8 @@ def build_oecd_contributions(
     """Compute OECD DAC contributions for the geo and/or org domains (pure reads).
 
     Returns ``{"geo": GraphContribution, "org": GraphContribution}``. A None DB
-    yields an empty contribution for that domain. The pipeline writes each via
-    ``apply_contribution``. Cross-domain crosswalk routing is computed once here (it
-    queries both DBs read-only), so per-row geo-vs-org targeting is preserved.
+    yields an empty contribution for that domain. The pipeline writes each with
+    ``apply_contribution``.
     """
     if geo_db is None and org_db is None:
         return {"geo": GraphContribution(), "org": GraphContribution()}
@@ -732,7 +705,6 @@ def build_oecd_contributions(
     geo_contrib = GraphContribution()
     org_contrib = GraphContribution()
 
-    # Read iso3 map from geo DB (read-only connection; no writes here).
     if geo_db is not None:
         with connect_sqlite(geo_db) as conn:
             iso3_map = _iso3_to_entity_id(conn)
@@ -765,8 +737,7 @@ def build_oecd_contributions(
             all_provider_codes,
         )
 
-    # Return empty contributions for absent DBs so callers can safely call
-    # apply_contribution without routing checks.
+    # Absent DBs get empty contributions, so callers need no routing checks.
     return {
         "geo": geo_contrib if geo_db is not None else GraphContribution(),
         "org": org_contrib if org_db is not None else GraphContribution(),

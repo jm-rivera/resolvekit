@@ -133,9 +133,8 @@ class AutoRouter(Router):
     and language affinity.  The optional ``pack_scorers`` constructor arg
     overrides everything on a per-pack basis.
 
-    Note: Short codes (e.g., "US", "EU") often score similarly for both
-    geo and org, resulting in multi-pack routing. This is intentional -
-    the decision merger will pick the best result.
+    Short codes such as "US" or "EU" often score alike for geo and org and
+    route to both. The decision merger picks the best result.
     """
 
     def __init__(
@@ -193,7 +192,6 @@ class AutoRouter(Router):
 
         if context.entity_types:
             packs = self._packs_from_types(context.entity_types)
-            # Constrain to available packs
             packs = [p for p in packs if p in self._available]
             if packs:
                 return RoutingDecision(
@@ -205,7 +203,6 @@ class AutoRouter(Router):
         text = query.normalized.original
         text_lower = text.lower()
 
-        # Score each available pack using the scorer map (with fallback to hints)
         scores: dict[str, float] = {}
         for pack_id in self._available:
             scorer = self._pack_scorers.get(pack_id)
@@ -221,7 +218,6 @@ class AutoRouter(Router):
                 reason="No scores available",
             )
 
-        # Find the max score and select packs within threshold
         max_score = max(scores.values())
         target = sorted(
             pack_id
@@ -296,8 +292,7 @@ class AutoRouter(Router):
 class HybridRouter(Router):
     """Always runs all packs and compares results.
 
-    The engine will run all packs with tight budgets and the
-    decision merger will pick the best result across domains.
+    The decision merger picks the best result across domains.
     """
 
     def __init__(self, packs: list[str] | None = None) -> None:
@@ -323,7 +318,6 @@ class HybridRouter(Router):
         Returns:
             RoutingDecision targeting all packs or explicit request
         """
-        # Honor explicit requests
         if query.domains:
             return RoutingDecision(
                 target_packs=_validate_requested_packs(query.domains, self._packs),

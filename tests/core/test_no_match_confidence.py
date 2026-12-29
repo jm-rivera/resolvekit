@@ -23,10 +23,6 @@ from resolvekit.core.model import (
 )
 from tests.conftest import MockEntityStore
 
-# ---------------------------------------------------------------------------
-# Helpers shared across all tests in this file
-# ---------------------------------------------------------------------------
-
 
 def _cand(entity_id: str, score: float) -> Candidate:
     """Minimal Candidate with calibrated_score == raw_score == *score*."""
@@ -60,16 +56,10 @@ def _trace() -> NullTraceSink:
     return NullTraceSink()
 
 
-# ---------------------------------------------------------------------------
-# 3A: NO_MATCH-by-threshold carries calibrated confidence
-# ---------------------------------------------------------------------------
-
-
 class TestNoMatchBelowThresholdCarriesConfidence:
     """BELOW_CONFIDENCE_THRESHOLD results must include the top calibrated score."""
 
     def test_near_miss_confidence_equals_top_calibrated_score(self):
-        """A near-miss at 0.66 → NO_MATCH with confidence=0.66."""
         policy = ThresholdDecisionPolicy(
             confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
@@ -83,7 +73,6 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         assert abs(result.confidence - 0.66) < 1e-9
 
     def test_true_no_candidate_confidence_is_none(self):
-        """NO_CANDIDATES (empty list) must NOT attach a confidence."""
         policy = ThresholdDecisionPolicy(
             confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
@@ -91,10 +80,10 @@ class TestNoMatchBelowThresholdCarriesConfidence:
 
         assert result.status == ResolutionStatus.NO_MATCH
         assert ReasonCode.NO_CANDIDATES in result.reasons
-        assert result.confidence is None  # no candidate → nothing to attach
+        assert result.confidence is None
 
     def test_resolved_result_also_has_confidence(self):
-        """Sanity check: RESOLVED results continue to carry confidence."""
+        """RESOLVED results carry confidence too."""
         policy = ThresholdDecisionPolicy(
             confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
@@ -119,11 +108,10 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         assert result.confidence == pytest.approx(calibrated_score)
 
     def test_multi_candidate_below_threshold_uses_top_score(self):
-        """When all candidates are below threshold, top score is attached."""
         policy = ThresholdDecisionPolicy(
             confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
-        # top=0.68, second=0.50 — both below 0.70
+        # Both are below 0.70.
         candidates = [
             _cand("country/USA", 0.68),
             _cand("country/GBR", 0.50),
@@ -135,8 +123,6 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         assert result.confidence == pytest.approx(0.68)
 
     def test_no_match_via_runner_carries_confidence(self):
-        """End-to-end: PipelineRunner produces NO_MATCH with confidence via decision policy."""
-
         class LowConfidenceSource(CandidateSource):
             tier = MatchTier.FTS
 
@@ -175,8 +161,6 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         assert result.confidence == pytest.approx(0.63)
 
     def test_no_candidates_via_runner_confidence_is_none(self):
-        """End-to-end: when pipeline finds no candidates, confidence stays None."""
-
         class EmptySource(CandidateSource):
             tier = MatchTier.FTS
 
@@ -208,14 +192,13 @@ class TestNoMatchBelowThresholdCarriesConfidence:
 
 
 def test_confidence_threshold_property_on_policy():
-    """ThresholdDecisionPolicy.confidence_threshold is readable and settable."""
     policy = ThresholdDecisionPolicy(confidence_threshold=0.70, min_gap=0.1)
     assert policy.confidence_threshold == pytest.approx(0.70)
 
     policy.confidence_threshold = 0.55
     assert policy.confidence_threshold == pytest.approx(0.55)
 
-    # After lowering, a score that was previously below threshold now resolves.
+    # 0.62 passes only the lowered threshold.
     candidates = [_cand("country/USA", 0.62)]
     result = policy.decide(_query(), _ctx(), candidates, _trace())
     assert result.status == ResolutionStatus.RESOLVED

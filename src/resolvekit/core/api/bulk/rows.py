@@ -467,7 +467,6 @@ def _resolve_rows(
         key = None
         resolving_fixed_country = False
         checking_context = False
-        in_scope = False
         uncovered = None
         try:
             text = (
@@ -482,7 +481,6 @@ def _resolve_rows(
             if columns is not None:
                 row_context, context_key, uncovered = typed_context(row_index, deadline)
                 key = (text, context_key)
-            in_scope = country_name is None
             prior = seen.get(key) if not fixed or type(original) is not str else None
             if prior is not None:
                 indexer.append(prior)
@@ -518,7 +516,6 @@ def _resolve_rows(
                     resolving_fixed_country = False
                     country_name = None
                     row_context = fixed_context
-                    in_scope = True
                 if context_key not in checked_contexts and (
                     from_system is not None or resolver._sentinel_result(text) is None
                 ):
@@ -568,17 +565,6 @@ def _resolve_rows(
             )._bind_explanation(
                 ref, source="timeout" if reason == ReasonCode.TIMEOUT else "row_error"
             )
-        if result.status is ResolutionStatus.ERROR and in_scope:
-            # Record the scope a raised or returned failure belongs to, so review
-            # can compare it with rows of the same text resolved elsewhere.
-            result = result.model_copy()._bind_explanation(
-                ref,
-                domain=domains,
-                context=row_context,
-                timeout=result._resolve_timeout,
-                source=result._explanation_source or "row_error",
-            )
-            result._failed_in_scope = True
         if result.status is ResolutionStatus.ERROR and on_error == "raise":
             raise _resolution_error(text or "", result)
         if result.status is not ResolutionStatus.ERROR and key is not None:
