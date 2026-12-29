@@ -106,7 +106,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
         run: >
           uv run pytest -n logical --benchmark-disable
-          --cov=src/resolvekit --cov-report=xml --cov-report=term --cov-branch
+          --cov=src/resolvekit --cov-report=term --cov-branch
 
       # macOS/Windows run the runtime suite only — build-tooling integration
       # tests (tests/building, tests/benchmarks) are Linux-only by design.
@@ -115,17 +115,6 @@ jobs:
         run: >
           uv run pytest -n logical --benchmark-disable
           --ignore=tests/building --ignore=tests/benchmarks
-
-      - name: Upload coverage reports
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
-        uses: codecov/codecov-action@v5
-        with:
-          file: ./coverage.xml
-          flags: unittests
-          name: codecov-umbrella
-          fail_ci_if_error: false
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
       # Eval gates run once on the Python 3.12 leg.
       - name: Run parse eval
