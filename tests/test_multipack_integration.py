@@ -172,14 +172,13 @@ class TestMultiPackIntegration:
 
         result = resolver.resolve("Paris")
 
-        # Paris appears in both geo (city) and org (Paris Agreement) packs.
-        # When both are close in score, result may be AMBIGUOUS.
-        # The geo city should be in the top candidates either way.
+        # "Paris" is a geo city and part of the org "Paris Agreement".
+        # Close scores may give AMBIGUOUS.
         if result.status == ResolutionStatus.RESOLVED:
             assert "Paris" in result.entity_id or "paris" in result.entity_id.lower()
         else:
             assert result.status == ResolutionStatus.AMBIGUOUS
-            # City/Paris should be first in candidates (exact name match scores higher)
+            # The exact name match ranks first.
             assert len(result.candidates) > 0
             assert result.candidates[0].entity_id == "city/Paris"
 
@@ -235,18 +234,15 @@ class TestMultiPackIntegration:
         from resolvekit.core.api import Resolver
         from resolvekit.core.model import ResolutionStatus
 
-        # Only load geo pack
         resolver = Resolver.from_datapacks(
             datapack_paths=multi_test_datapacks, domains=["geo"]
         )
 
-        # EU should not resolve in geo-only mode
         result = resolver.resolve("EU")
         assert (
             result.status != ResolutionStatus.RESOLVED or result.entity_id != "org/EU"
         )
 
-        # US should still resolve
         result = resolver.resolve("US")
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
@@ -260,10 +256,8 @@ class TestMultiPackIntegration:
         results = resolver.bulk(values=["US", "EU", "Paris"], to=None).source
 
         assert len(results) == 3
-        # US should resolve to geo
         assert results[0].status == ResolutionStatus.RESOLVED
         assert results[0].entity_id == "country/USA"
-        # EU should resolve to org
         assert results[1].status == ResolutionStatus.RESOLVED
         assert results[1].entity_id == "org/EU"
         # Paris may be ambiguous (matches geo city and org Paris Agreement)
@@ -313,7 +307,7 @@ class TestCustomPackFactory:
 
             @property
             def decision_policy(self):
-                # decision_policy is required by PipelineRunner (F3 contract)
+                # PipelineRunner requires decision_policy.
                 return ThresholdDecisionPolicy(
                     confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
                 )
@@ -334,11 +328,9 @@ class TestCustomPackFactory:
             def config(self):
                 return None
 
-        # Register custom pack factory
         register_pack_factory("custom", CustomPack)
 
         try:
-            # Create datapack for custom pack
             custom_path = tmp_path / "custom_pack"
             custom_path.mkdir()
 
@@ -378,12 +370,10 @@ class TestCustomPackFactory:
             )
             conn.close()
 
-            # This should not raise TypeError
             resolver = Resolver.from_datapacks(
                 datapack_paths=[custom_path], domains=["custom"]
             )
             assert resolver is not None
 
         finally:
-            # Clean up: remove custom factory
             _pack_factories.pop("custom", None)

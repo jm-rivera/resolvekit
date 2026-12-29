@@ -532,7 +532,7 @@ class FeatureExtractor(ABC):
         """Feature schema version this extractor produces."""
         ...
 
-    def _read_query(  # noqa: B027 — intentional no-op default for extractors that judge each candidate alone
+    def _read_query(  # noqa: B027 - intentional no-op default for extractors that judge each candidate alone
         self,
         query: Query,
         context: ResolutionContext,

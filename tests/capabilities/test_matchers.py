@@ -169,9 +169,7 @@ def same_decision(result, built) -> bool:
     return result.to_dict() == built.to_dict()
 
 
-# ---------------------------------------------------------------------------
 # How answers combine: exact answers
-# ---------------------------------------------------------------------------
 
 
 def test_exact_answer_for_text_that_is_not_stored(world):
@@ -300,9 +298,7 @@ def test_suggestion_that_the_filters_exclude(world):
     assert result.reasons == built.reasons
 
 
-# ---------------------------------------------------------------------------
 # How answers combine: suggestions
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(("score", "confidence"), [(0.8, 0.8), (0.97, 0.89)])
@@ -418,9 +414,7 @@ def test_unknown_suggestion_is_never_dropped_silently(world):
     assert ask(world.base, world.typo, inexact(missing)).status is AMBIGUOUS
 
 
-# ---------------------------------------------------------------------------
 # Which texts are sent
-# ---------------------------------------------------------------------------
 
 
 def test_who_is_asked(world):
@@ -548,9 +542,7 @@ def test_without_exact_matching_no_text_is_stored():
     assert "custom/B28" in ids(result)
 
 
-# ---------------------------------------------------------------------------
 # References
-# ---------------------------------------------------------------------------
 
 
 def test_references_report_how_they_matched(world):
@@ -692,9 +684,7 @@ def test_scope_of_a_matcher():
         assert len(calls) == 1
 
 
-# ---------------------------------------------------------------------------
 # Policies, review and crosswalks
-# ---------------------------------------------------------------------------
 
 
 def test_min_tier_asks_for_no_suggestion(world):
@@ -751,9 +741,7 @@ def test_crosswalk_takes_exact_answers_and_reviews_suggestions(world, tmp_path):
         assert UNKNOWN not in crosswalk
 
 
-# ---------------------------------------------------------------------------
 # Failure, time, cache and explanation
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -973,9 +961,7 @@ def test_explain_names_the_matcher_without_asking_again(world):
         assert restored.to_dict() == result.to_dict()
 
 
-# ---------------------------------------------------------------------------
 # Entry points
-# ---------------------------------------------------------------------------
 
 
 def test_every_lookup_method_uses_matchers(world):
@@ -1074,9 +1060,7 @@ def test_names_needs_an_open_resolver():
         resolver.names()
 
 
-# ---------------------------------------------------------------------------
 # Declarations
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -1161,9 +1145,7 @@ def test_bad_selection_fails_on_opening(selection):
         )
 
 
-# ---------------------------------------------------------------------------
 # The documented examples
-# ---------------------------------------------------------------------------
 
 GUIDE = Path(__file__).parents[2] / "docs/how-to/match-with-your-own-function.md"
 

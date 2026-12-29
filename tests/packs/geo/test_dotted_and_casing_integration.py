@@ -1,13 +1,7 @@
-"""Integration regression tests for dotted-abbreviation and mixed-case resolution.
+"""Dotted abbreviations and mixed-case names through the full Resolver.
 
-'U.S.A.' resolved to politicalParty/SocialistPartyUSA (geo
-suppressed by the punctuation-noise gate); 'U.K.' returned None.
-
-'fRaNcE' / 'CHIna' went ambiguous and 'SUDan' returned None
-because the geo pack was not searched for names that are 50 to 74% capitals.
-
-These exercise the full Resolver, so the gate and scoring fixes are validated
-together. Acronym-admin suppression (NASA -> "Nasa") must still hold.
+Null markers stay blocked. With only the bundled packs, a bare acronym such as
+"NASA" does not resolve to an admin area.
 """
 
 from __future__ import annotations
@@ -27,7 +21,6 @@ def resolver() -> Resolver:
     return Resolver.auto()
 
 
-# Dotted abbreviations resolve to the correct geo entity.
 @pytest.mark.parametrize(
     "query,expected",
     [
@@ -58,7 +51,6 @@ def test_dotted_dc_resolves_to_washington_dc(resolver):
     assert result.candidates[0].entity_id == "geoId/11001"
 
 
-# The null-marker gate must remain intact.
 @pytest.mark.parametrize("query", ["#N/A", "N/A", "--", "?", "N.A.", "NA", "NULL"])
 def test_null_markers_still_blocked(resolver, query):
     result = resolver.resolve(query)
@@ -68,7 +60,7 @@ def test_null_markers_still_blocked(resolver, query):
     )
 
 
-# mixed-case country names resolve like their standard casings.
+# Mixed-case country names resolve like their standard casings.
 @pytest.mark.parametrize(
     "query,expected",
     [
@@ -86,15 +78,14 @@ def test_mixed_case_name_resolves(resolver, query, expected):
     assert result.candidates[0].entity_id == expected
 
 
-# Acronym-admin suppression must survive the dotted-form carve-out: a bare
-# uppercase acronym must not leak a geo entity when only the bundled packs are
-# loaded. With city data, SWIFT is the town of that name.
+# With only the bundled packs, a bare uppercase acronym must not resolve to an
+# admin area. With city data, SWIFT is the town of that name.
 @pytest.mark.parametrize("query", ["NASA", "SWIFT", "EMEA"])
 def test_bare_acronym_does_not_leak_geo_admin(resolver, query):
     result = resolver.resolve(query)
     top = result.candidates[0].entity_id if result.candidates else None
     if top is not None and top.startswith(("geoId/", "nuts/", "wikidataId/")):
-        # geo candidate must not be an accepted resolution at admin/city tier
+        # An admin or city candidate must not be accepted.
         assert result.status.value != "resolved", f"{query!r} leaked geo {top}"
 
 

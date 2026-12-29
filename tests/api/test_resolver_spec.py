@@ -271,7 +271,7 @@ def test_a_saved_recipe_keeps_its_blocklist(
 ) -> None:
     spec = ResolverSpec(datapack_paths=[geo_test_datapack], warm=False, **fields)
     text = spec.model_dump_json(**options)
-    # Recipes from before the field existed also omit it.
+    # An unset field is left out of the JSON.
     assert ("sentinel_blocklist" in json.loads(text)) == bool(fields)
     restored = ResolverSpec.model_validate_json(text)
     assert restored == spec

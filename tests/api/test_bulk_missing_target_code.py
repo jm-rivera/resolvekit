@@ -1,16 +1,16 @@
 """Tests for an output that the resolved entity lacks.
 
 Behaviour:
-- A *known* code system absent from a specific entity → None under on_missing
-  "auto" (bulk default) or "null"; raises under on_missing="raise".
+- A *known* code system absent from a specific entity gives None under
+  on_missing "auto" (the bulk default) or "null", and raises under "raise".
 - resolve(), snap() and views raise for one value under "auto".
 - An attribute that some loaded entity has follows the same rules.
-- A *typo'd* / completely unknown system → raises UnknownCodeSystemError
-  regardless of on_missing.
+- A mistyped or unknown system raises UnknownCodeSystemError whatever
+  on_missing is.
 
 Test entity: ``EuropeanUnion`` (a continental union).  It resolves cleanly from
 ``geo.continental_unions`` but has no ``wikidata`` code.  ``wikidata`` is present
-on plain countries (France → Q142) and in ``resolver.code_systems()``, making it
+on plain countries (France is Q142) and in ``resolver.code_systems()``, making it
 a deterministic known-but-absent system for this entity.
 """
 
@@ -29,10 +29,6 @@ from resolvekit.core.errors import (
     UnknownOutputError,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture(scope="module")
 def r_geo() -> Resolver:
@@ -43,11 +39,6 @@ def r_geo() -> Resolver:
     is required for ``EuropeanUnion`` to resolve.
     """
     return Resolver.from_modules(module_ids=["geo.countries", "geo.continental_unions"])
-
-
-# ---------------------------------------------------------------------------
-# Helper — call _bulk_dispatch with sensible defaults.
-# ---------------------------------------------------------------------------
 
 
 def _bulk(
@@ -74,14 +65,7 @@ def _bulk(
     )
 
 
-# ---------------------------------------------------------------------------
-# (1) Known code system, entity lacks it — on_missing governs the outcome.
-# ---------------------------------------------------------------------------
-#
-# System under test: ``wikidata``.
-#   - Present in ``r_geo.code_systems()`` (registered via geo.countries packs).
-#   - Absent from ``EuropeanUnion`` (only has dcid, oecd:provider, undata).
-#   - Present on plain countries: France → Q142.
+# ``EuropeanUnion`` has only dcid, oecd:provider and undata codes.
 
 
 def test_known_system_entity_lacks_it_default_on_missing_returns_none(
@@ -89,13 +73,10 @@ def test_known_system_entity_lacks_it_default_on_missing_returns_none(
 ) -> None:
     """Default ``on_missing`` (``"auto"``) returns None for a known-but-absent code.
 
-    This is the load-bearing case for pydeflate: it calls bulk with an explicit
-    ``to=`` and ``on_missing`` inherits the bulk default (``"auto"`` → null).
-    Before the fix, this raised ``UnknownCodeSystemError`` and aborted the batch.
+    pydeflate depends on this: it calls bulk with an explicit ``to=`` and keeps
+    the bulk default.
     """
-    # Sanity: wikidata IS known to the resolver.
     assert "wikidata" in r_geo.code_systems()
-    # Sanity: EuropeanUnion resolves but lacks wikidata.
     eu = r_geo.resolve("European Union", include_entity=True)
     assert eu.entity is not None
     assert "wikidata" not in eu.entity.codes_dict
@@ -185,7 +166,6 @@ def test_an_attribute_that_only_another_domain_has_is_known() -> None:
 def test_known_system_present_on_other_entity_still_resolves(
     r_geo: Resolver,
 ) -> None:
-    """wikidata resolves normally on entities that have it (France → Q142)."""
     result = _bulk(r_geo, ["France"], to="wikidata", on_missing="auto")
     assert result == ["Q142"], f"Expected ['Q142'], got {result!r}"
 
@@ -193,8 +173,7 @@ def test_known_system_present_on_other_entity_still_resolves(
 def test_mixed_batch_known_system_some_present_some_absent(
     r_geo: Resolver,
 ) -> None:
-    """A batch mixing entities that have / lack the code returns None only for
-    the missing ones, not for the whole batch."""
+    """Only the rows whose entity lacks the code are None."""
     result = _bulk(
         r_geo,
         ["France", "European Union"],
@@ -204,15 +183,9 @@ def test_mixed_batch_known_system_some_present_some_absent(
     assert result == ["Q142", None], f"Expected ['Q142', None], got {result!r}"
 
 
-# ---------------------------------------------------------------------------
-# (2) Typo / genuinely unknown system — always raises, on_missing is irrelevant.
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("on_missing", ["auto", "null", "raise"])
 def test_typo_system_always_raises(r_geo: Resolver, on_missing: str) -> None:
-    """A system name that is not in ``code_systems()`` raises regardless of
-    ``on_missing``.  This ensures the change does not swallow programmer errors."""
+    """A programmer error raises whatever ``on_missing`` is."""
     assert "wikidataxxx" not in r_geo.code_systems(), (
         "test precondition: 'wikidataxxx' must not be a real code system"
     )

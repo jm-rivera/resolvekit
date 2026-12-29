@@ -38,10 +38,9 @@ class WorkerConfig:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BenchmarkRunInputs:
-    """Shared input surface for all benchmark scripts.
+    """Inputs shared by ``benchmark_resolver`` and ``benchmark_autocomplete``.
 
-    Both ``benchmark_resolver`` and ``benchmark_autocomplete`` accept this
-    base. ``AutocompleteRunInputs`` extends it with ``min_prefix_len``.
+    ``AutocompleteRunInputs`` adds ``min_prefix_len``.
     """
 
     datapacks: list[str | Path]
@@ -62,9 +61,8 @@ class BenchmarkRunInputs:
 class BenchmarkMetricsBase:
     """Shared metrics fields emitted by every benchmark script.
 
-    Consumed via ``dataclasses.asdict(base) | {script_specific_fields}`` in
-    each script's ``_build_metrics()``. Field names match the existing JSON
-    wire-format keys so the output is byte-compatible.
+    Each script's ``_build_metrics()`` merges ``dataclasses.asdict(base)`` with
+    its own fields. The field names are the JSON output keys.
     """
 
     workers: int
@@ -107,9 +105,8 @@ class StatusRow:
 class BenchmarkConfigurationError(ValueError):
     """Raised when benchmark inputs are misconfigured.
 
-    Subclasses ``ValueError`` so existing ``except ValueError:`` callers
-    still catch it, but discriminates from ``FileNotFoundError`` which
-    propagates separately when a path doesn't exist on disk.
+    A ``ValueError``, distinct from the ``FileNotFoundError`` raised for a path
+    that does not exist.
     """
 
 
@@ -120,11 +117,7 @@ type WorkerFn[R] = Callable[[Resolver, list[QueryCase]], R]
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ProcessWorkerResult[R]:
-    """Per-worker timing plus the script-specific result payload.
-
-    All four timing fields are populated identically on the single-worker
-    (in-process thread) and multi-worker (``ProcessPoolExecutor``) paths.
-    """
+    """Per-worker timing plus the script-specific result payload."""
 
     worker_result: R
     init_seconds: float
@@ -136,9 +129,8 @@ class ProcessWorkerResult[R]:
 class WorkerRunOutcome[R]:
     """Aggregate of a full benchmark run across all workers.
 
-    ``init_seconds``, ``warmup_seconds``, and ``elapsed_seconds`` reflect
-    the *slowest* worker (worst-case wall-clock parallelism — matches the
-    existing convention in ``benchmark_resolver``).
+    ``init_seconds``, ``warmup_seconds``, and ``elapsed_seconds`` are those of
+    the slowest worker.
     """
 
     results: list[ProcessWorkerResult[R]]
@@ -153,11 +145,9 @@ def _process_worker_with_warmup[R](
     benchmark_chunk: list[QueryCase],
     worker_fn: WorkerFn[R],
 ) -> ProcessWorkerResult[R]:
-    """Top-level helper for ``ProcessPoolExecutor`` workers.
+    """Run one ``ProcessPoolExecutor`` worker: warm up, then call ``worker_fn``.
 
-    Each process builds its own ``Resolver`` to avoid pickling issues.
-    Warmup is run before ``worker_fn`` is called so the runner owns it
-    uniformly.
+    Each process builds its own ``Resolver`` because one cannot be pickled.
     """
     t0 = time.perf_counter()
     resolver = build_resolver(
@@ -188,10 +178,8 @@ def run_workers[R](
 ) -> WorkerRunOutcome[R]:
     """Run benchmark workers, handling warmup uniformly on both paths.
 
-    Single-worker path uses a ``ThreadPoolExecutor`` (avoids process
-    overhead). Multi-worker path uses ``ProcessPoolExecutor`` (bypasses
-    the GIL). Both paths produce ``ProcessWorkerResult[R]`` with all four
-    timing fields populated.
+    One worker runs in a thread to avoid process overhead. Several run in
+    processes to get past the GIL.
 
     Args:
         config: Shared worker configuration (datapacks, routing mode, etc.).
@@ -208,7 +196,6 @@ def run_workers[R](
     n_workers = len(benchmark_chunks)
 
     if n_workers <= 1:
-        # Single-worker: in-process, thread-backed (no spawn overhead).
         t0 = time.perf_counter()
         resolver = build_resolver(
             config.datapacks,
@@ -238,7 +225,6 @@ def run_workers[R](
             warmup_seconds=process_result.warmup_seconds,
         )
     else:
-        # Multi-worker: process pool (each process builds its own resolver).
         with ProcessPoolExecutor(max_workers=n_workers) as executor:
             futures = [
                 executor.submit(
@@ -276,10 +262,7 @@ def normalize_domains(domains_input: list[str] | None) -> list[str] | None:
 
 
 def validate_inputs(*, inputs: BenchmarkRunInputs) -> list[str | Path]:
-    """Validate benchmark inputs, resolve datapacks, and return the resolved list.
-
-    Combines :func:`resolve_datapacks` and configuration validation into a
-    single entry point so callers don't need to call both separately.
+    """Validate benchmark inputs and return the resolved datapack paths.
 
     Args:
         inputs: The benchmark run inputs to validate.
@@ -356,12 +339,12 @@ def resolve_datapacks(
 
     For each module ID, resolution is attempted in two steps:
 
-    1. **On-disk lookup** — derive the datapack directory from the v1 flat
+    1. **On-disk lookup**: derive the datapack directory from the v1 flat
        layout (``<datapacks_root>/<domain>/<subpath>/``) and check for
        ``entities.sqlite``.  This works even when the release ledger has no
        row, as is the case after a plain ``build()`` (which does not write the
        ledger).
-    2. **Ledger fallback** — if the on-disk path does not exist or lacks
+    2. **Ledger fallback**: if the on-disk path does not exist or lacks
        ``entities.sqlite``, fall back to the release registry
        (``list_releases``).
 
@@ -369,7 +352,7 @@ def resolve_datapacks(
         datapacks: Explicitly provided datapack directory paths.
         modules: Module IDs to look up (on-disk first, ledger second).
         build_root: Build root used to locate the registry for the ledger
-            fallback.  Also used to derive the default ``datapacks_root``
+            fallback. Also used to derive the default ``datapacks_root``
             (``<build_root>/../src/resolvekit/_data`` relative to repo root).
 
     Returns:
@@ -443,10 +426,8 @@ def load_queries(dataset_path: Path) -> list[QueryCase]:
 def _load_queries_csv(dataset_path: Path) -> list[QueryCase]:
     """Load query cases from a ``query,expected_ids`` CSV.
 
-    Mirrors the Parquet loader's contract: requires a ``query`` column;
-    ``expected_ids`` is optional and may carry multiple ids separated by ``|``
-    or whitespace. Used by the autocomplete eval-gate fixtures, which ship as
-    CSV rather than Parquet.
+    ``query`` is required. ``expected_ids`` is optional and separates several
+    IDs with ``|`` or whitespace. The autocomplete eval-gate fixtures are CSV.
     """
     import csv
 
@@ -508,7 +489,6 @@ def chunk_evenly(items: list[QueryCase], chunks: int) -> list[list[QueryCase]]:
         return [items]
     size = math.ceil(len(items) / chunks)
     result = [items[index : index + size] for index in range(0, len(items), size)]
-    # Pad to exactly `chunks` entries when items < chunks.
     while len(result) < chunks:
         result.append([])
     return result
@@ -589,9 +569,8 @@ def _resolve_module_on_disk(
 ) -> Path | None:
     """Return the on-disk datapack path for *module_id*, or ``None`` if absent.
 
-    Uses the v1 flat layout (``datapacks_root/<domain>/<subpath>/``) and
-    checks for ``entities.sqlite`` as the presence sentinel.  Returns a
-    resolved absolute path or ``None`` when the pack is not present on disk.
+    Uses the v1 flat layout (``datapacks_root/<domain>/<subpath>/``). A pack is
+    present if it has ``entities.sqlite``.
     """
     try:
         pack_dir = module_pack_dir(
@@ -628,8 +607,8 @@ def _latest_existing_release_for_module(
 def relative_to_cwd(*, path: Path | str) -> str:
     """Return *path* as a string relative to the current working directory.
 
-    Falls back to the absolute path if *path* is outside the cwd subtree,
-    so committed JSON artifacts never contain machine-specific absolute paths.
+    Relative paths keep machine-specific prefixes out of committed JSON
+    artifacts. A path outside the cwd stays absolute.
     """
     p = Path(path).resolve()
     try:
@@ -643,8 +622,8 @@ def write_metrics_json(output_json: Path | None, metrics: BenchmarkMetrics) -> N
         return
     output_path = output_json.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    # Exclude latencies_ms from JSON output (it feeds internal stats only).
-    # Replace with [] before asdict() to avoid deep-copying large latency lists.
+    # latencies_ms only feeds the statistics, so it is left out. Emptying it
+    # first stops asdict() deep-copying a large list.
     serialized = dataclasses.asdict(dataclasses.replace(metrics, latencies_ms=[]))
     serialized.pop("latencies_ms", None)
     output_path.write_text(json.dumps(serialized, indent=2), encoding="utf-8")

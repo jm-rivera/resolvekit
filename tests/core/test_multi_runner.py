@@ -191,7 +191,6 @@ class TestMultiPackRunner:
         from resolvekit.packs.geo import GeoPack
         from resolvekit.packs.org import OrgPack
 
-        # Track what normalized values are used for lookups
         lookup_calls = []
 
         class MockOrgStore(EntityStore):
@@ -238,9 +237,7 @@ class TestMultiPackRunner:
             def bulk_get_entities(self, entity_ids):
                 return {}
 
-        # Org normalizer strips punctuation
         org_profile = NormalizationProfile(strip_punctuation=True)
-        # Geo normalizer preserves punctuation
         geo_profile = NormalizationProfile(strip_punctuation=False)
 
         runner = MultiPackRunner(
@@ -260,11 +257,9 @@ class TestMultiPackRunner:
 
         result = runner.resolve(query, ResolutionContext())
 
-        # Verify org pack received query normalized without punctuation
         org_lookups = [v for pack, v in lookup_calls if pack == "org"]
         assert any("att" in v for v in org_lookups), f"Org lookups: {org_lookups}"
 
-        # Verify geo pack received query with punctuation preserved
         geo_lookups = [v for pack, v in lookup_calls if pack == "geo"]
         assert any("at&t" in v for v in geo_lookups), f"Geo lookups: {geo_lookups}"
 

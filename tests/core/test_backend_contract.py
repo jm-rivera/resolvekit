@@ -144,7 +144,7 @@ class TestListEntitiesByType:
 
 
 class TestGetPackGroupTypes:
-    """get_pack_group_types is kwargs-only; matches pack_id to declared group types."""
+    """get_pack_group_types is kwargs-only and matches pack_id to declared group types."""
 
     def test_returns_frozenset_for_matching_pack(self, runner: PipelineRunner) -> None:
         result = runner.get_pack_group_types(pack_id="geo")
@@ -243,7 +243,7 @@ class TestNormalizeCodeValue:
 
 
 class TestResolveMethods:
-    """resolve returns ResolutionResult; resolve_detailed returns PipelineResult with candidates."""
+    """resolve returns ResolutionResult and resolve_detailed returns PipelineResult."""
 
     def test_resolve_returns_resolution_result(self, runner: PipelineRunner) -> None:
         query = make_query("united states")
@@ -277,14 +277,11 @@ class TestResolveMethods:
         ctx = ResolutionContext()
         simple = runner.resolve(query, ctx)
         detailed = runner.resolve_detailed(query, ctx)
-        # Same status and entity_id — identical outcome
         assert simple.status == detailed.result.status
         assert simple.entity_id == detailed.result.entity_id
 
 
-# ===========================================================================
 # MultiPackRunner
-# ===========================================================================
 
 
 from resolvekit.core.engine.multi_runner import MultiPackRunner  # noqa: E402

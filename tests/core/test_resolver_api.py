@@ -27,7 +27,7 @@ from resolvekit.core.model import (
 from resolvekit.core.util import TextNormalizer
 from tests.conftest import MockEntityStore
 
-# Default decision policy matching the threshold-and-gap criteria used in legacy code.
+# Threshold 0.8 and an inclusive 0.1 gap.
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
     confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
@@ -343,7 +343,6 @@ class TestResolverFromDatapacks:
 
         explained = resolver.resolve_explained(query, verbosity=Verbosity.FULL)
 
-        # All phase timings (and the total) must be non-negative.
         timing = explained.scorecard.timing
         if timing is not None:
             for value in (
@@ -389,7 +388,6 @@ class TestResolverFromDatapacks:
             datapack_paths=[geo_test_datapack], domains=["geo"]
         )
 
-        # Access internal normalized form
         normalized = resolver._normalize("UNITED STATES")
 
         assert normalized.normalized == "united states"
@@ -397,7 +395,6 @@ class TestResolverFromDatapacks:
     def test_raises_on_no_valid_packs(self, tmp_path):
         import json
 
-        # Create invalid datapack (unknown domain)
         (tmp_path / "metadata.json").write_text(
             json.dumps(
                 {
@@ -458,7 +455,6 @@ class TestResolverFromDatapacks:
         assert explained.result.entity_id == result.entity_id
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
-        """raw_text should be truncated at API boundary."""
         from resolvekit.core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(
@@ -467,14 +463,12 @@ class TestResolverFromDatapacks:
             max_query_length=10,
         )
 
-        # Long query should be truncated
         explained = resolver.resolve_explained(
             "United States of America is a country",
             verbosity=Verbosity.MINIMAL,
         )
         scorecard = explained.scorecard
 
-        # Query text in scorecard should be truncated
         assert len(scorecard.query_text) == 10
         assert scorecard.query_text == "United Sta"
 
@@ -501,7 +495,6 @@ class TestResolverFromDatapacks:
         def _make_datapack(
             base: Path, module_id: str, symspell_terms: list[str], feature_version: str
         ) -> Path:
-            """Helper: build a minimal geo datapack with a symspell dict."""
             db_path = base / "entities.sqlite"
             conn = sqlite3.connect(db_path)
             conn.executescript("""
@@ -592,7 +585,7 @@ class TestResolverFromDatapacks:
 
         symspell_source = geo_pack.get_source("geo_symspell")
         assert symspell_source is not None
-        # Index is lazy — trigger the build before inspecting _sym_spell.
+        # The index is built lazily, so build it before reading _sym_spell.
         symspell_source._ensure_built()
         assert symspell_source._sym_spell is not None, (
             "SymSpell instance must be initialised when symspell dicts are present"
@@ -800,7 +793,6 @@ class TestCreatePackInstanceCalibratorWiring:
         return LoadedDataPack(metadata=metadata, base_path=tmp_path)
 
     def test_calibrator_wired_single_module(self, tmp_path):
-        """Factory receives calibrator_path when metadata declares calibrator artifact."""
         from resolvekit.core.api.loading import _create_pack_instance
 
         received: dict = {}
@@ -822,7 +814,6 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(cal_dir / "cal.json")
 
     def test_calibrator_wired_multi_module_primary_has_it(self, tmp_path):
-        """Multi-module case: calibrator on primary loaded pack is wired."""
         from resolvekit.core.api.loading import _create_pack_instance
 
         received: dict = {}
@@ -844,7 +835,6 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir1 / "cal.json")
 
     def test_calibrator_wired_multi_module_non_primary_has_it(self, tmp_path):
-        """Multi-module case: calibrator on a non-primary loaded pack is still wired."""
         from resolvekit.core.api.loading import _create_pack_instance
 
         received: dict = {}
@@ -858,7 +848,7 @@ class TestCreatePackInstanceCalibratorWiring:
         dir2 = tmp_path / "mod2"
         dir2.mkdir()
 
-        # Primary has no calibrator; secondary does
+        # Only the secondary pack has a calibrator.
         loaded1 = self._make_loaded(dir1, "geo.admin1", {})
         loaded2 = self._make_loaded(dir2, "geo.countries", {"calibrator": "cal.json"})
 
@@ -867,7 +857,6 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir2 / "cal.json")
 
     def test_no_calibrator_backward_compat(self, tmp_path):
-        """Factory receives calibrator_path=None (or param absent) when no calibrator declared."""
         from resolvekit.core.api.loading import _create_pack_instance
 
         call_kwargs: dict = {}
@@ -881,11 +870,9 @@ class TestCreatePackInstanceCalibratorWiring:
 
         _create_pack_instance(factory, loaded)
 
-        # calibrator_path not present means None was never set
         assert call_kwargs.get("calibrator_path") is None
 
     def test_calibrator_skipped_when_factory_does_not_accept(self, tmp_path):
-        """Factory that does NOT accept calibrator_path does not receive it."""
         from resolvekit.core.api.loading import _create_pack_instance
 
         received: dict = {}
@@ -902,7 +889,6 @@ class TestCreatePackInstanceCalibratorWiring:
             {"calibrator": "cal.json"},
         )
 
-        # Should not raise even though calibrator artifact exists but factory ignores it
         _create_pack_instance(factory, loaded)
 
         assert received.get("called") is True
@@ -910,7 +896,6 @@ class TestCreatePackInstanceCalibratorWiring:
 
 
 def _make_simple_resolver() -> Resolver:
-    """Minimal resolver for unit tests (no datapack required)."""
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
     runner = PipelineRunner(
         trace_sink=NullTraceSink(),
@@ -962,19 +947,17 @@ class TestEmptyInputGuard:
 
     @pytest.mark.parametrize("value", [b"United States", [], {}, object()])
     def test_resolve_unsupported_types_raise(self, value):
-        """bytes / list / dict / arbitrary objects raise TypeError."""
         resolver = _make_simple_resolver()
         with pytest.raises(TypeError):
             resolver.resolve(value)  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("value", [float("nan"), 840])
     def test_resolve_id_numeric_coerces_to_none(self, value):
-        """int / float coerce to string; mock store has no match → returns None."""
+        """int and float become strings, which the mock store does not match."""
         resolver = _make_simple_resolver()
         assert resolver.resolve_id(value) is None  # type: ignore[arg-type]
 
     def test_resolve_id_bytes_raises(self):
-        """bytes raises TypeError (not silently None)."""
         resolver = _make_simple_resolver()
         with pytest.raises(TypeError):
             resolver.resolve_id(b"X")  # type: ignore[arg-type]
