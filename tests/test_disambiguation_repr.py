@@ -187,7 +187,7 @@ class TestTwoLevelEnrichmentParentName:
         )
 
         enricher = ResultEnricher.__new__(ResultEnricher)
-        enricher._store = store  # type: ignore[attr-defined]
+        enricher._find_parent = store.get_entity  # type: ignore[attr-defined]
 
         summary = CandidateSummary(entity_id="city/Paris_TX", score=0.85)
         entities = {"city/Paris_TX": paris_tx_entity}
@@ -226,7 +226,7 @@ class TestTwoLevelEnrichmentParentName:
         )
 
         enricher = ResultEnricher.__new__(ResultEnricher)
-        enricher._store = store  # type: ignore[attr-defined]
+        enricher._find_parent = store.get_entity  # type: ignore[attr-defined]
 
         summary = CandidateSummary(entity_id="city/Springfield_VT", score=0.85)
         entities = {"city/Springfield_VT": springfield_vt}

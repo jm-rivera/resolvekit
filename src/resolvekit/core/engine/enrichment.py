@@ -32,6 +32,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.model.result import LISTED_CANDIDATES
 from resolvekit.core.store import EntityStore
 
 if TYPE_CHECKING:
@@ -39,12 +40,22 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Candidates of an ambiguous result that show their parent.
-DESCRIBED_CANDIDATES = 3
-
 PARENT_RELATION_TYPES = frozenset(
     {"contained_in", "part_of", "member_of", "subsidiary_of"}
 )
+
+
+def first_found(
+    *lookups: Callable[[str], EntityRecord | None] | None,
+) -> Callable[[str], EntityRecord | None]:
+    """Return a lookup that asks each of *lookups* in order, until one has the ID."""
+    asked = [lookup for lookup in lookups if lookup is not None]
+
+    def find(entity_id: str) -> EntityRecord | None:
+        found = (lookup(entity_id) for lookup in asked)
+        return next((entity for entity in found if entity is not None), None)
+
+    return find
 
 
 def derive_parent_context(
@@ -128,8 +139,14 @@ class ResultEnricher:
         sources: list[CandidateSource],
         pack_id: str | None,
         candidate_ordering_key: Callable[[str], int | None] | None,
+        *,
+        find_parent: Callable[[str], EntityRecord | None] | None = None,
     ) -> None:
         self._store = store
+        # An organization can belong to a country, which another store holds.
+        self._find_parent = first_found(
+            store.get_entity if store is not None else None, find_parent
+        )
         self._sources = sources
         self._pack_id = pack_id
         self._candidate_ordering_key = candidate_ordering_key
@@ -246,7 +263,7 @@ class ResultEnricher:
         parent_context: dict[str, tuple[str | None, str | None]] = {}
         if result.status == ResolutionStatus.AMBIGUOUS:
             parent_context = self._resolve_parent_context(
-                result.candidates[:DESCRIBED_CANDIDATES], entities
+                result.candidates[:LISTED_CANDIDATES], entities
             )
 
         enriched = []
@@ -314,9 +331,8 @@ class ResultEnricher:
 
         Absent entities are omitted.
         """
-        get_entity = self._store.get_entity if self._store is not None else None
         return {
-            summary.entity_id: derive_parent_context(entity, get_entity)
+            summary.entity_id: derive_parent_context(entity, self._find_parent)
             for summary in summaries
             if (entity := entities.get(summary.entity_id)) is not None
         }
