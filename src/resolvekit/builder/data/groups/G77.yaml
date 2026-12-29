@@ -1,0 +1,151 @@
+id: G77
+publisher: G77
+name: Members
+edition: September 2026
+read: 2026-12-24
+url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
+licence: CC BY 3.0 IGO
+reuse: open
+history_from: 2026-12-20
+check_after: 2027-12-24
+note: The list has code 3919 at UNCTAD, with former countries that are left out here. Compared with https://www.g77.org/en/all-member-states.
+groups:
+- id: groups/G77
+  name: Group of 77
+  entities: [undata-geo/G00500400]
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: ARE}
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BHR}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BRN}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD}
+  - {iso3: COG}
+  - {iso3: COL}
+  - {iso3: COM}
+  - {iso3: CPV}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: FJI}
+  - {iso3: FSM}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN}
+  - {iso3: IRQ}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KEN}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: KNA}
+  - {iso3: KWT}
+  - {iso3: LAO}
+  - {iso3: LBN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LCA}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYS}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: NRU}
+  - {iso3: OMN}
+  - {iso3: PAK}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PNG}
+  - {iso3: PRK}
+  - {iso3: PRY}
+  - {iso3: PSE}
+  - {iso3: QAT}
+  - {iso3: RWA}
+  - {iso3: SAU}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SLV}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: SYR}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: URY}
+  - {iso3: VCT}
+  - {iso3: VEN}
+  - {iso3: VNM}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: YEM}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}

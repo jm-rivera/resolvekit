@@ -92,14 +92,11 @@ r.is_ambiguous                          # True
 Entities carry typed, time-aware relations. Ask who belongs to a group, what a region contains, and what either looked like on a given date:
 
 ```python
-from datetime import date
-
-r = rk.default()
-
-r.members_of("EU", as_codes="iso3")                          # 27 codes
-r.is_member("United Kingdom", "EU")                          # False — left in 2020
-r.is_member("United Kingdom", "EU", as_of=date(2018, 1, 1))  # True
-r.within("Eastern Africa", entity_type="geo.country", to="iso3")
+rk.group("EU").countries(to="iso3")                      # 27 codes
+len(rk.group("EU", as_of="2018-01-01").countries())      # 28, with the United Kingdom
+rk.group("EU").contains(["France", "Norway"])            # [True, False]
+rk.groups("Africa")                                      # each publisher's definition
+rk.default().within("Eastern Africa", entity_type="geo.country", to="iso3")
 # ['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ',
 #  'MUS', 'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA',
 #  'ZMB', 'ZWE']
@@ -220,9 +217,9 @@ The lead is widest on sub-national data. Six of the eight competitors are countr
 
 ## How it works
 
-**The data.** resolvekit is built from public authority datasets — [Data Commons](https://datacommons.org/), ISO 3166, the UN M.49 standard, Wikidata, and World Bank/UN statistical groupings. Each entity gets one stable ID (countries reuse the Data Commons dcid, so `country/DEU` is the same key Data Commons uses) plus codes across dozens of systems: ISO 2/3/numeric, Wikidata, GND, VIAF, OpenStreetMap, IOC, and more. Names and codes drift over time; the ID stays fixed. The dataset is compiled into SQLite files that ship on disk, so resolution never makes a network call.
+**The data.** resolvekit is built from public authority datasets: [Data Commons](https://datacommons.org/), ISO 3166, the UN M.49 standard, Wikidata, and World Bank/UN statistical groupings. Country groups come from their publishers' own pages and files, Wikidata, and Our World in Data: see [every list with its source, licence and reuse terms](https://github.com/jm-rivera/resolvekit/blob/main/docs/reference/country-groups.md). `rk.groups(reuse="open")` returns the groups whose source allows any use, with credit at most. Each entity gets one stable ID (countries reuse the Data Commons dcid, so `country/DEU` is the same key Data Commons uses) plus codes across dozens of systems: ISO 2/3/numeric, Wikidata, GND, VIAF, OpenStreetMap, IOC, and more. Names and codes drift over time; the ID stays fixed. The dataset is compiled into SQLite files that ship on disk, so resolution never makes a network call.
 
-**The graph.** Those entities are nodes in a graph, not rows in a flat code table. A small set of typed, time-aware edges — `member_of`, `contained_in`, `subsidiary_of` — connect them, each carrying a `[valid_from, valid_until)` validity window. That structure answers questions a code-conversion library can't: which countries were in the EU on a given date, what a region contains, which group an organization belongs to. It's a small, fixed graph for entity relations — there's no query language, just the membership and containment methods on `Resolver`.
+**The graph.** Those entities are nodes in a graph, not rows in a flat code table. A small set of typed, time-aware edges — `contained_in`, `part_of`, `subsidiary_of` — connect them, each carrying a `[valid_from, valid_until)` validity window. The members of country groups, with their dates, are in a catalogue beside the graph. Together they answer questions a code-conversion library can't: which countries were in the EU on a given date, what a region contains, which government an agency belongs to. It's a small, fixed graph for entity relations — there's no query language, just the membership and containment methods on `Resolver`.
 
 **Resolution.** A query is normalized, then run through a cascade of matchers, cheapest first — exact code, exact name, full-text search, fuzzy edit distance, then SymSpell typo correction — stopping once a confident match is found. Each candidate is scored by a calibrated model that folds match tier, edit distance, query length, and entity prominence into one confidence value, so a code match and a fuzzy name match sit on the same scale. The result is `resolved` when the top candidate clears the threshold and leads the runner-up by a margin, `ambiguous` when two are too close to separate, and `no_match` when nothing clears it.
 
