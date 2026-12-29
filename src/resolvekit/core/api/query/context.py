@@ -227,7 +227,7 @@ def _resolve_country_name(
             check_deadline(deadline)
             if code:
                 # The country is loaded, even if no lookup of the code finds it.
-                resolver._found_countries.add(code.upper())
+                resolver._context_checks.found_countries.add(code.upper())
                 return code
         raise unresolvable
 

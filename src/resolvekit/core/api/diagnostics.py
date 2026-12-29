@@ -132,10 +132,10 @@ class _DiagnosticsNamespace:
             if (
                 isinstance(context, ResolutionContext)
                 and isinstance(text, str)
-                and self._resolver._warn_unmatchable_context(context, text)
+                and self._resolver._context_checks.warn_unmatchable(context, text)
                 and context.parent_ids
             ):
-                self._resolver._warn_parent_terms(context.parent_ids)
+                self._resolver._context_checks.warn_parent_terms(context.parent_ids)
             return self._resolver._search_internal(
                 text, top_k=top_k, domain=domain, context=context
             )
