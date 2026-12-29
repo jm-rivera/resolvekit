@@ -13,6 +13,7 @@ from resolvekit.core.linking.containment import (
     COUNTRY_TYPE,
     HIERARCHY_TYPES,
     PLACE_TYPES,
+    REGION_TYPES,
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
@@ -107,7 +108,8 @@ class LoadedGroups:
         has all of the group's members there, the name stands for the region. The
         region can have more: the UN's Europe leaves out Kosovo. If several groups
         have the name, it stands for the one place with this name that has some of
-        their members.
+        their members. If no group has it, it stands for the one region that has it, and
+        a continent or subregion comes first.
 
         A country keeps its name. ``WTO`` is the group, although the packs hold an
         organization with that name.
@@ -207,7 +209,7 @@ class LoadedGroups:
             for entity_id in (store.lookup_name_exact(key) if key else ())
         } - own.empty
         if records and self._is_unknown({name, *records}):
-            return Container()
+            return self._only_region(records)
         if found := self.index.for_entity(name):
             return Container(found)
 
@@ -221,9 +223,18 @@ class LoadedGroups:
             if not named or any(
                 COUNTRY_TYPE in types for types in self._types(records).values()
             ):
-                return Container()
+                return self._only_region(records)
 
         return self._group_or_region(name, named, records)
+
+    def _only_region(self, records: set[str]) -> Container:
+        """Return the region that ``within`` takes for a name that means no group."""
+        types = self._types(records)
+        regions = [one for one in records if types[one] & HIERARCHY_TYPES]
+        chosen = regions or [*records]
+        if len(chosen) != 1 or types[chosen[0]].isdisjoint(REGION_TYPES):
+            return Container()
+        return Container(place=chosen[0])
 
     def _group_or_region(
         self, name: str, named: tuple[GroupDefinition, ...], records: set[str]

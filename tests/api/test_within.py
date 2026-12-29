@@ -1976,6 +1976,18 @@ def test_the_name_of_a_region_and_its_id_can_differ(geo_containment_resolver) ->
     for name in ("Middle East and North Africa", "Arab States"):
         with pytest.raises(AmbiguousGroupError):
             resolver.within(name)
+    # No group has these names, so they stand for the region in the packs.
+    for name, size, inside in (
+        ("Afrique", 60, "country/KEN"),
+        ("Oceania excluding Australia and New Zealand", 18, "country/FJI"),
+    ):
+        assert count(name) == size
+        for entity_id in ("country/KEN", "country/FJI"):
+            record = resolver.entity(entity_id)
+            result = resolver.resolve(
+                record.canonical_name, context={"parent_ids": [name]}
+            )
+            assert (result.entity_id == entity_id) is (entity_id == inside)
     # "America" is also a name of the United States.
     assert resolver.within("America") == resolver.within("country/USA")
     kept = resolver.resolve("Mexico", context={"parent_ids": ["America"]})

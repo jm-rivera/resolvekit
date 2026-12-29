@@ -25,6 +25,8 @@ PLACE_TYPES = frozenset(
 # The nodes of the geographic hierarchy, which come before other records with their name.
 # ``geo.subregion`` covers the UN M.49 sub-regions.
 HIERARCHY_TYPES = frozenset({"geo.continent", "geo.subregion"})
+# ``geo.region`` covers statistical aggregates.
+REGION_TYPES = HIERARCHY_TYPES | {"geo.region"}
 
 
 def counts_country_links(container_type: str | None) -> bool:
