@@ -63,11 +63,11 @@ def test_repeated_explicit_id_mints_merge_attrs(tmp_path: Path) -> None:
     assert _attrs(report, "custom/x") == {"price": "3", "colour": "red"}
 
 
-@pytest.mark.parametrize("second", [{"price": "5"}, {"iso3": "ZZY"}])
+@pytest.mark.parametrize("second", [{"price": "5"}, {"iso3": "ZZY"}, {"size": True}])
 def test_repeated_explicit_id_mints_refuse_two_values(
-    tmp_path: Path, second: dict[str, str]
+    tmp_path: Path, second: dict[str, object]
 ) -> None:
-    row = {"sid": "x", "iso3": "ZZZ", "name": "Widget", "price": "3"}
+    row = {"sid": "x", "iso3": "ZZZ", "name": "Widget", "price": "3", "size": 1}
     with pytest.raises(RecordsError) as caught:
         _mint_repeated(tmp_path, [row, {**row, "price": ""}, row | second])
     [problem] = caught.value.problems

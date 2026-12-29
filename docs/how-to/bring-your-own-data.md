@@ -281,7 +281,8 @@ Use `columns={"sku": "previous_sku"}` with `link_on=["sku"]` and
 `add_codes={"sku": "new_sku"}` to match on one column and add a code from
 another. A linked row writes only requested enrichments. A minted row also
 keeps its supplied lookup codes, with an explicit output value taking precedence
-for the same system. A code added by one augmentation is available to later
+for the same system. When several rows create one entity, an output value in any of
+them takes precedence over all their lookup codes. A code added by one augmentation is available to later
 augmentations.
 
 With `on_miss="mint"`, a row can create an entity after a usable key was checked
