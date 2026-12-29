@@ -8,6 +8,7 @@ Verifies:
 
 from __future__ import annotations
 
+import pickle
 import sys
 import warnings
 
@@ -312,6 +313,9 @@ def test_resolve_errors_keep_their_attributes():
     with pytest.raises(ResolutionError, match="Nope") as error:
         frame.select(resolve(to="iso3", not_found="raise"))
     assert error.value.status is ResolutionStatus.NO_MATCH
+    reloaded = pickle.loads(pickle.dumps(error.value))
+    assert type(reloaded) is ResolutionError
+    assert reloaded.status is ResolutionStatus.NO_MATCH
 
 
 def test_lazy_resolve_captures_scoped_resolver():
