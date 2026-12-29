@@ -528,10 +528,10 @@ class RecordSchema:
                 dict(sorted(lookup_codes.items())) if lookup_codes is not None else None
             ),
         )
-        schema._check_output_names(avail)
+        schema._check_output_names(avail, link_on=link_on or [])
         return schema
 
-    def _check_output_names(self, available: set[str]) -> None:
+    def _check_output_names(self, available: set[str], *, link_on: list[str]) -> None:
         """Raise ``ValueError`` for a stored name that ``to=`` could not return."""
         if hidden := hidden_outputs(codes=self.codes):
             system = hidden[0]
@@ -550,8 +550,11 @@ class RecordSchema:
             if self.attrs == "rest"
             else set(self._listed_attrs)
         )
-        # An attribute that repeats a code column has the value that to= returns.
-        codes = (self.lookup_codes or {}) | self.codes
+        # An attribute that repeats a stored code, or the only link column, has the
+        # value that to= returns. With several link columns, a row can link by another.
+        codes = dict(self.codes)
+        if len(link_on) == 1:
+            codes = (self.lookup_codes or {}) | codes
         repeated = {system for system, column in codes.items() if system == column}
         repeated.difference_update(hidden_outputs(codes=repeated))
         if hidden := hidden_outputs(attributes=attributes - repeated):

@@ -73,3 +73,11 @@ def test_an_attribute_may_repeat_a_column_that_an_output_reads() -> None:
         ) as own,
     ):
         assert own.resolve("Kenya", to="iso3") == "KEN"
+        # A row can link by its name here, and then its own iso3 would be hidden.
+        with pytest.raises(ValueError, match="iso3"):
+            base.augment(
+                [{"iso3": "KEN"}],
+                link_on=["iso3", "name"],
+                add_attrs=["iso3"],
+                cache=False,
+            )
