@@ -437,7 +437,7 @@ rk.modules() -> list[ModuleInfo]
 
 Return the full module catalog, sorted by `module_id`.
 
-Each entry carries identity metadata and cache state. Bundled modules are always `is_available=True`. Remote modules are `is_available=True` only when their data is on disk.
+Each entry carries identity metadata and cache state. Bundled modules are always `is_available=True`. Remote modules are `is_available=True` only when their data is on disk. The default resolver leaves out remote modules, available or not. Name them in [`Resolver.from_modules()`](resolver.md#resolverfrom_modulesmodule_ids) to load them.
 
 !!! note
     On a fresh `pip install`, all six remote geo modules (`geo.admin1` through `geo.cities`) report `is_available=False` until you call [`download`](#download).
@@ -479,7 +479,7 @@ Each entry carries identity metadata and cache state. Bundled modules are always
 rk.download(target: str, *, force: bool = False) -> dict[str, Path]
 ```
 
-Download remote module data to the local cache.
+Download remote module data to the local cache. The default resolver does not load it. Name the modules that you need, as in `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`.
 
 **Parameters**
 
@@ -500,7 +500,7 @@ See [managing data packs](../how-to/work-offline-and-manage-data-packs.md) for d
 rk.download_all(*, force: bool = False) -> dict[str, Path]
 ```
 
-Download all installed remote modules.
+Download all installed remote modules. They load only when named, as with [`download`](#download).
 
 **Parameters**
 
@@ -522,13 +522,13 @@ rk.configure(
 ) -> None
 ```
 
-Update process-wide settings and discard the cached process default. The next lookup outside an override rebuilds it with the new configuration.
+Update process-wide settings and discard the process default. The next lookup outside an override opens a new one with the new configuration. The old one is not closed: a resolver, view or group obtained from it keeps working, and its connections are released when nothing uses it. A result needs its resolver to be alive for `explain()`, and for shortcuts such as `iso3` when its `entity` is not populated. [`reset()`](#reset) closes it.
 
 **Parameters**
 
 | Name | Meaning |
 |---|---|
-| `auto_download` | When `True`, remote packs are downloaded automatically on first use. Default `False`. |
+| `auto_download` | When `True`, opening a resolver that names a remote module downloads its data if it is missing. The default resolver names none. Default `False`. |
 | `cache_dir` | Custom directory for cached remote data. |
 
 `configure()` does not set the output of a lookup. Passing `default_to` or `on_missing` raises `TypeError`. Use [`to()`](#to).

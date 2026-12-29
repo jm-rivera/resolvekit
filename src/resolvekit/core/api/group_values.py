@@ -5,6 +5,7 @@ The work is done on the distinct texts of the column.
 
 from __future__ import annotations
 
+import weakref
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date
@@ -105,7 +106,7 @@ class TextMatcher:
     """
 
     def __init__(self, resolver: Resolver) -> None:
-        self._resolver = resolver
+        self._resolver_ref = weakref.ref(resolver)
         # What each text means, by code system.
         self._known: dict[str | None, dict[str, Match]] = {}
         # Many texts mean the same place, and share one object.
@@ -114,6 +115,13 @@ class TextMatcher:
         # Closing the resolver runs these once no call is active.
         resolver._leases.callback(self._known.clear)
         resolver._leases.callback(self._matches.clear)
+
+    @property
+    def _resolver(self) -> Resolver:
+        # The resolver keeps this object, so a strong reference would be a cycle.
+        resolver = self._resolver_ref()
+        assert resolver is not None, "only the resolver itself uses this object"
+        return resolver
 
     def match(self, texts: Sequence[str], from_system: str | None) -> dict[str, Match]:
         """Return what each text means. ``from_system`` is as in ``bulk()``."""

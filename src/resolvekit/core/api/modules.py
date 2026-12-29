@@ -45,7 +45,8 @@ class ModuleInfo(BaseModel):
             "True when the module's data is usable now without "
             "triggering a download (always True for bundled "
             "modules; True for remote modules whose data is on "
-            "disk)."
+            "disk). The default resolver loads bundled modules only; "
+            "name a remote one in Resolver.from_modules()."
         ),
     )
     remote_url: str | None
@@ -72,6 +73,7 @@ def modules() -> list[ModuleInfo]:
     Returns the full catalog: bundled modules (always available) plus
     remote modules (``is_available=True`` only when their data is on
     disk). Reads the manifest and the on-disk cache, without network access.
+    The default resolver leaves out remote modules, available or not.
 
     Returns:
         List of :class:`ModuleInfo`, sorted by ``module_id``.

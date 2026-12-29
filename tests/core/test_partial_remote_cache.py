@@ -4,8 +4,8 @@
 Declared ``module_dependencies`` are advisory and never auto-loaded, so naming
 one module does not queue or download its siblings, even cached ones. Otherwise
 a dev box with a cached remote sibling would resolve differently from a
-deployment that holds only the named modules. ``auto()`` separately loads
-whatever is locally available, including a single downloaded remote tier.
+deployment that holds only the named modules. ``auto()`` loads the modules whose
+data ships with their package, whatever is cached.
 """
 
 from __future__ import annotations
@@ -86,6 +86,7 @@ def fake_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         module_dependencies: list[str] | None = None,
         is_cached: bool = False,
         data_present: bool = True,
+        base_module_ids: list[str] | None = None,
     ) -> DataPackMetadata:
         path = tmp_path / module_id.replace(".", "_")
         path.mkdir(exist_ok=True)
@@ -95,6 +96,10 @@ def fake_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             distribution=distribution,
             module_dependencies=module_dependencies,
         )
+        if base_module_ids:
+            meta = meta.model_copy(
+                update={"pack_type": "overlay", "base_module_ids": base_module_ids}
+            )
         if distribution == "bundled" and data_present:
             (path / meta.store_file).touch()
         if is_cached:
@@ -260,7 +265,7 @@ class TestResolveRequestedModulePaths:
         )
         assert list(resolved) == ["geo.c", "geo.b", "geo.a", "geo.z"]
 
-    def test_auto_mode_skips_uncached_remote_modules(self, fake_registry):
+    def test_auto_mode_skips_remote_modules(self, fake_registry):
         fake_registry(
             "geo.admin1",
             distribution="remote",
@@ -268,17 +273,29 @@ class TestResolveRequestedModulePaths:
             is_cached=True,
         )
         fake_registry("geo.admin2", distribution="remote", is_cached=False)
-        fake_registry("geo.countries")
+        fake_registry("geo.countries", module_dependencies=["geo.admin1"])
+        fake_registry("acme.places")
 
         resolved = module_catalog._resolve_requested_module_paths(None)
-        assert set(resolved) == {"geo.admin1", "geo.countries"}
+        assert set(resolved) == {"acme.places", "geo.countries"}
+
+    def test_auto_mode_skips_an_overlay_on_remote_data(self, fake_registry):
+        fake_registry("geo.countries")
+        fake_registry("geo.cities", distribution="remote", is_cached=True)
+        fake_registry("acme.aliases", base_module_ids=["geo.countries"])
+        fake_registry("acme.districts", base_module_ids=["geo.cities"])
+
+        resolved = module_catalog._resolve_requested_module_paths(None)
+        assert set(resolved) == {"acme.aliases", "geo.countries"}
+        named = module_catalog._resolve_requested_module_paths(["acme.districts"])
+        assert set(named) == {"acme.districts", "geo.cities"}
 
 
 @pytest.mark.requires_remote_data
-def test_auto_resolver_with_only_admin1_downloaded(
+def test_named_resolver_with_only_admin1_downloaded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Download one remote tier into a fresh cache, then resolve through Resolver.auto()."""
+    """Download one remote tier into a fresh cache, then load it by name."""
     import resolvekit
     from resolvekit.core.config import _reset_config
 
@@ -287,7 +304,9 @@ def test_auto_resolver_with_only_admin1_downloaded(
     monkeypatch.setenv("RESOLVEKIT_AUTO_DOWNLOAD", "1")
     try:
         resolvekit.download("geo.admin1")
-        result = resolvekit.resolve("Bavaria")
-        assert result.entity_id is not None
+        with Resolver.from_modules(
+            module_ids=["geo.countries", "geo.admin1"], warm=False
+        ) as resolver:
+            assert resolver.resolve_id("Bavaria") is not None
     finally:
         _reset_config()

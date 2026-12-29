@@ -82,9 +82,7 @@ def test_auto_mode_orders_third_party_modules_by_id(
 
     available = {module_id: tmp_path / module_id for module_id in discovery_order}
     monkeypatch.setattr(module_catalog, "list_available_modules", lambda: available)
-    monkeypatch.setattr(
-        module_catalog, "_module_data_locally_available", lambda *_args: True
-    )
+    monkeypatch.setattr(module_catalog, "_ships_with_package", lambda *_args: True)
     monkeypatch.setattr(
         module_registry,
         "load_module_metadata",
