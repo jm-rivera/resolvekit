@@ -383,7 +383,8 @@ resolver = rk.Resolver.auto(default_to="iso3", on_missing="null")
 ```
 
 `on_missing` on a resolver applies to its `default_to`. A per-call `to=` always
-follows `"auto"`, and `bulk()` takes its own `on_missing=`. To get `None` for one
+follows `"auto"`, and `bulk()` takes its own `on_missing=`. `bulk()` with a single
+name in `to=` gives `None` per row without the warning. To get `None` for one
 value, use a view:
 
 ```python

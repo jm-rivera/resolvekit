@@ -1648,7 +1648,7 @@ Carries `.hint` with difflib did-you-mean suggestions.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when a single per-call `to=` names a code system or attribute that nothing loaded has, including the `to=` of [`Group`](#group-class) methods, and when `EntityRecord.to(system)` names one that the entity lacks.
+Raised when a single per-call `to=` names a code system or attribute that nothing loaded has, and when `EntityRecord.to(system)` names one that the entity lacks. The `to=` of [`Group`](#group-class) methods, `related()` and `within()` takes code systems and names only, so an attribute raises this error there too.
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError
