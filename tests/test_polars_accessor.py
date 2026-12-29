@@ -121,14 +121,16 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
                 resolve(to="fleet", context=context)
 
 
-def test_resolve_bad_to_raises_unknown_code_system():
+def test_resolve_bad_to_raises_unknown_output():
     """resolve(to='iso33') must raise UnknownOutputError, not all-None."""
-    import resolvekit.polars  # noqa: F401
+    import resolvekit.polars
     from resolvekit.core.errors import UnknownOutputError
 
     df = pl.DataFrame({"country": ["France"]})
     with pytest.raises(UnknownOutputError):
         df.with_columns(pl.col("country").resolvekit.resolve(to="iso33").alias("out"))
+    with pytest.raises(TypeError):
+        pl.col("country").resolvekit.resolve(to=resolvekit.EntityRecord)
 
 
 def test_resolve_validates_policy_before_pivot_before_domain_and_context():

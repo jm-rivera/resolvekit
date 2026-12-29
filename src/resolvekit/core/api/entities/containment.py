@@ -236,7 +236,7 @@ class ContainmentAPI:
 
 def output_values(
     entity_ids: list[str], target: OutputTarget, *, runner: ResolverBackend
-) -> list[str | None]:
+) -> list[str | int | float | bool | None]:
     """Return the output for each ID that a store holds, or ``None``.
 
     Records are loaded only where the names and codes tables do not hold the value.
@@ -246,7 +246,7 @@ def output_values(
         target: Compiled output that is one value.
         runner: Backend to read from.
     """
-    output: list[str | None] = []
+    output: list[str | int | float | bool | None] = []
     for i in range(0, len(entity_ids), _VALUE_BATCH_SIZE):
         batch = entity_ids[i : i + _VALUE_BATCH_SIZE]
         values = _read_values(set(batch), target, runner=runner)
@@ -256,7 +256,7 @@ def output_values(
 
 def _read_values(
     entity_ids: set[str], target: OutputTarget, *, runner: ResolverBackend
-) -> dict[str, str | None]:
+) -> dict[str, str | int | float | bool | None]:
     if target.raw == "name":
         return {**runner.canonical_names_by_id(entity_ids)}
 
@@ -274,4 +274,4 @@ def _read_values(
         values.update(
             (eid, read_target(record, target)) for eid, record in records.items()
         )
-    return cast("dict[str, str | None]", values)
+    return cast("dict[str, str | int | float | bool | None]", values)

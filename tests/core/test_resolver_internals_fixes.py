@@ -89,9 +89,7 @@ class TestExplainPreservesOptions:
 
 
 class TestBulkPivotErrorPropagation:
-    def test_bulk_with_invalid_to_raises_unknown_code_system_error(
-        self, geo_test_datapack
-    ):
+    def test_bulk_with_invalid_to_raises_unknown_output_error(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         with pytest.raises(UnknownOutputError):

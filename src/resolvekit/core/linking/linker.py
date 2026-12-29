@@ -1,8 +1,6 @@
 """Linker protocol and LinkResult for overlay composition.
 
 The Linker protocol defines how overlay rows are linked to base entities.
-Each domain pack provides its own Linker implementation with domain-specific
-tie-breaking rules.
 """
 
 from dataclasses import dataclass, field

@@ -91,7 +91,7 @@ class FuzzyRetrievalSource(SymSpellSource):
         try:
             evidence = self._generate_with_word_correction(ctx, deadline=deadline)
         except Exception as e:
-            record_retrieval_failure()
+            record_retrieval_failure(error=e)
             logger.warning(
                 "FuzzyRetrievalSource lookup failed for query '%s': %s",
                 ctx.text_norm,

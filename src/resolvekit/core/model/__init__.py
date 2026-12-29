@@ -36,12 +36,9 @@ from resolvekit.core.model.result import (
     MatchClass,
     MatchTier,
     ReasonCode,
-    RefinementHint,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
     SuggestionResult,
-    Trace,
 )
 
 __all__ = [
@@ -67,16 +64,13 @@ __all__ = [
     "NormalizedText",
     "Query",
     "ReasonCode",
-    "RefinementHint",
     "RelationRecord",
     "ResolutionContext",
     "ResolutionResult",
-    "ResolutionResultList",
     "ResolutionStatus",
     "ResolutionSummary",
     "RetrievalSummary",
     "ScoreSummary",
     "Severity",
     "SuggestionResult",
-    "Trace",
 ]

@@ -7,9 +7,7 @@ from resolvekit.core.model.result import (
     CandidateEvidenceSummary,
     CandidateSummary,
     ReasonCode,
-    RefinementHint,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
 )
 
@@ -47,15 +45,6 @@ class TestMatchTier:
         assert MatchTier.FTS == "fts"
         assert MatchTier.FUZZY == "fuzzy"
         assert MatchTier.FALLBACK == "fallback"
-
-
-class TestRefinementHint:
-    def test_refinement_hint_values(self):
-        from resolvekit.core.model.result import RefinementHint
-
-        assert RefinementHint.ENTITY_TYPES == "entity_types"
-        assert RefinementHint.PARENT_IDS == "parent_ids"
-        assert RefinementHint.COUNTRY == "country"
 
 
 class TestCandidateSummary:
@@ -96,7 +85,6 @@ class TestResolutionResult:
             CandidateSummary,
             MatchTier,
             ReasonCode,
-            RefinementHint,
             ResolutionResult,
             ResolutionStatus,
         )
@@ -111,7 +99,6 @@ class TestResolutionResult:
                 CandidateSummary(entity_id="country/USA", score=0.97),
             ],
             reasons=[ReasonCode.EXACT_CODE_MATCH],
-            refinement_hints=[RefinementHint.COUNTRY],
         )
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
@@ -119,7 +106,6 @@ class TestResolutionResult:
         assert result.pack_id == "geo"
         assert result.match_tier == MatchTier.EXACT_CODE
         assert ReasonCode.EXACT_CODE_MATCH in result.reasons
-        assert result.refinement_hints == (RefinementHint.COUNTRY,)
 
     def test_create_no_match_result(self):
         from resolvekit.core.model.result import (
@@ -206,8 +192,8 @@ class TestResolutionResult:
         )
         r = repr(result)
         assert "AMBIGUOUS" in r
-        assert "resolvekit.resolve" in r
-        assert "Paris" in r
+        assert "Paris, France: city/Paris_FR" in r
+        assert "Paris, Texas: city/Paris_TX" in r
 
     def test_repr_ambiguous_without_query_text(self):
         result = ResolutionResult(
@@ -219,122 +205,6 @@ class TestResolutionResult:
         r = repr(result)
         assert "AMBIGUOUS" in r
         assert "city/Paris_FR" in r or "Paris" in r
-
-
-class TestDisambiguateHint:
-    """Tests for the AMBIGUOUS repr disambiguation hint.
-
-    The hint must narrow the candidates to one entity or give an exact-name
-    selector for each. A narrowing that keeps the set unchanged would return the
-    same result when the user runs it.
-    """
-
-    def test_same_type_candidates_use_exact_name_selectors(self):
-        """When all candidates share an entity_type, narrowing by type would
-        not reduce the set. The hint must offer exact-name selectors instead.
-        """
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            query_text="Korea",
-            candidates=[
-                CandidateSummary(
-                    entity_id="country/KOR",
-                    canonical_name="South Korea",
-                    entity_type="geo.country",
-                ),
-                CandidateSummary(
-                    entity_id="country/PRK",
-                    canonical_name="North Korea",
-                    entity_type="geo.country",
-                ),
-            ],
-        )
-        r = repr(result)
-        assert "resolvekit.resolve(text='South Korea')" in r
-        assert "resolvekit.resolve(text='North Korea')" in r
-        assert "entity_types" not in r
-
-    def test_distinct_canonical_names_preferred_even_with_split_types(self):
-        """Canonical names give exact-name selectors even with split types, so no
-        wanted entity is filtered out."""
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            query_text="Korea",
-            candidates=[
-                CandidateSummary(
-                    entity_id="country/KOR",
-                    canonical_name="South Korea",
-                    entity_type="geo.country",
-                ),
-                CandidateSummary(
-                    entity_id="country/PRK",
-                    canonical_name="North Korea",
-                    entity_type="geo.country",
-                ),
-                CandidateSummary(
-                    entity_id="region/koreas",
-                    canonical_name="Both Koreas",
-                    entity_type="geo.region",
-                ),
-            ],
-        )
-        r = repr(result)
-        assert "South Korea" in r
-        assert "North Korea" in r
-        assert "Both Koreas" in r
-
-    def test_canonical_name_matching_query_is_skipped(self):
-        """An exact-name selector that matches the original query would just
-        loop back to the same ambiguous result, so it's filtered out."""
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            query_text="Foo",
-            candidates=[
-                CandidateSummary(entity_id="a", canonical_name="Foo"),
-                CandidateSummary(entity_id="b", canonical_name="Foo Bar"),
-            ],
-        )
-        r = repr(result)
-        assert "resolvekit.resolve(text='Foo Bar')" in r
-        assert "resolvekit.resolve(text='Foo')" not in r
-
-    def test_type_narrowing_only_when_no_canonical_names(self):
-        """Without canonical names, suggest a type narrowing only if filtering by
-        one type leaves one candidate."""
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            query_text="Foo",
-            candidates=[
-                CandidateSummary(entity_id="a", entity_type="geo.country"),
-                CandidateSummary(entity_id="b", entity_type="geo.country"),
-                CandidateSummary(entity_id="c", entity_type="geo.region"),
-            ],
-        )
-        r = repr(result)
-        assert "entity_types" in r
-        assert "geo.region" in r
-
-    def test_no_disambiguator_when_same_type_no_names(self):
-        """With one shared entity_type and no canonical names, the repr lists the
-        entity_ids and omits the 'try:' block."""
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            query_text="Foo",
-            candidates=[
-                CandidateSummary(entity_id="a", entity_type="geo.country"),
-                CandidateSummary(entity_id="b", entity_type="geo.country"),
-            ],
-        )
-        r = repr(result)
-        assert "AMBIGUOUS" in r
-        assert "try:" not in r
-        assert "a" in r
-        assert "b" in r
-
-
-class TestRefinementHintDIDYouMean:
-    def test_did_you_mean_value(self):
-        assert RefinementHint.DID_YOU_MEAN == "did_you_mean"
 
 
 class TestReasonCodeTimeout:
@@ -371,98 +241,3 @@ class TestCandidateSummaryRepr:
         cs = CandidateSummary(entity_id="country/USA", score=0.80)
         r = repr(cs)
         assert "evidence" not in r
-
-
-class TestResolutionResultList:
-    def test_empty_list(self):
-        rrl = ResolutionResultList()
-        assert len(rrl) == 0
-        assert repr(rrl) == "ResolutionResultList(0 results, 0 resolved)"
-
-    def test_repr_counts(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="a",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-                ResolutionResult(status=ResolutionStatus.AMBIGUOUS),
-            ]
-        )
-        assert repr(rrl) == "ResolutionResultList(3 results, 1 resolved)"
-
-    def test_resolved_property(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="a",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-            ]
-        )
-        resolved = rrl.resolved
-        assert isinstance(resolved, ResolutionResultList)
-        assert len(resolved) == 1
-        assert resolved[0].entity_id == "a"
-
-    def test_entity_ids_property(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="country/USA",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-            ]
-        )
-        assert rrl.entity_ids == ["country/USA", None]
-
-    def test_statuses_property(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="a",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-            ]
-        )
-        assert rrl.statuses == [ResolutionStatus.RESOLVED, ResolutionStatus.NO_MATCH]
-
-    def test_repr_html_returns_table(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="country/USA",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-            ]
-        )
-        html = rrl._repr_html_()
-        assert "<table" in html
-        assert "country/USA" in html
-        assert "resolved" in html
-
-    def test_list_operations(self):
-        r1 = ResolutionResult(
-            status=ResolutionStatus.RESOLVED,
-            entity_id="a",
-            score=0.9,
-            pack_id="geo",
-        )
-        r2 = ResolutionResult(status=ResolutionStatus.NO_MATCH)
-        rrl = ResolutionResultList([r1])
-        rrl.append(r2)
-        assert len(rrl) == 2

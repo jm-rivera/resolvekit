@@ -81,6 +81,7 @@ class MatchPolicy:
             update={"query_text": result.query_text}
         )
         place._pack_failures = result._pack_failures
+        place._cause = result._cause
         other = self._decide(place, get_entity)
         if not self._accepts(winning_match(result)):
             rule = self._refusal(result, other)
@@ -145,7 +146,6 @@ class MatchPolicy:
                 if listed
                 else (winner, *result.candidates)[:MAX_RESULT_CANDIDATES],
                 "reasons": (ReasonCode.TYPE_PREFERENCE_TIEBREAK,),
-                "refinement_hints": (),
             }
         )
         resolved._explicit_candidates = ()
@@ -248,8 +248,6 @@ class MatchPolicy:
             ),
             "is_spelling_correction": False,
         }
-        if not kept:
-            update["refinement_hints"] = ()
         if missed:
             # The score of a near miss describes its first candidate.
             if kept[:1] != result.candidates[:1]:

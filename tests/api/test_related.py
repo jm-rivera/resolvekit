@@ -480,14 +480,14 @@ class TestRelatedToPivot:
 
         assert result == ["EUR"]
 
-    def test_non_scalar_to_raises_unknown_code_system_error(self) -> None:
+    def test_non_scalar_to_raises_unknown_output_error(self) -> None:
         france = _country("country/FRA", "France")
         resolver = _make_resolver({"country/FRA": france})
 
         with pytest.raises(UnknownOutputError):
             resolver.related(france, to="aliases")
 
-    def test_unknown_to_raises_unknown_code_system_error(self) -> None:
+    def test_unknown_to_raises_unknown_output_error(self) -> None:
         france = _country("country/FRA", "France")
         resolver = _make_resolver({"country/FRA": france})
 
@@ -544,7 +544,7 @@ class TestRelatedToPivot:
 
         assert result == ["Europe", None]
 
-    def test_aliases_pivot_still_raises_unknown_code_system_error(self) -> None:
+    def test_aliases_pivot_still_raises_unknown_output_error(self) -> None:
         france = _country("country/FRA", "France")
         resolver = _make_resolver({"country/FRA": france})
 

@@ -193,8 +193,7 @@ def bounded_merged_suggest_name_count(
 class MergingCompositeStore(EntityStore):
     """Wraps multiple stores with overlay merging.
 
-    Unlike CompositeStore which returns first-match, MergingCompositeStore
-    merges entities from all stores in order, applying full merge semantics:
+    Merges entities from all stores in order, applying full merge semantics:
     - Scalars: Later store wins
     - Lists: Union with deduplication
     - Dicts: Deep merge, later wins on conflict
@@ -226,9 +225,7 @@ class MergingCompositeStore(EntityStore):
         ):
             base_ids: set[str] = set()
             for i, store in enumerate(self._stores):
-                if self._overlay_policies[i] is None and hasattr(
-                    store, "all_entity_ids"
-                ):
+                if self._overlay_policies[i] is None:
                     base_ids.update(store.all_entity_ids())
             self._base_entity_ids = base_ids
         # Stores are immutable while open, so the memo needs no invalidation.

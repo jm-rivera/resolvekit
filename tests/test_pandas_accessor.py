@@ -53,7 +53,7 @@ def test_accessor_bulk_method_exists():
     assert hasattr(acc, "bulk")
 
 
-def test_resolve_bad_to_raises_unknown_code_system():
+def test_resolve_bad_to_raises_unknown_output():
     """resolve(to='iso33') must raise UnknownOutputError, not all-None."""
     import resolvekit.pandas  # noqa: F401
     from resolvekit.core.errors import UnknownOutputError

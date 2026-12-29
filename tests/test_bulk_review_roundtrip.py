@@ -94,7 +94,7 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
     review_path = tmp_path / "review.csv"
     br.to_review(review_path, top_n=3)
 
-    with review_path.open(newline="", encoding="utf-8") as fh:
+    with review_path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         assert reader.fieldnames is not None
         expected = [
@@ -137,7 +137,7 @@ def test_to_review_candidates_from_source(tmp_path: pathlib.Path) -> None:
     review_path = tmp_path / "review.csv"
     br.to_review(review_path, top_n=2)
 
-    with review_path.open(newline="", encoding="utf-8") as fh:
+    with review_path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         rows = list(reader)
 
@@ -159,7 +159,7 @@ def test_to_review_dedups(tmp_path: pathlib.Path) -> None:
     review_path = tmp_path / "review.csv"
     br.to_review(review_path)
 
-    with review_path.open(newline="", encoding="utf-8") as fh:
+    with review_path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         rows = list(reader)
 
@@ -171,7 +171,7 @@ def test_to_review_dedups(tmp_path: pathlib.Path) -> None:
 
 def _review_rows(result: BulkResult, path: pathlib.Path, **options: Any) -> list[dict]:
     result.to_review(path, **options)
-    with path.open(newline="", encoding="utf-8") as fh:
+    with path.open(newline="", encoding="utf-8-sig") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -328,7 +328,7 @@ def test_to_review_zero_hard_cases_header_only(tmp_path: pathlib.Path) -> None:
     review_path = tmp_path / "review.csv"
     br.to_review(review_path)
 
-    with review_path.open(newline="", encoding="utf-8") as fh:
+    with review_path.open(newline="", encoding="utf-8-sig") as fh:
         content = fh.read()
 
     lines = [ln for ln in content.splitlines() if ln]
@@ -369,7 +369,7 @@ def test_to_crosswalk_merges_auto_and_manual(tmp_path: pathlib.Path) -> None:
     br.to_review(review_path)
 
     rows: list[dict[str, str]] = []
-    with review_path.open(newline="", encoding="utf-8") as fh:
+    with review_path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         fieldnames = reader.fieldnames
         for row in reader:
@@ -411,7 +411,7 @@ def test_to_crosswalk_ignore_token(tmp_path: pathlib.Path) -> None:
     br.to_review(review_path)
 
     rows: list[dict[str, str]] = []
-    with review_path.open(newline="", encoding="utf-8") as fh:
+    with review_path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         fieldnames = reader.fieldnames
         for row in reader:
@@ -472,7 +472,7 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
     br.to_review(review_path)
 
     rows: list[dict[str, str]] = []
-    with review_path.open(newline="", encoding="utf-8") as fh:
+    with review_path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         fieldnames = reader.fieldnames
         for row in reader:
@@ -573,7 +573,7 @@ def test_review_rejects_disjoint_candidates_for_same_value(tmp_path: pathlib.Pat
     review = tmp_path / "review.csv"
     with pytest.warns(ResolvekitWarning, match="1 value .*Congo"):
         combined.to_review(review)
-    with review.open(encoding="utf-8", newline="") as file:
+    with review.open(encoding="utf-8-sig", newline="") as file:
         assert [row["value"] for row in csv.DictReader(file)] == ["Atlantis"]
     review.write_text("value,chosen\nCongo,country/COD\n", encoding="utf-8")
     with pytest.raises(ValueError, match="conflicting"):
@@ -588,3 +588,85 @@ def test_review_requires_consistent_duplicate_choices(tmp_path: pathlib.Path):
     )
     with pytest.raises(ValueError, match="Conflicting review decisions"):
         result.to_crosswalk(review, strict=False)
+
+
+@pytest.mark.parametrize("delimiter", [",", ";"])
+def test_to_review_updates_a_file_that_a_person_filled_in(
+    tmp_path: pathlib.Path, delimiter: str
+) -> None:
+    path = tmp_path / "review.csv"
+    first = _make_bulk_result(
+        [_make_ambiguous(value) for value in ("Congo", "Côte", "Guinea", "Niger")]
+    )
+    rows = _review_rows(first, path)
+    # Excel reads accents only with a byte order mark.
+    assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+    # Congo has a choice, Côte only an added column, and nobody filled in Guinea.
+    rows[0] |= {"chosen": "country/COG", "note": "asked Marie", "cand_1_id": "old"}
+    rows[2] |= {"note": "matcher_rejected"}
+    rows = [row | {"owner; date": "" if row is rows[2] else "Ana"} for row in rows]
+    with path.open("w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, rows[0], delimiter=delimiter)
+        writer.writeheader()
+        writer.writerows(rows[:3])
+
+    crosswalk = first.to_crosswalk(review=path)
+    assert crosswalk == Crosswalk.from_dict({"Congo": "country/COG"})
+
+    second = _make_bulk_result(
+        [_make_ambiguous("Mali"), _make_ambiguous("Congo"), _make_resolved("Guinea")]
+    )
+    second.to_review(path, top_n=1)
+    with path.open(newline="", encoding="utf-8-sig") as fh:
+        updated = list(csv.DictReader(fh, delimiter=delimiter))
+    assert [
+        (row["value"], row["chosen"], row["note"], row["owner; date"])
+        for row in updated
+    ] == [
+        ("Congo", "country/COG", "asked Marie", "Ana"),
+        ("Côte", "", "", "Ana"),
+        ("Mali", "", "", ""),
+    ]
+    assert updated[0]["cand_1_id"] == "country/COD"
+    assert "cand_2_id" not in updated[0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "country,amount\nKenya,3\n",
+        "value,chosen,,\nCongo,country/COG,one,two\n",
+        "value,chosen\nCongo, Republic,country/COG\n",
+        "value,chosen\nCongo\n",
+    ],
+)
+def test_a_file_that_cannot_be_read_as_a_review_is_left_as_it_is(
+    tmp_path: pathlib.Path, text: str
+) -> None:
+    path = tmp_path / "data.csv"
+    path.write_text(text, encoding="utf-8")
+    result = _make_bulk_result([_make_ambiguous("Congo")])
+    with pytest.raises(ValueError):
+        result.to_review(path)
+    with pytest.raises(ValueError):
+        result.to_crosswalk(review=path)
+    assert path.read_text(encoding="utf-8") == text
+
+
+def test_only_a_complete_file_replaces_the_review(tmp_path: pathlib.Path) -> None:
+    target, path = tmp_path / "shared.csv", tmp_path / "review.csv"
+    target.write_text("value,chosen\nCongo,country/COG\n", encoding="utf-8")
+    try:
+        path.symlink_to(target)
+    except OSError:  # Windows allows links only to some users.
+        path = target
+    # A lone surrogate cannot be written as UTF-8.
+    with pytest.raises(UnicodeEncodeError):
+        _make_bulk_result([_make_ambiguous("\ud800")]).to_review(path)
+    assert "country/COG" in target.read_text(encoding="utf-8")
+
+    _make_bulk_result([_make_ambiguous("Mali")]).to_review(path)
+    written = target.read_text(encoding="utf-8")
+    assert "country/COG" in written
+    assert "Mali" in written
+    assert set(tmp_path.iterdir()) == {target, path}

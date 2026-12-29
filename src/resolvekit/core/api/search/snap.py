@@ -25,6 +25,7 @@ if TYPE_CHECKING:
         CandidateSummary,
         EntityRecord,
         ResolutionContext,
+        ResolutionResult,
     )
 
 # The default ``max_distance``. A caller who passes a larger one has asked for
@@ -217,7 +218,8 @@ def _snap_dispatch(
         when below threshold or entity is missing.
 
     Raises:
-        ResolutionError: If the lookup of a candidate label fails or times out.
+        ResolutionError: If the lookup of a candidate label fails or times out, or
+            if nothing matches and part of the search failed.
         TimeoutError: If a search passes *deadline*.
     """
     # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
@@ -238,6 +240,7 @@ def _snap_dispatch(
 
     min_score = 1.0 - max_distance
 
+    failed: list[ResolutionResult] = []
     # Use the search path to get ranked candidates without a hard decision cut-off.
     ranked = resolver._search_internal(
         query,
@@ -249,6 +252,7 @@ def _snap_dispatch(
         allowed_identities=candidate_set,
         with_records=False,
         deadline=deadline,
+        failed=failed,
     )
     best = None
     unrestricted: list[CandidateSummary] | None = None
@@ -271,6 +275,7 @@ def _snap_dispatch(
                     context=context,
                     with_records=False,
                     deadline=deadline,
+                    failed=failed,
                 )
             if not _is_plausible(
                 resolver,
@@ -283,6 +288,8 @@ def _snap_dispatch(
         best = hit
         break
 
+    if best is None and failed:
+        raise _resolution_error(query, failed[0])
     if best is None or _is_shared_code(best, ranked):
         return None
 

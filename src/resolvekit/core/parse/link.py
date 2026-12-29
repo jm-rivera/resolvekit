@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from resolvekit.core.engine.name_lookup import has_user_alias_hit
 from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
-from resolvekit.core.registry.parsing import parse_policy_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -40,6 +39,7 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import ParsePolicy
     from resolvekit.core.store.interface import EntityStore
     from resolvekit.core.util.normalization import TextNormalizer
+    from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
 # Dropped from parse output, because a text such as "South America" rarely means the
@@ -71,12 +71,21 @@ class ParseBackend(Protocol):
         ...
 
     @property
+    def _sentinel_blocklist(self) -> SentinelBlocklist | None:
+        """The texts that never match, or None when nothing is blocked."""
+        ...
+
+    @property
     def available_packs(self) -> frozenset[str]:
         """Set of valid pack IDs this backend has loaded."""
         ...
 
     def store_for(self, pack_id: str) -> EntityStore:
-        """Return the ``EntityStore`` backing the given pack."""
+        """Return the ``EntityStore`` backing the given pack.
+
+        Raises:
+            ValueError: If the pack has no store.
+        """
         ...
 
     def data_version_summary(self) -> str:
@@ -123,8 +132,8 @@ def gate_span(
     backend: ParseBackend,
     base_context: ResolutionContext | None,
     ctx_cache: dict,
-    policy: ParsePolicy | None = None,
-    entity_types: frozenset[str] | None = None,
+    policy: ParsePolicy,
+    entity_types: frozenset[str],
 ) -> ResolutionContext | DroppedSpan:
     """Return the context to link *hit* in, or the gate that rejects it.
 
@@ -134,15 +143,16 @@ def gate_span(
         base_context: Caller-supplied ``context=`` arg; country/as_of/parent_ids
             are preserved alongside the eligible automaton types.
         ctx_cache: Intern map of the call. Same-typed spans share one context.
-        policy: Policy already selected for this hit's pack, if available.
-        entity_types: Types of the hit's entities, if already read.
+        policy: The parse policy of the hit's pack.
+        entity_types: Types of the hit's entities. They let short input pass the
+            short-input gate.
     """
-    from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
 
     def _dropped(reason: str) -> DroppedSpan:
         return dropped_span(hit, reason)
 
-    if DEFAULT_BLOCKLIST.is_blocked(hit.surface):
+    blocklist = backend._sentinel_blocklist
+    if blocklist is not None and blocklist.is_blocked(hit.surface):
         return _dropped("sentinel")
 
     # All-capital ASCII text may be a code, so it skips the deny list.
@@ -160,8 +170,6 @@ def gate_span(
     if hit.ordinary_word and not hit.code_shaped:
         return _dropped("deny_list")
 
-    if entity_types is None:
-        entity_types = _entity_types_from_ids(hit.entity_ids, backend, hit.pack_id)
     ctx = _intern_context(
         base_context=base_context,
         entity_types=entity_types,
@@ -170,7 +178,6 @@ def gate_span(
         detected_names=hit.stored_names,
     )
 
-    policy = policy if policy is not None else parse_policy_for(backend, hit.pack_id)
     if policy.blocks_short_input and policy.blocks_short_input(hit.surface, ctx):
         return _dropped("short_input")
     return ctx
@@ -225,9 +232,18 @@ def finish_span(
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
 
-    # A timeout or store error decides nothing about the mention, so it is
-    # neither a link nor a NIL.
-    if result.status is ResolutionStatus.ERROR:
+    # The resolver has applied the pack's threshold, so the caller's threshold
+    # can only be stricter.
+    refused = (
+        min_score is not None
+        and result.score is not None
+        and result.status == ResolutionStatus.RESOLVED
+        and result.score < min_score
+    )
+
+    # A timeout or a failed search decides nothing about the mention, so it is
+    # neither a link nor a NIL. What failed could have beaten a refused match.
+    if result.status is ResolutionStatus.ERROR or (refused and result._pack_failures):
         return _dropped(
             "matcher_failed"
             if ReasonCode.MATCHER_FAILED in result.reasons
@@ -237,17 +253,9 @@ def finish_span(
     if ReasonCode.MATCHER_REJECTED in result.reasons:
         return _dropped("matcher_rejected")
 
-    # The resolver has applied the pack's threshold, so the caller's threshold
-    # can only be stricter.
-    if (
-        min_score is not None
-        and result.score is not None
-        and result.status == ResolutionStatus.RESOLVED
-        and result.score < min_score
-    ):
+    if refused:
         from resolvekit.core.model.result import ResolutionResult
 
-        previous = result
         result = ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
             score=result.score,
@@ -255,8 +263,6 @@ def finish_span(
             reasons=(ReasonCode.BELOW_THRESHOLD,),
             query_text=result.query_text,
         )
-        # Keep pack failures from the normal decision through the demotion.
-        result._pack_failures = previous._pack_failures
 
     if result.status == ResolutionStatus.NO_MATCH:
         if not include_nil:
@@ -354,43 +360,6 @@ def _record_failures(
         result.status is ResolutionStatus.ERROR and not result._pack_failures
     ) or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
         failures.append((pack_id, result.reasons))
-
-
-def _entity_types_from_ids(
-    entity_ids: list[str],
-    backend: ParseBackend,
-    pack_id: str,
-) -> frozenset[str]:
-    """Derive entity types for a set of entity ids.
-
-    Reads each type from the store. Without a stored record, takes it from the ID
-    prefix, so ``"geo.country/KEN"`` gives ``"geo.country"``, and so does
-    ``"country/KEN"`` in the geo pack.
-
-    The types let short input pass the short-input gate. With
-    ``entity_types=frozenset({"geo.country"})`` in the context, the geo sources
-    allow short ISO codes that they would otherwise suppress.
-    """
-    types: set[str] = set()
-    try:
-        store = backend.store_for(pack_id)
-    except (ValueError, AttributeError):
-        store = None
-
-    for eid in entity_ids:
-        if store is not None:
-            entity = store.get_entity(eid)
-            if entity is not None:
-                types.add(entity.entity_type)
-                continue
-        if "/" in eid:
-            prefix = eid.split("/")[0]
-            if "." in prefix:
-                types.add(prefix)
-            else:
-                types.add(f"{pack_id}.{prefix}")
-
-    return frozenset(types)
 
 
 def _intern_context(

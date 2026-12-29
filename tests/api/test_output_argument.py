@@ -16,6 +16,7 @@ import resolvekit as rk
 from resolvekit import EntityRecord, OutputMissingError, ResolutionResult, Resolver
 from resolvekit.core.errors import UnknownOutputError
 from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit.errors import ResolvekitWarning
 
 UNKNOWN = "zzz_not_a_place_xyzzy"
 
@@ -186,8 +187,43 @@ def test_declared_columns_are_kept_in_saved_data(tmp_path: Path) -> None:
     for _ in range(2):
         with Resolver.from_records(rows, attrs=["site"], **options) as cached:
             assert cached.resolve(UNKNOWN, to="site") is None
+    with Resolver.from_records(rows, attrs="rest", **options) as rest:
+        assert rest.resolve(UNKNOWN, to="site") is None
     with Resolver.from_bundle(tmp_path / "bundle") as opened:
         assert opened.resolve(UNKNOWN, to="site") is None
+
+
+@pytest.mark.parametrize(
+    "row", [{"name": "Jasper Mine"}, {"name": "Jasper Mine", None: ["spare cell"]}]
+)
+def test_a_listed_attribute_that_the_data_lacks_is_refused(row: dict) -> None:
+    with pytest.raises(ValueError, match="sitee"):
+        Resolver.from_records([row], name="name", attrs=["sitee"], cache=False)
+
+
+def test_related_entities_and_members_read_a_code_or_an_attribute() -> None:
+    """One member has the name as a code, one as an attribute, and one lacks it."""
+    with (
+        Resolver.lite() as base,
+        base.augment(
+            [{"iso3": "FRA", "key": "f"}],
+            link_on=["iso3"],
+            add_codes=["key"],
+            cache=False,
+        ) as coded,
+        coded.augment(
+            [{"iso3": "DEU", "key": 7}],
+            link_on=["iso3"],
+            add_attrs=["key"],
+            cache=False,
+        ) as own,
+    ):
+        g7 = own.group("G7")
+        with pytest.warns(ResolvekitWarning, match="5 of the 7"):
+            assert sorted(g7.countries(to="key")) == ["7", "f"]
+        inside = own.within("Western Europe", entity_type="geo.country", to="key")
+        assert {"f", 7, None} == set(inside)
+        assert own.related("France", to="key") == [None]
 
 
 def test_every_lookup_reads_an_attribute(mines: Resolver) -> None:

@@ -1,5 +1,5 @@
 """Verify result HTML rendering and delegators for RESOLVED/AMBIGUOUS/NO_MATCH
-status, including HTML escaping and hint generation.
+status, including HTML escaping.
 """
 
 from __future__ import annotations
@@ -8,9 +8,7 @@ from resolvekit.core.explain import result_html as rh
 from resolvekit.core.model.result import (
     CandidateSummary,
     ReasonCode,
-    RefinementHint,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
 )
 
@@ -56,11 +54,10 @@ def _ambiguous(candidates: list[CandidateSummary] | None = None) -> ResolutionRe
     )
 
 
-def _no_match(hints: list[RefinementHint] | None = None) -> ResolutionResult:
+def _no_match() -> ResolutionResult:
     return ResolutionResult(
         status=ResolutionStatus.NO_MATCH,
         reasons=[ReasonCode.NO_CANDIDATES],
-        refinement_hints=hints or [],
         query_text="xyzzy",
     )
 
@@ -84,124 +81,6 @@ class TestStatusBadgeHtml:
     def test_error_color(self) -> None:
         badge = rh.status_badge_html(ResolutionStatus.ERROR)
         assert "#ef4444" in badge
-
-
-class TestDidYouMeanLines:
-    def test_returns_none_when_no_candidates(self) -> None:
-        result = _no_match()
-        assert rh.did_you_mean_lines(result) is None
-
-    def test_returns_none_when_all_names_match_query(self) -> None:
-        cand = CandidateSummary(
-            entity_id="country/US",
-            score=0.9,
-            canonical_name="US",  # same as query_text
-        )
-        result = _ambiguous([cand])
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            reasons=[ReasonCode.AMBIGUOUS_LOW_GAP],
-            candidates=[cand],
-            query_text="US",
-        )
-        assert rh.did_you_mean_lines(result) is None
-
-    def test_returns_lines_for_unique_names(self) -> None:
-        result = _ambiguous()
-        lines = rh.did_you_mean_lines(result)
-        assert lines is not None
-        assert "United States" in lines
-        assert "U.S. Minor Outlying Islands" in lines
-        assert "resolvekit.resolve(text=" in lines
-
-    def test_deduplicates_names(self) -> None:
-        cand_a = CandidateSummary(entity_id="a", score=0.9, canonical_name="Foo")
-        cand_b = CandidateSummary(entity_id="b", score=0.8, canonical_name="Foo")
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            reasons=[ReasonCode.AMBIGUOUS_LOW_GAP],
-            candidates=[cand_a, cand_b],
-            query_text="f",
-        )
-        lines = rh.did_you_mean_lines(result)
-        assert lines is not None
-        assert lines.count("Foo") == 1
-
-
-class TestDisambiguateHint:
-    def test_returns_none_when_no_query_text(self) -> None:
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            reasons=[ReasonCode.AMBIGUOUS_LOW_GAP],
-            candidates=[],
-        )
-        assert rh.disambiguate_hint(result) is None
-
-    def test_returns_did_you_mean_lines_first(self) -> None:
-        result = _ambiguous()
-        hint = rh.disambiguate_hint(result)
-        assert hint is not None
-        assert "United States" in hint
-
-    def test_falls_back_to_type_narrowing(self) -> None:
-        # Without canonical_name, did_you_mean_lines returns None.
-        # One candidate with entity_type geo.country triggers type narrowing.
-        cand = CandidateSummary(
-            entity_id="country/US",
-            score=0.85,
-            entity_type="geo.country",
-            pack_id="geo",
-        )
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            reasons=[ReasonCode.AMBIGUOUS_LOW_GAP],
-            candidates=[cand],
-            query_text="US",
-        )
-        hint = rh.disambiguate_hint(result)
-        assert hint is not None
-        assert "geo.country" in hint
-
-
-class TestRefinementHint:
-    def test_returns_none_with_no_hints(self) -> None:
-        result = _no_match()
-        assert rh.refinement_hint(result) is None
-
-    def test_entity_types_hint(self) -> None:
-        cand = CandidateSummary(
-            entity_id="country/US",
-            score=0.8,
-            entity_type="geo.country",
-        )
-        result = ResolutionResult(
-            status=ResolutionStatus.NO_MATCH,
-            reasons=[ReasonCode.NO_CANDIDATES],
-            candidates=[cand],
-            refinement_hints=[RefinementHint.ENTITY_TYPES],
-            query_text="US",
-        )
-        hint = rh.refinement_hint(result)
-        assert hint is not None
-        assert "entity_types" in hint
-        assert "geo.country" in hint
-
-    def test_did_you_mean_hint(self) -> None:
-        cand = CandidateSummary(
-            entity_id="country/US",
-            score=0.8,
-            canonical_name="United States",
-        )
-        result = ResolutionResult(
-            status=ResolutionStatus.NO_MATCH,
-            reasons=[ReasonCode.NO_CANDIDATES],
-            candidates=[cand],
-            refinement_hints=[RefinementHint.DID_YOU_MEAN],
-            query_text="Unitd States",
-        )
-        hint = rh.refinement_hint(result)
-        assert hint is not None
-        assert "United States" in hint
 
 
 class TestResultReprHtmlResolved:
@@ -240,15 +119,12 @@ class TestResultReprHtmlResolved:
 
 
 class TestResultReprHtmlAmbiguous:
-    def test_contains_disambiguate_row(self) -> None:
+    def test_names_each_candidate_and_its_id(self) -> None:
         html = rh.result_repr_html(_ambiguous())
-        assert "disambiguate" in html
+        assert "United States" in html
+        assert "country/UM" in html
 
-    def test_contains_candidates(self) -> None:
-        html = rh.result_repr_html(_ambiguous())
-        assert "candidates" in html
-
-    def test_hint_escaped(self) -> None:
+    def test_names_are_escaped(self) -> None:
         cand = CandidateSummary(
             entity_id="country/US",
             score=0.85,
@@ -266,47 +142,16 @@ class TestResultReprHtmlAmbiguous:
 
 
 class TestResultReprHtmlNoMatch:
-    def test_no_disambiguate_row(self) -> None:
-        html = rh.result_repr_html(_no_match())
-        assert "disambiguate" not in html
-
     def test_contains_status_badge(self) -> None:
         html = rh.result_repr_html(_no_match())
         assert "no_match" in html
         assert "#ef4444" in html
 
 
-class TestResultListReprHtml:
-    def test_contains_header_row(self) -> None:
-        result_list = ResolutionResultList([_resolved(), _no_match()])
-        html = rh.result_list_repr_html(result_list)
-        assert "<th>status</th>" in html
-        assert "<th>entity_id</th>" in html
-        assert "<th>score</th>" in html
-
-    def test_contains_resolved_row(self) -> None:
-        result_list = ResolutionResultList([_resolved(entity_id="country/US")])
-        html = rh.result_list_repr_html(result_list)
-        assert "country/US" in html
-        assert "resolved" in html
-
-    def test_scoped_container_id(self) -> None:
-        result_list = ResolutionResultList([_resolved()])
-        html = rh.result_list_repr_html(result_list)
-        assert 'id="rk-resultlist-' in html
-        assert "table.rk-results" in html
-
-    def test_empty_list(self) -> None:
-        result_list = ResolutionResultList([])
-        html = rh.result_list_repr_html(result_list)
-        assert "<tbody></tbody>" in html or "<tbody>\n</tbody>" in html
-
-
 class TestDelegation:
     """Verify ResolutionResult delegators call through to result_html functions.
 
     Container IDs are unique per call, so HTML is compared with the IDs stripped.
-    Non-HTML delegators are compared directly.
     """
 
     def _strip_ids(self, html: str) -> str:
@@ -319,47 +164,4 @@ class TestDelegation:
         # Two calls produce different IDs but identical structure.
         html_method = result._repr_html_()
         html_fn = rh.result_repr_html(result)
-        assert self._strip_ids(html_method) == self._strip_ids(html_fn)
-
-    def test_disambiguate_hint_delegates(self) -> None:
-        result = _ambiguous()
-        assert result._disambiguate_hint() == rh.disambiguate_hint(result)
-
-    def test_did_you_mean_lines_delegates(self) -> None:
-        result = _ambiguous()
-        assert result._did_you_mean_lines() == rh.did_you_mean_lines(result)
-
-    def test_refinement_hint_delegates(self) -> None:
-        cand = CandidateSummary(
-            entity_id="country/US", score=0.8, entity_type="geo.country"
-        )
-        result = ResolutionResult(
-            status=ResolutionStatus.NO_MATCH,
-            reasons=[ReasonCode.NO_CANDIDATES],
-            candidates=[cand],
-            refinement_hints=[RefinementHint.ENTITY_TYPES],
-            query_text="US",
-        )
-        assert result._refinement_hint() == rh.refinement_hint(result)
-
-    def test_render_refinement_hint_delegates(self) -> None:
-        cand = CandidateSummary(
-            entity_id="country/US", score=0.8, entity_type="geo.country"
-        )
-        result = ResolutionResult(
-            status=ResolutionStatus.NO_MATCH,
-            reasons=[ReasonCode.NO_CANDIDATES],
-            candidates=[cand],
-            refinement_hints=[RefinementHint.ENTITY_TYPES],
-            query_text="US",
-        )
-        hint = RefinementHint.ENTITY_TYPES
-        assert result._render_refinement_hint(hint) == rh.render_refinement_hint(
-            result, hint
-        )
-
-    def test_result_list_repr_html_delegates(self) -> None:
-        result_list = ResolutionResultList([_resolved()])
-        html_method = result_list._repr_html_()
-        html_fn = rh.result_list_repr_html(result_list)
         assert self._strip_ids(html_method) == self._strip_ids(html_fn)

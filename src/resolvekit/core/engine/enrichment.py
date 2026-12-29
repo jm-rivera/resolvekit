@@ -28,7 +28,6 @@ from resolvekit.core.model import (
     MatchTier,
     Query,
     ReasonCode,
-    RefinementHint,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
@@ -123,12 +122,7 @@ def _rests_on_correction(
 
 
 class ResultEnricher:
-    """Attaches user-facing metadata to a raw pipeline result.
-
-    Domain knowledge comes only from the declared `country_scoped_type_prefixes`
-    and `country_relation_prefixes`. No pack names or entity types are written
-    here.
-    """
+    """Attaches user-facing metadata to a raw pipeline result."""
 
     def __init__(
         self,
@@ -136,17 +130,11 @@ class ResultEnricher:
         sources: list[CandidateSource],
         pack_id: str | None,
         candidate_ordering_key: Callable[[str], int | None] | None,
-        country_scoped_type_prefixes: frozenset[str],
-        country_relation_prefixes: frozenset[str],
-        context_keys: frozenset[str],
     ) -> None:
         self._store = store
         self._sources = sources
         self._pack_id = pack_id
         self._candidate_ordering_key = candidate_ordering_key
-        self._country_scoped_type_prefixes = country_scoped_type_prefixes
-        self._country_relation_prefixes = country_relation_prefixes
-        self._context_keys = context_keys
 
     def finalize_result(
         self,
@@ -192,21 +180,12 @@ class ResultEnricher:
         reasons = self._refine_result_reasons(result, close_candidates, context)
         evidence_tier = self._derive_result_match_tier(result, candidate_map)
         corrected = _rests_on_correction(result, evidence_tier, candidate_map)
-        refinement_hints = self._derive_refinement_hints(
-            result, close_candidates, entities, context, query
-        )
-        if spelling_candidates:
-            refinement_hints = [RefinementHint.DID_YOU_MEAN]
-
         return result.model_copy(
             update={
                 "pack_id": result.pack_id or self._pack_id,
                 "match_tier": reported_tier(evidence_tier, corrected=corrected),
                 "is_spelling_correction": corrected,
                 "reasons": tuple(reasons),
-                "refinement_hints": tuple(
-                    dict.fromkeys(result.refinement_hints or refinement_hints)
-                ),
             }
         )
 
@@ -390,42 +369,6 @@ class ResultEnricher:
             return [ReasonCode.AMBIGUOUS_SIBLING_ENTITIES]
         return reasons
 
-    def _derive_refinement_hints(
-        self,
-        result: ResolutionResult,
-        close_candidates: list[Candidate],
-        entities: dict[str, EntityRecord],
-        context: ResolutionContext,
-        query: Query | None = None,
-    ) -> list[RefinementHint]:
-        """Suggest which ResolutionContext fields would best improve the next attempt."""
-        if result.status not in {
-            ResolutionStatus.AMBIGUOUS,
-            ResolutionStatus.NO_MATCH,
-        }:
-            return list(result.refinement_hints)
-
-        if result.status == ResolutionStatus.NO_MATCH and not result.candidates:
-            return list(result.refinement_hints)
-
-        hints: list[RefinementHint] = []
-        candidate_entities = [
-            entities[summary.entity_id]
-            for summary in result.candidates
-            if summary.entity_id in entities
-        ]
-
-        unused = self._context_keys - context._keys_in_use()
-        if "entity_types" in unused and self._should_hint_types(result):
-            hints.append(RefinementHint.ENTITY_TYPES)
-        if "parent_ids" in unused and self._should_hint_parent(
-            candidate_entities, close_candidates
-        ):
-            hints.append(RefinementHint.PARENT_IDS)
-        if "country" in unused and self._should_hint_country(candidate_entities):
-            hints.append(RefinementHint.COUNTRY)
-        return hints[:4]
-
     def _spelling_suggestions(
         self,
         query_text: str,
@@ -449,7 +392,11 @@ class ResultEnricher:
             try:
                 suggestions = suggest(query_text)
             except Exception:
-                logger.debug("spelling_suggestions failed", exc_info=True)
+                logger.warning(
+                    "Spelling suggestions of source %r failed",
+                    source.name,
+                    exc_info=True,
+                )
                 continue
             for suggestion in suggestions:
                 if suggestion.term == query_text:
@@ -482,63 +429,6 @@ class ResultEnricher:
                 return candidates
         return candidates
 
-    def _should_hint_types(self, result: ResolutionResult) -> bool:
-        """Type hints help when candidate domains or entity types diverge."""
-        candidate_pack_ids = {
-            summary.pack_id for summary in result.candidates if summary.pack_id
-        }
-        if len(candidate_pack_ids) > 1:
-            return True
-        entity_types = {
-            summary.entity_type for summary in result.candidates if summary.entity_type
-        }
-        return len(entity_types) > 1
-
-    def _should_hint_parent(
-        self,
-        entities: list[EntityRecord],
-        close_candidates: list[Candidate],
-    ) -> bool:
-        """Parent hints help for sibling entities or parent-scoped orgs/places."""
-        if self._has_parent_constraint_data(close_candidates):
-            return True
-        return any(
-            relation.relation_type in PARENT_RELATION_TYPES
-            for entity in entities
-            for relation in entity.relations
-        )
-
-    def _should_hint_country(self, entities: list[EntityRecord]) -> bool:
-        """Country hints help when entities carry country-specific metadata.
-
-        Uses the pack-declared ``country_scoped_type_prefixes`` and
-        ``country_relation_prefixes`` to detect whether an entity is a
-        country-scoped type or points to a country-scoped relation target.
-        Packs that declare neither only trigger the ``country_code`` attribute
-        check, so non-geographic domains (e.g. orgs) are not offered a country
-        hint they cannot act on.
-        """
-        for entity in entities:
-            if "country_code" in entity.attributes:
-                return True
-            # Check if entity type starts with any country-scoped type prefix
-            if self._country_scoped_type_prefixes and any(
-                entity.entity_type.startswith(f"{prefix}.")
-                or entity.entity_type == prefix
-                for prefix in self._country_scoped_type_prefixes
-            ):
-                return True
-            # Check if any relation target starts with a declared country relation prefix
-            if self._country_relation_prefixes and any(
-                any(
-                    rel.target_id.startswith(pfx)
-                    for pfx in self._country_relation_prefixes
-                )
-                for rel in entity.relations
-            ):
-                return True
-        return False
-
     def _close_candidates(
         self,
         result: ResolutionResult,
@@ -552,17 +442,6 @@ class ResultEnricher:
             for summary in result.candidates
             if summary.entity_id in candidate_map
         ]
-
-    def _has_parent_constraint_data(self, candidates: list[Candidate]) -> bool:
-        """Return True when candidates include parent-related constraint outcomes."""
-        for candidate in candidates:
-            for outcome in candidate.constraint_outcomes:
-                if outcome.role in {
-                    ConstraintRole.PARENT_SCOPE,
-                    ConstraintRole.CONTAINMENT_SCOPE,
-                }:
-                    return True
-        return False
 
     def _has_parent_conflict(
         self,
