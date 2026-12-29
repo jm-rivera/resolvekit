@@ -781,9 +781,9 @@ class MultiPackRunner:
     ) -> bool:
         """Whether a match only replaces the entity it is named after.
 
-        "Russia" within Russia matches no place, since a country does not contain
-        itself. The routed pack owns the name and the context ruled its entity
-        out, so the agency reported as "Russia" is not what the text means.
+        "Russia" with the country FR matches no place. The routed pack owns the
+        name and the context ruled its entity out, so the agency reported as
+        "Russia" is not what the text means.
         ``parent_ids`` asks for what belongs to the country, agencies included.
         """
         namesake = result._named_after

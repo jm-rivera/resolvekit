@@ -135,7 +135,12 @@ from resolvekit.core.explain import (
     Verbosity,
 )
 from resolvekit.core.explain.result_types import ExplainedResolution
-from resolvekit.core.linking.containment import HIERARCHY_TYPES, counts_country_links
+from resolvekit.core.linking.containment import (
+    COUNTRY_TYPE,
+    HIERARCHY_TYPES,
+    countries_with_code,
+    counts_country_links,
+)
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     CandidateSummary,
@@ -894,7 +899,7 @@ class Resolver:
         deadline: float | None = None,
         checked: set[tuple[str, str]] | None = None,
     ) -> bool:
-        """Warn about entity types and parents that nothing loaded can match.
+        """Warn about entity types, parents and a country that nothing loaded has.
 
         Does nothing when *text* is answered without a lookup, because the check
         reads the store.
@@ -916,7 +921,9 @@ class Resolver:
             AmbiguousGroupError: If a parent is a name that several groups have.
             ValueError: If a ``member_of`` link in the user's data has a bad date.
         """
-        if context is None or not (context.entity_types or context.parent_ids):
+        if context is None or not (
+            context.entity_types or context.parent_ids or context.country
+        ):
             return True
         if self._answers_without_data(text, deadline):
             return False
@@ -972,7 +979,36 @@ class Resolver:
             else:
                 warn_caller(f"parent_ids: no loaded module has the entity {parent!r}")
                 checked.add(("parent_ids", parent))
+        country = context.country
+        if (
+            country
+            and ("country", country) not in checked
+            and not self._has_country(country, deadline)
+        ):
+            warn_caller(
+                f"country: no loaded module has a country with the code {country!r}"
+            )
+            checked.add(("country", country))
         return True
+
+    def _has_country(self, code: str, deadline: float | None) -> bool:
+        """Whether a loaded country has the *code*, or the check cannot tell."""
+        if code in self._found_countries:
+            return True
+        if deadline is not None and time.monotonic() >= deadline:
+            return True
+        try:
+            packs = self._country_packs
+            found = not packs or any(
+                countries_with_code(code, self._runner.store_for_domain(pack))
+                for pack in packs
+            )
+        except sqlite3.Error:
+            # Unknown. The pipeline reports the failing store.
+            return True
+        if found:
+            self._found_countries.add(code)
+        return found
 
     def _warn_parent_terms(self, parents: Iterable[str]) -> None:
         """Warn once about the lists of the parents of one call that are not open."""
@@ -1045,6 +1081,27 @@ class Resolver:
     def _found_parents(self) -> set[str]:
         """Parent IDs already found, so that repeated calls do not read the store."""
         return set()
+
+    @cached_property
+    def _found_countries(self) -> set[str]:
+        """Country codes already found, so that repeated calls do not read the store."""
+        return set()
+
+    @cached_property
+    def _country_packs(self) -> frozenset[str]:
+        """The loaded domains that hold countries."""
+        # One name is enough. Listing the countries would read every record.
+        kinds = frozenset({COUNTRY_TYPE})
+        return frozenset(
+            pack
+            for pack in self._runner.available_packs
+            if any(
+                True
+                for _ in self._runner.store_for_domain(pack).iter_names(
+                    entity_type_prefixes=kinds
+                )
+            )
+        )
 
     @cached_property
     def _limited_lists(self) -> dict[str, "tuple[PublishedList, ...]"]:

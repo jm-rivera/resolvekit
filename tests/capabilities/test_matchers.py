@@ -658,9 +658,13 @@ def test_a_country_comes_before_an_agency_named_after_it(routing_mode):
         assert ask(base, UNKNOWN, exact(Match(name="Cyprus"))).entity_id == (
             "country/CYP"
         )
-        # The agency does not stand in for a country that the context rules out.
         result = ask(
             base, UNKNOWN, exact(Match(name="Cyprus")), context={"country": "CYP"}
+        )
+        assert result.entity_id == "country/CYP"
+        # The agency does not stand in for a country that the context rules out.
+        result = ask(
+            base, UNKNOWN, exact(Match(name="Cyprus")), context={"country": "GRC"}
         )
         assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
         # The agency owns the name too, so naming it by ID settles the text.

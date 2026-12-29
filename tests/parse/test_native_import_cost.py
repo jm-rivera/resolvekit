@@ -30,7 +30,8 @@ if operation == 'parse_bulk':
 else:
     kwargs = {'context': {'country': 'US'}} if operation == 'bulk_context' else {}
     result = resolver.bulk(values=values, to='iso3', **kwargs)
-    expected = None if kwargs else ('KEN' if kind == 'dict' else 'USA')
+    # Kenya is outside the United States.
+    expected = 'USA' if kind != 'dict' else None if kwargs else 'KEN'
     assert result == ({'United States': expected} if kind == 'dict' else
                       [expected] if kind == 'list' else (expected,))
 assert not {'pandas', 'polars', 'numpy'} & sys.modules.keys()
