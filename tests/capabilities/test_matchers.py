@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
-from typing import Self
+from typing import Self, get_type_hints
 
 import numpy as np
 import pytest
@@ -383,6 +383,67 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher(routing_mode):
         assert ask(base, UNKNOWN, in_org, exact(kenya)).entity_id == kenya.id
         result = ask(base, UNKNOWN, in_org, exact(bank))
         assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+
+        # An inexact matcher is asked about the other domain, and only about it.
+        calls = []
+
+        def guess(match, text, *matchers):
+            asked = []
+
+            def suggest(questions):
+                asked.extend(question.domains for question in questions)
+                return [[match] for _ in questions]
+
+            model = Matcher("model", suggest, evidence="inexact", accept_from=0.8)
+            result = ask(base, text, *matchers, model)
+            calls.append(asked)
+            return result
+
+        near = Match(id="country/KEN", score=0.85)
+        for text in (UNKNOWN, "World Bank"):
+            result = guess(near, text, in_org)
+            assert (result.entity_id, calls[-1]) == ("country/KEN", [{"geo"}])
+            assert result.match_tier is MatchTier.SUGGESTED
+            assert "dc/s/WorldBank" not in ids(result)
+        selection = [*base.capabilities, in_org, inexact(near)]
+        with base.variant(capabilities=selection) as resolver:
+            card = resolver.resolve("World Bank").explain()
+            assert card.entity_id == "country/KEN"
+            assert "blocklist: rejected" in card.as_text()
+        # The text is stored in the open domain, so there is nothing to suggest.
+        assert guess(near, "France", in_org).entity_id == "country/FRA"
+        assert calls[-1] == []
+        for match in (
+            Match(id="dc/s/WorldBank", score=0.85),
+            Match(id="country/KEN", score=0.5),
+        ):
+            result = guess(match, "World Bank", in_org)
+            assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+            # What the text would have matched is still in view.
+            assert ids(result)[0] == "dc/s/WorldBank"
+        assert ids(result)[-1] == "country/KEN"
+
+
+@pytest.mark.parametrize("routing_mode", ["explicit", "auto"])
+def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match(routing_mode):
+    bank = Match(id="dc/s/WorldBank")
+    with Resolver.auto(
+        domains=["geo", "org"], warm=False, routing_mode=routing_mode
+    ) as base:
+        in_geo = ForDomain("geo", [rejects()])
+        result = ask(base, "Georgia", in_geo)
+        assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+        assert ids(result)[0] == "country/GEO"
+        # It is no rival of another answer.
+        assert ask(base, "Jersey", in_geo, exact(bank)).entity_id == bank.id
+        everywhere = ask(base, "Jersey", rejects(), exact(bank))
+        assert (everywhere.status, ids(everywhere)) == (AMBIGUOUS, [bank.id])
+        unknown = ask(base, "Jersey", in_geo, exact(Match(id="nowhere/1")))
+        assert unknown.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+
+
+def test_the_hints_of_a_question_can_be_read():
+    assert get_type_hints(Question)["context"] is ResolutionContext
 
 
 def test_only_an_exact_matcher_can_reject(world):

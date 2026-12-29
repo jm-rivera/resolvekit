@@ -6,7 +6,7 @@ import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import (
     BeforeValidator,
@@ -18,8 +18,8 @@ from pydantic import (
 )
 from pydantic_core import CoreSchema
 
-if TYPE_CHECKING:
-    from resolvekit.core.model.query import ResolutionContext
+# typing.get_type_hints(Question) reads this name.
+from resolvekit.core.model.query import ResolutionContext
 
 
 class Capability:
@@ -304,8 +304,9 @@ class Matcher(Capability):
     the text is a stored name or code of other entities only, or another exact
     answer differs. The result is then ambiguous. A rejection gives no match, or an
     ambiguous result if another exact matcher names an entity. An inexact matcher
-    is asked about texts that exact matching did not find and that no exact matcher
-    answered or rejected, and only in calls without ``min_tier``.
+    is asked about texts that exact matching did not find and for which no exact
+    matcher named an entity, in the domains where none rejected the text, and only
+    in calls without ``min_tier``.
 
     ``bulk()`` asks about all distinct rows first, in batches. ``parse()`` and
     ``parse_bulk()`` ask only about the mentions they find from stored names, and
