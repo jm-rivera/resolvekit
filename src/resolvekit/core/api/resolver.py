@@ -295,7 +295,7 @@ class Resolver:
         print(result.entity_id)  # "country/USA"
 
     Example (direct runner injection):
-        resolver = Resolver(runner=my_pipeline_runner)
+        resolver = Resolver(runner=MultiPackRunner(packs=packs, stores=stores))
         result = resolver.resolve("US")
     """
 
@@ -321,7 +321,7 @@ class Resolver:
         """Initialize Resolver.
 
         Args:
-            runner: Pipeline runner (single or multi-pack)
+            runner: A ``MultiPackRunner`` or another ``ResolverBackend``.
             normalizer: Optional text transform before the loaded pack's matching
                 profile. Raw input remains available for code and case checks.
             pack_profiles: Domain-specific normalization profiles (optional)
@@ -376,6 +376,11 @@ class Resolver:
                 build.  Pass ``False`` to restore the previous fully-lazy
                 behaviour.
         """
+        if isinstance(runner, PipelineRunner):
+            raise TypeError(
+                "A PipelineRunner is the pipeline of one pack. Pass "
+                "runner=MultiPackRunner(packs=..., stores=...), also for one pack."
+            )
         self._runner = runner
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
@@ -641,7 +646,7 @@ class Resolver:
         Blocks until every source's internal index (e.g. the SymSpell
         dictionary and the accented place names) has been built.  Safe to call concurrently with the
         background warm-up thread started by ``__init__``: the built-in
-        runners lock each source's build, and calls to any other backend's
+        runner locks each source's build, and calls to any other backend's
         ``warm()`` run one at a time.  Useful for servers and batch
         jobs that want to ensure full performance before handling the first
         real request.
@@ -655,12 +660,9 @@ class Resolver:
             self._warm_runner(runner_warm)
 
     def _warm_runner(self, runner_warm: Callable[[], None]) -> None:
-        # The built-in runners lock per source, so an explicit warm() can overtake
+        # The built-in runner locks per source, so an explicit warm() can overtake
         # the background one. Other backends never get overlapping calls.
-        overlaps = getattr(runner_warm, "__func__", None) in (
-            MultiPackRunner.warm,
-            PipelineRunner.warm,
-        )
+        overlaps = getattr(runner_warm, "__func__", None) is MultiPackRunner.warm
         with Operation(self), nullcontext() if overlaps else self._warm_lock:
             runner_warm()
 
@@ -3809,7 +3811,7 @@ class Resolver:
                 store_for_domain=get_store,
             )
 
-            with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
+            with cleanup_failed_open(prep.outcome):
                 new_resolver = self._open_augmented(prep)
 
         if return_report:
@@ -3821,7 +3823,8 @@ class Resolver:
         selection = CatalogueSelection(
             prep.base_packs, (*prep.prior_overlays, prep.output)
         )
-        private = SharedDirectory(prep.outcome.pack_dir) if prep.private else None
+        outcome = prep.outcome
+        private = SharedDirectory(outcome.pack_dir) if outcome.private else None
         return self._reopen(selection, self._open_options(), private)
 
     def _open_options(self) -> OpenOptions:

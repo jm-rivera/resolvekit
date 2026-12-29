@@ -31,13 +31,13 @@ def warn_user(message: str) -> None:
 
 
 @contextmanager
-def cleanup_failed_open(pack_dir: Path, *, cache: bool) -> Iterator[None]:
+def cleanup_failed_open(outcome: ByodBuildOutcome) -> Iterator[None]:
     """Discard a private build if opening fails. Cached packs may be shared."""
     try:
         yield
     except BaseException:
-        if not cache:
-            shutil.rmtree(pack_dir, ignore_errors=True)
+        if outcome.private:
+            shutil.rmtree(outcome.pack_dir, ignore_errors=True)
         raise
 
 
@@ -48,7 +48,6 @@ class AugmentPrep:
     outcome: ByodBuildOutcome
     base_packs: tuple[LoadedDataPack, ...]
     prior_overlays: tuple[LoadedDataPack, ...]
-    private: bool
 
     @property
     def output(self) -> LoadedDataPack:
@@ -360,7 +359,7 @@ def prepare_augment_pack(
         borrowed_store=store,
         parents_verified=parents_verified,
     )
-    with cleanup_failed_open(outcome.pack_dir, cache=cache):
+    with cleanup_failed_open(outcome):
         _warn_weak_links(
             table=table,
             records=records,
@@ -372,5 +371,4 @@ def prepare_augment_pack(
         outcome=outcome,
         base_packs=base_packs,
         prior_overlays=parents,
-        private=not cache,
     )

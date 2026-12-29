@@ -201,28 +201,6 @@ def retrieval_scope(constraint: Constraint, context: ResolutionContext) -> bool 
     return constraint.retrieval_scope(context)
 
 
-def admitted(
-    constraint: Constraint,
-    context: ResolutionContext,
-    entity_ids: set[str],
-    store: EntityStore,
-) -> set[str] | None:
-    """Return what *constraint* admits, or None if only its ``apply`` can tell."""
-    filter_ids = getattr(constraint, "_admitted", None)
-    return filter_ids(context, entity_ids, store) if filter_ids is not None else None
-
-
-def named(
-    constraint: Constraint,
-    query: Query,
-    context: ResolutionContext,
-    store: EntityStore,
-) -> set[str] | None:
-    """Return the only entities that the text leaves, or None if it excludes none."""
-    names_in_text = getattr(constraint, "_named", None)
-    return names_in_text(query, context, store) if names_in_text is not None else None
-
-
 def accepts_parent(constraint: Constraint, parent_id: str) -> bool:
     """Whether *constraint* may use a parent that no loaded module describes.
 

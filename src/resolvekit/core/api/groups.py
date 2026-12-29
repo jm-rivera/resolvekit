@@ -34,7 +34,6 @@ from resolvekit.core.engine import (
     LoadedGroups,
     MultiPackRunner,
     OwnRecords,
-    PipelineRunner,
 )
 from resolvekit.core.engine.tier_utils import EXACT_TIERS
 from resolvekit.core.errors import (
@@ -540,7 +539,7 @@ class GroupFinder:
     def loaded(self) -> LoadedGroups:
         """The reader that the constraints of the runner share."""
         runner = self._runner
-        if isinstance(runner, (MultiPackRunner, PipelineRunner)):
+        if isinstance(runner, MultiPackRunner):
             return runner.groups
         return LoadedGroups(
             {pack: runner.store_for_domain(pack) for pack in runner.available_packs}
