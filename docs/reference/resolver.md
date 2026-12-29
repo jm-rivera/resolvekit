@@ -575,9 +575,9 @@ Follow an entity's relation edges and return the resolved target entities, dedup
 - **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"` or `"EuropeanUnion"`) then by exact name or alias, with no fuzzy matching. Names ignore case and follow each pack's normalization, so any stored name is accepted. A name or ID that several entities own raises `AmbiguousResolutionError`. Pass an `EntityRecord` to select one.
 - **`relation`** (`str | None`, default: `None`) — Filter to a specific edge type (`"contained_in"`, `"member_of"`, `"subsidiary_of"`, `"succeeded_by"`, `"shares_code:<system>"`). `None` follows all edge types.
 - **`as_of`** (`date | None`, default: `None`) — Hard point-in-time filter: only include edges whose validity window `[valid_from, valid_until)` contains this date. `None` returns all edges regardless of time.
-- **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownOutputError`. When set the return type changes to `list[str | None]`.
+- **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownOutputError`. When set the return type changes to a list of values, with attributes in their stored type and `None` where one is missing.
 
-**Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set. Edges whose `target_id` cannot be resolved are omitted. Duplicates are deduplicated by resolved entity ID, preserving first-seen edge order.
+**Returns** — `list[EntityRecord]` when `to=None`; a list of values, with attributes in their stored type and `None` where one is missing when `to=` is set. Edges whose `target_id` cannot be resolved are omitted. Duplicates are deduplicated by resolved entity ID, preserving first-seen edge order.
 
 **Raises**
 
@@ -626,9 +626,9 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
 - **`as_of`** (`date | numpy.datetime64 | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. The members of a group are those on this date, so `within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. A `Group` keeps its own date when `as_of` is `None`.
-- **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to `list[str | None]`.
+- **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to a list of values, with attributes in their stored type and `None` where one is missing.
 
-**Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set.
+**Returns** — `list[EntityRecord]` when `to=None`; a list of values, with attributes in their stored type and `None` where one is missing when `to=` is set.
 
 **Raises**
 
