@@ -259,7 +259,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "ReleaseCandidate",
         "STAGES",
         "build_adapter_registry",
-        "build_inspection_adapter_registry",
         "execute_build",
         "run_stage",
         "validate_packaged_artifacts",

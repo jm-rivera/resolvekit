@@ -350,6 +350,10 @@ class ResolutionResult(BaseModel):
     # reports for. The match yields when another pack resolves the query to it.
     _named_after: str | None = PrivateAttr(default=None)
 
+    # True when the match is a place whose government data may list under its name.
+    # An agency with exactly that name yields to it.
+    _is_governed: bool = PrivateAttr(default=False)
+
     # Candidates that cannot be the answer: spelling corrections of text that is
     # too short, and names of which the text is only a part. They compete, but no
     # tie-break may pick one.

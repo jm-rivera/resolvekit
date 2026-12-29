@@ -1,12 +1,4 @@
-"""Scoring model training pipeline.
-
-Runs the data adapters and fits a scoring model. Used by scripts or notebooks:
-
-    from resolvekit.calibration.train import train_model
-
-    result = train_model(resolver, "geo", adapter_names=["cldr", "geonames"])
-    print(result.metrics)
-"""
+"""Labelled pairs for calibration: running the data adapters and splitting the result."""
 
 from __future__ import annotations
 
@@ -14,7 +6,6 @@ import logging
 import random
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,25 +22,9 @@ from resolvekit.calibration.adapters.wikidata import (
     wikidata_generate_geo_pairs,
     wikidata_generate_org_pairs,
 )
-from resolvekit.calibration.dataset import (
-    LabeledExample,
-    label_examples,
-    save_examples_jsonl,
-)
-from resolvekit.calibration.evaluation import (
-    CalibrationMetrics,
-    evaluate_calibration,
-    find_exact_code_min_score,
-    find_f1_threshold,
-)
-from resolvekit.calibration.fitting import fit_scoring_model
-from resolvekit.calibration.scoring_model import (
-    LogisticScoringModel,
-    save_scoring_model,
-)
+from resolvekit.calibration.dataset import LabeledExample
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.store import EntityStore
 
 logger = logging.getLogger(__name__)
@@ -197,160 +172,3 @@ def query_stratified_split(
         rng.shuffle(train_examples)
 
     return train_examples, eval_examples
-
-
-@dataclass(frozen=True)
-class ModelTrainResult:
-    """Result of a scoring model training run."""
-
-    model: LogisticScoringModel
-    metrics: CalibrationMetrics | None
-    n_pairs: int
-    n_labeled: int
-    n_with_features: int
-    n_train: int
-    n_eval: int
-    output_path: Path | None = None
-
-
-def train_model(
-    resolver: Resolver,
-    domain: str,
-    *,
-    adapter_names: list[str] | None = None,
-    regularization: float = 1.0,
-    limit_per_adapter: int | None = None,
-    eval_split: float = 0.2,
-    cache_dir: str | Path | None = None,
-    output_path: str | Path | None = None,
-    examples_output: str | Path | None = None,
-    seed: int = 42,
-) -> ModelTrainResult:
-    """Train a logistic scoring model end-to-end.
-
-    Runs the adapters, labels the pairs with their features, fits the model and
-    evaluates it.
-
-    Args:
-        resolver: A loaded Resolver instance.
-        domain: Domain to train for ("geo" or "org").
-        adapter_names: Which data adapters to run (default: all for domain).
-        regularization: LogisticRegression C parameter.
-        limit_per_adapter: Max examples per adapter.
-        eval_split: Fraction held out for evaluation (0-1).
-        cache_dir: Directory for caching adapter downloads.
-        output_path: Save fitted model JSON to this path.
-        examples_output: Save labelled examples as JSONL.
-        seed: Random seed for reproducibility.
-
-    Returns:
-        ModelTrainResult with model, metrics, and counts.
-    """
-    store = resolver.store_for_domain(domain)
-    domain_registry = ADAPTER_REGISTRY.get(domain, {})
-
-    if adapter_names is None:
-        adapter_names = list(domain_registry.keys())
-
-    all_pairs = run_adapters(
-        domain,
-        adapter_names,
-        store,
-        limit_per_adapter=limit_per_adapter,
-        cache_dir=cache_dir,
-    )
-
-    # About 10% of examples get the correct country hint, so that the model learns
-    # from containment_pass features, which need a country in the context.
-    logger.info(
-        "Labeling %d pairs via resolver (include_features=True)...", len(all_pairs)
-    )
-    labeled = label_examples(
-        all_pairs, resolver, include_features=True, context_enrichment_rate=0.1
-    )
-    labeled_valid = [
-        e for e in labeled if e.raw_score is not None and e.label is not None
-    ]
-    labeled_with_features = [e for e in labeled_valid if e.features_dict is not None]
-
-    logger.info(
-        "Labeled: %d/%d with features: %d",
-        len(labeled_valid),
-        len(labeled),
-        len(labeled_with_features),
-    )
-
-    if examples_output:
-        save_examples_jsonl(labeled, Path(examples_output))
-        logger.info("Examples saved to %s", examples_output)
-
-    if len(labeled_with_features) < 4:
-        raise ValueError(
-            f"Need at least 4 labeled examples with features, "
-            f"got {len(labeled_with_features)}"
-        )
-
-    rng = random.Random(seed)
-    train_examples, eval_examples = query_stratified_split(
-        examples=labeled_with_features, eval_split=eval_split, rng=rng
-    )
-
-    logger.info("Train: %d  Eval: %d", len(train_examples), len(eval_examples))
-
-    logger.info("Fitting logistic scoring model...")
-    model = fit_scoring_model(train_examples, domain, regularization=regularization)
-
-    metrics = None
-    score_threshold = None
-    exact_code_min_score = None
-    if eval_examples:
-        predicted = [
-            model.predict_dict(e.features_dict)  # type: ignore[arg-type]
-            for e in eval_examples
-        ]
-        eval_labels = [e.label for e in eval_examples]  # type: ignore[misc]
-        metrics = evaluate_calibration(predicted, eval_labels)
-        logger.info(
-            "Eval metrics: Brier=%.4f, LogLoss=%.4f, ECE=%.4f, AdaptiveECE=%.4f",
-            metrics.brier_score,
-            metrics.log_loss,
-            metrics.ece,
-            metrics.adaptive_ece,
-        )
-
-        score_threshold = find_f1_threshold(predicted, eval_labels)
-        logger.info(
-            "Optimal score threshold: %.2f",
-            score_threshold,
-        )
-
-        exact_code_min_score = find_exact_code_min_score(predicted, eval_examples)
-        if exact_code_min_score is not None:
-            logger.info("Exact code min score (5th pct): %.3f", exact_code_min_score)
-
-    if score_threshold is not None or exact_code_min_score is not None:
-        model = LogisticScoringModel(
-            **{
-                **model.model_dump(),
-                "confidence_threshold": score_threshold,
-                "min_gap": 0.08,
-                "exact_code_min_score": exact_code_min_score,
-            }
-        )
-
-    saved_path = None
-    if output_path:
-        saved_path = Path(output_path)
-        save_scoring_model(model, saved_path)
-        logger.info("Model saved to %s", saved_path)
-
-    return ModelTrainResult(
-        model=model,
-        metrics=metrics,
-        n_pairs=len(all_pairs),
-        n_labeled=len(labeled_valid),
-        n_with_features=len(labeled_with_features),
-        n_train=len(train_examples),
-        n_eval=len(eval_examples),
-        output_path=saved_path,
-    )

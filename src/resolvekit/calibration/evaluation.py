@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
-
-if TYPE_CHECKING:
-    from resolvekit.calibration.dataset import LabeledExample
 
 
 class CalibrationBin(BaseModel):
@@ -162,55 +158,3 @@ def evaluate_calibration(
         n_samples=len(predicted),
         bins=bins,
     )
-
-
-def find_f1_threshold(predicted: list[float], actual: list[int | None]) -> float:
-    """Return the threshold in (0, 1) that maximizes F1 over a 1..99 sweep.
-
-    Defaults to 0.5 when no threshold improves on F1=0.
-    """
-    best_f1 = 0.0
-    best_threshold = 0.5
-    for t in [i / 100 for i in range(1, 100)]:
-        tp = fp = fn = 0
-        for p, lbl in zip(predicted, actual, strict=False):
-            if p >= t:
-                if lbl == 1:
-                    tp += 1
-                else:
-                    fp += 1
-            elif lbl == 1:
-                fn += 1
-        precision = tp / (tp + fp) if (tp + fp) > 0 else 0
-        recall = tp / (tp + fn) if (tp + fn) > 0 else 0
-        f1 = (
-            2 * precision * recall / (precision + recall)
-            if (precision + recall) > 0
-            else 0
-        )
-        if f1 > best_f1:
-            best_f1 = f1
-            best_threshold = t
-    return best_threshold
-
-
-def find_exact_code_min_score(
-    predicted: list[float],
-    eval_examples: list[LabeledExample],
-    *,
-    percentile: float = 0.05,
-) -> float | None:
-    """Return the Nth-percentile model score among correct exact-code-hit examples.
-
-    Returns None when no such examples exist in the eval set.
-    """
-    exact_code_scores = [
-        p
-        for p, e in zip(predicted, eval_examples, strict=False)
-        if e.label == 1 and e.features_dict and e.features_dict.get("exact_code_hit")
-    ]
-    if not exact_code_scores:
-        return None
-    exact_code_scores.sort()
-    idx = max(0, int(len(exact_code_scores) * percentile))
-    return exact_code_scores[idx]
