@@ -319,6 +319,7 @@ class ResolverBackend(Protocol):
         fuzzy: Literal["auto", "always", "never"] = "auto",
         deadline: float | None = None,
         pack_filter: frozenset[str] | None = None,
+        _every: bool = False,
     ) -> list[SuggestCandidate]:
         """Return a ranked list of suggest candidates for a normalized prefix query.
 

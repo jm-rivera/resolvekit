@@ -12,7 +12,11 @@ from typing import Final, NamedTuple
 
 from resolvekit.core.engine.enrichment import derive_parent_context
 from resolvekit.core.engine.interfaces import PipelineResult
-from resolvekit.core.engine.tier_utils import MAX_RESULT_CANDIDATES, match_strength
+from resolvekit.core.engine.tier_utils import (
+    EXACT_TIERS,
+    MAX_RESULT_CANDIDATES,
+    match_strength,
+)
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -25,6 +29,7 @@ from resolvekit.core.model import (
     RetrievalSummary,
     ScoreSummary,
 )
+from resolvekit.core.model.capability_answers import Reranking
 from resolvekit.core.model.min_tier import winning_candidate
 from resolvekit.core.model.result import LISTED_CANDIDATES, CandidateEvidenceSummary
 
@@ -196,6 +201,108 @@ def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineRe
     return listing
 
 
+def is_open(result: ResolutionResult) -> bool:
+    """Whether a reranker can change *result*.
+
+    It has candidates, and it is no match for a stored name or code.
+    """
+    if not result.candidates or result.status is ResolutionStatus.ERROR:
+        return False
+    return (
+        not result.is_resolved
+        or result.is_spelling_correction
+        or result.match_tier not in EXACT_TIERS
+    )
+
+
+def settle_reranking(details: PipelineResult, reranking: Reranking) -> PipelineResult:
+    """Return the decision after the rerankers."""
+    if not reranking.changes:
+        return details
+    result, hits = details.result, []
+    if reranking.candidates is not None:
+        result = _reordered(result, reranking)
+    if reranking.rejected_by is not None:
+        result = _no_match(result, ReasonCode.CAPABILITY_REJECTED)
+    elif reranking.chosen is not None:
+        hits = [_chosen_hit(reranking.chosen, reranking.chosen_by)]
+        result = _chosen(result, reranking.chosen, hits[0])
+    settled = replace(
+        details,
+        result=result,
+        candidates=_with_evidence(details.candidates, hits, result),
+        pack_id=result.pack_id if result.is_resolved else details.pack_id,
+    )
+    settled._set_pack_normalizations(details._pack_normalizations)
+    return settled
+
+
+def _reordered(result: ResolutionResult, reranking: Reranking) -> ResolutionResult:
+    """List the candidates in their new order. The status stays."""
+    candidates = reranking.candidates or ()
+    if result.is_resolved and reranking.rejected_by is None:
+        # The match comes first, whatever its score.
+        won = [c for c in result.candidates if c.entity_id == result.entity_id]
+        others = [c for c in candidates if c.entity_id != result.entity_id]
+        candidates = (*won, *others)[:MAX_RESULT_CANDIDATES]
+    reordered = result.model_copy(update={"candidates": candidates})
+    reordered._best_guess = reranking.best_guess
+    reordered._candidate_preview_complete = False
+    # A tie-break needs every exact match that is left.
+    gone = {c.entity_id for c in candidates} | reranking.taken_out
+    reordered._unlisted_exact = tuple(
+        c
+        for c in (*result.candidates, *result._unlisted_exact)
+        if c.entity_id not in gone
+        and c.match_tier in EXACT_TIERS
+        and not c.is_spelling_correction
+    )
+    return reordered
+
+
+def _chosen_hit(chosen: CandidateSummary, reranker: str) -> CapabilityHit:
+    # Only a record that has the text as its name can lack a score.
+    score = MAX_SUGGESTION_SCORE if chosen.score is None else chosen.score
+    return CapabilityHit(
+        capability=reranker,
+        pack_id=chosen.pack_id or "",
+        entity_id=chosen.entity_id,
+        field="id",
+        value=chosen.entity_id,
+        score=score,
+    )
+
+
+def _chosen(
+    result: ResolutionResult, chosen: CandidateSummary, hit: CapabilityHit
+) -> ResolutionResult:
+    """Resolve to the candidate that a reranker chose."""
+    evidence = CandidateEvidenceSummary(
+        source_name=hit.capability, matched_field=hit.field, matched_value=hit.value
+    )
+    winner = chosen.model_copy(
+        update={
+            "score": hit.reported_score,
+            "match_tier": hit.tier,
+            "is_spelling_correction": False,
+            "top_evidence": (evidence, *chosen.top_evidence)[:3],
+        }
+    )
+    others = (c for c in result.candidates if c.entity_id != chosen.entity_id)
+    return _decision(
+        result,
+        ResolutionResult(
+            status=ResolutionStatus.RESOLVED,
+            entity_id=winner.entity_id,
+            score=winner.score,
+            pack_id=winner.pack_id,
+            match_tier=winner.match_tier,
+            candidates=(winner, *others)[:MAX_RESULT_CANDIDATES],
+            reasons=(ReasonCode.CAPABILITY_SUGGESTION,),
+        ),
+    )
+
+
 def _best_hits(hits: Iterable[CapabilityHit]) -> list[CapabilityHit]:
     """Keep the strongest hit of each entity, best first.
 
@@ -245,7 +352,7 @@ def _settle_exact(
     ):
         listed = {c.entity_id: c for c in result.candidates}
         rivals = [
-            listed.get(owner.entity_id) or _owner_summary(owner, get_entity)
+            listed.get(owner.entity_id) or owner_summary(owner, get_entity)
             for owner in evidence.stored.owners[:MAX_RESULT_CANDIDATES]
             if owner.entity_id in owners - named
         ]
@@ -381,7 +488,7 @@ def _listing(
 
 def _summary(hit: CapabilityHit, get_entity: GetEntity) -> CandidateSummary:
     owner = Owner(hit.pack_id, hit.entity_id, hit.tier)
-    return _owner_summary(owner, get_entity).model_copy(
+    return owner_summary(owner, get_entity).model_copy(
         update={
             "score": hit.reported_score,
             "top_evidence": (
@@ -395,7 +502,8 @@ def _summary(hit: CapabilityHit, get_entity: GetEntity) -> CandidateSummary:
     )
 
 
-def _owner_summary(owner: Owner, get_entity: GetEntity) -> CandidateSummary:
+def owner_summary(owner: Owner, get_entity: GetEntity) -> CandidateSummary:
+    """Describe a record that has the text as its name or code."""
     entity = get_entity(owner.pack_id, owner.entity_id)
     return CandidateSummary(
         entity_id=owner.entity_id,

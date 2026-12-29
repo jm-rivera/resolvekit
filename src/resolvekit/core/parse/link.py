@@ -111,6 +111,23 @@ class MentionCapabilities(Protocol):
         """
         ...
 
+    def rerank(
+        self,
+        mentions: Sequence[
+            tuple[str, ResolutionContext, MentionScope, RowAnswers, ResolutionResult]
+        ],
+    ) -> Iterator[RowAnswers]:
+        """Ask the rerankers about the candidates of each mention.
+
+        Each mention is its text, the context that it is matched in, the scope of the
+        call, the answers it has and its match. The answers come back with those of
+        the rerankers.
+
+        Raises:
+            TimeoutError: If a call has to start after the deadline.
+        """
+        ...
+
     def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
         """Return the built-in match, without asking the capabilities."""
         ...

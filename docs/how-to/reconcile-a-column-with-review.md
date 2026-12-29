@@ -86,7 +86,7 @@ resolver.bulk(values=country, to="iso3")
 # ['FRA', 'COG', 'COG', 'FRA', None, 'FRA']
 ```
 
-An answer wins over the stored names, over the built-in matching and over other capabilities. `resolve()`, `bulk()` and `group_of()` all follow it. A value that is not in the file is resolved as usual. A value marked `IGNORE` gives `None`, is not counted in the warning, and does not get the `fill_value`.
+An answer wins over the stored names, over the built-in matching and over other capabilities. A [reranker](rerank-candidates.md) is not asked about it. `resolve()`, `bulk()` and `group_of()` all follow it. A value that is not in the file is resolved as usual. A value marked `IGNORE` gives `None`, is not counted in the warning, and does not get the `fill_value`.
 
 To use the answers in the module functions and in the pandas and polars accessors, make the resolver the default one for a block:
 

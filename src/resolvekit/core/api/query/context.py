@@ -165,6 +165,36 @@ def check_context_keys(
         )
 
 
+def hints_only(
+    context: ResolutionContext | dict[str, Any] | None,
+    *,
+    resolver: Resolver,
+    domains: frozenset[str] | None,
+) -> ResolutionContext | None:
+    """Return the context of a ``suggest()`` call, which can hold only hints.
+
+    Raises:
+        TypeError: If it holds a filter.
+        UnknownContextKeyError: If no capability in *domains* reads one of the hints.
+    """
+    if context is None:
+        return None
+    given = (
+        context._keys_in_use()
+        if isinstance(context, ResolutionContext)
+        else {key for key, value in context.items() if not _is_empty(value)}
+    )
+    if filters := sorted(given - {"hints"}):
+        raise TypeError(
+            f"the context of suggest() takes only hints, got {', '.join(filters)}; "
+            "narrow the suggestions with domain= or entity_type="
+        )
+    check_context_keys(context, resolver=resolver, domains=domains)
+    if isinstance(context, ResolutionContext):
+        return context
+    return ResolutionContext(hints=context.get("hints") or {})
+
+
 def _is_empty(value: Any) -> bool:
     collections = (str, dict, list, tuple, set, frozenset)
     return value is None or (isinstance(value, collections) and not value)

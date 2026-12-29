@@ -156,6 +156,7 @@ class CompiledCapabilities:
                 methods=methods[bound.label],
                 overrides_stored=bound.capability.overrides_stored,
                 batch_size=bound.capability.batch_size,
+                candidate_limit=bound.capability.candidate_limit,
                 hint_keys=frozenset(bound.capability.hint_keys),
                 settings=MappingProxyType(bound.settings),
                 declaration=bound.path,
@@ -315,8 +316,10 @@ def _check_custom(capability: Capability, path: str) -> None:
         raise ValueError(f"{path} requires a nonempty version, or None")
     if type(capability.overrides_stored) is not bool:
         raise TypeError(f"overrides_stored of {path} must be True or False")
-    if type(capability.batch_size) is not int or capability.batch_size < 1:
-        raise ValueError(f"{path} requires a positive integer batch_size")
+    for size in ("batch_size", "candidate_limit"):
+        value = getattr(capability, size)
+        if type(value) is not int or value < 1:
+            raise ValueError(f"{path} requires a positive integer {size}")
     keys = capability.hint_keys
     if not isinstance(keys, (set, frozenset)) or not all(
         isinstance(key, str) and key.strip() for key in keys
@@ -414,9 +417,10 @@ def compile_capabilities(
                 "available",
                 bool(custom),
                 "Used by resolve(), bulk(), parse(), parse_bulk() and the methods "
-                "built on them. suggest(), snap(), diagnostics, group labels and "
-                "country= names in a context never use one. from_system= lookups and "
-                "blocklisted texts use only those that override stored names",
+                "built on them. suggest() uses only rerank(). snap(), diagnostics, "
+                "group labels and country= names in a context never use one. "
+                "from_system= lookups and blocklisted texts use only those that "
+                "override stored names",
             ),
         ),
         custom,

@@ -681,6 +681,7 @@ rk.suggest(
     entity_type: str | list[str] | None = None,
     to: str | list[str] | None = None,
     fuzzy: Literal["auto", "always", "never"] = "auto",
+    context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
 ) -> list[SuggestionResult]
 ```
@@ -697,11 +698,12 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
+| `context` | Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`. |
 | `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
-`suggest()` takes no `context`, and passing one raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
+A `context` with filters raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
 
 **Example**
 
@@ -834,7 +836,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `score` | `float | None` | Score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
-| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a candidate that a [`Capability`](#capability) accepted), or `"fallback"`. |
+| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose), or `"fallback"`. |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
@@ -1350,7 +1352,8 @@ The base class of matching that you add to a resolver. Write one or more of the 
 |---|---|---|
 | `match(question)` | [`Match`](#match), [`Reject`](#reject), [`Fail`](#fail) or `None` | Which entity the text names, for certain. |
 | `search(question)` | A sequence of [`Candidate`](#candidate), `Fail` or `None` | Which entities the text may mean. Not asked in a call with `min_tier`. |
-| `match_bulk(questions)`, `search_bulk(questions)` | A dictionary from questions to answers | The same for at most `batch_size` questions. A question left out counts as `None`. The default asks the single form about each question. |
+| `rerank(question)` | A score or `None` for each candidate, `Match`, `Reject`, `Fail` or `None` | The order of the candidates, highest score first, or which one is the answer. `None` in place of a score takes the candidate out. Not asked in a call with `min_tier`. See [Rerank candidates](../how-to/rerank-candidates.md). |
+| `match_bulk(questions)`, `search_bulk(questions)`, `rerank_bulk(questions)` | A dictionary from questions to answers | The same for at most `batch_size` questions. A question left out counts as `None`. The default asks the single form about each question. |
 | `open(catalogue)` | A context manager that yields a `Capability` | Entered once before the resolver is returned, and left when it closes. The object it yields answers the questions. Receives a [`Catalogue`](#catalogue). The default yields the object itself. |
 
 | Class attribute | Type | Default | Meaning |
@@ -1358,6 +1361,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 | `name` | `str` | The class name | Identifies the capability in results, profiles and saved files. |
 | `version` | `str \| None` | `None` | Identifies the rules, model or data. `fingerprint()` and `snapshot()` need it. |
 | `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
+| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. `suggest()` reads at most 500 names of each domain. |
 | `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
 | `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. |
 
@@ -1370,10 +1374,10 @@ These codes appear in `ResolutionResult.reasons`:
 | Reason | Status | Meaning |
 |---|---|---|
 | `capability_match` | `resolved` | `match()` named the entity. |
-| `capability_suggestion` | `resolved` | `search()` accepted the entity. |
+| `capability_suggestion` | `resolved` | `search()` accepted the entity, or `rerank()` chose it. |
 | `capability_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
 | `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
-| `capability_rejected` | `no_match` | `match()` returned `Reject`. |
+| `capability_rejected` | `no_match` | `match()` or `rerank()` returned `Reject`, or `rerank()` took out the answer or every candidate. |
 | `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid. |
 
 ---
@@ -1428,12 +1432,34 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
 | `from_system` | `str \| None` | The code system given with `from_system=`. Only a class with `overrides_stored` is asked about such a text. |
+| `candidates` | `tuple[CandidateSummary, ...]` | For `rerank()`: what was found, best first. Empty for the other methods. |
+| `answer` | `CandidateSummary \| None` | For `rerank()`: the candidate that is the answer so far. |
+| `is_prefix` | `bool` | Whether the question comes from `suggest()`, where the text may be half typed. |
+| `exact_matches` | `tuple[CandidateSummary, ...]` | The candidates that have the text as a full name, ignoring case, accents and punctuation. |
+
+---
+
+### `CandidateSummary` { #candidatesummary }
+
+An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it from `resolvekit.core.model`.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `entity_id` | `str` | Its ID. |
+| `canonical_name` | `str \| None` | Its main name. |
+| `matched_name` | `str \| None` | The stored name that the text matched, or `canonical_name` if that is not known. Outside `suggest()`, it is usually in lower case. |
+| `entity_type` | `str \| None` | Its type. |
+| `match_tier` | `str \| None` | How it was found, as in [`ResolutionResult`](#resolutionresult). |
+| `score` | `float \| None` | Its score, or `None` in `suggest()`. |
+| `pack_id` | `str \| None` | Its domain. |
+| `is_spelling_correction` | `bool` | Whether the text was read with its spelling corrected. |
+| `entity` | `EntityRecord \| None` | The full record, read when you first use it. `None` in a result, where `Resolver.entity()` gives it. |
 
 ---
 
 ### `Match` { #match }
 
-The entity that a text names, from `match()`. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one of `id`, `code` and `name`, or `ValueError` is raised.
+The entity that a text names, from `match()` or `rerank()`. In `rerank()`, set the `id` of a candidate. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one of `id`, `code` and `name`, or `ValueError` is raised.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -1457,7 +1483,7 @@ An entity that a text may mean, from `search()`. Import it from `resolvekit.capa
 
 ### `Reject` { #reject }
 
-`Reject(reason="")` says that a text names no entity, from `match()`. Import it from `resolvekit.capabilities`. The result is `no_match` with the reason `capability_rejected`, also for a stored name or code. `result.explain()` shows the reason.
+`Reject(reason="")` says that a text names no entity, from `match()`, or that no candidate is the answer, from `rerank()`. Import it from `resolvekit.capabilities`. The result is `no_match` with the reason `capability_rejected`, also for a stored name or code. `result.explain()` shows the reason.
 
 ---
 
@@ -1490,9 +1516,10 @@ Describes one capability of your own in a domain. `resolver.profile.for_domain(d
 |---|---|---|
 | `name` | `str` | Its name. |
 | `version` | `str \| None` | Its version. |
-| `methods` | `tuple[str, ...]` | Which of `match` and `search` it has. |
+| `methods` | `tuple[str, ...]` | Which of `match`, `search` and `rerank` it has. |
 | `overrides_stored` | `bool` | Whether its answers win over stored names. |
 | `batch_size` | `int` | Most questions in one call of a `_bulk` method. |
+| `candidate_limit` | `int` | Most inexact candidates that `rerank()` receives. |
 | `hint_keys` | `frozenset[str]` | The hints that it reads. |
 | `settings` | `Mapping[str, object]` | Its fields. |
 | `declaration` | `str` | Where it stands in `capabilities`. |
