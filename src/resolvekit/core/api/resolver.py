@@ -3824,7 +3824,7 @@ class Resolver:
                 store_for_domain=get_store,
             )
 
-            with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
+            with cleanup_failed_open(prep.outcome):
                 new_resolver = self._open_augmented(prep)
 
         if return_report:
@@ -3836,7 +3836,8 @@ class Resolver:
         selection = CatalogueSelection(
             prep.base_packs, (*prep.prior_overlays, prep.output)
         )
-        private = SharedDirectory(prep.outcome.pack_dir) if prep.private else None
+        outcome = prep.outcome
+        private = SharedDirectory(outcome.pack_dir) if outcome.private else None
         return self._reopen(selection, self._open_options(), private)
 
     def _open_options(self) -> OpenOptions:

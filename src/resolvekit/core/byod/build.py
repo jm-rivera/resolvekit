@@ -25,36 +25,20 @@ from resolvekit.core.byod.cache import (
 from resolvekit.core.byod.intake import ByodRecord, RecordSchema, normalize_records
 from resolvekit.core.datapack import ByodOverlayMetadata, DataPackLoader, LoadedDataPack
 from resolvekit.core.errors import RecordProblem, RecordsError
-from resolvekit.core.linking import Normalizer
 from resolvekit.core.linking.base_linker import NameLinkKey
 from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
+from resolvekit.core.registry import (
+    builtin_record_rules,
+    record_rules_for,
+)
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
+from resolvekit.shared.build.base_builder import BaseDataPackBuilder
 
 if TYPE_CHECKING:
     from resolvekit.core.datapack import PackContent
+    from resolvekit.core.registry import RecordRules
     from resolvekit.core.store.interface import EntityStore
-    from resolvekit.shared.build.base_builder import BaseDataPackBuilder, ByodWriteMode
-
-
-def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Normalizer]:
-    """Select a builder and its matching build-time normalizer lazily."""
-    if domain == "geo":
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-        from resolvekit.packs.geo.normalizer import GeoNormalizer
-
-        return GeoDataPackBuilder, GeoNormalizer()
-    if domain == "org":
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
-        from resolvekit.packs.org.normalizer import OrgNormalizer
-
-        return OrgDataPackBuilder, OrgNormalizer()
-
-    from resolvekit.core.byod.builder import (
-        GenericDataPackBuilder,
-        _CustomBuildNormalizer,
-    )
-
-    return GenericDataPackBuilder, _CustomBuildNormalizer()
+    from resolvekit.shared.build.base_builder import ByodWriteMode
 
 
 class _CreatingRow(NamedTuple):
@@ -107,6 +91,8 @@ class ByodBuildOutcome(NamedTuple):
 
     Attributes:
         pack_dir: Path to the finished pack directory.
+        private: Whether the directory belongs to the caller, who removes it. A cached
+            build may be shared.
         linked: Rows linked to an existing base entity.
         minted: Rows minted as new entities.
         skipped: Unlinked rows silently dropped (``on_miss="skip"``).
@@ -115,6 +101,7 @@ class ByodBuildOutcome(NamedTuple):
     """
 
     pack_dir: Path
+    private: bool
     linked: int
     minted: int
     skipped: int
@@ -148,7 +135,7 @@ def build_byod_pack(
     Args:
         records: Raw row dicts from ``read_records``.
         schema: Resolved ``RecordSchema`` for the row set.
-        domain: Domain string. Selects the builder and normalizer.
+        domain: Domain string. Its pack declares how records are stored.
         namespace: Entity-ID prefix (e.g. ``"my_cities"``).
         pack_type: ``"base"`` or ``"overlay"``.
         link_on: Ordered list of systems to try for linking.  ``None`` or
@@ -156,7 +143,8 @@ def build_byod_pack(
         on_miss: What to do with a row that does not link: ``"mint"``, ``"skip"``
             or ``"error"``.
         cache: Whether to cache the built pack.  ``False`` builds to a fresh
-            temp dir kept for the resolver's lifetime.
+            temp dir kept for the resolver's lifetime, and so does a pack from
+            outside that declares record rules.
         base_packs: Already loaded base artifact snapshots, in lookup order.
         parents: Prior overlay artifacts in visible composition order.
         borrowed_store: Live read-only catalogue used by public augmentation.
@@ -179,6 +167,9 @@ def build_byod_pack(
     key_options["declared_outputs"] = declared_outputs
     if byod_missing_declared_id:
         key_options["byod_missing_declared_id"] = True
+    rules = record_rules_for(domain)
+    # Nothing in the key identifies the rules of a pack from outside.
+    cache = cache and rules is builtin_record_rules(domain)
 
     base_packs = tuple(base_packs)
     mode: ByodWriteMode = "verified" if borrowed_store is not None else "standalone"
@@ -235,7 +226,9 @@ def build_byod_pack(
             if tally is not None:
                 if verified_pack is not None:
                     verified_pack.assert_unchanged()
-                return ByodBuildOutcome(hit_dir, *_report_fields(tally), verified_pack)
+                return ByodBuildOutcome(
+                    hit_dir, False, *_report_fields(tally), verified_pack
+                )
 
     build_dir, final_dir = prepare_build_dir(key, cache=cache)
 
@@ -245,6 +238,7 @@ def build_byod_pack(
             rows=records,
             schema=schema,
             domain=domain,
+            rules=rules,
             namespace=namespace,
             pack_type=pack_type,
             mode=mode,
@@ -260,7 +254,9 @@ def build_byod_pack(
         )
         verified_pack = validate_output(build_dir)
         if final_dir is None:
-            return ByodBuildOutcome(build_dir, *_report_fields(tally), verified_pack)
+            return ByodBuildOutcome(
+                build_dir, True, *_report_fields(tally), verified_pack
+            )
 
         write_cache_manifest(build_dir, key, tally)
         staged_content = verified_pack.content if verified_pack is not None else None
@@ -273,7 +269,9 @@ def build_byod_pack(
             raise ValueError(f"Published BYOD cache entry is missing: {final_dir}")
         if verified_pack is not None:
             verified_pack.assert_unchanged()
-        return ByodBuildOutcome(final_dir, *_report_fields(winner), verified_pack)
+        return ByodBuildOutcome(
+            final_dir, False, *_report_fields(winner), verified_pack
+        )
     except BaseException:
         shutil.rmtree(build_dir, ignore_errors=True)
         raise
@@ -292,6 +290,7 @@ def _run_build(
     rows: Sequence[dict[str, Any]],
     schema: RecordSchema,
     domain: str,
+    rules: RecordRules,
     namespace: str,
     pack_type: str,
     mode: ByodWriteMode,
@@ -307,8 +306,8 @@ def _run_build(
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
     verified = mode == "verified"
-    builder_cls, normalizer = _builder_for_domain(domain)
-    with builder_cls(output_dir=build_dir) as builder:
+    normalizer = rules.normalizer
+    with BaseDataPackBuilder(output_dir=build_dir) as builder:
         builder.configure_byod(mode, normalizer=normalizer)
         valid_systems = (
             borrowed_store.code_systems() if borrowed_store is not None else None
@@ -351,14 +350,9 @@ def _run_build(
                     return entity_id
             raise RuntimeError("Entity ID allocator exhausted")
 
-        query_normalizer = None
-        may_link = None
-        if domain == "org":
-            from resolvekit.packs.org._company import may_name
-            from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
-
-            query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
-            may_link = may_name
+        query_normalizer = (
+            TextNormalizer(rules.name_profile) if rules.name_profile else None
+        )
 
         def name_forms(name: str) -> tuple[str, ...]:
             stored = normalizer.normalize_name(name)
@@ -386,8 +380,8 @@ def _run_build(
                     current=forms[0],
                     legacy=forms[1],
                     original=canonical_name,
-                    may_link=partial(may_link, canonical_name)
-                    if may_link is not None
+                    may_link=partial(rules.may_link, canonical_name)
+                    if rules.may_link is not None
                     else None,
                 )
             names: list[dict[str, Any]] = [
@@ -492,6 +486,7 @@ def _run_build(
                 datapack_id=datapack_id,
                 source_datasets=[namespace],
                 domain_pack_id=domain,
+                feature_schema_version=rules.feature_schema_version,
                 module_id=namespace,
                 byod_missing_declared_id=byod_missing_declared_id,
                 declared_outputs=declared_outputs,
