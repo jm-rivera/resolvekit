@@ -12,8 +12,6 @@ from resolvekit.core.model import ReasonCode
 from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.specs import Column, EntityType
 
-pytest.importorskip("ahocorasick_rs")
-
 
 def documents():
     return Resolver.from_records(
@@ -132,7 +130,7 @@ def test_default_timeout_does_not_limit_a_country_name_in_the_context():
     ) as resolver:
         named = resolver.parse("Kenya", context={"country": "Kenya"})
         coded = resolver.parse("Kenya", context={"country": "KE"})
-        assert named.dropped_spans
+        assert [hit.entity_id for hit in named.entities] == ["country/KEN"]
         assert named == coded
         assert not named.timed_out
 

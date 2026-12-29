@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-import resolvekit as rk
 from resolvekit import Crosswalk, OutputMissingError, Resolver
 from resolvekit.core.api.output_view import OutputView
 from resolvekit.core.model import ResolutionResult
@@ -120,6 +119,8 @@ def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
     crosswalk = Crosswalk.from_dict({"Frogland": "country/FRA"})
     values = ["Frogland", "Germany"]
     assert r_geo.to("iso3").bulk(values=values, crosswalk=crosswalk) == ["FRA", "DEU"]
+    filled = r_geo.to("iso3").bulk(values=["zzznotacountry"], fill_value="?")
+    assert filled == ["?"]
 
 
 @pytest.mark.parametrize(
@@ -129,9 +130,8 @@ def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
         lambda _: Resolver.from_modules(
             module_ids=["geo.countries"], on_missing="nul", warm=False
         ),
-        lambda _: rk.configure(on_missing="nul"),
     ],
-    ids=["to", "constructor", "configure"],
+    ids=["to", "constructor"],
 )
 def test_unknown_on_missing_is_rejected(r_geo: Resolver, call) -> None:
     with pytest.raises(ValueError, match="on_missing="):

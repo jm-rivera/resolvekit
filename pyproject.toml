@@ -64,9 +64,7 @@ pandas = [
 polars = [
     "polars>=1.0",
 ]
-parsing = [
-    "ahocorasick_rs>=1.0.3,<2.0",
-]
+parsing = []
 baselines = [
     "spacy>=3.7,<4.0",
 ]

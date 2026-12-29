@@ -19,7 +19,12 @@ from typing import TYPE_CHECKING, Annotated, Literal, cast
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic_core import from_json
 
-from resolvekit.capabilities._declarations import Matcher, Selection
+from resolvekit.capabilities._declarations import (
+    ConfidenceThreshold,
+    DefaultMatching,
+    Matcher,
+    Selection,
+)
 from resolvekit.capabilities._saved import (
     MatcherBindingError,
     matchers_by_name,
@@ -65,7 +70,9 @@ class _BundleOptions(BaseModel):
     default_timeout: float | None
     default_to: str | list[str] | None
     on_missing: Literal["auto", "raise", "null"]
-    confidence_threshold: float | None
+    # Read from bundles that an earlier development version exported. It stays
+    # in the dump so that their options digest still matches.
+    confidence_threshold: float | None = None
     capabilities: Selection | None
     normalizer: NormalizationProfile | None
     sentinels: list[str] | None
@@ -87,7 +94,6 @@ class _BundleOptions(BaseModel):
             if isinstance(options.default_to, tuple)
             else options.default_to,
             on_missing=options.on_missing,
-            confidence_threshold=options.confidence_threshold,
             # Validation leaves out the functions of matchers and rejects
             # declarations that have no JSON form.
             capabilities=cast("Selection | None", options.capabilities),
@@ -104,9 +110,15 @@ class _BundleOptions(BaseModel):
         return hashlib.sha256(canonical_json(self.model_dump(mode="json"))).hexdigest()
 
     def open_options(self, matchers: Mapping[str, Matcher]) -> OpenOptions:
-        if self.capabilities is not None and self.confidence_threshold is not None:
-            raise BundleError(
-                "Bundle contains conflicting threshold and capability settings"
+        capabilities = restore_matchers(self.capabilities, matchers)
+        if self.confidence_threshold is not None:
+            if capabilities is not None:
+                raise BundleError(
+                    "Bundle contains conflicting threshold and capability settings"
+                )
+            capabilities = (
+                DefaultMatching(),
+                ConfidenceThreshold(self.confidence_threshold),
             )
         return OpenOptions(
             routing_mode=self.routing_mode,
@@ -128,8 +140,7 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=restore_matchers(self.capabilities, matchers),
-            confidence_threshold=self.confidence_threshold,
+            capabilities=capabilities,
         )
 
 

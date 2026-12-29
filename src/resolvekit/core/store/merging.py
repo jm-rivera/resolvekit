@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set,
+)
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
@@ -92,18 +100,53 @@ def visible_code_systems(
                             systems.add(system)
                             break
         else:
-            for group in batched(store.all_entity_ids(), 256):
-                ids = set(group)
-                allowed = {
-                    entity_id
-                    for base in bases
-                    for entity_id in base.entity_types_by_id(ids)
-                }
-                for entity in store.bulk_get_entities(list(allowed)).values():
-                    systems.update(entity.codes_dict.keys() & missing)
-                if missing <= systems:
-                    break
+            systems |= _visible_names(
+                store, bases, missing, lambda entity: entity.codes_dict
+            )
     return frozenset(systems)
+
+
+def visible_attribute_names(
+    stores: Sequence[EntityStore], policies: Sequence[OverlayPolicy | None]
+) -> frozenset[str]:
+    """Return attribute names with at least one visible owner in the catalogue."""
+    layers = list(zip(stores, policies, strict=True))
+    bases = [store for store, policy in layers if policy is None]
+    restricted = [
+        store
+        for store, policy in layers
+        if policy is not None and not policy.allow_new_entities
+    ]
+    names: set[str] = set()
+    for store in stores:
+        if store not in restricted:
+            names |= store.attribute_names()
+    for store in restricted:
+        if missing := store.attribute_names() - names:
+            names |= _visible_names(
+                store, bases, missing, lambda entity: entity.attributes
+            )
+    return frozenset(names)
+
+
+def _visible_names(
+    store: EntityStore,
+    bases: Sequence[EntityStore],
+    wanted: Set[str],
+    names_of: Callable[[EntityRecord], Mapping[str, object]],
+) -> set[str]:
+    """Return the *wanted* names on entities of *store* that a base also holds."""
+    found: set[str] = set()
+    for group in batched(store.all_entity_ids(), 256):
+        ids = set(group)
+        allowed = {
+            entity_id for base in bases for entity_id in base.entity_types_by_id(ids)
+        }
+        for entity in store.bulk_get_entities(list(allowed)).values():
+            found |= names_of(entity).keys() & wanted
+        if wanted <= found:
+            break
+    return found
 
 
 def bounded_merged_suggest_name_count(
@@ -1006,3 +1049,7 @@ class MergingCompositeStore(EntityStore):
     def code_systems(self) -> frozenset[str]:
         """Return the code vocabulary of the visible catalogue."""
         return visible_code_systems(self._stores, self._overlay_policies)
+
+    def attribute_names(self) -> frozenset[str]:
+        """Return the attribute names of the visible catalogue."""
+        return visible_attribute_names(self._stores, self._overlay_policies)

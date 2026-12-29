@@ -1,7 +1,16 @@
-"""Public re-export module for Tier 3 custom-pack authors.
+"""Low-level names for code that works with the matching pipeline.
 
-Import from here rather than from internal engine/store modules.
-All names in ``__all__`` are covered by the v1 stability guarantee.
+To add your own matching, use :class:`resolvekit.capabilities.Matcher`. It is the
+supported extension point.
+
+This module has no stability guarantee. The built-in domains also use parts that
+it does not export. These names may change or be removed in any release:
+``CandidateEvidence``, ``CandidateSource``, ``Constraint``, ``ConstraintRole``,
+``EntityStore``, ``FeatureExtractor``, ``FeatureVector``, ``FeaturesV1``,
+``GenerationContext``, ``Scorer``, ``SourcePhase`` and ``TraceSink``.
+
+``EntityRecord`` and ``MatchTier`` are the public types that
+:mod:`resolvekit.types` exports.
 """
 
 from resolvekit.core.engine.interfaces import (

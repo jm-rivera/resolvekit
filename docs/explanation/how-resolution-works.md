@@ -71,7 +71,7 @@ The pipeline runs several sources in order and merges the results before scoring
 
 Only names that your context allows count, and in `snap()` only those of the candidates. `"GEORGIA"` with `country="US"` is the state, because the country is out of scope. A place keeps its name against an organization or custom entity in two cases: you gave the place that name as an alias, or `min_tier` or `prefer_types` does not accept the other match. `prefer_types="geo.city"` reads `"IRENA"` as the town.
 
-An acronym that is missing from the loaded data can therefore match a town: with city data, `"SWIFT"` resolves to the town of Swift. When a column holds one kind of name, say so. Pass `entity_types` with organization types, or `domain="org"` on a resolver with explicit routing, to leave places out. Pass `entity_types` with place types to accept a name at every level you list, including admin3 to admin5, and names typed without their accents.
+An acronym that is missing from the loaded data can therefore match a town: with city data, `"SWIFT"` resolves to the town of Swift. When a column holds one kind of name, say so. Pass `entity_types` with organization types, or `domain="org"`, to leave places out. Pass `entity_types` with place types to accept a name at every level you list, including admin3 to admin5, and names typed without their accents.
 
 **Unaccented names** — for places, when no stored name equals the input, compares it with the accented names after removing accents from both. `"Turkiye"` finds `"Türkiye"` and `"Lodz"` finds `"Łódź"`. The match tier is `fuzzy`, and the result has `is_spelling_correction=True`, as for a corrected typo. A missing accent does not count as a wrong letter, so names of any length above three letters are accepted. All forms of an apostrophe count as the same character, and so do all forms of a dash. A name that differs from the input only in these is not marked as a correction. Inputs of three letters or fewer are left out, because they read as codes. `warm()` reads the accented names from the data. Otherwise the first query that is not an exact match does, which takes a few seconds with every admin and city pack loaded and can overrun `timeout=`. This source is part of `FuzzyMatching()`.
 
@@ -130,23 +130,23 @@ Each candidate gets a feature vector, then a confidence score in `[0, 1]`.
 
 Features include: whether there was an exact code or name hit, edit-distance similarity, query length, candidate prominence (a pre-computed relevance weight in the data), retrieval rank, and others. The scorer combines these into a raw score and then applies calibration to produce the final confidence.
 
-Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). You'll see approximately:
+Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). For country names you'll see approximately:
 
 | Match tier | Typical confidence |
 |---|---|
 | `exact_code` | ~0.96 |
-| `exact_name` | ~0.93 |
-| `fts` (accent-stripped or partial) | ~0.84 |
-| `fuzzy` | varies; often 0.70–0.88 |
+| `exact_name` | ~0.94 |
+| `fts` (partial or reordered) | varies; often 0.76–0.93 |
+| `fuzzy` (one wrong letter) | varies; often 0.87–0.95 |
 
-These aren't guarantees — the scorer weights multiple features — but the ordering is stable: code matches score higher than name matches, which score higher than fuzzy matches.
+The scorer weights several features, so these values are not guaranteed. For one entity, a code usually scores above the correct name, and the correct name above a misspelling. A misspelling of one name can score above another name typed correctly.
 
 !!! info "Why"
     We calibrate confidence rather than leaving it as raw similarity so that scores for different query types can be compared. A raw rapidfuzz score of `0.90` for a three-character query is much weaker evidence than `0.90` for a fifteen-character query; calibration accounts for this.
 
 ## Decision
 
-After scoring, a match must pass three checks:
+After scoring, a match must pass four checks:
 
 1. **Threshold** — the top candidate's confidence must be at or above the per-pack threshold (~0.70 for bundled packs). Below this, the result is `no_match`, with the near-miss confidence attached so you can distinguish a genuine miss from a bad input.
 
@@ -154,9 +154,13 @@ After scoring, a match must pass three checks:
 
 3. **Typed length** — a match that rests on a spelling correction needs enough typed text. One wrong letter needs at least five letters, and two need at least nine. Swapping two neighbouring letters counts as one, and a missing or extra accent as none. The length is the number of letters in the normalized text, including combining marks such as Hindi vowel signs, without spaces, digits or punctuation. Text that only lacks letters of the corrected name, or is the start of a name, is accepted at any length. `"Taiw"` and `"Swed"` are examples.
 
+4. **Whole name** — a full-text match to an organization, or to a group or statistical region such as "Landlocked Developing Countries", needs enough of one stored name. The text passes when the words it leaves out identify nothing: function words, legal forms such as "Inc" and "Group", and "countries". It also passes with at least three identifying words of the name and at least half of them. `"Canon"` finds Canon Inc., and `"Croatian Civil Aviation"` finds the Croatian Civil Aviation Agency. `"Aviation"` and `"Civil aviation"` do not. A bracket at the end of an organization's name can be left out, so `"Resources for the Future"` finds Resources for the Future (RFF). Initials can be typed with spaces, as in `"U S Census Bureau"`. A company, or a record of your own with the default type `org`, is also found by the first words of its name: `"Samsung"` finds Samsung Electronics, `"Toyota"` is ambiguous between several companies, and `"Manufacturing"` does not find Taiwan Semiconductor Manufacturing. A country or place can still be found by part of its name, as in `"Czech"`.
+
+A partial name that fails the fourth check is never the answer. If it would have won, another candidate that passes every check is the answer. If there is none, the result is `no_match` with the reason `partial_name`, and lists the names that contain the text. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first.
+
 A correction that fails the third check is never the answer, but it still competes. If it would have won, the result is `no_match` with the reason `weak_spelling_correction`, and it stays first in `result.candidates`. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first. This holds within a pack and across packs. An exact match in another pack still wins.
 
-The same checks apply to every pack, including custom data. `snap()` and `suggest()` do not apply the third one, and `parse(correct_spelling=True)` has stricter limits of its own.
+The first three checks apply to every pack, including custom data, and the fourth to the geo and org domains. `snap()` and `suggest()` do not apply the third and fourth, and `parse(correct_spelling=True)` has stricter limits of its own.
 
 When no pack finds a match, the result comes from the pack with the most confident candidate, with that pack's reason. If no candidate has a confidence, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
 
@@ -164,7 +168,7 @@ The three outcomes map directly to `result.status`:
 
 - `resolved` — one clear winner above threshold with sufficient gap
 - `ambiguous` — multiple candidates above threshold, gap too small
-- `no_match` — no candidate above threshold, a correction of text that is too short, or sentinel blocked
+- `no_match` — no candidate above threshold, a correction of text that is too short, only part of a name, or sentinel blocked
 
 ```python
 import resolvekit as rk
@@ -185,6 +189,11 @@ rk.resolve("zzznotacountry").status  # no_match
 result = rk.resolve("Belatrsu")
 result.reasons                     # (ReasonCode.WEAK_SPELLING_CORRECTION,)
 result.candidates[0].entity_id     # country/BLR
+
+# No match: one word of an agency's name
+result = rk.resolve("Aviation")
+result.reasons                     # (ReasonCode.PARTIAL_NAME,)
+result.candidates[0].entity_id     # org/oecd:agency:HRV:29
 ```
 
 ## Prominence-based tiebreaking
@@ -193,7 +202,7 @@ result.candidates[0].entity_id     # country/BLR
 
 When two candidates have similar feature scores, a prominence difference in the data can tip the decision toward resolved. "Paris" without context would otherwise tie or produce ambiguity between Paris, France and Paris, Texas; with the remote geo data loaded (admin1 through cities), the city-level prominence score — derived from Data Commons population counts — gives Paris, France a gap wide enough to resolve cleanly.
 
-This only affects cases where one candidate is substantially more prominent than the rest. Genuinely evenly-matched names — "Congo" (two countries of similar size), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
+This only affects cases where one candidate is substantially more prominent than the rest. Names whose candidates still score close together — "Congo" (two countries, at 0.941 and 0.934), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
 
 - **Dominant entity beats obscure peers** — bare "Paris" resolves to Paris, France with remote geo data; bare "Sudan" resolves to the country, not Sudan, Texas (even with bundled data).
 - **Genuinely ambiguous names stay `AMBIGUOUS`** — prominence doesn't force a wrong answer; it only resolves when the gap is real.
@@ -220,7 +229,7 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 93.3%
+Confidence: 95.5%
 Reasons: exact_name_match
 Pack: geo
 Match Tier: exact_name
@@ -243,7 +252,9 @@ Match Details:
     - very close edit-distance match
 ```
 
-`"United States"` resolves at 93.3% via `exact_name` rather than ~96% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+
+If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
 
 Verbosity levels are `"minimal"` (status + entity_id + confidence), `"standard"` (adds sources, features, and alternatives), and `"full"` (adds trace events and timing).
 
@@ -260,7 +271,7 @@ This makes resolvekit suitable for reproducible pipelines: the same CSV processe
 ??? abstract "Under the hood"
     The pipeline is implemented in `resolvekit.core.engine`. `PipelineRunner` orchestrates candidate generation, constraint application, feature extraction, and scoring. `ThresholdDecisionPolicy` implements the threshold + gap decision. The scorer gives each pack's candidates a score. For geographic data, coefficients fitted on labelled resolution outcomes put it on its final scale.
 
-    The multi-pack `Resolver` (returned by `Resolver.auto()`) runs each domain pack's pipeline independently and merges results before returning. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins.
+    The multi-pack `Resolver` (returned by `Resolver.auto()`) runs each domain pack's pipeline independently and merges results before returning. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins. If the pipeline of any pack that ran fails, the merged result has the status `error` and the reasons of the failed pack, because that pack could have held a better match.
 
 ## parse() and the same pipeline
 

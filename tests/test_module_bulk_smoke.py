@@ -26,7 +26,7 @@ def test_module_bulk_does_not_raise_type_error() -> None:
     mock_resolver = _make_resolver_mock()
 
     with patch("resolvekit._convenience._get_default", return_value=mock_resolver):
-        rk.bulk(values=["United States"], to="iso3")
+        rk.bulk(values=["United States"], to="iso3", fill_value="?")
 
     mock_resolver.bulk.assert_called_once()
     call_kwargs = mock_resolver.bulk.call_args.kwargs
@@ -34,9 +34,9 @@ def test_module_bulk_does_not_raise_type_error() -> None:
     assert call_kwargs["values"] == ["United States"]
     # to= is forwarded as UNSET-converted — "iso3" is not UNSET so it passes through
     assert call_kwargs["to"] == "iso3"
-    # Must NOT pass include_entity or timeout (never part of bulk signature)
+    assert call_kwargs["fill_value"] == "?"
+    # include_entity is not an option of Resolver.bulk().
     assert "include_entity" not in call_kwargs
-    assert "timeout" not in call_kwargs
 
 
 def test_module_bulk_output_record_dispatches() -> None:

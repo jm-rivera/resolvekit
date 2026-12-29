@@ -36,6 +36,7 @@ from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
     EXACT_TIERS,
     build_candidate_summary,
+    candidate_reported_tier,
     derive_candidate_match_tier,
     is_literal_exact,
     is_weak_correction,
@@ -207,25 +208,6 @@ class PipelineRunner:
         """Close the underlying store."""
         if self._store is not None:
             self._store.close()
-
-    def apply_confidence_threshold(self, *, threshold: float) -> bool:
-        """Set confidence_threshold on the decision policy if it supports one.
-
-        Args:
-            threshold: New minimum calibrated score for RESOLVED results.
-
-        Returns:
-            True if the policy was updated, False if the policy does not
-            expose a confidence_threshold (caller may wish to warn).
-        """
-        from resolvekit.core.engine.decision import (
-            ThresholdDecisionPolicy,
-        )  # local to avoid circular
-
-        if isinstance(self._decision_policy, ThresholdDecisionPolicy):
-            self._decision_policy.confidence_threshold = threshold
-            return True
-        return False
 
     @property
     def trace_sink(self) -> TraceSink:
@@ -530,6 +512,11 @@ class PipelineRunner:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
 
+    @cached_property
+    def available_attributes(self) -> frozenset[str]:
+        """Return the names of all entity attributes in this pack's store."""
+        return self._view.available_attributes()
+
     def get_reverse_relations(
         self,
         *,
@@ -611,8 +598,7 @@ class PipelineRunner:
     def store_for_domain(self, domain: str) -> EntityStore:
         """Return the EntityStore for the given domain.
 
-        Single-pack runners hold exactly one store; the domain must match this
-        runner's pack ID (exact or prefix) or ``ValueError`` is raised.
+        A single-pack runner holds one store, so *domain* must equal its pack ID.
 
         Raises:
             ValueError: If the runner has no store or the domain doesn't match.
@@ -621,9 +607,7 @@ class PipelineRunner:
             raise ValueError(
                 f"Cannot find EntityStore for domain '{domain}': runner has no store"
             )
-        if self._pack_id is not None and (
-            self._pack_id == domain or self._pack_id.startswith(domain)
-        ):
+        if self._pack_id is not None and self._pack_id == domain:
             return self._store
         raise ValueError(
             f"Cannot find EntityStore for domain '{domain}'. "
@@ -1215,12 +1199,13 @@ class PipelineRunner:
         *,
         truncated: MatchTier | None,
     ) -> ResolutionResult:
-        """Decide on scored candidates, without accepting a weak correction.
+        """Decide on scored candidates, without accepting one that must be refused.
 
-        A weak correction still counts as a rival. The result is no match when it
-        wins, or when it ties only with other weak ones, and it stays the first
-        candidate. The result is ambiguous when it ties with another candidate,
-        which is then listed before it.
+        A weak spelling correction and a name of which the text is only a part are
+        refused. They still count as rivals. The result is no match when one wins,
+        or when it ties only with others like it, and it stays the first candidate.
+        The result is ambiguous when it ties with an acceptable candidate, which is
+        then listed before it.
 
         Args:
             query: The query, normalized for this pack.
@@ -1237,44 +1222,107 @@ class PipelineRunner:
             return result
 
         typed = query.normalized.normalized
-        weak = {
-            c.entity_id
-            for c in candidates
-            if is_weak_correction(typed, c)
-            and not self._starts_a_name(typed, c.entity_id)
-        }
-        if not weak or (result.is_resolved and result.entity_id not in weak):
+        partial = self._partial_names(typed, candidates, result)
+
+        def is_weak(candidate: Candidate) -> bool:
+            return is_weak_correction(typed, candidate) and not self._starts_a_name(
+                typed, candidate.entity_id
+            )
+
+        # Only the winner matters to a resolved result, so test it first.
+        if (
+            result.is_resolved
+            and result.entity_id not in partial
+            and not any(
+                is_weak(c) for c in candidates if c.entity_id == result.entity_id
+            )
+        ):
+            return result
+        refused = partial | {c.entity_id for c in candidates if is_weak(c)}
+        if not refused:
             return result
 
+        others = [c for c in candidates if c.entity_id not in refused]
+        if result.entity_id in partial and others:
+            found = self._verdict(
+                query, context, others, NullTraceSink(), truncated=truncated
+            )
+            if found.is_resolved or found.is_ambiguous:
+                ahead = {c.entity_id for c in found.candidates}
+                parts = [c for c in result.candidates if c.entity_id not in ahead]
+                found = found.model_copy(
+                    update={"candidates": (*found.candidates, *parts)}
+                )
+                found._rejected_ids = frozenset(refused)
+                return found
+
         if result.is_ambiguous:
-            # Leave out the other weak corrections to see what the leader ties with.
+            # Leave out the other refused candidates to see what the leader ties with.
             leader = candidates[0]
-            rivals = [c for c in candidates if c is leader or c.entity_id not in weak]
+            rivals = [
+                c for c in candidates if c is leader or c.entity_id not in refused
+            ]
             tie = self._verdict(
                 query, context, rivals, NullTraceSink(), truncated=truncated
             )
-            if tie.entity_id not in weak:
-                listed = sorted(result.candidates, key=lambda c: c.entity_id in weak)
-                result = result.model_copy(update={"candidates": tuple(listed)})
-                result._rejected_ids = frozenset(weak)
+            if tie.entity_id not in refused:
+                # A long list may have cut off what the leader ties with.
+                listed = [c for c in tie.candidates if c.entity_id not in refused]
+                listed += [c for c in result.candidates if c.entity_id in refused]
+                update = {"candidates": tuple(listed[: len(result.candidates)])}
+                result = result.model_copy(update=update)
+                result._rejected_ids = frozenset(refused)
                 return result
 
-        emit_decision(
-            trace,
-            ResolutionStatus.NO_MATCH,
-            reason=ReasonCode.WEAK_SPELLING_CORRECTION,
+        leader_id = result.entity_id or candidates[0].entity_id
+        reason = (
+            ReasonCode.PARTIAL_NAME
+            if leader_id in partial
+            else ReasonCode.WEAK_SPELLING_CORRECTION
         )
+        emit_decision(trace, ResolutionStatus.NO_MATCH, reason=reason)
         rejected = result.model_copy(
             update={
                 "status": ResolutionStatus.NO_MATCH,
                 "entity_id": None,
                 "confidence": candidates[0].scores.calibrated_score,
-                "reasons": (ReasonCode.WEAK_SPELLING_CORRECTION,),
+                "reasons": (reason,),
                 "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
             }
         )
-        rejected._rejected_ids = frozenset(weak)
+        rejected._rejected_ids = frozenset(refused)
+        rejected._part_of_several = result.is_ambiguous and leader_id in partial
         return rejected
+
+    def _partial_names(
+        self, typed: str, candidates: list[Candidate], result: ResolutionResult
+    ) -> set[str]:
+        """Return the text-search matches that *typed* does not identify.
+
+        Entities are read only when such a match won or tied.
+        """
+        found = [
+            c.entity_id
+            for c in candidates
+            if candidate_reported_tier(c) is MatchTier.FTS
+        ]
+        if not found or (result.is_resolved and result.entity_id not in found):
+            return set()
+        entities = self._require_store().bulk_get_entities(found)
+        return {
+            entity_id
+            for entity_id, entity in entities.items()
+            if not any(
+                self._decision_policy._text_identifies(
+                    typed, stored, entity.entity_type
+                )
+                for stored in (
+                    entity.canonical_name_norm,
+                    *(name.value_norm for name in entity.names),
+                    *(code.value_norm for code in entity.codes),
+                )
+            )
+        }
 
     def _starts_a_name(self, typed: str, entity_id: str) -> bool:
         """Tell whether *typed* is the start of a name of the entity.

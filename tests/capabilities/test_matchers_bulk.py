@@ -185,6 +185,30 @@ def test_matcher_time_is_not_charged_to_rows():
         assert ids(rows) == ["co/A17", None]
 
 
+@pytest.mark.parametrize("context", [None, {"entity_types": [["company"], ["fund"]]}])
+def test_matcher_time_counts_towards_the_budget_of_the_call(context):
+    function = Register({"zzqx": [A17]}, delay=0.4)
+    with catalogue(exact(function, batch_size=1)) as resolver:
+        rows = resolver.bulk(
+            values=["zzqx", "Beetle Tools"],
+            context=context,
+            on_error="null",
+            timeout=0.3,
+        ).source
+        assert [row.reasons for row in rows] == [(ReasonCode.TIMEOUT,)] * 2
+        # No further batch is sent after the deadline.
+        assert function.calls == [["zzqx"]]
+
+
+@pytest.mark.parametrize("values", [[], [None]])
+def test_a_budget_does_not_hide_an_unknown_country(values):
+    with (
+        Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        pytest.raises(ValueError, match="Nowhereland"),
+    ):
+        resolver.bulk(values=values, context={"country": "Nowhereland"}, timeout=30)
+
+
 @pytest.mark.parametrize("default_timeout", [None, 30])
 def test_a_country_name_in_the_context_filters_before_the_question(default_timeout):
     function = Register({"France": [Match(id="country/FRA", score=1)]})
@@ -195,10 +219,10 @@ def test_a_country_name_in_the_context_filters_before_the_question(default_timeo
         capabilities=[DefaultMatching(), inexact(function)],
     ) as resolver:
         rows = resolver.bulk(values=["France", "Kenya"], context={"country": "Kenya"})
-        # Neither country lies within Kenya, so both texts have no stored owner.
-        assert function.calls == [["France", "Kenya"]]
+        # France is outside Kenya, so its text has no stored owner.
+        assert function.calls == [["France"]]
         assert rows.source[0].reasons != (ReasonCode.EXACT_NAME_MATCH,)
-        assert ids(rows)[0] is None
+        assert ids(rows) == [None, "country/KEN"]
 
 
 def test_a_row_that_cannot_be_prepared_reports_its_own_error():
