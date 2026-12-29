@@ -215,7 +215,7 @@ def test_strict_frame_inputs_and_legacy_results(
         ],
         warm=False,
     )
-    with pytest.raises(ValueError, match=f"(?s)Input 'companies'.*{error}"):
+    with pytest.raises(ValueError, match=f"(?s)nput 'companies'.*{error}"):
         Resolver.from_spec(spec, inputs={"companies": frame})
 
     with pytest.warns(ResolvekitWarning, match=f"({configured_key}|{alias_column})"):

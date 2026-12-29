@@ -778,6 +778,7 @@ def normalize_records(
     problems: list[RecordProblem] = []
     first_rows: dict[str, int] = {}
     for index, row in enumerate(rows):
+        usable = True
         try:
             record = schema.row_to_record(row)
         except ValueError as exc:
@@ -789,6 +790,7 @@ def normalize_records(
                 RecordProblem(index, column, "invalid_value", message)
                 for column, message in faults
             )
+            usable = False
             seed, name = schema.identity(row)
         else:
             records.append(record)
@@ -797,15 +799,22 @@ def normalize_records(
             continue
         if name is None:
             problems.append(_empty_name(index, schema.names))
-        if seed is not None and (first := first_rows.setdefault(seed, index)) != index:
+            usable = False
+        if seed is None:
+            continue
+        if (first := first_rows.get(seed)) is not None:
             problems.append(
                 RecordProblem(
                     index,
                     schema.id,
                     "repeated_id",
                     f"ID {seed!r} is already used by record {first}",
+                    same_as=first,
                 )
             )
+        elif usable:
+            # Without the reported records, the others make a table that loads.
+            first_rows[seed] = index
     if problems:
         raise RecordsError(problems)
     return records

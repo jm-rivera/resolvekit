@@ -198,6 +198,7 @@ def build_byod_pack(
     try:
         tally = _run_build(
             records=normalized,
+            id_column=schema.id,
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
@@ -242,6 +243,7 @@ def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
 def _run_build(
     *,
     records: list[ByodRecord],
+    id_column: str | None,
     domain: str,
     namespace: str,
     pack_type: str,
@@ -272,7 +274,8 @@ def _run_build(
         ambiguous = 0
         errors: list[str] = []
         problems: list[RecordProblem] = []
-        created_ids: dict[str, None] = {}
+        # The first row of each new entity, and the names that it has so far.
+        created: dict[str, tuple[int, set[str]]] = {}
 
         reserved_seeds = {
             seed for record in records if (seed := record.entity_id_seed) is not None
@@ -382,8 +385,23 @@ def _run_build(
                 linked += 1
             elif result.action == "mint":
                 minted += 1
-                if result.entity_id is not None:
-                    created_ids[result.entity_id] = None
+                assert result.entity_id is not None
+                first, known = created.setdefault(
+                    result.entity_id, (row_index, set(forms))
+                )
+                if forms and known.isdisjoint(forms):
+                    # Only the first name would be stored.
+                    problems.append(
+                        RecordProblem(
+                            row_index,
+                            id_column,
+                            "repeated_id",
+                            f"ID {record.entity_id_seed!r} is already used by record "
+                            f"{first}, under another name",
+                            same_as=first,
+                        )
+                    )
+                known.update(name["value_norm"] for name in names)
             elif on_miss == "error":
                 assert result.status != "linked"
                 problems.append(
@@ -411,7 +429,7 @@ def _run_build(
                 version=1,
                 base=tuple(pack.content for pack in base_packs),
                 parents=tuple(pack.content for pack in parents),
-                created_ids=tuple(created_ids),
+                created_ids=tuple(created),
             )
             builder.build_overlay_metadata(
                 datapack_id=f"{namespace}-byod-{identity[:24]}",

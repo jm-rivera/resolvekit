@@ -98,7 +98,33 @@ except RecordsError as error:
     # [(1, 'name', 'empty_name'), (2, 'id', 'repeated_id')]
 ```
 
-To give one entity several aliases, put a list in the alias column of one record.
+The message counts the problems of each kind, and gives the first records:
+
+```text
+RecordsError: 202 problems in the records:
+  164 empty names in 'supplier': records 238, 340, 502, 511, 640, ...
+  37 repeated IDs in 'supplier_id': records 1011 (same as 1010), 1034 (same as 1012), ...
+  record 161: attribute column 'rating' must contain a finite scalar value, got float
+```
+
+To load a table without these records, drop them. Of the records with one ID, this
+keeps the first that can be used:
+
+```python
+except RecordsError as error:
+    rows = df.drop(index=df.index[[p.row for p in error.problems]])
+    suppliers = Resolver.from_records(rows, name="supplier", id="supplier_id")
+```
+
+A name in a dropped record can then match another entity, so check what you drop.
+
+To give one entity several names, such as one for each language, put a list in the
+alias column of one record:
+
+```python
+rows = [{"id": "C1", "name": "Aster Marine", "other": ["Aster Maritime", "Áster"]}]
+Resolver.from_records(rows, name="name", id="id", aliases="other")
+```
 
 **`codes` — list vs dict form.** Pass a list when the column name is also the system
 name you want to query by:
