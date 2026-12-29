@@ -43,6 +43,7 @@ from resolvekit.capabilities import (
     DefaultMatching,
     Matcher,
     ResolverProfile,
+    ResolverSettings,
 )
 from resolvekit.capabilities._compiler import (
     BoundMatcher,
@@ -1260,9 +1261,35 @@ class Resolver:
             )
         return declarations
 
+    def _profile_settings(self) -> ResolverSettings:
+        """Describe the open options. The loader calls this once, on opening."""
+        options = self._options
+        normalizer = self._normalizer
+        blocklist = options.sentinel_blocklist
+        # A subclass can block by any rule, so only the built-in class is counted.
+        if blocklist is None:
+            size, default = 0, False
+        elif type(blocklist) is SentinelBlocklist:
+            size = len(blocklist._blocked)
+            default = blocklist._blocked == DEFAULT_BLOCKLIST._blocked
+        else:
+            size, default = None, False
+        return ResolverSettings(
+            routing_mode=options.routing_mode,
+            max_query_length=options.max_query_length,
+            default_timeout=options.default_timeout,
+            default_to=options.default_to,
+            on_missing=options.on_missing,
+            normalizer=normalizer._profile
+            if type(normalizer) is TextNormalizer
+            else type(normalizer).__name__,
+            blocklist_size=size,
+            default_blocklist=default,
+        )
+
     @property
     def profile(self) -> ResolverProfile:
-        """Show effective matching behaviour without loading additional indexes."""
+        """Show matching behaviour and settings without loading more indexes."""
         if self._profile is None:
             raise ValueError("An injected runner has no compiled profile")
         return self._profile

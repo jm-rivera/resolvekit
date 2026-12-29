@@ -27,6 +27,7 @@ from resolvekit.capabilities._profile import (
     Feature,
     MatcherProfile,
     ResolverProfile,
+    ResolverSettings,
 )
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
@@ -127,9 +128,10 @@ class CompiledCapabilities:
         self,
         packs: Mapping[str, DomainPack],
         *,
+        settings: ResolverSettings | None = None,
         decision_policies: Mapping[str, DecisionPolicy] | None = None,
     ) -> ResolverProfile:
-        """Read the score basis and threshold from the effective pack policies."""
+        """Add the settings and each effective pack's score basis and threshold."""
         profiles = dict(self.profile.domains)
         for domain, pack in packs.items():
             scorer = pack.scorer
@@ -154,7 +156,7 @@ class CompiledCapabilities:
                     else None
                 ),
             )
-        return replace(self.profile, domains=profiles)
+        return replace(self.profile, domains=profiles, settings=settings)
 
 
 @dataclass(frozen=True, slots=True)

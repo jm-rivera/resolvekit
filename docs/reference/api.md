@@ -1319,6 +1319,23 @@ Describes one custom matcher of a domain. `resolver.profile.for_domain(domain).m
 
 ---
 
+### `ResolverSettings` { #resolversettings }
+
+The options a resolver was opened with that apply to all its domains. `resolver.profile.settings` is one of these.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `routing_mode` | `RoutingMode` | How queries are dispatched across domains. |
+| `max_query_length` | `int` | Length at which a query is truncated. |
+| `default_timeout` | `float \| None` | Time budget of a call without `timeout=`, in seconds. |
+| `default_to` | `str \| tuple[str, ...] \| None` | Output of a call without `to=`. A tuple is a fallback chain. |
+| `on_missing` | `"raise" \| "null" \| "auto"` | Miss policy of `default_to`. |
+| `normalizer` | `NormalizationProfile \| str` | Normalization profile of a `TextNormalizer`, or the class name of a custom normalizer. Each domain also applies its own normalization. |
+| `blocklist_size` | `int \| None` | Number of blocked forms. `0` means the blocklist is off, and `None` that a custom blocklist class decides what is blocked. |
+| `default_blocklist` | `bool` | Whether the blocked forms are the default ones. |
+
+---
+
 ### `SentinelBlocklist` { #sentinelblocklist }
 
 ```python

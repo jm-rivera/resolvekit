@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from resolvekit.core.engine.router import RoutingMode
+    from resolvekit.core.util.normalization import NormalizationProfile
 
 type Availability = Literal[
     "available", "unavailable", "conditional", "unknown", "partial"
@@ -59,14 +63,46 @@ class DomainProfile:
 
 
 @dataclass(frozen=True, slots=True)
+class ResolverSettings:
+    """The options a resolver was opened with that apply to all its domains.
+
+    Attributes:
+        routing_mode: How queries are dispatched across domains.
+        max_query_length: Length at which a query is truncated.
+        default_timeout: Time budget of a call without ``timeout=``, in seconds.
+        default_to: Output of a call without ``to=``. A tuple is a fallback chain.
+        on_missing: Miss policy of ``default_to``.
+        normalizer: Normalization profile of a ``TextNormalizer``, or the class
+            name of a custom normalizer. Each domain also applies its own
+            normalization.
+        blocklist_size: Number of blocked forms. 0 means the blocklist is off,
+            and ``None`` that a custom blocklist class decides what is blocked.
+        default_blocklist: Whether the blocked forms are the default ones.
+    """
+
+    routing_mode: RoutingMode
+    max_query_length: int
+    default_timeout: float | None
+    default_to: str | tuple[str, ...] | None
+    on_missing: Literal["raise", "null", "auto"]
+    normalizer: NormalizationProfile | str
+    blocklist_size: int | None
+    default_blocklist: bool
+
+
+@dataclass(frozen=True, slots=True)
 class ResolverProfile:
-    """Configured behavior across a resolver's domains."""
+    """Configured behavior across a resolver's domains.
+
+    ``settings`` is set on every ``Resolver.profile``.
+    """
 
     domains: Mapping[str, DomainProfile]
     parsing: Feature
     explicit_code_lookup: Feature
     suggestions: Feature
     custom_matching: Feature
+    settings: ResolverSettings | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "domains", MappingProxyType(dict(self.domains)))
