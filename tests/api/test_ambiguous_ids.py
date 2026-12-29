@@ -65,3 +65,8 @@ def test_every_printed_ministry_has_its_country():
         for candidate, line in zip(result.candidates, lines, strict=False):
             country = resolver.entity(candidate.entity_id).relations[0].target_id
             assert resolver.entity(country).canonical_name in line
+        for hit in resolver.diagnostics.search("Ministry of Health"):
+            entity = resolver.entity(hit.entity_id)
+            if entity.relations:
+                country = resolver.entity(entity.relations[0].target_id)
+                assert hit.parent_name == country.canonical_name

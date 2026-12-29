@@ -6,7 +6,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.api.query.context import _normalize_domain
-from resolvekit.core.engine.enrichment import derive_parent_context
+from resolvekit.core.engine.enrichment import derive_parent_context, first_found
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import ResolutionStatus
 
@@ -162,7 +162,10 @@ def _ranked_records(
             continue
         for entity_id, entity in source.bulk_get_entities(ids).items():
             records[(pack, entity_id)] = _HitRecord(
-                entity, *derive_parent_context(entity, source.get_entity)
+                entity,
+                *derive_parent_context(
+                    entity, first_found(source.get_entity, runner.get_entity)
+                ),
             )
     return records
 

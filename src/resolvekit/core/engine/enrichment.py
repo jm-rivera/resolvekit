@@ -45,6 +45,19 @@ PARENT_RELATION_TYPES = frozenset(
 )
 
 
+def first_found(
+    *lookups: Callable[[str], EntityRecord | None] | None,
+) -> Callable[[str], EntityRecord | None]:
+    """Return a lookup that asks each of *lookups* in order, until one has the ID."""
+    asked = [lookup for lookup in lookups if lookup is not None]
+
+    def find(entity_id: str) -> EntityRecord | None:
+        found = (lookup(entity_id) for lookup in asked)
+        return next((entity for entity in found if entity is not None), None)
+
+    return find
+
+
 def derive_parent_context(
     entity: EntityRecord,
     get_entity: Callable[[str], EntityRecord | None] | None,
@@ -133,7 +146,9 @@ class ResultEnricher:
     ) -> None:
         self._store = store
         # An organization can belong to a country, which another store holds.
-        self._find_parent = find_parent or (store.get_entity if store else None)
+        self._find_parent = first_found(
+            store.get_entity if store is not None else None, find_parent
+        )
         self._sources = sources
         self._pack_id = pack_id
         self._candidate_ordering_key = candidate_ordering_key
