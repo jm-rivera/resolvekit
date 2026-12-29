@@ -3,6 +3,9 @@
 from resolvekit.core.linking import BaseNormalizer
 from resolvekit.core.util.name_words import without_legal_form
 
+# Columns of the caller's records with these names are read as codes.
+ORG_CODE_COLUMNS = frozenset({"dcid", "lei", "duns", "permid", "ticker"})
+
 
 class OrgNormalizer(BaseNormalizer):
     """Normalizer for org domain entities.

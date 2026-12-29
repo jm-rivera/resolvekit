@@ -22,6 +22,7 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 from __future__ import annotations
 
 import math
+import sqlite3
 import time
 import warnings
 from bisect import bisect_left, bisect_right
@@ -240,7 +241,7 @@ def detect(
             break
         try:
             store = backend.store_for(pack_id)
-        except (ValueError, AttributeError):
+        except ValueError:  # The pack has no store.
             call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
             continue
 
@@ -274,7 +275,7 @@ def detect(
                 types = store.entity_types_by_id(
                     {eid for hit in hits for eid in hit.entity_ids}
                 )
-            except OSError:
+            except (OSError, sqlite3.Error):
                 call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
         if types is None:
             document.spans += [
@@ -346,7 +347,6 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
     ``resolve()`` judges each one again, under the caller's context and
     threshold. A correction stands only when it leads to the same entity.
     """
-    from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.link import names_an_entity
     from resolvekit.core.parse.spelling import build_or_get_index
@@ -360,17 +360,18 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
     if not types or not document.raw.strip() or call.expired(pack_id):
         return []
     try:
-        index = build_or_get_index(
-            store=backend.store_for(pack_id),
-            profile=policy.profile,
-            pack_id=pack_id,
-            entity_types=types,
-            rival_types=policy.spelling_rivals,
-            data_version_summary=backend.data_version_summary() or "",
-        )
-    except (ValueError, AttributeError, OSError):
-        call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+        store = backend.store_for(pack_id)
+    except ValueError:  # The pack has no store, which detect() has recorded.
         return []
+    # A fault here is raised, as for the exact names, because no span could tell.
+    index = build_or_get_index(
+        store=store,
+        profile=policy.profile,
+        pack_id=pack_id,
+        entity_types=types,
+        rival_types=policy.spelling_rivals,
+        data_version_summary=backend.data_version_summary() or "",
+    )
     taken = {(span.start, span.end) for span in document.linked}
     taken |= {
         (hit.start, hit.end) for hit in document.exact_hits if names_an_entity(hit)

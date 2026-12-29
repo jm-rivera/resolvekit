@@ -198,8 +198,7 @@ def _scope_candidate(entity_id: str) -> Candidate:
 
 
 def retrieval_scope(constraint: Constraint, context: ResolutionContext) -> bool | None:
-    scope_check = getattr(constraint, "retrieval_scope", None)
-    return scope_check(context) if scope_check is not None else None
+    return constraint.retrieval_scope(context)
 
 
 def admitted(
@@ -232,8 +231,7 @@ def accepts_parent(constraint: Constraint, parent_id: str) -> bool:
     context = ResolutionContext(parent_ids=[parent_id])
     if retrieval_scope(constraint, context) is None:
         return True
-    check = getattr(constraint, "_accepts_parent", None)
-    return check is not None and check(parent_id)
+    return constraint._accepts_parent(parent_id)
 
 
 class RetrievalScope:

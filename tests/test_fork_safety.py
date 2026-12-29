@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import multiprocessing
 import sqlite3
 import sys
 import threading
@@ -88,40 +87,15 @@ def _build_datapack(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _child_resolve(
-    datapack_path: str, result_queue: multiprocessing.Queue[int]
-) -> None:
-    """Run inside a forked child: construct Resolver and resolve."""
-    try:
-        from resolvekit.core.api import Resolver
-
-        with Resolver.from_datapacks(datapack_paths=[Path(datapack_path)]) as resolver:
-            result = resolver.resolve(text="United States")
-        if result.entity_id == "country/USA":
-            result_queue.put(0)
-        else:
-            result_queue.put(1)
-    except Exception:
-        result_queue.put(2)
-
-
 @pytest.mark.skipif(sys.platform == "win32", reason="fork not available on Windows")
 def test_resolver_works_post_fork(tmp_path: Path) -> None:
     datapack_path = _build_datapack(tmp_path)
-    ctx = multiprocessing.get_context("fork")
-    q: multiprocessing.Queue[int] = ctx.Queue()
-    proc = ctx.Process(target=_child_resolve, args=(str(datapack_path), q))
-    proc.start()
-    proc.join(timeout=15)
 
-    assert proc.exitcode == 0, f"Child process exited with code {proc.exitcode}"
-    assert not q.empty(), "Child did not put a result in the queue"
-    exit_code = q.get_nowait()
-    assert exit_code == 0, f"Child resolve returned error code {exit_code}"
+    def resolve() -> str | None:
+        with Resolver.from_datapacks(datapack_paths=[datapack_path]) as resolver:
+            return resolver.resolve_id("United States")
 
-
-def _child_resolve_id(resolver: Resolver, text: str, queue) -> None:
-    queue.put(resolver.resolve_id(text))
+    assert _run_in_child(resolve) == (0, "country/USA")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="fork not available on Windows")
@@ -150,15 +124,10 @@ def test_child_forked_while_accented_names_are_read(monkeypatch) -> None:
         assert reading.wait(timeout=30)
         monkeypatch.setattr(store, "iter_names", read)
 
-        ctx = multiprocessing.get_context("fork")
-        answers = ctx.Queue()
-        child = ctx.Process(target=_child_resolve_id, args=(resolver, "Lodz", answers))
-        child.start()
         try:
-            assert answers.get(timeout=15) == "geo/lodz"
+            answer = _run_in_child(lambda: resolver.resolve_id("Lodz"))
+            assert answer == (0, "geo/lodz")
         finally:
-            child.kill()
-            child.join()
             forked.set()
             reader.join()
 

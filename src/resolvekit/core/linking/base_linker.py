@@ -76,20 +76,13 @@ def _replaced_owner(system: str, value: str, base_store: "EntityStore") -> list[
 
 
 class BaseLinker:
-    """Base class for domain-specific linkers.
+    """Links an overlay row to an entity of the base, in any domain.
 
-    Implements the common link resolution algorithm:
     - Tries link keys in order until one succeeds
     - Returns linked on single match
     - Returns ambiguous on multiple matches
     - Returns not_found if no keys match
-
-    Subclasses only need to define KNOWN_CODE_SYSTEMS.
-    The KNOWN_CODE_SYSTEMS frozenset is a *priority hint* for ordering and
-    auto-detect paths.
     """
-
-    KNOWN_CODE_SYSTEMS: frozenset[str] = frozenset()
 
     def resolve_link(
         self,

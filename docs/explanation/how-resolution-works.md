@@ -32,7 +32,7 @@ rk.resolve("n/a").status    # no_match
 rk.resolve("unknown").status  # no_match
 ```
 
-The blocklist only tests strings of 20 characters or fewer. Longer inputs always reach the pipeline. Legitimate short codes like `"NA"` (Namibia's ISO 3166-1 alpha-2) are not blocked — the blocklist targets the slash form `"n/a"` specifically.
+The blocklist tests the whole text, so a longer text that contains a blocked form still reaches the pipeline. Legitimate short codes like `"NA"` (Namibia's ISO 3166-1 alpha-2) are not blocked — the blocklist targets the slash form `"n/a"` specifically.
 
 You can extend or replace the blocklist:
 

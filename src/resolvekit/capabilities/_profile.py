@@ -79,7 +79,6 @@ class ResolverSettings:
             normalization.
         blocklist_size: Number of blocked forms. 0 means the blocklist is off,
             and ``None`` that a custom blocklist class decides what is blocked.
-            ``parse()`` always applies the default blocklist.
         default_blocklist: Whether the blocked forms are the default ones.
     """
 

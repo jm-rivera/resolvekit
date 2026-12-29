@@ -85,6 +85,17 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `set_base_modules()` on `GeoDataPackBuilder` and `OrgDataPackBuilder` is also removed. Use `configure_byod()`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`.
 
+**Removed.** Names that nothing used, or that held wrong values:
+
+- `ResolutionResult.trace` and the class `Trace`, which were never filled. `to_dict()` and `to_json()` no longer have the key `trace`. Use `result.explain(verbosity="full").trace_events`.
+- `ResolutionResultList`. `bulk()` returns a `BulkResult`.
+- The reason codes `MODEL_MISSING_FALLBACK_USED`, `CONTEXT_PARENT_NOT_FOUND` and `CONTEXT_TYPE_MISMATCH`, which no result had.
+- `Scorer.fallback_score()` and `ScoringModel.model_version`. A custom scorer or model can drop them.
+- `get_source()` on the domain packs. Look the source up by name in `pack.sources`.
+- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
+- `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
+- `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
+
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 
 **Changed behaviour.** `resolvekit.calibration` raises an error in cases that it used to accept. A failed download or parse and an unknown adapter or domain used to be logged and left out. An example whose resolution ends in an error used to be kept without a label. An example with no match is still labelled. An empty evaluation set used to give metrics of 0.0. In `resolvekit.builder`, a failed CLDR, GeoNames or Wikidata request, or a pack's unreadable `metadata.json`, now fails the build. Multilingual country names no longer fall back to Babel, and `resolvekit[data]` no longer installs it.
@@ -144,6 +155,8 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.institution"` resolves "OSCE", the acronym of an institution and of an agency in Peru, to the institution. It applies only when exactly one entity of that type carries the text as a code or name.
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
+
+**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. Lookups with `from_system=` do not name it, and neither does a capability's answer that a filter removed.
 
 **Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
 
@@ -246,6 +259,12 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 **Fixed.** A lookup that searches several domains returns the status `error` when one of them fails, with the reasons of the failed domain. It used to return the answer of the other domains as if nothing had failed. `resolve_id()` and `resolve(to=...)` now raise `ResolutionError`, and `bulk()` follows `on_error=`, as they do with a single domain. `entity()`, `groups(member=...)` and `Group.contains()` raise it too when they are given a name. If a domain still answers after one of its searches fails, its answer counts as before.
 
 **Changed behaviour.** A text without a match is an error when part of its search failed. If the full-text or the spelling search could not run, for example because a data file was damaged, `resolve()` used to return `no_match`, as for an unknown name. The status is now `error`, with one reason for each kind of failure, such as `store_error`, and `result.candidates` keeps the near misses. `resolve_id()`, `resolve(to=...)`, `entity()`, `Group.contains()` and `group_of()` raise `ResolutionError` with the original exception as `__cause__`, `bulk()` follows `on_error=`, and `parse()` lists the mention in `dropped_spans` with the reason `lookup_failed`. `snap()` raises `ResolutionError` where it returned `None` after a failed search. The same applies when `min_tier=` or `min_score=` refuses the only match. A match from another search, or the answer of a capability, stands, and so does a `Reject()`. A failed domain that cannot hold the requested `entity_types` is left out.
+
+**Fixed.** `parse()` lists a mention as `lookup_failed` when a database error stops it from reading the types of the entities. It used to raise. If the names of a domain cannot be read, `parse()` raises the original exception, also with `correct_spelling=True`, where it used to leave out the corrections without a sign for some errors. A mistake in the code of a custom store that `parse()` meets while it looks for names is raised, and no longer counts as a failed lookup.
+
+**Added.** A warning in the log when a spelling index cannot be built.
+
+**Fixed.** A data module whose `metadata.json` cannot be read raises `ModuleRegistryError` with the path of the file and the fault. The error used to say that the module was not found. A list of the available modules leaves the module out with a warning in the log.
 
 **Fixed.** Full-text search reads a NUL character in a text as a space. It used to fail on such a text.
 
@@ -388,6 +407,10 @@ opening resolver configuration from dictionaries or JSON. Construction uses the
 existing module and datapack loaders, with Python arguments for runtime objects.
 
 **Added.** `ResolverSpec` accepts `sentinel_blocklist` and saves it in the recipe, so a blocked name stays blocked when the recipe is reopened. It used to be lost without a warning. A recipe without the field opens with the default blocklist, and `null` blocks nothing. `sentinel_blocklist=` on `Resolver.from_spec()` replaces the saved one. `SentinelBlocklist` objects that block the same texts now compare equal.
+
+**Changed behaviour.** `parse()` and `parse_bulk()` follow the `sentinel_blocklist` of the resolver, as `resolve()` does, and `None` turns it off. They used to apply the default blocklist always.
+
+**Fixed.** `SentinelBlocklist` blocks entries of more than 20 characters. It used to ignore them without an error.
 
 **Added.** `with rk.override(resolver):` temporarily uses an existing resolver
 for module-level lookups in the current Python context.

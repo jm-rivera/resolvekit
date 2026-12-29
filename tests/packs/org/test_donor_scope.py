@@ -33,6 +33,8 @@ def test_out_of_scope_ministry_does_not_match(auto, org, recipient):
         assert scoped.status is ResolutionStatus.NO_MATCH
         assert not scoped.candidates
     assert scoped.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+    [rule] = scoped.explain().applied_rules
+    assert "org_donor_scope_constraint" in rule
 
 
 def test_in_scope_ministry_still_matches(auto):
