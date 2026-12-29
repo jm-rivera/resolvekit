@@ -52,11 +52,11 @@ def test_explicit_nil_and_parse_failure_never_conflate(monkeypatch):
     with companies() as resolver:
         needle = "Aster Boats"
         nil = Dataset(
-            cases=[ParseCase(needle, expected=expected, confidence_threshold=1)]
+            cases=[ParseCase(needle, expected=expected, min_score=1)]
         ).evaluate(resolver)
         nil.assert_passed()
         no_links = Dataset(
-            cases=[ParseCase(needle, expected=[], confidence_threshold=1, nil="ignore")]
+            cases=[ParseCase(needle, expected=[], min_score=1, nil="ignore")]
         ).evaluate(resolver)
         no_links.assert_passed()
         assert nil.parse_metrics.detection.recall == 1

@@ -71,8 +71,8 @@ def _make_resolver(
 
 def test_label_candidates_resolve_to_entity_ids():
     search_results = [
-        CandidateSummary(entity_id="country/FRA", confidence=0.9),
-        CandidateSummary(entity_id="country/ESP", confidence=0.5),
+        CandidateSummary(entity_id="country/FRA", score=0.9),
+        CandidateSummary(entity_id="country/ESP", score=0.5),
     ]
     resolver = _make_resolver(
         search_results,
@@ -93,7 +93,7 @@ def test_label_candidates_resolve_to_entity_ids():
 
 def test_label_candidates_unresolvable_label_skipped():
     search_results = [
-        CandidateSummary(entity_id="country/FRA", confidence=0.9),
+        CandidateSummary(entity_id="country/FRA", score=0.9),
     ]
     resolver = _make_resolver(
         search_results,
@@ -131,7 +131,7 @@ def test_label_candidates_all_unresolvable_returns_none():
 
 def test_entity_id_candidates_unchanged():
     search_results = [
-        CandidateSummary(entity_id="country/FRA", confidence=0.9),
+        CandidateSummary(entity_id="country/FRA", score=0.9),
     ]
     resolver = _make_resolver(
         search_results,
@@ -152,8 +152,8 @@ def test_entity_id_candidates_unchanged():
 
 def test_mixed_candidates_label_and_entity_id():
     search_results = [
-        CandidateSummary(entity_id="country/FRA", confidence=0.9),
-        CandidateSummary(entity_id="country/ESP", confidence=0.7),
+        CandidateSummary(entity_id="country/FRA", score=0.9),
+        CandidateSummary(entity_id="country/ESP", score=0.7),
     ]
     resolver = _make_resolver(
         search_results,
@@ -175,7 +175,7 @@ def test_mixed_candidates_label_and_entity_id():
 
 def test_label_candidates_with_to_pivot():
     search_results = [
-        CandidateSummary(entity_id="country/FRA", confidence=0.9),
+        CandidateSummary(entity_id="country/FRA", score=0.9),
     ]
     entity = _make_entity("country/FRA")
     resolver = _make_resolver(
@@ -198,7 +198,7 @@ def test_label_candidates_with_to_pivot():
 
 def test_apply_to_list_raises_type_error():
     search_results = [
-        CandidateSummary(entity_id="country/FRA", confidence=0.9),
+        CandidateSummary(entity_id="country/FRA", score=0.9),
     ]
     entity = _make_entity("country/FRA")
     resolver = _make_resolver(search_results, entity=entity)
@@ -217,7 +217,7 @@ def test_apply_to_list_raises_type_error():
 
 def test_apply_to_unknown_code_system_raises():
     search_results = [
-        CandidateSummary(entity_id="country/FRA", confidence=0.9),
+        CandidateSummary(entity_id="country/FRA", score=0.9),
     ]
     entity = _make_entity("country/FRA")
     resolver = _make_resolver(search_results, entity=entity)

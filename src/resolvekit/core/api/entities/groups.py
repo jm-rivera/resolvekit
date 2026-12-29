@@ -60,7 +60,7 @@ class GroupAPI:
             update={
                 "status": ResolutionStatus.RESOLVED,
                 "entity_id": winner.entity_id,
-                "confidence": winner.confidence,
+                "score": winner.score,
                 "pack_id": winner.pack_id,
                 # The preference decided this result, so no match tier explains
                 # it, but a correction is always reported as fuzzy.

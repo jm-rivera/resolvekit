@@ -28,7 +28,7 @@ Output:
   country/COG           Congo [Republic]
 ```
 
-`err.candidates` is a list of `CandidateSummary` objects, each with `.entity_id`, `.canonical_name`, and `.confidence`. Use it to route the input to a human-review queue or to build a correction map.
+`err.candidates` is a list of `CandidateSummary` objects, each with `.entity_id`, `.canonical_name`, and `.score`. Use it to route the input to a human-review queue or to build a correction map.
 
 ### Null — return `None` and handle downstream
 
@@ -46,7 +46,7 @@ entity_id = rk.resolve_id("Congo", on_ambiguous="best")
 # "country/COD"
 ```
 
-`"best"` returns whichever candidate has the highest confidence score. For "Congo" that is `COD`, whose score is higher by less than 0.01. A gap that small does not show which country was meant. Use `"best"` only when a wrong answer is better than no answer (reporting, fuzzy deduplication), not when accuracy matters.
+`"best"` returns whichever candidate has the highest score. For "Congo" that is `COD`, whose score is higher by less than 0.01. A gap that small does not show which country was meant. Use `"best"` only when a wrong answer is better than no answer (reporting, fuzzy deduplication), not when accuracy matters.
 
 ## Reading the AMBIGUOUS repr
 
@@ -58,8 +58,8 @@ When a result is `AMBIGUOUS`, its repr lists the top candidates with their conta
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (conf=0.94)
-#   Congo [Republic], CG (conf=0.93)
+#   Congo [DRC], CD (score=0.94)
+#   Congo [Republic], CG (score=0.93)
 #   try:
 #     resolvekit.resolve(text='Congo [DRC]')
 #   resolvekit.resolve(text='Congo [Republic]')
@@ -88,21 +88,21 @@ r.status         # 'ambiguous'
 
 # Inspect candidates
 for c in r.candidates[:2]:
-    print(f"{c.entity_id}  ({c.canonical_name})  conf={c.confidence:.2f}")
+    print(f"{c.entity_id}  ({c.canonical_name})  score={c.score:.2f}")
 ```
 
 Output:
 
 ```
-country/COD  (Congo [DRC])  conf=0.94
-country/COG  (Congo [Republic])  conf=0.93
+country/COD  (Congo [DRC])  score=0.94
+country/COG  (Congo [Republic])  score=0.93
 ```
 
 `r.best_candidate` returns the first candidate without committing to a resolution:
 
 ```python
 r.best_candidate
-# CandidateSummary('country/COD', conf=0.94 [geo] (3 evidence))
+# CandidateSummary('country/COD', score=0.94 [geo] (3 evidence))
 ```
 
 ## Exploring candidates before deciding
@@ -118,8 +118,8 @@ Output:
 
 ```
 [
-    CandidateSummary('country/COD', conf=0.94 [geo] (3 evidence)),
-    CandidateSummary('country/COG', conf=0.93 [geo] (3 evidence)),
+    CandidateSummary('country/COD', score=0.94 [geo] (3 evidence)),
+    CandidateSummary('country/COG', score=0.93 [geo] (3 evidence)),
 ]
 ```
 
@@ -156,26 +156,25 @@ country/COG  Congo [Republic]
 The input is still ambiguous — context can't pick between two genuine countries with the same name — but the noise from sub-national regions is gone. A follow-up call with `on_ambiguous="best"` or a correction map can finish the job.
 
 !!! info "Why"
-    Context doesn't lower confidence thresholds or guess. It prunes candidates that fail a hard constraint (wrong type, wrong parent). If two candidates both pass, resolution stays ambiguous.
+    Context doesn't lower score thresholds or guess. It prunes candidates that fail a hard constraint (wrong type, wrong parent). If two candidates both pass, resolution stays ambiguous.
 
 ## Preferring an entity type
 
-An aid provider often shares its name with the agency that reports for it, and sometimes with a lender. List the type you want in `prefer_types`:
+Two organizations of different types can share an acronym. "OSCE" is the Organization for Security and Co-operation in Europe and an agency of Peru. List the type you want in `prefer_types`:
 
 ```python
-rk.resolve("UNAIDS").status
+rk.resolve("OSCE").status
 # 'ambiguous'
 
-provider = "org.development_finance_provider"
-rk.resolve_id("UNAIDS", prefer_types=[provider])
-# 'org/oecd:provider:971'
+rk.resolve_id("OSCE", prefer_types=["org.institution"])
+# 'org/oecd:provider:978'
 
 rk.bulk(
-    values=["Global Environment Facility", "UNAIDS"],
+    values=["Global Environment Facility", "OSCE"],
     to="oecd:provider",
-    prefer_types=[provider],
+    prefer_types=["org.institution"],
 )
-# ['811', '971']
+# ['811', '978']
 ```
 
 The preference applies only when exactly one entity of that type carries the text as a code or name. If two do, or the match came from a corrected spelling or a partial match, the result stays ambiguous.

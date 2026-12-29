@@ -9,7 +9,6 @@ if TYPE_CHECKING:
     from resolvekit.core.explain.helpers import (
         emit_candidates_generated,
         emit_constraint_applied,
-        emit_features_extracted,
     )
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.explain.renderers import (
@@ -43,7 +42,6 @@ else:
             "resolvekit.core.explain.helpers": [
                 "emit_candidates_generated",
                 "emit_constraint_applied",
-                "emit_features_extracted",
             ],
             "resolvekit.core.explain.protocol": ["Explainer"],
             "resolvekit.core.explain.renderers": [
@@ -104,6 +102,5 @@ __all__ = [
     "Verbosity",
     "emit_candidates_generated",
     "emit_constraint_applied",
-    "emit_features_extracted",
     "get_renderer",
 ]

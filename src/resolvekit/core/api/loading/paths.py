@@ -80,7 +80,6 @@ def _build_resolver_from_paths(
         _build_domain_stores,
         _build_final_stores,
     )
-    from resolvekit.core.engine.decision import ThresholdDecisionPolicy
     from resolvekit.core.registry import _ensure_builtin_factories
 
     options = OpenOptions(
@@ -169,20 +168,6 @@ def _build_resolver_from_paths(
                 for pack_id in available_packs
             },
         )
-
-        # A pack that does not take the plan gets the threshold on the policy
-        # its runner bound.
-        policies = runner._decision_policies()
-        for domain, plan in compiled.plans.items():
-            if not plan.opaque_default or plan.threshold is None:
-                continue
-            policy = policies[domain]
-            if not isinstance(policy, ThresholdDecisionPolicy):
-                raise ValueError(
-                    f"Domain {domain!r} has no decision policy that accepts a "
-                    "ConfidenceThreshold"
-                )
-            policy.confidence_threshold = plan.threshold
 
         loaded_modules = {
             pack_id: list(domains[pack_id].bases) for pack_id in available_packs

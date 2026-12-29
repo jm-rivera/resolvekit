@@ -10,7 +10,7 @@ from resolvekit import Resolver
 OPIC = "org/oecd:agency:USA:22"
 DFC = "org/oecd:agency:USA:34"
 IFU = "org/oecd:agency:DNK:3"
-IFC = "InternationalFinanceCorporation"
+IFC = "org/oecd:provider:903"
 
 
 @pytest.fixture(scope="module")
@@ -112,7 +112,7 @@ def test_ifu_is_never_the_international_finance_corporation() -> None:
         {"country": "US"},
         {"country": "DK"},
         {"parent_ids": ["country/KEN"]},
-        {"entity_types": ["org.development_finance_provider"]},
+        {"entity_types": ["org.institution"]},
         {"as_of": "2030-01-01"},
     ]
     domains = [None, "org", ["geo", "org"]]

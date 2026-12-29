@@ -111,18 +111,18 @@ def _observe(resolver: Resolver, case: Case, asked: AskedMatchers) -> Observatio
     probability = None
     if (
         winner is not None
-        and result.confidence is not None
-        and (winner.pack_id, winner.entity_id, result.confidence)
+        and result.score is not None
+        and (winner.pack_id, winner.entity_id, result.score)
         in result._calibrated_scores
     ):
-        probability = result.confidence
+        probability = result.score
     observed = Observation(
         status=status,
         identity=winner,
         candidates=candidates,
         candidates_complete=complete,
         candidate_order=order,
-        confidence=result.confidence,
+        score=result.score,
         verified_probability=probability,
         reasons=result.reasons,
         effective_context_evidence=context,

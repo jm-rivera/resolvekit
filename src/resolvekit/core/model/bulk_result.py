@@ -65,7 +65,7 @@ def _review_candidates(row: ResolutionResult) -> tuple[CandidateSummary, ...]:
     match = winning_candidate(row)
     others = tuple(c for c in row.candidates if c is not match)
     if match is None:
-        match = CandidateSummary(entity_id=row.entity_id, confidence=row.confidence)
+        match = CandidateSummary(entity_id=row.entity_id, score=row.score)
     if match.canonical_name is None and row.entity is not None:
         match = match.model_copy(update={"canonical_name": row.entity.canonical_name})
     return (match, *others)
@@ -286,7 +286,7 @@ class BulkResult:
         return scorecards
 
     def unnest(self) -> Any:
-        """Flatten ``self.source`` into columns: status, entity_id, confidence, pack_id, query_text.
+        """Flatten ``self.source`` into columns: status, entity_id, score, pack_id, query_text.
 
         Returns:
             ``pd.DataFrame`` with the index of ``values`` when
@@ -296,7 +296,7 @@ class BulkResult:
             {
                 "status": r.status.value,
                 "entity_id": r.entity_id,
-                "confidence": r.confidence,
+                "score": r.score,
                 "pack_id": r.pack_id,
                 "query_text": r.query_text,
             }
@@ -387,7 +387,7 @@ class BulkResult:
         The file always includes the header, even when no value needs a decision.
 
         Columns: ``value``, ``status``, ``match_tier``, then for k in 1..top_n:
-        ``cand_k_id``, ``cand_k_name``, ``cand_k_conf``, then
+        ``cand_k_id``, ``cand_k_name``, ``cand_k_score``, then
         ``chosen`` (empty), ``note`` (empty, or ``matcher_rejected`` for a value that
         a custom matcher rejected). For a resolved row the first
         candidate is the current match and ``match_tier`` is its tier. Copy
@@ -423,7 +423,7 @@ class BulkResult:
 
         fieldnames = ["value", "status", "match_tier"]
         for k in range(1, top_n + 1):
-            fieldnames += [f"cand_{k}_id", f"cand_{k}_name", f"cand_{k}_conf"]
+            fieldnames += [f"cand_{k}_id", f"cand_{k}_name", f"cand_{k}_score"]
         fieldnames += ["chosen", "note"]
 
         pending = self._rows_to_review(weakest_accepted(min_tier))
@@ -445,12 +445,12 @@ class BulkResult:
                     cand = candidates[idx]
                     row[f"cand_{k}_id"] = cand.entity_id
                     row[f"cand_{k}_name"] = cand.canonical_name or ""
-                    conf = cand.confidence
-                    row[f"cand_{k}_conf"] = f"{conf:.4f}" if conf is not None else ""
+                    score = cand.score
+                    row[f"cand_{k}_score"] = f"{score:.4f}" if score is not None else ""
                 else:
                     row[f"cand_{k}_id"] = ""
                     row[f"cand_{k}_name"] = ""
-                    row[f"cand_{k}_conf"] = ""
+                    row[f"cand_{k}_score"] = ""
             row["chosen"] = ""
             rejected = ReasonCode.MATCHER_REJECTED
             row["note"] = rejected.value if rejected in r.reasons else ""
@@ -665,7 +665,7 @@ class BulkResult:
         row_htmls: list[str] = []
         for r in display_rows:
             eid = escape(r.entity_id or "")
-            conf = f"{r.confidence:.2f}" if r.confidence is not None else ""
+            score = f"{r.score:.2f}" if r.score is not None else ""
             name = escape((r.entity.canonical_name if r.entity else "") or "")
             pack = escape(r.pack_id or "")
             sv = r.status.value
@@ -673,7 +673,7 @@ class BulkResult:
                 f"<tr>"
                 f"<td class='rk-s-{sv}'>{sv}</td>"
                 f"<td>{eid}</td>"
-                f"<td>{conf}</td>"
+                f"<td>{score}</td>"
                 f"<td>{name}</td>"
                 f"<td>{pack}</td>"
                 f"</tr>"
@@ -684,7 +684,7 @@ class BulkResult:
             )
         rows_html = (
             "<thead><tr>"
-            "<th>status</th><th>entity_id</th><th>confidence</th>"
+            "<th>status</th><th>entity_id</th><th>score</th>"
             "<th>name</th><th>pack_id</th>"
             f"</tr></thead><tbody>{''.join(row_htmls)}</tbody>"
         )

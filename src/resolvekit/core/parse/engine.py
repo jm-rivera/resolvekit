@@ -22,6 +22,7 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 from __future__ import annotations
 
 import math
+import re
 import time
 import warnings
 from bisect import bisect_left, bisect_right
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import ParsePolicy
 
 _PACKAGE = str(Path(__file__).parents[2])
+_ARTICLE = re.compile(r"the\s+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -56,13 +58,13 @@ class ParseScope:
     Attributes:
         packs: The packs to detect over, in order.
         context: The caller's hints and filters.
-        confidence_threshold: The caller's minimum confidence, or None for the
+        min_score: The caller's minimum score, or None for the
             threshold of each pack.
     """
 
     packs: list[str]
     context: ResolutionContext | None
-    confidence_threshold: float | None
+    min_score: float | None
 
     @cached_property
     def for_matchers(self) -> MentionScope:
@@ -120,7 +122,7 @@ class _Mention:
         corrected_to: The entities that a misspelt or unaccented name stands for,
             or None for a stored name. A link to any other entity is not reported.
         answers: The last answers of the custom matchers.
-        result: The decision before the caller's ``confidence_threshold``.
+        result: The decision before the caller's ``min_score``.
     """
 
     hit: _RawHit
@@ -311,9 +313,18 @@ def detect(
 
 
 def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
-    """Yield the stored names that do not overlap, longest first at each offset."""
+    """Yield the stored names that do not overlap, longest first at each offset.
+
+    A leading "the" does not count, so that "the Caribbean" gives way to the longer
+    "Caribbean Community" and not to "Caribbean".
+    """
+
+    def order(hit: _RawHit) -> tuple[int, int, int]:
+        article = _ARTICLE.match(hit.surface)
+        return hit.start + (article.end() if article else 0), -hit.end, hit.start
+
     end = 0
-    for hit in hits:
+    for hit in sorted(hits, key=order):
         if not hit.folded and hit.start >= end:
             yield hit
             end = hit.end
@@ -613,7 +624,7 @@ def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
             if call.expired(mention.hit.pack_id):
                 break
             # Ignore suggestions below the caller's threshold.
-            floor = mention.scope.confidence_threshold or 0.0
+            floor = mention.scope.min_score or 0.0
             kept = tuple(a for a in answers.answers if (a.match.score or 0.0) >= floor)
             if kept or answers.failed is not None:
                 _combine(mention, replace(answers, answers=kept), call, keep_link=True)
@@ -711,7 +722,7 @@ def _decide(
         mention.hit,
         result,
         backend=call.backend,
-        confidence_threshold=mention.scope.confidence_threshold,
+        min_score=mention.scope.min_score,
         include_nil=call.include_nil and mention.corrected_to is None,
         failures=call.failures if record else None,
     )
@@ -745,13 +756,13 @@ def _unconfirmed(mention: _Mention, link: _LinkedSpan, call: ParseCall) -> str |
     if link.entity_id is not None:
         return None if link.entity_id in owners else "spelling_unconfirmed"
     scores = [
-        candidate.confidence or 0.0
+        candidate.score or 0.0
         for candidate in link.result.candidates
         if mention.hit.folded and candidate.entity_id in owners
     ]
     if not scores:
         return "spelling_unconfirmed"
-    if max(scores) < (mention.scope.confidence_threshold or 0.0):
+    if max(scores) < (mention.scope.min_score or 0.0):
         return "below_threshold"
     return None
 
@@ -769,7 +780,7 @@ def _open_mentions(document: Document) -> list[_Mention]:
     """
     from resolvekit.core.engine.settle import MAX_SUGGESTION_SCORE
 
-    if (document.scope.confidence_threshold or 0.0) > MAX_SUGGESTION_SCORE:
+    if (document.scope.min_score or 0.0) > MAX_SUGGESTION_SCORE:
         return []
     mentions = document.mentions
     settled = [mention for mention in mentions if _is_settled(mention)]
@@ -860,7 +871,7 @@ def _assemble(document: Document) -> tuple[list[ParsedEntity], list[DroppedSpan]
             # Without the domain that detected it, a mention can link to another one.
             pack_id=(span.entity_id and span.result.pack_id) or span.pack_id,
             status=span.status,
-            confidence=span.confidence,
+            score=span.score,
             resolution=span.result,
             row_idx=document.row_idx,
             output=None,  # output pivot applied by caller if needed

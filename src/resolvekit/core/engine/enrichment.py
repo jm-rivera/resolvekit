@@ -304,7 +304,7 @@ class ResultEnricher:
                 )
             )
 
-        # Specific types precede aggregating ones when confidence buckets are
+        # Specific types precede aggregating ones when score buckets are
         # equal. Applies only when both classes are present.
         if self._candidate_ordering_key is not None:
             ordering_key = self._candidate_ordering_key
@@ -321,7 +321,7 @@ class ResultEnricher:
                     enriched,
                     key=lambda c: (
                         c.entity_id in result._rejected_ids,
-                        -round(c.confidence or 0.0, 3),
+                        -round(c.score or 0.0, 3),
                         ranks[c.entity_id],
                     ),
                 )

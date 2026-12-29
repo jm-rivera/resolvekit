@@ -61,9 +61,8 @@ class GenericPack:
                                       candidates.  Free on exact-name queries
                                       (skipped when exactly one entity has the
                                       text as its name).
-                                      Callers needing stricter precision can raise
-                                      ``confidence_threshold`` above the 0.89 FUZZY
-                                      cap to suppress fuzzy-tier results.
+                                      ``min_tier="exact"`` on a call keeps
+                                      fuzzy-tier results out.
     6. CustomFuzzySource              reranks existing candidates with
                                       ``fuzzy_edit_sim`` / ``fuzzy_token_sim``
                                       signals (rerank phase)
@@ -119,11 +118,7 @@ class GenericPack:
 
         self._scorer = CustomScorer()
 
-        self._decision_policy: DecisionPolicy = (
-            CustomDecisionPolicy(confidence_threshold=plan.threshold)
-            if plan is not None and plan.threshold is not None
-            else CustomDecisionPolicy()
-        )
+        self._decision_policy: DecisionPolicy = CustomDecisionPolicy()
 
         self._routing_hints = RoutingHints(
             type_prefixes=[domain],

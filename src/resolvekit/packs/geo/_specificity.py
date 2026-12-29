@@ -1,6 +1,6 @@
 """Geo entity-type specificity ranks for ordering candidates."""
 
-# A lower rank is more specific. It orders candidates whose confidence scores tie
+# A lower rank is more specific. It orders candidates whose scores tie
 # at 3 decimals.
 _GEO_SPECIFICITY: dict[str, int] = {
     "geo.country": 0,

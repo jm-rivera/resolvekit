@@ -239,14 +239,14 @@ agency entities, which the OECD feed does not assign a Data Explorer code.
 
 The `org.channels` module holds the OECD's channels of delivery, the codes that
 say who implements an aid activity. `Resolver.auto()` does not load it, so name it
-with the other modules you need. Include `org.providers` to look up provider codes
+with the other modules you need. Include `org.institutions` to look up provider codes
 in the same resolver:
 
 ```python
 from resolvekit import Resolver
 
 r = Resolver.from_modules(
-    module_ids=["geo.countries", "org.providers", "org.channels"]
+    module_ids=["geo.countries", "org.institutions", "org.channels"]
 )
 r.resolve("Médecins Sans Frontières", to="oecd:channel")             # "21029"
 r.resolve("41114", from_system="oecd:channel", to="name")            # "United Nations Development Programme"
@@ -264,14 +264,14 @@ Each channel points to its parent category with a `part_of` relation:
 
 ```python
 [(e.relation_type, e.target_id) for e in r.entity("org/oecd:channel:41114").relations]
-# [('part_of', 'org/oecd:channel:41100'), ('shares_code:oecd:provider', 'UNDP'),
-#  ('shares_code:oecd:provider', 'undata-geo/G00601500')]
+# [('part_of', 'org/oecd:channel:41100'),
+#  ('shares_code:oecd:provider', 'org/oecd:provider:959')]
 ```
 
 The 26 channels that are also donors carry an `oecd:provider` code. Asking any
 other channel for one raises `UnknownCodeSystemError`. The code belongs to
-the organization or, for some, to the UN statistics record behind it, and a lookup
-returns that record. It returns the channel only when neither is loaded. Code 918
+the institution, and a lookup returns that record. It returns the channel only when
+the institution is not loaded. Code 918
 belongs to the European Union, a geographic record, so with `domain="org"` it
 returns the European Development Fund channel. Leave `domain` out to get the
 European Union.

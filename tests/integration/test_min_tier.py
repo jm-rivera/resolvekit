@@ -39,7 +39,7 @@ from tests.core.test_context_input import _build_country_datapack
 
 TYPO = "Frnace"
 FULL_TEXT = "Mali Republic"
-PROVIDER = "org.development_finance_provider"
+PROVIDER = "org.institution"
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +86,7 @@ def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected)
     result = resolver.resolve(text, min_tier=tier)
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
-    assert (result.entity_id, result.entity, result.confidence) == (None, None, None)
+    assert (result.entity_id, result.entity, result.score) == (None, None, None)
     assert result.candidates == ()
     assert result.match_tier is None
 
@@ -200,7 +200,7 @@ def test_country_behind_a_phrase_that_is_not_stored(
     assert any("republic of" in line for line in result.explain().winner.evidence_text)
     assert result.explain().primary_source == "geo_optional_phrase"
     exact = by_domains.resolve(entity_id.removeprefix("country/"))
-    assert 0.7 < result.confidence < exact.confidence
+    assert 0.7 < result.score < exact.score
     sources = {e.source_name for e in result.candidates[0].top_evidence}
     assert "geo_optional_phrase" in sources
     strict = by_domains.resolve_id(text, min_tier="fts")
@@ -260,7 +260,7 @@ def test_a_group_name_without_countries_is_not_an_exact_match(resolver):
 def _candidate(entity_id, tier, *, corrected=False, entity_type=None):
     return CandidateSummary(
         entity_id=entity_id,
-        confidence=0.9,
+        score=0.9,
         pack_id="org",
         entity_type=entity_type,
         match_tier=tier,
@@ -349,7 +349,7 @@ def test_dropped_winner_does_not_hand_over_to_a_runner_up():
         _candidate("org/d", MatchTier.FUZZY),
         _candidate("a", MatchTier.EXACT_NAME),
         entity_id="org/d",
-        confidence=0.9,
+        score=0.9,
         reasons=(ReasonCode.FUZZY_MATCH,),
     )
     result = _apply(decision, min_tier="exact")
@@ -385,11 +385,11 @@ def test_near_miss_suggestions_below_the_tier_are_dropped():
     decision = _decision(
         ResolutionStatus.NO_MATCH,
         _candidate("d", MatchTier.FUZZY),
-        confidence=0.6,
-        reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
+        score=0.6,
+        reasons=(ReasonCode.BELOW_THRESHOLD,),
     )
     result = _apply(decision, min_tier="exact")
-    assert (result.candidates, result.confidence) == ((), None)
+    assert (result.candidates, result.score) == ((), None)
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
     assert result._applied_rules == ()
 
@@ -624,11 +624,8 @@ def test_invalid_tier_raises_on_every_entry_point(resolver, value, hint):
 @pytest.mark.parametrize(
     ("name", "provider"),
     [
-        ("UNAIDS", "org/oecd:provider:971"),
-        ("CGIAR", "org/oecd:provider:1055"),
-        ("Asian Infrastructure Investment Bank", "org/oecd:provider:1024"),
-        # More agencies carry this name than a result lists.
-        ("Global Environment Facility", "org/oecd:provider:811"),
+        # An agency of Peru has this acronym too.
+        ("OSCE", "org/oecd:provider:978"),
     ],
 )
 def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provider):
@@ -640,7 +637,7 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
         result = resolver.resolve(name, prefer_types=types, min_tier="exact")
         assert result.entity_id == provider
         assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
-        assert result.match_tier is MatchTier.EXACT_NAME
+        assert result.match_tier is MatchTier.EXACT_CODE
         assert provider in {c.entity_id for c in result.candidates}
         card = result.explain()
         assert card.status is ResolutionStatus.AMBIGUOUS
@@ -727,7 +724,7 @@ def test_invalid_preferred_types_raise(resolver, value, error):
 
 def test_unknown_preferred_type_warns(resolver):
     with pytest.warns(UserWarning, match=f"did you mean '{PROVIDER}'"):
-        result = resolver.resolve("UNAIDS", prefer_types=f"{PROVIDER}s")
+        result = resolver.resolve("OSCE", prefer_types=f"{PROVIDER}s")
     assert result.is_ambiguous
 
 
@@ -806,7 +803,7 @@ class TestUnmatchableContext:
         [
             ({"entity_types": {"geo"}}, "'geo'"),
             ({"entity_types": {"geo.countyr"}}, "'geo.country'"),
-            ({"entity_types": {"geo.country", "org.lending_entity"}}, "org.lenders"),
+            ({"entity_types": {"geo.country", "org.institution"}}, "org.institutions"),
             (ResolutionContext(entity_types=frozenset({"geo.city"})), "geo.cities"),
             ({"parent_ids": ["country/XXX"]}, "'country/XXX'"),
             (ResolutionContext(parent_ids=["country/XXX"]), "'country/XXX'"),
@@ -972,7 +969,7 @@ class TestUnmatchableContext:
     @pytest.mark.parametrize(
         "module_ids",
         [
-            ["org.providers"],
+            ["org.institutions"],
             ["org.governments", "geo.regions"],
             ["org.governments", "geo.countries"],
         ],

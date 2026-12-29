@@ -50,13 +50,13 @@ result.to_review("review.csv")
 ```
 
 ```csv
-value,status,match_tier,cand_1_id,cand_1_name,cand_1_conf,cand_2_id,cand_2_name,cand_2_conf,cand_3_id,cand_3_name,cand_3_conf,chosen,note
+value,status,match_tier,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
 Congo,ambiguous,,country/COD,Congo [DRC],0.9409,country/COG,Congo [Republic],0.9343,,,,,
 Frnace,resolved,fuzzy,country/FRA,France,0.9415,,,,,,,,
 Atlantis,resolved,fuzzy,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,groups/NATO,North Atlantic Treaty Organization,0.3761,,
 ```
 
-`match_tier` says how a resolved value was matched, and its first candidate is the current match. See [confidence and match tiers](../explanation/confidence.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
+`match_tier` says how a resolved value was matched, and its first candidate is the current match. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
 
 To send fewer values to review, pass `min_tier` to both `to_review` and `to_crosswalk`:
 

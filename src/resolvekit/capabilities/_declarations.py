@@ -20,6 +20,7 @@ from pydantic_core import CoreSchema
 
 # typing.get_type_hints(Question) reads this name.
 from resolvekit.core.model.query import ResolutionContext
+from resolvekit.core.renamed import reject_renamed_types
 
 
 class Capability:
@@ -100,20 +101,6 @@ def _unit_interval(value: float | None, name: str) -> float:
     return float(value) or 0.0
 
 
-@dataclass(frozen=True, slots=True)
-class ConfidenceThreshold(Capability):
-    """Set the ordinary decision threshold on a target pack's score scale."""
-
-    type: Literal["confidence_threshold"] = field(
-        default="confidence_threshold", init=False, repr=False
-    )
-    value: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
-
-    def __post_init__(self) -> None:
-        value = _unit_interval(self.value, "ConfidenceThreshold")
-        object.__setattr__(self, "value", value)
-
-
 def preferred_types(
     value: str | Collection[str], *, name: str = "prefer_types"
 ) -> frozenset[str]:
@@ -124,17 +111,18 @@ def preferred_types(
         name: What the caller set, for the error message.
 
     Raises:
-        ValueError: If there is no type or a blank one.
+        ValueError: If there is no type, a blank one, or one that has a new name.
         TypeError: If *value* is not a string or a collection of strings.
     """
     kinds = [value] if isinstance(value, str) else value
     if not isinstance(kinds, Collection) or not all(isinstance(k, str) for k in kinds):
         raise TypeError(
             f"{name} must be an entity type or a collection of them, such as "
-            f"['org.development_finance_provider']; got {value!r}"
+            f"['org.institution']; got {value!r}"
         )
     if not kinds or not all(kind.strip() for kind in kinds):
         raise ValueError(f"{name} must name at least one entity type, and none blank")
+    reject_renamed_types(kinds, argument=name)
     return frozenset(kinds)
 
 
@@ -396,7 +384,6 @@ _Unscoped = (
     | FullTextSearch
     | FuzzyMatching
     | DefaultMatching
-    | ConfidenceThreshold
     | PreferTypes
     | SavedMatcher
 )
@@ -407,9 +394,9 @@ class ForDomain(Capability):
     """Declare capabilities for a single active domain.
 
     For that domain, matching methods declared here replace all unscoped ones. A
-    ``ConfidenceThreshold`` or ``PreferTypes`` replaces the unscoped one. A
-    ``Matcher`` is added to the unscoped ones. The position of ``ForDomain`` in
-    the selection has no effect on this.
+    ``PreferTypes`` replaces the unscoped one. A ``Matcher`` is added to the
+    unscoped ones. The position of ``ForDomain`` in the selection has no effect on
+    this.
 
     Attributes:
         domain: The active domain, such as ``"geo"`` or ``"org"``.

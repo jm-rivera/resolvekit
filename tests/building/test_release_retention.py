@@ -12,7 +12,8 @@ import pytest
 
 from resolvekit.builder.utils import sha256_file
 from resolvekit.core.datapack import DataPackMetadata, RemoteArtifactSpec
-from scripts.release.check_retention import _packs, losses, main
+from resolvekit.core.linking.retired import RetiredId
+from scripts.release.check_retention import _packs, losses, lost_rows, main
 
 
 def _store(path: Path, *, changed: bool = False) -> Path:
@@ -21,6 +22,8 @@ def _store(path: Path, *, changed: bool = False) -> Path:
         db.executescript("""
             CREATE TABLE entities(entity_id, canonical_name, attrs_json);
             CREATE TABLE names(entity_id, value, value_norm);
+            CREATE TABLE codes(entity_id, system, value, value_norm);
+            INSERT INTO codes VALUES ('b','dcid','B1','b1');
             INSERT INTO entities VALUES ('a','Alpha','{"prominence":0}'), ('b','Beta','{}');
             INSERT INTO names VALUES ('a','A-land','aland'), ('a','ALAND','aland'),
                                      ('a','First','first'), ('b','Beta','beta');
@@ -28,6 +31,7 @@ def _store(path: Path, *, changed: bool = False) -> Path:
         if changed:
             db.executescript("""
                 DELETE FROM entities WHERE entity_id='b';
+                DELETE FROM codes;
                 DELETE FROM names WHERE value <> 'ALAND';
                 UPDATE entities SET attrs_json='{}', canonical_name=entity_id;
                 INSERT INTO entities VALUES ('c','New','{}');
@@ -50,6 +54,27 @@ def test_moves_preserve_identity_across_packs(tmp_path: Path) -> None:
     assert findings[0]["before"] == "admin1" and findings[0]["after"] == "countries"
     with pytest.raises(ValueError, match="Duplicate"):
         list(losses({"admin1": old}, {"admin1": old, "countries": new}))
+
+
+def test_a_replaced_id_needs_its_row_and_its_codes(tmp_path: Path) -> None:
+    old = {"m": _store(tmp_path / "old.sqlite")}
+    new = {"m": _store(tmp_path / "new.sqlite", changed=True)}
+
+    def issues(**retired: RetiredId) -> list[tuple[object, object]]:
+        found = losses(old, new, retired=retired, ids_only=True)
+        return [(row["issue"], row["entity_id"]) for row in found]
+
+    assert issues() == [("removed", "b")]
+    assert issues(b=RetiredId("gone", {})) == [("removed", "b")]
+    assert issues(b=RetiredId("c", {})) == [("lost_code", "b")]
+    assert issues(b=RetiredId("c", {"dcid": "B1"})) == []
+
+
+def test_a_row_of_the_table_is_never_removed(tmp_path: Path) -> None:
+    table = tmp_path / "retired_ids.json"
+    assert lost_rows(table) == []
+    table.write_text('{"UN_Children_Fund": {}, "gone": {}}', encoding="utf-8")
+    assert lost_rows(table) == ["gone"]
 
 
 def test_remote_cache_required_and_verified(
@@ -95,6 +120,8 @@ def test_remote_cache_required_and_verified(
     with pytest.raises(FileNotFoundError):
         _packs(root, None)
     assert _packs(root, cache) == {"geo.admin1": path}
+    with pytest.raises(ValueError, match="No data packs"):
+        _packs(root, None, bundled_only=True)
     # Published manifest takes precedence over stale on-disk metadata.
     meta.model_copy(
         update={
@@ -175,6 +202,7 @@ def test_key_kept_by_id_valued_name_row_is_not_lost(tmp_path: Path) -> None:
         with closing(sqlite3.connect(path)) as db, db:
             db.execute("CREATE TABLE entities(entity_id, canonical_name, attrs_json)")
             db.execute("CREATE TABLE names(entity_id, value, value_norm)")
+            db.execute("CREATE TABLE codes(entity_id, system, value, value_norm)")
             db.execute("INSERT INTO entities VALUES ('AdaptationFund','Fund','{}')")
             db.executemany("INSERT INTO names VALUES ('AdaptationFund', ?, ?)", names)
         return path

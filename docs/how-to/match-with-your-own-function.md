@@ -33,7 +33,7 @@ with Resolver.from_records(
     capabilities=[DefaultMatching(), rule],
 ) as resolver:
     result = resolver.resolve("reg:777")
-    print(result.entity_id, result.confidence)  # custom/A17 0.95
+    print(result.entity_id, result.score)  # custom/A17 0.95
     print(result.match_tier, result.reasons[0])  # exact_code matcher_exact
 ```
 
@@ -118,7 +118,7 @@ with Resolver.auto(
     print(resolver.parse("A jersey made in Portugal")[0].surface)  # Portugal
 ```
 
-A rejected text has no match, even if it is a stored name or code. `min_tier`, `prefer_types` and confidence thresholds do not change that. The result still lists the built-in candidates. [`to_review()`](reconcile-a-column-with-review.md) writes `matcher_rejected` in the `note` column, and `parse()` moves the mention to `dropped_spans` with the reason `matcher_rejected`.
+A rejected text has no match, even if it is a stored name or code. `min_tier`, `prefer_types` and score thresholds do not change that. The result still lists the built-in candidates. [`to_review()`](reconcile-a-column-with-review.md) writes `matcher_rejected` in the `note` column, and `parse()` moves the mention to `dropped_spans` with the reason `matcher_rejected`.
 
 ## Ask a register over HTTP
 
@@ -149,7 +149,7 @@ with httpx.Client(base_url="https://register.internal", timeout=5) as client:
         ],
     ) as resolver:
         print(resolver.resolve_id("KE-77-X"))  # country/KEN
-        print(resolver.resolve_id("WB-1"))  # dc/s/WorldBank
+        print(resolver.resolve_id("WB-1"))  # undata-geo/G00700300
 ```
 
 You open and close the client. Set its timeout too, because ResolveKit cannot interrupt a function that is running. A `timeout=` on `resolve()` or `parse()` includes the time spent in the function, but takes effect only after the function returns. `parse()` keeps the links made from replies that arrived in time, and lists the undecided mentions in `dropped_spans` with the reason `lookup_failed`. `bulk(timeout=)` counts that time too. The resolver's `default_timeout`, which `bulk()` applies to each row, does not.
@@ -240,9 +240,9 @@ Choose the length and the margin on the same known texts. To let a reviewer pick
 
 ## Exact or inexact
 
-Use `evidence="exact"` when an answer is certain, as with a register or a rule. Its matches take no score. The function is asked about every text, and its answers have a confidence of 0.95 and the tier `exact_code` or `exact_name`. If built-in matching finds the same entity with a higher confidence, the result keeps the higher one. Exact answers pass `min_tier="exact"` and can go into a crosswalk.
+Use `evidence="exact"` when an answer is certain, as with a register or a rule. Its matches take no score. The function is asked about every text, and its answers have a score of 0.95 and the tier `exact_code` or `exact_name`. If built-in matching finds the same entity with a higher score, the result keeps the higher one. Exact answers pass `min_tier="exact"` and can go into a crosswalk.
 
-Use `evidence="inexact"` when an answer is a suggestion. Every match needs a score from 0 to 1. A score outside that range raises `ValueError` in your function, so clip scores such as cosine similarity, as the example does. The function is asked only about texts that are not a stored name or code and for which no exact matcher named an entity. If an exact matcher rejected the text in some domains, the function is asked about the others. It cannot return `Reject()`. An accepted suggestion has the tier `suggested`, and its confidence is the score, capped at 0.89. The resolver's confidence threshold does not apply to it.
+Use `evidence="inexact"` when an answer is a suggestion. Every match needs a score from 0 to 1. A score outside that range raises `ValueError` in your function, so clip scores such as cosine similarity, as the example does. The function is asked only about texts that are not a stored name or code and for which no exact matcher named an entity. If an exact matcher rejected the text in some domains, the function is asked about the others. It cannot return `Reject()`. An accepted suggestion has the tier `suggested`, and its `score` is the one your function gave, capped at 0.89. The resolver's score threshold does not apply to it.
 
 No `min_tier` accepts a suggestion, so a call with `min_tier` does not ask inexact functions. In a [review](reconcile-a-column-with-review.md), suggestions always go to the review file, and `to_crosswalk()` never stores them without a decision.
 
@@ -279,7 +279,7 @@ If the call's filters exclude an exact answer and no exact matcher rejects the t
 
 `parse()` finds mentions from the stored names, so your function cannot add new ones. It can settle or question what a mention means. An exact matcher is asked about every mention that passes the usual checks. An inexact one is asked about the mentions left without a link, even if their text is a stored name. These are often short abbreviations. A function that always answers can therefore link the wrong entity or make a mention ambiguous.
 
-To keep suggestions out, skip the entities whose `resolution.match_tier` is `"suggested"`. A `confidence_threshold=` on the call applies to suggestions too. One below the threshold is ignored. Suggestions score at most 0.89, so above that threshold inexact matchers are not asked.
+To keep suggestions out, skip the entities whose `resolution.match_tier` is `"suggested"`. A `min_score=` on the call applies to suggestions too. One below the threshold is ignored. Suggestions score at most 0.89, so above that threshold inexact matchers are not asked.
 
 ## Limit it to one domain
 

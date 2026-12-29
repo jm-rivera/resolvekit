@@ -59,8 +59,9 @@ def test_donor_scope_picks_the_ministry_of_a_shared_name(org):
 @pytest.mark.parametrize(
     ("name", "entity_id"),
     [
-        ("AIIB", "org/oecd:agency:1024:1"),
-        ("African Development Bank", "AfricanDevelopmentBank"),
+        ("AIIB", "org/oecd:provider:1024"),
+        # A multilateral agency, with a number for its donor.
+        ("CTF", "org/oecd:agency:1011:10"),
     ],
 )
 def test_organizations_without_a_donor_country_stay_in_scope(org, name, entity_id):

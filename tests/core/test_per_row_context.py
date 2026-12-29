@@ -32,7 +32,7 @@ def _resolved(entity_id: str = "country/FRA") -> ResolutionResult:
     return ResolutionResult(
         status=ResolutionStatus.RESOLVED,
         entity_id=entity_id,
-        confidence=0.95,
+        score=0.95,
         reasons=(ReasonCode.EXACT_NAME_MATCH,),
     )
 

@@ -244,7 +244,12 @@ def lexical_candidate(
         class_rank = MATCH_CLASS_RANK[match_class]
         if best is not None and class_rank > best[0][0]:
             continue
-        kind_rank = name_kind_rank(row[2], is_preferred=row[3])
+        # The OECD's records hold their own name as an alias.
+        kind_rank = (
+            0
+            if row[4] == entity.canonical_name
+            else name_kind_rank(row[2], is_preferred=row[3])
+        )
         literal = (
             typed is not None
             and typed in (name := _folded(row[0]))

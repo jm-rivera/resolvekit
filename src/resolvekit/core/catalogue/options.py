@@ -19,9 +19,7 @@ if TYPE_CHECKING:
 
 # What to write instead of each removed constructor argument and recipe field.
 REMOVED_OPTIONS = {
-    "confidence_threshold": (
-        "use capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
-    ),
+    "confidence_threshold": "min_tier= on a call sets how strict it is",
     "default_to": 'use Resolver.to("iso3"), which returns a view with that output',
     "on_missing": "pass on_no_value to Resolver.to()",
     "routing_mode": "every loaded domain is searched, and domain= limits a call",

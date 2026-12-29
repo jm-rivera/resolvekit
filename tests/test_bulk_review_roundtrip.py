@@ -56,12 +56,12 @@ def _make_ambiguous(
             CandidateSummary(
                 entity_id="country/COD",
                 canonical_name="Congo",
-                confidence=0.75,
+                score=0.75,
             ),
             CandidateSummary(
                 entity_id="country/COG",
                 canonical_name="Congo-Brazzaville",
-                confidence=0.72,
+                score=0.72,
             ),
         ]
     return ResolutionResult(
@@ -89,7 +89,7 @@ def _make_bulk_result(
 
 
 def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
-    """Header has value,status,cand_1_id,cand_1_name,cand_1_conf,...,chosen,note."""
+    """Header has value,status,cand_1_id,cand_1_name,cand_1_score,...,chosen,note."""
     br = _make_bulk_result([_make_ambiguous("Congo")])
     review_path = tmp_path / "review.csv"
     br.to_review(review_path, top_n=3)
@@ -103,13 +103,13 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
             "match_tier",
             "cand_1_id",
             "cand_1_name",
-            "cand_1_conf",
+            "cand_1_score",
             "cand_2_id",
             "cand_2_name",
-            "cand_2_conf",
+            "cand_2_score",
             "cand_3_id",
             "cand_3_name",
-            "cand_3_conf",
+            "cand_3_score",
             "chosen",
             "note",
         ]
@@ -128,11 +128,9 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
 
 def test_to_review_candidates_from_source(tmp_path: pathlib.Path) -> None:
     cands = [
+        CandidateSummary(entity_id="country/COD", canonical_name="Congo", score=0.8),
         CandidateSummary(
-            entity_id="country/COD", canonical_name="Congo", confidence=0.8
-        ),
-        CandidateSummary(
-            entity_id="country/COG", canonical_name="Congo-Brazzaville", confidence=0.75
+            entity_id="country/COG", canonical_name="Congo-Brazzaville", score=0.75
         ),
     ]
     br = _make_bulk_result([_make_ambiguous("Congo", candidates=cands)])
@@ -147,7 +145,7 @@ def test_to_review_candidates_from_source(tmp_path: pathlib.Path) -> None:
     assert rows[0]["cand_1_name"] == "Congo"
     assert rows[0]["cand_2_id"] == "country/COG"
     assert rows[0]["cand_2_name"] == "Congo-Brazzaville"
-    assert float(rows[0]["cand_1_conf"]) == pytest.approx(0.8, abs=1e-4)
+    assert float(rows[0]["cand_1_score"]) == pytest.approx(0.8, abs=1e-4)
 
 
 def test_to_review_dedups(tmp_path: pathlib.Path) -> None:
@@ -182,10 +180,10 @@ def test_to_review_skips_exact_matches_and_lists_weaker_ones(
 ) -> None:
     """A weaker match is written with itself first, then the other candidates."""
     others = [
-        CandidateSummary(entity_id="country/BMU", confidence=0.67),
-        CandidateSummary(entity_id="country/FRO", confidence=0.74, pack_id="geo"),
+        CandidateSummary(entity_id="country/BMU", score=0.67),
+        CandidateSummary(entity_id="country/FRO", score=0.74, pack_id="geo"),
     ]
-    weak = {"pack_id": "geo", "match_tier": MatchTier.FUZZY, "confidence": 0.74}
+    weak = {"pack_id": "geo", "match_tier": MatchTier.FUZZY, "score": 0.74}
     br = _make_bulk_result(
         [
             _make_resolved("France"),
@@ -200,7 +198,7 @@ def test_to_review_skips_exact_matches_and_lists_weaker_ones(
     for row in rows[1:]:
         assert (row["status"], row["match_tier"]) == ("resolved", "fuzzy")
         assert (row["cand_1_id"], row["cand_1_name"]) == ("country/FRO", row["value"])
-        assert row["cand_1_conf"] == "0.7400"
+        assert row["cand_1_score"] == "0.7400"
     assert [row["cand_2_id"] for row in rows[1:]] == ["country/BMU", ""]
     assert rows[1]["cand_3_id"] == ""
 

@@ -25,9 +25,9 @@ def _make_result() -> ResolutionResult:
         query_text="France",
         status=ResolutionStatus.RESOLVED,
         entity_id="country/FRA",
-        confidence=0.93,
+        score=0.93,
         reasons=[ReasonCode.EXACT_NAME_MATCH],
-        candidates=[CandidateSummary(entity_id="country/FRA", confidence=0.93)],
+        candidates=[CandidateSummary(entity_id="country/FRA", score=0.93)],
     )
 
 

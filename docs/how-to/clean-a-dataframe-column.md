@@ -127,7 +127,7 @@ summary = result.summary()
 
 detail = result.unnest()
 # pd.DataFrame with the index of df and the columns:
-# status, entity_id, confidence, pack_id, query_text
+# status, entity_id, score, pack_id, query_text
 ```
 
 `result.failures` gives a sub-result containing only the non-resolved rows, so you can inspect or re-attempt just the misses.

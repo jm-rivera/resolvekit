@@ -465,7 +465,11 @@ class GroupFinder:
         return opened
 
     def _known_name(self, name: str) -> str:
-        """Return the name, or the ID of the group if only the packs hold the name."""
+        """Return the name, or the ID of the group if only the packs hold the name.
+
+        A retired ID gives the one that replaced it.
+        """
+        name = self.loaded.group_id(name)
         if self._index.named(name):
             return name
         try:

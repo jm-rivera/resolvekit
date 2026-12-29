@@ -29,8 +29,8 @@ def test_parse_happy_path(parse_geo_resolver: Resolver) -> None:
             f"offset mismatch: text[{e.start}:{e.end}]={text[e.start : e.end]!r} "
             f"!= surface={e.surface!r}"
         )
-        assert e.confidence is not None, "resolved entity must have a confidence float"
-        assert isinstance(e.confidence, float), "confidence must be float"
+        assert e.score is not None, "resolved entity must have a score float"
+        assert isinstance(e.score, float), "score must be float"
 
     starts = [e.start for e in result]
     assert starts == sorted(starts), f"entities not sorted by start: {starts}"
@@ -173,3 +173,19 @@ def test_parse_offsets_correct_after_casefold_expansion_token(
     assert kenya_hit.start > text.index("Weiß"), (
         "Kenya entity must start after the Weiß token"
     )
+
+
+def test_parse_finds_whole_names_of_institutions() -> None:
+    from resolvekit.core.api.resolver import Resolver
+
+    text = (
+        "The European Union funds the African Development Bank (AfDB)"
+        " and the\nCaribbean Community."
+    )
+    with Resolver.auto(warm=False) as resolver:
+        found = [(e.surface, e.entity_id) for e in resolver.parse(text)]
+    assert found == [
+        ("European Union", "EuropeanUnion"),
+        ("African Development Bank (AfDB)", "org/oecd:provider:913"),
+        ("Caribbean Community", "undata-geo/G00500130"),
+    ]

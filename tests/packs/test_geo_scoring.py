@@ -187,7 +187,7 @@ class TestGeoScorer:
 
         scorer = GeoScorer()
         t = scorer.decision_thresholds
-        assert t.confidence_threshold == 0.7
+        assert t.score_threshold == 0.7
         assert t.min_gap == 0.1
         assert t.exact_code_min_score == 0.9
 
@@ -208,7 +208,7 @@ class TestGeoScorer:
 
         scorer = GeoScorer(model=_MockModel())
         t = scorer.decision_thresholds
-        assert t.confidence_threshold == 0.6
+        assert t.score_threshold == 0.6
         assert t.min_gap == 0.05
         assert t.exact_code_min_score == 0.8
 
@@ -225,7 +225,7 @@ class TestGeoScorer:
 
         scorer = GeoScorer(model=_MockModel())
         t = scorer.decision_thresholds
-        assert t.confidence_threshold == 0.70
+        assert t.score_threshold == 0.70
         assert t.min_gap == 0.07
         assert t.exact_code_min_score == 0.75
 
@@ -238,7 +238,7 @@ class TestGeoScorer:
 
         scorer = GeoScorer(calibrator=_MockCalibrator())
         t = scorer.decision_thresholds
-        assert t.confidence_threshold == 0.70
+        assert t.score_threshold == 0.70
         assert t.min_gap == 0.07
         assert t.exact_code_min_score == 0.75
 
@@ -425,7 +425,7 @@ class TestAcronymAdminBlock:
             hierarchy_rank=0.80,  # geo.organization
         )
         score = scorer.score(features, _STUB_RETRIEVAL)
-        assert score > 0.7  # clears confidence threshold
+        assert score > 0.7  # clears score threshold
 
     def test_exact_name_organization_allowed_on_uppercase_acronym(self):
         # Exact-name hits on geo.organization must not be suppressed.
@@ -529,7 +529,7 @@ class TestAcronymAdminBlock:
 
 
 class TestGeoDecisionPolicy:
-    def test_resolves_high_confidence(self):
+    def test_resolves_high_score(self):
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             Candidate,
@@ -592,7 +592,7 @@ class TestGeoDecisionPolicy:
             normalized=NormalizedText(original="Springfield", normalized="springfield"),
         )
 
-        # Both candidates above the confidence threshold, and their gap is 0.01.
+        # Both candidates above the score threshold, and their gap is 0.01.
         candidates = [
             Candidate(
                 entity_id="city/Springfield_IL",
@@ -824,10 +824,10 @@ class TestGeoDecisionPolicy:
         assert result.status == ResolutionStatus.NO_MATCH
 
     def test_no_match_below_threshold_beats_ambiguous_gap(self):
-        """A candidate below the confidence threshold gives NO_MATCH.
+        """A candidate below the score threshold gives NO_MATCH.
 
         The threshold check runs before the gap check, so two tied candidates
-        below it are NO_MATCH with BELOW_CONFIDENCE_THRESHOLD.
+        below it are NO_MATCH with BELOW_THRESHOLD.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -843,7 +843,7 @@ class TestGeoDecisionPolicy:
             ScoreSummary,
         )
         from resolvekit.packs.geo.decision import (
-            DEFAULT_CONFIDENCE_THRESHOLD,
+            DEFAULT_SCORE_THRESHOLD,
             GeoDecisionPolicy,
         )
 
@@ -853,7 +853,7 @@ class TestGeoDecisionPolicy:
             normalized=NormalizedText(original="qwerty", normalized="qwerty"),
         )
 
-        below_threshold_score = DEFAULT_CONFIDENCE_THRESHOLD - 0.002
+        below_threshold_score = DEFAULT_SCORE_THRESHOLD - 0.002
 
         candidates = [
             Candidate(
@@ -893,4 +893,4 @@ class TestGeoDecisionPolicy:
         result = policy.decide(query, ResolutionContext(), candidates, NullTraceSink())
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons

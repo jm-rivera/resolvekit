@@ -233,7 +233,7 @@ def test_module_recipe_propagates_include_calibrator() -> None:
         "geo.regions",
         "geo.continental_unions",
         "geo.cities",
-        "org.providers",
+        "org.institutions",
     ],
 )
 def test_non_countries_entries_have_include_calibrator_false(module_id: str) -> None:

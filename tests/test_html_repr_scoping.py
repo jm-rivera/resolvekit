@@ -18,7 +18,7 @@ def _resolved_result(*, query_text: str = "United States") -> ResolutionResult:
     return ResolutionResult(
         status=ResolutionStatus.RESOLVED,
         entity_id="country/USA",
-        confidence=0.99,
+        score=0.99,
         pack_id="geo",
         query_text=query_text,
     )
