@@ -592,7 +592,11 @@ def test_inspect_reports_domain_coverage_and_persists_json(
     patch_adapters(monkeypatch, {"geo": geo_adapter, "org": org_adapter})
 
     options = make_options(tmp_path)
-    outcome = inspect(presets.all_modules(options))
+    plan = BuildPlan(
+        recipes=[*presets.geo(options).recipes, *presets.org(options).recipes],
+        options=options,
+    )
+    outcome = inspect(plan)
 
     assert not outcome.errors
     assert {report.domain for report in outcome.domains} == {"geo", "org"}
