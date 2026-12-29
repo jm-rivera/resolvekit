@@ -172,6 +172,12 @@ An unaccented name links to the entities that carry the accented one, within you
 
 Ordinary words that equal an unaccented name are left alone, such as "suede" (Suède, French for Sweden) and, with city packs loaded, "place" (Placé) and "very" (Véry). resolvekit ships a list of these, built from the same sources as the one for [misspelt country names](#find-misspelt-country-names). The list also holds a few spellings of real names: "franca" and "servia" are ordinary words in other languages, so França and Sérvia need their accents. The list covers single words that Tatoeba's sentences use, so a rare word, a surname or two words side by side can still link, above all with city packs loaded. Filter on `is_spelling_correction` to leave these matches out.
 
+## Names that several domains share
+
+When several domains hold the name found in the text, they decide it together, as `resolve()` does: the better match wins, and equal ones give an ambiguous mention. `parse()` still leaves out some codes that `resolve()` accepts, because short capitals in a text are often something else. "AU" is the African Union in a text, and Australia for `resolve()`.
+
+A name that contains another one wins. "U.S. Department of Agriculture (USDA)" is one mention, and "U.S." inside it is not reported. To find the places inside the names of organizations, pass `domain="geo"`.
+
 ## Find misspelt country names
 
 `parse()` skips other misspellings, such as "bangladseh". Pass `correct_spelling=True` to `parse()` or `parse_bulk()` to find misspelt country names too:

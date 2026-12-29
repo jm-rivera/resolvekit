@@ -9,7 +9,12 @@ from __future__ import annotations
 from typing import Any
 
 
-def describe_features(features: dict[str, Any]) -> list[str]:
+def describe_features(
+    features: dict[str, Any],
+    *,
+    exact_name: bool = False,
+    name: str | None = None,
+) -> list[str]:
     """Convert a features dict into ordered human-readable evidence strings.
 
     Strings are ordered from most to least informative.  At most 6 are
@@ -18,6 +23,8 @@ def describe_features(features: dict[str, Any]) -> list[str]:
     Args:
         features: Raw feature dict from a resolved candidate (e.g. from
             ``CandidateScorecard.key_features`` or the full features dict).
+        exact_name: Whether the query as typed is a name of the entity.
+        name: That name, if the evidence holds it.
 
     Returns:
         List of short evidence strings, capped at 6 entries.
@@ -27,8 +34,10 @@ def describe_features(features: dict[str, Any]) -> list[str]:
     if features.get("exact_code_hit"):
         results.append("matched code exactly")
 
-    if features.get("exact_name_hit"):
-        results.append("matched canonical name exactly")
+    if exact_name:
+        results.append(
+            f'matched name "{name}" exactly' if name else "matched name exactly"
+        )
 
     if features.get("optional_phrase_hit"):
         results.append('matched country name after a phrase such as "republic of"')

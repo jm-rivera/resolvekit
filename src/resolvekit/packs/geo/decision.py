@@ -77,6 +77,13 @@ def _exact_code_hit(candidate: Candidate) -> bool:
     return any(e.match_tier == MatchTier.EXACT_CODE for e in candidate.sources)
 
 
+# Places whose governments give aid, so that data lists an agency under their name.
+# A town that shares an agency's acronym, such as Seco, is a coincidence.
+_GOVERNED_RANKS = frozenset(
+    GEO_HIERARCHY_RANK[kind] for kind in ("geo.country", "geo.admin1")
+)
+
+
 class GeoDecisionPolicy(ThresholdDecisionPolicy):
     """Decision policy for geographic entity resolution.
 
@@ -162,7 +169,13 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 candidates, key=lambda c: c.scores.calibrated_score, reverse=True
             )
             return self._ambiguous(ranked, trace)
-        return super().decide(query, context, candidates, trace)
+        result = super().decide(query, context, candidates, trace)
+        result._is_governed = any(
+            candidate.entity_id == result.entity_id
+            and _hierarchy_rank(candidate) in _GOVERNED_RANKS
+            for candidate in candidates
+        )
+        return result
 
     @override
     def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:

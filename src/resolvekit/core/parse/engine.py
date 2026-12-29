@@ -22,7 +22,6 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 from __future__ import annotations
 
 import math
-import re
 import time
 import warnings
 from bisect import bisect_left, bisect_right
@@ -48,7 +47,6 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import ParsePolicy
 
 _PACKAGE = str(Path(__file__).parents[2])
-_ARTICLE = re.compile(r"the\s+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -181,8 +179,8 @@ def parse_documents(
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
     """Parse one or more documents, tagging row indices only for a column.
 
-    Without matchers each document, and each pack in it, is finished before the next
-    one starts, so that a timeout leaves the earlier ones complete. With matchers
+    Without matchers each document is finished before the next one starts, so that a
+    timeout leaves the earlier ones complete. With matchers
     every document is read before they are asked, so that a text in many documents
     is sent once.
 
@@ -225,8 +223,7 @@ def detect(
     """Find the names in a text, and gate the stored ones that do not overlap.
 
     The longest stored name at each offset comes first. ``_link_unaccented`` settles
-    the names typed without their accents against the stored ones. Without matchers
-    the names of each pack are linked at once.
+    the names typed without their accents against the stored ones.
     """
     from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import build_or_get_automaton, hide_nested
@@ -307,9 +304,22 @@ def detect(
         for hit in _stored_names(hits):
             document.spans.append(_gate(document, hit, policy, kinds(hit), call))
         document.unaccented[pack_id] = [(h, kinds(h)) for h in hits if h.folded]
-        if call.matchers is None:
-            _link_found([document], call)
+    _share_names(document, call)
     return document
+
+
+def _share_names(document: Document, call: ParseCall) -> None:
+    """Let the packs that found the same name decide it together, as resolve() does."""
+    from resolvekit.core.parse.link import shared_context
+
+    places: dict[tuple[int, int], list[_Mention]] = {}
+    for mention in document.mentions:
+        places.setdefault((mention.hit.start, mention.hit.end), []).append(mention)
+    for mentions in places.values():
+        if len(mentions) > 1:
+            context = shared_context([m.context for m in mentions], call.contexts)
+            for mention in mentions:
+                mention.context = context
 
 
 def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
@@ -318,10 +328,10 @@ def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
     A leading "the" does not count, so that "the Caribbean" gives way to the longer
     "Caribbean Community" and not to "Caribbean".
     """
+    from resolvekit.core.parse.detect import start_after_article
 
     def order(hit: _RawHit) -> tuple[int, int, int]:
-        article = _ARTICLE.match(hit.surface)
-        return hit.start + (article.end() if article else 0), -hit.end, hit.start
+        return start_after_article(hit), -hit.end, hit.start
 
     end = 0
     for hit in sorted(hits, key=order):
@@ -430,8 +440,7 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
     Inexact matchers come last, so that they are asked once every document has the
     links it can have without them.
     """
-    if call.matchers is not None:
-        _link_found(documents, call)
+    _link_found(documents, call)
     if call.correct_spelling:
         for pack_id in dict.fromkeys(p for doc in documents for p in doc.scope.packs):
             _link(
