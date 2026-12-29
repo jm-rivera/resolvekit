@@ -11,9 +11,10 @@ from resolvekit.core.engine import (
     FeatureExtractor,
 )
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.registry import RoutingHints
+from resolvekit.core.registry import ParsePolicy, RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
+from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
 from resolvekit.packs.org.constraints import (
     CountryRelevanceConstraint,
     DonorScopeConstraint,
@@ -46,6 +47,13 @@ ORG_NORMALIZATION_PROFILE = NormalizationProfile(
     preserve_digits=True,
 )
 
+_ORG_PARSE_POLICY = ParsePolicy(
+    profile=ORG_NORMALIZATION_PROFILE,
+    index_prefixes=small_place_scope,
+    excluded_types=UNREPORTED_PLACES,
+    tie_rank=1,
+)
+
 
 def _symspell_source(paths: list[str]) -> OrgSymSpellSource:
     source = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
@@ -64,6 +72,7 @@ class OrgPack:
     - Country relevance as soft constraint
     """
 
+    parse_policy = _ORG_PARSE_POLICY
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(

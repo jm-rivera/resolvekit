@@ -139,29 +139,15 @@ def _run_among(
 ) -> PipelineResult | None:
     """Search among the allowed entities, or return None if *runner* cannot."""
     from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.core.engine.runner import PipelineRunner
 
-    if isinstance(runner, MultiPackRunner):
-        return runner.resolve_detailed(
-            query,
-            context,
-            _ranked=ranked,
-            _allowed=allowed_identities,
-            deadline=deadline,
-        )
-    if not isinstance(runner, PipelineRunner):
+    if not isinstance(runner, MultiPackRunner):
         return None
-    allowed = (
-        None
-        if allowed_identities is None
-        else frozenset(
-            entity_id
-            for pack_id, entity_id in allowed_identities
-            if pack_id is None or pack_id == runner.lookup_pack_id()
-        )
-    )
     return runner.resolve_detailed(
-        query, context, _ranked=ranked, _allowed=allowed, deadline=deadline
+        query,
+        context,
+        _ranked=ranked,
+        _allowed=allowed_identities,
+        deadline=deadline,
     )
 
 

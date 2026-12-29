@@ -30,6 +30,8 @@
 
 **Changed behaviour.** `EntityRecord` has the fields `prominence` and `country_code`, which only resolvekit's own data sets. Read `entity.prominence` in place of `entity.attributes["prominence"]`. The build fields `source`, `source_reference`, `raw_entity_type`, `source_class_family` and `snapshot` of resolvekit's own data are no longer in `attributes`, and have no replacement. `to=` and `attributes` in `context=` no longer accept any of the seven names unless your own data has a column with that name. `centroid_lat` and `centroid_lon` stay.
 
+**Changed behaviour.** `parse()` uses the `parse_policy` of a pack class that you register for a domain, without adding rules for places. If your pack holds continents, set `excluded_types=frozenset({"geo.continent"})` to leave them out as before. Subclasses of `GenericPack` that do not set `parse_policy` keep their results.
+
 **Changed behaviour.** Review files start with a byte order mark, so Excel shows accents correctly. To read one with the `csv` module, use `encoding="utf-8-sig"`. `Corrections.from_csv()` reads files that Excel saved, with a byte order mark or with semicolons. `Crosswalk.from_csv()` used to raise `ValueError` for them. `to_review()` and `Corrections.from_csv()` raise `ValueError` for a row with more cells than the header, because an unquoted comma moves the choice to another column, and for two columns with the same name.
 
 **Changed behaviour.** `Resolver.from_records()` and recipes with records refuse a table in which two records have the same ID. They used to become one entity with the first name and a mix of the attributes, so the second name was not found. To give an entity several aliases, put a list in the alias column of one record. `augment()` still accepts several rows for one entity. It raises `RecordsError` when these rows create an entity and give it names that would be lost, because it stores one name and the aliases.
@@ -123,6 +125,8 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
 - `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
+- The methods and attributes of `resolvekit.core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
+- The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 

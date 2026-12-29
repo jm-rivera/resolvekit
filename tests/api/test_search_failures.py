@@ -225,8 +225,7 @@ def test_failed_suggestions_leave_a_no_match(monkeypatch):
             return []
 
         for source in resolver._runner._runners["geo"]._sources:
-            if hasattr(source, "spelling_suggestions"):
-                monkeypatch.setattr(source, "spelling_suggestions", fail)
+            monkeypatch.setattr(source, "spelling_suggestions", fail)
         assert resolver.resolve("Zzyzx").status is ResolutionStatus.NO_MATCH
         assert asked
 

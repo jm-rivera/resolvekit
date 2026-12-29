@@ -18,13 +18,6 @@ if TYPE_CHECKING:
     from resolvekit.core.parse.automaton import _RawHit
 
 
-# Lower wins when score ties. geo is preferred because it has a calibrator
-# and org does not.
-_DOMAIN_PRIORITY: dict[str, int] = {"geo": 0, "org": 1}
-
-# Unlisted packs lose all ties.
-_DOMAIN_PRIORITY_DEFAULT = 99
-
 _ARTICLE = re.compile(r"the\s+", re.IGNORECASE)
 
 
@@ -47,6 +40,7 @@ class _LinkedSpan(NamedTuple):
             where the engine found no candidates at all.
         entity_id: Resolved entity id (``None`` for NIL spans).
         entity_type: Entity type of the resolved entity (``None`` for NIL).
+        tie_rank: ``ParsePolicy.tie_rank`` of the pack.
         is_spelling_correction: True when the surface is a misspelt name or one
             typed without its accents.
     """
@@ -61,6 +55,7 @@ class _LinkedSpan(NamedTuple):
     score: float | None
     entity_id: str | None
     entity_type: str | None
+    tie_rank: int
     is_spelling_correction: bool = False
     # An aid agency that data lists under the name of the place it belongs to.
     yields_to_place: bool = False
@@ -84,7 +79,7 @@ def arbitrate_cross_pack(
     4. A stored name beats one inside it, so "Bank of Portugal" beats "Portugal".
        A leading "the" does not count.
     5. Higher score wins.
-    6. Lower ``_DOMAIN_PRIORITY`` breaks a tie, so geo wins.
+    6. Lower ``ParsePolicy.tie_rank`` breaks a tie.
 
     A correction must win every overlap with a stored name. One that loses any
     of them is left out first, so it displaces none of the others.
@@ -228,14 +223,12 @@ def _pick_winner(a: _LinkedSpan, b: _LinkedSpan) -> _LinkedSpan:
                 return whole
 
     def rank(span: _LinkedSpan) -> tuple[float, int]:
-        priority = _DOMAIN_PRIORITY.get(span.pack_id, _DOMAIN_PRIORITY_DEFAULT)
-        return span.score or 0.0, -priority
+        return span.score or 0.0, -span.tie_rank
 
     return max(a, b, key=rank)
 
 
 __all__ = [
-    "_DOMAIN_PRIORITY",
     "_LinkedSpan",
     "arbitrate_cross_pack",
     "start_after_article",
