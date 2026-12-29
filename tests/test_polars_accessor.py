@@ -109,6 +109,10 @@ def test_resolve_valid_call_returns_string_column():
     assert result["iso3"].to_list() == ["FRA", "DEU", None]
     chain = df.select(pl.col("country").resolvekit.resolve(to=["iso3", "name"]))
     assert chain["country"].to_list() == ["FRA", "DEU", None]
+    filled = pl.DataFrame({"country": ["zzznotacountry"]}).select(
+        pl.col("country").resolvekit.resolve(to="iso3", fill_value="?")
+    )
+    assert filled["country"].to_list() == ["?"]
 
 
 def test_resolve_bad_to_raises_unknown_code_system():
@@ -131,6 +135,8 @@ def test_resolve_validates_policy_before_pivot_before_domain_and_context():
         resolve(to="aliases", on_error="typo", on_ambiguous="typo", **options)
     with pytest.raises(ValueError, match="on_ambiguous="):
         resolve(to="aliases", on_ambiguous="typo", **options)
+    with pytest.raises(ValueError, match="not_found="):
+        resolve(to="aliases", not_found="typo", **options)
     with pytest.raises(UnknownCodeSystemError):
         resolve(to="aliases", **options)
     with pytest.raises(UnknownDomainError):

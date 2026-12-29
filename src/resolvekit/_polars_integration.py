@@ -13,7 +13,7 @@ Call site::
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.core.api.output_spec import UNSET
 
@@ -63,7 +63,8 @@ def register() -> None:
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
-            not_found: str = "null",
+            not_found: Literal["null", "raise"] = "null",
+            fill_value: str | None = None,
             on_error: str = "raise",
             on_ambiguous: str = "null",
             min_tier: MinTier | None = None,
@@ -94,7 +95,8 @@ def register() -> None:
                     entries at construction. It copies materialized columns. Mutable
                     objects inside hints remain shared.
                 from_system: Force code-system for lookup.
-                not_found: ``"null"`` (default), ``"raise"``, or sentinel.
+                not_found: ``"null"`` (default) or ``"raise"``.
+                fill_value: String to write in rows without a match.
                 on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
                     Controls what happens when a per-row resolution raises an
                     unexpected error.  ``"raise"`` propagates the exception;
@@ -125,7 +127,12 @@ def register() -> None:
             )
 
             # Raise configuration errors directly, before Polars can wrap them.
-            _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
+            _validate_row_policies(
+                on_error=on_error,
+                on_ambiguous=on_ambiguous,
+                not_found=not_found,
+                fill_value=fill_value,
+            )
             match_policy_options(min_tier, prefer_types)
             resolver = _get_default()
             if isinstance(to, list):
@@ -187,6 +194,7 @@ def register() -> None:
                         context=batch_context,
                         from_system=from_system,
                         not_found=not_found,
+                        fill_value=fill_value,
                         on_error=on_error,
                         on_ambiguous=on_ambiguous,
                         min_tier=min_tier,

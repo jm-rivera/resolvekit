@@ -155,6 +155,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `resolve()` with an output, from `to=`, `default_to` or a `Resolver.to()` view, raises `ResolutionError` when the lookup fails or times out. It used to return `None`. An `on_missing=` value other than `"raise"`, `"null"` or `"auto"` raises `ValueError`, as does an empty output list.
 
+**Changed behaviour.** `not_found=` on `bulk()`, `Resolver.to()` views and the pandas and polars accessors accepts only `"null"` and `"raise"`, and any other value raises `ValueError`. It used to write any other string in the rows without a match, so a misspelt `"raise"` filled the column. The new `fill_value=` writes a string in those rows: change `not_found="UNKNOWN"` to `fill_value="UNKNOWN"`.
+
 **Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.

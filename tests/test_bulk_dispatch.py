@@ -335,7 +335,7 @@ def test_not_found_null_returns_none():
     assert out == [None]
 
 
-def test_not_found_sentinel_returns_sentinel():
+def test_fill_value_fills_rows_without_a_match():
     resolver = _mock_resolver({"X": _make_result(ResolutionStatus.NO_MATCH, None)})
     out = _bulk_dispatch(
         resolver=resolver,
@@ -345,7 +345,8 @@ def test_not_found_sentinel_returns_sentinel():
         domain=None,
         context=None,
         from_system=None,
-        not_found="<unknown>",
+        not_found="null",
+        fill_value="<unknown>",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -369,6 +370,28 @@ def test_not_found_raise():
             on_error="raise",
             on_ambiguous="null",
         )
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"not_found": "rasie"}, {"not_found": "raise", "fill_value": "?"}],
+)
+def test_bad_not_found_options_raise_before_any_row(options):
+    resolver = _mock_resolver({})
+    with pytest.raises(ValueError, match="fill_value="):
+        _bulk_dispatch(
+            resolver=resolver,
+            values=["X"],
+            to="iso3",
+            output="series",
+            domain=None,
+            context=None,
+            from_system=None,
+            on_error="raise",
+            on_ambiguous="null",
+            **options,
+        )
+    resolver._resolve_inner.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

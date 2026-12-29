@@ -491,9 +491,9 @@ def test_bulk_per_row_context(resolver):
 
 
 def test_bulk_not_found_policy_sees_the_abstention(resolver):
-    assert resolver.bulk(values=[TYPO], to="iso3", min_tier="exact", not_found="?") == [
-        "?"
-    ]
+    assert resolver.bulk(
+        values=[TYPO], to="iso3", min_tier="exact", fill_value="?"
+    ) == ["?"]
 
 
 def test_crosswalk_entries_are_the_callers_own_decision(resolver):

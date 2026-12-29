@@ -144,7 +144,8 @@ rk.bulk(
     context: ResolutionContext | dict | None = None,
     output: Literal["series", "record", "frame"] = "series",
     from_system: str | None = None,
-    not_found: str = "null",
+    not_found: Literal["null", "raise"] = "null",
+    fill_value: str | None = None,
     on_error: Literal["raise", "null", "keep"] = "raise",
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
@@ -168,11 +169,12 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
 | `from_system` | Treat every value as a code in this system. |
-| `not_found` | What fills unresolved rows in the output. `"null"` (default) → `None`; `"raise"` → raises; any other string → used as a literal sentinel value. |
+| `not_found` | What happens to a row without a match. `"null"` (default) → `None`; `"raise"` → raises [`ResolutionError`](#resolutionerror). Any other value raises `ValueError`. |
+| `fill_value` | String to write in rows without a match, such as `"UNKNOWN"`. Cannot be combined with `not_found="raise"`. |
 | `on_error` | `"raise"` (default), `"null"`, or `"keep"` (pass the original value through). |
 | `on_ambiguous` | `"null"` (default), `"raise"`, or `"best"`. |
-| `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, and `not_found`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
-| `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found`. Entries in `crosswalk` are not checked. |
+| `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, `not_found`, and `fill_value`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
+| `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked. |
 | `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
 
 **Returns**
@@ -197,10 +199,10 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 dtype: object
 ```
 
-**Example — list with custom not-found sentinel**
+**Example — list with a fill value**
 
 ```python
->>> rk.bulk(values=["Germany", "zzz"], to="iso3", not_found="UNKNOWN")
+>>> rk.bulk(values=["Germany", "zzz"], to="iso3", fill_value="UNKNOWN")
 ['DEU', 'UNKNOWN']
 ```
 
@@ -1068,7 +1070,7 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 |---|---|---|
 | `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
 | `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET)` | native shape or `BulkResult` | Applies the bound spec to every row. |
+| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", fill_value=None, on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET)` | native shape or `BulkResult` | Applies the bound spec to every row. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
@@ -1197,7 +1199,7 @@ from resolvekit import Crosswalk, IGNORE
 
 **Parameters**
 
-- **`strict`** (`bool`, default `True`) — carried on the instance and applied when the crosswalk is used. With `strict=True`, an entity ID that no loaded pack carries raises [`CrosswalkError`](#crosswalkerror) at `bulk` time. With `strict=False`, such a value becomes a per-value miss (follows `not_found`).
+- **`strict`** (`bool`, default `True`) — carried on the instance and applied when the crosswalk is used. With `strict=True`, an entity ID that no loaded pack carries raises [`CrosswalkError`](#crosswalkerror) at `bulk` time. With `strict=False`, such a value becomes a per-value miss (follows `not_found` and `fill_value`).
 
 **Methods**
 
