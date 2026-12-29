@@ -69,6 +69,8 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("org", "The Bank", "figi/BBG001S5P6Q6"),
         # A legal form is not a misspelt "IDA", and no part of the name.
         ("org", "World Bank, Inc.", "undata-geo/G00700300"),
+        # The Hungarian Export Import Bank PLC comes second, and has another form.
+        ("org", "Export Import Bank Ltd", "org/oecd:agency:USA:31"),
         # Its acronym "AG" is a name and no legal form.
         ("org", "Attorney-General Ltd", "org/oecd:agency:AUS:2"),
         # Another of its names ends in "Corporation".
@@ -236,7 +238,7 @@ def test_a_tier_that_drops_the_best_match_leaves_no_partial_name(
 
 
 @pytest.mark.parametrize("form", ["", " Ltd", ", Inc.", " SAS"])
-def test_a_row_with_a_legal_form_links_only_to_a_company(
+def test_a_row_with_another_legal_form_links_only_to_a_company(
     resolvers: dict[str, Resolver], form: str
 ) -> None:
     names = ["Danone", "World Bank", "KfW", "Millennium Challenge Corporation"]
@@ -252,6 +254,16 @@ def test_a_row_with_a_legal_form_links_only_to_a_company(
         "org/oecd:agency:USA:18",
     )
     assert found == [company, *([None] * 3 if form else others)]
+
+
+def test_a_row_with_the_legal_form_of_an_agency_links_to_it(
+    resolvers: dict[str, Resolver],
+) -> None:
+    rows = [{"name": "GIZ GmbH", "mine": "row-0"}]
+    with resolvers["org"].augment(
+        rows, link_on=["name"], add_codes=["mine"], on_miss="skip"
+    ) as own:
+        assert own.resolve_id("row-0") == "org/oecd:agency:DEU:52"
 
 
 def test_records_of_your_own_match_on_the_first_words() -> None:

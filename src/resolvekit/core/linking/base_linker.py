@@ -10,6 +10,7 @@ from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
+    from resolvekit.core.model import EntityRecord
     from resolvekit.core.store import EntityStore
 
 
@@ -20,14 +21,14 @@ class NameLinkKey(NamedTuple):
         current: Name normalized with the current query profile.
         legacy: Name normalized with the older deduplication normalizer.
         original: The display text as the caller supplied it.
-        legacy_types: Types of entity a row may link to when only the legacy key
-            finds them. None allows any type.
+        may_link: Tells whether the row may link to an entity that only the legacy key
+            finds. None allows every entity.
     """
 
     current: str
     legacy: str
     original: str
-    legacy_types: frozenset[str] | None = None
+    may_link: "Callable[[EntityRecord], bool] | None" = None
 
 
 def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
@@ -35,8 +36,8 @@ def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
 
     A display name equal (casefolded) to the original text wins first, since
     the current and legacy keys can point at different owners. Without such a
-    match, current-key hits win, and legacy-key hits of an allowed type count
-    only when the current key misses.
+    match, current-key hits win, and legacy-key hits that ``may_link`` allows
+    count only when the current key misses.
     """
     current_hits = base_store.lookup_name_exact(key.current)
     legacy_hits = base_store.lookup_name_exact(key.legacy)
@@ -60,8 +61,8 @@ def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
         or [
             eid
             for eid in legacy_hits
-            if key.legacy_types is None
-            or ((found := entities.get(eid)) and found.entity_type in key.legacy_types)
+            if key.may_link is None
+            or ((found := entities.get(eid)) and key.may_link(found))
         ]
     )
 

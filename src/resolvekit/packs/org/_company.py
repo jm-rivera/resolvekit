@@ -2,10 +2,17 @@
 
 from collections.abc import Collection
 
-from resolvekit.core.util.name_words import legal_form
+from resolvekit.core.model import EntityRecord
+from resolvekit.core.util.name_words import has_every_word, legal_forms
 
 # A record of the general type "org" may be a company.
 COMPANY_TYPES = frozenset({"org", "org.company"})
+
+
+def may_name(text: str, entity: EntityRecord) -> bool:
+    """Tell whether *text* may stand for one of the names of *entity*."""
+    names = [name.value for name in entity.names]
+    return bool(names_for(text, names, entity.entity_type))
 
 
 def names_for(text: str, names: Collection[str], entity_type: str) -> list[str]:
@@ -13,9 +20,10 @@ def names_for(text: str, names: Collection[str], entity_type: str) -> list[str]:
 
     "Canon Ltd" may stand for "Canon", because a company is often written with
     another legal form. "World Bank Ltd" is not the World Bank. "GIZ GmbH" may stand
-    for "GIZ", because the full name of GIZ ends in "GmbH".
+    for "GIZ", because the full name of GIZ ends in "GmbH". A name with another legal
+    form must be typed in full.
     """
-    form = legal_form(text)
-    if entity_type in COMPANY_TYPES or form in {"", *map(legal_form, names)}:
+    own = set().union(*map(legal_forms, names))
+    if entity_type in COMPANY_TYPES or legal_forms(text) <= own:
         return list(names)
-    return [name for name in names if legal_form(name)]
+    return [name for name in names if legal_forms(name) and has_every_word(text, name)]

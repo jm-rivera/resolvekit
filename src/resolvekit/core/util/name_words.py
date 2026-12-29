@@ -126,6 +126,12 @@ def identifies_owner(text: str, name: str) -> bool:
     return len(held) >= _PART_OF_NAME_WORDS and 2 * len(held) >= len(needed)
 
 
+def has_every_word(text: str, name: str) -> bool:
+    """Tell whether *text* has all the words of *name* that identify its owner."""
+    needed = _identifying_words(name)
+    return bool(needed) and _held(_words(text), needed) == needed
+
+
 def starts_name(text: str, name: str) -> bool:
     """Tell whether *name* begins with the words of *text*, as "Samsung" does.
 
@@ -154,16 +160,15 @@ def adds_legal_form(text: str, name: str) -> bool:
 
     "Canon Ltd" adds one to "Canon", and "Danone Ltd" none to "Danone SAS".
     """
-    return bool(legal_form(text)) and not legal_form(name)
+    return bool(legal_forms(text)) and not legal_forms(name)
 
 
-def legal_form(name: str) -> str:
-    """Return the legal form at the end of *name* in one spelling, or an empty string.
+def legal_forms(name: str) -> set[str]:
+    """Return the legal forms in *name*, at its end and beside a bracket.
 
     "S.A." and "SA" both give "sa".
     """
-    found = _LEGAL_SUFFIX.search(name)
-    return " ".join(_words(found.group())) if found else ""
+    return {" ".join(_words(found[0])) for found in _LEGAL_SUFFIX.finditer(name)}
 
 
 def without_legal_form(name: str) -> str:
@@ -184,8 +189,9 @@ def without_end_bracket(name: str) -> str:
 __all__ = [
     "adds_legal_form",
     "ends_in_name",
+    "has_every_word",
     "identifies_owner",
-    "legal_form",
+    "legal_forms",
     "starts_name",
     "without_end_bracket",
     "without_legal_form",
