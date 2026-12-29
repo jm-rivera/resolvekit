@@ -65,6 +65,8 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** `resolvekit.diagnostics`, `resolvekit.calibration.train_calibrator()`, `TrainResult` and `CalibrationDataset`, the builder presets `geo_base()` and `all_modules()`, and the `EntityFilter` fields `include_entity_ids` and `include_relation_types`. Use `resolvekit.default().diagnostics` for the first. To fit a calibrator, use `resolvekit.calibration.fitting`. For all modules, build a `BuildPlan` from the recipes of `presets.geo()` and `presets.org()`. `EntityFilter` raises an error for an unknown field, where it used to ignore it, so a build run started with an earlier version cannot be resumed.
 
+**Changed behaviour.** `resolvekit.calibration` raises an error in cases that it used to accept. A failed download or parse and an unknown adapter or domain used to be logged and left out. An example whose resolution ends in an error used to be kept without a label. An example with no match is still labelled. An empty evaluation set used to give metrics of 0.0. In `resolvekit.builder`, a failed CLDR, GeoNames or Wikidata request, or a pack's unreadable `metadata.json`, now fails the build. Multilingual country names no longer fall back to Babel, and `resolvekit[data]` no longer installs it.
+
 **Changed behaviour.** In the builder, `fetch_raw_chunk()` of a source adapter from `adapter_builder=` returns a `RawChunk`, and `normalize_raw_chunk()` takes a `RawChunk` and returns a `NormalizedChunk`. Both are in `resolvekit.builder.sources.datacommons`, and dicts are no longer accepted. The builder uses filtered discovery and inspection when the adapter has the method, and no longer reads `supports_filtered_discovery()` or `supports_inspection()`. `BuildOptions.discovery_parent_batch_size` now applies to every geographic discovery and to `inspect()`.
 
 **Changed behaviour.** A `member_of` link in your own data with a date that is not in ISO form, such as `31/01/2010`, raises `ValueError` in calls that need that date. It used to be compared as text.
@@ -301,7 +303,7 @@ extra. `resolvekit[parsing]` is still accepted and installs nothing.
 
 **First `parse()` and phrase suggestions.** With the admin1 to admin5 and cities
 packs, the first `parse()` takes about 2.5 seconds instead of 5.5 seconds with
-`correct_spelling=True`, and the process needs about 345 MB of memory at its peak
+`correct_spelling=True`, and the process needs about 245 MB of memory at its peak
 instead of 530 MB. `suggest()` is faster for text that ends in a one- or two-letter
 word: "Large M" takes about 1 ms instead of 64 ms. A misspelt name in a
 `from_records()` resolver with 20,000 names takes 10 to 15% less time. Results are

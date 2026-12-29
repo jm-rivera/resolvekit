@@ -6,6 +6,9 @@ without corresponding updates to the registry and this test file.
 
 from __future__ import annotations
 
+import pytest
+
+from resolvekit.calibration.dataset import LabeledExample
 from resolvekit.calibration.train import ADAPTER_REGISTRY, run_adapters
 from resolvekit.core.model.entity import EntityRecord, NameRecord
 from tests.conftest import MockEntityStore
@@ -67,3 +70,25 @@ def test_run_adapters_synthetic_geo_offline() -> None:
         assert ex.source_adapter == "synthetic"
         assert ex.domain == "geo"
         assert ex.expected_entity_id in store.all_entity_ids()
+
+
+@pytest.mark.parametrize(
+    ("domain", "names", "known"),
+    [("geo", ["synthetic", "cldrr"], "cldr"), ("places", ["synthetic"], "geo")],
+)
+def test_run_adapters_unknown_name_lists_the_known_ones(
+    domain: str, names: list[str], known: str
+) -> None:
+    with pytest.raises(ValueError, match=f"'{known}'"):
+        run_adapters(domain, names, _make_geo_store())
+
+
+def test_run_adapters_propagates_adapter_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(**_: object) -> list[LabeledExample]:
+        raise OSError("network down")
+
+    monkeypatch.setitem(ADAPTER_REGISTRY["geo"], "cldr", fail)
+    with pytest.raises(OSError, match="network down"):
+        run_adapters("geo", ["synthetic", "cldr"], _make_geo_store())

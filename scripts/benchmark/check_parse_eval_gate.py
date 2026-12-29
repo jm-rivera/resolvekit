@@ -2,12 +2,13 @@
 
 Reads ``benchmarks/results/parse_latest.json`` (produced by ``python -m benchmarks.parse``)
 and ``benchmarks/parse_eval_gate.json`` (committed threshold). Exits non-zero if the gate
-is pending or if resolvekit's mention-level precision falls below the threshold.
+is pending, if resolvekit's mention-level precision or recall falls below its floor, or
+if the results hold fewer rows than the gate was pinned on.
 
 Latency gate (when ``max_p99_ms`` is pinned): the ceiling is enforced only when the
 results have a non-null ``parse_p99_ms``. ``benchmarks.parse`` runs with
 ``measure_latency=False`` by default, as in CI, and then the gate warns on stderr and
-passes. Precision is always blocking.
+passes. Precision, recall and the row count are always blocking.
 
 Spelling gate (when the gate file has a ``spelling`` block): blocking. It covers
 ``parse(correct_spelling=True)`` and fails when a word that is only close to a
@@ -122,13 +123,13 @@ def _check_spelling(*, gate_data: dict, results: dict) -> int:
 
 
 def check_gate(*, config: GateConfig) -> int:
-    """Return 0 if resolvekit parse precision meets the committed threshold, else 1.
+    """Return 0 if the parse results meet the committed limits, else 1.
 
-    Returns non-zero when the precision floor has not yet been pinned (``pending: true``
-    in the gate file), when results or gate files are missing, or when the measured
-    precision falls below the floor.  Precision is always blocking and evaluated first;
-    only when it passes are the spelling block (see ``_check_spelling``) and the
-    latency ceiling (see ``_check_latency``) checked.
+    Returns non-zero when the gate is not yet pinned (``pending: true`` in the gate
+    file), when results or gate files are missing, or when the row count, precision or
+    recall falls below its limit. Those come first. Only when they pass are the
+    spelling block (see ``_check_spelling``) and the latency ceiling (see
+    ``_check_latency``) checked.
 
     Args:
         config: Paths to the results JSON and gate JSON files.
@@ -144,11 +145,14 @@ def check_gate(*, config: GateConfig) -> int:
     if gate_data.get("pending", False):
         return _fail(
             "parse eval gate not yet pinned — run the repin step: "
-            "measure resolvekit precision on the curated parse eval set and set "
-            "min_precision = round(measured - 0.05, 2), then remove the pending key."
+            "measure resolvekit on the curated parse eval set, set min_precision and "
+            "min_recall to round(measured - 0.05, 2) and min_rows to the row count, "
+            "then remove the pending key."
         )
 
     min_precision: float = gate_data["min_precision"]
+    min_recall: float = gate_data["min_recall"]
+    min_rows: int = gate_data["min_rows"]
 
     if not config.results_json.exists():
         return _fail(
@@ -161,15 +165,22 @@ def check_gate(*, config: GateConfig) -> int:
     if precision is None:
         return _fail("parse eval gate: precision field missing from parse_latest.json")
 
+    recall: float = results["recall"]
+    rows: int = results["row_count"]
+
+    problems = []
     if precision < min_precision:
-        return _fail(
-            f"parse eval gate FAILED: resolvekit parse precision "
-            f"{precision:.4f} < {min_precision:.4f}"
-        )
+        problems.append(f"precision {precision:.4f} < {min_precision:.4f}")
+    if recall < min_recall:
+        problems.append(f"recall {recall:.4f} < {min_recall:.4f}")
+    if rows < min_rows:
+        problems.append(f"{rows} rows, expected at least {min_rows}")
+    if problems:
+        return _fail("parse eval gate FAILED: " + "; ".join(problems))
 
     print(
-        f"parse eval gate passed: resolvekit parse precision "
-        f"{precision:.4f} >= {min_precision:.4f}"
+        f"parse eval gate passed: precision {precision:.4f} >= {min_precision:.4f}, "
+        f"recall {recall:.4f} >= {min_recall:.4f}, on {rows} rows"
     )
 
     return _check_spelling(gate_data=gate_data, results=results) or _check_latency(

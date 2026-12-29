@@ -8,6 +8,8 @@ and offline-safe.
 from __future__ import annotations
 
 import sqlite3
+import time
+import tracemalloc
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -285,6 +287,52 @@ def test_owners_keep_their_order_and_duplicates() -> None:
         ["geo/2", "geo/1", "geo/1", "geo/2"],
         ["geo/\u00e9"],
     ]
+
+
+def test_memory_for_each_name_is_bounded() -> None:
+    """A loaded name, its unaccented spelling and its entity ID take 150 bytes."""
+    number = 20_000
+
+    def rows(**_: object) -> Iterator[tuple[str, str, str, str]]:
+        for i in range(number):
+            name = f"ville d\u00e9 {i}"
+            yield name, f"geo/{i}", "canonical", name
+
+    tracemalloc.start()
+    try:
+        automaton = PackAutomaton(
+            store=cast(EntityStore, SimpleNamespace(iter_names=rows)),
+            profile=GEO_NORMALIZATION_PROFILE,
+            pack_id="geo",
+            small_prefixes=None,
+        )
+        used, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    # Each name has an unaccented spelling too.
+    assert automaton.pattern_count == 2 * number
+    assert used < 150 * number
+
+
+def test_many_owners_of_an_accented_name_load_in_linear_time() -> None:
+    """Loading a row does not read every other row of the same name."""
+    number = 5_000
+    rows = [
+        ("\u00e9cole primaire", f"geo/{i}", "canonical", "x") for i in range(number)
+    ]
+
+    started = time.process_time()
+    automaton = PackAutomaton(
+        store=cast(EntityStore, SimpleNamespace(iter_names=lambda **_: iter(rows))),
+        profile=GEO_NORMALIZATION_PROFILE,
+        pack_id="geo",
+        small_prefixes=None,
+    )
+    # This takes about 0.02 seconds. Comparing every pair takes about 5.
+    assert time.process_time() - started < 1
+
+    (hit,) = automaton.find("ecole primaire")
+    assert hit.entity_ids == [f"geo/{i}" for i in range(number)]
 
 
 # ---------------------------------------------------------------------------
