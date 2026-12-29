@@ -104,7 +104,7 @@ The message counts the problems of each kind, and gives the first records:
 ```text
 RecordsError: 202 problems in the records:
   164 empty names in 'supplier': records 238, 340, 502, 511, 640, ...
-  37 repeated IDs in 'supplier_id': records 1011 (same as 1010), 1034 (same as 1012), ... Record 1011: ID 'S-88' is already used by record 1010
+  37 repeated IDs in 'supplier_id': records 1011 (same as 1010), 1034 (same as 1012), 1090 (same as 1089), 1127 (same as 1012), 1203 (same as 1188), ... Record 1011: ID 'S-88' is already used by record 1010
   record 161: attribute column 'rating' must contain a finite scalar value, got float
 ```
 

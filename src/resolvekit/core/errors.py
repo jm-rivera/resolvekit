@@ -934,8 +934,8 @@ class RecordsError(ValueError, ResolverError):
             hidden = Counter(
                 problem.code for kind in largest[-left:] for problem in kind
             )
-            others = [f"{n} {_PROBLEM_NOUNS[code]}" for code, n in hidden.items()]
-            lines.append(f"and in other columns: {', '.join(others)}")
+            others = [f"{_PROBLEM_NOUNS[code]} ({n})" for code, n in hidden.items()]
+            lines.append(f"and {hidden.total()} more: {', '.join(others)}")
         count = len(self.problems)
         header = f"{count} {'problem' if count == 1 else 'problems'} in the records"
         if table is not None:
@@ -972,7 +972,7 @@ def _describe_kind(problems: Sequence[RecordProblem]) -> str:
     text += f": records {', '.join(rows)}{more}"
     if first.code in _TOLD_BY_KIND:
         return text
-    return f"{text}. Record {first.row}: {first.message}"
+    return f"{text}{' ' if more else '. '}Record {first.row}: {first.message}"
 
 
 class OutputMissingError(ResolverError):

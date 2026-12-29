@@ -158,10 +158,19 @@ def test_augment_reports_a_new_entity_with_two_names(base: Resolver) -> None:
         created = own.resolve_id("Cedar Marine")
         for text in ("Cedar", "Kedar", "Hazel", "Elm"):
             assert own.resolve_id(text) == created
-    # A row without a name is named by its code, which is stored as one.
-    nameless = [rows[0], {"sku": "S10", "name": "", "key": "k"}]
+    # A code stands in for an absent name. pandas reads this one as a float.
+    nameless = [rows[0] | {"sku": 101.0}, {"sku": 102.0, "name": "", "key": "k"}]
     with base.augment(nameless, **options | {"add_aliases": None}) as own:
-        assert own.resolve_id("S10") == own.resolve_id("Cedar Marine")
+        assert own.resolve_id("102", from_system="sku") == created
+    # Only the last code of a system is stored, so a code does not keep a name.
+    coded = [
+        {"sku": "S9", "name": "Cedar", "key": "k"},
+        {"sku": "Birch Freight", "name": "Birch Freight", "key": "k"},
+        {"sku": "S8", "name": "Cedar", "key": "k"},
+    ]
+    with pytest.raises(RecordsError) as caught:
+        base.augment(coded, **options | {"add_aliases": None})
+    assert [(p.row, p.code) for p in caught.value.problems] == [(1, "repeated_id")]
     rows.append({"sku": "S9", "name": "Dogwood", "key": "k", "other": None})
     with pytest.raises(RecordsError) as caught:
         base.augment(rows, **options)

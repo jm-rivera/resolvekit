@@ -65,12 +65,14 @@ class _CreatingRow(NamedTuple):
         record: The row.
         forms: The normalized forms of its name.
         aliases: The normalized aliases of the row.
+        named: The row gives a name, and not only an alias or a code.
     """
 
     row: int
     record: ByodRecord
     forms: tuple[str, ...]
     aliases: frozenset[str]
+    named: bool
 
 
 def _lost_names(
@@ -78,19 +80,18 @@ def _lost_names(
 ) -> Iterator[RecordProblem]:
     """Report the rows of one new entity whose name would not be stored.
 
-    An entity has the name of its first row, and the aliases and codes of all.
+    An entity has the name of its first row and the aliases of all.
     """
     first = rows[0]
     stored = set(first.forms).union(*(row.aliases for row in rows))
     for row in rows[1:]:
-        name = row.record.canonical_name
-        codes = {**(row.record.lookup_codes or {}), **row.record.codes}
-        if row.forms and stored.isdisjoint(row.forms) and name not in codes.values():
+        if row.named and row.forms and stored.isdisjoint(row.forms):
             yield RecordProblem(
                 row.row,
                 id_column,
                 "repeated_id",
-                f"the name {name!r} would be lost, because record {first.row} gives "
+                f"the name {row.record.canonical_name!r} would be lost, because "
+                f"record {first.row} gives "
                 f"ID {row.record.entity_id_seed!r} the name "
                 f"{first.record.canonical_name!r}. Put it in an alias column",
                 same_as=first.row,
@@ -241,7 +242,8 @@ def build_byod_pack(
     try:
         tally = _run_build(
             records=normalized,
-            id_column=schema.id,
+            rows=records,
+            schema=schema,
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
@@ -287,7 +289,8 @@ def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
 def _run_build(
     *,
     records: list[ByodRecord],
-    id_column: str | None,
+    rows: Sequence[dict[str, Any]],
+    schema: RecordSchema,
     domain: str,
     namespace: str,
     pack_type: str,
@@ -437,6 +440,7 @@ def _run_build(
                             record,
                             forms,
                             frozenset(name["value_norm"] for name in names),
+                            schema.gives_name(rows[row_index]),
                         )
                     )
             elif on_miss == "error":
@@ -457,8 +461,8 @@ def _run_build(
                 if result.status == "invalid_key":
                     errors.append(f"record {row_index}: {result.message}")
 
-        for rows in created.values():
-            problems += _lost_names(rows, id_column)
+        for creating in created.values():
+            problems += _lost_names(creating, schema.id)
         if problems:
             raise RecordsError(sorted(problems, key=lambda problem: problem.row))
         builder.finalize()

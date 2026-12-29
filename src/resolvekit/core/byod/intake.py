@@ -664,6 +664,18 @@ class RecordSchema:
                 break
         return seed, canonical_name
 
+    def gives_name(self, row: dict[str, Any]) -> bool:
+        """Return whether *row*, which links to an entity, has a name of its own.
+
+        The columns after the name column hold aliases and codes that stand in for
+        an absent name.
+        """
+        return any(
+            not is_missing_record_value(value)
+            for column in {self.names[0], "name"}
+            for value in _cell_values(row.get(column))
+        )
+
     def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
         """Convert one raw row dict into a ``ByodRecord``.
 
