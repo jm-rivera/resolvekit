@@ -295,7 +295,7 @@ extra. `resolvekit[parsing]` is still accepted and installs nothing.
 
 **First `parse()` and phrase suggestions.** With the admin1 to admin5 and cities
 packs, the first `parse()` takes about 2.5 seconds instead of 5.5 seconds with
-`correct_spelling=True`, and the process needs about 345 MB of memory at its peak
+`correct_spelling=True`, and the process needs about 245 MB of memory at its peak
 instead of 530 MB. `suggest()` is faster for text that ends in a one- or two-letter
 word: "Large M" takes about 1 ms instead of 64 ms. A misspelt name in a
 `from_records()` resolver with 20,000 names takes 10 to 15% less time. Results are
