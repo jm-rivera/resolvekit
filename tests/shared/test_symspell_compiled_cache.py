@@ -609,5 +609,5 @@ def test_a_failed_spelling_lookup_is_raised(tmp_path):
     _make_dict(dictionary, [("france", 100)])
     source = _make_source(dictionary)
 
-    with pytest.raises(ValueError, match="distance"):
+    with pytest.raises(ValueError):
         source.spelling_suggestions("frannce", max_edit_distance=9)

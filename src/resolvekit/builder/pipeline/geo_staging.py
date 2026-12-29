@@ -175,7 +175,8 @@ def canonical_staging_db(
     Geo returns the shared store once the plan's required coverage is ready
     there; non-geo returns the run-local staging DB if it exists.
 
-    Returns ``None`` for a domain with no staging data. Raises
+    Returns ``None`` for a domain with no staging data, and for geo when the plan
+    needs no geo units. Raises
     ``BuildExecutionError`` for geo when required coverage is incomplete but a
     run-local slice exists, to avoid building a datapack from a partial geo set.
     """
