@@ -8,25 +8,34 @@ from typing import Any
 
 from resolvekit.builder.inspection import (
     DiscoveredEntityFacts,
+    DomainInspection,
     summarize_domain_inspection,
 )
-from resolvekit.builder.sources.datacommons.models import DataCommonsDomainProfile
+from resolvekit.builder.sources.datacommons.client import DataCommons
+from resolvekit.builder.sources.datacommons.models import (
+    DataCommonsDomainProfile,
+    RawChunk,
+)
 from resolvekit.builder.sources.protocol import RetryFn
+from resolvekit.core.linking.base_normalizer import BaseNormalizer
 
 
 @dataclass(frozen=True, slots=True)
 class DataCommonsDomainSpec:
-    """Parameterized domain spec for discovery and inspection."""
+    """All domain-specific wiring for a Data Commons source adapter."""
 
     domain: str
     profile: DataCommonsDomainProfile
+    dc_api_factory: Callable[[DataCommons], Any]
     discover_entities: Callable[..., list[str]]
     discover_entities_filtered: Callable[..., list[str]]
+    fetch_raw_chunk: Callable[..., RawChunk]
     collect_discovered_entity_facts: Callable[..., dict[str, DiscoveredEntityFacts]]
+    # Normalizes codes into value_norm. A domain passes the normalizer that
+    # queries use (e.g. OrgNormalizer), so writes and reads match.
+    code_normalizer: BaseNormalizer
     inspection_warning_builder: Callable[..., list[str]] | None = None
     sample_size: int = 25
-    supports_filtered_discovery: bool = True
-    supports_inspection: bool = True
 
     def inspect_domain(
         self,
@@ -35,7 +44,7 @@ class DataCommonsDomainSpec:
         with_retries: RetryFn,
         include_entity_types: list[str],
         include_relation_targets: bool,
-    ):
+    ) -> DomainInspection:
         if include_entity_types:
             entity_ids = self.discover_entities_filtered(
                 dc_api=dc_api,

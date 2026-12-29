@@ -105,6 +105,7 @@ from resolvekit.core.api.resolver_spec import (
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.arguments import refuse_arguments
 from resolvekit.core.catalogue.options import (
+    ROUTING_REPLACEMENT,
     THRESHOLD_REPLACEMENT,
     MatchingOptions,
     OpenOptions,
@@ -120,7 +121,6 @@ from resolvekit.core.engine import (
     MultiPackRunner,
     PipelineResult,
     PipelineRunner,
-    RoutingMode,
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
@@ -273,17 +273,22 @@ def _matching_options(capabilities: Sequence[Capability] | _Unset) -> MatchingOp
     return {"capabilities": freeze_capabilities(capabilities)}
 
 
-def _refuse_confidence_threshold[**P, T](
-    replacement: str,
+def _refuse_removed_options[**P, T](
+    threshold_replacement: str,
 ) -> Callable[[Callable[P, T]], Callable[P, T]]:
-    """Name the replacement for the removed ``confidence_threshold`` argument."""
+    """Name the replacement for ``confidence_threshold`` and ``routing_mode``."""
 
     def decorate(constructor: Callable[P, T]) -> Callable[P, T]:
         @wraps(constructor)
         def checked(*args: P.args, **kwargs: P.kwargs) -> T:
             if "confidence_threshold" in kwargs:
                 raise TypeError(
-                    f"there is no confidence_threshold argument; {replacement}"
+                    "there is no confidence_threshold argument; "
+                    f"{threshold_replacement}"
+                )
+            if "routing_mode" in kwargs:
+                raise TypeError(
+                    f"there is no routing_mode argument; {ROUTING_REPLACEMENT}"
                 )
             return constructor(*args, **kwargs)
 
@@ -318,7 +323,7 @@ class Resolver:
         result = resolver.resolve("US")
     """
 
-    @_refuse_confidence_threshold("set it on the decision policy of the runner")
+    @_refuse_removed_options("set it on the decision policy of the runner")
     def __init__(
         self,
         runner: ResolverBackend,
@@ -326,7 +331,6 @@ class Resolver:
         normalizer: TextNormalizer | None = None,
         pack_profiles: dict[str, NormalizationProfile] | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
-        routing_mode: RoutingMode | None = None,
         loaded_modules: dict[str, list[LoadedDataPack]] | None = None,
         loaded_overlays: list[LoadedDataPack] | None = None,
         cache_size: int = DEFAULT_CACHE_SIZE,
@@ -345,8 +349,6 @@ class Resolver:
                 profile. Raw input remains available for code and case checks.
             pack_profiles: Domain-specific normalization profiles (optional)
             max_query_length: Maximum query length before truncation (default: 1000)
-            routing_mode: How to route queries across packs: ``AUTO``,
-                ``EXPLICIT``, or ``HYBRID``.
             loaded_modules: Mapping of pack_id to its loaded base modules,
                 used by ``info`` to surface data versions for reproducibility.
             loaded_overlays: List of loaded overlay packs from prior
@@ -414,7 +416,6 @@ class Resolver:
         self._readers: tuple[SQLiteEntityStore, ...] = ()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
-        self._routing_mode = routing_mode
         self._loaded_modules = loaded_modules or {}
         self._loaded_overlays: list[LoadedDataPack] = loaded_overlays or []
         self._compiled: CompiledCapabilities | None = None
@@ -430,7 +431,6 @@ class Resolver:
         )
         self._sentinel_blocklist = sentinel_blocklist
         self._options = OpenOptions(
-            routing_mode=routing_mode or RoutingMode.AUTO,
             trace=False,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -843,7 +843,6 @@ class Resolver:
         from resolvekit.core.api.info import build_resolver_info
         from resolvekit.core.api.modules import modules as _list_modules
 
-        mode = self._routing_mode.value if self._routing_mode else "auto"
         cache_info = self._query_cache.info() if self._query_cache is not None else None
         try:
             modules_catalog = tuple(_list_modules())
@@ -852,7 +851,6 @@ class Resolver:
 
         return build_resolver_info(
             domains=tuple(self.domains),
-            routing_mode=mode,
             max_query_length=self._max_query_length,
             closed=self._closed,
             resolvekit_version=__version__,
@@ -1176,8 +1174,8 @@ class Resolver:
         names. The order is not specified, and a pair can occur more than once.
 
         Args:
-            domain: Restrict the names to these domains, whichever routing mode the
-                resolver uses. ``None`` (default) covers every loaded domain.
+            domain: Restrict the names to these domains. ``None`` (default) covers
+                every loaded domain.
 
         Returns:
             An iterator over ``(name, entity_id)``. Read it before closing the
@@ -1207,11 +1205,11 @@ class Resolver:
     def _validate_parse_domain(self, domain: str | list[str] | None) -> None:
         """Reject unknown ``domain`` names for parse(), mirroring resolve().
 
-        ``parse()`` detects over every loaded pack regardless of routing mode,
-        so an unknown name is always a caller typo. The parse engine silently
-        intersects requested domains with the available packs; validating here
-        surfaces a typo as ``UnknownDomainError`` instead of an empty result
-        indistinguishable from "no entities found".
+        ``parse()`` detects over every loaded pack, so an unknown name is always
+        a caller typo. The parse engine silently intersects requested domains with
+        the available packs; validating here surfaces a typo as
+        ``UnknownDomainError`` instead of an empty result indistinguishable from
+        "no entities found".
         """
         if domain is None:
             return
@@ -1432,11 +1430,10 @@ class Resolver:
 
     def __repr__(self) -> str:
         domains = self.domains
-        mode = self._routing_mode.value if self._routing_mode else "auto"
         state = "closed" if self._closed else "open"
         data_version = self._summary_data_version()
         return (
-            f"Resolver(domains={domains}, routing='{mode}', "
+            f"Resolver(domains={domains}, "
             f"state='{state}', data_version={data_version!r})"
         )
 
@@ -1475,7 +1472,6 @@ class Resolver:
         else:
             size, default = None, False
         return ResolverSettings(
-            routing_mode=options.routing_mode,
             max_query_length=options.max_query_length,
             default_timeout=options.default_timeout,
             default_to=options.default_to,
@@ -1633,7 +1629,6 @@ class Resolver:
         if return_report and not spec.overlays:
             raise ValueError("return_report=True requires a recipe with overlays")
         options = OpenOptions(
-            routing_mode=spec.routing_mode,
             trace=spec.trace if trace is None else trace,
             normalizer=normalizer,
             max_query_length=spec.max_query_length,
@@ -1687,13 +1682,12 @@ class Resolver:
         }
 
     @classmethod
-    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
+    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
     def from_datapacks(
         cls,
         *,
         datapack_paths: list[str | Path],
         domains: list[str] | None = None,
-        routing_mode: RoutingMode = RoutingMode.AUTO,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1711,7 +1705,6 @@ class Resolver:
         Args:
             datapack_paths: Paths to DataPack directories (with metadata.json).
             domains: Which domain packs to enable (default: all in datapacks).
-            routing_mode: How to route queries (see ``Resolver.__init__`` for full docs).
             trace: Whether to collect trace events. Pass True for an in-memory
                 sink, or a TraceSink instance to use directly.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
@@ -1739,7 +1732,6 @@ class Resolver:
             cls=cls,
             datapack_paths=datapack_paths,
             packs=domains,
-            routing_mode=routing_mode,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -1754,13 +1746,12 @@ class Resolver:
         )
 
     @classmethod
-    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
+    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
     def from_modules(
         cls,
         *,
         module_ids: list[str] | None = None,
         domains: list[str] | None = None,
-        routing_mode: RoutingMode = RoutingMode.AUTO,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1790,7 +1781,6 @@ class Resolver:
                 standalone dataset, so its base is always pulled in). Pass
                 ``None`` to load all installed modules (same as ``auto()``).
             domains: Which domain packs to enable (default: all in modules).
-            routing_mode: How to route queries (see ``Resolver.__init__`` for full docs).
             trace: Whether to collect trace events.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
             max_query_length: Maximum query length before truncation (see
@@ -1821,7 +1811,6 @@ class Resolver:
             cls=cls,
             datapack_paths=list(module_paths.values()),
             packs=domains,
-            routing_mode=routing_mode,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -1836,12 +1825,11 @@ class Resolver:
         )
 
     @classmethod
-    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
+    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
     def auto(
         cls,
         *,
         domains: list[str] | None = None,
-        routing_mode: RoutingMode = RoutingMode.AUTO,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1863,7 +1851,6 @@ class Resolver:
         Args:
             domains: If given, only include modules whose domain_pack_id
                 is in this list.
-            routing_mode: How to route queries (see ``Resolver.__init__`` for full docs).
             trace: Whether to collect trace events. Pass True for an in-memory
                 sink, or a TraceSink instance to use directly.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
@@ -1888,7 +1875,6 @@ class Resolver:
             Configured Resolver instance
         """
         options = _ResolverLoadOptions(
-            routing_mode=routing_mode,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -1925,12 +1911,11 @@ class Resolver:
     )
 
     @classmethod
-    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
+    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
     def lite(
         cls,
         *,
         module_ids: list[str] | None = None,
-        routing_mode: RoutingMode = RoutingMode.AUTO,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1970,7 +1955,6 @@ class Resolver:
             module_ids: Override the lite module set.  Pass a list of module
                 IDs (e.g. ``["geo.countries"]``) or ``None`` to use the
                 built-in lite selection.
-            routing_mode: How to route queries (see ``Resolver.__init__`` for full docs).
             trace: Whether to collect trace events.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
             max_query_length: Maximum query length before truncation (see
@@ -2003,7 +1987,6 @@ class Resolver:
         )
         return cls.from_modules(
             module_ids=ids,
-            routing_mode=routing_mode,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -2815,7 +2798,7 @@ class Resolver:
                 Raises ``ValueError`` when combined with an explicit non-None
                 ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
-                Only these are searched, whichever routing mode the resolver uses.
+                Only these are searched.
             context: Optional resolution context (as_of date, entity_types, etc.).
             from_system: Match only this exact code system. When omitted,
                 use the normal pack rules for the query, independent of output.
@@ -3942,7 +3925,7 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
-    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
+    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
     def from_records(
         cls,
         data: Any,
@@ -3980,8 +3963,11 @@ class Resolver:
             data: Records in any supported form — ``list[dict]``, ``dict``
                 (id→record), CSV/JSON/JSONL file path, or a pandas/polars
                 DataFrame (duck-typed; neither library is imported).
-            domain: Domain pack — ``"custom"`` (default, zero-config),
-                ``"geo"``, or ``"org"`` to reuse richer domain semantics.
+            domain: Domain name, such as ``"currency"``. Results show it as
+                ``pack_id``, and ``domain=`` and ``ForDomain`` accept it.
+                ``"geo"`` and ``"org"`` use the matching rules of those
+                domains, and any other name the generic rules. Must match
+                ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             namespace: Entity-ID prefix (e.g. ``"my_widgets"``).  Defaults to
                 *domain*.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             name: Required — canonical name column name(s).
@@ -3994,14 +3980,14 @@ class Resolver:
             attrs: Attribute columns, ``"rest"`` (keep all unlisted), or
                 ``None`` (default — drop unlisted).
             entity_type: Column name or literal to stamp on all entities.
+                Defaults to *domain*.
             cache: Cache the built pack on disk under the configured cache
                 directory.  ``True`` (default) reuses an identical-input build on
                 subsequent calls; ``False`` always rebuilds to a fresh temp dir.
             warm: Start a background index warm-up on construction (see
                 ``Resolver.__init__`` for full docs).
             **resolver_kwargs: Forwarded verbatim to
-                :meth:`from_datapacks` (e.g. ``routing_mode``,
-                ``default_timeout``).
+                :meth:`from_datapacks` (e.g. ``default_timeout``).
 
         Note:
             ``from_records`` does not accept a ``columns=`` shorthand (unlike
@@ -4013,8 +3999,8 @@ class Resolver:
             A new :class:`Resolver` resolving against the built pack.
 
         Raises:
-            ValueError: If *namespace* (or *domain* when *namespace* is unset)
-                contains disallowed characters (path-traversal guard).
+            ValueError: If *domain* or *namespace* contains disallowed
+                characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* column does not exist
                 in the records.
         """

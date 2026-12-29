@@ -272,7 +272,6 @@ def test_missing_gold_and_engine_errors_are_independent():
 
 
 def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
-    from resolvekit.core.engine import HybridRouter
     from resolvekit.core.engine.interfaces import PipelineResult
     from resolvekit.core.model import EntityRecord
     from resolvekit.packs.geo import GeoPack
@@ -286,7 +285,6 @@ def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
         entity_type="org.agreement",
     )
     runner = MultiPackRunner(
-        router=HybridRouter(packs=["geo", "org"]),
         packs={"geo": GeoPack(), "org": OrgPack()},
         stores={
             "geo": MockEntityStore(),

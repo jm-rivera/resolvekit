@@ -9,7 +9,6 @@ from resolvekit.builder.sources.datacommons.geo._type_mappings import (
 from resolvekit.builder.sources.datacommons.geo.dc_api import GeoDcApi
 from resolvekit.builder.sources.datacommons.geo.mappings import (
     DISCOVERY_MAX_WORKERS,
-    DISCOVERY_PARENT_BATCH_SIZE,
     PLACE_TYPE_GEO_REGION,
     ROOT_PLACE_DCID,
     UN_REGION_DCID,
@@ -29,6 +28,7 @@ def discover_requested_geo_regions_incremental(
     geo_region_types: set[str],
     emit_entities: DiscoveryBatchFn,
     emit_progress: DiscoveryProgressFn,
+    discovery_parent_batch_size: int,
 ) -> None:
     for raw_type in sorted(requested_raw_types):
         if raw_type not in geo_region_types:
@@ -38,6 +38,7 @@ def discover_requested_geo_regions_incremental(
                 dc_api=dc_api,
                 with_retries=with_retries,
                 raw_type=raw_type,
+                discovery_parent_batch_size=discovery_parent_batch_size,
             )
         )
         if raw_type == PLACE_TYPE_GEO_REGION:
@@ -59,6 +60,7 @@ def discover_geo_region_entities(
     dc_api: GeoDcApi,
     with_retries: RetryFn,
     raw_type: str,
+    discovery_parent_batch_size: int,
 ) -> set[str]:
     discovered: set[str] = set(
         with_retries(
@@ -75,7 +77,7 @@ def discover_geo_region_entities(
                 dc_api.get_places_by_parents,
                 place_type=PLACE_TYPE_GEO_REGION,
                 parent_places=list(discovered),
-                chunk_size=DISCOVERY_PARENT_BATCH_SIZE,
+                chunk_size=discovery_parent_batch_size,
                 max_workers=DISCOVERY_MAX_WORKERS,
             )
             for subregion_ids in subregion_map.values():

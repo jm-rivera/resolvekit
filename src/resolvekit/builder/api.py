@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any
 
 import pydantic
 
@@ -33,7 +33,6 @@ from resolvekit.builder.registry import list_releases as _list_releases
 from resolvekit.builder.sources.protocol import (
     InspectableSourceAdapter,
     SourceAdapter,
-    adapter_supports_inspection,
 )
 from resolvekit.builder.utils import ensure_dir, json_write, new_run_id, utc_now_iso
 
@@ -150,7 +149,7 @@ def inspect(
     run_id = plan.run_id or new_run_id()
     started_at = utc_now_iso()
     try:
-        builder = adapter_builder or pipeline_module.build_inspection_adapter_registry
+        builder = adapter_builder or pipeline_module.build_adapter_registry
         adapters = builder(plan)
     except Exception as exc:
         return _failed_inspection_outcome(
@@ -179,16 +178,15 @@ def inspect(
         if adapter is None:
             errors.append(f"LookupError: no adapter registered for domain '{domain}'.")
             continue
-        if not adapter_supports_inspection(adapter):
+        if not isinstance(adapter, InspectableSourceAdapter):
             errors.append(
                 f"TypeError: adapter for domain '{domain}' does not support inspection."
             )
             continue
-        inspectable = cast(InspectableSourceAdapter, adapter)
 
         try:
             domains.append(
-                inspectable.inspect_domain(
+                adapter.inspect_domain(
                     domain,
                     include_entity_types=requested_types.get(domain, []),
                     include_relation_targets=relation_targets.get(domain, True),
@@ -244,7 +242,6 @@ def resume(
             plan=plan,
             run_id=run_id,
             started_at=started_at,
-            resume_mode=True,
             adapter_builder=adapter_builder or pipeline_module.build_adapter_registry,
         )
     except Exception as exc:

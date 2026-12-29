@@ -25,8 +25,9 @@ from __future__ import annotations
 import sqlite3
 from functools import cache
 from pathlib import Path
+from typing import Any
 
-from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
 from resolvekit.core.util.normalization import TextNormalizer
 
@@ -40,7 +41,6 @@ try:
 except ImportError:  # pragma: no cover - optional dep
     _yaml = None  # type: ignore[assignment]
 
-DEFAULT_FORMAL_LANG = "en"
 COUNTRY_ENTITY_TYPE = "geo.country"
 _FORMAL_NAMES_YAML_PATH = Path(__file__).parent / "data" / "formal_names.yaml"
 
@@ -81,17 +81,6 @@ def _load_multilingual_overrides() -> dict[str, dict[str, list[str]]]:
         }
         for iso3, lang_map in raw.items()
     }
-
-
-# Names we should never emit as a formal alias even if a source provides
-# them, because they would collide with another country's canonical short
-# name and create false positives.
-_BLOCKLIST_NORMALIZED: frozenset[str] = frozenset()
-
-
-def _format_with_the_prefix(name: str) -> str:
-    """Prefix ``the``, matching OCHA style."""
-    return f"the {name}"
 
 
 def _iso3_from_entity_id(entity_id: str) -> str | None:
@@ -135,12 +124,7 @@ def _formal_names_for_iso3(iso3: str) -> list[str]:
     return out
 
 
-def build_formal_name_contribution(
-    db_path: Path,
-    *,
-    lang: str = DEFAULT_FORMAL_LANG,
-    add_the_prefix: bool = True,
-) -> GraphContribution:
+def build_formal_name_contribution(db_path: Path) -> GraphContribution:
     """Compute formal-name alias rows for every country/XXX entity (pure read).
 
     Returns a ``GraphContribution`` with the alias name rows to insert. The
@@ -148,7 +132,7 @@ def build_formal_name_contribution(
     INSERT OR IGNORE collides on the ``names`` primary key.
     """
     normalizer = TextNormalizer()
-    name_dicts: list[dict] = []
+    rows: list[dict[str, Any]] = []
 
     with connect_sqlite(db_path, row_factory=sqlite3.Row) as conn:
         countries = conn.execute(
@@ -167,51 +151,32 @@ def build_formal_name_contribution(
             continue
 
         for name in names:
-            for variant in _expand_variants(name, add_the_prefix=add_the_prefix):
-                normalized = normalizer.normalize(variant)
-                if normalized in _BLOCKLIST_NORMALIZED:
-                    continue
-                name_dicts.append(
-                    {
-                        "entity_id": entity_id,
-                        "name_kind": "alias",
-                        "value": variant,
-                        "value_norm": normalized,
-                        "lang": lang,
-                        "script": "",
-                        "is_preferred": 0,
-                    }
+            for variant in _with_the_prefix(name):
+                rows.append(
+                    name_row(
+                        entity_id, variant, value_norm=normalizer.normalize(variant)
+                    )
                 )
 
         # French and Spanish articles (la, le) are written out in the YAML, so
         # the English "the" rule is off.
         multilingual = _load_multilingual_overrides()
-        for ml_lang, ml_names in multilingual.get(iso3, {}).items():
-            for name in ml_names:
-                for variant in _expand_variants(name, add_the_prefix=False):
-                    normalized = normalizer.normalize(variant)
-                    if normalized in _BLOCKLIST_NORMALIZED:
-                        continue
-                    name_dicts.append(
-                        {
-                            "entity_id": entity_id,
-                            "name_kind": "alias",
-                            "value": variant,
-                            "value_norm": normalized,
-                            "lang": ml_lang,
-                            "script": "",
-                            "is_preferred": 0,
-                        }
+        for lang, lang_names in multilingual.get(iso3, {}).items():
+            for name in lang_names:
+                rows.append(
+                    name_row(
+                        entity_id,
+                        name,
+                        value_norm=normalizer.normalize(name),
+                        lang=lang,
                     )
+                )
 
-    return GraphContribution(names=name_dicts)
+    return GraphContribution(names=rows)
 
 
-def _expand_variants(name: str, *, add_the_prefix: bool) -> list[str]:
-    """Return the bare name and, if asked, ``the X``."""
-    variants = [name]
-    if add_the_prefix:
-        first_word = name.split(" ", 1)[0].lower()
-        if first_word != "the":
-            variants.append(_format_with_the_prefix(name))
-    return variants
+def _with_the_prefix(name: str) -> list[str]:
+    """Return the name and, unless it starts with "the", ``the X`` as OCHA writes it."""
+    if name.split(" ", 1)[0].lower() == "the":
+        return [name]
+    return [name, f"the {name}"]

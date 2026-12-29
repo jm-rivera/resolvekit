@@ -45,7 +45,7 @@ class _ResolverAdapter:
         self._resolve_calls.append({"text": text, "context": context})
         return self._resolver._resolve_inner(
             text,
-            normalized_domain=None,  # let AutoRouter use context.entity_types
+            normalized_domain=None,  # context.entity_types selects the packs
             context=context,
             include_entity=False,
             timeout=None,
@@ -71,11 +71,9 @@ class _ResolverAdapter:
 def geo_resolver(geo_test_datapack: Any) -> Resolver:
     """Resolver backed by the minimal geo test fixture."""
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.engine.router import RoutingMode
 
     return Resolver.from_datapacks(
         datapack_paths=[geo_test_datapack],
-        routing_mode=RoutingMode.EXPLICIT,
     )
 
 
@@ -495,11 +493,9 @@ def geo_continent_datapack(tmp_path_factory: pytest.TempPathFactory) -> Any:
 def continent_resolver(geo_continent_datapack: Any) -> Resolver:
     """Resolver backed by the continent fixture (South America + Brazil)."""
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.engine.router import RoutingMode
 
     return Resolver.from_datapacks(
         datapack_paths=[geo_continent_datapack],
-        routing_mode=RoutingMode.EXPLICIT,
     )
 
 

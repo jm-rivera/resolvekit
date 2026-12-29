@@ -8,10 +8,12 @@ from typing import Any
 from resolvekit.builder.inspection import DiscoveredEntityFacts
 from resolvekit.builder.sources.datacommons import DataCommonsDomainProfile
 from resolvekit.builder.sources.datacommons.constants import DATACOMMONS_SOURCE
+from resolvekit.builder.sources.datacommons.org.dc_api import OrgDcApi
 from resolvekit.builder.sources.datacommons.org.discovery import (
     discover_entities,
     discover_entities_filtered,
 )
+from resolvekit.builder.sources.datacommons.org.fetch import fetch_raw_chunk
 from resolvekit.builder.sources.datacommons.org.mappings import (
     ORG_DEFAULT_RELATION_TYPE,
     ORG_DOMAIN,
@@ -19,6 +21,7 @@ from resolvekit.builder.sources.datacommons.org.mappings import (
     to_org_entity_type,
 )
 from resolvekit.builder.sources.datacommons.specs import DataCommonsDomainSpec
+from resolvekit.packs.org.normalizer import OrgNormalizer
 
 _ORG_CODE_SYSTEM_MAPPING = {
     "wikidataid": "wikidata",
@@ -148,8 +151,11 @@ def build_org_inspection_warnings(
 ORG_DOMAIN_SPEC = DataCommonsDomainSpec(
     domain=ORG_DOMAIN,
     profile=ORG_DOMAIN_PROFILE,
+    dc_api_factory=OrgDcApi,
     discover_entities=discover_entities,
     discover_entities_filtered=discover_entities_filtered,
+    fetch_raw_chunk=fetch_raw_chunk,
     collect_discovered_entity_facts=collect_org_discovered_entity_facts,
+    code_normalizer=OrgNormalizer(),
     inspection_warning_builder=build_org_inspection_warnings,
 )
