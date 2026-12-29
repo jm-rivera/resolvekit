@@ -45,7 +45,7 @@ from resolvekit.core.catalogue.retained import (
 )
 from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.engine import RoutingMode
-from resolvekit.core.errors_base import BundleError, FingerprintError
+from resolvekit.core.errors_base import BundleError, FingerprintError, ResolvekitWarning
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit.core.util.sentinel import SentinelBlocklist
@@ -430,7 +430,9 @@ def open_bundle(
                 if strict:
                     raise BundleError(message)
                 warnings.warn(
-                    f"{message}. Its answers may differ.", UserWarning, stacklevel=4
+                    f"{message}. Its answers may differ.",
+                    ResolvekitWarning,
+                    stacklevel=4,
                 )
             return open_catalogue(
                 cls,

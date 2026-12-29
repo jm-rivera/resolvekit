@@ -9,6 +9,7 @@ from resolvekit.capabilities._declarations import Match
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
+    from resolvekit.core.model.result import Cause
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,8 +64,8 @@ class RowAnswers:
         exact: Whether an exact matcher answered.
         answers: The matches, in the order of the matchers.
         failed: The name of the matcher that failed, or None.
-        unreadable: Whether the loaded data could not be read for this row, so
-            that nobody knows which matchers to ask.
+        unreadable: Why the loaded data could not be read for this row, so that
+            nobody knows which matchers to ask, or None.
         mention: The scope of the call for a mention in a document, or None when
             the row is a whole value.
         preferred: Entity types that settle a tie between the owners of a name, each
@@ -75,14 +76,14 @@ class RowAnswers:
     exact: bool = False
     answers: tuple[Answer, ...] = ()
     failed: str | None = None
-    unreadable: bool = False
+    unreadable: Cause | None = None
     mention: MentionScope | None = None
     preferred: frozenset[tuple[str | None, str]] = frozenset()
 
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
-        return not self.answers and self.failed is None and not self.unreadable
+        return not self.answers and self.failed is None and self.unreadable is None
 
     def describe(self) -> list[str]:
         """Return each answer as text, or the failure, with the matcher's name."""

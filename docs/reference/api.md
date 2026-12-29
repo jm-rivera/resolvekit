@@ -48,7 +48,7 @@ Resolve a text string or code against all loaded modules.
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
 | `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
-| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
+| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `ResolvekitWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
 
 **Returns**
 
@@ -59,7 +59,7 @@ Resolve a text string or code against all loaded modules.
 
 - [`OutputMissingError`](#outputmissingerror) when the entity has no value for the requested output.
 - [`UnknownCodeSystemError`](#unknowncodesystemerror) when the entity lacks `to` and nothing loaded has a code system or attribute of that name. A list with such a name raises [`UnknownOutputError`](#unknownoutputerror).
-- [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed, for example by exceeding `timeout`.
+- [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed. Exceeding `timeout` raises its subclass [`ResolutionTimeoutError`](#resolutiontimeouterror).
 
 **Example — full result**
 
@@ -160,9 +160,9 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 |---|---|
 | `values` | Input collection. Accepts a list, tuple, `dict`, pandas `Series`, polars `Series`, or NumPy array. A `dict` resolves its values and returns a same-keyed dict. `Added in v0.1.` |
 | `to` | Pivot each resolved entity. Omit to use the active resolver's `default_to`. Pass `None` to always return a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
-| `on_missing` | Miss policy override for the configured output chain. Omit to inherit the resolver's `on_missing` policy. `"auto"` = null per row with `UserWarning` for bulk; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. Applies to the configured output chain and to `to=`. |
+| `on_missing` | Miss policy override for the configured output chain. Omit to inherit the resolver's `on_missing` policy. `"auto"` = null per row with `ResolvekitWarning` for bulk; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. Applies to the configured output chain and to `to=`. |
 | `domain` | Domain filter, broadcast to every row. |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `ResolvekitWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
 | `from_system` | Treat every value as a code in this system. |
 | `not_found` | What happens to a row without a match. `"null"` (default) → `None`; `"raise"` → raises [`ResolutionError`](#resolutionerror). Any other value raises `ValueError`. |
@@ -172,7 +172,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, `not_found`, and `fill_value`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
 | `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked. |
 | `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
-| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionError`](#resolutionerror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
+| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionTimeoutError`](#resolutiontimeouterror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
 
 **Returns**
 
@@ -256,7 +256,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 
 **Returns** The best matching candidate (entity ID or pivot value), or `None` when below threshold.
 
-**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, and [`ResolutionError`](#resolutionerror) when `timeout` runs out or the lookup of a candidate label fails.
+**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails.
 
 **Example**
 
@@ -332,7 +332,7 @@ Return one group, such as the EU or the UN's "Africa".
 |---|---|
 | `name` | A name, abbreviation or entity ID, in any case. Spelling is not corrected. The entity ID of a region, such as the one that `resolve_id("Africa")` returns, opens the group of that region. |
 | `source` | A publisher (`"OECD"`), a published list (`"World Bank income groups"`) or a list ID. |
-| `as_of` | The date to read the members on, as a `date`, a `numpy.datetime64` or an ISO string. Default: today. A year, a month or a week raises `ValueError`, also as a `numpy.datetime64`. A group with fixed members ignores it with a `UserWarning`. |
+| `as_of` | The date to read the members on, as a `date`, a `numpy.datetime64` or an ISO string. Default: today. A year, a month or a week raises `ValueError`, also as a `numpy.datetime64`. A group with fixed members ignores it with a `ResolvekitWarning`. |
 
 **Returns** a [`Group`](#group-class).
 
@@ -370,8 +370,8 @@ List the groups that match every argument given. With no argument, list them all
 | `name` | As in [`group`](#group). |
 | `source` | As in [`group`](#group). |
 | `member` | A country or other entity, by name, code or entity ID, or a publisher's own name or code for a line that is not a country, such as `"Indus Basin"`. Keeps the groups it is in on the date. A code that is also a country code, such as `"CHI"`, raises `AmbiguousResolutionError`. |
-| `as_of` | As in [`group`](#group). Lists that start later are left out with a `UserWarning`. |
-| `reuse` | What the terms of the source must allow, as in [`Group.reuse`](#group-class). Groups in your own data have no terms and are left out. With `name` or `source`, a `UserWarning` names the lists that are left out and their terms. Any other value raises `ValueError`. |
+| `as_of` | As in [`group`](#group). Lists that start later are left out with a `ResolvekitWarning`. |
+| `reuse` | What the terms of the source must allow, as in [`Group.reuse`](#group-class). Groups in your own data have no terms and are left out. With `name` or `source`, a `ResolvekitWarning` names the lists that are left out and their terms. Any other value raises `ValueError`. |
 
 **Returns** a [`GroupList`](#grouplist). `groups()` gives no `GroupTermsWarning`, and neither do the methods of its groups. `within()` with one of them does.
 
@@ -408,7 +408,7 @@ Return the name of the group that holds each value, in one published list.
 
 **Returns** a name or `None` for one value. A column gives the same shape, with the index and name kept.
 
-One `UserWarning` counts the rows that have no group because of their value or their date, or because the publisher puts the country in no group. A list with one group gives `None` for other countries without a warning. The warning also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`. A name that several places share gets a group if all of them are in the same one. A list whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning).
+One `ResolvekitWarning` counts the rows that have no group because of their value or their date, or because the publisher puts the country in no group. A list with one group gives `None` for other countries without a warning. The warning also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`. A name that several places share gets a group if all of them are in the same one. A list whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning).
 
 **Raises**
 
@@ -530,7 +530,7 @@ Update process-wide settings and discard the cached process default. The next lo
 
 | Name | Meaning |
 |---|---|
-| `auto_download` | When `True`, remote packs are downloaded automatically on first use. Default `False`. |
+| `auto_download` | When `True`, remote packs are downloaded automatically on first use. `None` uses `RESOLVEKIT_AUTO_DOWNLOAD`, and `False` when it is unset. |
 | `cache_dir` | Custom directory for cached remote data. |
 
 `configure()` does not set the output of a lookup. Passing `default_to` or `on_missing` raises `TypeError`. Use [`to()`](#to), or pass `default_to` to a [`Resolver`](resolver.md) constructor.
@@ -565,7 +565,7 @@ All resolution methods on the returned view apply `output` automatically — no 
 | Name | Meaning |
 |---|---|
 | `output` | Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. |
-| `on_missing` | Miss policy for the output chain. `"auto"` (default) = raise for scalar `resolve()`/`snap()`, null + `UserWarning` for `bulk()`; `"raise"` = always raise [`OutputMissingError`](#outputmissingerror); `"null"` = always return `None`. |
+| `on_missing` | Miss policy for the output chain. `"auto"` (default) = raise for scalar `resolve()`/`snap()`, null + `ResolvekitWarning` for `bulk()`; `"raise"` = always raise [`OutputMissingError`](#outputmissingerror); `"null"` = always return `None`. |
 
 **Returns** — [`OutputView`](#outputview).
 
@@ -1021,7 +1021,7 @@ One group on one date, from [`group()`](#group) or [`groups()`](#groups).
 
 A printed group shows its terms if its source is not open.
 
-**`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `UserWarning`.
+**`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `ResolvekitWarning`.
 
 **`members(*, to=None)`** also returns the lines that are not countries, after the countries. A line that no loaded pack has is given by the publisher's code. With `to=`, a member without the code raises [`OutputMissingError`](#outputmissingerror).
 
@@ -1033,7 +1033,7 @@ A value is read as an entity ID, then as the publisher's own name or code, then 
 
 A name that several places share is `True` if all of them are members, such as "Congo" in the African Union.
 
-One `UserWarning` counts the rows that are `False` for a reason other than being in another country: the value was not recognized, could mean several places, is something other than a country, is a line for no single country, or is a country that the list leaves out although another definition of the group has it, such as Kosovo in the UN's Europe. For a line or a left-out country, the warning gives the call that opens a definition that counts it. It also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`.
+One `ResolvekitWarning` counts the rows that are `False` for a reason other than being in another country: the value was not recognized, could mean several places, is something other than a country, is a line for no single country, or is a country that the list leaves out although another definition of the group has it, such as Kosovo in the UN's Europe. For a line or a left-out country, the warning gives the call that opens a definition that counts it. It also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`.
 
 A code system that nothing loaded has raises [`UnknownCodeSystemError`](#unknowncodesystemerror).
 
@@ -1088,7 +1088,7 @@ from resolvekit import ResolutionContext
 | `languages` | `list[str] | None` | Preferred language codes for name matching. |
 | `attributes` | `dict` | Escape hatch for domain-specific hints. |
 
-An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
+An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `ResolvekitWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
 
 **Methods**
 
@@ -1546,9 +1546,12 @@ from resolvekit import (
     GroupNotFoundError,
     CrosswalkError,
     DataPackNotAvailableError,
+    DownloadError,
     ExplainNotAvailableError,
     NoModulesInstalledError,
     OutputMissingError,
+    ResolutionTimeoutError,
+    ResolverClosedError,
     UnknownCodeSystemError,
     UnknownContextKeyError,
     UnknownDomainError,
@@ -1590,7 +1593,9 @@ A subclass that does not set its own `code` has its parent's.
 | `DataPackNormalizerVersionError` | `datapack_normalizer_version` |
 | `DataPackNotAvailableError` | `datapack_not_available` |
 | `DataPackRuntimeVersionError` | `datapack_runtime_version` |
+| `DownloadError` | `download_failed` |
 | `EntityNotFoundError` | `entity_not_found` |
+| `EnvironmentVariableError` | `environment_variable` |
 | `ExplainNotAvailableError` | `explain_not_available` |
 | `FingerprintError` | `fingerprint_error` |
 | `GroupCoverageError` | `group_coverage` |
@@ -1607,6 +1612,8 @@ A subclass that does not set its own `code` has its parent's.
 | `OverlayConstraintError` | `overlay_constraint` |
 | `RegistryError` | `registry_error` |
 | `ResolutionError` | `resolution_error` |
+| `ResolutionTimeoutError` | `resolution_timeout` |
+| `ResolverClosedError` | `resolver_closed` |
 | `UnknownCodeSystemError` | `unknown_code_system` |
 | `UnknownContextKeyError` | `unknown_context_key` |
 | `UnknownDomainError` | `unknown_domain` |
@@ -1630,6 +1637,35 @@ A resolution attempt did not produce a usable result. `.iso2`, `.iso3`, `.name` 
 |---|---|---|
 | `.status` | `ResolutionStatus` | The status that triggered the error. |
 | `.candidates` | `list[CandidateSummary]` | Available candidates (may be empty). |
+
+When the data of a domain cannot be read, `.__cause__` is the original exception, such as a `sqlite3.DatabaseError`.
+
+### `ResolutionTimeoutError(ResolutionError, TimeoutError)` { #resolutiontimeouterror }
+
+Raised when a call runs out of the time that `timeout` or `default_timeout` gives it. A call that returns a [`ResolutionResult`](#resolutionresult) does not raise it: the result has the status `error` and the reason `timeout`.
+
+### `ResolverClosedError(ResolverError, RuntimeError)` { #resolverclosederror }
+
+Raised when a resolver, store, snapshot or catalogue is used after it was closed.
+
+### `DownloadError(DataPackError)` { #downloaderror }
+
+Raised when the data of a remote module cannot be downloaded or arrives corrupt. `.__cause__` is the original exception. When downloads are off, missing data raises `DataPackNotAvailableError` instead.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.module_id` | `str` | The module whose data was requested. |
+| `.url` | `str` | The address of the file that failed. |
+
+### `EnvironmentVariableError(ResolverError, ValueError)` { #environmentvariableerror }
+
+Raised when `RESOLVEKIT_OFFLINE` or `RESOLVEKIT_AUTO_DOWNLOAD` has a value that resolvekit does not accept. Import it from `resolvekit.errors`.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.variable` | `str` | The name of the variable. |
+| `.value` | `str` | The value that was read. |
+| `.accepted` | `tuple[str, ...]` | The accepted values. |
 
 ### `AmbiguousResolutionError(ResolutionError)` { #ambiguousresolutionerror }
 
@@ -1667,7 +1703,17 @@ Raised by [`group()`](#group) when several groups have the name and none is the 
 
 Raised by [`group()`](#group), [`groups()`](#groups), [`group_of()`](#group-of), `within()` and lookups with a group in `parent_ids` when `as_of` is before the first date of every matching list. `.history_from` is the first date that works. For a list that is known only in its current edition, the message says so.
 
-### `GroupTermsWarning(UserWarning)` { #grouptermswarning }
+### `ResolvekitWarning(UserWarning)` { #resolvekitwarning }
+
+The base class of every warning that resolvekit issues at run time. Filter on it to silence or raise all of them:
+
+```python
+import warnings
+
+warnings.simplefilter("ignore", rk.ResolvekitWarning)
+```
+
+### `GroupTermsWarning(ResolvekitWarning)` { #grouptermswarning }
 
 Issued by [`group()`](#group), [`group_of()`](#group-of), `within()`, and `resolve`, `bulk`, `parse` and `snap` with such a group in `parent_ids`, when the source of a list is `restricted` or `unstated`. Each call gives it once, and `groups()` does not. The message names each list and its terms, and [`Group.reuse`](#group-class) has them too.
 

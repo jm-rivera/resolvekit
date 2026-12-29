@@ -7,6 +7,7 @@ import warnings
 import pytest
 
 from resolvekit import Resolver
+from resolvekit.errors import ResolverClosedError
 
 
 @pytest.mark.parametrize("parent_first", [False, True])
@@ -71,7 +72,7 @@ def test_close_defers_cleanup_until_private_store_warmup_finishes(
         assert not closer.is_alive()
         assert path.is_dir()
         assert not retired.is_set()
-        with pytest.raises(RuntimeError, match="closed"):
+        with pytest.raises(ResolverClosedError):
             resolver.resolve("North")
     finally:
         finish.set()
@@ -166,7 +167,7 @@ def test_draining_pool_opens_spare_connections_but_never_waits():
     pool._reset_after_fork()
     pool.stop_waiting()
     lease = pool.acquire()
-    with pytest.raises(RuntimeError, match="closed"):
+    with pytest.raises(ResolverClosedError):
         pool.acquire()
     pool.release(lease)
     pool.close()
@@ -204,7 +205,7 @@ def test_close_cancels_wait_for_sole_connection_and_drains_iterator(monkeypatch)
             )
             assert waiting.wait(5)
             resolver.close()
-            with pytest.raises(RuntimeError, match="closed"):
+            with pytest.raises(ResolverClosedError):
                 pending.result(timeout=5)
             assert path.is_dir()
             next(names)

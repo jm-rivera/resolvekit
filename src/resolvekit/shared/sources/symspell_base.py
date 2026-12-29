@@ -33,6 +33,7 @@ from resolvekit.core.datapack import ArtifactFile
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.name_lookup import without_replaced_names
 from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -621,6 +622,7 @@ class SymSpellSource(CandidateSource):
                             warnings.warn(
                                 f"{path}:{number}: skipped, the count is not a"
                                 " 64-bit integer",
+                                ResolvekitWarning,
                                 stacklevel=2,
                             )
                         continue

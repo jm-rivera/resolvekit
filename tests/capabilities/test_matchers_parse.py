@@ -19,6 +19,7 @@ from resolvekit.capabilities import (
 )
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -465,7 +466,7 @@ def test_a_failed_exact_matcher_drops_its_mentions_and_warns_once(base):
     matcher = exact(fails_on=["Kenya"], batch_size=1)
     selection = [*base.capabilities, matcher]
     with base.variant(capabilities=selection) as resolver:
-        with pytest.warns(UserWarning, match="2 mention") as caught:
+        with pytest.warns(ResolvekitWarning, match="2 mention") as caught:
             parsed = resolver.parse_bulk(
                 values=["Kenya and France", "France", "to Kenya"]
             )

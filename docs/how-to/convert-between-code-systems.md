@@ -362,7 +362,7 @@ name in the chain, with `on_missing`:
 
 | `on_missing` | scalar `resolve` / `snap` | `bulk` |
 |---|---|---|
-| `"auto"` (default) | raises `OutputMissingError` | `None` per row + `UserWarning` |
+| `"auto"` (default) | raises `OutputMissingError` | `None` per row + `ResolvekitWarning` |
 | `"raise"` | raises `OutputMissingError` | raises on first miss |
 | `"null"` | returns `None` | `None` per row, no warning |
 
@@ -384,8 +384,8 @@ rk.bulk(values=["Kosovo", "France"], to="numeric")       # [None, "250"]
 
 !!! warning "Heads up"
     `"auto"` raises for scalar `resolve()` and `snap()`, but returns `None` with
-    a `UserWarning` for `bulk()`. If your bulk output has an unexpected empty
-    column, check for a `UserWarning` from the output chain.
+    a `ResolvekitWarning` for `bulk()`. If your bulk output has an unexpected empty
+    column, check for a `ResolvekitWarning` from the output chain.
 
 ## Output names in a language
 

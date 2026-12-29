@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
 
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.model._repr import escape, next_container_id, scoped_table
 from resolvekit.core.model.crosswalk import IGNORE as _IGNORE_SENTINEL
 from resolvekit.core.model.crosswalk import Crosswalk
@@ -572,7 +573,7 @@ class BulkResult:
 
         Warns
         -----
-        UserWarning
+        ResolvekitWarning
             When some values have no entry, with the number of distinct values.
 
         Raises
@@ -660,7 +661,7 @@ class BulkResult:
                     f" to_review() cannot write {blocked}, because the rows failed "
                     "or have conflicting contexts or outcomes."
                 )
-            warnings.warn(message, UserWarning, stacklevel=2)
+            warnings.warn(message, ResolvekitWarning, stacklevel=2)
         return Crosswalk.from_dict(merged, strict=strict)
 
     # ------------------------------------------------------------------

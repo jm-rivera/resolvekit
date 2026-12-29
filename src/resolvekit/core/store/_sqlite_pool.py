@@ -9,6 +9,8 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from threading import Condition, RLock
 
+from resolvekit.core.errors_base import ResolverClosedError
+
 _pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
 
 # Connections a forked child inherited. SQLite forbids using them across fork,
@@ -71,17 +73,17 @@ class SQLitePool:
         with self._lock:
             while not self._idle and len(self._live) >= self._size:
                 if self._closed or self._draining:
-                    raise RuntimeError("SQLiteEntityStore has been closed")
+                    raise ResolverClosedError("SQLiteEntityStore has been closed")
                 # A finite wait lets older Windows Pythons handle interrupts.
                 self._available.wait(timeout=5.0)
             if self._closed:
-                raise RuntimeError("SQLiteEntityStore has been closed")
+                raise ResolverClosedError("SQLiteEntityStore has been closed")
             if self._idle:
                 # The last connection returned has recent pages in its cache.
                 return self._idle.pop()
             connect = self._connect()
             if connect is None:
-                raise RuntimeError("SQLiteEntityStore has been closed")
+                raise ResolverClosedError("SQLiteEntityStore has been closed")
             conn = connect()
             self._live.add(conn)
             return conn

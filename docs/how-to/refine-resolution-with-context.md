@@ -41,7 +41,7 @@ except rk.UnknownContextKeyError as e:
     # ['as_of', 'attributes', 'country', 'entity_types', 'languages', 'parent_ids']
 ```
 
-A value that nothing loaded can match raises a `UserWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
+A value that nothing loaded can match raises a `ResolvekitWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
 - `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. A resolver that loads data outside the catalogue, such as one from `from_records()`, does not check types.
 - A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them. `suggest()` checks the context keys and does not filter by `parent_ids`.

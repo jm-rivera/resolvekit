@@ -19,6 +19,7 @@ from typing import Any, override
 from urllib.parse import quote
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.errors_base import ResolverClosedError
 from resolvekit.core.model import EntityRecord, ReasonCode, RelationRecord
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store._sqlite_pool import SQLitePool
@@ -646,7 +647,7 @@ class SQLiteEntityStore(EntityStore):
         """Return whether a lookup of *value* may be answered from a cache.
 
         Raises:
-            RuntimeError: The store is closed. A cached answer must not hide that.
+            ResolverClosedError: The store is closed. A cached answer must not hide that.
         """
         if self._snapshot is None or len(value) > _CACHED_VALUE_MAX_LENGTH:
             return False
@@ -655,7 +656,7 @@ class SQLiteEntityStore(EntityStore):
 
     def _require_open(self) -> None:
         if self._pool._closed:
-            raise RuntimeError("SQLiteEntityStore has been closed")
+            raise ResolverClosedError("SQLiteEntityStore has been closed")
 
     def lookup_code(self, system: str, value_norm: str) -> list[str]:
         cached = self._caches_value(value_norm)

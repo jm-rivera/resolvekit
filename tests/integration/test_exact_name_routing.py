@@ -1,5 +1,6 @@
 """Automatic routing keeps the pack that holds the query as an exact name."""
 
+import pickle
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -603,8 +604,10 @@ def test_custom_router_decision_is_kept(bundled, monkeypatch):
 
 
 def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
+    fault = OSError("disk")
+
     def fail(*args, **kwargs):
-        raise OSError("disk")
+        raise fault
 
     monkeypatch.setattr(bundled._runner._stores["org"], "lookup_name_exact", fail)
     query, context = bundled._query_preparer.prepare_query("Finland", None, None)
@@ -612,6 +615,8 @@ def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
     assert "org" in dict(result._pack_failures)
     assert result.status is ResolutionStatus.ERROR
     assert result.reasons == (ReasonCode.INTERNAL_ERROR,)
+    assert pickle.loads(pickle.dumps(result)) == result
+    assert bundled._runner.resolve(query, context) == result
 
     # The router sends this name to both domains, and geo can answer it.
     text = "Burkina Faso"
@@ -621,8 +626,9 @@ def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
         lambda: bundled.resolve(text, to="iso3"),
         lambda: bundled.bulk(values=[text], to="iso3"),
     ):
-        with pytest.raises(ResolutionError):
+        with pytest.raises(ResolutionError) as raised:
             lookup()
+        assert raised.value.__cause__ is fault
     assert bundled.bulk(values=[text], to="iso3", on_error="null") == [None]
     assert bundled.bulk(values=[text], to="iso3", on_error="keep") == [text]
 

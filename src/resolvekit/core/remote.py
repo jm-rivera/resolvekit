@@ -10,6 +10,7 @@ import os
 import shutil
 import tempfile
 import time
+import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -24,7 +25,7 @@ from resolvekit.core.datapack import (
     DataPackMetadata,
     RemoteArtifactSpec,
 )
-from resolvekit.core.errors import DataPackNotAvailableError
+from resolvekit.core.errors import DataPackNotAvailableError, DownloadError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -289,7 +290,12 @@ def ensure_datapack_ready(
 
 
 def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> Path:
-    """Fetch and verify all artifacts before making a new generation visible."""
+    """Fetch and verify all artifacts before making a new generation visible.
+
+    Raises:
+        DataPackNotAvailableError: If downloads are off.
+        DownloadError: If a file cannot be fetched or arrives corrupt.
+    """
     if not metadata.remote_artifacts:
         raise ValueError(f"Module {metadata.module_id!r} has no remote artifacts")
     if get_offline():
@@ -385,7 +391,11 @@ def _download_one_artifact(
     spec: RemoteArtifactSpec,
     stage: Path,
 ) -> None:
-    """Fetch one wire artifact and place the expanded file in private staging."""
+    """Fetch one wire artifact and place the expanded file in private staging.
+
+    Raises:
+        DownloadError: If the file cannot be fetched or arrives corrupt.
+    """
     import pooch
 
     target = stage / _local_filename(metadata, artifact_type)
@@ -396,14 +406,28 @@ def _download_one_artifact(
     processor = pooch.Decompress() if fname.endswith(".gz") else None
     with tempfile.TemporaryDirectory(dir=stage, prefix=".fetch-") as directory:
         fetcher = _make_fetcher(spec, path=Path(directory))
-        downloaded = fetcher.fetch(
-            fname, progressbar=_progressbar_available(), processor=processor
-        )
-        if processor is None:
-            # Pooch leaves an uncompressed download readable only by its owner.
-            shutil.copyfile(downloaded, target)
-        else:
-            shutil.move(downloaded, target)
+        try:
+            downloaded = fetcher.fetch(
+                fname, progressbar=_progressbar_available(), processor=processor
+            )
+            if processor is None:
+                # Pooch leaves an uncompressed download readable only by its owner.
+                shutil.copyfile(downloaded, target)
+            else:
+                shutil.move(downloaded, target)
+            expected = spec.sha256.lower()
+            if (digest := _file_digest(target, expected=expected)) != expected:
+                raise ValueError(
+                    f"Checksum mismatch for {artifact_type}: "
+                    f"expected {expected}, got {digest}"
+                )
+        except (OSError, ValueError, EOFError, zlib.error) as error:
+            # Errors of requests are OSErrors. A damaged archive raises the last two.
+            raise DownloadError(
+                module_id=metadata.module_id,
+                url=fetcher.get_url(fname),
+                reason=str(error),
+            ) from error
 
 
 def clear_module_cache(module_id: str) -> None:

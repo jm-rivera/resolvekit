@@ -106,8 +106,8 @@ class OutputView:
             :class:`ResolutionResult` when ``as_result=True``.
 
         Raises:
-            ResolutionError: When the lookup failed, for example by timing out,
-                and ``as_result`` is false.
+            ResolutionError: When the lookup failed and ``as_result`` is false.
+                Running out of time raises ``ResolutionTimeoutError``.
         """
         return self._resolver._resolve_with_spec(
             text,

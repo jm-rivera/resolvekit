@@ -208,9 +208,11 @@ class ResolveFlow:
             if preferred is not None:
                 answers = replace(answers, preferred=preferred)
             if answers.failed is not None:
-                result = _error(ReasonCode.MATCHER_FAILED)
-            elif answers.unreadable:
-                result = _error(ReasonCode.INTERNAL_ERROR)
+                result = ResolutionResult(
+                    status=ResolutionStatus.ERROR, reasons=(ReasonCode.MATCHER_FAILED,)
+                )
+            elif answers.unreadable is not None:
+                result = ResolutionResult._from_error(answers.unreadable.error)
             else:
                 if built is not None:
                     details = PipelineResult(result=built)
@@ -233,7 +235,7 @@ class ResolveFlow:
         except Exception as error:
             # A failing store is an error result here, as in the runner.
             emit_pipeline_error(trace, error)
-            result = _error(ReasonCode.INTERNAL_ERROR)
+            result = ResolutionResult._from_error(error)
         result = result.model_copy(update={"query_text": text})
         result._matcher_answers = answers
         return result
@@ -267,7 +269,3 @@ class ResolveFlow:
             on_detailed(query, details)
             result = details.result
         return self._prefer_group(result.model_copy(update={"query_text": text}))
-
-
-def _error(reason: ReasonCode) -> ResolutionResult:
-    return ResolutionResult(status=ResolutionStatus.ERROR, reasons=(reason,))

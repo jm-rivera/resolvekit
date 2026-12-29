@@ -1,6 +1,6 @@
 """Public exceptions.
 
-Every exception class that resolvekit raises is re-exported here. Catch from
+Every exception and warning class of resolvekit is re-exported here. Catch from
 this namespace to stay independent of internal paths.
 
 Example::
@@ -18,6 +18,7 @@ from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
     DataPackNotAvailableError,
     DataPackRuntimeVersionError,
+    DownloadError,
     EntityNotFoundError,
     GroupCoverageError,
     GroupNotFoundError,
@@ -34,6 +35,7 @@ from resolvekit.core.errors import (
     OverlayConstraintError,
     RegistryError,
     ResolutionError,
+    ResolutionTimeoutError,
     UnknownCodeSystemError,
     UnknownContextKeyError,
     UnknownDomainError,
@@ -43,8 +45,11 @@ from resolvekit.core.errors import (
 )
 from resolvekit.core.errors_base import (
     BundleError,
+    EnvironmentVariableError,
     ExplainNotAvailableError,
     FingerprintError,
+    ResolvekitWarning,
+    ResolverClosedError,
     ResolverError,
 )
 
@@ -59,7 +64,9 @@ __all__ = [
     "DataPackNormalizerVersionError",
     "DataPackNotAvailableError",
     "DataPackRuntimeVersionError",
+    "DownloadError",
     "EntityNotFoundError",
+    "EnvironmentVariableError",
     "ExplainNotAvailableError",
     "FingerprintError",
     "GroupCoverageError",
@@ -77,6 +84,9 @@ __all__ = [
     "OverlayConstraintError",
     "RegistryError",
     "ResolutionError",
+    "ResolutionTimeoutError",
+    "ResolvekitWarning",
+    "ResolverClosedError",
     "ResolverError",
     "UnknownCodeSystemError",
     "UnknownContextKeyError",

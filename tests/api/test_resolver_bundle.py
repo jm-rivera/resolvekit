@@ -17,7 +17,7 @@ from resolvekit.capabilities import (
     PreferTypes,
 )
 from resolvekit.core.catalogue.identity import canonical_json
-from resolvekit.errors import BundleError
+from resolvekit.errors import BundleError, ResolvekitWarning
 from resolvekit.specs import Overlay, RecordSource
 
 
@@ -247,7 +247,7 @@ def test_first_bundle_format_still_opens(tmp_path):
     manifest = json.loads(path.read_bytes())
     _as_first_format(manifest)
     path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.warns(UserWarning, match="different runtime") as caught:
+    with pytest.warns(ResolvekitWarning, match="different runtime") as caught:
         replay = Resolver.from_bundle(source)
     assert len(caught) == 1
     with replay:

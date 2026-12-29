@@ -400,7 +400,32 @@ def test_built_in_error_stays_an_error(world, make, monkeypatch):
     assert (result.status, result.entity_id) == (ERROR, None)
 
 
-def _broken(*_args):
+@pytest.mark.parametrize("method", ["stored_text", "packs_in_scope", "find_name"])
+def test_a_storage_fault_around_a_matcher_is_the_cause(world, method, monkeypatch):
+    matcher = (
+        inexact(Match(id=world.other, score=0.9))
+        if method == "stored_text"
+        else exact(Match(name=world.stored[0]))
+    )
+    capabilities = [*world.base.capabilities, matcher]
+    with world.base.variant(capabilities=capabilities) as resolver:
+        monkeypatch.setattr(resolver._runner, method, _broken)
+        with pytest.raises(ResolutionError) as raised:
+            resolver.resolve_id(UNKNOWN)
+    assert isinstance(raised.value.__cause__, OSError)
+
+
+def test_a_storage_fault_in_a_domain_is_the_cause_beside_a_matcher(world, monkeypatch):
+    capabilities = [*world.base.capabilities, exact(Match(name=world.stored[0]))]
+    with world.base.variant(capabilities=capabilities) as resolver:
+        for store in resolver._runner._stores.values():
+            monkeypatch.setattr(store, "lookup_name_exact", _broken)
+        with pytest.raises(ResolutionError) as raised:
+            resolver.resolve_id(UNKNOWN)
+    assert isinstance(raised.value.__cause__, OSError)
+
+
+def _broken(*_args, **_kwargs):
     raise OSError("disk")
 
 

@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from resolvekit import Resolver
+from resolvekit.errors import ResolverClosedError
 
 
 def test_snapshot_outlives_temporary_base_and_overlay():
@@ -39,7 +40,7 @@ def test_snapshot_outlives_temporary_base_and_overlay():
         retained_paths = [pack.load_path for pack in first._selection.packs]
 
     assert all(path.exists() for path in retained_paths)
-    with pytest.raises(RuntimeError, match="closed"):
+    with pytest.raises(ResolverClosedError):
         snapshot.open()
     with first:
         assert first.resolve_id("Sunbird") == "custom/0"

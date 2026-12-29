@@ -33,6 +33,7 @@ from resolvekit.core.model import (
     ResolutionResult,
 )
 from resolvekit.core.model.matcher_answers import Answer, RowAnswers
+from resolvekit.core.model.result import Cause
 from resolvekit.core.util.normalization import NormalizationError
 
 if TYPE_CHECKING:
@@ -214,7 +215,7 @@ class MatcherStep:
         """
         scopes: dict[int, frozenset[str]] = {}
         stored: dict[int, bool] = {}
-        unreadable: set[int] = set()
+        unreadable: dict[int, Cause] = {}
 
         def read[T](into: dict[int, T], index: int, lookup: Callable[[], T]) -> None:
             try:
@@ -224,13 +225,13 @@ class MatcherStep:
             except Exception as error:
                 # A failing store is an error result for its row, as in the runner.
                 emit_pipeline_error(trace or self.trace_sink, error)
-                unreadable.add(index)
+                unreadable[index] = Cause(error)
 
         for index, row in enumerate(rows):
             read(scopes, index, partial(self._runner.packs_in_scope, *row))
 
         call = call or self.start()
-        answers = dict.fromkeys(range(len(rows)), RowAnswers(unreadable=True))
+        answers = dict.fromkeys(range(len(rows)), RowAnswers())
 
         def put(pending: list[int], *, exact: bool) -> None:
             questions = [(rows[i][0].raw_text, scopes[i]) for i in pending]
@@ -244,8 +245,8 @@ class MatcherStep:
                 if not answers[index].answers and answers[index].failed is None:
                     read(stored, index, partial(self._is_stored, rows[index], deadline))
             put([index for index, found in stored.items() if not found], exact=False)
-        for index in unreadable:
-            answers[index] = RowAnswers(unreadable=True)
+        for index, cause in unreadable.items():
+            answers[index] = RowAnswers(unreadable=cause)
         return list(answers.values())
 
     def _is_stored(self, row: Row, deadline: float | None) -> bool:

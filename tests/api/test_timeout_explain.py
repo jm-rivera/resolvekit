@@ -8,7 +8,7 @@ import pytest
 
 import resolvekit as rk
 import resolvekit.pandas
-from resolvekit import Crosswalk, ResolutionError, Resolver
+from resolvekit import Crosswalk, ResolutionTimeoutError, Resolver
 from resolvekit.core.api import resolver as resolver_module
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 
@@ -89,6 +89,7 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
         lambda r: r.resolve("France", to="iso3", timeout=1e-12),
         lambda r: r.resolve("France", to=["iso3", "name"], timeout=1e-12),
         lambda r: r.to("iso3").resolve("France", timeout=1e-12),
+        lambda r: r.resolve_id("France", timeout=1e-12),
         lambda r: r.bulk(values=["France"], timeout=1e-12),
         lambda r: rk.bulk(values=["France"], timeout=1e-12),
         lambda r: r.to("iso3").bulk(values=["France"], timeout=1e-12),
@@ -111,6 +112,7 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
         "to",
         "chain",
         "view",
+        "resolve_id",
         "bulk",
         "module bulk",
         "view bulk",
@@ -124,9 +126,32 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
     ],
 )
 def test_a_timed_out_projection_raises_as_resolve_id_does(resolver, call):
-    with rk.override(resolver), pytest.raises(ResolutionError) as raised:
+    with rk.override(resolver), pytest.raises(ResolutionTimeoutError) as raised:
         call(resolver)
+    assert isinstance(raised.value, TimeoutError)
     assert raised.value.status is ResolutionStatus.ERROR
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda r: r.require_id("France"),
+        lambda r: r.groups(member="Kenya"),
+        lambda r: r.group("EU").contains("Kenya"),
+        lambda r: r.group_of(["KE"], source="World Bank Income groups"),
+        lambda r: r.bulk(values=["France"], context={"country": "Kenya"}),
+        lambda r: r.snap(
+            query="France", candidates=["France"], context={"country": "Kenya"}
+        ),
+    ],
+    ids=["require_id", "groups", "contains", "group_of", "bulk", "snap"],
+)
+def test_the_default_timeout_raises_the_same_error(call):
+    with (
+        Resolver.auto(warm=False, default_timeout=1e-12) as resolver,
+        pytest.raises(ResolutionTimeoutError),
+    ):
+        call(resolver)
 
 
 @pytest.fixture
@@ -180,7 +205,7 @@ def test_bulk_rows_share_one_budget(resolver, clock, monkeypatch, context):
         "FRA",
         None,
     ]
-    with pytest.raises(ResolutionError):
+    with pytest.raises(ResolutionTimeoutError):
         bulk()
 
 
@@ -207,7 +232,7 @@ def test_a_call_budget_replaces_the_default_timeout():
         ).source
         assert row.status is not ResolutionStatus.ERROR
         snap = {"query": "Frnace", "candidates": ["France", "Kenya"]}
-        with pytest.raises(ResolutionError):
+        with pytest.raises(ResolutionTimeoutError):
             resolver.snap(**snap)
         assert resolver.snap(**snap, timeout=60) == "country/FRA"
 
@@ -228,7 +253,7 @@ def test_snap_raises_when_a_search_passes_the_deadline(
         return result
 
     monkeypatch.setattr(resolver._runner, "resolve_detailed", slow_detailed)
-    with pytest.raises(ResolutionError):
+    with pytest.raises(ResolutionTimeoutError):
         resolver.snap(query="Frnace", candidates=["country/FRA"], timeout=60)
     assert len(searches) == passes_during
 

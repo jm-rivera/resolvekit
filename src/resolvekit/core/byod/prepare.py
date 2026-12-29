@@ -10,6 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from resolvekit.core.errors_base import (
+    ResolvekitWarning,
+)
 from resolvekit.specs import Column, EntityType
 
 if TYPE_CHECKING:
@@ -23,7 +26,7 @@ _PACKAGE = str(Path(__file__).parents[2])
 
 def warn_user(message: str) -> None:
     """Warn at the first caller outside the package."""
-    warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE,))
+    warnings.warn(message, ResolvekitWarning, skip_file_prefixes=(_PACKAGE,))
 
 
 @contextmanager
@@ -133,7 +136,7 @@ def prepare_standalone_pack(
         warnings.warn(
             f"{invalid_declared_id}. Resolver.from_records will require a valid "
             "ID in every row when id= is specified in a future release.",
-            DeprecationWarning,
+            ResolvekitWarning,
             skip_file_prefixes=(_PACKAGE,),
         )
     if aliases:
@@ -151,7 +154,7 @@ def prepare_standalone_pack(
                 f"Alias columns {missing_aliases!r} are missing from the record "
                 "schema. Resolver.from_records will require declared alias "
                 "columns in a future release.",
-                DeprecationWarning,
+                ResolvekitWarning,
                 skip_file_prefixes=(_PACKAGE,),
             )
 
