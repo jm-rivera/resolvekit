@@ -2,7 +2,11 @@
 
 import pytest
 
-from resolvekit.core.util.normalization import fold_to_ascii
+from resolvekit.core.util.normalization import (
+    fold_for_match,
+    fold_to_ascii,
+    without_accents,
+)
 
 
 @pytest.mark.parametrize(
@@ -88,3 +92,9 @@ class TestNormalizationProfile:
         )
         assert profile.casefold is False
         assert profile.strip_punctuation is True
+
+
+def test_folds_of_ascii_text_lower_case_it_and_straighten_the_grave_accent():
+    text = "Cote d`IVOIRE, St. John's (2)"
+    assert fold_for_match(text) == "cote d`ivoire, st. john's (2)"
+    assert without_accents(text) == "cote d'ivoire, st. john's (2)"

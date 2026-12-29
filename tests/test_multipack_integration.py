@@ -183,18 +183,45 @@ class TestMultiPackIntegration:
             assert len(result.candidates) > 0
             assert result.candidates[0].entity_id == "city/Paris"
 
-    def test_explicit_routing_to_org(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver, RoutingMode
-        from resolvekit.core.model import ResolutionStatus
+    @pytest.mark.parametrize("routing_mode", ["auto", "explicit", "hybrid"])
+    @pytest.mark.parametrize(
+        ("text", "domain", "entity_type", "expected"),
+        [
+            ("Paris Agreement", "org", None, "org/Paris_Climate"),
+            ("Paris Agreement", ["geo", "org"], None, "org/Paris_Climate"),
+            ("United States", "geo", None, "country/USA"),
+            # The other domain holds the exact name.
+            ("United States", "org", None, None),
+            ("European Union", "geo", None, None),
+            # The entity types belong to the other domain.
+            ("United States", "org", "geo.country", None),
+            ("EU", "geo", "org.igo", None),
+        ],
+    )
+    def test_domain_searches_only_the_named_packs(
+        self, multi_test_datapacks, routing_mode, text, domain, entity_type, expected
+    ):
+        from resolvekit.core.api import Resolver
+        from resolvekit.core.model import ResolutionContext
 
-        resolver = Resolver.from_datapacks(
-            datapack_paths=multi_test_datapacks, routing_mode=RoutingMode.EXPLICIT
-        )
+        types = {entity_type} if entity_type else None
+        options = {
+            "domain": domain,
+            "context": ResolutionContext(entity_types=types),
+        }
 
-        result = resolver.resolve("Paris Agreement", domain="org")
+        with Resolver.from_datapacks(
+            datapack_paths=multi_test_datapacks, routing_mode=routing_mode
+        ) as resolver:
+            view = resolver.to("name")
+            name = text if expected else None
 
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "org/Paris_Climate"
+            assert resolver.resolve(text, **options).entity_id == expected
+            assert resolver.resolve_id(text, **options) == expected
+            assert resolver.bulk(values=[text], to="name", **options) == [name]
+            assert view.resolve(text, **options) == name
+            assert view.resolve_id(text, **options) == expected
+            assert view.bulk(values=[text], **options) == [name]
 
     def test_us_code_routes_to_geo(self, multi_test_datapacks):
         from resolvekit.core.api import Resolver

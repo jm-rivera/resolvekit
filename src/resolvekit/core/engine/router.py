@@ -125,6 +125,9 @@ class ExplicitRouter(Router):
 class AutoRouter(Router):
     """Heuristic-based routing.
 
+    Uses query.domains if provided, then the packs of ``context.entity_types``.
+    Otherwise scores every pack against the text.
+
     Each pack's ``RoutingHints.scoring_fn`` is used when declared; packs
     without one fall through to ``_score_pack()`` which uses keyword hints
     and language affinity.  The optional ``pack_scorers`` constructor arg
@@ -171,16 +174,23 @@ class AutoRouter(Router):
                     self._pack_scorers[pack_id] = hints.scoring_fn
 
     def route(self, query: Query, context: ResolutionContext) -> RoutingDecision:
-        """Route using heuristics based on query patterns.
+        """Route based on explicit request, type hints or query patterns.
 
         Args:
             query: The resolution query
             context: Resolution context with optional entity_types
 
         Returns:
-            RoutingDecision based on pattern matching scores
+            RoutingDecision with requested packs, the packs of the requested
+            types, or the packs with the best pattern matching scores
         """
-        # Check context hints first
+        if query.domains:
+            return RoutingDecision(
+                target_packs=_validate_requested_packs(query.domains, self._available),
+                confidence=1.0,
+                reason="Explicit request",
+            )
+
         if context.entity_types:
             packs = self._packs_from_types(context.entity_types)
             # Constrain to available packs

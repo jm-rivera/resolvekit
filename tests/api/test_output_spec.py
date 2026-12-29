@@ -27,7 +27,6 @@ from resolvekit.core.api.output_spec import (
 )
 from resolvekit.core.config import UNSET, _Unset
 from resolvekit.core.errors import OutputMissingError, UnknownOutputError
-from resolvekit.core.model import ResolutionResult
 from resolvekit.core.model.entity import EntityRecord, NameRecord
 
 # ---------------------------------------------------------------------------
@@ -444,82 +443,3 @@ class TestValidateGrammarOnly:
     def test_empty_middle_name_token_raises(self) -> None:
         with pytest.raises(UnknownOutputError):
             _validate_grammar_only("name:")
-
-
-# ---------------------------------------------------------------------------
-# apply_resolved_output
-# ---------------------------------------------------------------------------
-
-
-class TestApplyResolvedOutput:
-    def test_resolved_with_spec_returns_scalar(self) -> None:
-        """Resolved result + spec → apply_output scalar value."""
-        from resolvekit.core.api.output_spec import apply_resolved_output
-
-        entity = _make_entity(codes=[("iso3", "USA")])
-        spec = OutputSpec(
-            chain=(OutputTarget(raw="iso3", kind="code"),),
-            on_missing="auto",
-        )
-        result = _make_resolved_result(entity)
-        out = apply_resolved_output(result, spec=spec)
-        assert out == "USA"
-
-    def test_resolved_with_to_returns_pivot(self) -> None:
-        """Resolved result + explicit to= → dispatch_pivot value."""
-        from resolvekit.core.api.output_spec import apply_resolved_output
-
-        entity = _make_entity()
-        result = _make_resolved_result(entity)
-        # dispatch_pivot("name") returns the canonical_name.
-        out = apply_resolved_output(result, to="name")
-        assert out == entity.canonical_name
-
-    def test_not_resolved_non_ambiguous_returns_none(self) -> None:
-        """Non-resolved, non-ambiguous result → None (no exception)."""
-        from resolvekit.core.api.output_spec import apply_resolved_output
-        from resolvekit.core.model import ResolutionResult, ResolutionStatus
-
-        result = ResolutionResult(
-            status=ResolutionStatus.NO_MATCH,
-            reasons=[],
-            query_text="x",
-        )
-        out = apply_resolved_output(result, spec=None)
-        assert out is None
-
-    def test_ambiguous_raises(self) -> None:
-        """Ambiguous result → AmbiguousResolutionError."""
-        from resolvekit.core.api.output_spec import apply_resolved_output
-        from resolvekit.core.errors import AmbiguousResolutionError
-        from resolvekit.core.model import (
-            CandidateSummary,
-            ResolutionResult,
-            ResolutionStatus,
-        )
-
-        result = ResolutionResult(
-            status=ResolutionStatus.AMBIGUOUS,
-            reasons=[],
-            query_text="x",
-            candidates=[
-                CandidateSummary(entity_id="a/A", confidence=0.8),
-                CandidateSummary(entity_id="a/B", confidence=0.79),
-            ],
-        )
-        with pytest.raises(AmbiguousResolutionError):
-            apply_resolved_output(result, spec=None)
-
-
-def _make_resolved_result(entity: EntityRecord) -> ResolutionResult:
-    """Build a minimal RESOLVED ResolutionResult with entity hydrated."""
-    from resolvekit.core.model import ResolutionResult, ResolutionStatus
-
-    return ResolutionResult(
-        status=ResolutionStatus.RESOLVED,
-        entity_id=entity.entity_id,
-        entity=entity,
-        confidence=0.9,
-        reasons=[],
-        query_text="test",
-    )

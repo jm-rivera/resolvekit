@@ -208,25 +208,6 @@ class PipelineRunner:
         if self._store is not None:
             self._store.close()
 
-    def apply_confidence_threshold(self, *, threshold: float) -> bool:
-        """Set confidence_threshold on the decision policy if it supports one.
-
-        Args:
-            threshold: New minimum calibrated score for RESOLVED results.
-
-        Returns:
-            True if the policy was updated, False if the policy does not
-            expose a confidence_threshold (caller may wish to warn).
-        """
-        from resolvekit.core.engine.decision import (
-            ThresholdDecisionPolicy,
-        )  # local to avoid circular
-
-        if isinstance(self._decision_policy, ThresholdDecisionPolicy):
-            self._decision_policy.confidence_threshold = threshold
-            return True
-        return False
-
     @property
     def trace_sink(self) -> TraceSink:
         """Return the trace sink for event collection."""
@@ -529,6 +510,11 @@ class PipelineRunner:
     def available_code_systems(self) -> frozenset[str]:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
+
+    @cached_property
+    def available_attributes(self) -> frozenset[str]:
+        """Return the names of all entity attributes in this pack's store."""
+        return self._view.available_attributes()
 
     def get_reverse_relations(
         self,
@@ -1237,13 +1223,19 @@ class PipelineRunner:
             return result
 
         typed = query.normalized.normalized
-        weak = {
-            c.entity_id
-            for c in candidates
-            if is_weak_correction(typed, c)
-            and not self._starts_a_name(typed, c.entity_id)
-        }
-        if not weak or (result.is_resolved and result.entity_id not in weak):
+
+        def is_weak(candidate: Candidate) -> bool:
+            return is_weak_correction(typed, candidate) and not self._starts_a_name(
+                typed, candidate.entity_id
+            )
+
+        # Only the winner matters to a resolved result, so test it first.
+        if result.is_resolved and not any(
+            is_weak(c) for c in candidates if c.entity_id == result.entity_id
+        ):
+            return result
+        weak = {c.entity_id for c in candidates if is_weak(c)}
+        if not weak:
             return result
 
         if result.is_ambiguous:

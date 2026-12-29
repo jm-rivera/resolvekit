@@ -17,6 +17,7 @@ from resolvekit.evals._execution.custom import (
 from resolvekit.evals._execution.matchers import SharedReplies, ask_matchers
 from resolvekit.evals._execution.resolution import evaluate_case
 from resolvekit.evals._inputs.collections import ParseCase, SuggestCase
+from resolvekit.evals._inputs.document import DatasetDocument
 from resolvekit.evals._inputs.frames import cases_from_dataframe
 from resolvekit.evals._inputs.resolution import (
     Case,
@@ -154,6 +155,28 @@ class Dataset:
             tags=tags,
         )
         return cls(cases=cases, pack_id=pack_id, evaluators=evaluators)
+
+    @classmethod
+    def from_json(cls, data: str | bytes) -> Dataset:
+        """Load a dataset from the JSON text that the command line reads.
+
+        The document is an object with a list of ``cases`` and an optional
+        dataset-wide ``pack_id``. Each case holds ``input``, ``expected``,
+        ``operation`` (``"resolve"`` by default, ``"parse"`` or ``"suggest"``)
+        and the keyword arguments of ``Case``, ``ParseCase`` or ``SuggestCase``.
+        Evaluators are functions, so the document cannot name them.
+
+        Args:
+            data: The JSON text. Read a file with ``Path.read_bytes()``.
+
+        Returns:
+            The dataset.
+
+        Raises:
+            ValueError: The text is not JSON, or has an unknown or invalid field.
+        """
+        document = DatasetDocument.model_validate_json(data)
+        return cls(cases=document.build_cases(), pack_id=document.pack_id)
 
     def evaluate(self, resolver: Resolver | _Snapshot) -> Report:
         """Borrow a resolver or open and close a retained snapshot.

@@ -198,12 +198,11 @@ def test_identity_names_every_pack_whose_code_runs(domain):
     packs = Path(resolvekit.__file__).parent / "packs"
     # Importing a pack runs its module body, so do that before recording calls.
     known = {name: implementation_identity([name]) for name in ("geo", "org", "custom")}
-    called = set()
+    files = set()
 
     def record(frame, event, _arg):
-        path = Path(frame.f_code.co_filename)
-        if event == "call" and path.is_relative_to(packs):
-            called.add(path.relative_to(packs).parts[0])
+        if event == "call":
+            files.add(frame.f_code.co_filename)
 
     text = "Copper Finch and Frnace met the World Health Organisation"
     previous = sys.getprofile()
@@ -217,5 +216,10 @@ def test_identity_names_every_pack_whose_code_runs(domain):
             resolver.parse(text, correct_spelling=True)
     finally:
         sys.setprofile(previous)
+    called = {
+        Path(file).relative_to(packs).parts[0]
+        for file in files
+        if Path(file).is_relative_to(packs)
+    }
     assert domain in called
     assert called - {"_artifacts.py"} <= known[domain].code.keys()
