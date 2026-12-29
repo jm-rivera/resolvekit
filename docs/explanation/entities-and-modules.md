@@ -209,22 +209,23 @@ r.domains  # ['geo']
 
 ## Group membership
 
-Membership is modeled as `member_of` edges in the entity graph. Three methods
-on `Resolver` surface them: `members_of`, `is_member`, and `known_groups`.
+`group()` returns the members of a published group, and `groups()` lists the
+groups. Both read a catalogue that ships with the package. It records who
+publishes each list, its edition, and the dates of each member.
 
 ```python
-r = rk.default()
-r.members_of("EU")          # 27 entity IDs: ['country/AUT', 'country/BEL', ...]
-r.is_member("Germany", "EU")  # True
+rk.group("EU").countries()    # 27 entity IDs: ['country/AUT', 'country/BEL', ...]
+rk.group("EU").contains("France")    # True
+rk.groups("Africa")           # one row for each publisher's definition
 ```
 
-For the full explanation — edge direction, time-aware validity, and snapshot
-groups — see [The entity graph](knowledge-graph.md). For query recipes see
-[Resolve group membership](../how-to/resolve-group-membership.md).
+`member_of` links in your own data add groups, or add members to a published
+one. For recipes, see
+[Work with country groups](../how-to/resolve-group-membership.md).
 
 ## What the entity graph powers
 
-The same graph that backs group membership also drives three other features:
+The graph drives three features:
 
 - **Containment queries** — `Resolver.within()` walks `contained_in` edges to
   return every entity inside a region, continent, or UN M.49 sub-region; see

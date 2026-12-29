@@ -13,28 +13,23 @@ You read edges by iterating `entity.relations`:
 ```python
 import resolvekit as rk
 
-for rel in rk.entity("Germany").relations:
+for rel in rk.entity("French Polynesia").relations:
     print(rel.relation_type, rel.target_id, rel.valid_from, rel.valid_until)
 ```
 
 ```
-contained_in  DAC/DacCountries           None        None
-contained_in  DAC/DacMembers             None        None
-contained_in  EuropeanUnion              None        None
-contained_in  undata-geo/G00406000       None        None
-contained_in  m49/155                    None        None
-member_of     EuropeanUnion              1958-01-01  None
-member_of     groups/NATO                1955-05-06  None
-member_of     groups/G7                  1975-01-01  None
-member_of     groups/G20                 1999-09-26  None
-...
+contained_in country/FRA None None
+contained_in undata-geo/G00145000 None None
+contained_in m49/061 None None
 ```
 
-Germany has 23 edges total. Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` — no separate import needed.
+French Polynesia is a territory of France, and its UN M.49 subregion is Polynesia. Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until`.
+
+The edges of a country lead to regions and to other countries. The published groups it belongs to, such as NATO, are not edges. `rk.groups(member="Germany")` lists them.
 
 ## Relation types
 
-- **`member_of`** — a country (or territory) belongs to a group or union. Points from member to group.
+- **`member_of`**: an entity in your own data belongs to a group. Points from member to group. The bundled packs have none, because the members of published groups are in a catalogue.
 - **`contained_in`** — geographic or organizational containment. France is contained in Europe; Europe is contained in the world region hierarchy.
 - **`part_of`**: an OECD channel of delivery points to its parent channel (`org.channels` module).
 - **`subsidiary_of`** — organizational hierarchy: a subsidiary points to its parent.
@@ -43,42 +38,37 @@ Germany has 23 edges total. Each edge exposes `.relation_type`, `.target_id`, `.
 
 ## Edges have direction
 
-`member_of` edges point *from* the member *to* the group. The group node itself holds no outgoing member edges:
+`contained_in` edges point *from* the part *to* the whole. Western Europe has an edge to Europe, and none to its countries:
 
 ```python
 import resolvekit as rk
 
-rk.entity("European Union").relations  # []
+[rel.target_id for rel in rk.entity("Western Europe").relations]  # ['wikidataId/Q46']
 ```
 
-That empty list isn't a data gap — it's the correct result. To find all EU members you'd need to scan every entity for a `member_of EuropeanUnion` edge, which is what the reverse index makes fast. The `members_of()` method on `Resolver` does exactly that reverse lookup:
+Links are stored on the part. To get what a region contains, call `within()`. To get the members of a group, call `group()`:
 
 ```python
-r = rk.default()   # shared singleton; equivalent to Resolver.auto() on first call
-r.members_of("EU")               # ['country/AUT', 'country/BEL', ...]  (27 entries)
-r.members_of("EU", as_codes="iso3")  # ['AUT', 'BEL', 'BGR', ...]
+rk.group("EU").countries()             # ['country/AUT', 'country/BEL', ...]  (27 entries)
+rk.group("EU").countries(to="iso3")    # ['AUT', 'BEL', 'BGR', ...]
 ```
 
-If you read a group's `.relations` and find nothing, you haven't misread the data — that's how group nodes work.
+`group()` reads published groups from a catalogue that records the publisher, the edition and the dates of each member. It adds the `member_of` links in your own data.
 
 ## Relations are time-aware
 
 `valid_from` and `valid_until` describe a half-open interval `[valid_from, valid_until)`. Both are ISO date strings or `None`.
 
-Dynamic groups carry dates. Germany joined the EU on 1958-01-01 (`valid_from="1958-01-01"`, `valid_until=None`). The United Kingdom's EU membership edge carries a `valid_until` near 2020-01-31, so:
+Members of a group carry dates too. Germany joined the EU on 1958-01-01. The United Kingdom's membership ended on 2020-01-31:
 
 ```python
-from resolvekit import Resolver
-from datetime import date
-
-r = Resolver.auto()
-r.is_member("United Kingdom", "EU", as_of=date(2018, 1, 1))  # True
-r.is_member("United Kingdom", "EU", as_of=date(2025, 1, 1))  # False
+rk.group("EU", as_of="2018-01-01").contains("United Kingdom")  # True
+rk.group("EU", as_of="2025-01-01").contains("United Kingdom")  # False
 ```
 
-Snapshot groups — frozen compositions like "European Union (28 members, 2013–2020)" — carry `None/None` on their edges because the snapshot itself is the point-in-time fact; no start or end date is meaningful.
+Groups with fixed members, such as "European Union (28 members, 2013–2020)", have no dates, because the group itself describes one period.
 
-`r.known_groups()` lists all 32 named groups in the loaded packs. For the full set of query recipes — filtering by date, iterating members as codes, checking membership in bulk — see the how-to linked below.
+`rk.groups()` lists the published groups. For recipes, see [Work with country groups](../how-to/resolve-group-membership.md).
 
 ### Entity existence: the `as_of` hard filter
 
@@ -118,18 +108,18 @@ The high-level API covers membership and containment traversal:
 
 | Method | What it does |
 |---|---|
-| `Resolver.members_of(group, *, as_of, as_codes)` | All current (or as-of) members of a named group |
-| `Resolver.is_member(entity, group, *, as_of)` | Boolean membership check |
-| `Resolver.known_groups()` | All named groups in the loaded packs |
+| `Resolver.group(name, *, source, as_of)` | One group, with its countries and other members |
+| `Resolver.groups(name, *, source, member, as_of)` | The groups with a name, from a publisher, or that a country is in |
+| `Resolver.group_of(values, *, source, as_of, from_system)` | The group that holds each value, in one published list |
 | `Resolver.within(container, *, entity_type, recursive, max_depth, as_of, to)` | Entities geographically contained in a region |
 | `Resolver.related(entity_or_id, *, relation, as_of, to)` | Follow edges to their resolved targets |
 | `Resolver.diagnostics.unresolved_relations(entity_or_id, *, relation)` | Edges whose target doesn't resolve in loaded packs |
 
-All methods live on `Resolver` — call them on `rk.default()` or any `Resolver` instance.
+Call them on `rk.default()` or any `Resolver` instance. `group()`, `groups()` and `group_of()` are also module-level functions.
 
 ### Containment traversal: `within`
 
-`within()` reverse-walks `contained_in` edges from a container node and returns every descendant, optionally filtered by type.
+`within()` reverse-walks `contained_in` edges from a container node, or from the members of a group, and returns every descendant, optionally filtered by type.
 
 ```python
 from resolvekit import Resolver
@@ -143,18 +133,20 @@ r = Resolver.auto()  # or Resolver.lite() for country-level geo only
 
 # Countries in a specific sub-region, as ISO 3166-1 alpha-3 codes:
 r.within("Eastern Africa", entity_type="geo.country", to="iso3")
-# ['BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS', 'MWI',
-#  'MYT', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
+# ['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ', 'MUS',
+#  'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
 
-# All countries on a continent (currently about 57 for Africa):
-len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 57
+# All countries on a continent:
+len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 60
 ```
 
 `entity_type` filters the output only — intermediate hierarchy nodes are still traversed to reach their descendants. `to=` pivots each result to a scalar code (same mechanism as `related()`).
 
-The container is resolved deterministically (exact ID, then exact name/alias — never fuzzy). When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node.
+The container is resolved deterministically: an exact ID, then an exact name or alias, with no fuzzy matching.
 
-A territory is contained in its sovereign's country, but does not inherit that country's regions, unions or statistical groups. `r.within("EU", entity_type="geo.country")` returns the 27 member states, without French Polynesia. Places inside the EU's outermost regions, such as Guadeloupe, have their own link to the EU. The EU's containment links have no dates, so use `members_of()` for its membership on a past date.
+A territory is contained in its sovereign's country, but does not inherit that country's regions, unions or statistical groups. `r.within("EU", entity_type="geo.country")` returns the 27 member states, without French Polynesia. Places inside the EU's outermost regions, such as Guadeloupe, have their own link to the EU.
+
+The members of a published group come from the catalogue that `group()` reads, on `as_of` or today. `within()` starts from them and then walks the graph, so `r.within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. `parent_ids` in a resolution context uses the same members. The name of a region means the group that `group()` opens, by [the rule of `within()`](../reference/resolver.md#what-the-name-of-a-region-means).
 
 !!! warning "Heads up"
     `within()` returns descendants, not the container node itself. `r.within("Western Europe", entity_type="geo.subregion")` returns `[]` because Western Europe has no sub-region children. To inspect the node, use `r.entity("Western Europe")` — which returns an `EntityRecord` with `entity_id='m49/155'` and `entity_type='geo.subregion'`. To list its countries, use `r.within("Western Europe", entity_type="geo.country")`.
@@ -179,7 +171,7 @@ e.entity_type  # 'geo.subregion'
 ### Traversal: `related`
 
 `related` follows an entity's edges and returns the resolved target entities.
-Edges whose `target_id` cannot be looked up in the loaded packs are **silently omitted** — you never get a `None` entry in the list.
+Edges whose `target_id` cannot be looked up in the loaded packs are omitted without a warning, so the list has no `None` entries. It reads stored links only. For the groups of a country, use `groups(member="Germany")`, which covers every publisher.
 
 ```python
 import resolvekit as rk
@@ -191,10 +183,6 @@ for parent in parents:
 ```
 
 ```
-Development Assistance Committee Countries
-Development Assistance Committee  Members
-European Union
-Organisation for Economic Co-operation and Development (OECD)
 Western Europe
 ```
 
@@ -204,10 +192,17 @@ Filter by relation type and date:
 from datetime import date
 
 r = rk.default()
-# Only member_of edges active on a given date
-groups = r.related("country/DEU", relation="member_of", as_of=date(2018, 1, 1))
-for group in groups:
-    print(group.canonical_name)
+# Only contained_in edges active on a given date
+r.related("Netherlands Antilles", relation="contained_in", as_of=date(2005, 1, 1), to="name")
+# ['Caribbean']
+r.related("Netherlands Antilles", relation="contained_in", as_of=date(2018, 1, 1), to="name")
+# []
+```
+
+For the groups of a country on a date, call `groups()`. A `UserWarning` names the lists that start after the date:
+
+```python
+rk.groups(member="Germany", as_of="2018-01-01")
 ```
 
 Pivot each resolved entity to a code value with `to=`:
@@ -215,7 +210,7 @@ Pivot each resolved entity to a code value with `to=`:
 ```python
 # ISO-3 codes of Germany's containing regions
 r.related("country/DEU", relation="contained_in", to="iso3")
-# [None, None, ...]  (regional group entities don't carry iso3)
+# [None]  (Western Europe has no iso3 code)
 ```
 
 Unknown strings raise `EntityNotFoundError` immediately — no silent empty list:
@@ -243,17 +238,17 @@ Each dict has keys `"relation_type"`, `"target_id"`, `"valid_from"`, `"valid_unt
 
 ### Why some targets are dangling
 
-The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully — the regions pack ships all M.49 sub-region and continent targets. `member_of` edges written by the groups enricher are always canonical — 0% dangling regardless of which packs are loaded. Dangling edges appear when you load an admin pack on its own without loading all the packs its parent edges point to.
+The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully, because the regions pack ships all M.49 sub-region and continent targets. Dangling edges appear when you load an admin pack on its own without loading all the packs its parent edges point to.
 
 resolvekit is not a general graph database and has no query language. The graph is small, purposeful, and covers the relations that come up most in data work.
 
 ??? abstract "Under the hood"
-    The `relations` table in each SQLite pack stores `(entity_id, relation_type, target_id, valid_from, valid_until)`. It's indexed in both directions: a forward index (by `entity_id`) for reading an entity's own edges, and a reverse index (by `target_id`) for the `members_of()` lookup. Edges are built at pack-build time from curated YAML source files; there's no runtime graph construction.
+    The `relations` table in each SQLite pack stores `(entity_id, relation_type, target_id, valid_from, valid_until)`. It's indexed in both directions: a forward index (by `entity_id`) for reading an entity's own edges, and a reverse index (by `target_id`) for finding what points to it. Edges are built at pack-build time from curated YAML source files; there's no runtime graph construction.
 
 ## Next
 
-[Reference: `Resolver`](../reference/resolver.md) — complete signatures for `members_of`, `is_member`, `known_groups`, and `within`, with parameter details.
+[Reference: `Resolver`](../reference/resolver.md) has the signatures and parameters of `group`, `groups`, `group_of`, and `within`.
 
-[How-to: Resolve group membership](../how-to/resolve-group-membership.md) — filtering by date, handling snapshot groups, and iterating members as codes.
+[How-to: Work with country groups](../how-to/resolve-group-membership.md): choosing a publisher, looking up a past date, and getting codes.
 
 [How-to: List entities in a region](../how-to/list-entities-in-a-region.md) — `within()` recipes, UN M.49 sub-region traversal, and mixing `entity_type` filters.

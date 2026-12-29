@@ -1,18 +1,19 @@
 """Query-level LRU cache for ``Resolver.resolve()``.
 
 Each ``_QueryCache`` instance owns a cached lookup keyed by
-``(raw_text, context_key, domains, from_system, matcher_key)``
-where ``context_key`` is ``context._cache_key()`` (a stable content-based
-tuple) rather than ``id(context)``.  Two structurally-equal ``ResolutionContext``
-objects therefore share the same cache entry — this is required for per-row
-bulk context where a fresh instance is constructed per unique row signature.
+``(raw_text, context_key, today, domains, from_system, matcher_key)``
+where ``context_key`` is ``context._cache_key()``, a stable tuple built from
+the content. Two structurally equal ``ResolutionContext`` objects therefore
+share one cache entry. Per-row bulk context requires this, because it constructs
+a fresh instance for each unique row signature. ``today`` is None unless the
+context has ``parent_ids``.
 
 The key preserves case for sources such as the geo short-input gate, where
 ``"US"`` and ``"us"`` can produce different decisions. It preserves whitespace
 for sources that report the raw input as matched evidence.
 
-``resolve_explained()`` deliberately bypasses the cache because its scorecard
-contract is per-call.
+``resolve_explained()`` bypasses the cache because its scorecard contract is
+per-call.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from __future__ import annotations
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Hashable
+from datetime import date
 from threading import Lock
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -89,7 +91,14 @@ class _QueryCache:
     def __init__(self, *, maxsize: int) -> None:
         self._maxsize = max(0, maxsize)
         self._entries: OrderedDict[
-            tuple[str, tuple[object, ...], frozenset[str] | None, str | None, Hashable],
+            tuple[
+                str,
+                tuple[object, ...],
+                date | None,
+                frozenset[str] | None,
+                str | None,
+                Hashable,
+            ],
             ResolutionResult,
         ] = OrderedDict()
         self._lock = Lock()
@@ -117,7 +126,7 @@ class _QueryCache:
         """Return a cached result or call *inner* and cache the result.
 
         Keyed on raw text (not normalized) so case-sensitive source decisions
-        don't collide — ``"US"`` and ``"us"`` are distinct cache entries.
+        don't collide: ``"US"`` and ``"us"`` are distinct cache entries.
 
         Domains participate in the key so EXPLICIT/HYBRID routing modes don't
         leak a result from one domain set to a sibling call with a different
@@ -133,7 +142,9 @@ class _QueryCache:
         """
         domain_key = frozenset(domains) if domains is not None else None
         ctx_key = _DEFAULT_KEY if context is None else context._cache_key()
-        key = (raw_text, ctx_key, domain_key, from_system, matcher_key)
+        # The members of a parent group are those of today if there is no date.
+        today = date.today() if context and context.parent_ids else None
+        key = (raw_text, ctx_key, today, domain_key, from_system, matcher_key)
         with self._lock:
             result = self._entries.get(key)
             generation = self._generation
