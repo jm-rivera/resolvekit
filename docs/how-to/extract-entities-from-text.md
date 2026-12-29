@@ -83,7 +83,7 @@ result = rk.parse("The Gates Foundation partnered with Gavi in Congo.")
 for e in result:
     print(f"{e.surface!r:20} {e.status} {e.entity_id}")
 # 'Gates Foundation'   resolved org/oecd:provider:1601
-# 'Gavi'               resolved org/oecd:agency:1311:1
+# 'Gavi'               resolved org/oecd:provider:1311
 # 'Congo'              ambiguous None
 ```
 

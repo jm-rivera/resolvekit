@@ -28,7 +28,7 @@ Given the text `"The UN and FAO coordinated aid delivery to Ethiopia and Sudan"`
 
 ```
 span="UN"       entity_id="groups/UN"                entity_type="geo.organization"          score=0.92
-span="FAO"      entity_id="org/oecd:agency:1022:9"   entity_type="org.government_organization" score=0.92
+span="FAO"      entity_id="org/oecd:provider:932"    entity_type="org.institution"           score=0.92
 span="Ethiopia" entity_id="country/ETH"              entity_type="geo.country"               score=0.94
 span="Sudan"    entity_id="country/SDN"              entity_type="geo.country"               score=0.94
 ```

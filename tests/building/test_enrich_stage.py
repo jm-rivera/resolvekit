@@ -150,10 +150,10 @@ def test_enrich_skips_domains_without_matching_entity_types(
     plan = BuildPlan(
         recipes=[
             ModuleRecipe(
-                module_id="org.providers",
+                module_id="org.institutions",
                 domain="org",
                 entity_filter=EntityFilter(
-                    include_entity_types=["org.development_finance_provider"],
+                    include_entity_types=["org.institution"],
                     include_relation_targets=False,
                 ),
                 include_symspell=False,

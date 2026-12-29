@@ -61,8 +61,7 @@ SEED = 20261223
 # The modules that Resolver.auto() loads, by domain.
 _GEO = ("geo.countries", "geo.regions", "geo.continents", "geo.continental_unions")
 _ORG = (
-    "org.providers",
-    "org.lenders",
+    "org.institutions",
     "org.governments",
     "org.companies",
     "org.data_sources",

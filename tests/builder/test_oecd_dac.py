@@ -371,7 +371,7 @@ def test_provider_multilateral_creates_entity(tmp_path: Path) -> None:
         "SELECT entity_id, entity_type FROM entities WHERE entity_id='org/oecd:provider:901'",
     )
     assert row is not None
-    assert row[1] == "org.igo"
+    assert row[1] == "org.institution"
 
 
 @pytest.mark.unit
@@ -1749,7 +1749,7 @@ def test_unified_write_path_all_db_combos(
             "SELECT entity_id, entity_type FROM entities WHERE entity_id='org/oecd:provider:901'",
         )
         assert org_entity is not None, "org: multilateral provider entity missing"
-        assert org_entity[1] == "org.igo"
+        assert org_entity[1] == "org.institution"
 
         channel_entity = _query_one(
             org_db,

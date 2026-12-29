@@ -263,7 +263,7 @@ def resolve(
             matches. Fuzzy matches and spelling corrections never qualify. With
             no candidate left, the result is NO_MATCH.
         prefer_types: Entity types that break a tie, such as
-            ``"org.development_finance_provider"``. An ambiguous result resolves
+            ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
             Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -320,7 +320,7 @@ def resolve_id(
             matches. Fuzzy matches and spelling corrections never qualify. With
             no candidate left, the result is NO_MATCH.
         prefer_types: Entity types that break a tie, such as
-            ``"org.development_finance_provider"``. An ambiguous result resolves
+            ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
             Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -398,7 +398,7 @@ def bulk(
             matches. Fuzzy matches and spelling corrections never qualify. With
             no candidate left, the row is NO_MATCH.
         prefer_types: Entity types that break a tie, such as
-            ``"org.development_finance_provider"``. An ambiguous result resolves
+            ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
             Omit to use the resolver's ``PreferTypes`` capability. ``None``

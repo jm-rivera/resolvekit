@@ -100,11 +100,11 @@ from resolvekit import Resolver
 from resolvekit.capabilities import PreferTypes
 
 resolver = Resolver.auto(
-    capabilities=[PreferTypes("org.development_finance_provider")],
+    capabilities=[PreferTypes("org.institution")],
 )
 
-print(resolver.resolve_id("UNAIDS"))  # org/oecd:provider:971
-print(resolver.resolve("UNAIDS", prefer_types=None).status)  # ambiguous
+print(resolver.resolve_id("OSCE"))  # org/oecd:provider:978
+print(resolver.resolve("OSCE", prefer_types=None).status)  # ambiguous
 resolver.close()
 ```
 

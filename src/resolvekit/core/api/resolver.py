@@ -158,6 +158,7 @@ from resolvekit.core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit.core.model.name_grammar import parse_name_grammar
+from resolvekit.core.renamed import reject_renamed_types
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
@@ -285,7 +286,7 @@ class Resolver:
         from_records / augment — bring-your-own-data
 
     Example (multi-pack):
-        resolver = Resolver.from_modules(module_ids=["geo.countries", "org.providers"])
+        resolver = Resolver.from_modules(module_ids=["geo.countries", "org.institutions"])
         result = resolver.resolve("United States")
         print(result.entity_id)  # "country/USA"
 
@@ -2038,7 +2039,7 @@ class Resolver:
 
         Args:
             entity_or_id: An EntityRecord, an entity ID string (e.g.
-                ``"country/FRA"`` or ``"AfricanDevelopmentBank"``), or an exact
+                ``"country/FRA"`` or ``"EuropeanUnion"``), or an exact
                 canonical name/alias string (e.g. ``"France"``).
             relation: When given, only follow edges of this type (e.g.
                 ``"contained_in"``).  ``None`` follows all edge types.
@@ -2244,6 +2245,7 @@ class Resolver:
                     entity_type_set = frozenset({entity_type})
                 else:
                     entity_type_set = frozenset(entity_type)
+                reject_renamed_types(entity_type_set, argument="entity_type")
 
             if not recursive:
                 max_depth = 1 if max_depth is None else min(max_depth, 1)
@@ -2684,7 +2686,7 @@ class Resolver:
                 qualify. Weaker candidates are dropped, and a call with none
                 left returns NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
-                ``"org.development_finance_provider"``. An ambiguous result
+                ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -2812,7 +2814,7 @@ class Resolver:
                 qualify. Weaker candidates are dropped, and a call with none
                 left returns NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
-                ``"org.development_finance_provider"``. An ambiguous result
+                ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -3081,7 +3083,7 @@ class Resolver:
                 qualify. Weaker candidates are dropped, and a row with none
                 left is NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
-                ``"org.development_finance_provider"``. An ambiguous result
+                ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``

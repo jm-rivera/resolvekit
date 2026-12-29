@@ -13,8 +13,9 @@ import resolvekit as rk
 
 for s in rk.suggest("germ", top_k=3):
     print(s.canonical_name, s.entity_id)
-# Germany       country/DEU
-# German Dem Rep  German_Dem_Rep
+# Germany  country/DEU
+# German Democratic Republic  country/DDR
+# German Bundestag  org/oecd:agency:DEU:70
 ```
 
 For production services that need fine-grained control (a specific module set,

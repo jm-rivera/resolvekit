@@ -1,61 +1,31 @@
 # Hand-kept additions to the OECD code lists in oecd_dac.yaml.
 #
 # oecd_dac.yaml is a copy of what the OECD publishes. This file holds what the
-# OECD lists leave out: the provider code of organization records that came from
-# another source, former names of agencies, and agencies that were replaced.
+# OECD lists leave out: the provider code of a record that came from another
+# source, former names of agencies, and agencies that were replaced.
 # Every fact has its source beside it.
 version: 1
 
-# OECD provider code -> record that is the same provider but came without the code.
+# OECD provider code -> record that is the same donor but came without the code.
 #
-# The code belongs to another record: the entity in oecd_crosswalk.yaml, or
-# org/oecd:provider:<code> when the crosswalk has none. The record here shares it
-# (see core/linking/record_links.py), so a lookup by code still returns the owner.
-# Most records that packs/org/data/same_as.json folds into a coded one are not
-# listed, because no lookup returns them. 990 and 1024 are, so that the agency
-# records which stand for EBRD and AIIB get the code too.
-#
-# Source: the OECD provider list in oecd_dac.yaml. Each record has the provider's
-# name in that list. The exceptions are 1601, 1609 and 1637, whose names changed.
-# catalogues/data/development_finance.json gives those codes with the old names.
+# The code belongs to another record, the entity in oecd_crosswalk.yaml. The record
+# here shares it (see core/linking/record_links.py), so a lookup by code still
+# returns the owner.
 provider_codes:
-  "807": UNEP
-  "901": InternationalBankforReconstructionandDevelopment
-  "903": InternationalFinanceCorporation
-  "905": InternationalDevelopmentAssociation
-  "906": CaribbeanDevelopmentBank
-  "907": InternationalMonetaryFund
-  "909": InterAmericanDevelopmentBank
-  "913": AfricanDevelopmentBank
-  "915": AsianDevelopmentBank
-  "918": DAC/EUInstitutions       # a geo.region record, not the European Union
-  "928": WorldHealthOrganisation
-  "932": FoodandAgricultureOrganisation
-  "940": InternationalLabourOrganisation
-  "944": InternationalAtomicEnergyAgency
-  "948": UNECE
-  "959": UNDP
-  "962": UnitedNationsConferenceonTradeandDevelopment
-  "963": UNICEF
-  "964": UNRWA
-  "966": WFP
-  "967": UNHCR
-  "974": UNFPA
-  "983": OtherArabAgencies
-  "988": IFAD
-  "990": EuropeanBankforReconstructionandDevelopment
-  "992": UNAGENCIES
-  "1024": AsianInfrastructureInvestmentBank
-  "1601": BillAndMelindaGatesFoundation
-  "1609": BernardvanLeerFoundation
-  "1637": ArcadiaFund
+  "918": DAC/EUInstitutions       # a member of the DAC, not the European Union
 
 # "<donor ISO3>:<agency code>" -> what the OECD agency list does not record.
 #
 # names: names in common use that the list leaves out.
 # former_names: names the same agency used before. A rename keeps the code.
+# drop_names: names on the list that belong to another record.
 # succeeded_by / valid_until: the agency that took over, and its first day.
 agencies:
+  # The list gives these two parts of the Green Climate Fund the fund's acronym.
+  "1016:2":
+    drop_names: [GCF]
+  "1016:3":
+    drop_names: [GCF]
   "DNK:3":
     # IFU, the Investment Fund for Developing Countries, changed its name to
     # Impact Fund Denmark. Reported on 2025-06-06; the exact day is not known.

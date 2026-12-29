@@ -64,7 +64,7 @@ SCHEMA_VERSION = 1
 
 # Catalogue modules that no data release has contained. Remove an ID here when
 # its pack is first released.
-UNBUILT_MODULE_IDS: frozenset[str] = frozenset({"geo.admin6", "org.igos"})
+UNBUILT_MODULE_IDS: frozenset[str] = frozenset({"geo.admin6"})
 
 MANIFEST_DRY_RUN_ENV = "RESOLVEKIT_MANIFEST_DRY_RUN"
 MANIFEST_CHECK_ENV = "RESOLVEKIT_MANIFEST_CHECK"

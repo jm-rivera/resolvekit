@@ -140,7 +140,7 @@ rk.resolve("undata/GEOGRAPHY_COUNTERPART-G00001060",
            from_system="undata:counterpart", to="iso3")  # "FRA"
 ```
 
-Use a code when the source provides one. In this catalogue, “World Bank” is a name of both IBRD and IDA, so the result is ambiguous. `rk.resolve("World Bank")` searches the default data and returns a separate record, `dc/s/WorldBank`. Country-of-origin and counterpart identifiers are separate dimensions. A place can have one without the other.
+Use a code when the source provides one. In this catalogue, “World Bank” is a name of both IBRD and IDA, so the result is ambiguous. `rk.resolve("World Bank")` searches the default data and returns a separate record, `undata-geo/G00700300`. Country-of-origin and counterpart identifiers are separate dimensions. A place can have one without the other.
 
 ### Look up registry identifiers and statistical areas
 

@@ -36,6 +36,8 @@ class _StoreReadError(RuntimeError):
 
 
 class _StubStore:
+    available_packs: tuple[str, ...] = ()
+
     def context_keys(self, domains: frozenset[str] | None) -> frozenset[str]:
         return _VALID_CONTEXT_KEYS
 
