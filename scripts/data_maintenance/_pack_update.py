@@ -31,6 +31,9 @@ def update_pack(folder: Path, contribution: GraphContribution) -> None:
         raise ValueError(f"Stale input for {folder}")
     with closing(sqlite3.connect(database)) as db, db:
         apply_contribution(conn=db, contribution=contribution)
+    with closing(sqlite3.connect(database)) as db:
+        # Before the index, which refers to rows that VACUUM can number again.
+        db.execute("VACUUM")
     rebuild_fts(database)
     metrics, errors = validate_domain_db(database, allow_external_relation_targets=True)
     if errors:

@@ -1,0 +1,49 @@
+id: EEA
+publisher: EFTA
+name: Contracting parties to the EEA Agreement
+names: [EEA]
+edition: February 2020
+published: 2020-02-01
+read: 2026-12-24
+url: https://www.efta.int/eea-relations-eu/qa-about-eea-agreement
+licence: EFTA copyright notice, reuse with acknowledgement
+reuse: open
+history_from: 1994-01-01
+check_after: 2027-12-24
+note: Austria, Finland and Sweden were parties as EFTA States from 1 January 1994, a year before they joined the European Union. Bulgaria, Croatia and Romania are dated from the provisional application of their accession, after they had joined the European Union. The dates are in https://www.efta.int/about-efta/legal-documents/eea-legal-texts.
+groups:
+- id: groups/EEA
+  name: European Economic Area
+  entities: [undata-geo/G00500280]
+  members:
+  - {iso3: AUT, from: 1994-01-01}
+  - {iso3: BEL, from: 1994-01-01}
+  - {iso3: BGR, from: 2007-08-01}
+  - {iso3: CYP, from: 2004-05-01}
+  - {iso3: CZE, from: 2004-05-01}
+  - {iso3: DEU, from: 1994-01-01}
+  - {iso3: DNK, from: 1994-01-01}
+  - {iso3: ESP, from: 1994-01-01}
+  - {iso3: EST, from: 2004-05-01}
+  - {iso3: FIN, from: 1994-01-01}
+  - {iso3: FRA, from: 1994-01-01}
+  - {iso3: GBR, from: 1994-01-01, until: 2020-02-01}
+  - {iso3: GRC, from: 1994-01-01}
+  - {iso3: HRV, from: 2014-04-12}
+  - {iso3: HUN, from: 2004-05-01}
+  - {iso3: IRL, from: 1994-01-01}
+  - {iso3: ISL, from: 1994-01-01}
+  - {iso3: ITA, from: 1994-01-01}
+  - {iso3: LIE, from: 1995-05-01}
+  - {iso3: LTU, from: 2004-05-01}
+  - {iso3: LUX, from: 1994-01-01}
+  - {iso3: LVA, from: 2004-05-01}
+  - {iso3: MLT, from: 2004-05-01}
+  - {iso3: NLD, from: 1994-01-01}
+  - {iso3: NOR, from: 1994-01-01}
+  - {iso3: POL, from: 2004-05-01}
+  - {iso3: PRT, from: 1994-01-01}
+  - {iso3: ROU, from: 2007-08-01}
+  - {iso3: SVK, from: 2004-05-01}
+  - {iso3: SVN, from: 2004-05-01}
+  - {iso3: SWE, from: 1994-01-01}

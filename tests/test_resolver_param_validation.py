@@ -4,7 +4,7 @@ Covers:
 - #8:  resolve_id(on_ambiguous=<typo>) raises a named ValueError eagerly.
 - #14: domain= under AUTO routing raises an actionable, public-API message
        (no internal RoutingMode enum reference).
-- #15: as_of= on members_of/is_member/related/within coerces ISO date strings
+- #15: as_of= on group/groups/related/within coerces ISO date strings
        and raises a clear ValueError on bad strings.
 - #23: available_entity_types() returns fine-grained types accepted by
        ResolutionContext(entity_types=...).
@@ -21,9 +21,9 @@ import pytest
 
 from resolvekit.core.api.query.prepare import _auto_routing_domain_error
 from resolvekit.core.api.resolver import (
-    _coerce_as_of,
     _on_ambiguous_error,
     _validate_confidence_threshold,
+    coerce_as_of,
 )
 from resolvekit.core.errors import UnknownDomainError
 
@@ -56,22 +56,35 @@ class TestOnAmbiguousValidation:
 
 class TestCoerceAsOf:
     def test_none_passes_through(self) -> None:
-        assert _coerce_as_of(None) is None
+        assert coerce_as_of(None) is None
 
     def test_date_passes_through(self) -> None:
         d = date(2020, 1, 1)
-        assert _coerce_as_of(d) is d
+        assert coerce_as_of(d) is d
 
     def test_iso_string_coerced(self) -> None:
-        assert _coerce_as_of("2020-01-01") == date(2020, 1, 1)
+        assert coerce_as_of("2020-01-01") == date(2020, 1, 1)
+
+    @pytest.mark.parametrize("unit", ["D", "s", "ns"])
+    def test_numpy_datetime_coerced(self, unit: str) -> None:
+        np = pytest.importorskip("numpy")
+        assert coerce_as_of(np.datetime64("2020-01-01", unit)) == date(2020, 1, 1)
+        with pytest.raises(ValueError, match="is not a date"):
+            coerce_as_of(np.datetime64("NaT", unit))
+
+    @pytest.mark.parametrize("unit", ["Y", "M", "W", "7D"])
+    def test_numpy_unit_longer_than_a_day_raises(self, unit: str) -> None:
+        np = pytest.importorskip("numpy")
+        with pytest.raises(ValueError):
+            coerce_as_of(np.datetime64("2020-01-01", unit))
 
     def test_bad_string_raises_value_error(self) -> None:
         with pytest.raises(ValueError, match="not a valid ISO date"):
-            _coerce_as_of("not-a-date")
+            coerce_as_of("not-a-date")
 
     def test_non_string_non_date_raises_type_error(self) -> None:
         with pytest.raises(TypeError, match="as_of must be"):
-            _coerce_as_of(20200101)  # type: ignore[arg-type]
+            coerce_as_of(20200101)  # type: ignore[arg-type]
 
 
 class TestConfidenceThresholdValidation:
@@ -197,7 +210,7 @@ def _geo_unions_have_members() -> bool:
             module_ids=["geo.countries", "geo.continental_unions"]
         )
         try:
-            return len(r.members_of("European Union")) > 0
+            return len(r.group("European Union").countries()) > 0
         finally:
             r.close()
     except Exception:
@@ -222,15 +235,15 @@ class TestRelationshipAsOfCoercion:
         yield r
         r.close()
 
-    def test_members_of_accepts_iso_string(self, resolver: Any) -> None:
-        from_str = resolver.members_of("European Union", as_of="2020-01-01")
-        from_date = resolver.members_of("European Union", as_of=date(2020, 1, 1))
+    def test_group_accepts_iso_string(self, resolver: Any) -> None:
+        from_str = resolver.group("European Union", as_of="2020-01-01")
+        from_date = resolver.group("European Union", as_of=date(2020, 1, 1))
         assert from_str == from_date
 
-    def test_members_of_bad_date_raises(self, resolver: Any) -> None:
+    def test_group_bad_date_raises(self, resolver: Any) -> None:
         with pytest.raises(ValueError, match="not a valid ISO date"):
-            resolver.members_of("European Union", as_of="not-a-date")
+            resolver.group("European Union", as_of="not-a-date")
 
-    def test_is_member_accepts_iso_string(self, resolver: Any) -> None:
+    def test_groups_accepts_iso_string(self, resolver: Any) -> None:
         # Should not raise an internals-deep AttributeError.
-        resolver.is_member("France", "European Union", as_of="2020-01-01")
+        assert resolver.groups("EU", member="France", as_of="2020-01-01")
