@@ -20,10 +20,13 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic_core import from_json
 
 from resolvekit.capabilities._declarations import (
-    Matcher,
+    Capability,
     Selection,
 )
-from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
+from resolvekit.capabilities._saved import (
+    capability_classes,
+    restore_capabilities,
+)
 from resolvekit.core.catalogue.identity import (
     ImplementationIdentity,
     canonical_json,
@@ -41,8 +44,8 @@ from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.errors import DataPackError
 from resolvekit.core.errors_base import (
     BundleError,
+    CapabilityBindingError,
     FingerprintError,
-    MatcherBindingError,
     ResolvekitWarning,
 )
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -85,8 +88,8 @@ class _BundleOptions(BaseModel):
         return cls(
             max_query_length=options.max_query_length,
             default_timeout=options.default_timeout,
-            # Validation leaves out the functions of matchers and rejects
-            # declarations that have no JSON form.
+            # Validation leaves out the classes of custom capabilities and rejects
+            # settings that have no JSON form.
             capabilities=cast("Selection | None", options.capabilities),
             normalizer=normalizer._profile if normalizer is not None else None,
             sentinels=sorted(sentinels._blocked) if sentinels is not None else None,
@@ -96,7 +99,7 @@ class _BundleOptions(BaseModel):
             warm=options.warm,
         )
 
-    def open_options(self, matchers: Mapping[str, Matcher]) -> OpenOptions:
+    def open_options(self, by_name: Mapping[str, type[Capability]]) -> OpenOptions:
         return OpenOptions(
             max_query_length=self.max_query_length,
             default_timeout=self.default_timeout,
@@ -112,7 +115,7 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=restore_matchers(self.capabilities, matchers),
+            capabilities=restore_capabilities(self.capabilities, by_name),
         )
 
 
@@ -315,7 +318,7 @@ def open_bundle(
     path: str | Path,
     *,
     strict: bool = False,
-    matchers: Sequence[Matcher] = (),
+    capability_types: Sequence[type[Capability]] = (),
 ) -> Resolver:
     """Open verified local data."""
     from inspect import getattr_static
@@ -328,13 +331,14 @@ def open_bundle(
     standard_loader = getattr_static(cls, "from_datapacks") is getattr_static(
         Resolver, "from_datapacks"
     )
-    supplied = matchers_by_name(matchers)
+    # What the caller supplies is checked first, because the bundle may be valid.
+    by_name = capability_classes(capability_types)
     root = Path(path).absolute()
     try:
         _directory(root)
         _regular_file(root / _MANIFEST)
         manifest = _read_manifest(root / _MANIFEST)
-        options = manifest.options.open_options(supplied)
+        options = manifest.options.open_options(by_name)
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
             raise BundleError("Unexpected files in bundle directory")
@@ -378,8 +382,8 @@ def open_bundle(
                 # same one. The digests are checked on every runtime.
                 expected_id=None if differences else manifest.identity,
             )
-    except MatcherBindingError:
-        # The caller's matchers are at fault, and the bundle is valid.
+    except CapabilityBindingError:
+        # The caller's classes are at fault, and the bundle is valid.
         raise
     except (OSError, ValueError, TypeError, FingerprintError, DataPackError) as exc:
         raise BundleError(f"Cannot verify the resolver bundle: {exc}") from exc

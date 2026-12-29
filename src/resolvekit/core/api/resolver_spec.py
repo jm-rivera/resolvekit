@@ -70,8 +70,8 @@ class ResolverSpec(BaseModel):
     Validation checks the configuration only. Module discovery and path
     checks happen when opening the resolver.
 
-    A custom matcher is stored without its function. Pass the ``Matcher`` again
-    in ``from_spec(spec, matchers=[...])``.
+    A capability of your own is stored without its code. Pass its class again in
+    ``from_spec(spec, capability_types=[...])``.
 
     ``sentinel_blocklist`` is saved as the full list of blocked texts, and ``None``
     as null. The default blocklist is left out, and a recipe without the field

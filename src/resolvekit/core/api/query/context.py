@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 import time
+from collections.abc import Mapping
 from datetime import date, datetime
 from numbers import Real
 from typing import TYPE_CHECKING, Any
@@ -128,6 +129,25 @@ def check_context_keys(
     from resolvekit.core.errors import UnknownContextKeyError
 
     keys = set(columns)
+    hints = context.hints if isinstance(context, ResolutionContext) else None
+    if isinstance(context, dict):
+        hints = context.get("hints")
+    given = (
+        {key for key, value in hints.items() if value is not None}
+        if isinstance(hints, Mapping)
+        else set()
+    )
+    if given:
+        compiled = resolver._compiled
+        searched = domains or resolver._runner.available_packs
+        read = compiled.hint_keys(searched) if compiled is not None else frozenset()
+        if unread := sorted(given - read):
+            raise UnknownContextKeyError(
+                [f"hints.{key}" for key in unread],
+                [f"hints.{key}" for key in sorted(read)],
+                sorted(searched),
+                hints=True,
+            )
     if isinstance(context, ResolutionContext):
         keys |= context._keys_in_use()
     elif isinstance(context, dict):
@@ -136,7 +156,7 @@ def check_context_keys(
         keys |= {key for key, value in context.items() if not _is_empty(value)}
     if not keys:
         return
-    usable = resolver._runner.context_keys(domains)
+    usable = resolver._runner.context_keys(domains) | (keys & {"hints"})
     if unusable := sorted(keys - usable):
         raise UnknownContextKeyError(
             unusable,

@@ -45,7 +45,7 @@ finally:
 | `FuzzyMatching()` | Enable the pack's approximate candidate retrieval and fuzzy reranking. For places, this includes names typed without their accents and countries behind a phrase such as "republic of". Retrieval depends on the loaded data and indexes, and reranking requires candidates. |
 | `DefaultMatching()` | Use each domain pack's standard matching selection. |
 | `PreferTypes(types)` | Break ties between exact matches in favour of one or more entity types. |
-| `Matcher(name, function, evidence=...)` | Ask your own function as well. Select it beside a built-in matcher. See [Match with your own function](match-with-your-own-function.md). |
+| A class of your own | Ask your own code as well. See [Write your own capability](write-your-own-capability.md). |
 
 Exact matching applies the pack's normalization, context constraints, and decision policy. A stored alias can resolve, and multiple eligible entities for a code or name can still produce ambiguity. The candidate matching selection also governs linking after span detection in `parse()`. Explicit code lookup with `from_system=` uses the stored code index. `suggest()` uses its own prefix, token, and optional fuzzy retrieval over stored names.
 
@@ -93,7 +93,7 @@ resolver.close()
 
 ## Prefer an entity type
 
-`PreferTypes` sets the type preference for the whole resolver. It has the same meaning as `prefer_types=` on a call. A selection that holds only `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the matchers as implied.
+`PreferTypes` sets the type preference for the whole resolver. It has the same meaning as `prefer_types=` on a call. A selection that holds only `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the methods as implied. The same holds for a selection with only capabilities of your own.
 
 ```python
 from resolvekit import Resolver
@@ -143,9 +143,9 @@ Use the names in `resolver.domains` in `ForDomain`, such as `geo`, `org`, `custo
 | --- | --- | --- |
 | `ExactMatching`, `FullTextSearch`, `FuzzyMatching`, `DefaultMatching` | Together they form one matching selection, which replaces the whole outside selection. | The same method twice raises `ValueError`. `DefaultMatching` includes the other three. |
 | `PreferTypes` | Replaces the outside preference. | The later one wins. |
-| `Matcher` | Is added to the outside matchers. | The same name twice raises `ValueError`, also when one is outside `ForDomain`. |
+| A class of your own | Is added to those outside. | An equal instance twice raises `ValueError`, also when one is outside `ForDomain`. |
 
-To add a method for one domain, repeat the others in its scope. `[ExactMatching(), ForDomain("org", [FuzzyMatching()])]` uses only fuzzy matching for organizations, and `[ExactMatching(), ForDomain("org", [ExactMatching(), FuzzyMatching()])]` uses both. A scope without a matching method keeps the outside selection. If a selection names any matching method or `Matcher`, every active domain needs at least one matching method that can find candidates.
+To add a method for one domain, repeat the others in its scope. `[ExactMatching(), ForDomain("org", [FuzzyMatching()])]` uses only fuzzy matching for organizations, and `[ExactMatching(), ForDomain("org", [ExactMatching(), FuzzyMatching()])]` uses both. A scope without a matching method keeps the outside selection. If a selection names any matching method, every active domain needs at least one matching method that can find candidates.
 
 A scoped preference applies only to candidates from its domain. When entities from several domains tie, each candidate is checked against the preference of its own domain, and the tie resolves if exactly one is preferred.
 

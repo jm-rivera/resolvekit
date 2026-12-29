@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from resolvekit.core.errors import AmbiguousResolutionError, OutputMissingError
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit.evals._execution.capabilities import AskedCapabilities
 from resolvekit.evals._execution.collections import (
     absent_issue,
     describe,
@@ -18,7 +19,6 @@ from resolvekit.evals._execution.collections import (
     suggest_observation,
 )
 from resolvekit.evals._execution.custom import EvaluationCase
-from resolvekit.evals._execution.matchers import AskedMatchers
 from resolvekit.evals._inputs.collections import (
     ParseCase,
     ParseExpectation,
@@ -46,7 +46,7 @@ def _status(result: ResolutionResult) -> Status:
     return Status(result.status.value)
 
 
-def _observe(resolver: Resolver, case: Case, asked: AskedMatchers) -> Observation:
+def _observe(resolver: Resolver, case: Case, asked: AskedCapabilities) -> Observation:
     projection = case.to is not None or case._projection is not None
     effective_context: list[ResolutionContext] = []
     raw_input = case.input
@@ -61,8 +61,8 @@ def _observe(resolver: Resolver, case: Case, asked: AskedMatchers) -> Observatio
             include_entity=projection,
             timeout=case.timeout,
             on_context=effective_context.append,
-            matcher_answers=asked.unreadable.get(case.id),
-            matcher_call=asked.call(case),
+            capability_answers=asked.unreadable.get(case.id),
+            capability_call=asked.call(case),
             **resolver._match_rules(case.min_tier, case.prefer_types),
         )
     except TypeError:
@@ -127,7 +127,7 @@ def _observe(resolver: Resolver, case: Case, asked: AskedMatchers) -> Observatio
         reasons=result.reasons,
         effective_context_evidence=context,
         pack_failures=result._pack_failures,
-        matchers=asked.used_by(case),
+        capabilities=asked.used_by(case),
     )
     if projection and status is not Status.ERROR:
         return _observe_projection(resolver, case, result, observed)
@@ -216,7 +216,7 @@ def _require_standard(resolver: Resolver, operation: str) -> None:
 
 
 def _collect(
-    resolver: Resolver, case: EvaluationCase, asked: AskedMatchers
+    resolver: Resolver, case: EvaluationCase, asked: AskedCapabilities
 ) -> Observation:
     if isinstance(case, Case):
         _require_standard(resolver, "resolve")
@@ -249,7 +249,7 @@ def evaluate_case(
     case: EvaluationCase,
     expected: Label,
     entity_exists: Callable[[Resolved], bool],
-    asked: AskedMatchers,
+    asked: AskedCapabilities,
 ) -> Row:
     try:
         observed = _collect(resolver, case, asked)

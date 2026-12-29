@@ -93,8 +93,8 @@ A function or class of your own cannot be inspected, so these resolvers have no 
 
 | Resolver with | Use instead |
 | --- | --- |
-| A `Matcher` without a `version` | `Matcher(..., version=...)` |
-| A domain pack of your own | `Resolver.from_records()` for the data, and a `Matcher` with a version for the rules |
+| A capability without a `version` | `version = "..."` in its class |
+| A domain pack of your own | `Resolver.from_records()` for the data, and a [capability](write-your-own-capability.md) with a version for the rules |
 | A normalizer class of your own | Text changed before the call |
 | A `SentinelBlocklist` subclass | `SentinelBlocklist(extra=...)` or `SentinelBlocklist(replace=...)` |
 | A trace sink passed as `trace=` | `trace=True` |

@@ -9,12 +9,12 @@ from functools import cache
 from typing import TYPE_CHECKING, Protocol
 
 from resolvekit import Resolver
+from resolvekit.evals._execution.capabilities import SharedReplies, ask_capabilities
 from resolvekit.evals._execution.custom import (
     EvaluationCase,
     Evaluator,
     apply_evaluators,
 )
-from resolvekit.evals._execution.matchers import SharedReplies, ask_matchers
 from resolvekit.evals._execution.resolution import evaluate_case
 from resolvekit.evals._inputs.collections import ParseCase, SuggestCase
 from resolvekit.evals._inputs.document import DatasetDocument
@@ -183,10 +183,10 @@ class Dataset:
     def evaluate(self, resolver: Resolver | _Snapshot) -> Report:
         """Borrow a resolver or open and close a retained snapshot.
 
-        Custom matchers are asked about the lookup and parse cases without a
+        Capabilities of your own are asked about the lookup and parse cases without a
         ``timeout`` first, in batches. A case with a ``timeout`` asks on its own,
-        and its budget includes the time of the functions.
-        ``Report.matchers`` has the calls and the time of each matcher.
+        and its budget includes that time.
+        ``Report.capabilities`` has the calls and the time of each capability.
         """
         return self._report(resolver, SharedReplies())
 
@@ -215,7 +215,7 @@ class Dataset:
             )
 
         resolver_id, issue = _fingerprint(resolver)
-        asked = ask_matchers(resolver, self.cases, replies)
+        asked = ask_capabilities(resolver, self.cases, replies)
         rows = tuple(
             apply_evaluators(
                 case,
@@ -239,7 +239,7 @@ class Dataset:
             evaluator_versions=tuple(
                 (item.name, item.version) for item in self.evaluators
             ),
-            matchers=asked.uses(),
+            capabilities=asked.uses(),
         )._seal()
 
     def compare(
@@ -247,9 +247,10 @@ class Dataset:
     ) -> Comparison:
         """Evaluate both arms with identical cases and pair results by ID.
 
-        A reply of a custom matcher serves both arms when both resolvers hold the
-        same ``Matcher`` object and send it the same batch of questions. A batch whose
-        call failed is sent again, and so are the questions of a case with a timeout.
+        A reply of a capability of your own serves both arms when both resolvers hold
+        the same object and the same data, and send it the same batch of questions. A
+        batch in which a question failed is sent again, and so are the questions of a
+        case with a timeout.
         """
         replies = SharedReplies()
         return Comparison.from_reports(

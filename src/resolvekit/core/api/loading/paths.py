@@ -191,12 +191,18 @@ def _build_resolver_from_paths(
         )
         resolver._artifact_uses = tuple(artifacts)
         resolver._compiled = compiled
-        if compiled.matchers:
-            resolver._use_matchers(compiled.matchers, runner)
+        methods: dict[str, tuple[str, ...]] = {}
+        if compiled.custom:
+            opened = resolver._use_capabilities(compiled.custom, runner)
+            cleanup.callback(opened.close)
+            # Open before the caller gets the resolver, so errors stop the opening.
+            for method in opened.methods():
+                methods[method.name] = (*methods.get(method.name, ()), method.kind)
         resolver._profile = compiled.profile_for(
             available_packs,
             settings=resolver._profile_settings(),
             decision_policies=runner._decision_policies(),
+            methods=methods,
         )
         resolver._warn_unknown_types(
             {kind for _, kind in resolver._preferred_types}, "PreferTypes"

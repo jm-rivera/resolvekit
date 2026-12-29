@@ -112,7 +112,7 @@ class MatchPolicy:
         """Resolve to the only exact match of a preferred type, if there is one."""
         if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
             return result  # A second preferred match may not have been found.
-        if ReasonCode.MATCHER_CONFLICT in result.reasons:
+        if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
             return result  # An entity type does not show which answer is right.
         exact = result._explicit_candidates or (
             *filter(_is_exact, result.candidates),

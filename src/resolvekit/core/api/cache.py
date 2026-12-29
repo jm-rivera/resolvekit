@@ -1,7 +1,7 @@
 """Query-level LRU cache for ``Resolver.resolve()``.
 
 Each ``_QueryCache`` instance owns a cached lookup keyed by
-``(raw_text, context_key, today, domains, from_system, matcher_key)``
+``(raw_text, context_key, today, domains, from_system, capability_key)``
 where ``context_key`` is ``context._cache_key()``, a stable tuple built from
 the content. Two structurally equal ``ResolutionContext`` objects therefore
 share one cache entry. Per-row bulk context requires this, because it constructs
@@ -119,7 +119,7 @@ class _QueryCache:
         id_only: bool = False,
         from_system: str | None = None,
         deadline: float | None = None,
-        matcher_key: Hashable = None,
+        capability_key: Hashable = None,
     ) -> ResolutionResult:
         """Return a cached result or call *inner* and cache the result.
 
@@ -130,7 +130,7 @@ class _QueryCache:
         call with other domains. An empty scope can exclude all packs for explicit codes,
         while ``None`` allows all packs.
 
-        *matcher_key* separates decisions that differ in the custom matchers they
+        *capability_key* separates decisions that differ in the custom capabilities they
         ask or in how they read the answers. It is None for a call that asks none.
 
         The key leaves out *deadline* because a decision finished in time is the
@@ -141,7 +141,7 @@ class _QueryCache:
         ctx_key = _DEFAULT_KEY if context is None else context._cache_key()
         # The members of a parent group are those of today if there is no date.
         today = date.today() if context and context.parent_ids else None
-        key = (raw_text, ctx_key, today, domain_key, from_system, matcher_key)
+        key = (raw_text, ctx_key, today, domain_key, from_system, capability_key)
         with self._lock:
             result = self._entries.get(key)
             generation = self._generation

@@ -27,17 +27,28 @@ class Feature:
 
 
 @dataclass(frozen=True, slots=True)
-class MatcherProfile:
-    """One custom matcher whose answers are looked up in a domain.
+class CapabilityProfile:
+    """One custom capability whose answers count in a domain.
 
-    ``accept_from`` is the only threshold for its suggestions. The domain's
-    ``threshold`` does not apply to them.
+    Attributes:
+        name: The name of the capability. A second one with the same name gets
+            ``#2``. Results and explanations use this name.
+        version: What identifies the code or model behind it.
+        methods: Which of ``match`` and ``search`` the resolver asks.
+        overrides_stored: Whether its answers win over stored names.
+        batch_size: The most questions that one call of a ``_bulk`` method gets.
+        hint_keys: The keys of ``context={"hints": {...}}`` that it reads.
+        settings: The fields of the dataclass, with their values.
+        declaration: Where the selection declares it.
     """
 
     name: str
-    evidence: Literal["exact", "inexact"]
-    accept_from: float | None
     version: str | None
+    methods: tuple[str, ...]
+    overrides_stored: bool
+    batch_size: int
+    hint_keys: frozenset[str]
+    settings: Mapping[str, object]
     declaration: str
 
 
@@ -57,7 +68,7 @@ class DomainProfile:
     early_accept: str | None = None
     preferred_types: tuple[str, ...] = ()
     preference_declaration: str | None = None
-    matchers: tuple[MatcherProfile, ...] = ()
+    custom: tuple[CapabilityProfile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +104,7 @@ class ResolverProfile:
     parsing: Feature
     explicit_code_lookup: Feature
     suggestions: Feature
-    custom_matching: Feature
+    custom_capabilities: Feature
     settings: ResolverSettings | None = None
 
     def __post_init__(self) -> None:

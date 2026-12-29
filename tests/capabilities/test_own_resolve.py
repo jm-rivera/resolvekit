@@ -1,17 +1,16 @@
-"""Custom matchers in resolve(), within one domain and across two."""
+"""Custom capabilities in resolve(), within one domain and across two."""
 
 import asyncio
-import functools
 import logging
 import pickle
 import re
 import sys
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Self, get_type_hints
+from zlib import crc32
 
 import numpy as np
 import pytest
@@ -19,11 +18,13 @@ import pytest
 import resolvekit as rk
 from resolvekit import Resolver
 from resolvekit.capabilities import (
+    Candidate,
+    Capability,
     DefaultMatching,
+    Fail,
     ForDomain,
     FuzzyMatching,
     Match,
-    Matcher,
     PreferTypes,
     Question,
     Reject,
@@ -42,8 +43,9 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.matcher_answers import Answer, RowAnswers
+from resolvekit.core.model.capability_answers import Answer, RowAnswers
 from resolvekit.specs import Column
+from tests.capabilities.helpers import Exact, Inexact, fixed, near
 
 RESOLVED = ResolutionStatus.RESOLVED
 AMBIGUOUS = ResolutionStatus.AMBIGUOUS
@@ -141,29 +143,18 @@ UNKNOWN = "zzqx unknown"
 LONG = "Long Prefix Shipping"
 
 
-def fixed(*matches: Match, calls: list[list[str]] | None = None) -> Callable:
-    """A function that gives every text the same matches."""
-
-    def answer(questions: list[Question]) -> list[list[Match]]:
-        if calls is not None:
-            calls.append([question.text for question in questions])
-        return [list(matches) for _ in questions]
-
-    return answer
+def exact(
+    match: Match | None = None, name="register", *, calls=None, **fields
+) -> Exact:
+    return Exact(name, fixed(match, calls), **fields)
 
 
-def exact(*matches: Match, name="register", **kwargs) -> Matcher:
-    return Matcher(name, fixed(*matches, **kwargs), evidence="exact")
+def inexact(*candidates: Candidate, name="model", calls=None) -> Inexact:
+    return Inexact(name, fixed(candidates, calls))
 
 
-def inexact(*matches: Match, name="model", accept_from=0.8, **kwargs) -> Matcher:
-    return Matcher(
-        name, fixed(*matches, **kwargs), evidence="inexact", accept_from=accept_from
-    )
-
-
-def ask(base: Resolver, text: str, *matchers: Matcher, **kwargs):
-    with base.variant(capabilities=[*base.capabilities, *matchers]) as resolver:
+def ask(base: Resolver, text: str, *capabilities: Capability, **kwargs):
+    with base.variant(capabilities=[*base.capabilities, *capabilities]) as resolver:
         return resolver.resolve(text, **kwargs)
 
 
@@ -183,7 +174,7 @@ def test_exact_answer_for_text_that_is_not_stored(world):
         result = ask(world.base, text, exact(Match(id=world.other)))
         assert (result.status, result.entity_id) == (RESOLVED, world.other)
         assert result.score == 0.95
-        assert result.reasons == (ReasonCode.MATCHER_EXACT,)
+        assert result.reasons == (ReasonCode.CAPABILITY_MATCH,)
         assert result.match_tier is MatchTier.EXACT_CODE
         assert not result.is_spelling_correction
         assert ids(result)[0] == world.other
@@ -195,7 +186,7 @@ def test_exact_answer_that_owns_the_stored_text(world):
     for owner in owners:
         result = ask(world.base, text, exact(Match(id=owner)))
         assert (result.status, result.entity_id) == (RESOLVED, owner)
-        assert result.reasons == (ReasonCode.MATCHER_EXACT,)
+        assert result.reasons == (ReasonCode.CAPABILITY_MATCH,)
 
 
 def test_exact_answer_that_agrees_with_the_built_in_match(world):
@@ -208,7 +199,7 @@ def test_exact_answer_that_agrees_with_the_built_in_match(world):
         assert result.score == max(0.95, built.score)
         assert result.candidates[0].score == result.score
         assert result.match_tier is MatchTier.EXACT_CODE
-        assert result.reasons == (ReasonCode.MATCHER_EXACT,)
+        assert result.reasons == (ReasonCode.CAPABILITY_MATCH,)
         assert not result.is_spelling_correction
     if world.code[0] == "iso3":
         assert max(world.base.resolve(text).score for text in texts) > 0.95
@@ -220,7 +211,7 @@ def test_exact_answer_for_text_that_belongs_to_another_entity(world):
         result = ask(world.base, stored, exact(Match(id=world.other)))
         assert (result.status, result.entity_id) == (AMBIGUOUS, None)
         assert set(ids(result)[:2]) == {owner, world.other}
-        assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+        assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
 
     text, owners = world.shared
     result = ask(world.base, text, exact(Match(id=world.third)))
@@ -228,21 +219,19 @@ def test_exact_answer_for_text_that_belongs_to_another_entity(world):
     assert {*owners, world.third} <= set(ids(result))
 
 
-@pytest.mark.parametrize("apart", [False, True])
-def test_several_exact_answers_for_different_entities(world, apart):
-    matches = [Match(id=world.other), Match(id=world.third)]
-    matchers = (
-        [exact(match, name=f"m{i}") for i, match in enumerate(matches)]
-        if apart
-        else [exact(*matches)]
-    )
-    result = ask(world.base, UNKNOWN, *matchers)
+def test_several_exact_answers_for_different_entities(world):
+    capabilities = [
+        exact(Match(id=entity_id), name=f"m{i}")
+        for i, entity_id in enumerate([world.other, world.third])
+    ]
+    result = ask(world.base, UNKNOWN, *capabilities)
     assert result.status is AMBIGUOUS
     assert set(ids(result)) == {world.other, world.third}
-    assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+    assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
     # An owner among them does not outrank the other answer.
     text, owner = world.stored
-    result = ask(world.base, text, exact(Match(id=owner), Match(id=world.other)))
+    owned = exact(Match(id=owner), name="owner")
+    result = ask(world.base, text, owned, exact(Match(id=world.other)))
     assert result.status is AMBIGUOUS
 
 
@@ -250,43 +239,43 @@ def test_exact_answer_in_no_loaded_domain(world):
     missing = exact(Match(id="nowhere/1"))
     result = ask(world.base, UNKNOWN, missing)
     assert result.status is NO_MATCH
-    assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
 
     # The built-in guess becomes a candidate.
     result = ask(world.base, world.typo, missing)
     assert (result.status, result.entity_id) == (NO_MATCH, None)
     assert world.stored[1] in ids(result)
-    assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
 
 
 def test_exact_answer_in_no_loaded_domain_against_other_evidence(world):
     text, owner = world.stored
     result = ask(world.base, text, exact(Match(id="nowhere/1")))
     assert (result.status, ids(result)[0]) == (AMBIGUOUS, owner)
-    assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+    assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
 
-    both = exact(Match(id="nowhere/1"), Match(id=world.other))
-    result = ask(world.base, UNKNOWN, both)
+    both = exact(Match(id="nowhere/1")), exact(Match(id=world.other), name="other")
+    result = ask(world.base, UNKNOWN, *both)
     assert (result.status, ids(result)) == (AMBIGUOUS, [world.other])
 
 
 def test_exact_answer_that_the_filters_exclude(world):
-    matcher = exact(Match(id=world.other))
-    result = ask(world.base, UNKNOWN, matcher, context=world.only)
+    capability = exact(Match(id=world.other))
+    result = ask(world.base, UNKNOWN, capability, context=world.only)
     assert result.status is NO_MATCH
     assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
     # A spelling correction is no reason to ignore a certain answer.
-    result = ask(world.base, world.typo, matcher, context=world.only)
+    result = ask(world.base, world.typo, capability, context=world.only)
     assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
 
     text = world.stored[0]
-    result = ask(world.base, text, matcher, context=world.only)
+    result = ask(world.base, text, capability, context=world.only)
     assert same_decision(result, world.base.resolve(text, context=world.only))
     assert result.is_resolved
 
 
 def test_suggestion_that_the_filters_exclude(world):
-    away = Match(id=world.other, score=0.9)
+    away = near(0.9, id=world.other)
     result = ask(world.base, UNKNOWN, inexact(away), context=world.only)
     assert result.status is NO_MATCH
     assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
@@ -294,23 +283,23 @@ def test_suggestion_that_the_filters_exclude(world):
     # The built-in match stands, and so does a suggestion that passes.
     result = ask(world.base, world.typo, inexact(away), context=world.only)
     assert result.entity_id == world.stored[1]
-    near = Match(id=world.stored[1], score=0.85)
-    result = ask(world.base, UNKNOWN, inexact(away, near), context=world.only)
+    good = near(0.85, id=world.stored[1])
+    result = ask(world.base, UNKNOWN, inexact(away, good), context=world.only)
     assert result.entity_id == world.stored[1]
     # Below its threshold, the excluded suggestion says nothing.
-    weak = inexact(Match(id=world.other, score=0.5))
+    weak = inexact(near(0.5, id=world.other))
     result = ask(world.base, UNKNOWN, weak, context=world.only)
     built = world.base.resolve(UNKNOWN, context=world.only)
     assert result.reasons == built.reasons
 
 
-def rejects(name="blocklist") -> Matcher:
-    return Matcher(name, lambda asked: [Reject() for _ in asked], evidence="exact")
+def rejects(name="blocklist", **fields) -> Exact:
+    return Exact(name, fixed(Reject()), **fields)
 
 
 def test_a_rejected_text_has_no_match(world):
     calls = []
-    guess = inexact(Match(id=world.other, score=0.9), calls=calls)
+    guess = inexact(near(0.9, id=world.other), calls=calls)
     selection = [*world.base.capabilities, rejects(), guess]
     kinds = list(world.tie[1])
     with world.base.variant(capabilities=selection) as resolver:
@@ -323,7 +312,7 @@ def test_a_rejected_text_has_no_match(world):
             ):
                 result = resolver.resolve(text, **options)
                 assert (result.status, result.entity_id) == (NO_MATCH, None)
-                assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+                assert result.reasons == (ReasonCode.CAPABILITY_REJECTED,)
                 [row] = resolver.bulk(values=[text], **options).source
                 assert same_decision(row, result)
         assert calls == []
@@ -334,8 +323,8 @@ def test_a_rejected_text_has_no_match(world):
         card = result.explain(verbosity="full")
         assert card.status is NO_MATCH
         assert "blocklist: rejected" in card.as_text()
-        [event] = [e for e in card.trace_events if e["source"] == "matchers"]
-        assert event["data"]["reasons"] == ["matcher_rejected"]
+        [event] = [e for e in card.trace_events if e["source"] == "capabilities"]
+        assert event["data"]["reasons"] == ["capability_rejected"]
         assert event["data"]["rejected_by"] == ["blocklist"]
         with pytest.raises(ResolutionError) as raised:
             resolver.require_id(world.stored[0])
@@ -346,24 +335,24 @@ def test_a_rejection_against_another_exact_answer(world):
     text, owner = world.stored
     for typed in (text, UNKNOWN):
         for named in (owner, world.other):
-            for matchers in (
+            for capabilities in (
                 [rejects(), exact(Match(id=named))],
                 [exact(Match(id=named)), rejects()],
             ):
-                result = ask(world.base, typed, *matchers, prefer_types="company")
+                result = ask(world.base, typed, *capabilities, prefer_types="company")
                 assert (result.status, result.entity_id) == (AMBIGUOUS, None)
-                assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+                assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
                 assert named in ids(result)
     # The other answer cannot be the result, so nothing contradicts the rejection.
     away = exact(Match(id=world.other))
     result = ask(world.base, UNKNOWN, rejects(), away, context=world.only)
-    assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+    assert result.reasons == (ReasonCode.CAPABILITY_REJECTED,)
     # An answer outside the loaded data leaves nothing to choose from.
     result = ask(world.base, UNKNOWN, rejects(), exact(Match(id="nowhere/1")))
-    assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
 
 
-def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
+def test_a_rejection_counts_only_in_the_domains_of_the_capability():
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_org = ForDomain("org", [rejects()])
         tied = "Palestinian Authority"
@@ -372,48 +361,48 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
         assert result.entity_id == base.resolve_id(tied, domain="geo")
         assert ask(base, "France", in_org).entity_id == "country/FRA"
         result = ask(base, "World Bank", in_org)
-        assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+        assert result.reasons == (ReasonCode.CAPABILITY_REJECTED,)
         # An answer in another domain does not contradict the rejection.
         kenya, bank = Match(id="country/KEN"), Match(id="undata-geo/G00700300")
         assert ask(base, UNKNOWN, in_org, exact(kenya)).entity_id == kenya.id
         result = ask(base, UNKNOWN, in_org, exact(bank))
-        assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+        assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
 
-        # An inexact matcher is asked about the other domain, and only about it.
+        # An inexact capability is asked about the other domain, and only about it.
         calls = []
 
-        def guess(match, text, *matchers):
+        def guess(match, text, *capabilities):
             asked = []
 
             def suggest(questions):
                 asked.extend(question.domains for question in questions)
                 return [[match] for _ in questions]
 
-            model = Matcher("model", suggest, evidence="inexact", accept_from=0.8)
-            result = ask(base, text, *matchers, model)
+            model = Inexact("model", suggest)
+            result = ask(base, text, *capabilities, model)
             calls.append(asked)
             return result
 
-        near = Match(id="country/KEN", score=0.85)
+        kenyan = near(0.85, id="country/KEN")
         for text in (UNKNOWN, "World Bank"):
-            result = guess(near, text, in_org)
+            result = guess(kenyan, text, in_org)
             assert (result.entity_id, calls[-1]) == ("country/KEN", [{"geo"}])
             assert result.match_tier is MatchTier.SUGGESTED
             assert "undata-geo/G00700300" not in ids(result)
-        selection = [*base.capabilities, in_org, inexact(near)]
+        selection = [*base.capabilities, in_org, inexact(kenyan)]
         with base.variant(capabilities=selection) as resolver:
             card = resolver.resolve("World Bank").explain()
             assert card.entity_id == "country/KEN"
             assert "blocklist: rejected" in card.as_text()
         # The text is stored in the open domain, so there is nothing to suggest.
-        assert guess(near, "France", in_org).entity_id == "country/FRA"
+        assert guess(kenyan, "France", in_org).entity_id == "country/FRA"
         assert calls[-1] == []
         for match in (
-            Match(id="undata-geo/G00700300", score=0.85),
-            Match(id="country/KEN", score=0.5),
+            near(0.85, id="undata-geo/G00700300"),
+            near(0.5, id="country/KEN"),
         ):
             result = guess(match, "World Bank", in_org)
-            assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+            assert result.reasons == (ReasonCode.CAPABILITY_REJECTED,)
             # What the text would have matched is still in view.
             assert ids(result)[0] == "undata-geo/G00700300"
         assert ids(result)[-1] == "country/KEN"
@@ -424,24 +413,18 @@ def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_geo = ForDomain("geo", [rejects()])
         result = ask(base, "Georgia", in_geo)
-        assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+        assert result.reasons == (ReasonCode.CAPABILITY_REJECTED,)
         assert ids(result)[0] == "country/GEO"
         # It is no rival of another answer.
         assert ask(base, "Jersey", in_geo, exact(bank)).entity_id == bank.id
         everywhere = ask(base, "Jersey", rejects(), exact(bank))
         assert (everywhere.status, ids(everywhere)) == (AMBIGUOUS, [bank.id])
         unknown = ask(base, "Jersey", in_geo, exact(Match(id="nowhere/1")))
-        assert unknown.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+        assert unknown.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
 
 
 def test_the_hints_of_a_question_can_be_read():
     assert get_type_hints(Question)["context"] is ResolutionContext
-
-
-def test_only_an_exact_matcher_can_reject(world):
-    matcher = replace(rejects(), evidence="inexact", accept_from=0.5)
-    result = ask(world.base, UNKNOWN, matcher)
-    assert result.reasons == (ReasonCode.MATCHER_FAILED,)
 
 
 def test_a_question_holds_the_context_and_the_domains_of_its_row(world):
@@ -449,19 +432,19 @@ def test_a_question_holds_the_context_and_the_domains_of_its_row(world):
 
     def record(questions):
         asked.extend(questions)
-        return [[] for _ in questions]
+        return [None for _ in questions]
 
-    matcher = Matcher("register", record, evidence="exact")
+    capability = Exact("register", record)
     domain = world.base.domains[0]
     ask(
         world.base,
         UNKNOWN,
-        matcher,
+        capability,
         context={"entity_types": {"geo.country"}},
         domain=domain,
     )
-    ask(world.base, UNKNOWN, ForDomain(domain, [matcher]))
-    ask(world.base, UNKNOWN, matcher)
+    ask(world.base, UNKNOWN, ForDomain(domain, [capability]))
+    ask(world.base, UNKNOWN, capability)
     contexts = [
         ResolutionContext(entity_types={"geo.country"}),
         *[ResolutionContext()] * 2,
@@ -479,17 +462,17 @@ def test_a_question_holds_the_context_and_the_domains_of_its_row(world):
 
 @pytest.mark.parametrize(("given", "score"), [(0.8, 0.8), (0.97, 0.89)])
 def test_one_suggestion_when_nothing_else_matches(world, given, score):
-    result = ask(world.base, UNKNOWN, inexact(Match(id=world.other, score=given)))
+    result = ask(world.base, UNKNOWN, inexact(near(given, id=world.other)))
     assert (result.status, result.entity_id) == (RESOLVED, world.other)
     assert result.score == score
     assert result.match_tier is MatchTier.SUGGESTED
-    assert result.reasons == (ReasonCode.MATCHER_SUGGESTION,)
+    assert result.reasons == (ReasonCode.CAPABILITY_SUGGESTION,)
     assert not result.is_spelling_correction
 
 
 def test_suggestion_for_the_built_in_match(world):
     built = world.base.resolve(world.typo)
-    match = Match(id=world.stored[1], score=0.99)
+    match = near(0.99, id=world.stored[1])
     result = ask(world.base, world.typo, inexact(match))
     assert built.is_resolved
     assert same_decision(result, built)
@@ -498,53 +481,49 @@ def test_suggestion_for_the_built_in_match(world):
 def test_suggestion_when_the_built_in_result_is_ambiguous(world):
     built = world.base.resolve(world.unclear)
     assert built.status is AMBIGUOUS
-    result = ask(
-        world.base, world.unclear, inexact(Match(id=world.stored[1], score=0.99))
-    )
+    result = ask(world.base, world.unclear, inexact(near(0.99, id=world.stored[1])))
     assert (result.status, result.reasons) == (AMBIGUOUS, built.reasons)
     assert world.stored[1] in ids(result)
     assert set(ids(result)) >= set(ids(built)[:5])
 
 
-def test_several_matchers_suggest_one_entity(world):
+def test_several_capabilities_suggest_one_entity(world):
     result = ask(
         world.base,
         UNKNOWN,
         # The highest score misses its own threshold, so it does not count.
-        inexact(Match(id=world.other, score=0.88), name="strict", accept_from=0.95),
-        inexact(Match(id=world.other, score=0.6), name="low", accept_from=0.5),
-        inexact(Match(id=world.other, score=0.7), name="mid", accept_from=0.5),
+        inexact(near(0.88, id=world.other, accept_from=0.95), name="strict"),
+        inexact(near(0.6, id=world.other, accept_from=0.5), name="low"),
+        inexact(near(0.7, id=world.other, accept_from=0.5), name="mid"),
     )
     assert (result.entity_id, result.score) == (world.other, 0.7)
 
 
 def test_two_suggested_entities(world):
-    matcher = inexact(
-        Match(id=world.other, score=0.9), Match(id=world.third, score=0.85)
-    )
-    result = ask(world.base, UNKNOWN, matcher)
+    capability = inexact(near(0.9, id=world.other), near(0.85, id=world.third))
+    result = ask(world.base, UNKNOWN, capability)
     assert result.status is AMBIGUOUS
     assert ids(result) == [world.other, world.third]
-    assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+    assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
 
     # The conflict leaves out the guesses that built-in matching rejected.
     guess = "Cobalt Fary Noth" if "co/" in world.other else "tie"
     built = world.base.resolve(guess)
     assert built.status is NO_MATCH
     assert built.candidates
-    result = ask(world.base, guess, matcher)
+    result = ask(world.base, guess, capability)
     assert ids(result) == [world.other, world.third]
 
 
 def test_suggestion_for_another_entity_than_the_built_in_match(world):
-    result = ask(world.base, world.typo, inexact(Match(id=world.other, score=0.9)))
+    result = ask(world.base, world.typo, inexact(near(0.9, id=world.other)))
     assert (result.status, result.entity_id) == (AMBIGUOUS, None)
     assert ids(result)[:2] == [world.stored[1], world.other]
-    assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+    assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
 
 
 def test_suggestion_below_its_threshold(world):
-    weak = inexact(Match(id=world.other, score=0.79))
+    weak = inexact(near(0.79, id=world.other, accept_from=0.8))
     for text in (UNKNOWN, world.typo):
         built = world.base.resolve(text)
         result = ask(world.base, text, weak)
@@ -559,9 +538,9 @@ def test_suggestion_below_its_threshold(world):
 
 @pytest.mark.parametrize("make", [exact, inexact])
 def test_built_in_error_stays_an_error(world, make, monkeypatch):
-    score = None if make is exact else 0.9
-    matcher = make(Match(id=world.other, score=score))
-    capabilities = [*world.base.capabilities, matcher]
+    named = Match(id=world.other) if make is exact else near(0.9, id=world.other)
+    capability = make(named)
+    capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
         for domain in resolver.domains:
             for source in resolver._runner._runners[domain]._sources:
@@ -572,13 +551,13 @@ def test_built_in_error_stays_an_error(world, make, monkeypatch):
 
 
 @pytest.mark.parametrize("method", ["stored_text", "packs_in_scope", "find_name"])
-def test_a_storage_fault_around_a_matcher_is_the_cause(world, method, monkeypatch):
-    matcher = (
-        inexact(Match(id=world.other, score=0.9))
+def test_a_storage_fault_around_a_capability_is_the_cause(world, method, monkeypatch):
+    capability = (
+        inexact(near(0.9, id=world.other))
         if method == "stored_text"
         else exact(Match(name=world.stored[0]))
     )
-    capabilities = [*world.base.capabilities, matcher]
+    capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
         monkeypatch.setattr(resolver._runner, method, _broken)
         with pytest.raises(ResolutionError) as raised:
@@ -586,7 +565,9 @@ def test_a_storage_fault_around_a_matcher_is_the_cause(world, method, monkeypatc
     assert isinstance(raised.value.__cause__, OSError)
 
 
-def test_a_storage_fault_in_a_domain_is_the_cause_beside_a_matcher(world, monkeypatch):
+def test_a_storage_fault_in_a_domain_is_the_cause_beside_a_capability(
+    world, monkeypatch
+):
     capabilities = [*world.base.capabilities, exact(Match(name=world.stored[0]))]
     with world.base.variant(capabilities=capabilities) as resolver:
         for store in resolver._runner._stores.values():
@@ -601,16 +582,16 @@ def _broken(*_args, **_kwargs):
 
 
 def test_unknown_suggestion_is_never_dropped_silently(world):
-    missing = Match(id="nowhere/1", score=0.9)
+    missing = near(0.9, id="nowhere/1")
     result = ask(world.base, UNKNOWN, inexact(missing))
     assert result.status is NO_MATCH
-    assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
     # A weaker suggestion stays in view.
-    weak = Match(id=world.other, score=0.5)
+    weak = near(0.5, id=world.other)
     result = ask(world.base, UNKNOWN, inexact(missing, weak))
-    assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
     assert ids(result) == [world.other]
-    found = Match(id=world.other, score=0.9)
+    found = near(0.9, id=world.other)
     assert ask(world.base, UNKNOWN, inexact(missing, found)).status is AMBIGUOUS
     assert ask(world.base, world.typo, inexact(missing)).status is AMBIGUOUS
 
@@ -620,11 +601,11 @@ def test_unknown_suggestion_is_never_dropped_silently(world):
 
 def test_who_is_asked(world):
     first, second = [], []
-    matchers = [
+    capabilities = [
         exact(calls=first),
-        inexact(Match(id=world.other, score=0.9), calls=second),
+        inexact(near(0.9, id=world.other), calls=second),
     ]
-    capabilities = [*world.base.capabilities, *matchers]
+    capabilities = [*world.base.capabilities, *capabilities]
     with world.base.variant(capabilities=capabilities) as resolver:
         for text in (world.stored[0], world.code[1], world.typo, UNKNOWN):
             resolver.resolve(text)
@@ -650,7 +631,7 @@ def test_who_is_asked(world):
         assert len(second) == 2
 
 
-def test_matchers_without_an_answer_change_nothing(world):
+def test_capabilities_without_an_answer_change_nothing(world):
     capabilities = [*world.base.capabilities, exact(), inexact()]
     with world.base.variant(capabilities=capabilities) as resolver:
         for text in (
@@ -669,7 +650,7 @@ def test_an_exact_answer_leaves_nothing_to_suggest(world):
     result = ask(
         world.base,
         UNKNOWN,
-        inexact(Match(id=world.third, score=1), calls=calls),
+        inexact(near(1, id=world.third), calls=calls),
         exact(Match(id=world.other)),
     )
     assert (result.entity_id, calls) == (world.other, [])
@@ -678,7 +659,7 @@ def test_an_exact_answer_leaves_nothing_to_suggest(world):
 def test_text_is_stored_only_within_the_filters(world):
     text, owner = world.stored
     calls = []
-    away = Match(id=world.other, score=0.9)
+    away = near(0.9, id=world.other)
     if "co/" in owner:
         context = {"entity_types": {"fund"}}
     else:
@@ -702,17 +683,13 @@ def test_text_is_cut_before_it_is_sent():
     assert calls == [["x" * limit]]
 
 
-def test_a_name_from_a_matcher_is_not_cut():
+def test_a_name_from_a_capability_is_not_cut():
     # The first 11 letters of the longer name are the name of another entity.
     rows = [
         {"key": "short", "name": LONG[:11]},
         {"key": "long", "name": LONG},
     ]
-    matcher = Matcher(
-        "register",
-        lambda questions: [[Match(name=LONG)] for _ in questions],
-        evidence="exact",
-    )
+    capability = exact(Match(name=LONG))
     with Resolver.from_records(
         rows,
         id="key",
@@ -720,7 +697,7 @@ def test_a_name_from_a_matcher_is_not_cut():
         cache=False,
         warm=False,
         max_query_length=11,
-        capabilities=[DefaultMatching(), matcher],
+        capabilities=[DefaultMatching(), capability],
     ) as resolver:
         assert resolver.resolve_id("zzqx") == "custom/long"
         crosswalk = resolver.bulk(values=["zzqx"]).to_crosswalk()
@@ -729,14 +706,14 @@ def test_a_name_from_a_matcher_is_not_cut():
 
 def test_without_exact_matching_no_text_is_stored():
     calls = []
-    matcher = inexact(Match(name="Beetle Tools", score=0.9), calls=calls)
+    capability = inexact(near(0.9, name="Beetle Tools"), calls=calls)
     with Resolver.from_records(
         ROWS,
         id="key",
         name="name",
         cache=False,
         warm=False,
-        capabilities=[FuzzyMatching(), matcher],
+        capabilities=[FuzzyMatching(), capability],
     ) as resolver:
         result = resolver.resolve("Aster Marine")
     assert calls == [["Aster Marine"]]
@@ -758,7 +735,7 @@ def test_references_report_how_they_matched(world):
         assert (result.entity_id, result.match_tier) == (owner, tier)
 
     result = ask(world.base, UNKNOWN, exact(Match(name=world.typo)))
-    assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
     with pytest.raises(UnknownCodeSystemError):
         ask(world.base, UNKNOWN, exact(Match(code=("nope", "1"))))
 
@@ -785,7 +762,7 @@ def test_a_shared_name_follows_the_type_preference(world):
             for kind, owner in owners.items():
                 result = resolver.resolve(typed, prefer_types=kind)
                 assert (result.status, result.entity_id) == (RESOLVED, owner)
-                assert result.reasons == (ReasonCode.MATCHER_EXACT,)
+                assert result.reasons == (ReasonCode.CAPABILITY_MATCH,)
                 card = result.explain()
                 assert card.entity_id == owner
                 [rule] = card.applied_rules
@@ -806,14 +783,14 @@ def test_a_shared_name_follows_the_type_preference(world):
             [mention] = resolver.parse(f"Paid to {text}")
             assert mention.entity_id == owners[kinds[1]]
 
-        guess = inexact(Match(name=text, score=0.85))
+        guess = inexact(near(0.85, name=text))
         result = ask(world.base, UNKNOWN, guess, prefer_types=kinds[0])
         assert result.entity_id == owners[kinds[0]]
 
     # A suggestion meets the built-in match that the preference chose.
     own, rival = owners.values()
-    guess = Match(id=rival, score=0.85)
-    answer = Answer("model", frozenset(world.base.domains), 0.8, guess)
+    guess = near(0.85, id=rival)
+    answer = Answer("model", frozenset(world.base.domains), guess, True, guess.score)
     selection = [*world.base.capabilities, PreferTypes(kinds[0]), inexact()]
     with world.base.variant(capabilities=selection) as resolver:
         built = world.base.resolve(text)
@@ -821,23 +798,23 @@ def test_a_shared_name_follows_the_type_preference(world):
         result = resolver._resolve_one(
             text,
             context=None,
-            matcher_answers=RowAnswers(answers=(answer,)),
+            capability_answers=RowAnswers(answers=(answer,)),
             built=built,
         )
-        assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+        assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
         assert ids(result) == [own, rival]
         card = result.explain()
         assert (card.status, card.applied_rules) == (AMBIGUOUS, [])
 
     # Two answers differ, whatever the preference says.
-    apart = exact(*(Match(id=owner) for owner in owners.values()))
-    result = ask(world.base, UNKNOWN, apart, prefer_types=kinds[0])
-    assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+    apart = [exact(Match(id=owner), name=kind) for kind, owner in owners.items()]
+    result = ask(world.base, UNKNOWN, *apart, prefer_types=kinds[0])
+    assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
     # The text belongs to one owner, and the preference picks the other.
     text = world.base.entity(owners[kinds[0]]).codes_dict.get("reg")
     if text is not None:
         result = ask(world.base, text, exact(named), prefer_types=kinds[1])
-        assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+        assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
 
 
 def test_a_country_comes_before_an_agency_named_after_it():
@@ -860,12 +837,12 @@ def test_a_country_comes_before_an_agency_named_after_it():
         assert ask(base, "Cyprus", exact(Match(id=agency))).entity_id == agency
 
 
-def test_scope_of_a_matcher():
+def test_scope_of_a_capability():
     calls = []
-    matcher = exact(Match(code=("iso3", "KEN")), calls=calls)
+    capability = exact(Match(code=("iso3", "KEN")), calls=calls)
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         for scope, entity_id in (("geo", "country/KEN"), ("org", None)):
-            selection = [*base.capabilities, ForDomain(scope, [matcher])]
+            selection = [*base.capabilities, ForDomain(scope, [capability])]
             with base.variant(capabilities=selection) as resolver:
                 assert resolver.resolve(UNKNOWN).entity_id == entity_id
                 calls.clear()
@@ -874,12 +851,12 @@ def test_scope_of_a_matcher():
                 assert resolver.resolve(UNKNOWN, domain=away).status is NO_MATCH
                 assert calls == []
                 assert [
-                    [m.name for m in resolver.profile.for_domain(d).matchers]
+                    [m.name for m in resolver.profile.for_domain(d).custom]
                     for d in (scope, away)
                 ] == [["register"], []]
 
         # One object in both domains is asked once.
-        both = [ForDomain(domain, [matcher]) for domain in ("geo", "org")]
+        both = [ForDomain(domain, [capability]) for domain in ("geo", "org")]
         with base.variant(capabilities=[*base.capabilities, *both]) as resolver:
             assert resolver.resolve_id(UNKNOWN) == "country/KEN"
         assert len(calls) == 1
@@ -890,7 +867,7 @@ def test_scope_of_a_matcher():
 
 def test_min_tier_asks_for_no_suggestion(world):
     calls, certain = [], []
-    match = Match(id=world.other, score=0.89)
+    match = near(0.89, id=world.other)
     selection = [
         *world.base.capabilities,
         exact(calls=certain),
@@ -916,17 +893,17 @@ def test_min_tier_asks_for_no_suggestion(world):
 def test_preferences_do_not_settle_a_conflict(world):
     text, _ = world.stored
     kind = "company" if "co/" in world.stored[1] else "geo"
-    matcher = exact(Match(id=world.other))
-    result = ask(world.base, text, matcher, prefer_types=kind)
-    assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
-    result = ask(world.base, text, matcher, PreferTypes(kind))
+    capability = exact(Match(id=world.other))
+    result = ask(world.base, text, capability, prefer_types=kind)
+    assert result.reasons == (ReasonCode.CAPABILITY_CONFLICT,)
+    result = ask(world.base, text, capability, PreferTypes(kind))
     assert result.status is AMBIGUOUS
 
 
 def test_crosswalk_takes_exact_answers_and_reviews_suggestions(world, tmp_path):
     owner = world.stored[1]
     certain = ask(world.base, "one", exact(Match(id=owner)))
-    suggested = ask(world.base, UNKNOWN, inexact(Match(id=owner, score=1)))
+    suggested = ask(world.base, UNKNOWN, inexact(near(1, id=owner)))
     rows = BulkResult(
         values=[certain, suggested], source=[certain, suggested], kind="list"
     )
@@ -946,43 +923,47 @@ def test_crosswalk_takes_exact_answers_and_reviews_suggestions(world, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "function",
+    "reply",
     [
-        _broken,
+        lambda asked: _broken(),
         lambda asked: None,
-        lambda asked: [],
-        lambda asked: [[], []],
-        lambda asked: [None],
-        lambda asked: [Reject],
-        lambda asked: [[Reject()]],
+        lambda asked: [None for _ in asked],
         lambda asked: "A",
-        lambda asked: [[Match(id="co/A17", score=0.4)]],
-        lambda asked: [["co/A17"]],
-        lambda asked: [Match(id="co/A17")],
+        lambda asked: {**dict.fromkeys(asked), Question("another"): None},
+        lambda asked: dict.fromkeys(asked, Reject),
+        lambda asked: dict.fromkeys(asked, (Reject(),)),
+        lambda asked: dict.fromkeys(asked, (Match(id="co/A17"),)),
+        lambda asked: dict.fromkeys(
+            asked, Candidate(id="co/A17", score=1, accept=True)
+        ),
+        lambda asked: dict.fromkeys(asked, "co/A17"),
+        lambda asked: dict.fromkeys(asked, Fail("the service is down")),
         lambda asked: (_ for _ in ()).throw(TimeoutError("client")),
     ],
 )
-def test_failed_call_is_an_error_and_is_not_cached(world, function, caplog):
+def test_failed_call_is_an_error_and_is_not_cached(world, reply, caplog):
     calls = []
 
-    def flaky(questions):
-        calls.append(questions)
-        if len(calls) == 1:
-            return function(questions)
-        return [[Match(id=world.other)] for _ in questions]
+    class Flaky(Capability):
+        name = "register"
 
-    matcher = Matcher("register", flaky, evidence="exact")
-    capabilities = [*world.base.capabilities, matcher]
+        def match_bulk(self, questions):
+            calls.append(questions)
+            if len(calls) == 1:
+                return reply(questions)
+            return dict.fromkeys(questions, Match(id=world.other))
+
+    capability = Flaky()
+    capabilities = [*world.base.capabilities, capability]
     with (
         world.base.variant(capabilities=capabilities) as resolver,
         caplog.at_level(logging.WARNING),
     ):
         result = resolver.resolve(world.stored[0])
         assert (result.status, result.entity_id) == (ERROR, None)
-        assert result.reasons == (ReasonCode.MATCHER_FAILED,)
-        assert "register" in caplog.text
+        assert result.reasons == (ReasonCode.CAPABILITY_FAILED,)
         assert len(calls) == 1
-        assert ReasonCode.MATCHER_FAILED.value in result.explain().as_text()
+        assert ReasonCode.CAPABILITY_FAILED.value in result.explain().as_text()
         assert len(calls) == 1
         assert resolver.resolve(world.stored[0]).status is AMBIGUOUS
         assert len(calls) == 2
@@ -991,44 +972,81 @@ def test_failed_call_is_an_error_and_is_not_cached(world, function, caplog):
 @pytest.mark.parametrize(
     "reply",
     [
-        lambda text: {text: []},
-        lambda text: [[], [Match(name=text)]],
-        lambda text: [Match(name=text)],
-        lambda text: [[text]],
-        lambda text: [[Match(name=text, score=0.5)]],
+        lambda question: [question.text],
+        lambda question: {question.text: None},
+        lambda question: {Question(question.text): None, question: None},
+        lambda question: {question: question.text},
+        lambda question: {question: [Match(name=question.text)]},
     ],
 )
 def test_the_log_of_an_invalid_reply_leaves_out_the_texts(world, reply, caplog):
     secret = "Account 991 of Jane Doe"
-    matcher = Matcher("register", lambda asked: reply(asked[0].text), evidence="exact")
-    result = ask(world.base, secret, matcher)
-    assert result.reasons == (ReasonCode.MATCHER_FAILED,)
+
+    class Careless(Capability):
+        name = "register"
+
+        def match_bulk(self, questions):
+            return reply(questions[0])
+
+    result = ask(world.base, secret, Careless())
+    assert result.reasons == (ReasonCode.CAPABILITY_FAILED,)
     assert "register" in caplog.text
     assert "991" not in caplog.text
 
 
-def _mapping(texts):
-    return {text: [] for text in texts}
+class _Listed(Capability):
+    name = "register"
+
+    def match_bulk(self, questions):
+        return [None for _ in questions]
 
 
-def _lowered(texts):
-    return [[] for text in texts if text.lower()]
+class _Lowered(Capability):
+    name = "register"
+
+    def match(self, question):
+        return question.lower()
 
 
 @pytest.mark.parametrize(
-    ("function", "cause"), [(_mapping, "got dict"), (_lowered, "question.text")]
+    ("capability", "cause"), [(_Listed(), "got list"), (_Lowered(), "question.text")]
 )
-def test_the_log_says_why_a_function_that_expects_texts_fails(
-    world, function, cause, caplog
+def test_the_log_says_why_a_method_that_misreads_the_interface_fails(
+    world, capability, cause, caplog
 ):
     # The message is all that tells the author what to change.
-    matcher = Matcher("register", function, evidence="exact")
-    result = ask(world.base, UNKNOWN, matcher)
-    assert result.reasons == (ReasonCode.MATCHER_FAILED,)
+    result = ask(world.base, UNKNOWN, capability)
+    assert result.reasons == (ReasonCode.CAPABILITY_FAILED,)
     assert cause in caplog.text
 
 
-def test_errors_and_explanations_name_what_a_matcher_said(world):
+def test_one_text_can_fail_with_a_reason(world):
+    """The reason is where the user looks, and the other texts keep their answers."""
+
+    class Service(Capability):
+        def match(self, question):
+            if question.text == "refused":
+                return Fail("the model refused it")
+            if question.text == "broken":
+                raise KeyError("Account 991")
+            return Match(id=world.other)
+
+    with world.base.variant(
+        capabilities=[*world.base.capabilities, Service()]
+    ) as resolver:
+        rows = resolver.bulk(values=["refused", "broken", UNKNOWN], on_error="null")
+        refused, broken, answered = rows.source
+        assert answered.entity_id == world.other
+        assert refused.reasons == broken.reasons == (ReasonCode.CAPABILITY_FAILED,)
+        assert "the model refused it" in refused.explain().as_text()
+        assert "KeyError" in broken.explain().as_text()
+        assert "991" not in broken.explain().as_text()
+        with pytest.raises(ResolutionError) as raised:
+            resolver.resolve_id("refused")
+        assert "the model refused it" in (raised.value.hint or "")
+
+
+def test_errors_and_explanations_name_what_a_capability_said(world):
     """An answer outside the loaded data shows up wherever the user looks."""
     typo = "co/NOPE "
     selection = [*world.base.capabilities, exact(Match(id=typo))]
@@ -1056,7 +1074,7 @@ def test_errors_and_explanations_name_what_a_matcher_said(world):
 
     selection = [
         *world.base.capabilities,
-        Matcher("register", _broken, evidence="exact"),
+        Exact("register", _broken),
     ]
     with world.base.variant(capabilities=selection) as resolver:
         with pytest.raises(ResolutionError) as raised:
@@ -1064,7 +1082,7 @@ def test_errors_and_explanations_name_what_a_matcher_said(world):
         assert "register" in (raised.value.hint or "")
         assert "register" in resolver.resolve(UNKNOWN).explain().as_text()
 
-    # The matcher's name for the entity is not the text of the query.
+    # The capability's name for the entity is not the text of the query.
     name, owner = world.stored
     selection = [*world.base.capabilities, exact(Match(name=name))]
     with world.base.variant(capabilities=selection) as resolver:
@@ -1074,19 +1092,20 @@ def test_errors_and_explanations_name_what_a_matcher_said(world):
             named = any(name.lower() in line for line in card.winner.evidence_text)
             assert named is (text == name)
 
-    # An ambiguity that no matcher caused keeps its own advice.
-    weak = inexact(Match(id=world.other, score=0.5))
+    # An ambiguity that no capability caused keeps its own advice.
+    weak = inexact(near(0.5, id=world.other))
     with world.base.variant(capabilities=[*world.base.capabilities, weak]) as resolver:
         with pytest.raises(AmbiguousResolutionError) as raised:
             resolver.require_id(world.unclear)
         assert "model" not in (raised.value.hint or "")
 
 
-def test_suggestion_without_a_score_is_a_failure(world):
-    matcher = inexact(Match(id=world.other))
-    result = ask(world.base, UNKNOWN, matcher)
-    assert result.reasons == (ReasonCode.MATCHER_FAILED,)
-    capabilities = [*world.base.capabilities, matcher]
+@pytest.mark.parametrize("answer", ["co/A17", [Match(id="co/A17")], [None], Reject()])
+def test_search_returns_candidates(world, answer):
+    capability = Inexact("model", fixed(answer))
+    result = ask(world.base, UNKNOWN, capability)
+    assert result.reasons == (ReasonCode.CAPABILITY_FAILED,)
+    capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
         for lookup in (resolver.entity, resolver.resolve_id):
             with pytest.raises(ResolutionError) as raised:
@@ -1094,13 +1113,13 @@ def test_suggestion_without_a_score_is_a_failure(world):
             assert raised.value.status is ERROR
 
 
-def test_matcher_time_counts_towards_the_timeout(world):
+def test_capability_time_counts_towards_the_timeout(world):
     def slow(questions):
         time.sleep(0.3)
-        return [[Match(id=world.other)] for _ in questions]
+        return [Match(id=world.other) for _ in questions]
 
-    matcher = Matcher("slow", slow, evidence="exact")
-    capabilities = [*world.base.capabilities, matcher]
+    capability = Exact("slow", slow)
+    capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
         result = resolver.resolve(UNKNOWN, timeout=0.2)
         assert (result.status, result.reasons) == (ERROR, (ReasonCode.TIMEOUT,))
@@ -1121,11 +1140,9 @@ def test_no_lookup_of_an_answer_starts_after_the_deadline(reference, monkeypatch
         for n in range(20):
             ((kind, form),) = reference.items()
             value = (form[0], form[1].format(n)) if kind == "code" else form.format(n)
-            yield Match(**{kind: value})
+            yield Candidate(**{kind: value}, score=0.9, accept=True)
 
-    matcher = Matcher(
-        "register", lambda asked: [[*matches(q.text)] for q in asked], evidence="exact"
-    )
+    capability = Inexact("model", lambda asked: [[*matches(q.text)] for q in asked])
     rows = [
         {"key": f"{n}", "name": f"Quilpen {n}", "reg": f"9{n}", "group": "all"}
         for n in range(20)
@@ -1138,7 +1155,7 @@ def test_no_lookup_of_an_answer_starts_after_the_deadline(reference, monkeypatch
         namespace="co",
         cache=False,
         warm=False,
-        capabilities=[DefaultMatching(), matcher],
+        capabilities=[DefaultMatching(), capability],
     ) as resolver:
         assert len(ids(resolver.resolve("zzqx"))) > 1
         store = resolver.store_for_domain("custom")
@@ -1166,10 +1183,10 @@ def test_no_lookup_of_an_answer_starts_after_the_deadline(reference, monkeypatch
 def test_cache_keeps_decisions_apart(world):
     calls = []
     text, owner = world.stored
-    matcher = exact(Match(id=world.other), calls=calls)
-    capabilities = [*world.base.capabilities, matcher]
+    capability = exact(Match(id=world.other), calls=calls)
+    capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
-        # snap() resolves the same text without the matcher.
+        # snap() resolves the same text without the capability.
         assert resolver.snap(query=world.typo, candidates=[text]) == owner
         assert resolver.resolve(text).status is AMBIGUOUS
         assert resolver.snap(query=world.typo, candidates=[text]) == owner
@@ -1178,10 +1195,10 @@ def test_cache_keeps_decisions_apart(world):
         assert world.base.resolve_id(text) == owner
 
 
-def test_explain_names_the_matcher_without_asking_again(world):
+def test_explain_names_the_capability_without_asking_again(world):
     calls = []
-    matcher = inexact(Match(id=world.other, score=0.97), name="org-model", calls=calls)
-    capabilities = [*world.base.capabilities, matcher]
+    capability = inexact(near(0.97, id=world.other), name="org-model", calls=calls)
+    capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
         for text in (UNKNOWN, world.typo):
             calls.clear()
@@ -1202,9 +1219,9 @@ def test_explain_names_the_matcher_without_asking_again(world):
 # Entry points
 
 
-def test_every_lookup_method_uses_matchers(world):
-    matcher = exact(Match(id=world.other))
-    capabilities = [*world.base.capabilities, matcher]
+def test_every_lookup_method_uses_capabilities(world):
+    capability = exact(Match(id=world.other))
+    capabilities = [*world.base.capabilities, capability]
     with (
         world.base.variant(capabilities=capabilities) as resolver,
         rk.override(resolver),
@@ -1234,16 +1251,16 @@ def test_bulk_agrees_with_resolve(world, filtered):
         "",
         "n/a",
     ]
-    for matcher in (
+    for capability in (
         exact(),
         exact(Match(id=world.other)),
         exact(Match(id="nowhere/1")),
         rejects(),
-        inexact(Match(id=world.other, score=0.9)),
-        inexact(Match(id=world.other, score=0.5)),
-        exact(Match(id=world.other, score=1)),
+        inexact(near(0.9, id=world.other)),
+        inexact(near(0.5, id=world.other)),
+        exact(near(1, id=world.other)),
     ):
-        capabilities = [*world.base.capabilities, matcher]
+        capabilities = [*world.base.capabilities, capability]
         with world.base.variant(capabilities=capabilities) as resolver:
             rows = resolver.bulk(values=texts, context=context, on_error="null").source
             for text, row in zip(texts, rows, strict=True):
@@ -1252,7 +1269,7 @@ def test_bulk_agrees_with_resolve(world, filtered):
                     assert row.explain().entity_id == row.entity_id
 
 
-def test_a_fingerprint_refuses_a_matcher(world):
+def test_a_fingerprint_refuses_a_capability(world):
     capabilities = [*world.base.capabilities, exact()]
     with world.base.variant(capabilities=capabilities) as resolver:
         for call in (resolver.fingerprint, resolver.snapshot):
@@ -1260,21 +1277,25 @@ def test_a_fingerprint_refuses_a_matcher(world):
                 call()
 
 
-def test_profile_shows_matchers_and_the_threshold():
-    selection = [DefaultMatching(), exact(), inexact()]
+def test_profile_shows_capabilities_and_the_threshold():
+    register = exact(version="2", overrides_stored=True)
+    selection = [DefaultMatching(), register, inexact()]
     with Resolver.from_records(
         ROWS, id="key", name="name", cache=False, warm=False, capabilities=selection
     ) as resolver:
         profile = resolver.profile
         domain = profile.for_domain("custom")
         assert domain.threshold == 0.7
-        assert [(m.name, m.evidence, m.accept_from) for m in domain.matchers] == [
-            ("register", "exact", None),
-            ("model", "inexact", 0.8),
-        ]
-        assert profile.custom_matching.enabled
+        assert [
+            (one.name, one.version, one.methods, one.overrides_stored)
+            for one in domain.custom
+        ] == [("register", "2", ("match",), True), ("model", None, ("search",), False)]
+        assert domain.custom[0].settings["batch_size"] == 256
+        with pytest.raises(TypeError):
+            domain.custom[0].settings["batch_size"] = 1
+        assert profile.custom_capabilities.enabled
         with resolver.variant(capabilities=[DefaultMatching()]) as plain:
-            assert not plain.profile.custom_matching.enabled
+            assert not plain.profile.custom_capabilities.enabled
 
 
 def test_names(world):
@@ -1311,119 +1332,146 @@ def test_names_needs_an_open_resolver():
         {"name": 3},
         {"code": "KEN"},
         {"code": ("iso3", "")},
-        {"id": "a/b", "score": 1.1},
-        {"id": "a/b", "score": float("nan")},
-        {"id": "a/b", "score": True},
     ],
 )
-def test_invalid_match(fields):
+def test_invalid_reference(fields):
     with pytest.raises(ValueError):
         Match(**fields)
+    with pytest.raises(ValueError):
+        Candidate(**fields, score=0.5)
+
+
+@pytest.mark.parametrize("score", [1.1, -0.1, float("nan"), True, None])
+def test_invalid_score(score):
+    with pytest.raises(ValueError):
+        Candidate(id="a/b", score=score)
+
+
+class _Match(Capability):
+    def match(self, question):
+        return None
+
+
+def _open(*capabilities, **options) -> Resolver:
+    return Resolver.from_records(
+        ROWS,
+        id="key",
+        name="name",
+        cache=False,
+        warm=False,
+        capabilities=capabilities,
+        **options,
+    )
 
 
 @pytest.mark.parametrize(
-    "fields",
+    ("attribute", "value"),
     [
-        {"evidence": "inexact"},
-        {"evidence": "inexact", "accept_from": 2},
-        {"evidence": "exact", "accept_from": 0.5},
-        {"evidence": "certain"},
-        {"evidence": "exact", "batch_size": 0},
-        {"evidence": "exact", "version": ""},
-        {"evidence": "exact", "name": " "},
+        ("name", " "),
+        ("name", None),
+        ("version", ""),
+        ("version", 2),
+        ("batch_size", 0),
+        ("batch_size", True),
+        ("hint_keys", {"sector": 1}),
+        ("hint_keys", "sector"),
+        ("hint_keys", frozenset({" "})),
+        ("overrides_stored", "yes"),
     ],
 )
-def test_invalid_matcher(fields):
-    with pytest.raises(ValueError):
-        Matcher(**{"name": "m", "function": fixed(), **fields})
+def test_invalid_attribute(attribute, value):
+    kind = type("Odd", (_Match,), {attribute: value})
+    with pytest.raises((TypeError, ValueError), match=attribute.split("_")[0]):
+        _open(kind())
 
 
-async def _coroutine(questions):
-    await asyncio.sleep(0)
-    return []
+class _AsyncMatch(Capability):
+    async def match(self, question):
+        await asyncio.sleep(0)
 
 
-async def _generator(questions):
-    yield []
+class _AsyncBulk(Capability):
+    async def search_bulk(self, questions):
+        yield {}
 
 
-class _AsyncCallable:
-    async def __call__(self, questions):
-        return []
+class _Misspelt(Capability):
+    def macth(self, question):
+        return None
 
 
-@pytest.mark.parametrize(
-    "function",
-    [_coroutine, _generator, _AsyncCallable(), functools.partial(_coroutine)],
-)
-def test_async_function_is_refused_on_opening(function):
-    matcher = Matcher("slow", function, evidence="exact")
-    with pytest.raises(TypeError, match="async"):
-        Resolver.from_records(
-            ROWS,
-            id="key",
-            name="name",
-            cache=False,
-            capabilities=[DefaultMatching(), matcher],
-        )
+@pytest.mark.parametrize("kind", [_AsyncMatch, _AsyncBulk, _Misspelt, Capability])
+def test_a_class_that_cannot_answer_is_refused_on_opening(kind):
+    with pytest.raises(TypeError):
+        _open(kind())
 
 
 @pytest.mark.parametrize(
     "selection",
     [
-        [exact()],
-        [DefaultMatching(), exact(), exact()],
-        [DefaultMatching(), exact(), inexact(name="register")],
-        [DefaultMatching(), *[same := exact(), ForDomain("custom", [same])]],
+        [_Match(), same := exact(), same],
+        [same, ForDomain("custom", [same])],
     ],
 )
-def test_bad_selection_fails_on_opening(selection):
-    with pytest.raises(ValueError):
-        Resolver.from_records(
-            ROWS, id="key", name="name", cache=False, capabilities=selection
-        )
+def test_one_object_cannot_be_declared_twice(selection):
+    with pytest.raises(ValueError, match="Duplicate"):
+        _open(*selection)
+
+
+def test_objects_with_one_name_are_told_apart():
+    selection = exact(Match(id="custom/A17")), exact(Match(id="custom/B28"))
+    with _open(*selection) as resolver:
+        custom = resolver.profile.for_domain("custom").custom
+        assert [one.name for one in custom] == ["register", "register#2"]
+        card = resolver.resolve(UNKNOWN).explain()
+        assert card.status is AMBIGUOUS
+        assert "register#2" in card.as_text()
+    # A numbered name can already be the name of another object, which still answers.
+    taken = exact(Match(id="custom/B28"), "register#2")
+    silent = [exact(), exact()]
+    for selection in ([*silent, taken], [taken, *silent]):
+        with _open(*selection) as resolver:
+            custom = resolver.profile.for_domain("custom").custom
+            assert {one.name for one in custom} == {
+                "register",
+                "register#2",
+                "register#3",
+            }
+            assert resolver.resolve_id(UNKNOWN) == "custom/B28"
 
 
 # The documented examples
 
-GUIDE = Path(__file__).parents[2] / "docs/how-to/match-with-your-own-function.md"
+GUIDE = Path(__file__).parents[2] / "docs/how-to/write-your-own-capability.md"
 
 
 def _embed(texts: list[str]) -> np.ndarray:
-    """A stand-in for a model: a description lies midway between what it means."""
-    meanings = {
-        "the lender on H Street": ["World Bank"],
-        "the regional lender": ["African Development Bank", "Asian Development Bank"],
-    }
+    """A stand-in for a model that knows what one description means."""
 
-    def unit(vector: np.ndarray) -> np.ndarray:
-        return vector / (np.linalg.norm(vector) or 1)
+    def vector(name: str) -> np.ndarray:
+        name = "World Bank" if name == "the lender on H Street" else name
+        found = np.random.default_rng(crc32(name.encode())).normal(size=64)
+        return found / np.linalg.norm(found)
 
-    def spell(name: str) -> np.ndarray:
-        codes = [ord(char) % 256 for char in name]
-        return unit(np.bincount(codes, minlength=256))
-
-    return np.array(
-        [unit(sum(map(spell, meanings.get(text, [text])))) for text in texts]
-    )
+    return np.array([vector(text) for text in texts])
 
 
 class _Response:
-    def __init__(self, rows: list[dict[str, str]]) -> None:
+    def __init__(self, rows: list[dict[str, str | None]]) -> None:
         self._rows = rows
 
     def raise_for_status(self) -> None:
         pass
 
-    def json(self) -> list[dict[str, str]]:
+    def json(self) -> list[dict[str, str | None]]:
         return self._rows
 
 
 class _Client:
-    """A stand-in for an HTTP client whose service knows two texts."""
+    """A stand-in for an HTTP client whose service knows one company."""
 
-    def __init__(self, *, base_url: str, timeout: float) -> None:
-        pass
+    def __init__(self, *, base_url: str, headers: dict[str, str], timeout: float):
+        assert headers == {"Authorization": "Bearer secret"}
 
     def __enter__(self) -> Self:
         return self
@@ -1433,14 +1481,14 @@ class _Client:
 
     def post(self, url: str, json: dict[str, list[str]]) -> _Response:
         assert url == "/lookup"
-        known = {"KE-77-X": {"iso3": "KEN"}, "WB-1": {"name": "World Bank"}}
-        return _Response(
-            [{"query": name, **known.get(name, {})} for name in json["names"]]
-        )
+        known = {"Safaricom": "KEN"}
+        return _Response([{"iso3": known.get(name)} for name in json["names"]])
 
 
-def test_the_guide_prints_what_it_says(monkeypatch, capsys):
+def test_the_guide_prints_what_it_says(monkeypatch, capsys, tmp_path):
     """Run the Python blocks of the guide in order, as a reader would."""
+    monkeypatch.setenv("REGISTER_TOKEN", "secret")
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     for name, member in {
         "httpx": {"Client": _Client},
         "my_model": {"embed": _embed},
@@ -1456,7 +1504,16 @@ def test_the_guide_prints_what_it_says(monkeypatch, capsys):
         # The blank lines make a traceback point at the line in the guide.
         source = "\n" * text.count("\n", 0, block.start(1)) + block[1]
         exec(compile(source, str(GUIDE), "exec"), namespace)
-        said += re.findall(r"^ *print\(.*\)  # (.*)$", source, re.M)
+        said += re.findall(r"^ *print\(.*?\)(?:  # (.*))?$", source, re.M)
+    printed = capsys.readouterr().out.splitlines()
+    # A call without a comment prints something that the guide does not quote.
+    assert [p if s else "" for p, s in zip(printed, said, strict=True)] == said
 
-    assert {"registration", "register", "similar"} <= namespace.keys()
-    assert capsys.readouterr().out.splitlines() == said
+    # The guide defines this class and does not use it.
+    register = namespace["Register"]
+    assert isinstance(register, type)
+    with Resolver.auto(
+        domains=["geo"], warm=False, capabilities=[register("https://register.test")]
+    ) as resolver:
+        rows = resolver.bulk(values=["Safaricom", "zzqx"], to=None)
+        assert [row.entity_id for row in rows] == ["country/KEN", None]

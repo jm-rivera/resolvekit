@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
-from inspect import isasyncgenfunction, iscoroutinefunction
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, fields, is_dataclass, replace
+from itertools import count
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
@@ -15,15 +15,15 @@ from resolvekit.capabilities._declarations import (
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
-    Matcher,
     PreferTypes,
     freeze_capabilities,
+    is_custom,
 )
 from resolvekit.capabilities._profile import (
     Availability,
+    CapabilityProfile,
     DomainProfile,
     Feature,
-    MatcherProfile,
     ResolverProfile,
     ResolverSettings,
 )
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import DomainPack
 
 __all__ = [
-    "BoundMatcher",
+    "BoundCapability",
     "CompiledCapabilities",
     "DomainAvailability",
     "DomainPlan",
@@ -46,7 +46,7 @@ __all__ = [
 
 type Matching = type[ExactMatching] | type[FullTextSearch] | type[FuzzyMatching]
 
-_DEFAULT_MATCHERS: tuple[Matching, ...] = (ExactMatching, FullTextSearch, FuzzyMatching)
+_DEFAULT_METHODS: tuple[Matching, ...] = (ExactMatching, FullTextSearch, FuzzyMatching)
 _RULES = (PreferTypes,)
 
 
@@ -76,11 +76,31 @@ class DomainPlan:
 
 
 @dataclass(frozen=True, slots=True)
-class BoundMatcher:
-    """A custom matcher and the domains in which its answers are looked up."""
+class BoundCapability:
+    """A custom capability and the domains in which its answers are looked up.
 
-    matcher: Matcher
+    Attributes:
+        capability: The object in the selection. What the resolver asks is what its
+            ``open()`` yields.
+        label: Its name in results. A second one with the same name gets ``#2``.
+        domains: The domains in which its answers count.
+        path: Where the selection declares it, for messages.
+    """
+
+    capability: Capability
+    label: str
     domains: frozenset[str]
+    path: str
+
+    @property
+    def settings(self) -> dict[str, object]:
+        """The fields of the dataclass, with their values."""
+        if not is_dataclass(self.capability):
+            return {}
+        return {
+            one.name: getattr(self.capability, one.name)
+            for one in fields(self.capability)
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +109,13 @@ class CompiledCapabilities:
 
     plans: Mapping[str, DomainPlan]
     profile: ResolverProfile
-    matchers: tuple[BoundMatcher, ...] = ()
+    custom: tuple[BoundCapability, ...] = ()
+
+    def hint_keys(self, domains: Collection[str]) -> frozenset[str]:
+        """The hints that custom capabilities read in any of *domains*."""
+        return frozenset().union(
+            *(b.capability.hint_keys for b in self.custom if b.domains & set(domains))
+        )
 
     @property
     def identity(self) -> tuple[tuple[object, ...], ...]:
@@ -100,9 +126,9 @@ class CompiledCapabilities:
                 ("pack_default",)
                 if plan.opaque_default
                 else tuple(
-                    matcher().type
-                    for matcher in _DEFAULT_MATCHERS
-                    if plan.includes(matcher)
+                    capability().type
+                    for capability in _DEFAULT_METHODS
+                    if plan.includes(capability)
                 )
             )
             # Present only when set, so other resolvers keep their fingerprint.
@@ -119,15 +145,43 @@ class CompiledCapabilities:
             for kind in plan.preferred_types
         )
 
+    def _custom_profiles(
+        self, domain: str, methods: Mapping[str, tuple[str, ...]]
+    ) -> tuple[CapabilityProfile, ...]:
+        return tuple(
+            CapabilityProfile(
+                name=bound.label,
+                version=bound.capability.version,
+                methods=methods[bound.label],
+                overrides_stored=bound.capability.overrides_stored,
+                batch_size=bound.capability.batch_size,
+                hint_keys=frozenset(bound.capability.hint_keys),
+                settings=MappingProxyType(bound.settings),
+                declaration=bound.path,
+            )
+            for bound in self.custom
+            if domain in bound.domains
+        )
+
     def profile_for(
         self,
         packs: Mapping[str, DomainPack],
         *,
         settings: ResolverSettings | None = None,
         decision_policies: Mapping[str, DecisionPolicy] | None = None,
+        methods: Mapping[str, tuple[str, ...]] | None = None,
     ) -> ResolverProfile:
-        """Add the settings and each effective pack's score basis and threshold."""
-        profiles = dict(self.profile.domains)
+        """Add what is known only once the packs are open.
+
+        That is the settings, the score basis and threshold of each effective pack,
+        and the *methods* of each custom capability, by its label.
+        """
+        profiles = {
+            domain: replace(
+                profile, custom=self._custom_profiles(domain, methods or {})
+            )
+            for domain, profile in self.profile.domains.items()
+        }
         for domain, pack in packs.items():
             scorer = pack.scorer
             policy = (
@@ -195,7 +249,10 @@ def _locate_capabilities(
                 located.append(_Located(declaration, path, domain))
 
     visit(freeze_capabilities(capabilities), "capabilities", None)
-    if located and all(type(item.declaration) in _RULES for item in located):
+    if located and all(
+        type(item.declaration) in _RULES or is_custom(item.declaration)
+        for item in located
+    ):
         located.append(_Located(DefaultMatching(), "DefaultMatching (implied)"))
     return tuple(located)
 
@@ -219,7 +276,9 @@ def _effective_matching(
     """The matching declarations of the domain's own scope, or the unscoped ones."""
     scoped, unscoped = [], []
     for located in selection:
-        if type(located.declaration) not in (*_RULES, Matcher):
+        if type(located.declaration) not in _RULES and not is_custom(
+            located.declaration
+        ):
             (unscoped if located.domain is None else scoped).append(located)
     # Expand both, so that an overridden selection is still checked.
     unscoped_methods = _expand_matching(unscoped, domain)
@@ -235,52 +294,87 @@ def _expand_matching(selection: list[_Located], domain: str) -> dict[Matching, s
     for located in selection:
         declaration, path = located.declaration, located.path
         if type(declaration) is DefaultMatching:
-            for matching in _DEFAULT_MATCHERS:
+            for matching in _DEFAULT_METHODS:
                 _add_matching(
                     methods, matching, f"{path} → {matching.__name__}", domain
                 )
-        elif type(declaration) in _DEFAULT_MATCHERS:
+        elif type(declaration) in _DEFAULT_METHODS:
             _add_matching(methods, cast(Matching, type(declaration)), path, domain)
         else:
             raise TypeError(f"Unsupported capability at {path}")
     return methods
 
 
-def _bind_matchers(
+def _check_custom(capability: Capability, path: str) -> None:
+    """Check what the author of a capability sets, before it is opened."""
+    if not isinstance(capability.name, str) or not capability.name.strip():
+        raise ValueError(f"{path} requires a nonempty name")
+    version = capability.version
+    if version is not None and (not isinstance(version, str) or not version.strip()):
+        raise ValueError(f"{path} requires a nonempty version, or None")
+    if type(capability.overrides_stored) is not bool:
+        raise TypeError(f"overrides_stored of {path} must be True or False")
+    if type(capability.batch_size) is not int or capability.batch_size < 1:
+        raise ValueError(f"{path} requires a positive integer batch_size")
+    keys = capability.hint_keys
+    if not isinstance(keys, (set, frozenset)) or not all(
+        isinstance(key, str) and key.strip() for key in keys
+    ):
+        raise TypeError(f"hint_keys of {path} must be a set of nonempty strings")
+
+
+def _bind_custom(
     selection: tuple[_Located, ...], domains: Mapping[str, DomainAvailability]
-) -> tuple[BoundMatcher, ...]:
-    """Group the domains of each matcher, so that it is asked once."""
-    bound: dict[str, tuple[_Located, set[str]]] = {}
+) -> tuple[BoundCapability, ...]:
+    """Group the domains of equal capabilities, and give each group a label."""
+    groups: list[tuple[_Located, set[str]]] = []
     for located in selection:
-        matcher = located.declaration
-        if type(matcher) is not Matcher:
+        if not is_custom(located.declaration):
             continue
-        for function in (matcher.function, getattr(matcher.function, "__call__", None)):  # noqa: B004 - an instance may define an async __call__
-            if iscoroutinefunction(function) or isasyncgenfunction(function):
-                raise TypeError(
-                    f"Matcher {matcher.name!r} at {located.path} uses an async "
-                    "function; pass a function that returns its matches directly"
-                )
-        first, scope = bound.setdefault(matcher.name, (located, set()))
+        if type(located.declaration) is Capability:
+            raise TypeError(f"Unsupported capability at {located.path}")
+        _check_custom(located.declaration, located.path)
         added = {domain for domain in domains if located.applies_to(domain)}
-        if first.declaration is not matcher or scope & added:
-            raise ValueError(
-                f"Duplicate matcher {matcher.name!r}: {first.path} and {located.path}"
-            )
-        scope |= added
-    return tuple(
-        BoundMatcher(cast(Matcher, located.declaration), frozenset(scope))
-        for located, scope in bound.values()
-    )
+        for first, scope in groups:
+            if first.declaration == located.declaration:
+                if scope & added:
+                    raise ValueError(f"Duplicate: {first.path} and {located.path}")
+                scope.update(added)
+                break
+        else:
+            groups.append((located, added))
+    names = {located.declaration.name for located, _ in groups}
+    used: set[str] = set()
+    bound = []
+    for located, scope in groups:
+        label = name = located.declaration.name
+        # A numbered label must not be the name of another capability.
+        numbered = (f"{name}#{number}" for number in count(2))
+        while label in used or (label != name and label in names):
+            label = next(numbered)
+        used.add(label)
+        bound.append(
+            BoundCapability(located.declaration, label, frozenset(scope), located.path)
+        )
+    return tuple(bound)
 
 
 def compile_capabilities(
     capabilities: tuple[Capability, ...],
     domains: Mapping[str, DomainAvailability],
 ) -> CompiledCapabilities:
-    """Validate matching against store facts before building sources or policies."""
+    """Validate matching against store facts before building sources or policies.
+
+    Raises:
+        ValueError: If the selection is empty or not valid for these domains.
+    """
+    if not capabilities:
+        raise ValueError(
+            "capabilities is empty. Leave it out for the default matching, or list at "
+            "least one capability, such as DefaultMatching()"
+        )
     selection = _locate_capabilities(capabilities, domains)
-    matchers = _bind_matchers(selection, domains)
+    custom = _bind_custom(selection, domains)
     plans = {}
     profiles = {}
     for domain, availability in domains.items():
@@ -314,17 +408,17 @@ def compile_capabilities(
                 True,
                 "Uses independent prefix, token and optional fuzzy retrieval over stored names",
             ),
-            custom_matching=Feature(
+            custom_capabilities=Feature(
                 True,
                 "available",
-                bool(matchers),
+                bool(custom),
                 "Used by resolve(), bulk(), parse(), parse_bulk() and the methods "
                 "built on them. suggest(), snap(), "
                 "from_system= lookups, diagnostics, group labels and country= names "
-                "in a context never use a matcher",
+                "in a context never use one",
             ),
         ),
-        matchers,
+        custom,
     )
 
 
@@ -342,23 +436,11 @@ def _compile_domain(
         (item.path for item in matching if type(item.declaration) is FullTextSearch),
         None,
     )
-    matchers = tuple(
-        MatcherProfile(
-            located.declaration.name,
-            located.declaration.evidence,
-            located.declaration.accept_from,
-            located.declaration.version,
-            located.path,
-        )
-        for located in selection
-        if isinstance(located.declaration, Matcher)
-    )
-
     if not availability.supports_selection:
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
                 f"Domain {domain!r} supports only DefaultMatching(), "
-                "with an optional PreferTypes and Matcher"
+                "with an optional PreferTypes and capabilities of your own"
             )
         unknown = Feature(
             None,
@@ -378,7 +460,6 @@ def _compile_domain(
                 availability.code_systems_complete,
                 preferred_types=types,
                 preference_declaration=types_path,
-                matchers=matchers,
             ),
         )
 
@@ -393,8 +474,6 @@ def _compile_domain(
             detail += f" Full-text index missing for {declarations[FullTextSearch]}."
         if fuzzy.declaration and not fuzzy.enabled:
             detail += f" {fuzzy.reason} ({fuzzy.declaration})."
-        if matchers:
-            detail += " A Matcher adds to built-in matching, so also select DefaultMatching()."
         raise ValueError(f"Domain {domain!r} has no candidate generator.{detail}")
 
     if availability.fts == "unavailable" and explicit_fulltext is not None:
@@ -428,7 +507,6 @@ def _compile_domain(
         code_systems_complete=availability.code_systems_complete,
         preferred_types=types,
         preference_declaration=types_path,
-        matchers=matchers,
     )
     return plan, profile
 

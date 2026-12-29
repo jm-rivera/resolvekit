@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from resolvekit.capabilities import Matcher
+    from resolvekit.capabilities import Capability
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.catalogue.identity import fingerprint
     from resolvekit.core.catalogue.snapshot import Snapshot
@@ -40,9 +40,14 @@ def open_bundle(
     path: str | Path,
     *,
     strict: bool = False,
-    matchers: Sequence[Matcher] = (),
+    capability_types: Sequence[type[Capability]] = (),
 ) -> Resolver:
     """Open a verified portable bundle without discovery or downloads."""
     from resolvekit.core.catalogue.bundle import open_bundle as _open_bundle
 
-    return _open_bundle(cls, path, strict=strict, matchers=matchers)
+    return _open_bundle(
+        cls,
+        path,
+        strict=strict,
+        capability_types=capability_types,
+    )

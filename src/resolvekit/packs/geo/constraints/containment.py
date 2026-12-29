@@ -3,7 +3,8 @@
 from collections import deque
 from collections.abc import Set
 from copy import copy
-from typing import Self
+from dataclasses import dataclass
+from typing import Self, override
 
 from rapidfuzz.distance import OSA
 
@@ -27,6 +28,27 @@ from resolvekit.core.store import EntityStore
 from resolvekit.core.util.normalization import without_accents
 from resolvekit.packs.geo.sources.exact_code import find_code_owners
 from resolvekit.packs.geo.sources.optional_phrase import _split_phrases
+
+
+@dataclass(frozen=True, slots=True)
+class _Scope:
+    """What the context asks for.
+
+    Attributes:
+        hinted: The entities with the country code of the context.
+        countries: The parents that are countries, with the hinted ones.
+        groupings: The other parents.
+        members: The members of parents that are groups.
+    """
+
+    hinted: set[str]
+    countries: set[str]
+    groupings: set[str]
+    members: set[str]
+
+    def is_named_by(self, namesakes: set[str]) -> bool:
+        """Whether a text with these *namesakes* is the name of a parent."""
+        return not namesakes.isdisjoint(self.countries | self.groupings)
 
 
 class GeoContainmentConstraint(GroupConstraint):
@@ -85,6 +107,45 @@ class GeoContainmentConstraint(GroupConstraint):
         # Most groups have no record in the packs.
         return self._groups is not None and any(self._groups.container(parent_id))
 
+    @override
+    def _admitted(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> set[str] | None:
+        if self._max_depth is not None:
+            return None
+        scope = self._scope(context, store)
+        if scope is None:
+            return entity_ids
+        countries, groupings, members = scope.countries, scope.groupings, scope.members
+        found = _linked_below(countries, store)
+        if groupings:
+            found |= members
+            found |= _linked_below(
+                groupings | members, store, crossing_countries=groupings
+            )
+        # A parent is found when it links to itself, which does not place it.
+        parents = countries | groupings
+        for parent in parents & found:
+            if not self._is_contained(
+                parent,
+                countries=countries,
+                groupings=groupings,
+                members=members,
+                store=store,
+            ):
+                found.remove(parent)
+        return entity_ids & (found | scope.hinted)
+
+    @override
+    def _named(
+        self, query: Query, context: ResolutionContext, store: EntityStore
+    ) -> set[str] | None:
+        scope = self._scope(context, store)
+        if scope is None:
+            return None
+        namesakes = set(store.lookup_name_exact(query.normalized.normalized))
+        return namesakes if scope.is_named_by(namesakes) else None
+
     def apply(
         self,
         query: Query,
@@ -93,40 +154,15 @@ class GeoContainmentConstraint(GroupConstraint):
         store: EntityStore,
         trace: TraceSink,
     ) -> list[Candidate]:
-        hinted = self._hinted_countries(context, store)
-        parent_ids = hinted.union(context.parent_ids or ())
-        if not parent_ids:
+        scope = self._scope(context, store)
+        if scope is None:
             return candidates
 
-        countries: set[str] = set()
-        groupings: set[str] = set()
-        members: set[str] = set()
-        for reference in parent_ids:
-            parent_id = reference
-            published = False
-            # The country hint names a country, which is no group.
-            if self._groups is not None and reference in (context.parent_ids or ()):
-                container = self._groups.container(reference)
-                parent_id = container.place or reference
-                for group in container.groups:
-                    groupings.update((group.id, *group.entities))
-                    members |= self._groups.member_ids(group, context.as_of)
-                    published = group.list.shipped
-            if published:
-                continue
-            # The user's own data can link members to a place, which stays a place.
-            if counts_country_links(self._type_of(parent_id, store)):
-                countries.add(parent_id)
-            else:
-                groupings.add(parent_id)
-        if self._groups is not None:
-            for one in groupings:
-                members |= self._groups.linked_across_packs(one, context.as_of)
-
+        hinted = scope.hinted
         result = []
         filtered_count = 0
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        names_parent = not namesakes.isdisjoint(countries | groupings)
+        names_parent = scope.is_named_by(namesakes)
         accepted = hinted and _named_by(query, hinted, namesakes, store)
 
         for candidate in candidates:
@@ -135,9 +171,9 @@ class GeoContainmentConstraint(GroupConstraint):
                 or (candidate.entity_id in hinted and _matched_elsewhere(candidate))
                 or self._is_contained(
                     candidate.entity_id,
-                    countries=countries,
-                    groupings=groupings,
-                    members=members,
+                    countries=scope.countries,
+                    groupings=scope.groupings,
+                    members=scope.members,
                     store=store,
                 )
             )
@@ -162,6 +198,40 @@ class GeoContainmentConstraint(GroupConstraint):
         )
 
         return result
+
+    def _scope(self, context: ResolutionContext, store: EntityStore) -> _Scope | None:
+        """Return what the context asks for, or None if nothing is to be filtered.
+
+        A country code that no record has does not filter.
+        """
+        hinted = self._hinted_countries(context, store)
+        if not hinted and not context.parent_ids:
+            return None
+        countries: set[str] = set()
+        groupings: set[str] = set()
+        members: set[str] = set()
+        for reference in hinted.union(context.parent_ids or ()):
+            parent_id = reference
+            published = False
+            # The country hint names a country, which is no group.
+            if self._groups is not None and reference in (context.parent_ids or ()):
+                container = self._groups.container(reference)
+                parent_id = container.place or reference
+                for group in container.groups:
+                    groupings.update((group.id, *group.entities))
+                    members |= self._groups.member_ids(group, context.as_of)
+                    published = group.list.shipped
+            if published:
+                continue
+            # The user's own data can link members to a place, which stays a place.
+            if counts_country_links(self._type_of(parent_id, store)):
+                countries.add(parent_id)
+            else:
+                groupings.add(parent_id)
+        if self._groups is not None:
+            for one in groupings:
+                members |= self._groups.linked_across_packs(one, context.as_of)
+        return _Scope(hinted, countries, groupings, members)
 
     @staticmethod
     def _hinted_countries(context: ResolutionContext, store: EntityStore) -> set[str]:
@@ -244,6 +314,36 @@ class GeoContainmentConstraint(GroupConstraint):
         return False, 0
 
 
+def _linked_below(
+    parents: set[str],
+    store: EntityStore,
+    *,
+    crossing_countries: Set[str] | None = None,
+) -> set[str]:
+    """Return what ``contained_in`` links place below any of *parents*.
+
+    With *crossing_countries*, a link between two countries counts only if it leads to
+    one of these.
+    """
+    found: set[str] = set()
+    level = parents
+    while level:
+        links = store.bulk_get_reverse_relations(level, "contained_in")
+        below = {source for sources in links.values() for source in sources}
+        if crossing_countries is not None:
+            types = store.entity_types_by_id(below | links.keys())
+            below = {
+                source
+                for target, sources in links.items()
+                for source in sources
+                if target in crossing_countries
+                or not is_country_link(types.get(source), types.get(target))
+            }
+        level = below - found
+        found |= below
+    return found
+
+
 def _named_by(
     query: Query, countries: set[str], namesakes: set[str], store: EntityStore
 ) -> set[str]:
@@ -270,7 +370,7 @@ def _named_by(
 
 
 def _matched_elsewhere(candidate: Candidate) -> bool:
-    """Whether a custom matcher chose the entity, whatever the text is.
+    """Whether a custom capability chose the entity, whatever the text is.
 
     A candidate from the stored names has no evidence yet when it is checked.
     """

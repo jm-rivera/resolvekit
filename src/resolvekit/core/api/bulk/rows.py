@@ -47,7 +47,7 @@ from resolvekit.core.errors import (
     ResolutionError,
     ResolverError,
     UnknownCodeSystemError,
-    _matcher_hint,
+    _capability_hint,
     _resolution_error,
 )
 from resolvekit.core.linking.exact_code import check_deadline
@@ -63,13 +63,13 @@ from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit.core.model import EntityRecord
-    from resolvekit.core.model.matcher_answers import RowAnswers
+    from resolvekit.core.model.capability_answers import RowAnswers
 
 # The context of a row, its cache key, and the error of a parent group whose list
 # starts after the date of the row.
 type _RowContext = tuple[Any, Any, GroupCoverageError | None]
-# Resolver._ask_matchers, passed only when the resolver has custom matchers.
-type _AskMatchers = Callable[..., list[RowAnswers | None]]
+# Resolver._ask_capabilities, passed only when the resolver has custom capabilities.
+type _AskCapabilities = Callable[..., list[RowAnswers | None]]
 
 # The context keys that hold several values.
 _LISTED_KEYS = frozenset({"entity_types", "parent_ids"})
@@ -93,18 +93,21 @@ def check_bulk_context(
             next to such a key.
     """
     items = context.items() if isinstance(context, dict) else ()
-    columns = [key for key, value in items if _is_per_row_value(value)]
+    columns = [key for key, value in items if _varies(key, value)]
     check_context_keys(context, resolver=resolver, domains=domains, columns=columns)
-    for key, value in items:
-        if key in columns or not isinstance(value, (list, tuple)):
+    hints = dict(items).get("hints")
+    hints = hints.items() if isinstance(hints, dict) else ()
+    named = [(repr(key), key in _LISTED_KEYS, value) for key, value in items]
+    named += [(f"'hints'][{key!r}", False, value) for key, value in hints]
+    for name, listed, value in named:
+        if _is_per_row_value(value) or not isinstance(value, (list, tuple)):
             continue
         nested = any(isinstance(v, (list, tuple, set, frozenset)) for v in value)
-        if key not in _LISTED_KEYS or nested:
+        if not listed or nested:
             raise ValueError(
-                f"context[{key!r}] is a {type(value).__name__}, which is one value "
+                f"context[{name}] is a {type(value).__name__}, which is one value "
                 "for every row. To give one value for each row, pass a pandas or "
-                "Polars Series, or a NumPy array: "
-                f"context={{{key!r}: pd.Series([...])}}"
+                f"Polars Series, or a NumPy array: context[{name}] = pd.Series([...])"
             )
     if columns and crosswalk is not None:
         raise ValueError(
@@ -112,6 +115,27 @@ def check_bulk_context(
             "remove either crosswalk= or the per-row context column(s)"
         )
     return bool(columns)
+
+
+def _varies(key: str, value: Any) -> bool:
+    """Return whether a key of the context, or a hint in it, has a value per row."""
+    if key == "hints" and isinstance(value, dict):
+        return any(map(_is_per_row_value, value.values()))
+    return _is_per_row_value(value)
+
+
+def _hint_rows(hints: dict[str, Any], n: int) -> list[dict[str, Any]]:
+    """Return the hints of each row, without the keys that the row leaves empty."""
+    fixed, columns = _context_columns(hints, n)
+    return [
+        fixed
+        | {
+            key: value
+            for key, value in zip(columns, values, strict=True)
+            if value is not None
+        }
+        for values in zip(*columns.values(), strict=True)
+    ]
 
 
 def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
@@ -131,7 +155,9 @@ def _context_columns(
     fixed = {}
     columns = {}
     for key, value in context.items():
-        if _is_per_row_value(value):
+        if key == "hints" and _varies(key, value) and isinstance(value, dict):
+            columns[key] = _hint_rows(value, n)
+        elif _is_per_row_value(value):
             columns[key] = _extract_scalar_list(value, n, key)
         else:
             # Row memoization assumes one stable set of fixed hints per call.
@@ -198,7 +224,7 @@ def _settle(
         return chosen
     if on_no_match == "raise":
         message = f"no match for {decision.query_text or str(original)!r}"
-        hint = _matcher_hint(decision)
+        hint = _capability_hint(decision)
         cause = decision._cause.error if decision._cause is not None else None
         if isinstance(cause, GroupCoverageError):
             message = f"{message}: {cause}"
@@ -258,7 +284,7 @@ def _crosswalk_results(
 
 
 def _ask_ahead(
-    ask: _AskMatchers,
+    ask: _AskCapabilities,
     items: list[Any],
     *,
     domains: frozenset[str] | None,
@@ -267,7 +293,7 @@ def _ask_ahead(
     fixed_context: Any,
     deadline: float | None,
 ) -> dict[Hashable, RowAnswers | None]:
-    """Ask the custom matchers about every distinct row, keyed as in the row loop.
+    """Ask the custom capabilities about every distinct row, keyed as in the row loop.
 
     A row that cannot be prepared is left out. The row loop reports its error.
     When *deadline* passes there are no answers, and the row loop reports the
@@ -326,7 +352,7 @@ def _resolve_rows(
     include_entity: bool,
     on_error: str,
     crosswalk: Crosswalk | None,
-    ask_matchers: _AskMatchers | None = None,
+    ask_capabilities: _AskCapabilities | None = None,
     policy: MatchPolicy | None = None,
     timeout: float | None = None,
     call_deadline: float | None = None,
@@ -342,14 +368,16 @@ def _resolve_rows(
     row_budget = resolver._lookup_timeout(None) if call_deadline is None else None
     if row_budget is not None:
         timeout = row_budget
-    # The matchers need the context before any row has a time budget.
+    # The capabilities need the context before any row has a time budget.
     shared_deadline = call_deadline if row_budget is None else math.inf
     fixed_context, country_name = (
         _prepare_context(context, resolver=resolver, domains=domains)
         if columns is None
         else (None, None)
     )
-    if country_name is not None and (row_budget is None or ask_matchers is not None):
+    if country_name is not None and (
+        row_budget is None or ask_capabilities is not None
+    ):
         assert fixed_context is not None
         try:
             fixed_context = _with_resolved_country(
@@ -359,7 +387,7 @@ def _resolve_rows(
         except TimeoutError:
             if call_deadline is None:
                 raise
-            ask_matchers = None  # Every row that needs a lookup times out.
+            ask_capabilities = None  # Every row that needs a lookup times out.
     if error := _coverage_error(fixed_context, resolver):
         raise error
     typed_contexts: dict[Any, _RowContext] = {}
@@ -389,10 +417,10 @@ def _resolve_rows(
             typed_contexts[signature] = (validated, validated_key, uncovered)
         return typed_contexts[signature]
 
-    # Matchers run before the first row, so their time is not charged to any row.
+    # Capabilities run before the first row, so their time is not charged to any row.
     asked = (
         _ask_ahead(
-            ask_matchers,
+            ask_capabilities,
             items,
             domains=domains,
             reviewed=reviewed,
@@ -402,7 +430,7 @@ def _resolve_rows(
             fixed_context=fixed_context,
             deadline=call_deadline,
         )
-        if ask_matchers is not None
+        if ask_capabilities is not None
         else {}
     )
     seen: dict[str | tuple[str, Any], int] = {}
@@ -501,13 +529,13 @@ def _resolve_rows(
                     _self_ref=ref,
                     records=records,
                     **options,
-                    **({"matcher_answers": asked.get(key)} if asked else {}),
+                    **({"capability_answers": asked.get(key)} if asked else {}),
                 )
         except GroupCoverageError:
             raise  # The call has one date. No row is at fault.
         except Exception as exc:
-            if ask_matchers is not None and isinstance(exc, UnknownCodeSystemError):
-                raise  # The matcher names a code system that no domain has.
+            if ask_capabilities is not None and isinstance(exc, UnknownCodeSystemError):
+                raise  # The capability names a code system that no domain has.
             if (
                 resolving_fixed_country
                 # A parent that cannot be read is an error of the call.
@@ -654,7 +682,7 @@ def _bulk_dispatch(
     on_error: str = "raise",
     fill_value: str | None = None,
     crosswalk: Crosswalk | None = None,
-    ask_matchers: _AskMatchers | None = None,
+    ask_capabilities: _AskCapabilities | None = None,
     policy: MatchPolicy | None = None,
     timeout: float | None = None,
 ) -> Any:
@@ -664,7 +692,7 @@ def _bulk_dispatch(
         resolver: The resolver instance (duck-typed).
         to: Output of each row, or the compiled output of a view. ``None`` gives a
             :class:`BulkResult`.
-        ask_matchers: Asks the resolver's custom matchers about many rows. ``None``
+        ask_capabilities: Asks the resolver's custom capabilities about many rows. ``None``
             when it has none, or when ``from_system`` is set.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
@@ -707,7 +735,7 @@ def _bulk_dispatch(
         include_entity=target is not None,
         on_error=on_error,
         crosswalk=crosswalk,
-        ask_matchers=ask_matchers,
+        ask_capabilities=ask_capabilities,
         policy=policy,
         timeout=timeout,
         call_deadline=call_deadline,

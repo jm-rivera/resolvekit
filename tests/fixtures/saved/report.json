@@ -7,7 +7,7 @@
     "options": "b26e8b9d8adc81b144c5887c162ec1534cea292cc89ee0c016f9d801f082affd",
     "rules": "a660abfaa9bb064ff9c2d716381067c8bc4867092b8b9e4ede6952392ed60c39"
   },
-  "resolver_id": "sha256:ebac350927db91e113936e8f8c88b7ee8addae5f53c4976187aefeb4db8f866c",
+  "resolver_id": "sha256:37e15a17c13c868e01486c3aa516af527c9914b0a6a014d1b9a114b90d6df0c1",
   "provenance_issue": null,
   "rows": [
     {
@@ -40,12 +40,12 @@
         "reasons": [
           "exact_name_match"
         ],
-        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"parent_ids\":null}]",
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"hints\":[\"mapping\",{}],\"parent_ids\":null}]",
         "projection_evidence": "\"007\"",
         "projection_issue": null,
         "pack_failures": [],
         "error_detail": null,
-        "matchers": []
+        "capabilities": []
       },
       "passed": true,
       "reason": "expectation satisfied",
@@ -87,12 +87,12 @@
         "reasons": [
           "exact_name_match"
         ],
-        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"parent_ids\":null}]",
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"hints\":[\"mapping\",{}],\"parent_ids\":null}]",
         "projection_evidence": null,
         "projection_issue": null,
         "pack_failures": [],
         "error_detail": null,
-        "matchers": []
+        "capabilities": []
       },
       "passed": true,
       "reason": "expectation satisfied",
@@ -122,12 +122,12 @@
         "reasons": [
           "sentinel_blocked"
         ],
-        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"parent_ids\":null}]",
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"hints\":[\"mapping\",{}],\"parent_ids\":null}]",
         "projection_evidence": null,
         "projection_issue": null,
         "pack_failures": [],
         "error_detail": null,
-        "matchers": []
+        "capabilities": []
       },
       "passed": true,
       "reason": "expectation satisfied",
@@ -157,12 +157,12 @@
         "reasons": [
           "no_candidates"
         ],
-        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"parent_ids\":null}]",
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"hints\":[\"mapping\",{}],\"parent_ids\":null}]",
         "projection_evidence": null,
         "projection_issue": null,
         "pack_failures": [],
         "error_detail": null,
-        "matchers": []
+        "capabilities": []
       },
       "passed": true,
       "reason": "expectation satisfied",
@@ -218,7 +218,7 @@
         "projection_issue": null,
         "pack_failures": [],
         "error_detail": null,
-        "matchers": []
+        "capabilities": []
       },
       "passed": true,
       "reason": "all expected spans and links observed",
@@ -269,7 +269,7 @@
         "projection_issue": null,
         "pack_failures": [],
         "error_detail": null,
-        "matchers": []
+        "capabilities": []
       },
       "passed": true,
       "reason": "relevant identity within required ranks",
@@ -283,6 +283,6 @@
     }
   ],
   "evaluator_versions": [],
-  "evidence_id": "47b7385a94216260d3e04bceecf937c01ce4a656bffa9a95a70f85efbd5feb36",
-  "matchers": []
+  "evidence_id": "8ee4eb167575f26f54e55e6c285e983508e83886d7f1e15ff958cc5d7304605e",
+  "capabilities": []
 }

@@ -19,10 +19,6 @@ from resolvekit.capabilities import (
 from resolvekit.specs import Modules, Overlay
 
 
-class _CustomMatching(ExactMatching):
-    pass
-
-
 def test_recipe_freezes_python_lists_and_preserves_false_and_zero() -> None:
     modules = ["geo.countries", "geo.continents"]
     capabilities = [DefaultMatching(), PreferTypes("geo.country")]
@@ -70,10 +66,9 @@ def test_recipe_freezes_python_lists_and_preserves_false_and_zero() -> None:
         {"sources": [{"type": "modules"}], "capabilities": [Capability()]},
         {"sources": [{"type": "modules"}], "capabilities": {ExactMatching()}},
         {"sources": [{"type": "modules"}], "capabilities": iter([ExactMatching()])},
-        {"sources": [{"type": "modules"}], "capabilities": [_CustomMatching()]},
         {
             "sources": [{"type": "modules"}],
-            "capabilities": [ForDomain("geo", [_CustomMatching()])],
+            "capabilities": [ForDomain("geo", [Capability()])],
         },
         {"sources": [{"type": "modules"}], "capabilities": [ForDomain("geo", [])]},
         {
@@ -122,7 +117,6 @@ def test_every_dump_records_the_version_and_types(options: dict[str, bool]) -> N
         '{"sources":[{"type":"records","input":"a","name":"n","entity_type":{"type":"literal"}}]}',
         '{"sources":[{"type":"modules"}],"overlays":[{"link_on":["name"]}]}',
         '{"version":1,"sources":[{"type":"modules"}],"capabilities":[{"type":"unknown"}]}',
-        '{"version":1,"sources":[{"type":"modules"}],"capabilities":[{"type":"matcher","name":"m","evidence":"inexact","accept_from":NaN}]}',
         '{"version":1,"sources":[{"type":"modules"}],"capabilities":null}',
         '{"version":1,"sources":[{"type":"modules"}],"capabilities":[]}',
     ],

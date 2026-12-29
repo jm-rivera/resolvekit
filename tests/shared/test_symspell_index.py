@@ -3,6 +3,7 @@
 import random
 import struct
 import sys
+import threading
 import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
@@ -254,6 +255,10 @@ def test_memory_is_bounded_for_queries_in_many_scripts(
     alphabet = [chr(code) for code in range(0x400, 0x600)]
     index = SymSpellIndex()
     index.load({"".join(rng.choices(alphabet, k=10)): 1 for _ in range(4000)})
+    # The trace covers every thread, and a resolver of another test may still warm up.
+    for thread in threading.enumerate():
+        if thread.name == "resolvekit-warm":
+            thread.join(30)
     tracemalloc.start()
     try:
         for _ in range(1500):

@@ -9,7 +9,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, nullcontext, suppress
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import replace
 from datetime import date
 from functools import cached_property, partial
@@ -21,9 +21,10 @@ if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.groups import Group, GroupFinder, GroupList
     from resolvekit.core.api.info import ResolverInfo
+    from resolvekit.core.api.loading.capabilities import OpenCapabilities
     from resolvekit.core.api.output_view import OutputView
-    from resolvekit.core.api.query.matchers import MatcherCall
-    from resolvekit.core.api.query.mentions import ResolverMentionMatchers
+    from resolvekit.core.api.query.capabilities import CapabilityCall
+    from resolvekit.core.api.query.mentions import ResolverMentionCapabilities
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
     from resolvekit.core.catalogue import Snapshot
@@ -31,8 +32,8 @@ if TYPE_CHECKING:
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.groups import PublishedList
     from resolvekit.core.model.bulk_result import BulkResult
+    from resolvekit.core.model.capability_answers import RowAnswers
     from resolvekit.core.model.crosswalk import Crosswalk
-    from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.result import SuggestionResult
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.registry import ParsePolicy
@@ -42,16 +43,18 @@ if TYPE_CHECKING:
 from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
-    Matcher,
     ResolverProfile,
     ResolverSettings,
 )
 from resolvekit.capabilities._compiler import (
-    BoundMatcher,
+    BoundCapability,
     CompiledCapabilities,
     freeze_capabilities,
 )
-from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
+from resolvekit.capabilities._saved import (
+    capability_classes,
+    restore_capabilities,
+)
 from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api.cache import _QueryCache
@@ -385,6 +388,8 @@ class Resolver:
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
+        # What the open() methods of custom capabilities returned.
+        self._open_capabilities: OpenCapabilities | None = None
         self._readers: tuple[SQLiteEntityStore, ...] = ()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
@@ -460,36 +465,39 @@ class Resolver:
         if warm:
             self._start_background_warmup()
 
-    def _use_matchers(
-        self, matchers: tuple[BoundMatcher, ...], runner: MultiPackRunner
-    ) -> None:
-        """Ask *matchers* in resolve(). The loader calls this once, on opening."""
-        from resolvekit.core.api.query.matchers import MatcherStep
+    def _use_capabilities(
+        self, declared: tuple[BoundCapability, ...], runner: MultiPackRunner
+    ) -> "OpenCapabilities":
+        """Ask the *declared* capabilities in resolve(). The loader calls this once."""
+        from resolvekit.core.api.loading.capabilities import OpenCapabilities
+        from resolvekit.core.api.query.capabilities import CapabilityStep
 
-        self._resolve_flow.matchers = MatcherStep(
-            matchers,
+        self._open_capabilities = OpenCapabilities(self, declared)
+        self._resolve_flow.capabilities = CapabilityStep(
+            self._open_capabilities.methods,
             runner=runner,
             code_lookup=self._code_lookup,
             query_preparer=self._query_preparer,
             prefer_group=self._group_api.apply_group_preference_tiebreak,
         )
+        return self._open_capabilities
 
-    def _ask_matchers(
+    def _ask_capabilities(
         self,
         rows: "Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]]",
         *,
         suggestions: bool = True,
         deadline: float | None = None,
-        call: "MatcherCall | None" = None,
+        call: "CapabilityCall | None" = None,
     ) -> "list[RowAnswers | None]":
-        """Ask the custom matchers about many rows before matching any of them.
+        """Ask the custom capabilities about many rows before matching any of them.
 
-        Pass each item as ``matcher_answers=`` to ``_resolve_inner`` or
+        Pass each item as ``capability_answers=`` to ``_resolve_inner`` or
         ``_resolve_input`` for its row, which then asks nothing.
 
         Args:
             rows: Text, context and domains of each row.
-            suggestions: Whether to ask inexact matchers. A call with ``min_tier``
+            suggestions: Whether to ask search(). A call with ``min_tier``
                 refuses every suggestion.
             deadline: Monotonic time after which no further call starts.
             call: Earlier questions to continue, whose replies are used again.
@@ -497,7 +505,7 @@ class Resolver:
         Returns:
             The answers in row order. The item is None for a row that is decided
             without matching, such as blank or blocklisted text, and for every row
-            of a resolver without matchers.
+            of a resolver without capabilities.
 
         Raises:
             TimeoutError: If *deadline* passes.
@@ -505,8 +513,8 @@ class Resolver:
         from resolvekit.core.util.normalization import NormalizationError
 
         asked: list[RowAnswers | None] = [None] * len(rows)
-        matchers = self._resolve_flow.matchers
-        if matchers is None:
+        capabilities = self._resolve_flow.capabilities
+        if capabilities is None:
             return asked
         prepared = {}
         for index, (text, context, domains) in enumerate(rows):
@@ -516,7 +524,7 @@ class Resolver:
                 prepared[index] = self._query_preparer.prepare_query(
                     text, context, domains
                 )
-        answers = matchers.ask(
+        answers = capabilities.ask(
             list(prepared.values()),
             suggestions=suggestions,
             deadline=deadline,
@@ -534,6 +542,8 @@ class Resolver:
         self._active_calls = 0
         if self._query_cache is not None:
             self._query_cache.reset_after_fork()
+        if self._open_capabilities is not None:
+            self._open_capabilities.reset_after_fork()
 
     def _start_background_warmup(self) -> None:
         """Start lazy index builds once the resolver is ready for use."""
@@ -608,8 +618,18 @@ class Resolver:
                     for module in caches:
                         module.invalidate(store)
         finally:
-            with self._leases:
-                self._runner.close()
+            # A capability can read the stores while it closes.
+            opened = self._open_capabilities
+            with self._leases, self._runner_closing():
+                if opened is not None:
+                    opened.close()
+
+    @contextmanager
+    def _runner_closing(self) -> "Iterator[None]":
+        try:
+            yield
+        finally:
+            self._runner.close()
 
     def _retain_directory(self, directory: SharedDirectory) -> None:
         # Store iterators can outlive close(). The last pool to drain owns cleanup.
@@ -709,14 +729,14 @@ class Resolver:
     ) -> ResolutionResult:
         """Resolve a nested label using the outer operation's admission.
 
-        Labels are not the text that a caller resolves, so matchers are not asked.
+        Labels are not the text that a caller resolves, so capabilities are not asked.
         """
         value = coerce_lookup_input(text)
         if value is None:
             return self._invalid_query_result(ReasonCode.INVALID_QUERY)
         options: dict[str, Any] = {}
-        if self._resolve_flow.matchers is not None:
-            options["use_matchers"] = False
+        if self._resolve_flow.capabilities is not None:
+            options["use_capabilities"] = False
         return self._resolve_inner(
             value,
             normalized_domain=normalized_domain,
@@ -736,7 +756,7 @@ class Resolver:
         *,
         context: ResolutionContext | None,
         deadline: float | None = None,
-        matcher_answers: "RowAnswers | None" = None,
+        capability_answers: "RowAnswers | None" = None,
         built: ResolutionResult | None = None,
     ) -> ResolutionResult:
         """Link a detected mention within its owning document operation."""
@@ -748,7 +768,7 @@ class Resolver:
             timeout=None,
             deadline=deadline,
             _self_ref=weakref.ref(self),
-            matcher_answers=matcher_answers,
+            capability_answers=capability_answers,
             built=built,
             **self._match_rules(None, UNSET),
         )
@@ -1191,7 +1211,7 @@ class Resolver:
     ) -> Iterator[tuple[str, str]]:
         """Iterate over the stored names, as written, with their entity IDs.
 
-        Use it to build an index of names for a :class:`Matcher`, or to compare the
+        Use it to build an index of names for a :class:`Capability`, or to compare the
         loaded names with another list. An entity has one pair for each of its
         names. The order is not specified, and a pair can occur more than once.
 
@@ -1214,7 +1234,10 @@ class Resolver:
                 domains = available
             if unknown := sorted(domains - available):
                 raise UnknownDomainError(unknown, sorted(available))
-            stores = [self._runner.store_for_domain(pack) for pack in sorted(domains)]
+            return self._names_in(domains)
+
+    def _names_in(self, domains: Iterable[str]) -> Iterator[tuple[str, str]]:
+        stores = [self._runner.store_for_domain(pack) for pack in sorted(domains)]
         return (
             (value, entity_id)
             for store in stores
@@ -1525,8 +1548,7 @@ class Resolver:
 
         This may read catalogue files. A fingerprint identifies data without
         retaining a copy, and raises FingerprintError for unverifiable inputs. A
-        custom matcher is one of those unless it has a ``version``, because its
-        function cannot be inspected.
+        capability of your own is one of those unless its class has a ``version``.
         """
         from resolvekit.core.catalogue import fingerprint
 
@@ -1554,7 +1576,7 @@ class Resolver:
         path: str | Path,
         *,
         strict: bool = False,
-        matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
 
@@ -1563,18 +1585,24 @@ class Resolver:
             strict: Refuse a bundle exported from a different runtime. By
                 default, a ``ResolvekitWarning`` lists what differs: Python, SQLite,
                 dependency or package versions, or code the bundle uses.
-            matchers: The custom matchers of the exported resolver, because a
-                bundle does not hold their functions.
+            capability_types: The classes of the exported resolver's own
+                capabilities, because a bundle holds their settings but not their
+                code.
 
         Raises:
-            ValueError: If ``matchers`` does not name the bundle's matchers, or
-                one differs from the exported one in a field.
+            CapabilityBindingError: If a class is missing, or it differs from the
+                exported one, for example in its version.
             BundleError: If the data files differ from those exported, the bundle
                 is otherwise invalid, or ``strict`` is set and the runtime differs.
         """
         from resolvekit.core.catalogue import open_bundle
 
-        return open_bundle(cls, path, strict=strict, matchers=matchers)
+        return open_bundle(
+            cls,
+            path,
+            strict=strict,
+            capability_types=capability_types,
+        )
 
     @overload
     @classmethod
@@ -1583,7 +1611,7 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
-        matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1598,7 +1626,7 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
-        matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1613,7 +1641,7 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
-        matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1623,8 +1651,8 @@ class Resolver:
         """Open a resolver from validated configuration or a mapping.
 
         ``inputs`` supplies the table of each record source and overlay, by name.
-        ``matchers`` supplies the custom matchers that the recipe names, because a
-        recipe does not hold their functions.
+        ``capability_types`` supplies the classes of your own capabilities that the
+        recipe names, because a recipe holds their settings but not their code.
         ``trace`` and ``sentinel_blocklist`` override the spec's settings when
         supplied. ``sentinel_blocklist=None`` disables the blocklist. Pass a custom
         ``normalizer`` or ``sqlite_tuning`` here, because a recipe holds neither.
@@ -1642,8 +1670,8 @@ class Resolver:
 
         Raises:
             ValueError: If ``return_report`` is set and the recipe has no overlays.
-            ValueError: If ``matchers`` does not name the recipe's matchers, or one
-                differs from the saved one in a field.
+            CapabilityBindingError: If the class of a capability is missing, or it
+                differs from the saved one, for example in its version.
             ValueError: If ``inputs`` does not name the recipe's tables.
             ValueError: If the recipe has overlays and its sources hold several
                 domains.
@@ -1665,8 +1693,8 @@ class Resolver:
             if isinstance(sentinel_blocklist, _Unset)
             else sentinel_blocklist,
             warm=spec.warm,
-            capabilities=restore_matchers(
-                spec.capabilities, matchers_by_name(matchers)
+            capabilities=restore_capabilities(
+                spec.capabilities, capability_classes(capability_types)
             ),
         )
 
@@ -2022,7 +2050,7 @@ class Resolver:
             UnknownDomainError: If ``domain`` names a domain that is not loaded.
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a free text failed, for example
-                because a custom matcher raised an error.
+                because a capability raised an error.
             ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
@@ -2332,8 +2360,8 @@ class Resolver:
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
         policy: MatchPolicy | None = None,
-        matcher_answers: "RowAnswers | None" = None,
-        matcher_call: "MatcherCall | None" = None,
+        capability_answers: "RowAnswers | None" = None,
+        capability_call: "CapabilityCall | None" = None,
     ) -> ResolutionResult:
         with Operation(self):
             domains = self._validate_lookup_options(domain, from_system)
@@ -2394,10 +2422,10 @@ class Resolver:
                 options["trace_sink"] = trace_sink
             if policy is not None:
                 options["policy"] = policy
-            if matcher_answers is not None:
-                options["matcher_answers"] = matcher_answers
-            if matcher_call is not None:
-                options["matcher_call"] = matcher_call
+            if capability_answers is not None:
+                options["capability_answers"] = capability_answers
+            if capability_call is not None:
+                options["capability_call"] = capability_call
             return self._resolve_inner(
                 value,
                 normalized_domain=domains,
@@ -2423,9 +2451,9 @@ class Resolver:
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
         policy: MatchPolicy | None = None,
-        use_matchers: bool = True,
-        matcher_answers: "RowAnswers | None" = None,
-        matcher_call: "MatcherCall | None" = None,
+        use_capabilities: bool = True,
+        capability_answers: "RowAnswers | None" = None,
+        capability_call: "CapabilityCall | None" = None,
         built: ResolutionResult | None = None,
     ) -> ResolutionResult:
         """Execute one validated row and bind provenance to the returned decision."""
@@ -2476,9 +2504,9 @@ class Resolver:
             on_detailed=on_detailed,
             trace_sink=trace_sink,
             id_only=id_only,
-            use_matchers=use_matchers,
-            matcher_answers=matcher_answers,
-            matcher_call=matcher_call,
+            use_capabilities=use_capabilities,
+            capability_answers=capability_answers,
+            capability_call=capability_call,
             built=built,
             policy=policy,
         )
@@ -3041,8 +3069,8 @@ class Resolver:
         warning. ``"null"`` gives ``None`` and leaves the row out of the warning.
         ``"raise"`` stops at the first such row.
 
-        Custom matchers are asked about all distinct rows first, in groups of
-        their ``batch_size``. That time counts towards ``timeout``, and not
+        Capabilities of your own are asked about all distinct rows first, in groups
+        of their ``batch_size``. That time counts towards ``timeout``, and not
         towards the ``default_timeout`` of a row. When one fails, the rows of that
         group are errors and follow ``on_error``.
 
@@ -3091,8 +3119,8 @@ class Resolver:
                 reached in time are errors with the reason ``timeout`` and follow
                 ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
                 finished in time, repeats of them and crosswalk entries are kept.
-                Custom matchers are asked about all rows first, so if the budget
-                ends during those calls no row is matched. ``None`` gives each row the
+                Capabilities of your own are asked about all rows first, so if the
+                budget ends during those calls no row is matched. ``None`` gives each row the
                 resolver's ``default_timeout``, if it has one.
 
         Returns:
@@ -3120,8 +3148,10 @@ class Resolver:
                 on_error=on_error,
                 fill_value=fill_value,
                 crosswalk=crosswalk,
-                ask_matchers=partial(self._ask_matchers, suggestions=min_tier is None)
-                if from_system is None and self._resolve_flow.matchers is not None
+                ask_capabilities=partial(
+                    self._ask_capabilities, suggestions=min_tier is None
+                )
+                if from_system is None and self._resolve_flow.capabilities is not None
                 else None,
                 timeout=timeout,
                 **self._match_rules(min_tier, prefer_types),
@@ -3176,8 +3206,8 @@ class Resolver:
         one ``get_entity`` hydration per RESOLVED span is added (SQLite point
         read; not currently batched).  Use one Resolver per worker thread.
 
-        Custom matchers are asked about the mentions that pass the gates, and that
-        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        Capabilities of your own are asked about the mentions that pass the gates, and
+        that time counts towards ``timeout``. A mention that one rejects is dropped. When
         one fails, its mentions are dropped and one warning gives their number.
 
         Args:
@@ -3238,7 +3268,7 @@ class Resolver:
         correct_spelling: bool = False,
         timeout: float | None = None,
         bulk: bool = False,
-        matcher_call: "MatcherCall | None" = None,
+        capability_call: "CapabilityCall | None" = None,
     ) -> tuple["ParseResult", ResolutionContext | None]:
         """Return the document and its prepared context under the same admission."""
         with Operation(self):
@@ -3298,7 +3328,7 @@ class Resolver:
                     break
             call = ParseCall(
                 backend=self,
-                matchers=self._mention_matchers(deadline, matcher_call),
+                capabilities=self._mention_capabilities(deadline, capability_call),
                 include_nil=include_nil,
                 correct_spelling=correct_spelling,
                 deadline=deadline,
@@ -3315,19 +3345,21 @@ class Resolver:
             )
             return parsed, context
 
-    def _mention_matchers(
-        self, deadline: float | None, call: "MatcherCall | None" = None
-    ) -> "ResolverMentionMatchers | None":
-        """Return the custom matchers for one ``parse()`` call, if there are any.
+    def _mention_capabilities(
+        self, deadline: float | None, call: "CapabilityCall | None" = None
+    ) -> "ResolverMentionCapabilities | None":
+        """Return the custom capabilities for one ``parse()`` call, if there are any.
 
         *call* continues earlier questions, whose replies are used again.
         """
-        step = self._resolve_flow.matchers
+        step = self._resolve_flow.capabilities
         if step is None:
             return None
-        from resolvekit.core.api.query.mentions import ResolverMentionMatchers
+        from resolvekit.core.api.query.mentions import ResolverMentionCapabilities
 
-        return ResolverMentionMatchers(self, call or step.start(), deadline=deadline)
+        return ResolverMentionCapabilities(
+            self, call or step.start(), deadline=deadline
+        )
 
     @refuse_arguments(confidence_threshold="use min_score=")
     def parse_bulk(
@@ -3361,8 +3393,8 @@ class Resolver:
         ``to=`` is set, resolved IDs are hydrated once per pack.  ``None``/NaN rows contribute zero
         entities (no crash).
 
-        Custom matchers are asked about the mentions of all rows together, and that
-        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        Capabilities of your own are asked about the mentions of all rows together, and
+        that time counts towards ``timeout``. A mention that one rejects is dropped. When
         one fails, its mentions are dropped and one warning gives their number.
 
         Args:
@@ -3608,7 +3640,7 @@ class Resolver:
         from_system: str | None,
         timeout: float | None,
         trace_sink: TraceSink | None = None,
-        matcher_answers: "RowAnswers | None" = None,
+        capability_answers: "RowAnswers | None" = None,
     ) -> tuple[Query | None, PipelineResult]:
         query: Query | None = None
         pipeline: PipelineResult | None = None
@@ -3626,7 +3658,7 @@ class Resolver:
             timeout=timeout,
             on_detailed=collect,
             trace_sink=trace_sink,
-            matcher_answers=matcher_answers,
+            capability_answers=capability_answers,
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
@@ -3647,7 +3679,7 @@ class Resolver:
         from_system: str | None = None,
         verbosity: "Verbosity | str" = Verbosity.STANDARD,
         timeout: float | None = None,
-        _matcher_answers: "RowAnswers | None" = None,
+        _capability_answers: "RowAnswers | None" = None,
     ) -> ExplainedResolution:
         """Resolve with tracing and return the decision and its scorecard.
 
@@ -3664,7 +3696,7 @@ class Resolver:
             from_system=from_system,
             timeout=timeout,
             trace_sink=sink,
-            matcher_answers=_matcher_answers,
+            capability_answers=_capability_answers,
         )
         card = ScorecardBuilder(verbosity=verbosity).build(
             query=query,

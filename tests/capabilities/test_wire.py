@@ -17,15 +17,14 @@ from resolvekit.specs import Modules
 _EXACT = {"type": "exact_matching"}
 _SCOPE = {"type": "for_domain", "domain": "custom", "capabilities": [_EXACT]}
 _PREFER = {"type": "prefer_types"}
-_MATCHER = {
-    "type": "matcher",
-    "name": "register",
-    "evidence": "exact",
-    "accept_from": None,
-    "batch_size": 256,
+_OWN = {
+    "type": "custom",
+    "name": "Register",
     "version": None,
+    "hint_keys": [],
+    "overrides_stored": False,
+    "settings": {},
 }
-_SUGGEST = _MATCHER | {"evidence": "inexact", "accept_from": 0.8}
 
 
 @pytest.mark.parametrize(
@@ -49,18 +48,18 @@ _SUGGEST = _MATCHER | {"evidence": "inexact", "accept_from": 0.8}
         (_PREFER | {"types": []}, False),
         (_PREFER | {"types": [" "]}, False),
         (_PREFER | {"types": [1]}, False),
-        (_MATCHER, True),
-        (_SUGGEST | {"batch_size": 8, "version": "1"}, True),
-        (_SCOPE | {"capabilities": [_MATCHER]}, True),
-        (_MATCHER | {"accept_from": 0.8}, False),
-        (_SUGGEST | {"accept_from": None}, False),
-        (_SUGGEST | {"accept_from": 1.5}, False),
-        (_MATCHER | {"evidence": "certain"}, False),
-        (_MATCHER | {"name": " "}, False),
-        (_MATCHER | {"version": ""}, False),
-        (_MATCHER | {"batch_size": 0}, False),
-        (_MATCHER | {"batch_size": True}, False),
-        (_MATCHER | {"function": "os.system"}, False),
+        (_OWN, True),
+        (_OWN | {"settings": {"path": "a.csv", "words": [1, None]}}, True),
+        (_OWN | {"version": "1", "overrides_stored": True}, True),
+        (_OWN | {"hint_keys": ["country", "year"]}, True),
+        (_SCOPE | {"capabilities": [_OWN]}, True),
+        (_OWN | {"name": " "}, False),
+        (_OWN | {"version": ""}, False),
+        (_OWN | {"hint_keys": [" "]}, False),
+        (_OWN | {"hint_keys": "year"}, False),
+        (_OWN | {"overrides_stored": 1}, False),
+        (_OWN | {"settings": []}, False),
+        (_OWN | {"module": "os"}, False),
     ],
 )
 def test_capability_schema_matches_validation(declaration, valid):

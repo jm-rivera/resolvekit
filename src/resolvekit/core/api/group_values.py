@@ -70,7 +70,7 @@ class Match(NamedTuple):
         ambiguous: Whether the text could mean several entities.
         exact: Whether every entity has the text as a name or a code.
         corrected: Whether the entity was found by correcting the spelling.
-        decided: Whether an exact custom matcher named an entity for the text.
+        decided: Whether the match() of a capability named an entity for the text.
         rejected_in: The domains in which one said that the text names no entity.
     """
 
@@ -83,7 +83,7 @@ class Match(NamedTuple):
 
     @classmethod
     def of(cls, result: ResolutionResult) -> Match:
-        answers = result._matcher_answers
+        answers = result._capability_answers
         said: dict[str, Any] = {}
         if answers is not None and answers.answered:
             said = {
@@ -114,7 +114,7 @@ class Match(NamedTuple):
         )
 
     def overrules(self, key: str, runner: ResolverBackend) -> bool:
-        """Whether a custom matcher contradicts that the text stands for *key*.
+        """Whether a custom capability contradicts that the text stands for *key*.
 
         A rejection counts in its own domains. A line that no domain holds is
         rejected when all of them are.
@@ -129,16 +129,16 @@ class Match(NamedTuple):
         )
 
 
-# The candidates may be incomplete, or matchers disagree about them.
+# The candidates may be incomplete, or capabilities disagree about them.
 _UNCLEAR = frozenset(
-    {ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE, ReasonCode.MATCHER_CONFLICT}
+    {ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE, ReasonCode.CAPABILITY_CONFLICT}
 )
-# An exact matcher named an entity.
+# The match() of a capability named an entity.
 _NAMED = frozenset(
     {
-        ReasonCode.MATCHER_EXACT,
-        ReasonCode.MATCHER_CONFLICT,
-        ReasonCode.MATCHER_UNKNOWN_ENTITY,
+        ReasonCode.CAPABILITY_MATCH,
+        ReasonCode.CAPABILITY_CONFLICT,
+        ReasonCode.CAPABILITY_UNKNOWN_ENTITY,
     }
 )
 
@@ -147,7 +147,7 @@ class TextMatcher:
     """Matches texts as ``bulk()`` does, and remembers what it found.
 
     A column is often compared with several groups, one call after the other. What a
-    text means does not depend on the group. A resolver keeps one matcher.
+    text means does not depend on the group. A resolver keeps one ``TextMatcher``.
     """
 
     def __init__(self, resolver: Resolver) -> None:
@@ -210,13 +210,13 @@ class TextMatcher:
     def _can_remember(self) -> bool:
         """Whether the same text always gives the same match.
 
-        A resolver without a query cache asked for none, a custom matcher can change
+        A resolver without a query cache asked for none, a custom capability can change
         its answer, and a time limit can cut the evidence short.
         """
         resolver = self._resolver
         return (
             resolver._query_cache is not None
-            and resolver._resolve_flow.matchers is None
+            and resolver._resolve_flow.capabilities is None
             and resolver._lookup_timeout(None) is None
         )
 
@@ -490,7 +490,7 @@ def read_column(
     member of the list goes to ``Reading.others`` too. A country wins a tie with
     another kind of place, because lists hold countries. What is left can be a name
     that another publisher uses, or a code in the system of the list. What an exact
-    custom matcher decides about a text comes before all of these.
+    custom capability decides about a text comes before all of these.
 
     Args:
         column: The values.
@@ -536,8 +536,8 @@ def read_column(
 
     resolver._code_lookup.validate_system(from_system)
     runner = finder._runner
-    matchers = resolver._resolve_flow.matchers
-    if from_system is None and matchers is not None and matchers.decides:
+    capabilities = resolver._resolve_flow.capabilities
+    if from_system is None and capabilities is not None and capabilities.decides:
         matches = finder.texts.match([*counts], from_system)
         overruled = {
             text for text, key in keys.items() if matches[text].overrules(key, runner)

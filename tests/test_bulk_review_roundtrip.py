@@ -603,7 +603,7 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
     # Congo has a choice, Côte only an added column, and nobody filled in Guinea.
     rows[0] |= {"chosen": "country/COG", "note": "asked Marie", "cand_1_id": "old"}
-    rows[2] |= {"note": "matcher_rejected"}
+    rows[2] |= {"note": "capability_rejected"}
     rows = [row | {"owner; date": "" if row is rows[2] else "Ana"} for row in rows]
     with path.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.DictWriter(fh, rows[0], delimiter=delimiter)

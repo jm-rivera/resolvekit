@@ -10,7 +10,7 @@ import pytest
 
 import resolvekit
 from resolvekit import Crosswalk, Resolver
-from resolvekit.capabilities import Match, Matcher, Question
+from resolvekit.capabilities import Capability, Match, Question
 from resolvekit.core.errors import DataModuleNotFoundError, GroupNotFoundError
 from resolvekit.core.linking.retired import retired_ids
 from resolvekit.core.module_registry import get_module_path
@@ -66,12 +66,13 @@ def test_the_code_of_an_old_record_finds_its_replacement(auto: Resolver) -> None
     assert match.entity_id == UNICEF
 
 
-def test_a_matcher_can_answer_with_an_old_id(auto: Resolver) -> None:
-    def answer(questions: Sequence[Question]) -> list[list[Match]]:
-        return [[Match(id="UN_Children_Fund")] for _ in questions]
+class OldIds(Capability):
+    def match(self, question: Question) -> Match:
+        return Match(id="UN_Children_Fund")
 
-    matcher = Matcher("register", answer, evidence="exact")
-    with auto.variant(capabilities=[*auto.capabilities, matcher]) as resolver:
+
+def test_a_capability_can_answer_with_an_old_id(auto: Resolver) -> None:
+    with auto.variant(capabilities=[*auto.capabilities, OldIds()]) as resolver:
         assert resolver.resolve_id("qqxzv") == UNICEF
 
 

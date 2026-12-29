@@ -140,9 +140,9 @@ def register() -> None:
                     broadcasting rules. Materialized columns must have the same
                     length as the input batch. Use a column expression for grouped
                     or windowed resolution.
-                    The expression captures the domain list and top-level context
-                    entries at construction. It copies materialized columns. Mutable
-                    objects inside hints remain shared.
+                    The expression captures the domain list, the entries of the
+                    context and its hints at construction. It copies materialized
+                    columns. Mutable objects inside hints remain shared.
                 from_system: Force code-system for lookup.
                 on_no_match: Policy for a row without a match.
                 on_ambiguous: Policy for a row that could mean several entities.
@@ -202,25 +202,32 @@ def register() -> None:
             # inside bulk dispatch at collection time.
             source = self._expr
             site = CallSite.of_caller()
-            fields: dict[str, str] = {}
-            bindings: dict[str, Any] = {}
+            fields: dict[tuple[str, ...], str] = {}
+            expressions: list[pl.Expr] = []
+
+            def capture(entries: dict[str, Any], *path: str) -> dict[str, Any]:
+                """Copy the entries, and move the expressions to columns."""
+                kept = {}
+                for key, value in entries.items():
+                    if isinstance(value, pl.Expr):
+                        name = f"__resolvekit_ctx_{len(fields)}"
+                        fields[*path, key] = name
+                        expressions.append(value.alias(name))
+                    elif _is_per_row_value(value):
+                        # A one-row Series must stay a column. Polars would
+                        # broadcast it if it were wrapped in a literal expression.
+                        kept[key] = _RowValues(_to_plain_list(value))
+                    elif key == "hints" and isinstance(value, dict) and not path:
+                        kept[key] = capture(value, key)
+                    else:
+                        kept[key] = value
+                return kept
+
             check_bulk_context(
                 context, resolver=resolver, domains=searched, crosswalk=crosswalk
             )
             if isinstance(context, dict):
-                expressions: list[pl.Expr] = []
-                for key, value in context.items():
-                    if isinstance(value, pl.Expr):
-                        field_name = f"__resolvekit_ctx_{key}"
-                        fields[key] = field_name
-                        expressions.append(value.alias(field_name))
-                    elif _is_per_row_value(value):
-                        # A one-row Series must stay a column. Polars would
-                        # broadcast it if it were wrapped in a literal expression.
-                        bindings[key] = _RowValues(_to_plain_list(value))
-                    else:
-                        bindings[key] = value
-                context = bindings
+                context = capture(context)
                 if expressions:
                     # The struct takes the input's output name, renames
                     # included, even when only the schema determines it.
@@ -236,9 +243,12 @@ def register() -> None:
                             "expression context requires a single input column"
                         )
                     values = series.struct.field(names[0])
-                    batch_context = bindings | {
-                        key: series.struct.field(name) for key, name in fields.items()
-                    }
+                    batch_context = dict(context)
+                    if "hints" in batch_context:
+                        batch_context["hints"] = dict(batch_context["hints"])
+                    for (*path, key), name in fields.items():
+                        entries = batch_context["hints"] if path else batch_context
+                        entries[key] = series.struct.field(name)
 
                 with warnings_at(site), _errors_for_polars():
                     result = resolver.bulk(

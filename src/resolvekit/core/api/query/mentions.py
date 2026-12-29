@@ -1,4 +1,4 @@
-"""Ask the custom matchers about the mentions that parse() found."""
+"""Ask the custom capabilities about the mentions that parse() found."""
 
 from __future__ import annotations
 
@@ -8,27 +8,27 @@ from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Question
 from resolvekit.core.model import ResolutionContext, ResolutionResult
-from resolvekit.core.model.matcher_answers import RowAnswers
+from resolvekit.core.model.capability_answers import RowAnswers
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.query.matchers import MatcherCall
+    from resolvekit.core.api.query.capabilities import CapabilityCall
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.model.matcher_answers import MentionScope
+    from resolvekit.core.model.capability_answers import MentionScope
 
 
-class ResolverMentionMatchers:
-    """The matchers of one ``parse()`` or ``parse_bulk()`` call.
+class ResolverMentionCapabilities:
+    """The capabilities of one ``parse()`` or ``parse_bulk()`` call.
 
     Args:
         resolver: Links each mention.
-        call: The questions sent so far, and the matchers to ask.
+        call: The questions sent so far, and the capabilities to ask.
         deadline: Monotonic time at which the call runs out of time.
     """
 
     def __init__(
         self,
         resolver: Resolver,
-        call: MatcherCall,
+        call: CapabilityCall,
         *,
         deadline: float | None,
     ) -> None:
@@ -39,7 +39,7 @@ class ResolverMentionMatchers:
     def ask(
         self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
     ) -> Iterator[RowAnswers]:
-        """Ask the exact or the inexact matchers about *mentions*, in batches.
+        """Ask match() or search() about *mentions*, in batches.
 
         Raises:
             TimeoutError: If a call has to start after the deadline.
@@ -54,12 +54,12 @@ class ResolverMentionMatchers:
             yield replace(answers, mention=scope)
 
     def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
-        """Return the built-in match, without asking the matchers."""
+        """Return the built-in match, without asking the capabilities."""
         return self._resolver._resolve_one(
             text,
             context=context,
             deadline=self._deadline,
-            matcher_answers=RowAnswers(),
+            capability_answers=RowAnswers(),
         )
 
     def combine(
@@ -75,6 +75,6 @@ class ResolverMentionMatchers:
             text,
             context=context,
             deadline=self._deadline,
-            matcher_answers=answers,
+            capability_answers=answers,
             built=built._raw_decision or built,
         )

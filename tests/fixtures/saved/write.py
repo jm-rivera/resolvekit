@@ -6,18 +6,21 @@ beside it. Run with ``uv run python -m tests.fixtures.saved.write``.
 
 import json
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
 from resolvekit.capabilities import (
+    Capability,
     DefaultMatching,
     ExactMatching,
     ForDomain,
     FuzzyMatching,
+    Match,
     PreferTypes,
 )
 from resolvekit.evals import Dataset
-from resolvekit.specs import Overlay, RecordSource
+from resolvekit.specs import Modules, Overlay, RecordSource
 
 HERE = Path(__file__).parent
 INPUTS = {
@@ -68,7 +71,32 @@ LABELS = {
 }
 
 
+@dataclass(frozen=True)
+class Prefixed(Capability):
+    """Read the ISO code after a prefix, such as ``code KEN``."""
+
+    prefix: str
+
+    name = "saved.prefixed"
+    version = "1"
+    batch_size = 8
+    hint_keys = frozenset({"year", "sector"})
+    overrides_stored = True
+
+    def match(self, question):
+        found, _, code = question.text.partition(self.prefix)
+        return Match(code=("iso3", code)) if code and not found else None
+
+
 def main() -> None:
+    own = ResolverSpec(
+        sources=[Modules(["geo.countries"])],
+        capabilities=[DefaultMatching(), ForDomain("geo", [Prefixed("code ")])],
+        warm=False,
+    )
+    (HERE / "recipe_with_own_capability.json").write_text(
+        own.model_dump_json(indent=2) + "\n", encoding="utf-8"
+    )
     recipe = ResolverSpec(
         sources=[
             RecordSource("companies", name="name", id="key", codes=["reg"], cache=False)

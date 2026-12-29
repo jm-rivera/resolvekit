@@ -26,11 +26,11 @@ from resolvekit.evals._results.metrics import (
     SuggestMetrics,
 )
 from resolvekit.evals._results.report import (
+    CapabilityUse,
     CheckResult,
     Contract,
     EvaluationError,
     IncompleteEvidenceError,
-    MatcherUse,
     Metrics,
     Observation,
     QualityError,
@@ -44,6 +44,7 @@ from resolvekit.evals._results.report import (
 __all__ = [
     "Ambiguous",
     "Blocked",
+    "CapabilityUse",
     "Case",
     "Change",
     "CheckResult",
@@ -55,7 +56,6 @@ __all__ = [
     "Evaluator",
     "IncompleteEvidenceError",
     "InvalidInput",
-    "MatcherUse",
     "Metrics",
     "NoMatch",
     "Observation",

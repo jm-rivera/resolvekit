@@ -1,4 +1,4 @@
-"""Combine the answers of custom matchers with the merged built-in result.
+"""Combine the answers of custom capabilities with the merged built-in result.
 
 The answers arrive already looked up. They are applied once, after every domain is
 scored and merged, so they never reach a feature extractor or a scorer.
@@ -28,7 +28,7 @@ from resolvekit.core.model import (
 from resolvekit.core.model.min_tier import winning_candidate
 from resolvekit.core.model.result import LISTED_CANDIDATES, CandidateEvidenceSummary
 
-# The score of an answer that an exact matcher declares certain.
+# The score of an answer from match(), which is certain.
 EXACT_ANSWER_SCORE: Final[float] = 0.95
 
 # A suggestion scores below every exact answer.
@@ -38,7 +38,7 @@ MAX_SUGGESTION_SCORE: Final[float] = 0.89
 _MAX_SUGGESTIONS: Final[int] = 5
 
 _NOTHING: Final = ResolutionResult(
-    status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.MATCHER_REJECTED,)
+    status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.CAPABILITY_REJECTED,)
 )
 
 type GetEntity = Callable[[str | None, str], EntityRecord | None]
@@ -66,36 +66,29 @@ class StoredText:
 
 
 @dataclass(frozen=True, slots=True)
-class MatcherHit:
-    """An entity that a custom matcher named, found in the loaded data.
+class CapabilityHit:
+    """An entity that a custom capability named, found in the loaded data.
 
     Attributes:
-        matcher: The name of the matcher.
+        capability: The name of the capability.
         pack_id: The domain that holds the entity.
         entity_id: The entity.
-        field: How the matcher named it, such as ``"id"`` or ``"code.iso3"``.
+        field: How the capability named it, such as ``"id"`` or ``"code.iso3"``.
         value: The ID, code or name it gave.
-        score: The score it gave, or None for an exact matcher.
-        accept_from: The matcher's threshold, or None for an exact matcher.
+        score: The score it gave, or None for an answer of match().
+        accepted: Whether the hit can become the result.
         outside: Whether the entity lies outside the domain or the types that
             detection gave a mention, so that it cannot be the link by itself.
     """
 
-    matcher: str
+    capability: str
     pack_id: str
     entity_id: str
     field: str
     value: str
     score: float | None = None
-    accept_from: float | None = None
+    accepted: bool = True
     outside: bool = False
-
-    @property
-    def accepted(self) -> bool:
-        """Whether the matcher's own threshold lets this hit become the result."""
-        if self.score is None or self.accept_from is None:
-            return True
-        return self.score >= self.accept_from
 
     @property
     def reported_score(self) -> float:
@@ -111,18 +104,18 @@ class MatcherHit:
 
 
 @dataclass(frozen=True, slots=True)
-class MatcherEvidence:
+class CapabilityEvidence:
     """The answers for one row, looked up in the loaded data.
 
     Attributes:
-        exact: Whether the answers come from exact matchers.
+        exact: Whether the answers come from match().
         stored: The owners of the text, read for exact answers only.
         hits: Every entity that passes the row's filters.
-        unknown: Whether an exact answer, or a suggestion that reached its
-            threshold, names an entity that no loaded domain holds.
+        unknown: Whether an exact answer, or an accepted suggestion, names an entity
+            that no loaded domain holds.
         filtered: Whether the row's filters exclude an entity that such an answer
             names.
-        rejected_domains: The domains in which an exact matcher rejected the text.
+        rejected_domains: The domains in which a match() rejected the text.
         some_rejected: Whether the row may match one of them. The built-in result
             leaves them out, unless ``all_rejected`` is set.
         all_rejected: Whether the row may match no other domain.
@@ -130,7 +123,7 @@ class MatcherEvidence:
 
     exact: bool
     stored: StoredText = StoredText()
-    hits: tuple[MatcherHit, ...] = ()
+    hits: tuple[CapabilityHit, ...] = ()
     unknown: bool = False
     filtered: bool = False
     rejected_domains: frozenset[str] = frozenset()
@@ -139,7 +132,7 @@ class MatcherEvidence:
 
 
 def settle(
-    built: PipelineResult, evidence: MatcherEvidence, *, get_entity: GetEntity
+    built: PipelineResult, evidence: CapabilityEvidence, *, get_entity: GetEntity
 ) -> PipelineResult:
     """Return the final decision for one row.
 
@@ -168,7 +161,7 @@ def settle(
         and not evidence.unknown
         and decided.status is ResolutionStatus.NO_MATCH
     ):
-        decided = _no_match(decided, ReasonCode.MATCHER_REJECTED)
+        decided = _no_match(decided, ReasonCode.CAPABILITY_REJECTED)
     settled = replace(
         built,
         result=decided,
@@ -203,11 +196,11 @@ def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineRe
     return listing
 
 
-def _best_hits(hits: Iterable[MatcherHit]) -> list[MatcherHit]:
+def _best_hits(hits: Iterable[CapabilityHit]) -> list[CapabilityHit]:
     """Keep the strongest hit of each entity, best first.
 
-    A score counts only against its own matcher's threshold, so a hit that
-    reaches it comes before a higher score that does not.
+    Each capability has its own scale, so an accepted hit comes before a higher score
+    that is not.
     """
     ranked = sorted(
         hits,
@@ -217,7 +210,7 @@ def _best_hits(hits: Iterable[MatcherHit]) -> list[MatcherHit]:
             -(hit.score or 0.0),
         ),
     )
-    best: dict[str, MatcherHit] = {}
+    best: dict[str, CapabilityHit] = {}
     for hit in ranked:
         best.setdefault(hit.entity_id, hit)
     return list(best.values())
@@ -225,8 +218,8 @@ def _best_hits(hits: Iterable[MatcherHit]) -> list[MatcherHit]:
 
 def _settle_exact(
     result: ResolutionResult,
-    evidence: MatcherEvidence,
-    hits: list[MatcherHit],
+    evidence: CapabilityEvidence,
+    hits: list[CapabilityHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
     owners = {
@@ -236,18 +229,18 @@ def _settle_exact(
     }
     named = {hit.entity_id for hit in hits}
     if not named and not evidence.unknown:
-        # The row's filters exclude every entity the matchers named, if any.
+        # The row's filters exclude every entity the capabilities named, if any.
         if owners or not evidence.filtered:
             return result
         return _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
     if evidence.unknown and not named and not owners:
-        return _no_match(result, ReasonCode.MATCHER_UNKNOWN_ENTITY)
+        return _no_match(result, ReasonCode.CAPABILITY_UNKNOWN_ENTITY)
     if (
         evidence.unknown
         or len(named) > 1
         or (owners and named.isdisjoint(owners))
         or hits[0].outside
-        # One matcher names an entity where another says that there is none.
+        # One capability names an entity where another says that there is none.
         or any(hit.pack_id in evidence.rejected_domains for hit in hits)
     ):
         listed = {c.entity_id: c for c in result.candidates}
@@ -257,13 +250,13 @@ def _settle_exact(
             if owner.entity_id in owners - named
         ]
         return _conflict(result, rivals, hits, get_entity)
-    return _resolved(result, hits[0], ReasonCode.MATCHER_EXACT, get_entity)
+    return _resolved(result, hits[0], ReasonCode.CAPABILITY_MATCH, get_entity)
 
 
 def _settle_suggestions(
     result: ResolutionResult,
-    evidence: MatcherEvidence,
-    hits: list[MatcherHit],
+    evidence: CapabilityEvidence,
+    hits: list[CapabilityHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
     accepted = [hit for hit in hits if hit.accepted]
@@ -284,10 +277,10 @@ def _settle_suggestions(
             if evidence.unknown or len(accepted) > 1 or accepted[0].outside:
                 return _conflict(result, [], hits, get_entity)
             return _resolved(
-                result, accepted[0], ReasonCode.MATCHER_SUGGESTION, get_entity
+                result, accepted[0], ReasonCode.CAPABILITY_SUGGESTION, get_entity
             )
         if evidence.unknown:
-            result = _no_match(result, ReasonCode.MATCHER_UNKNOWN_ENTITY)
+            result = _no_match(result, ReasonCode.CAPABILITY_UNKNOWN_ENTITY)
         elif evidence.filtered:
             result = _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
     candidates = _listing(result.candidates, hits, get_entity, most=_MAX_SUGGESTIONS)
@@ -300,7 +293,7 @@ def _settle_suggestions(
 
 def _resolved(
     result: ResolutionResult,
-    hit: MatcherHit,
+    hit: CapabilityHit,
     reason: ReasonCode,
     get_entity: GetEntity,
 ) -> ResolutionResult:
@@ -327,10 +320,10 @@ def _resolved(
 def _conflict(
     result: ResolutionResult,
     rivals: list[CandidateSummary],
-    hits: list[MatcherHit],
+    hits: list[CapabilityHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
-    """Report the built-in rivals and the matchers' answers as ambiguous."""
+    """Report the built-in rivals and the capabilities' answers as ambiguous."""
     candidates = _listing(
         tuple(rivals), hits, get_entity, most=MAX_RESULT_CANDIDATES - bool(rivals)
     )
@@ -348,7 +341,7 @@ def _conflict(
             match_tier=leading.match_tier,
             is_spelling_correction=leading.is_spelling_correction,
             candidates=(*described, *candidates[LISTED_CANDIDATES:]),
-            reasons=(ReasonCode.MATCHER_CONFLICT,),
+            reasons=(ReasonCode.CAPABILITY_CONFLICT,),
         ),
     )
 
@@ -374,7 +367,7 @@ def _decision(built: ResolutionResult, decided: ResolutionResult) -> ResolutionR
 
 def _listing(
     kept: tuple[CandidateSummary, ...],
-    hits: list[MatcherHit],
+    hits: list[CapabilityHit],
     get_entity: GetEntity,
     *,
     most: int,
@@ -386,14 +379,14 @@ def _listing(
     return (*kept[: MAX_RESULT_CANDIDATES - len(added)], *added)
 
 
-def _summary(hit: MatcherHit, get_entity: GetEntity) -> CandidateSummary:
+def _summary(hit: CapabilityHit, get_entity: GetEntity) -> CandidateSummary:
     owner = Owner(hit.pack_id, hit.entity_id, hit.tier)
     return _owner_summary(owner, get_entity).model_copy(
         update={
             "score": hit.reported_score,
             "top_evidence": (
                 CandidateEvidenceSummary(
-                    source_name=hit.matcher,
+                    source_name=hit.capability,
                     matched_field=hit.field,
                     matched_value=hit.value,
                 ),
@@ -428,7 +421,7 @@ def _with_parent(
 
 def _with_evidence(
     candidates: list[Candidate] | None,
-    hits: list[MatcherHit],
+    hits: list[CapabilityHit],
     decided: ResolutionResult,
 ) -> list[Candidate] | None:
     """Add each hit to the full candidates, where explanations read it."""
@@ -438,14 +431,14 @@ def _with_evidence(
     for hit in hits:
         evidence = CandidateEvidence(
             entity_id=hit.entity_id,
-            source_name=hit.matcher,
+            source_name=hit.capability,
             raw_score=EXACT_ANSWER_SCORE if hit.score is None else hit.score,
             matched_field=hit.field,
             matched_value=hit.value,
             match_tier=hit.tier,
         )
         retrieval = RetrievalSummary(
-            best_source=hit.matcher, best_raw_score=evidence.raw_score
+            best_source=hit.capability, best_raw_score=evidence.raw_score
         )
         won = decided.entity_id == hit.entity_id and decided.match_tier is hit.tier
         score = (won and decided.score) or hit.reported_score

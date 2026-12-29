@@ -3,7 +3,7 @@ import json
 import pytest
 
 from resolvekit import ResolverSpec
-from resolvekit.capabilities import DefaultMatching, ExactMatching, Matcher
+from resolvekit.capabilities import Capability, DefaultMatching, ExactMatching
 from resolvekit.evals import (
     Case,
     Dataset,
@@ -122,11 +122,15 @@ def test_bundle_cli_uses_verified_resolver_without_mocks(tmp_path):
     assert expected_identity == report.resolver_id
 
 
-def test_cli_refuses_a_saved_matcher(tmp_path, capsys):
-    matcher = Matcher(
-        "register", lambda asked: [[] for _ in asked], evidence="exact", version="1"
-    )
-    selection = [DefaultMatching(), matcher]
+class Register(Capability):
+    version = "1"
+
+    def match(self, question):
+        return None
+
+
+def test_cli_refuses_a_saved_capability(tmp_path, capsys):
+    selection = [DefaultMatching(), Register()]
     labels = tmp_path / "labels.json"
     spec = tmp_path / "spec.json"
     bundle = tmp_path / "bundle"
@@ -139,7 +143,7 @@ def test_cli_refuses_a_saved_matcher(tmp_path, capsys):
     for source in (["--spec", str(spec)], ["--bundle", str(bundle)]):
         assert main(["run", str(labels), *source]) == 2
         error = capsys.readouterr().err
-        assert "'register'" in error
+        assert "'Register'" in error
         assert "Dataset.evaluate" in error
 
 

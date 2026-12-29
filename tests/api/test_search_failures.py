@@ -3,15 +3,17 @@
 import gc
 import sqlite3
 import weakref
+from dataclasses import dataclass
 
 import pytest
 
 from resolvekit import Resolver
 from resolvekit.capabilities import (
+    Candidate,
+    Capability,
     DefaultMatching,
     FuzzyMatching,
     Match,
-    Matcher,
     Reject,
 )
 from resolvekit.core._retrieval_health import record_retrieval_failure
@@ -40,7 +42,7 @@ def companies():
         yield resolver
 
 
-def _companies(*matchers, matching=None):
+def _companies(*own, matching=None):
     return Resolver.from_records(
         [
             {"key": "A17", "name": "Aster Marine"},
@@ -50,17 +52,39 @@ def _companies(*matchers, matching=None):
         name="name",
         namespace="company",
         warm=False,
-        capabilities=[matching or DefaultMatching(), *matchers],
+        capabilities=[matching or DefaultMatching(), *own],
     )
 
 
-def _answering(evidence, known):
-    return Matcher(
-        "register",
-        lambda questions: [known.get(question.text, []) for question in questions],
-        evidence=evidence,
-        accept_from=0.7 if evidence == "inexact" else None,
-    )
+@dataclass(frozen=True)
+class Known(Capability):
+    """Names the entity of each text in a register."""
+
+    register: dict[str, str]
+
+    def match(self, question):
+        if known := self.register.get(question.text):
+            return Match(id=known)
+        return None
+
+
+@dataclass(frozen=True)
+class Suggested(Capability):
+    """Suggests the entity of each text in a register, as accepted."""
+
+    register: dict[str, str]
+
+    def search(self, question):
+        if known := self.register.get(question.text):
+            return [Candidate(id=known, score=0.8, accept=True)]
+        return []
+
+
+class Refuse(Capability):
+    """Rejects every text."""
+
+    def match(self, question):
+        return Reject()
 
 
 def test_an_unmatched_text_is_an_error(companies, monkeypatch):
@@ -144,13 +168,10 @@ def test_a_failure_in_one_domain(monkeypatch):
         assert raised.value.__cause__ is fault
 
 
-def test_an_answer_of_a_matcher_stands(broken):
-    for evidence, score in (("exact", None), ("inexact", 0.8)):
-        known = {
-            UNKNOWN: [Match(id=ASTER, score=score)],
-            "Paper kite": [Match(id="company/none", score=score)],
-        }
-        with _companies(_answering(evidence, known)) as resolver:
+def test_an_answer_of_a_capability_stands(broken):
+    register = {UNKNOWN: ASTER, "Paper kite": "company/none"}
+    for own in (Known(register), Suggested(register)):
+        with _companies(own) as resolver:
             assert resolver.resolve_id(UNKNOWN) == ASTER
             for text in ("Paper kite", "Tin drum"):
                 with pytest.raises(ResolutionError) as raised:
@@ -159,26 +180,22 @@ def test_an_answer_of_a_matcher_stands(broken):
 
 
 def test_a_rejection_stands(broken):
-    refuse = Matcher("refuse", lambda qs: [Reject() for _ in qs], evidence="exact")
-    with _companies(refuse) as resolver:
+    with _companies(Refuse()) as resolver:
         result = resolver.resolve(UNKNOWN)
         assert result.status is ResolutionStatus.NO_MATCH
-        assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
+        assert result.reasons == (ReasonCode.CAPABILITY_REJECTED,)
         parsed = resolver.parse("Aster Marine sails", include_nil=True)
-    assert [span.reason for span in parsed.dropped_spans] == ["matcher_rejected"]
+    assert [span.reason for span in parsed.dropped_spans] == ["capability_rejected"]
 
 
-@pytest.mark.parametrize(("evidence", "score"), [("exact", None), ("inexact", 0.8)])
-def test_a_failed_search_in_a_document(monkeypatch, evidence, score):
+@pytest.mark.parametrize("capability", [Known, Suggested])
+def test_a_failed_search_in_a_document(monkeypatch, capability):
     def fail(**_):
         raise OSError("unavailable")
 
-    known = {
-        "Aster Marine": [Match(id=ASTER, score=score)],
-        "Beetle Tools": [Match(id="company/none", score=score)],
-    }
+    register = {"Aster Marine": ASTER, "Beetle Tools": "company/none"}
     text = "Aster Marine and Beetle Tools"
-    with _companies(_answering(evidence, known), matching=FuzzyMatching()) as resolver:
+    with _companies(capability(register), matching=FuzzyMatching()) as resolver:
         store = resolver.store_for("custom")
         monkeypatch.setattr(store, "iter_suggest_names", fail)
         parsed = resolver.parse(text, include_nil=True)

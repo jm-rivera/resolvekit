@@ -464,7 +464,7 @@ class MultiPackRunner:
         tracing = trace_enabled(trace)
         try:
             if _names_in is not None:
-                target_packs, reason = sorted(_names_in), "Name from a matcher"
+                target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
                 target_packs, reason = self._select_packs(
                     query, context, listed_only=_allowed is not None
@@ -753,7 +753,7 @@ class MultiPackRunner:
         )
 
     # ------------------------------------------------------------------
-    # Lookups for custom matchers
+    # Lookups for custom capabilities
     # ------------------------------------------------------------------
 
     def packs_in_scope(
@@ -857,7 +857,7 @@ class MultiPackRunner:
             if failure is None or isinstance(failure, TimeoutError):
                 # A TimeoutError from here would mean that *deadline* passed.
                 raise RuntimeError(
-                    "A domain failed to look up a name from a matcher"
+                    "A domain failed to look up a name from a capability"
                 ) from failure
             raise failure
         result = break_tie(result)
@@ -896,6 +896,24 @@ class MultiPackRunner:
             ):
                 kept.setdefault(entity_id, pack_id)
         return [(pack_id, entity_id) for entity_id, pack_id in kept.items()]
+
+    def admitted(
+        self, query: Query, context: ResolutionContext, packs: Iterable[str]
+    ) -> frozenset[str]:
+        """Return every ID of these packs that ``retain_in_scope`` keeps."""
+        found: frozenset[str] = frozenset()
+        for pack_id in sorted(packs):
+            try:
+                pack_query = self._query_for_pack(pack_id, query)
+            except NormalizationError:
+                pack_query = query
+            admitted = self._runners[pack_id]._admitted(pack_query, context)
+            found = found | admitted if found else admitted
+        return found
+
+    def admits_all(self, context: ResolutionContext, packs: Iterable[str]) -> bool:
+        """Whether no filter can exclude an entity of these packs in *context*."""
+        return all(self._runners[pack_id]._admits_all(context) for pack_id in packs)
 
     # ------------------------------------------------------------------
     # suggest_prefix — autocomplete path (bypasses resolution pipeline)

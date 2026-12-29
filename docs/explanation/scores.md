@@ -31,7 +31,7 @@ Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exa
     Exact score values shift slightly when the calibrator is retrained on new labelled data. Treat reported floats as approximate.
 
 !!! note
-    `match_tier` tells you *how* the match was made (`exact_code`, `exact_name`, `fuzzy`, `fts`, `acronym`, or `suggested` for a suggestion from [your own function](../how-to/match-with-your-own-function.md)). `score` grades the evidence for that match.
+    `match_tier` tells you *how* the match was made (`exact_code`, `exact_name`, `fuzzy`, `fts`, `acronym`, or `suggested` for a suggestion from [your own capability](../how-to/write-your-own-capability.md)). `score` grades the evidence for that match.
 
 ## Ambiguous results
 
@@ -167,7 +167,7 @@ Three verbosity levels exist:
 
 | Level | What's included |
 |-------|-----------------|
-| `"minimal"` | The decision: query, status, entity ID, score, reasons, matcher answers, applied rules, primary source, pack, match tier |
+| `"minimal"` | The decision: query, status, entity ID, score, reasons, capability answers, applied rules, primary source, pack, match tier |
 | `"standard"` (default) | + source contributions, constraints, key features, why the name matched, alternatives |
 | `"full"` | + raw trace events, per-stage timing |
 

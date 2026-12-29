@@ -1,5 +1,8 @@
 """Shared filter on the attributes stored with an entity."""
 
+from collections.abc import Mapping
+from typing import override
+
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.model import (
@@ -10,7 +13,10 @@ from resolvekit.core.model import (
     ResolutionContext,
     Severity,
 )
+from resolvekit.core.model.query import AttributeValue
 from resolvekit.core.store import EntityStore
+
+type _Comparable = tuple[bool, str | int | float]
 
 
 class AttributeConstraint(Constraint):
@@ -34,6 +40,19 @@ class AttributeConstraint(Constraint):
     def retrieval_scope(self, context: ResolutionContext) -> bool:
         return bool(context.attributes)
 
+    @override
+    def _admitted(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> set[str] | None:
+        if type(self).apply is not AttributeConstraint.apply:
+            return None
+        wanted = _wanted(context)
+        return {
+            entity_id
+            for entity_id, stored in store._attributes_by_id(entity_ids)
+            if _missing(wanted, stored) is None
+        }
+
     def apply(
         self,
         query: Query,
@@ -45,26 +64,13 @@ class AttributeConstraint(Constraint):
         if not context.attributes:
             return candidates
 
-        wanted = {
-            name: {
-                _comparable(value)
-                for value in (values if isinstance(values, tuple) else (values,))
-            }
-            for name, values in context.attributes.items()
-        }
+        wanted = _wanted(context)
         entities = store.bulk_get_entities([c.entity_id for c in candidates])
         result: list[Candidate] = []
         for candidate in candidates:
             entity = entities.get(candidate.entity_id)
             stored = entity.attributes if entity is not None else {}
-            failed = next(
-                (
-                    name
-                    for name, values in wanted.items()
-                    if name not in stored or _comparable(stored[name]) not in values
-                ),
-                None,
-            )
+            failed = _missing(wanted, stored)
             candidate.constraint_outcomes.append(
                 ConstraintOutcome(
                     constraint_name=self.name,
@@ -88,6 +94,27 @@ class AttributeConstraint(Constraint):
         return result
 
 
-def _comparable(value: str | int | float | bool) -> tuple[bool, str | int | float]:
+def _wanted(context: ResolutionContext) -> dict[str, set[_Comparable]]:
+    """Return the accepted values of each attribute in the context."""
+    return {
+        name: {
+            _comparable(value)
+            for value in (values if isinstance(values, tuple) else (values,))
+        }
+        for name, values in context.attributes.items()
+    }
+
+
+def _missing(
+    wanted: Mapping[str, set[_Comparable]], stored: Mapping[str, AttributeValue]
+) -> str | None:
+    """Return the first wanted attribute that *stored* does not have."""
+    for name, values in wanted.items():
+        if name not in stored or _comparable(stored[name]) not in values:
+            return name
+    return None
+
+
+def _comparable(value: str | int | float | bool) -> _Comparable:
     """Return a key that tells ``True`` from ``1``, which are equal in Python."""
     return isinstance(value, bool), value

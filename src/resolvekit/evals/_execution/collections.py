@@ -27,7 +27,7 @@ from resolvekit.evals._results.report import (
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
-    from resolvekit.evals._execution.matchers import AskedMatchers
+    from resolvekit.evals._execution.capabilities import AskedCapabilities
     from resolvekit.evals._results.report import Label
 
 
@@ -43,7 +43,7 @@ def _over_budget(started: float | None, timeout: float | None, failures: tuple) 
 
 
 def parse_observation(
-    resolver: Resolver, case: ParseCase, asked: AskedMatchers
+    resolver: Resolver, case: ParseCase, asked: AskedCapabilities
 ) -> Observation:
     text = case.input
     assert isinstance(text, str)
@@ -67,7 +67,7 @@ def parse_observation(
         min_score=case.min_score,
         include_nil=True,
         timeout=case.timeout,
-        matcher_call=asked.call(case),
+        capability_call=asked.call(case),
     )
     over_budget = _over_budget(started, case.timeout, parsed._pack_failures)
     spans = []
@@ -97,7 +97,7 @@ def parse_observation(
         pack_failures=parsed._pack_failures,
         reasons=("parse_latency_budget_exceeded",) if over_budget else (),
         effective_context_evidence=_context_evidence(context),
-        matchers=asked.used_by(case),
+        capabilities=asked.used_by(case),
     )
 
 

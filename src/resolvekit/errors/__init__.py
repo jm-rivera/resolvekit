@@ -49,10 +49,10 @@ from resolvekit.core.errors import (
 )
 from resolvekit.core.errors_base import (
     BundleError,
+    CapabilityBindingError,
     EnvironmentVariableError,
     ExplainNotAvailableError,
     FingerprintError,
-    MatcherBindingError,
     ResolvekitWarning,
     ResolverClosedError,
     ResolverError,
@@ -63,6 +63,7 @@ __all__ = [
     "AmbiguousLinkError",
     "AmbiguousResolutionError",
     "BundleError",
+    "CapabilityBindingError",
     "CrosswalkError",
     "DataModuleNotFoundError",
     "DataPackError",
@@ -81,7 +82,6 @@ __all__ = [
     "IncompatibleVersionError",
     "InvalidKeyError",
     "LinkError",
-    "MatcherBindingError",
     "MissingModuleDependencyError",
     "ModuleConflictError",
     "ModuleRegistryError",

@@ -591,6 +591,12 @@ def _load_attributes(text: Any) -> Any:
         return {}
 
 
+def plain_attributes(text: str | None) -> dict[str, str | int | float | bool] | None:
+    """Return the attributes in a row, or None if only a full record can read them."""
+    loaded = _load_attributes(text)
+    return loaded if _are_plain_attributes(loaded, text) else None
+
+
 def _are_plain_attributes(loaded: object, text: object) -> bool:
     if not loaded and type(loaded) is dict:
         return True

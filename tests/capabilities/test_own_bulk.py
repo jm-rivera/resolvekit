@@ -1,7 +1,6 @@
-"""Custom matchers in bulk()."""
+"""Custom capabilities in bulk()."""
 
 import csv
-import time
 
 import numpy as np
 import pandas as pd
@@ -12,11 +11,12 @@ import resolvekit as rk
 import resolvekit.pandas
 import resolvekit.polars
 from resolvekit import Resolver
-from resolvekit.capabilities import DefaultMatching, Match, Matcher, Reject
+from resolvekit.capabilities import DefaultMatching, Match, Reject
 from resolvekit.core.errors import ResolutionError, UnknownCodeSystemError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.model.crosswalk import Crosswalk
 from resolvekit.specs import Column
+from tests.capabilities.helpers import Exact, Function, Inexact, near
 
 ROWS = [
     {"key": "A17", "name": "Aster Marine", "reg": "777", "kind": "company"},
@@ -24,33 +24,15 @@ ROWS = [
 ]
 
 
-class Register:
-    """A function that knows the texts in *known* and records each call."""
-
-    def __init__(self, known=None, *, fails_on=(), delay=0.0):
-        self.known = known or {}
-        self.fails_on = set(fails_on)
-        self.delay = delay
-        self.calls = []
-
-    def __call__(self, questions):
-        texts = [question.text for question in questions]
-        self.calls.append(texts)
-        time.sleep(self.delay)
-        if self.fails_on.intersection(texts):
-            raise OSError("no connection")
-        return [self.known.get(text, []) for text in texts]
+def exact(function, **fields):
+    return Exact("register", function, **fields)
 
 
-def exact(function, **kwargs):
-    return Matcher("register", function, evidence="exact", **kwargs)
+def inexact(function, **fields):
+    return Inexact("model", function, **fields)
 
 
-def inexact(function, **kwargs):
-    return Matcher("model", function, evidence="inexact", accept_from=0.8, **kwargs)
-
-
-def catalogue(*matchers, **kwargs):
+def catalogue(*capabilities, **kwargs):
     return Resolver.from_records(
         ROWS,
         id="key",
@@ -60,7 +42,7 @@ def catalogue(*matchers, **kwargs):
         namespace="co",
         cache=False,
         warm=False,
-        capabilities=[DefaultMatching(), *matchers],
+        capabilities=[DefaultMatching(), *capabilities],
         **kwargs,
     )
 
@@ -75,7 +57,7 @@ def ids(rows):
 
 @pytest.mark.parametrize("kind", [exact, inexact])
 def test_distinct_texts_are_sent_in_batches(kind):
-    function = Register()
+    function = Function()
     texts = [f"zzqx {number}" for number in range(1000)]
     with catalogue(kind(function, batch_size=256)) as resolver:
         resolver.bulk(values=texts * 2)
@@ -84,7 +66,7 @@ def test_distinct_texts_are_sent_in_batches(kind):
 
 
 def test_only_texts_that_need_an_answer_are_sent():
-    certain, guess = Register({"seen": [A17]}), Register()
+    certain, guess = Function({"seen": A17}), Function()
     values = ["", None, "n/a", "listed", "ignored", "Aster Marine", "seen", "new"]
     crosswalk = Crosswalk.from_dict({"listed": "co/B28", "ignored": rk.IGNORE})
     with catalogue(exact(certain), inexact(guess)) as resolver:
@@ -103,7 +85,7 @@ def test_rows_with_different_filters_are_different_questions():
 
     def by_type(questions):
         asked.append([(q.text, *q.context.entity_types, *q.domains) for q in questions])
-        answers = {"company": [A17], "fund": Reject()}
+        answers = {"company": A17, "fund": Reject()}
         return [answers[kind] for _, kind, _ in asked[-1]]
 
     with catalogue(exact(by_type)) as resolver:
@@ -123,26 +105,29 @@ def test_rows_with_different_filters_are_different_questions():
         ]
     ]
     assert [row.entity_id for row in rows] == ["co/A17", None, "co/A17", "co/A17"]
-    assert rows[1].reasons == (ReasonCode.MATCHER_REJECTED,)
+    assert rows[1].reasons == (ReasonCode.CAPABILITY_REJECTED,)
 
 
 def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
-    function = Register({"Aster Marine": Reject()})
-    with catalogue(exact(function)) as resolver:
-        rows = resolver.bulk(values=["Aster Marine", "zzqx"])
+    function = Function({"Aster Marine": Reject("closed")})
     path = tmp_path / "review.csv"
-    rows.to_review(path)
-    with path.open(newline="", encoding="utf-8-sig") as file:
-        review = {row["value"]: row for row in csv.DictReader(file)}
-    assert review["Aster Marine"]["note"] == "matcher_rejected"
-    assert review["Aster Marine"]["cand_1_id"] == "co/A17"
-    assert review["zzqx"]["note"] == ""
+    with catalogue(exact(function)) as resolver:
+        for values in (["Aster Marine", "zzqx"], ["zzqx", "Aster Marine"]):
+            rows = resolver.bulk(values=values)
+            rows.to_review(path)
+            with path.open(newline="", encoding="utf-8-sig") as file:
+                review = {row["value"]: row for row in csv.DictReader(file)}
+            # A row that a person filled in would come first.
+            assert list(review) == values
+            assert review["Aster Marine"]["note"] == "capability_rejected: closed"
+            assert review["Aster Marine"]["cand_1_id"] == "co/A17"
+            assert review["zzqx"]["note"] == ""
     with pytest.warns(UserWarning):
         assert "Aster Marine" not in rows.to_crosswalk()
 
 
 def test_a_text_is_stored_only_for_the_rows_whose_filters_allow_it():
-    function = Register({"Aster Marine": [Match(id="co/B28", score=0.9)]})
+    function = Function({"Aster Marine": [near(0.9, id="co/B28")]})
     with catalogue(inexact(function)) as resolver:
         rows = resolver.bulk(
             values=["Aster Marine"] * 2,
@@ -153,7 +138,7 @@ def test_a_text_is_stored_only_for_the_rows_whose_filters_allow_it():
 
 
 def test_domain_restricts_the_answers():
-    function = Register({"zzqx": [Match(code=("iso3", "KEN"))]})
+    function = Function({"zzqx": Match(code=("iso3", "KEN"))})
     with Resolver.auto(
         domains=["geo", "org"],
         warm=False,
@@ -165,11 +150,11 @@ def test_domain_restricts_the_answers():
 
 
 def test_a_failed_batch_fails_only_its_own_rows():
-    function = Register({"a": [A17], "d": [B28]}, fails_on=["c"])
+    function = Function({"a": A17, "d": B28}, fails_on=["c"])
     values = ["a", "b", "c", "Aster Marine", "d", "c"]
     with catalogue(exact(function, batch_size=2)) as resolver:
         rows = resolver.bulk(values=values, on_error="null")
-        failed = (ReasonCode.MATCHER_FAILED,)
+        failed = (ReasonCode.CAPABILITY_FAILED,)
         assert [row.status is ResolutionStatus.ERROR for row in rows.source] == [
             False,
             False,
@@ -195,7 +180,7 @@ def test_a_failed_batch_fails_only_its_own_rows():
 
 @pytest.mark.parametrize("on_error", ["raise", "null", "keep"])
 def test_an_unloaded_code_system_is_reported_whatever_the_policy(on_error):
-    function = Register({"zzqx": [Match(code=("nope", "1"))]})
+    function = Function({"zzqx": Match(code=("nope", "1"))})
     with (
         catalogue(exact(function)) as resolver,
         pytest.raises(UnknownCodeSystemError),
@@ -203,8 +188,8 @@ def test_an_unloaded_code_system_is_reported_whatever_the_policy(on_error):
         resolver.bulk(values=["zzqx"], on_error=on_error)
 
 
-def test_matcher_time_is_not_charged_to_rows():
-    function = Register({"zzqx": [A17]}, delay=0.4)
+def test_capability_time_is_not_charged_to_rows():
+    function = Function({"zzqx": A17}, delay=0.4)
     with catalogue(exact(function), default_timeout=0.3) as resolver:
         assert resolver.resolve("zzqx").reasons == (ReasonCode.TIMEOUT,)
         assert ids(resolver.bulk(values=["zzqx", "Beetle Tools"])) == [
@@ -221,8 +206,8 @@ def test_matcher_time_is_not_charged_to_rows():
 @pytest.mark.parametrize(
     "context", [None, {"entity_types": pd.Series([["company"], ["fund"]])}]
 )
-def test_matcher_time_counts_towards_the_budget_of_the_call(context):
-    function = Register({"zzqx": [A17]}, delay=0.4)
+def test_capability_time_counts_towards_the_budget_of_the_call(context):
+    function = Function({"zzqx": A17}, delay=0.4)
     with catalogue(exact(function, batch_size=1)) as resolver:
         rows = resolver.bulk(
             values=["zzqx", "Beetle Tools"],
@@ -246,7 +231,7 @@ def test_a_budget_does_not_hide_an_unknown_country(values):
 
 @pytest.mark.parametrize("default_timeout", [None, 30])
 def test_a_country_name_in_the_context_filters_before_the_question(default_timeout):
-    function = Register({"France": [Match(id="country/FRA", score=1)]})
+    function = Function({"France": [near(1, id="country/FRA")]})
     with Resolver.auto(
         domains=["geo"],
         warm=False,
@@ -261,7 +246,7 @@ def test_a_country_name_in_the_context_filters_before_the_question(default_timeo
 
 
 def test_a_row_that_cannot_be_prepared_reports_its_own_error():
-    function = Register({"zzqx": [A17]})
+    function = Function({"zzqx": A17})
     with catalogue(exact(function)) as resolver:
         rows = resolver.bulk(values=["zzqx", True], on_error="null").source
         assert rows[0].entity_id == "co/A17"
@@ -270,7 +255,7 @@ def test_a_row_that_cannot_be_prepared_reports_its_own_error():
 
 
 def test_a_store_that_fails_for_one_row_leaves_the_others(monkeypatch):
-    function = Register({"new": [Match(id="co/A17", score=0.9)]})
+    function = Function({"new": [near(0.9, id="co/A17")]})
     with catalogue(inexact(function)) as resolver:
         runner = resolver._runner
         stored = runner.stored_text
@@ -288,7 +273,7 @@ def test_a_store_that_fails_for_one_row_leaves_the_others(monkeypatch):
 
 
 def test_every_way_to_call_bulk():
-    function = Register({"zzqx": [A17]})
+    function = Function({"zzqx": A17})
     values = ["zzqx", "Beetle Tools", "zzqx"]
     names = ["Aster Marine", "Beetle Tools", "Aster Marine"]
     with catalogue(exact(function)) as resolver, rk.override(resolver):
@@ -314,8 +299,8 @@ def test_every_way_to_call_bulk():
 
 
 def test_suggestions_go_to_review_and_never_to_a_crosswalk(tmp_path):
-    guess = Register({"near": [Match(id="co/A17", score=1)]})
-    certain = Register({"sure": [B28]})
+    guess = Function({"near": [near(1, id="co/A17")]})
+    certain = Function({"sure": B28})
     with catalogue(exact(certain), inexact(guess)) as resolver:
         rows = resolver.bulk(values=["near", "sure"])
         assert rows.source[0].match_tier is MatchTier.SUGGESTED
@@ -331,7 +316,7 @@ def test_suggestions_go_to_review_and_never_to_a_crosswalk(tmp_path):
 
 
 def test_an_explanation_uses_the_answers_of_the_batch():
-    function = Register({"zzqx": [A17]})
+    function = Function({"zzqx": A17})
     with catalogue(exact(function)) as resolver:
         rows = resolver.bulk(values=["zzqx", "Beetle Tools"]).source
         assert "register" in rows[0].explain().as_text()

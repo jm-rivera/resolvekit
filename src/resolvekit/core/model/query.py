@@ -73,6 +73,16 @@ def _attribute_value(value: Any) -> AttributeValue:
     return value
 
 
+def _hint_value(name: object, value: Any) -> AttributeValue:
+    value = _plain(value)
+    if not isinstance(value, AttributeValue):
+        raise ValueError(
+            f"hints[{name!r}] must be one text, number or boolean, "
+            f"got {type(value).__name__}"
+        )
+    return value
+
+
 def _typed(value: Any) -> tuple:
     """Return a key that tells ``1`` from ``True`` and ``1.0``."""
     if isinstance(value, tuple):
@@ -95,6 +105,8 @@ class ResolutionContext(BaseModel):
         attributes: Values that the stored attributes must have, such as
             ``{"gender": "Female"}``. A list accepts any of its values. A record
             without the attribute does not match. Values are compared exactly
+        hints: Values for capabilities of your own, which declare the keys that they read.
+            The loaded data never uses them
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -117,6 +129,10 @@ class ResolutionContext(BaseModel):
     attributes: dict[
         str, AttributeValue | Annotated[tuple[AttributeValue, ...], Field(min_length=1)]
     ] = Field(default_factory=dict, description="Values of stored attributes")
+    hints: Mapping[str, AttributeValue] = Field(
+        default_factory=dict,
+        description="Values that only capabilities of your own read",
+    )
 
     @field_validator("entity_types", mode="before")
     @classmethod
@@ -153,6 +169,18 @@ class ResolutionContext(BaseModel):
                 checked[name] = _attribute_value(wanted)
         return checked
 
+    @field_validator("hints", mode="before")
+    @classmethod
+    def _check_hints(cls, value: Any) -> Any:
+        if not isinstance(value, Mapping):
+            return value
+        # As for the other keys, None is no value.
+        return {
+            name: _hint_value(name, given)
+            for name, given in value.items()
+            if given is not None
+        }
+
     @field_validator("country", mode="before")
     @classmethod
     def _validate_country(cls, value: Any) -> Any:
@@ -186,6 +214,12 @@ class ResolutionContext(BaseModel):
             self.country,
             tuple(
                 (key, _typed(value)) for key, value in sorted(self.attributes.items())
+            ),
+            # Present only when set, so the usual key stays short.
+            *(
+                (tuple((k, _typed(v)) for k, v in sorted(self.hints.items())),)
+                if self.hints
+                else ()
             ),
         )
 
