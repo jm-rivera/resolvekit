@@ -40,6 +40,8 @@
 
 **Changed behaviour.** `Resolver.from_records()` and recipes with records refuse a table in which two records have the same ID. They used to become one entity with the first name and a mix of the attributes, so the second name was not found. To give an entity several aliases, put a list in the alias column of one record. `augment()` still accepts several rows for one entity. It raises `RecordsError` when these rows create an entity and give it names that would be lost, because it stores one name and the aliases.
 
+**Changed behaviour.** `augment()` with `on_miss="mint"` raises `RecordsError` when two rows give one new ID different codes in the same system, or different values of an attribute. It used to keep the last code and the first value, and drop the others without a message. Rows that link to a loaded entity still do that.
+
 **Added.** `RecordsError` lists every record that `from_records()`, `augment()` or a recipe cannot use, and not only the first. The message counts the problems of each kind and gives the first records. Each entry of `problems` has the row, column, code and message, and `same_as` is the row that holds a repeated ID already. `augment()` reports values that cannot be stored before rows that it cannot link, and a recipe reports missing IDs first. It is a `ValueError`, as before. Rows are counted from 0 everywhere. Messages about missing IDs counted from 1.
 
 **Changed behaviour.** `to=` returns your own `flag` or `numeric` column when loaded data has one, as a code or an attribute. An entity without a value in that column has none. Before, `to=` returned the built-in value or `None`. `entity.flag` is still the emoji.

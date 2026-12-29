@@ -272,7 +272,10 @@ link by its sole supplied alias. A
 populated name that misses does not fall back to its alias. Linking preserves
 the target's visible canonical name and type. Repeated links combine aliases
 and disjoint attributes. The first value for an attribute and the last value
-for a code system take precedence within one build.
+for a code system take precedence within one build. Rows that create one entity,
+because they have the same ID, must agree: `augment` raises
+[`RecordsError`](../reference/api.md#recordserror) if a name, a code or an
+attribute of one row would be lost.
 
 Use `columns={"sku": "previous_sku"}` with `link_on=["sku"]` and
 `add_codes={"sku": "new_sku"}` to match on one column and add a code from

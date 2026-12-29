@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import itertools
 import shutil
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -32,7 +32,7 @@ from resolvekit.core.registry import (
     record_rules_for,
 )
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
-from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+from resolvekit.shared.build.base_builder import BaseDataPackBuilder, minted_codes
 
 if TYPE_CHECKING:
     from resolvekit.core.datapack import PackContent
@@ -49,6 +49,7 @@ class _CreatingRow(NamedTuple):
         record: The row.
         forms: The normalized forms of its name.
         aliases: The normalized aliases of the row.
+        codes: The codes that the entity gets from the row.
         named: The row gives a name, and not only an alias or a code.
     """
 
@@ -56,28 +57,51 @@ class _CreatingRow(NamedTuple):
     record: ByodRecord
     forms: tuple[str, ...]
     aliases: frozenset[str]
+    codes: dict[str, str]
     named: bool
 
 
-def _lost_names(
-    rows: Sequence[_CreatingRow], id_column: str | None
+def _lost_values(
+    rows: Sequence[_CreatingRow],
+    id_column: str | None,
+    *,
+    normalize: Callable[[str, str], str],
 ) -> Iterator[RecordProblem]:
-    """Report the rows of one new entity whose name would not be stored.
+    """Report the rows of one new entity with values that would not be stored.
 
-    An entity has the name of its first row and the aliases of all.
+    An entity has the name of its first row, the aliases of all, and one value for
+    each code system and attribute.
     """
     first = rows[0]
     stored = set(first.forms).union(*(row.aliases for row in rows))
-    for row in rows[1:]:
+    codes: dict[str, str] = {}
+    attributes: dict[str, str | int | float | bool] = {}
+    for row in rows:
+        lost = []
+        advice = ""
         if row.named and row.forms and stored.isdisjoint(row.forms):
+            lost.append(f"the name {row.record.canonical_name!r}")
+            advice = (
+                f". The entity has the name {first.record.canonical_name!r}. Put the "
+                "other one in an alias column"
+            )
+        lost += [
+            f"the {system!r} code {value!r}"
+            for system, value in row.codes.items()
+            if codes.setdefault(system, key := normalize(system, value)) != key
+        ]
+        lost += [
+            f"the attribute {name!r} with the value {value!r}"
+            for name, value in row.record.attrs.items()
+            if attributes.setdefault(name, value) != value
+        ]
+        if lost:
             yield RecordProblem(
                 row.row,
                 id_column,
                 "repeated_id",
-                f"the name {row.record.canonical_name!r} would be lost, because "
-                f"record {first.row} gives "
-                f"ID {row.record.entity_id_seed!r} the name "
-                f"{first.record.canonical_name!r}. Put it in an alias column",
+                f"{', '.join(lost)} would be lost, because an earlier record has "
+                f"another value for the ID {row.record.entity_id_seed!r}{advice}",
                 same_as=first.row,
             )
 
@@ -434,6 +458,11 @@ def _run_build(
                             record,
                             forms,
                             frozenset(name["value_norm"] for name in names),
+                            minted_codes(
+                                record.codes,
+                                record.lookup_codes if verified else None,
+                                normalize=normalizer.normalize_code,
+                            ),
                             schema.gives_name(rows[row_index]),
                         )
                     )
@@ -456,7 +485,9 @@ def _run_build(
                     errors.append(f"record {row_index}: {result.message}")
 
         for creating in created.values():
-            problems += _lost_names(creating, schema.id)
+            problems += _lost_values(
+                creating, schema.id, normalize=normalizer.normalize_code
+            )
         if problems:
             raise RecordsError(sorted(problems, key=lambda problem: problem.row))
         builder.finalize()

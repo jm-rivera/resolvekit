@@ -408,8 +408,8 @@ def test_repeated_explicit_id_counts_rows_and_keeps_one_creation():
     ) as base:
         report = base.augment(
             [
+                {"key": "shared", "sku": "b", "name": "Crow"},
                 {"key": "shared", "sku": "B", "name": "Crow"},
-                {"key": "shared", "sku": "C", "name": "Crow"},
             ],
             columns={"id": "key"},
             link_on=["sku"],
@@ -422,8 +422,7 @@ def test_repeated_explicit_id_counts_rows_and_keeps_one_creation():
             assert child._loaded_overlays[0].metadata.byod.created_ids == (
                 "custom/shared",
             )
-            assert child.resolve("C", from_system="sku", to="name") == "Crow"
-            assert child.resolve_id("B", from_system="sku") is None
+            assert child.resolve("B", from_system="sku", to="name") == "Crow"
 
 
 def test_invalid_collection_link_key_has_same_diagnostic_on_cache_hit(

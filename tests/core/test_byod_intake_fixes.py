@@ -10,6 +10,7 @@ import pytest
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.byod.result import AugmentResult
+from resolvekit.core.errors import RecordsError
 
 from .test_byod_integration import _write_geo_base
 
@@ -62,15 +63,15 @@ def test_repeated_explicit_id_mints_merge_attrs(tmp_path: Path) -> None:
     assert _attrs(report, "custom/x") == {"price": "3", "colour": "red"}
 
 
-def test_repeated_explicit_id_mints_keep_first_value(tmp_path: Path) -> None:
-    report = _mint_repeated(
-        tmp_path,
-        [
-            {"sid": "x", "iso3": "ZZZ", "name": "Widget", "price": "3"},
-            {"sid": "x", "iso3": "ZZZ", "name": "Widget", "price": "5"},
-        ],
-    )
-    assert _attrs(report, "custom/x") == {"price": "3"}
+@pytest.mark.parametrize("second", [{"price": "5"}, {"iso3": "ZZY"}])
+def test_repeated_explicit_id_mints_refuse_two_values(
+    tmp_path: Path, second: dict[str, str]
+) -> None:
+    row = {"sid": "x", "iso3": "ZZZ", "name": "Widget", "price": "3"}
+    with pytest.raises(RecordsError) as caught:
+        _mint_repeated(tmp_path, [row, {**row, "price": ""}, row | second])
+    [problem] = caught.value.problems
+    assert (problem.row, problem.code, problem.same_as) == (2, "repeated_id", 0)
 
 
 def test_alias_only_mint_takes_first_non_empty_alias(tmp_path: Path) -> None:

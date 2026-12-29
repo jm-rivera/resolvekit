@@ -666,16 +666,14 @@ class BaseDataPackBuilder:
             entity_id = (
                 mint_entity_id if isinstance(mint_entity_id, str) else mint_entity_id()
             )
-            mint_codes = codes
-            if lookup_codes:
-                mint_codes = {
-                    system: value
-                    for system, raw_value in lookup_codes.items()
-                    if (value := coerce_lookup_input(raw_value)) is not None
-                    and self._normalizer.normalize_code(system, value)
-                } | codes
             return replace(LinkResult.linked(entity_id), action="mint"), _RowWrite(
-                mint_codes, canonical_name, canonical_name_norm, entity_type, True
+                minted_codes(
+                    codes, lookup_codes, normalize=self._normalizer.normalize_code
+                ),
+                canonical_name,
+                canonical_name_norm,
+                entity_type,
+                True,
             )
 
         return replace(result, action="skip"), None
@@ -699,6 +697,25 @@ class BaseDataPackBuilder:
         if exc_type is None:
             self.commit()
         self.close()
+
+
+def minted_codes(
+    codes: dict[str, str],
+    lookup_codes: Mapping[str, object] | None,
+    *,
+    normalize: Callable[[str, str], str],
+) -> dict[str, str]:
+    """Return the codes that a new entity gets from one row.
+
+    They are the values it was looked up by, and *codes*, which win over those.
+    """
+    looked_up = {
+        system: value
+        for system, raw_value in (lookup_codes or {}).items()
+        if (value := coerce_lookup_input(raw_value)) is not None
+        and normalize(system, value)
+    }
+    return looked_up | codes
 
 
 def _utc_now_iso() -> str:
