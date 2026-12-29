@@ -2550,20 +2550,6 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: None,
-        *,
-        to: _ResolveTarget = None,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        include_entity: bool = False,
-        timeout: float | None = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-    ) -> ResolutionResult: ...
-    @overload
-    def resolve(
-        self,
         text: _LookupText | None,
         *,
         to: None = None,
@@ -2578,7 +2564,7 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: type[EntityRecord],
         domain: str | list[str] | None = None,
@@ -2592,7 +2578,7 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: _TextTarget | _BundledCodeSystem,
         domain: str | list[str] | None = None,
@@ -2606,7 +2592,7 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: Literal["aliases"],
         domain: str | list[str] | None = None,
@@ -2620,7 +2606,7 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: str,
         domain: str | list[str] | None = None,
@@ -2634,7 +2620,7 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: list[str],
         domain: str | list[str] | None = None,
@@ -2665,8 +2651,9 @@ class Resolver:
             text: The text or code to resolve.  ``str`` is used as-is.
                 ``int`` and ``float`` are coerced to string (``840`` →
                 ``"840"``; ``840.0`` → ``"840"``), matching the behaviour of
-                :meth:`bulk` on numeric columns.  ``None`` returns a
-                NO_MATCH result silently.  ``bool`` and all other types raise
+                :meth:`bulk` on numeric columns.  ``None`` is
+                a text without a match, so it gives a NO_MATCH result, or
+                ``None`` with ``to``.  ``bool`` and all other types raise
                 ``TypeError``.
             to: Target representation.  ``None`` (default) returns a
                 :class:`ResolutionResult`.
@@ -2715,14 +2702,16 @@ class Resolver:
               their stored value types.
             - ``to=EntityRecord`` → :class:`EntityRecord` or ``None``.
             - ``to=[...]`` → ``str | None``.
-            - ``text=None`` → :class:`ResolutionResult` even with a pivot.
+
+            With ``to``, no match gives ``None``.
 
         Raises:
             ValueError: If ``timeout <= 0``, or if ``min_tier`` is not a known
                 tier.
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, ``tuple``,
                 or any other unsupported type.  ``int`` and ``float`` are
-                accepted (coerced); ``None`` is accepted (soft NO_MATCH).
+                accepted (coerced), and so is ``None``. Also if *to* is of an
+                unsupported type.
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
             ResolutionError: When pivoting and the lookup failed, for example by
                 timing out.
@@ -2752,7 +2741,7 @@ class Resolver:
             )
             if from_system is not None and result._explicit_candidates:
                 raise code_collision_error(result._explicit_candidates)
-            if text is None or to is None:
+            if to is None:
                 return result
             if chain is not None:
                 return self._apply_chain(result, chain)
@@ -3450,7 +3439,8 @@ class Resolver:
                 must resemble one of those names or lead to the candidate in an
                 unrestricted search, and must not exactly name an entity outside
                 *candidates*. A larger value accepts looser matches.
-            to: Output of the match.  ``None`` (default) returns its entity ID.
+            to: Output of the match, a string or ``EntityRecord``.  ``None``
+                (default) returns its entity ID.
                 An output that the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
@@ -3472,7 +3462,10 @@ class Resolver:
         Raises:
             ResolutionError: If ``timeout`` runs out, or the lookup of a
                 candidate label fails.
+            TypeError: If *to* is of an unsupported type.
         """
+        if to is not None:
+            validate_pivot_target(to)
         with Operation(self):
             return self._snap_with_spec(
                 query=query,

@@ -12,6 +12,7 @@ Coverage:
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import pytest
@@ -102,6 +103,9 @@ def test_bound_bulk_keeps_miss_precedence_and_warning_caller() -> None:
             with pytest.warns(UserWarning, match="column wholly empty") as caught:
                 assert bound.bulk(values=values, on_missing="auto") == [None]
             assert Path(caught[0].filename) == Path(__file__)
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                assert bound.bulk(values=values, on_missing="null") == [None]
 
 
 def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:

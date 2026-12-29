@@ -440,7 +440,7 @@ def test_tag_slices_preserve_scalar_types():
     assert groups[0].baseline_success == 0
 
 
-def test_null_input_stays_raw_with_explicit_projection():
+def test_a_null_input_projects_to_none():
     checks = Dataset(
         cases=[
             Case(None, expected=InvalidInput(), to="reg", expected_projection=None),
@@ -448,11 +448,7 @@ def test_null_input_stays_raw_with_explicit_projection():
     )
     with companies() as resolver:
         report = checks.evaluate(resolver)
-    assert report.metrics.errors == 1
-    with pytest.raises(
-        IncompleteEvidenceError, match="null input returned a raw decision"
-    ):
-        report.assert_passed()
+    report.assert_passed()
 
 
 def test_subclass_cannot_self_attest_an_unverified_resolver():

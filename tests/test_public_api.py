@@ -373,7 +373,7 @@ _NULL_IF_MISSING = "an accessor gives null for a missing output, bulk()'s defaul
 # (surface, option) -> why the surface leaves out or adds the option.
 _INTENDED_OPTIONS = {
     ("OutputView.resolve", "to"): _BOUND_OUTPUT,
-    ("OutputView.resolve", "include_entity"): ("an output needs the entity"),
+    ("OutputView.resolve", "include_entity"): "an output needs the entity",
     ("OutputView.bulk", "to"): _BOUND_OUTPUT,
     ("OutputView.snap", "to"): _BOUND_OUTPUT,
     ("Series.resolve", "values"): _COLUMN,

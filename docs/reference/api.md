@@ -38,7 +38,7 @@ Resolve a text string or code against all loaded modules.
 
 | Name | Meaning |
 |---|---|
-| `text` | The string to resolve. Can be a name, spelling variant, or code. |
+| `text` | The string to resolve. Can be a name, spelling variant, or code. `None` is a text without a match. |
 | `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_missing="null")`](#to). |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
@@ -51,7 +51,7 @@ Resolve a text string or code against all loaded modules.
 **Returns**
 
 - A [`ResolutionResult`](#resolutionresult) without `to`.
-- The pivot value directly (typically `str | None`) when `to` is set.
+- The pivot value directly (typically `str | None`) when `to` is set. It is `None` without a match.
 
 **Raises**
 

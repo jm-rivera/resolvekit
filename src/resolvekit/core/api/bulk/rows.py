@@ -705,7 +705,8 @@ def _bulk_dispatch(
             *to*, and *on_missing* replaces its miss policy.
         on_missing: What to do when a resolved entity lacks the output.
             ``"auto"`` (default) and ``"null"`` give null, and ``"raise"`` raises
-            ``OutputMissingError``. A name in ``to`` that is neither a code
+            ``OutputMissingError``. With *output_spec*, ``"auto"`` warns when no
+            resolved row has the output. A name in ``to`` that is neither a code
             system nor an attribute raises whatever this is set to.
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
@@ -780,7 +781,7 @@ def _bulk_dispatch(
     )
 
     # Warn when every RESOLVED row came back None. A partial miss does not warn.
-    if output_spec is not None:
+    if output_spec is not None and miss_policy == "auto":
         n_resolved = n_missing = 0
         for r, v in zip(out_source, out_values, strict=True):
             if r.status == ResolutionStatus.RESOLVED:

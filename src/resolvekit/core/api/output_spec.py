@@ -19,7 +19,7 @@ apply_name          — resolve a name-kind target against entity.names (re-expo
 from __future__ import annotations
 
 import difflib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -133,11 +133,16 @@ def compile_output_spec(
     Raises:
         UnknownOutputError: On bad name grammar, or a name that is neither a
             code system nor an attribute.
-        TypeError: If a token is not a string.
+        TypeError: If ``output`` is neither a string nor a list, or a token is
+            not a string.
         ValueError: If ``output`` is an empty list or ``on_missing`` is not a
             known policy.
     """
     policy = check_on_missing(on_missing)
+    if not isinstance(output, Iterable):
+        raise TypeError(
+            f"an output must be a string or a list of strings; got {type(output).__name__}"
+        )
     tokens: list[str] = [output] if isinstance(output, str) else list(output)
     targets: list[OutputTarget] = []
     if not tokens:

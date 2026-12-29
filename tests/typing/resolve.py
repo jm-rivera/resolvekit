@@ -15,7 +15,9 @@ def check_direct(
 ) -> None:
     assert_type(resolver.resolve("USA", to=None), ResolutionResult)
     assert_type(resolver.resolve("USA"), ResolutionResult)
-    assert_type(resolver.resolve(None, to="iso3"), ResolutionResult)
+    assert_type(resolver.resolve(None), ResolutionResult)
+    assert_type(resolver.resolve(None, to="iso3"), str | None)
+    assert_type(resolver.resolve(None, to=["iso3", "name"]), str | None)
     assert_type(resolver.resolve("USA", to="iso3"), str | None)
     assert_type(resolver.resolve("USA", to="dcid"), str | None)
     assert_type(
@@ -33,9 +35,7 @@ def check_direct(
         resolver.resolve("USA", to=target),
         str | int | float | bool | list[str] | None,
     )
-    assert_type(
-        resolver.resolve(text, to="aliases"), ResolutionResult | list[str] | None
-    )
+    assert_type(resolver.resolve(text, to="aliases"), list[str] | None)
     assert_type(
         resolver.resolve(text, to=optional_target),
         ResolutionResult | str | None,
@@ -44,7 +44,7 @@ def check_direct(
 
 def check_facade(target: str) -> None:
     assert_type(rk.resolve("USA", to=None), ResolutionResult)
-    assert_type(rk.resolve(None, to="iso3"), ResolutionResult)
+    assert_type(rk.resolve(None, to="iso3"), str | None)
     assert_type(rk.resolve(840.0, to="iso3", from_system="iso_numeric"), str | None)
     assert_type(resolve(text="USA", to="aliases"), list[str] | None)
     assert_type(resolve("USA", to=EntityRecord), EntityRecord | None)

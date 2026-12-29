@@ -230,7 +230,7 @@ def resolve(
         text: The text or code to resolve.  ``str`` is used as-is.
             ``int`` and ``float`` are coerced to string (``840`` → ``"840"``;
             ``840.0`` → ``"840"``), matching the behaviour of :func:`bulk`
-            on numeric columns.  ``None`` returns a NO_MATCH result silently.
+            on numeric columns.  ``None`` is a text without a match.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
             Omit it, or pass ``None``, for a :class:`ResolutionResult`.
@@ -256,9 +256,9 @@ def resolve(
             leaves ties unbroken.
 
     Returns:
-        A :class:`~resolvekit.ResolutionResult` without ``to``, or when
-        ``text is None``. With ``to``, the requested code, attribute or entity
-        record, or ``None`` when nothing matches.
+        A :class:`~resolvekit.ResolutionResult` without ``to``. With ``to``, the
+        requested code, attribute or entity record, or ``None`` when nothing
+        matches.
     """
     return _get_default().resolve(
         text,

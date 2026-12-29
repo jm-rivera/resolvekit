@@ -130,7 +130,7 @@ def _observe(resolver: Resolver, case: Case, asked: AskedMatchers) -> Observatio
         matchers=asked.used_by(case),
     )
     if projection and status is not Status.ERROR:
-        return _observe_projection(resolver, case, result, raw_input, observed)
+        return _observe_projection(resolver, case, result, observed)
     return observed
 
 
@@ -138,16 +138,12 @@ def _observe_projection(
     resolver: Resolver,
     case: Case,
     result: ResolutionResult,
-    raw_input: object,
     observed: Observation,
 ) -> Observation:
-    if raw_input is None or case.to is None:
-        issue = (
-            "a null input returned a raw decision"
-            if raw_input is None
-            else "the case has no to= to give a projection"
+    if case.to is None:
+        return observed.model_copy(
+            update={"projection_issue": "the case has no to= to give a projection"}
         )
-        return observed.model_copy(update={"projection_issue": issue})
     try:
         value = resolver._resolve_output(result, to=case.to)
         return observed.model_copy(update={"projection_evidence": capture(value)})

@@ -196,7 +196,7 @@ Resolves a single string.
 
 **Parameters**
 
-- **`text`** (`str`) — The text or code to resolve. Required.
+- **`text`** (`str | int | float | None`) — The text or code to resolve. `None` is a text without a match. Required.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `None`) — Controls the return type. `None` returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`, or one from your own data) returns that attribute in its stored type. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned as text, and the chain takes the same names as [`to()`](#resolver-to).
 - **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains, in any routing mode. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. `parent_ids` takes the ID or the name of a group or region, by the [rule of `within()`](#what-the-name-of-a-region-means). An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
@@ -212,6 +212,8 @@ Resolves a single string.
 - `to="iso3"` (or any scalar code/attribute) → `str | None`.
 - `to=EntityRecord` → `EntityRecord | None`.
 - `to=[...]` → `str | None`.
+
+With `to=`, no match gives `None`.
 
 **Raises**
 

@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 import resolvekit as rk
@@ -42,8 +44,6 @@ def test_resolve_with_an_output_returns_its_value(r: Resolver) -> None:
     assert r.resolve(840.0, from_system="iso_numeric", to="iso3") == "USA"
     assert isinstance(r.resolve("United States", to=EntityRecord), EntityRecord)
     assert r.resolve(UNKNOWN, to="iso3") is None
-    # A null input has no match to read an output from.
-    assert r.resolve(None, to="iso3").status == rk.ResolutionStatus.NO_MATCH
 
     aliases = r.resolve("United States", to="aliases")
     assert isinstance(aliases, list)
@@ -53,7 +53,35 @@ def test_resolve_with_an_output_returns_its_value(r: Resolver) -> None:
     # A view returns text.
     view = r.to("aliases")
     assert view.resolve("United States") == str(aliases)
-    assert view.resolve(None) is None
+
+
+@pytest.mark.parametrize("to", ["iso3", "aliases", ["iso3", "name"], EntityRecord])
+def test_a_missing_input_with_an_output_gives_none(r: Resolver, to: Any) -> None:
+    with rk.override(r):
+        for text in (None, UNKNOWN):
+            assert r.resolve(text, to=to) is None
+            assert rk.resolve(text, to=to) is None
+            if to is not EntityRecord:
+                for on_missing in ("auto", "raise", "null"):
+                    assert r.to(to, on_missing=on_missing).resolve(text) is None
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda r: r.resolve(UNKNOWN, to=...),
+        lambda r: r.bulk(values=[UNKNOWN], to=...),
+        lambda r: r.snap(query=UNKNOWN, candidates=["country/USA"], to=...),
+        lambda r: r.suggest("Fra", to=...),
+        lambda r: r.parse("France", to=...),
+        lambda r: r.to(...),
+        lambda r: r.to(None),
+    ],
+    ids=["resolve", "bulk", "snap", "suggest", "parse", "to", "to-none"],
+)
+def test_an_output_of_another_type_is_refused(r: Resolver, call) -> None:
+    with pytest.raises(TypeError, match="must be"):
+        call(r)
 
 
 def test_attributes_keep_their_stored_types() -> None:
