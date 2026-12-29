@@ -157,6 +157,19 @@ python -m scripts.data_maintenance.refresh_country_regions src/resolvekit/_data/
 python -m scripts.release.sync_manifest
 ```
 
+## Members of published groups
+
+`drop_group_links` applies the rule in `builder/groups.py` to the packaged countries.
+The members of a published group are only in `_data/groups/groups.json`, so a country
+has no link to one. The script removed 1,637 `member_of` links and 387 `contained_in`
+links. The records and names of the groups stay, and so do links from places and
+regions to groups. A second run changes nothing.
+
+```bash
+python -m scripts.data_maintenance.drop_group_links src/resolvekit/_data/geo/countries
+python -m scripts.release.sync_manifest
+```
+
 ## OECD codes and agency names
 
 `refresh_org_codes` applies `builder/data/oecd_curation.yaml`, the duplicate
