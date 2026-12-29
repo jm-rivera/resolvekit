@@ -131,8 +131,8 @@ class TestOverlayLoader:
                 base_modules={"geo.base": base_loaded},
             )
 
-        assert "2.0.0" in str(exc.value)
-        assert "1.0.0" in str(exc.value)
+        assert exc.value.module_id == "geo.overlay"
+        assert exc.value.found == "2.0.0"
 
     def test_load_overlay_version_mismatch_minor_warns(self, tmp_path, caplog):
         """OverlayLoader warns on minor version mismatch."""

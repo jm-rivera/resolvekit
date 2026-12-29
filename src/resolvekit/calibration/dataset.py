@@ -34,30 +34,6 @@ class LabeledExample(BaseModel):
     features_dict: dict[str, float] | None = None  # vectorized features for ML training
 
 
-class CalibrationDataset(BaseModel):
-    """Collection of labelled examples."""
-
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
-
-    domain: str
-    examples: list[LabeledExample]
-
-    @property
-    def labeled_examples(self) -> list[LabeledExample]:
-        """Only examples with scores and labels populated."""
-        return [
-            e for e in self.examples if e.raw_score is not None and e.label is not None
-        ]
-
-    @property
-    def scores(self) -> list[float]:
-        return [e.raw_score for e in self.labeled_examples]  # type: ignore[misc]
-
-    @property
-    def labels(self) -> list[int]:
-        return [e.label for e in self.labeled_examples]  # type: ignore[misc]
-
-
 def save_examples_jsonl(examples: list[LabeledExample], path: str | Path) -> None:
     """Save examples as JSONL."""
     with Path(path).open("w", encoding="utf-8") as f:

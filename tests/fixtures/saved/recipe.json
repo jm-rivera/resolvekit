@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "source": "records",
+  "module_ids": null,
+  "datapack_paths": null,
+  "records": {
+    "input": "companies",
+    "name": "name",
+    "id": "key",
+    "aliases": null,
+    "codes": [
+      "reg"
+    ],
+    "attrs": null,
+    "entity_type": null,
+    "domain": "custom",
+    "namespace": null,
+    "cache": false
+  },
+  "overlays": [
+    {
+      "input": "aliases",
+      "link_on": [
+        "reg"
+      ],
+      "columns": null,
+      "add_codes": null,
+      "add_aliases": "alias",
+      "add_attrs": null,
+      "on_miss": "skip",
+      "namespace": null,
+      "cache": false
+    }
+  ],
+  "domains": null,
+  "trace": false,
+  "max_query_length": 1000,
+  "cache_size": 1024,
+  "default_timeout": null,
+  "sentinel_blocklist": [
+    "!!!!",
+    "###",
+    "****",
+    "--",
+    "---",
+    "----",
+    "..",
+    "...",
+    "////",
+    "0",
+    "00",
+    "000",
+    "0000",
+    "999",
+    "9999",
+    "====",
+    "????",
+    "____",
+    "asdf",
+    "asdfgh",
+    "asdfghjkl",
+    "dummy",
+    "example",
+    "foo bar",
+    "foobar",
+    "international",
+    "lkjhgfdsa",
+    "lorem",
+    "lorem ipsum",
+    "misc",
+    "miscellaneous",
+    "mnbvcxz",
+    "mystery",
+    "n.a",
+    "n.a.",
+    "n/a",
+    "none",
+    "not applicable",
+    "not available",
+    "not defined",
+    "not set",
+    "not specified",
+    "null",
+    "other",
+    "others",
+    "pending",
+    "placeholder",
+    "qwerty",
+    "sample",
+    "tba",
+    "tbc",
+    "tbd",
+    "test",
+    "test string",
+    "testing",
+    "to do",
+    "todo",
+    "undefined",
+    "unknown",
+    "unset",
+    "unspecified",
+    "various",
+    "worldwide",
+    "xkcd",
+    "zxcvbnm",
+    "~~~~"
+  ],
+  "capabilities": [
+    {
+      "type": "default_matching"
+    },
+    {
+      "type": "for_domain",
+      "domain": "custom",
+      "capabilities": [
+        {
+          "type": "confidence_threshold",
+          "value": 0.8
+        }
+      ]
+    },
+    {
+      "type": "prefer_types",
+      "types": [
+        "company",
+        "fund"
+      ]
+    }
+  ],
+  "default_to": null,
+  "on_missing": "auto",
+  "warm": false
+}
