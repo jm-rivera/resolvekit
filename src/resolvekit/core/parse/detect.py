@@ -99,7 +99,9 @@ def arbitrate_cross_pack(
     if len(linked_spans) <= 1:
         return list(linked_spans)
 
-    left = _without_beaten_corrections(sorted(linked_spans, key=lambda s: s.start))
+    # A total order, so the order of the caller's domains does not change the answer.
+    ordered = sorted(linked_spans, key=lambda s: (s.start, -s.end, s.pack_id))
+    left = _without_beaten_corrections(ordered)
     kept: list[_LinkedSpan] = []
     while left:
         kept = sorted([*kept, *_sweep(left)], key=lambda s: s.start)
