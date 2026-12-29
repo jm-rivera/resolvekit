@@ -82,6 +82,11 @@ def test_snap_applies_the_type_preference_to_candidates_that_share_a_name():
         ) as resolver:
             query = "Palestinian Authority"
             assert resolver.snap(query=query, candidates=candidates) == expected
+            # The country scores just under 0.92, and the organization has 0.92.
+            strict = resolver.snap(
+                query=query, candidates=candidates, max_distance=0.08
+            )
+            assert strict == (None if expected == "country/PSE" else expected)
 
 
 def test_snap_searches_without_restriction_only_for_inexact_hits(monkeypatch):
