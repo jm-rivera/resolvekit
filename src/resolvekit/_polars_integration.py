@@ -41,10 +41,18 @@ def _rebuildable(error: ResolverError) -> ResolverError:
         Exception.__init__(self, message)
         self.__dict__.update(vars(error))
 
+    def reduce(self: ResolverError) -> tuple[object, ...]:
+        restore, (_, args), *state = original.__reduce__(self)
+        return (restore, (original, args), *state)
+
     copy = type(
         original.__name__,
         (original,),
-        {"__init__": initialize, "__module__": original.__module__},
+        {
+            "__init__": initialize,
+            "__reduce__": reduce,
+            "__module__": original.__module__,
+        },
     )
     return copy(str(error))
 
