@@ -1,7 +1,10 @@
-"""Tests for discover_entities and its filtered and incremental forms in geo/discovery.py."""
+"""Tests for geo discovery: the functions and the adapter that calls them."""
 
 from __future__ import annotations
 
+import pytest
+
+from resolvekit.builder.sources.datacommons.geo import DataCommonsGeoSourceAdapter
 from resolvekit.builder.sources.datacommons.geo.discovery import (
     discover_entities,
     discover_entities_filtered,
@@ -19,8 +22,8 @@ from resolvekit.builder.sources.discovery_events import (
 
 from ._stubs import (
     EventCapture,
+    StubGeoDcApi,
     make_geo_fixture,
-    make_geo_fixture_no_callback,
     noop_with_retries,
 )
 
@@ -118,7 +121,7 @@ def test_discover_entities_filtered_empty_types_falls_back_to_unfiltered() -> No
 
 
 def test_discover_entities_filtered_incremental_event_sequence() -> None:
-    """The progress events of a multi-batch admin1 run with the parallel callback.
+    """The progress events of a multi-batch admin1 run.
 
     domain_start is first and domain_complete last. For each batch index,
     batch_complete arrives before unit_batch.
@@ -210,31 +213,6 @@ def test_discover_entities_filtered_incremental_event_sequence() -> None:
         entity_id for _unit, ids, _meta in admin1_entity_events for entity_id in ids
     }
     assert emitted_admin1_ids == _ALL_ADMIN1
-
-    # The sync path (no on_chunk_complete) gives the same event types and IDs.
-    dc_api_no_cb = make_geo_fixture_no_callback()
-    cap_no_cb = EventCapture()
-    discover_entities_filtered_incremental(
-        dc_api=dc_api_no_cb,
-        with_retries=noop_with_retries,
-        include_entity_types=["geo.admin1"],
-        include_relation_targets=False,
-        emit_entities=cap_no_cb.emit_entities,
-        emit_progress=cap_no_cb.emit_progress,
-        discovery_parent_batch_size=1,
-    )
-    cb_event_types = {p.event for p in cap.progress_events()}
-    no_cb_event_types = {p.event for p in cap_no_cb.progress_events()}
-    assert cb_event_types == no_cb_event_types, (
-        "sync-fallback path must produce the same event vocabulary"
-    )
-    no_cb_admin1_ids = {
-        eid
-        for _u, ids, _m in cap_no_cb.entity_events()
-        if _u == "admin1"
-        for eid in ids
-    }
-    assert no_cb_admin1_ids == _ALL_ADMIN1
 
 
 def test_discover_entities_filtered_incremental_with_seed_frontier_skips_cached_levels_specific_types() -> (
@@ -413,9 +391,7 @@ def test_discover_entities_filtered_incremental_admin_specific_vs_generic_parity
 
 
 def test_transitive_country_queries_reach_admin5_with_no_admin4() -> None:
-    from ._stubs import StubGeoDcApiWithCallback
-
-    class TransitiveApi(StubGeoDcApiWithCallback):
+    class TransitiveApi(StubGeoDcApi):
         supports_typed_descendants = True
 
     api = TransitiveApi(
@@ -439,9 +415,7 @@ def _recording_transitive_api(
     children_by_parent: dict[tuple[str, str], list[str]],
     admin_levels: dict[str, int] | None = None,
 ):
-    from ._stubs import StubGeoDcApiWithCallback
-
-    class RecordingTransitiveApi(StubGeoDcApiWithCallback):
+    class RecordingTransitiveApi(StubGeoDcApi):
         supports_typed_descendants = True
 
         def __init__(self, **kwargs) -> None:
@@ -507,3 +481,59 @@ def test_transitive_generic_walk_tags_each_admin_by_depth() -> None:
         ("admin2", ["admin2/SF"])
     ]
     assert api.requests == [("AdministrativeArea", ("country/USA",))]
+
+
+@pytest.mark.parametrize(
+    "discover",
+    [
+        lambda adapter: adapter.discover_entities("geo"),
+        lambda adapter: adapter.discover_entities_filtered(
+            "geo", ["geo.region", "geo.admin2", "geo.city"], False
+        ),
+        lambda adapter: adapter.discover_entities_filtered_incremental(
+            "geo",
+            include_entity_types=["geo.region", "geo.admin2", "geo.city"],
+            include_relation_targets=False,
+            emit_entities=lambda _unit, _ids, _metadata: None,
+            emit_progress=lambda _event: None,
+        ),
+        lambda adapter: adapter.inspect_domain(
+            "geo", include_entity_types=[], include_relation_targets=False
+        ),
+        lambda adapter: adapter.inspect_domain(
+            "geo",
+            include_entity_types=["geo.region", "geo.admin2", "geo.city"],
+            include_relation_targets=False,
+        ),
+    ],
+    ids=["full", "filtered", "incremental", "inspect-full", "inspect-filtered"],
+)
+def test_every_geo_path_uses_the_adapters_parent_batch_size(discover) -> None:
+    chunk_sizes: list[int] = []
+
+    class RecordingApi(StubGeoDcApi):
+        def get_places_by_parents(self, *, chunk_size, **kwargs):
+            chunk_sizes.append(chunk_size)
+            return super().get_places_by_parents(chunk_size=chunk_size, **kwargs)
+
+        def get_entity_types(self, entity_ids):
+            return {}
+
+        def get_parents(self, entity_ids):
+            return {}
+
+        def get_admin_levels(self, entity_ids, **kwargs):
+            return {}
+
+    fixture = make_geo_fixture()
+    adapter = DataCommonsGeoSourceAdapter(discovery_parent_batch_size=7)
+    adapter._dc_api = RecordingApi(
+        place_types=fixture.get_place_types(),
+        geo_region_types=fixture.get_geo_region_types(),
+        root_children=fixture._root_children,
+        children_by_parent=fixture._children_by_parent,
+    )
+
+    discover(adapter)
+
+    assert set(chunk_sizes) == {7}

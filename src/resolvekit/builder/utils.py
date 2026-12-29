@@ -51,14 +51,6 @@ def sha256_file(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def parse_semver(value: str) -> tuple[int, int, int]:
-    """Parse ``MAJOR.MINOR.PATCH`` semantic version string."""
-    parts = value.split(".")
-    if len(parts) != 3:
-        raise ValueError(f"Invalid semantic version: {value}")
-    return int(parts[0]), int(parts[1]), int(parts[2])
-
-
 def chunk_list(values: list[str], chunk_size: int) -> list[list[str]]:
     """Split values into fixed-size chunks preserving order."""
     return [list(chunk) for chunk in batched(values, chunk_size)]

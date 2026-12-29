@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from types import MethodType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any, cast
 
 from resolvekit.builder.sources.datacommons.client import DataCommons
 from resolvekit.builder.sources.datacommons.models import FetchedName
-from resolvekit.builder.sources.datacommons.org import DataCommonsOrgSourceAdapter
 from resolvekit.builder.sources.datacommons.org.dc_api import OrgDcApi
 from resolvekit.builder.sources.datacommons.org.discovery import (
     discover_entities,
@@ -323,26 +322,3 @@ def test_filtered_org_discovery_returns_empty_for_unmapped_requested_type() -> N
     )
 
     assert discovered == []
-
-
-def test_org_adapter_filters_discovered_entities_by_canonical_type() -> None:
-    adapter = DataCommonsOrgSourceAdapter(languages=[])
-
-    def fake_get_entity_types(self, entity_ids):
-        _ = entity_ids
-        return {
-            "provider/BMGF": "DevelopmentFinanceProviderEnum",
-            "party/Demo": "PoliticalParty",
-        }
-
-    adapter._dc_api.get_entity_types = MethodType(
-        fake_get_entity_types, adapter._dc_api
-    )
-
-    filtered = adapter.filter_discovered_entities(
-        "org",
-        ["provider/BMGF", "party/Demo"],
-        ["org.institution"],
-    )
-
-    assert filtered == ["provider/BMGF"]
