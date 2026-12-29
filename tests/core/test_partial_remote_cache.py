@@ -287,7 +287,7 @@ def test_auto_resolver_with_only_admin1_downloaded(
     monkeypatch.setenv("RESOLVEKIT_AUTO_DOWNLOAD", "1")
     try:
         resolvekit.download("geo.admin1")
-        result = resolvekit.resolve("Bavaria", as_result=True)
+        result = resolvekit.resolve("Bavaria")
         assert result.entity_id is not None
     finally:
         _reset_config()

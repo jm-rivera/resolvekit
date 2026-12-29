@@ -352,28 +352,11 @@ def _saved_form(value: object) -> object:
     )
 
 
-def _without_version(value: object) -> object:
-    """Read a declaration of the first saved form, which had a version in each."""
-    if not isinstance(value, Mapping):
-        return value
-    if value.get("type") == "source":
-        raise ValueError(
-            "this selection was saved with a SourceCapability, which no longer "
-            "exists. Use a Matcher, or a CandidateSource in a domain pack"
-        )
-    version = value.get("version")
-    # The version of a matcher belongs to the matcher, and True is not a version.
-    if value.get("type") == "matcher" or type(version) is not int or version != 1:
-        return value
-    return {key: item for key, item in value.items() if key != "version"}
-
-
 # The last validator listed runs first.
 _BY_TYPE = (
     Field(discriminator="type"),
     WrapValidator(_reject_subclass),
     BeforeValidator(_saved_form),
-    BeforeValidator(_without_version),
 )
 
 _Unscoped = (

@@ -105,15 +105,13 @@ def test_every_committed_pair_shares_a_name() -> None:
     ],
 )
 def test_bank_queries_resolve_to_one_record(query: str, expected: str) -> None:
-    result = resolvekit.default().resolve(query, as_result=True)
+    result = resolvekit.default().resolve(query)
     assert result.status == ResolutionStatus.RESOLVED
     assert result.entity_id == expected
 
 
 def test_data_commons_id_still_resolves_to_its_own_record() -> None:
-    result = resolvekit.default().resolve(
-        "AsianInfrastructureInvestmentBank", as_result=True
-    )
+    result = resolvekit.default().resolve("AsianInfrastructureInvestmentBank")
     assert result.entity_id == "AsianInfrastructureInvestmentBank"
 
 
@@ -127,7 +125,7 @@ def test_data_commons_id_still_resolves_to_its_own_record() -> None:
     ],
 )
 def test_uncoded_provider_folds_into_its_coded_twin(query: str, expected: str) -> None:
-    result = resolvekit.default().resolve(query, as_result=True)
+    result = resolvekit.default().resolve(query)
     ids = {result.entity_id, *(c.entity_id for c in result.candidates)}
     assert expected in ids
     assert not ids & {k for k, v in _pairs() if v == expected}
@@ -150,7 +148,7 @@ def test_duplicate_stays_when_its_twin_matches_less_well(tier: MatchTier) -> Non
     [("FADES", "org/oecd:provider:921"), ("Wellcome", "org/oecd:provider:1628")],
 )
 def test_names_of_a_duplicate_reach_the_kept_record(query: str, expected: str) -> None:
-    result = resolvekit.default().resolve(query, as_result=True)
+    result = resolvekit.default().resolve(query)
     assert result.entity_id == expected
 
 

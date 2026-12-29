@@ -1,7 +1,7 @@
 """Compiled OutputSpec value object and apply-time runtime.
 
-``OutputSpec`` is the frozen, validated representation of a ``default_to=``
-chain plus its miss policy.
+``OutputSpec`` is the frozen, validated representation of an output chain plus
+its miss policy.
 
 Public symbols
 --------------
@@ -14,13 +14,12 @@ apply_output        — walk a chain and apply miss policy
 apply_target        — read a single ``to=`` output and apply miss policy
 resolved_entity     — the entity of a single lookup, or the lookup's error
 apply_name          — resolve a name-kind target against entity.names (re-exported)
-_validate_grammar_only — grammar-only validation (used by ResolverSpec)
 """
 
 from __future__ import annotations
 
 import difflib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -134,11 +133,16 @@ def compile_output_spec(
     Raises:
         UnknownOutputError: On bad name grammar, or a name that is neither a
             code system nor an attribute.
-        TypeError: If a token is not a string.
+        TypeError: If ``output`` is neither a string nor a list, or a token is
+            not a string.
         ValueError: If ``output`` is an empty list or ``on_missing`` is not a
             known policy.
     """
     policy = check_on_missing(on_missing)
+    if not isinstance(output, Iterable):
+        raise TypeError(
+            f"an output must be a string or a list of strings; got {type(output).__name__}"
+        )
     tokens: list[str] = [output] if isinstance(output, str) else list(output)
     targets: list[OutputTarget] = []
     if not tokens:
@@ -161,33 +165,6 @@ def compile_output_spec(
             targets.append(OutputTarget(raw=raw, kind="code"))
 
     return OutputSpec(chain=tuple(targets), on_missing=policy)
-
-
-# ---------------------------------------------------------------------------
-# _validate_grammar_only
-# ---------------------------------------------------------------------------
-
-
-def _validate_grammar_only(output: str | list[str] | None) -> None:
-    """Check the grammar of each token. ``None`` is accepted.
-
-    Raises ``UnknownOutputError`` on malformed ``name:`` grammar.  Does NOT
-    check code systems (deferred to resolver build time).
-
-    Args:
-        output: The raw ``default_to=`` value of a ``ResolverSpec``.
-
-    Raises:
-        UnknownOutputError: When a ``name:...`` token has invalid grammar.
-    """
-    if output is None:
-        return
-    tokens: list[str] = [output] if isinstance(output, str) else list(output)
-    for raw in tokens:
-        if raw == "name" or raw.startswith("name:"):
-            # Will raise UnknownOutputError on bad grammar.
-            parse_name_grammar(raw)
-        # Non-name tokens: code-system check deferred — accept.
 
 
 # ---------------------------------------------------------------------------
