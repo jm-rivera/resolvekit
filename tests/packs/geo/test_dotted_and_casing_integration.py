@@ -455,7 +455,7 @@ def test_place_does_not_yield_when_the_caller_gave_it_the_name(with_orgs):
     assert _verdict(result) == _verdict(with_orgs.resolve("Halo"))
     ids = ["org/halo", "geo/menatown"]
     snapped = [with_orgs.snap(query=q, candidates=ids) for q in ("HALO", "Halo")]
-    assert snapped == ["geo/menatown"] * 2
+    assert snapped == [None] * 2
 
 
 def test_parse_reads_capitals_as_an_acronym(places):
