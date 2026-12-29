@@ -289,7 +289,7 @@ Look up a fully hydrated [`EntityRecord`](#entityrecord) by name, entity ID, or 
 | `domain` | Domain filter. |
 | `from_system` | Treat `text_or_id` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). |
 
-A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`. With `from_system=`, the entity is the one that [`resolve()`](#resolve) finds for the same code. [`PreferTypes`](#prefertypes) breaks no ties here.
+A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`. With `from_system=`, the entity is the one that [`resolve()`](#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
 
 **Returns** [`EntityRecord`](#entityrecord) or `None`.
 

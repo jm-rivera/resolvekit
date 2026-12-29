@@ -54,6 +54,9 @@ def refuse_code_arguments[**P, T](function: Callable[P, T]) -> Callable[P, T]:
     take is refused in this way.
     """
     names = signature(function).parameters
+    options = " and ".join(
+        name for name, one in names.items() if one.kind is one.KEYWORD_ONLY
+    )
 
     @wraps(function)
     def checked(*args: P.args, **kwargs: P.kwargs) -> T:
@@ -61,8 +64,8 @@ def refuse_code_arguments[**P, T](function: Callable[P, T]) -> Callable[P, T]:
             if name not in names:
                 system = _ENTITY_ALIASES.get(name, name)
                 raise TypeError(
-                    f"there is no {name} argument; for a code, write "
-                    f'entity(..., from_system="{system}")'
+                    f"there is no {name} argument, only {options}; if {name} is a "
+                    f'code system, write entity(..., from_system="{system}")'
                 )
         return function(*args, **kwargs)
 

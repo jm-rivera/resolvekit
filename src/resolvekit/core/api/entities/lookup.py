@@ -26,10 +26,9 @@ from resolvekit.core.api.entities.ownership import (
     ambiguous_owners_error,
     entity_owners,
 )
-from resolvekit.core.api.query.codes import code_collision_error
+from resolvekit.core.api.query.codes import select_ambiguous_candidate
 from resolvekit.core.errors import (
     EntityNotFoundError,
-    _ambiguous_error,
     _resolution_error,
 )
 from resolvekit.core.model import EntityRecord, ResolutionStatus
@@ -75,10 +74,8 @@ def _entity_dispatch(
         from_system=from_system,
         include_entity=True,
     )
-    if result._explicit_candidates:
-        raise code_collision_error(result._explicit_candidates)
     if result.is_ambiguous:
-        raise _ambiguous_error(result)
+        select_ambiguous_candidate(result, "raise")
     if result.status is ResolutionStatus.ERROR:
         raise _resolution_error(value, result)
     return result.entity
