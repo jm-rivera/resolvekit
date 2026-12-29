@@ -33,6 +33,8 @@ T = TypeVar("T")
 
 
 class _FakeGeoDcApi:
+    supports_typed_descendants = False
+
     def __init__(self) -> None:
         self.single_calls: list[tuple[str, str]] = []
         self.batch_calls: list[tuple[str, tuple[str, ...], int, int]] = []

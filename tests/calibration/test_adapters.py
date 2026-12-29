@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pooch
 import pytest
 
 from resolvekit.calibration.adapters.cldr import CLDR_VERSION, cldr_generate_geo_pairs
 from resolvekit.calibration.adapters.geonames import (
+    COUNTRY_INFO_URL,
     _parse_row,
+    download_geonames,
 )
 from resolvekit.calibration.adapters.multilingual_names import (
     EXTENDED_LANGUAGES,
@@ -352,3 +357,44 @@ def test_multilingual_languages_constants_match_un_official() -> None:
     assert UN_OFFICIAL_LANGUAGES == ("en", "es", "fr", "ru", "zh", "ar")
     assert set(UN_OFFICIAL_LANGUAGES).issubset(set(EXTENDED_LANGUAGES))
     assert "de" in EXTENDED_LANGUAGES
+
+
+@pytest.mark.parametrize(
+    "generate",
+    [cldr_generate_geo_pairs, multilingual_generate_geo_pairs, generate_name_rows],
+)
+def test_cldr_failed_download_raises(generate) -> None:
+    with (
+        patch("pooch.retrieve", side_effect=OSError("network down")),
+        pytest.raises(OSError, match="network down"),
+    ):
+        generate(store=_make_mock_store({}), languages=["de"])
+
+
+@pytest.mark.parametrize("generate", [cldr_generate_geo_pairs, generate_name_rows])
+def test_cldr_missing_language_raises(tmp_path: Path, generate) -> None:
+    zip_path = tmp_path / "cldr-fixture.zip"
+    _build_multilingual_zip(zip_path)
+
+    with (
+        patch("pooch.retrieve", return_value=str(zip_path)),
+        pytest.raises(KeyError, match="main/it/"),
+    ):
+        generate(store=_make_mock_store({}), languages=["de", "it"])
+
+
+def test_download_geonames_reuses_the_cached_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def no_network(*_: object, **__: object) -> None:
+        raise OSError("no network in this test")
+
+    monkeypatch.setattr("pooch.core.stream_download", no_network)
+    cached = tmp_path / pooch.utils.unique_file_name(COUNTRY_INFO_URL)
+    cached.write_text("any content")
+
+    with caplog.at_level(logging.INFO):
+        paths = [download_geonames(COUNTRY_INFO_URL, tmp_path) for _ in range(2)]
+
+    assert paths == [cached, cached]
+    assert caplog.text.count(hashlib.sha256(b"any content").hexdigest()) == 1

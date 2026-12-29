@@ -301,6 +301,8 @@ def test_from_json_builds_the_same_dataset_as_the_constructors():
         "timeout": 5,
         "tags": {"slice": "boats"},
     }
+    # suggest() takes no context.
+    unscoped = {key: value for key, value in shared.items() if key != "context"}
     document = {
         "pack_id": "custom",
         "cases": [
@@ -324,7 +326,7 @@ def test_from_json_builds_the_same_dataset_as_the_constructors():
                 "nil": "ignore",
             },
             {
-                **shared,
+                **unscoped,
                 "operation": "suggest",
                 "input": "Aster",
                 "expected": [item],
@@ -363,7 +365,7 @@ def test_from_json_builds_the_same_dataset_as_the_constructors():
                 top_k=3,
                 entity_type="custom.company",
                 fuzzy="never",
-                **shared,
+                **unscoped,
             ),
         ],
     )
@@ -380,6 +382,8 @@ def test_from_json_builds_the_same_dataset_as_the_constructors():
         '{"cases": [{"input": "x"}]}',
         '{"cases": [{"input": "x", "expected": "a", "colour": "red"}]}',
         '{"cases": [{"operation": "snap", "input": "x", "expected": "a"}]}',
+        '{"cases": [{"operation": "suggest", "input": "x", "expected": [], '
+        '"context": {"country": "FR"}}]}',
     ],
 )
 def test_from_json_rejects_a_document_it_does_not_understand(text):

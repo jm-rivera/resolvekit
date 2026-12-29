@@ -436,6 +436,11 @@ def _run_build(
             builder.build_overlay_metadata(
                 datapack_id=f"{namespace}-byod-{suffix}",
                 source_datasets=[namespace],
+                domain_pack_id=domain,
+                # An overlay must declare the feature schema of its base.
+                feature_schema_version=base_packs[0].metadata.feature_schema_version
+                if base_packs
+                else None,
                 link_keys=resolved_link_on,
                 base_module_ids=base_module_ids or [],
                 allow_new_entities=True,
@@ -446,6 +451,7 @@ def _run_build(
             builder.build_metadata(
                 datapack_id=datapack_id,
                 source_datasets=[namespace],
+                domain_pack_id=domain,
                 module_id=namespace,
                 byod_missing_declared_id=byod_missing_declared_id,
             )

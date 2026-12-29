@@ -34,7 +34,7 @@ from resolvekit import (
     UnknownGroupSourceError,
 )
 from resolvekit.core.api import cache
-from resolvekit.core.engine import HybridRouter, MultiPackRunner, loaded_groups
+from resolvekit.core.engine import MultiPackRunner, loaded_groups
 from resolvekit.core.groups import lookup as group_lookup
 from resolvekit.core.model import ResolutionStatus
 from resolvekit.core.module_registry import get_module_path
@@ -387,7 +387,6 @@ def test_what_uses_no_list_with_terms_is_silent(geo, tmp_path):
     [group] = geo.groups(IMF)
     assert group.contains(["Kenya", "France"]) == [True, False]
     assert group.countries(to="iso3")
-    assert geo.suggest("Ken", context=_asked(IMF))
     # Nothing is looked up for these.
     assert geo.bulk(values=[None, " "], to="iso3", context=_asked(IMF)) == [None, None]
     assert geo.snap(query="Kenya", candidates=[], context=_asked(IMF)) is None
@@ -839,7 +838,6 @@ def test_resolvers_do_not_share_groups(tmp_path, geo):
         assert resolver.resolve("France", context=scope).entity_id == "country/FRA"
         pack = resolver._runner._pack_definition("geo")
         other = MultiPackRunner(
-            router=HybridRouter(packs=["geo"]),
             packs={"geo": pack},
             stores={"geo": geo.store_for("geo")},
         )
@@ -893,9 +891,6 @@ def test_a_link_with_a_bad_date_leaves_other_groups_alone(tmp_path):
             scope = {"parent_ids": [name]}
             result = resolver.resolve("France", context=scope)
             assert result.entity_id == "country/FRA"
-        # suggest() does not filter by the parent.
-        scope = {"parent_ids": ["Red Team"]}
-        assert resolver.suggest("Fran", context=scope)
         with pytest.raises(ValueError):
             resolver.within("Red Team")
 
@@ -972,7 +967,6 @@ def test_a_store_that_cannot_list_its_entities_has_no_groups_of_its_own(geo):
 
     with Resolver(
         runner=MultiPackRunner(
-            router=HybridRouter(packs=["geo"]),
             packs={"geo": GeoPack()},
             stores={"geo": Unlisted(entities={})},
         ),

@@ -64,7 +64,7 @@ The pipeline runs several sources in order and merges the results before scoring
 
 **Names in capitals** — text of 4 to 10 characters in capitals may be an acronym, so a place that only resembles it is refused: `"DENVR"` does not match Denver. When the text is the name of a loaded city, admin1 or admin2, it matches as in title case, and `"NEW YORK"` and `"DENVER"` resolve. There are four exceptions:
 
-- A country, region, group, loaded organization or custom entity with the same name wins, also in `snap()`. `"MENA"` is the region. An organization or custom entity with the text as a code wins too: if `"DENVER"` is the code of a warehouse in your data, it is the warehouse. In title case, automatic routing does not search custom data for codes, so `"Denver"` is the city.
+- A country, region, group, loaded organization or custom entity with the same name wins, also in `snap()`. `"MENA"` is the region. An organization or custom entity with the text as a code wins too: if `"DENVER"` is the code of a warehouse in your data, it is the warehouse. The same applies to `"Denver"`, because a code comes before a name.
 - Names found only at admin3 to admin5 are refused, because many acronyms are also the name of a village.
 - Names typed without their accents are refused: `"NASA"` does not match Naşa, and `"MEDELLIN"` does not match Medellín. `"ALMERIA"` gives no match, although Algeria is one typing error away.
 - `parse()` reads such text as an acronym.

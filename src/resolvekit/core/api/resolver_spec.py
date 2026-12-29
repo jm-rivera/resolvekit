@@ -38,8 +38,11 @@ from resolvekit.core.api._spec_fields import (
     require_ordered_items,
 )
 from resolvekit.core.api.output_spec import OnMissing, _validate_grammar_only
-from resolvekit.core.catalogue.options import THRESHOLD_REPLACEMENT
-from resolvekit.core.engine import RoutingMode
+from resolvekit.core.catalogue.options import (
+    ROUTING_REPLACEMENT,
+    THRESHOLD_REPLACEMENT,
+)
+from resolvekit.core.util.saved_format import check_format_version
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 from resolvekit.specs import Overlay, RecordSource
 
@@ -76,7 +79,6 @@ _SELECTOR_FIELDS = {
 if TYPE_CHECKING:
 
     class _SpecOptions(TypedDict, total=False):
-        routing_mode: RoutingMode | Literal["auto", "explicit", "hybrid"]
         trace: bool
         max_query_length: int
         cache_size: int
@@ -170,7 +172,6 @@ class ResolverSpec(BaseModel):
         default=None,
         description="Optional domain filter for auto, modules, and datapacks.",
     )
-    routing_mode: RoutingMode = RoutingMode.AUTO
     trace: StrictBool = False
     max_query_length: int = Field(default=DEFAULT_MAX_QUERY_LENGTH, strict=True, ge=1)
     cache_size: int = Field(default=DEFAULT_CACHE_SIZE, strict=True, ge=0)
@@ -243,10 +244,16 @@ class ResolverSpec(BaseModel):
             return value
 
         fields = dict(value)
+        if "version" in fields:
+            check_format_version(fields["version"], kind="ResolverSpec")
         if "confidence_threshold" in fields:
             raise ValueError(
                 "a recipe has no confidence_threshold field; "
                 f"use {THRESHOLD_REPLACEMENT}"
+            )
+        if "routing_mode" in fields:
+            raise ValueError(
+                f"a recipe has no routing_mode field; {ROUTING_REPLACEMENT}"
             )
         if "source" not in fields and info.mode != "json":
             selectors = [
@@ -260,14 +267,6 @@ class ResolverSpec(BaseModel):
                 )
             fields["source"] = selectors[0]
         return fields
-
-    @field_validator("version", mode="before")
-    @classmethod
-    def _validate_version(cls, value: object) -> object:
-        # A numeric Literal accepts True and 1.0 on some Pydantic versions.
-        if type(value) is not int or value != 1:
-            raise ValueError(f"unsupported ResolverSpec version {value!r}; expected 1")
-        return value
 
     @field_validator("default_to")
     @classmethod

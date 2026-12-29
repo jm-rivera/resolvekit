@@ -248,6 +248,7 @@ def test_fetch_raw_chunk_merges_wikidata_en_aliases() -> None:
 def test_fallback_language_survives_geo_fetch_and_normalization() -> None:
     from resolvekit.builder.sources.datacommons import (
         FetchedName,
+        RawChunk,
         normalize_bundle_to_rows,
     )
     from resolvekit.builder.sources.datacommons.geo.profile import GEO_DOMAIN_PROFILE
@@ -264,7 +265,7 @@ def test_fallback_language_survives_geo_fetch_and_normalization() -> None:
     )
     rows = normalize_bundle_to_rows(
         domain="geo",
-        raw_chunk=chunk.model_dump(),
+        raw_chunk=RawChunk.model_validate(chunk.model_dump()),
         profile=GEO_DOMAIN_PROFILE,
         text_normalize=str.lower,
     )

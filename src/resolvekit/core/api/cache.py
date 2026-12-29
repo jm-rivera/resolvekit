@@ -128,9 +128,8 @@ class _QueryCache:
         Keyed on raw text (not normalized) so case-sensitive source decisions
         don't collide: ``"US"`` and ``"us"`` are distinct cache entries.
 
-        Domains participate in the key so EXPLICIT/HYBRID routing modes don't
-        leak a result from one domain set to a sibling call with a different
-        domain set. An empty scope can exclude all packs for explicit codes,
+        Domains are part of the key, so that a call never gets the result of a
+        call with other domains. An empty scope can exclude all packs for explicit codes,
         while ``None`` allows all packs.
 
         *matcher_key* separates decisions that differ in the custom matchers they

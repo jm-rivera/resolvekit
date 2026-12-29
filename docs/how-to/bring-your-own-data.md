@@ -23,7 +23,7 @@ from resolvekit import Resolver
 r = Resolver.from_records(
     [{"id": "w1", "label": "Widget", "sku": "abc"},
      {"id": "w2", "label": "Gadget", "sku": "xyz"}],
-    domain="custom",     # zero-config standalone domain
+    domain="custom",     # the default
     name="label",        # required: which column is the canonical name
     id="id",             # entity-ID seed column (sequential ints if omitted)
     codes=["sku"],       # code columns (list → system name == column name)
@@ -31,6 +31,27 @@ r = Resolver.from_records(
 r.resolve("Widget").entity_id      # 'custom/w1'
 r.entity(sku="abc").entity_id      # 'custom/w1'
 ```
+
+### Name the domain
+
+`domain` names the kind of thing your records describe. Use letters, digits, `-` and `_`, and start with a letter or a digit. Results show the name as `pack_id`, and `domain=`, `ForDomain` and `profile.for_domain()` accept it. It is also the default entity-ID prefix and entity type.
+
+```
+currency
+currency/NVC
+```
+
+```python
+with Resolver.from_records(
+    [{"code": "NVC", "title": "Novarian crown"}],
+    name="title", id="code", domain="currency",
+) as currencies:
+    result = currencies.resolve("Novarian crown", domain="currency")
+    print(result.pack_id)
+    print(result.entity_id)
+```
+
+`"geo"` and `"org"` use the matching rules for places and organizations. Every other name uses the same generic rules as `"custom"`, so a misspelt `"orgs"` gets those too.
 
 ### Column mapping
 
@@ -41,7 +62,8 @@ r.entity(sku="abc").entity_id      # 'custom/w1'
 | `codes` | List of column names to expose as code systems, or a `{"system": "column"}` dict | No |
 | `aliases` | Column or list of columns holding extra resolvable aliases | No |
 | `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them) | No |
-| `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity | No |
+| `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity (defaults to `domain`) | No |
+| `domain` | Name of the domain; `custom` if omitted | No |
 | `namespace` | Override the entity-ID prefix (defaults to `domain`) | No |
 
 Attribute columns accept finite scalar values. Date and time values are stored

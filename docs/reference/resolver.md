@@ -83,6 +83,8 @@ r = Resolver.from_datapacks(datapack_paths=["/data/custom-geo-pack"])
 
 Each path must point to a directory containing a `metadata.json` file.
 
+A domain other than `geo` and `org` uses the matching rules of `custom`, unless a pack is registered for it. Pass `domains=` to load only some domains.
+
 ---
 
 ### `Resolver.from_spec()`
@@ -121,7 +123,7 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 | Method or property | Purpose |
 | --- | --- |
 | `resolver.capabilities` | Frozen matching declarations. |
-| `resolver.profile` | Effective matching, decision, and availability details. `resolver.profile.settings` is a [`ResolverSettings`](api.md#resolversettings) with the output, timeout, routing and input options. |
+| `resolver.profile` | Effective matching, decision, and availability details. `resolver.profile.settings` is a [`ResolverSettings`](api.md#resolversettings) with the output, timeout and input options. |
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
 | `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. A custom `Matcher` needs a `version`. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
@@ -137,7 +139,6 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `routing_mode` | `RoutingMode` | `AUTO` | How queries without `domain=` are dispatched across packs. |
 | `cache_size` | `int` | `1024` | LRU result cache entries. `0` disables the cache. |
 | `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
 | `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. Zero, negative, infinite and NaN values raise `ValueError` when the resolver is built. `bulk()` applies it to each row, and `snap()` to each candidate label. `parse()` and `parse_bulk()` do not use it. |
@@ -201,7 +202,7 @@ Resolves a single string.
 - **`text`** (`str`) — The text or code to resolve. Required.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`, or one from your own data) returns that attribute in its stored type. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned as text, and the chain takes the same names as [`to()`](#resolver-to). A per-call `to=` overrides any configured `default_to`.
 - **`as_result`** (`bool`, default: `False`) — Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to `to=None`. Raises `ValueError` when combined with an explicit non-`None` `to=`.
-- **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains, in any routing mode. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`.
+- **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. `parent_ids` takes the ID or the name of a group or region, by the [rule of `within()`](#what-the-name-of-a-region-means). An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. Without it, `result.iso2`, `.iso3`, `.name` and `.flag` read the entity when you use them, so the resolver must still be open. When `to=` is set or a default spec is active, this is forced `True` internally. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
@@ -411,7 +412,7 @@ To warm the active resolver, use [`rk.warm()`](api.md#warm).
 
 ---
 
-### `suggest(prefix, *, top_k=10, domain=None, entity_type=None, context=None, to=None, fuzzy="auto", timeout=None)` { #resolversuggest }
+### `suggest(prefix, *, top_k=10, domain=None, entity_type=None, to=None, fuzzy="auto", timeout=None)` { #resolversuggest }
 
 Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke autocomplete: it bypasses the resolve pipeline and the query cache, never raises a thresholded verdict, and returns `[]` for empty, whitespace-only, or below-floor prefixes. A module-level `rk.suggest()` wrapper is also available — see [`rk.suggest`](api.md#suggest).
 
@@ -421,7 +422,6 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`top_k`** (`int`, default: `10`) — Maximum suggestions to return. Clamped to `[1, 100]`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
-- **`context`** (`ResolutionContext | None`, default: `None`) — Accepted but ignored in this cut; reserved for future caller hints.
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or a list of them as a fallback chain. Unlike in `resolve(to=...)` and [`Resolver.to()`](#resolver-to), attribute names from the loaded data are not accepted. Overrides any configured `default_to` for this call. `None` renders `display` with `default_to`, or from the `canonical_name` when the resolver has none. Output misses are coerced to `None` (`on_missing="null"`) and never raised, even on a resolver built with `on_missing="raise"`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
@@ -431,6 +431,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 **Raises**
 
 - **`ValueError`** — When `domain` contains a dotted name, or `to=` names an unknown code system or an attribute from the loaded data (an `UnknownOutputError`, which subclasses `ValueError`).
+- **`TypeError`** — When `context=` is passed. Narrow the suggestions with `domain` or `entity_type`.
 - **`RuntimeError`** — When the resolver has been closed.
 
 **Example**
@@ -504,7 +505,7 @@ Iterates over the stored names, as written, with their entity IDs. Use it to [bu
 
 **Parameters**
 
-- **`domain`** (`str | list[str] | None`, default: `None`) — Restrict the names to these domains, in any routing mode. `None` covers every loaded domain.
+- **`domain`** (`str | list[str] | None`, default: `None`) — Restrict the names to these domains. `None` covers every loaded domain.
 
 **Returns** — `Iterator[tuple[str, str]]` of `(name, entity_id)`. Read it before closing the resolver.
 
@@ -759,7 +760,6 @@ Resolver.lite().domains   # ['geo']
 r.info.data_version         # "2026.12"
 r.info.resolvekit_version   # "0.1.3"
 r.info.domains              # ("geo", "org")
-r.info.routing_mode         # "auto"
 r.info.closed               # False
 r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, currsize=...)
 ```

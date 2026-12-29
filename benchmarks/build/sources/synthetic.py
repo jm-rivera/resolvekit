@@ -7,6 +7,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 from benchmarks.core.kernel import Query
+from resolvekit.calibration.adapters.synthetic import synthetic_generate_geo_pairs
 from resolvekit.core.model import EntityRecord
 
 if TYPE_CHECKING:
@@ -29,23 +30,9 @@ def build(
     seed: int = 42,
     id_prefix: str = "country/",
 ) -> list[Query]:
-    try:
-        from resolvekit.calibration.adapters.synthetic import (
-            synthetic_generate_geo_pairs,
-        )
-    except Exception as exc:
-        logger.warning("Synthetic adapter unavailable: %s", exc)
-        return []
-
     over_limit = None if limit is None else limit * 3
     prefixed = _PrefixFilteredStore(store, id_prefix=id_prefix)
-    try:
-        examples = synthetic_generate_geo_pairs(
-            store=prefixed, seed=seed, limit=over_limit
-        )
-    except Exception as exc:
-        logger.warning("Synthetic pair generation failed: %s", exc)
-        return []
+    examples = synthetic_generate_geo_pairs(store=prefixed, seed=seed, limit=over_limit)
 
     rows: list[Query] = []
     for ex in examples:

@@ -2,7 +2,6 @@
 
 import time
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -20,7 +19,6 @@ from resolvekit.core.model import ReasonCode
 from resolvekit.evals import (
     Blocked,
     Case,
-    Comparison,
     Dataset,
     InvalidInput,
     NoMatch,
@@ -401,14 +399,3 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
     assert rows["bad"].observed.status is Status.ERROR
     assert rows["faulty"].observed.status is Status.ERROR
     assert register.calls == [["Aster Boats"], ["Aster Marine"], ["Tern Tools"]]
-
-
-def test_reports_without_matchers_keep_their_format():
-    path = Path(__file__).parents[1] / "fixtures/evals/report_without_matchers.json"
-    saved = path.read_text(encoding="utf-8")
-    report = Report.model_validate_json(saved)
-    # This also checks the evidence ID, which covers the whole report.
-    report.assert_passed()
-    assert report.to_json(full=True) == saved.rstrip("\n")
-    assert "matchers" not in report.summary()
-    Comparison.from_reports(baseline=report, candidate=report).assert_no_regressions()

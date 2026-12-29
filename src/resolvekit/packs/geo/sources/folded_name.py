@@ -2,7 +2,7 @@
 
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from typing import override
 from weakref import WeakKeyDictionary
 
@@ -16,6 +16,7 @@ from resolvekit.core.util.normalization import (
     fold_to_ascii,
     straighten_punctuation,
 )
+from resolvekit.core.util.string_table import PackedStrings, StringTable
 from resolvekit.packs.geo.sources._short_input import (
     _SHORT_ALPHA_MAX_LEN,
     short_input_blocked,
@@ -32,8 +33,25 @@ from resolvekit.packs.geo.sources.symspell import (
 FOLDED_NAME_SOURCE = "geo_folded_exact_name"
 _COUNTRY = "geo.country"
 
-# Unaccented spelling -> the accented names it stands for.
-type _FoldedNames = dict[str, tuple[str, ...]]
+
+class _FoldedNames:
+    """The accented names that each unaccented spelling stands for."""
+
+    def __init__(self, accented: Collection[str] = ()) -> None:
+        self._names = PackedStrings()
+
+        def spellings() -> Iterator[str]:
+            for name in sorted(accented):
+                spelling = fold_to_ascii(name)
+                if spelling is not None:
+                    self._names.append(name)
+                    yield spelling
+
+        # The spelling of each name, under the same number.
+        self._spellings = StringTable(spellings())
+
+    def names_for(self, spelling: str) -> tuple[str, ...]:
+        return tuple(self._names.at(self._spellings.find(spelling)))
 
 
 class GeoFoldedNameSource(CandidateSource):
@@ -169,7 +187,7 @@ class GeoFoldedNameSource(CandidateSource):
             if not all_types and _is_small_only_entity_types(ctx.context.entity_types)
             else None
         )
-        names = self._folded_names(ctx.store, prefixes, ctx.deadline).get(folded, ())
+        names = self._folded_names(ctx.store, prefixes, ctx.deadline).names_for(folded)
         # The folded names leave out those that are ASCII as stored.
         if folded != text_norm and ctx.store.lookup_name_exact(folded):
             return (folded, *names)
@@ -193,10 +211,10 @@ class GeoFoldedNameSource(CandidateSource):
             return built
         remaining = -1 if deadline is None else deadline - time.monotonic()
         if deadline is not None and remaining <= 0:
-            return {}
+            return _FoldedNames()
         lock = self._lock
         if not lock.acquire(timeout=remaining):
-            return {}
+            return _FoldedNames()
         try:
             built = self._built_names(store, prefixes)
             if built is None:
@@ -227,10 +245,5 @@ def _read_folded_names(
         }
     except NotImplementedError:
         # A custom store does not have to list its names.
-        return {}
-    names: _FoldedNames = {}
-    for name in sorted(accented):
-        folded = fold_to_ascii(name)
-        if folded is not None:
-            names[folded] = (*names.get(folded, ()), name)
-    return names
+        return _FoldedNames()
+    return _FoldedNames(accented)
