@@ -225,7 +225,9 @@ on the same catalogue. `ResolverSpec` accepts typed selections and versioned rec
 **Added.** Evaluate labelled cases and compare paired decisions with
 `resolvekit.evals`. Use `resolver.fingerprint()` to verify the effective inputs
 and `resolver.snapshot()` to retain them for independent offline runs.
-Unverifiable inputs raise `resolvekit.errors.FingerprintError`.
+Unverifiable inputs raise `resolvekit.errors.FingerprintError`. For a normalizer,
+blocklist, trace sink, domain pack or resolver class of your own, its hint names
+a form that can be verified.
 
 **Added.** `ResolverSpec` and `Resolver.from_spec()` for validating, saving, and
 opening resolver configuration from dictionaries or JSON. Construction uses the
