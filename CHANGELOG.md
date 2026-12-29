@@ -75,7 +75,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `set_base_modules()` on `GeoDataPackBuilder` and `OrgDataPackBuilder` is also removed. Use `configure_byod()`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`.
 
-**Added.** `explain(verbosity="full")` gives the reason `short_input` when the exact geographic sources skip a text as a missing value or as too short.
+**Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 
 **Changed behaviour.** `resolvekit.calibration` raises an error in cases that it used to accept. A failed download or parse and an unknown adapter or domain used to be logged and left out. An example whose resolution ends in an error used to be kept without a label. An example with no match is still labelled. An empty evaluation set used to give metrics of 0.0. In `resolvekit.builder`, a failed CLDR, GeoNames or Wikidata request, or a pack's unreadable `metadata.json`, now fails the build. Multilingual country names no longer fall back to Babel, and `resolvekit[data]` no longer installs it.
 
@@ -128,6 +128,12 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.institution"` resolves "OSCE", the acronym of an institution and of an agency in Peru, to the institution. It applies only when exactly one entity of that type carries the text as a code or name.
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
+
+**Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
+
+**Changed behaviour.** The text, Markdown and HTML forms of a scorecard start with the same fields. "Primary Source" moves there from "Match Details". In Markdown each field is a list item, and names and queries are escaped. The HTML form adds the reasons, matcher answers, pack, match tier and refinement hints. It shows the score as a percentage and only with an entity, calls "Source" "Primary Source", and leaves out "Normalized" when it equals the query. `verbosity="minimal"` leaves out the sources, constraints, features and evidence text, as documented.
+
+**Changed behaviour.** `explain(verbosity=)` accepts its values in any case, such as `"FULL"`. `Verbosity.coerce(value)` is removed. Use `Verbosity(value)`.
 
 **Changed behaviour.** A country in the `parent_ids` context, such as `"country/KEN"`, now excludes the national aid agencies of other donors, so "Ministry of Industry and Trade" no longer matches the Czech agency under it. The `country` context is still only a hint. Leave the country out of `parent_ids` to search every donor's agencies.
 
