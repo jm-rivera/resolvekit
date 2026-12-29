@@ -15,26 +15,10 @@ from resolvekit.calibration.scoring_model import (
     save_scoring_model,
 )
 from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
-from resolvekit.core.config import _reset_config
 from resolvekit.core.registry import _pack_factories
 from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.org import OrgPack
-
-
-def test_configure_captures_output_list():
-    choices = ["iso3"]
-    try:
-        rk.configure(default_to=choices)
-        choices[0] = "iso2"
-        with pytest.raises(ValueError, match="only strings"):
-            rk.configure(default_to=["iso2", 1])
-        assert rk.resolve("France") == "FRA"
-        rk.reset()
-        assert rk.resolve("France") == "FRA"
-    finally:
-        rk.reset()
-        _reset_config()
 
 
 def test_datapack_factory_captures_output_before_opening_sources(monkeypatch):
@@ -86,7 +70,9 @@ def test_reopening_opaque_catalogue_preserves_its_threshold(monkeypatch):
 
     monkeypatch.setitem(_pack_factories, "geo", OwnedGeo)
     with rk.Resolver.from_modules(
-        module_ids=["geo.countries"], confidence_threshold=0.82, warm=False
+        module_ids=["geo.countries"],
+        capabilities=[ConfidenceThreshold(0.82)],
+        warm=False,
     ) as resolver:
         assert resolver.profile.domains["geo"].confidence_threshold == 0.82
         with resolver.variant(capabilities=resolver.capabilities) as peer:
@@ -94,7 +80,7 @@ def test_reopening_opaque_catalogue_preserves_its_threshold(monkeypatch):
             assert (
                 peer.resolve("France").to_json() == resolver.resolve("France").to_json()
             )
-        with resolver.variant(capabilities=resolver.capabilities[:1]) as default:
+        with resolver.variant(capabilities=[DefaultMatching()]) as default:
             assert default.profile.domains["geo"].confidence_threshold != 0.82
 
 
@@ -108,7 +94,9 @@ def test_threshold_updates_the_bound_opaque_policy(monkeypatch):
 
     monkeypatch.setitem(_pack_factories, "geo", FreshPolicyGeo)
     with rk.Resolver.from_modules(
-        module_ids=["geo.countries"], confidence_threshold=1.0, warm=False
+        module_ids=["geo.countries"],
+        capabilities=[ConfidenceThreshold(1.0)],
+        warm=False,
     ) as resolver:
         actual = resolver._runner._runners["geo"]._decision_policy
         assert actual.confidence_threshold == 1.0
@@ -129,7 +117,7 @@ def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
         rk.Resolver.from_modules(
             module_ids=["geo.countries"],
             default_to=choices,
-            confidence_threshold=0.0,
+            capabilities=[ConfidenceThreshold(0.0)],
             warm=False,
         ) as from_factory,
         from_factory.snapshot() as snapshot,
@@ -300,9 +288,8 @@ def test_org_model_saved_with_the_geo_schema_still_loads(tmp_path):
 def test_reopening_keeps_default_threshold_over_a_factory_override():
     class StricterDefault(rk.Resolver):
         @classmethod
-        def from_datapacks(cls, *, confidence_threshold=0.95, **kwargs):
-            if "capabilities" not in kwargs:
-                kwargs["confidence_threshold"] = confidence_threshold
+        def from_datapacks(cls, **kwargs):
+            kwargs.setdefault("capabilities", [ConfidenceThreshold(0.95)])
             return super().from_datapacks(**kwargs)
 
     with StricterDefault.from_modules(

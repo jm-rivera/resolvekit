@@ -294,8 +294,7 @@ def validate_inputs(*, inputs: BenchmarkRunInputs) -> list[str | Path]:
         module-resolved paths).
 
     Raises:
-        BenchmarkConfigurationError: For configuration errors (workers < 1,
-            incompatible routing-mode + domains combination, etc.).
+        BenchmarkConfigurationError: If ``inputs.workers`` is below 1.
         FileNotFoundError: When a resolved datapack path doesn't exist on disk,
             or a module has no release records.
         ValueError: If neither ``inputs.datapacks`` nor ``inputs.modules``
@@ -303,12 +302,6 @@ def validate_inputs(*, inputs: BenchmarkRunInputs) -> list[str | Path]:
     """
     if inputs.workers < 1:
         raise BenchmarkConfigurationError("workers must be >= 1")
-
-    domains = normalize_domains(inputs.domains)
-    if domains and inputs.routing_mode == RoutingMode.AUTO:
-        raise BenchmarkConfigurationError(
-            "domains requires routing_mode explicit or hybrid, not auto"
-        )
 
     resolved_datapacks = resolve_datapacks(
         datapacks=inputs.datapacks,

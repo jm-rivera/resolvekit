@@ -26,9 +26,11 @@ from resolvekit.core.api.bulk.native import (
 )
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
+    OnMissing,
     OutputSpec,
     _invalid_policy,
     apply_output,
+    apply_target,
     check_on_missing,
 )
 from resolvekit.core.api.query.codes import select_ambiguous_candidate
@@ -42,7 +44,6 @@ from resolvekit.core.api.query.match_policy import MatchPolicy, warn_caller
 from resolvekit.core.errors import (
     CrosswalkError,
     GroupCoverageError,
-    OutputMissingError,
     ResolutionError,
     ResolverError,
     UnknownCodeSystemError,
@@ -55,10 +56,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.crosswalk import _MISSING, Crosswalk
-from resolvekit.core.model.entity_attributes import (
-    dispatch_pivot,
-    validate_pivot_target,
-)
+from resolvekit.core.model.entity_attributes import validate_pivot_target
 from resolvekit.core.model.result import ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
@@ -206,20 +204,15 @@ def _pivot_result(
     to: Any,
     *,
     spec: OutputSpec | None,
-    on_missing: str = "auto",
-    known_systems: frozenset[str] | None = None,
+    on_missing: OnMissing,
+    resolver: Any,
 ) -> Any:
-    """Apply pivoting when *result* is RESOLVED; else return as-is.
+    """Return the output of a RESOLVED *result*, or ``None`` for any other status.
 
-    With a *spec*, calls ``apply_output`` with ``scalar=False``, so a missing
-    output returns ``None``. If the spec has ``on_missing="raise"``, the first
-    entity with no output at all raises ``OutputMissingError``, which aborts the
-    batch.
-
-    Without a spec (an explicit ``to=``), a code system that no pack has
-    raises ``UnknownCodeSystemError``. When the entity lacks a valid output,
-    ``on_missing="raise"`` raises ``OutputMissingError``, and ``"auto"`` and
-    ``"null"`` return None.
+    A *spec* and an explicit ``to=`` follow the same miss policy: ``"raise"``
+    raises ``OutputMissingError``, which aborts the batch, and ``"auto"`` and
+    ``"null"`` return ``None``. An explicit ``to=`` that nothing loaded has
+    raises ``UnknownCodeSystemError``.
     """
     if result.status != ResolutionStatus.RESOLVED or result.entity is None:
         return None
@@ -227,19 +220,14 @@ def _pivot_result(
     if spec is not None:
         return apply_output(result.entity, spec, scalar=False)
 
-    try:
-        value = dispatch_pivot(result.entity, to)
-    except UnknownCodeSystemError:
-        if known_systems is None or to not in known_systems:
-            raise
-        value = None
-    if value is None and on_missing == "raise":
-        raise OutputMissingError(
-            entity_id=result.entity.entity_id,
-            requested=to,
-            available_codes=sorted(result.entity.codes_dict),
-        )
-    return value
+    return apply_target(
+        result.entity,
+        to,
+        on_missing=on_missing,
+        scalar=False,
+        known_systems=resolver.code_systems(),
+        known_attributes=resolver._attribute_names,
+    )
 
 
 def _crosswalk_results(
@@ -608,19 +596,14 @@ def _assemble_output(
     on_ambiguous: str,
     on_error: str,
     resolver: Any,
-    on_missing: str = "auto",
-    known_systems: frozenset[str] | None = None,
+    on_missing: OnMissing,
 ) -> tuple[list[Any], list[ResolutionResult]]:
     """Apply not_found / on_ambiguous contracts, pivot, and broadcast to original order.
 
     Returns ``(out_values, out_source)``.  Entity fetches for ``on_ambiguous="best"``
     happen per-unique (not per-broadcast), so each entity is fetched at most once.
 
-    When ``spec`` is set, pivoting goes through ``apply_output`` (batch-safe:
-    per-entity misses return None unless ``on_missing="raise"`` in the spec).
-    Otherwise uses ``dispatch_pivot``. An unknown code system raises
-    ``UnknownCodeSystemError``, and a known system that the entity lacks follows
-    ``on_missing``.
+    Outputs are read by ``_pivot_result``, which applies ``on_missing``.
     """
     pivoting = spec is not None or to is not None
 
@@ -654,7 +637,7 @@ def _assemble_output(
                     to,
                     spec=spec,
                     on_missing=on_missing,
-                    known_systems=known_systems,
+                    resolver=resolver,
                 )
                 if pivoting
                 else coerced
@@ -710,8 +693,8 @@ def _bulk_dispatch(
             when ``to`` is not ``UNSET``.
         on_missing: What to do when a resolved entity lacks the output.
             ``"auto"`` (default) and ``"null"`` give null, and ``"raise"`` raises
-            ``OutputMissingError``. An unknown code system in ``to`` raises
-            whatever this is set to.
+            ``OutputMissingError``. A name in ``to`` that is neither a code
+            system nor an attribute raises whatever this is set to.
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
             entirely; IGNORE entries map unconditionally to ``None``.
@@ -789,8 +772,7 @@ def _bulk_dispatch(
         on_ambiguous=on_ambiguous,
         on_error=on_error,
         resolver=resolver,
-        on_missing=on_missing,
-        known_systems=resolver.code_systems() if has_pivot else None,
+        on_missing=check_on_missing(on_missing),
     )
 
     # Warn when every RESOLVED row came back None. A partial miss does not warn.

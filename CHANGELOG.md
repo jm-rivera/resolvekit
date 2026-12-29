@@ -65,6 +65,10 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Organization names in automatic routing.** `Resolver.auto()` and other resolvers with the default routing now search every domain that holds the query as an exact name. Names such as `"ECOWAS"`, `"Bank of Thailand"` and `"DANONE"` used to return no match, and `"UNIDIR"` returned the United States. Your own organization data loaded beside `geo.countries` is found by every name and alias, including short ones such as `"ec"`. Lowercase words such as "in" and "no" still do not match bundled abbreviations. A name shared by several records returns an ambiguous result, so `"UNICEF"`, `"UNAIDS"` and `"CIRAD"` no longer resolve to a geographic record. Ambiguous results list exact matches before weaker ones. A country name that an aid agency also reports under, such as `"Malta"` or `"Türkiye"`, resolves to the country and lists the agency after it. A multilateral agency's alias that equals a country code, such as `"CAF"`, is listed the same way. Names stored with punctuation, such as `"Amazon.com, Inc."`, now match exactly. The data source records `dc/s/UnitedNationsUn` and `c/s/2` are removed, because `groups/UN` and `groups/OECD.DAC` already hold the United Nations and the OECD Development Assistance Committee.
 
+**Changed behaviour.** `entity()` and `rk.entity()` raise `UnknownCodeSystemError` for a code system that no loaded pack has, such as `entity(is03="DEU")`, as `from_system=` does. They used to return `None`. They raise `ValueError` when given both a name or ID and a code, such as `entity("X", iso3="FRA")`, where the name used to be ignored. A code that matches nothing still returns `None`.
+
+**Fixed.** `domain=` works with the default routing. `resolve("United States", domain="geo")` used to raise `ValueError` unless the resolver was opened with `routing_mode="explicit"`. `resolve()`, `resolve_id()`, `bulk()`, `entity()`, `snap()`, `to()` views, the module-level functions and the dataframe accessors now search exactly the domains you name, in every routing mode. `domain=` takes precedence over the domains that `entity_types` implies. A domain that is not loaded still raises `UnknownDomainError`. `entity()` now applies both rules to entity IDs and codes as well as names. `entity("country/USA", domain="org")` returns `None`, where it used to return the United States, and `entity(iso3="USA", domain="typo")` raises, where it used to return `None`.
+
 **Entity IDs and stored names** are accepted by the graph methods. `related()`, `within()` and `diagnostics.unresolved_relations()` take IDs without a slash, such as `"AfricanDevelopmentBank"`, and find any stored name, such as `"Weißrussland"`. An exact ID wins over a name with the same text. A name stored by several records raises `AmbiguousResolutionError`, including when they store it with different punctuation, so `related("Joint United Nations Programme on HIV/AIDS")` no longer follows one of them. An ID that two domains both hold raises the same error in these methods and in `entity()`, where `domain=` selects one record. `within()` still prefers a continent or subregion. In `Resolver.auto()`, `"UNWomen"` now gives the record with that ID instead of `org/oecd:agency:1022:5`.
 
 **Added.** `is_spelling_correction` on `ResolutionResult` and `CandidateSummary` is true when a match was reached only by correcting the query's spelling. `match_tier` is `fuzzy` for these. Across domains, a correction ranks below a code, name or acronym match and level with a full-text match. Of a correction and a full-text match, the more confident one comes first, and the result is ambiguous when they are close.
@@ -85,7 +89,11 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Fixed.** `primary_source` on the scorecard from `explain()` names the source that decided the match. It used to name the source with the highest score, which was often the fuzzy comparison that every candidate gets, even for a stored alias such as "Gates Foundation".
 
+**Fixed.** `diagnostics.inspect()` lists code matches in the order of their code systems' names. The order used to change between runs, and so did the system shown for an entity that several systems match. `Resolver.store_for_domain()` accepts only the exact name of a loaded domain. `store_for_domain("g")` returned the `geo` store and now raises `ValueError`.
+
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.development_finance_provider"` resolves a donor name shared by a provider, its reporting agency and a lender to the provider. It applies only when exactly one entity of that type carries the text as a code or name.
+
+**Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
 
 **Changed behaviour.** A country in the `parent_ids` context, such as `"country/KEN"`, now excludes the national aid agencies of other donors, so "Ministry of Industry and Trade" no longer matches the Czech agency under it. The `country` context is still only a hint. Leave the country out of `parent_ids` to search every donor's agencies.
 
@@ -141,6 +149,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `entity()` raises `ResolutionError` when the lookup of a free text fails, for example because a custom matcher raised an error. It used to return `None`, as it does for a text without a match.
 
+**Fixed.** `iso2`, `iso3`, `name` and `flag` on a `ResolutionResult` read the entity from the open resolver when `include_entity` is false, so `resolver.resolve("Germany").iso3` is `"DEU"`. The same holds for the rows of `bulk()`. They used to return `None`, as for an entity without the code. The entity is read once, when you first use one of them, and `result.entity` stays `None`. They raise `ResolutionError` when a result is resolved but its entity cannot be read, because the resolver is closed or the result was loaded from JSON or a pickle. `getattr(result, "iso3", None)` and `hasattr()` raise it too. A result without a match still gives `None`.
+
 **Added.** `Resolver.names()` lists the stored names with their entity IDs, for example to build an index for a matcher.
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
@@ -148,6 +158,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 **Added.** `bulk()` and `snap()` accept `timeout=`, also as module functions and `Resolver.to()` views, and so do the pandas and polars accessors. It is one budget for the whole call. In `bulk()`, rows not reached in time are errors with the reason `timeout` and follow `on_error`. `snap()` raises `ResolutionError`. Without `timeout=`, the resolver's `default_timeout` still applies to each row or candidate label. The accessors also accept `crosswalk=`.
 
 **Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above `2**53` next to nulls or fractions stay in an `object` column, where they used to be rounded.
+
+**Fixed.** `BulkResult.unnest()` keeps the index of the pandas Series passed to `bulk()`. It used to return rows numbered from 0, so `df.join(result.unnest())` gave rows the result of another row when `df` had been filtered or sorted.
 
 **Changed behaviour.** An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built. When `parse()` is limited by `entity_types`, a match inside a longer name of another type is left out, such as "Ireland" in "Northern Ireland". `suggest()` falls back to the resolver's `default_timeout` when you give no `timeout=`. In every method, `timeout=math.inf` raises `ValueError`.
 
@@ -157,7 +169,15 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `resolve()` with an output, from `to=`, `default_to` or a `Resolver.to()` view, raises `ResolutionError` when the lookup fails or times out. It used to return `None`. An `on_missing=` value other than `"raise"`, `"null"` or `"auto"` raises `ValueError`, as does an empty output list.
 
+**Fixed.** A lookup that searches several domains returns the status `error` when one of them fails, with the reasons of the failed domain. It used to return the answer of the other domains as if nothing had failed. `resolve_id()` and `resolve(to=...)` now raise `ResolutionError`, and `bulk()` follows `on_error=`, as they do with a single domain. `entity()`, `groups(member=...)` and `Group.contains()` raise it too when they are given a name. If a domain still answers after one of its searches fails, its answer counts as before.
+
+**Changed behaviour.** `rk.configure()` no longer takes `default_to` or `on_missing`, and passing either raises `TypeError`. It changed the return type of `rk.resolve()` for the whole process, and `rk.reset()` did not undo it. Use `rk.to("iso3")`, which returns a view with that output and also takes `on_missing=`. `Resolver` constructors keep both arguments.
+
 **Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
+
+**Changed behaviour.** `except ResolverError` now catches every public error. `DataPackError` and its subclasses, `EvaluationError` in `resolvekit.evals` and `BuildExecutionError` are now `ResolverError` subclasses and keep their earlier base classes. `DataPackError()` and `RegistryError()` without a message raise `TypeError`. If you handle `DataPackError` separately, put that clause before `except ResolverError`. Errors keep their message, hint and attributes when pickled or copied. `AmbiguousResolutionError`, `UnknownDomainError` and others used to fail in `pickle.loads()`, which broke `multiprocessing` workers. Each public error class has a stable `code`, such as `"unknown_code_system"`. `UnknownCodeSystemError` and `UnknownOutputError` suggest names in another letter case, so `to="ISO3"` suggests `iso3`.
+
+**Changed behaviour.** `resolve(to=...)` and `snap(to=...)` raise `OutputMissingError` when the match has no value for the output, as a list in `to=` and `Resolver.to()` views already did. `resolve("Kosovo", to="numeric")` used to return `None`, and `to="wikidata"` raised `UnknownCodeSystemError` for a match without that code. For `None`, use `rk.to("numeric", on_missing="null").resolve("Kosovo")`. `bulk(to=...)` still gives `None` per row by default. Attributes from `attrs` and `add_attrs` follow the same rule, so `bulk(to="gdp", on_missing="null")` gives `None` for an entity without the attribute, where it used to raise. Attribute names are also accepted in `default_to`, in `Resolver.to()` views, in a list in `to=` on `resolve()` and `bulk()`, and in `to=` on the polars accessor, which returns them as text. `to=` on `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods still accepts code systems and names only. A name that nothing loaded has still raises.
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
@@ -167,9 +187,15 @@ development version saved still open, except those with a `SourceCapability`.
 If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
 Pass `strict=True` to raise `BundleError` instead.
 
+**Added.** `RecordSource(codes=...)` and `Overlay(add_codes=...)` accept a `{"system": "column"}` mapping, and `Overlay` accepts `columns=`, as `Resolver.from_records()` and `Resolver.augment()` do.
+
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
 
+**Fixed.** `Resolver.augment()` raises `ValueError` when the table lacks a column named in `add_aliases` or `add_attrs`, or the ID column set with `columns={"id": ...}`. It ignored the column, so aliases or attributes were left out and new entities took generated IDs.
+
 **Added.** `PreferTypes` in `resolvekit.capabilities` sets the type preference for a whole resolver. `capabilities=[PreferTypes("org.development_finance_provider")]` breaks a tie between exact matches as `prefer_types` does on a call, and also applies to `parse()` and `parse_bulk()`. `prefer_types` on a call replaces it, and `prefer_types=None` turns it off for that call. It is saved in recipes and bundles, shown in `resolver.profile` and included in `fingerprint()`.
+
+**Added.** `resolver.profile.settings` shows `default_to`, `on_missing`, `default_timeout`, `routing_mode`, `max_query_length`, the normalizer and the size of the sentinel blocklist. `fingerprint()` is unchanged.
 
 **Changed behaviour.** `Crosswalk.to_csv()` writes an `action` column, `map` or `ignore`, and `from_csv()` then reads entity IDs exactly as written. An entity with the ID `IGNORE` used to become an ignored value, and spaces around an ID were lost. Files without the column load as before.
 
@@ -182,6 +208,10 @@ compare and check saved evidence with `python -m resolvekit.evals`. An expected
 entity that the catalogue lacks counts as a miss. `Case` accepts `min_tier` and
 `prefer_types`.
 
+**Added.** `Dataset.from_json()` loads the dataset JSON that
+`python -m resolvekit.evals run` reads. A case with a missing or unknown field
+now raises `ValueError`.
+
 **Changed.** Locally compiled spelling dictionaries are authenticated on reuse.
 Existing unsigned caches rebuild once. Set `RESOLVEKIT_KEY_DIR` where the home
 directory cannot hold the signing key. Missing declared record IDs or alias
@@ -192,14 +222,22 @@ declared ID disqualifies a catalogue from verified evaluation.
 Inspect `resolver.profile` and compare independent `resolver.variant()` instances
 on the same catalogue. `ResolverSpec` accepts typed selections and versioned recipes.
 
+**Added.** `ForDomain` in `resolvekit.capabilities` overrides the matching methods, `ConfidenceThreshold` or `PreferTypes` declared outside it, for one domain. `capabilities=[ExactMatching(), ForDomain("org", [DefaultMatching()])]` matches exactly in every domain except organizations. The matching methods in the scope replace all the outside ones, also in recipes and bundles that an earlier development version saved. A `Matcher` in `ForDomain` is added to those outside it.
+
+**Changed behaviour.** The `confidence_threshold=` argument of `Resolver()`, `auto()`, `lite()`, `from_modules()`, `from_datapacks()` and `from_records()` is removed, and passing it raises `TypeError`. Use `capabilities=[ConfidenceThreshold(0.85)]`. Matches are the same with the built-in packs. A registered pack whose decision policy takes no threshold now raises `ValueError`, where the argument logged a warning. For a resolver built from your own runner, set the threshold on its decision policy. `parse()` and `parse_bulk()` keep their `confidence_threshold=` argument. Bundles that an earlier development version saved with the argument still open.
+
 **Added.** Evaluate labelled cases and compare paired decisions with
 `resolvekit.evals`. Use `resolver.fingerprint()` to verify the effective inputs
 and `resolver.snapshot()` to retain them for independent offline runs.
-Unverifiable inputs raise `resolvekit.errors.FingerprintError`.
+Unverifiable inputs raise `resolvekit.errors.FingerprintError`. For a normalizer,
+blocklist, trace sink, domain pack or resolver class of your own, its hint names
+a form that can be verified.
 
 **Added.** `ResolverSpec` and `Resolver.from_spec()` for validating, saving, and
 opening resolver configuration from dictionaries or JSON. Construction uses the
 existing module and datapack loaders, with Python arguments for runtime objects.
+
+**Added.** `ResolverSpec` accepts `sentinel_blocklist` and saves it in the recipe, so a blocked name stays blocked when the recipe is reopened. It used to be lost without a warning. A recipe without the field opens with the default blocklist, and `null` blocks nothing. `sentinel_blocklist=` on `Resolver.from_spec()` replaces the saved one. `SentinelBlocklist` objects that block the same texts now compare equal.
 
 **Added.** `with rk.override(resolver):` temporarily uses an existing resolver
 for module-level lookups in the current Python context.
@@ -214,12 +252,24 @@ unchanged.
 **Large geographic packs.** With the admin2 to admin5 and cities packs, the first
 lookup that needs them takes about 0.1 seconds in each process instead of about
 6 seconds, and the process uses about 170 MB of memory instead of 1.5 GB. The
-first use after an install takes about 18 seconds instead of 49 seconds. The
+first use after an install takes about 20 seconds instead of 49 seconds. The
 spelling index is rebuilt once after the upgrade.
+
+**No parsing extra.** `parse()` and `parse_bulk()` work without the `parsing`
+extra. `resolvekit[parsing]` is still accepted and installs nothing.
+
+**First `parse()` and phrase suggestions.** With the admin1 to admin5 and cities
+packs, the first `parse()` takes about 2.5 seconds instead of 5.5 seconds with
+`correct_spelling=True`, and the process needs about 345 MB of memory at its peak
+instead of 530 MB. `suggest()` is faster for text that ends in a one- or two-letter
+word: "Large M" takes about 1 ms instead of 64 ms. A misspelt name in a
+`from_records()` resolver with 20,000 names takes 10 to 15% less time. Results are
+unchanged. `parse()` no longer raises an error when the text holds an unpaired
+surrogate outside a name.
 
 **Memory and disk space.** After 10,000 lookups in the admin1 to admin5 and cities
 packs, a process uses about 470 MB instead of 1 GB. `SQLiteTuning.cache_size_mb` is 8 by default instead of 64, for
-each connection. The combined database of these packs takes 674 MB on disk instead
+each connection. The combined database of these packs takes about 690 MB on disk instead
 of 807 MB, and building it needs less than half the temporary space. It is rebuilt
 once after the upgrade. The old file stays, because another process may be using it.
 `resolvekit.clear_cache()` deletes it along with all downloaded data.

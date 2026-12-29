@@ -228,7 +228,7 @@ Choose `Resolver.lite()` when:
 
 Choose `Resolver.auto()` (the default) when you need org module coverage or when you've downloaded admin/city packs and want them available automatically.
 
-`Resolver.lite()` accepts the same options as `Resolver.auto()`, including `cache_size` and `confidence_threshold`. To add one admin level on top of the lite base:
+`Resolver.lite()` accepts the same options as `Resolver.auto()`, including `cache_size` and `capabilities`. To add one admin level on top of the lite base:
 
 ```python
 r = Resolver.lite(module_ids=["geo.countries", "geo.admin1"])

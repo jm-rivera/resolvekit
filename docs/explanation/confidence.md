@@ -80,8 +80,9 @@ A `no_match` result caused by a *below-threshold* score still carries `result.co
 
 ```python
 import resolvekit as rk
+from resolvekit.capabilities import ConfidenceThreshold
 
-r = rk.Resolver.auto(confidence_threshold=0.99)
+r = rk.Resolver.auto(capabilities=[ConfidenceThreshold(0.99)])
 result = r.resolve("Germny")
 
 print(result.status)       # no_match
@@ -115,22 +116,23 @@ rk.resolve("Frnace", min_tier="exact").status   # no_match
 
 ## Adjusting the threshold
 
-The default threshold (~0.70) is tuned for country and geo entity resolution. You can override it at resolver construction time:
+The default threshold (~0.70) is tuned for country and geo entity resolution. Set another one with the `ConfidenceThreshold` capability when you build the resolver:
 
 ```python
 import resolvekit as rk
+from resolvekit.capabilities import ConfidenceThreshold
 
 # Stricter: only accept near-certain matches
-strict = rk.Resolver.auto(confidence_threshold=0.95)
+strict = rk.Resolver.auto(capabilities=[ConfidenceThreshold(0.95)])
 
 # More permissive: accept uncertain fuzzy matches
-lenient = rk.Resolver.auto(confidence_threshold=0.55)
+lenient = rk.Resolver.auto(capabilities=[ConfidenceThreshold(0.55)])
 ```
 
 A lower threshold increases recall but also increases false positives. A higher threshold reduces false positives but returns `no_match` on inputs the default would resolve. The right value depends on how you handle unresolved rows downstream.
 
 !!! warning "Heads up"
-    `confidence_threshold` applies at construction time to all loaded packs. There's no per-call override. If you need different thresholds for different inputs, build two resolvers.
+    `ConfidenceThreshold` applies to all loaded packs unless you [scope it to one domain](../how-to/configure-matching.md). `resolve()` and `bulk()` have no per-call override. If you need different thresholds for different inputs, build two resolvers.
 
 ## Inspecting a decision
 
@@ -194,4 +196,5 @@ Scores for organizations (companies, lenders, political parties) are not fitted 
 ## Next
 
 - [How resolution works](how-resolution-works.md) describes the pipeline stages that produce candidates and features before scoring.
-- [API reference](../reference/api.md) covers `ResolutionResult`, `confidence_threshold`, `explain()`, and `on_ambiguous` parameter details.
+- [Configure matching](../how-to/configure-matching.md) covers `ConfidenceThreshold` and the other capabilities.
+- [API reference](../reference/api.md) covers `ResolutionResult`, `explain()`, and `on_ambiguous` parameter details.

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 import resolvekit
 from resolvekit._convenience import reset
+from resolvekit.core.model import ResolutionResult
 
 
 def _get_convenience_default() -> object:
@@ -83,3 +86,19 @@ class TestSingletonInvalidation:
         r_after = resolvekit.default()
         assert r_before is not r_after
         assert result is not None
+
+    @pytest.mark.parametrize(
+        "removed",
+        [{"default_to": "iso3"}, {"default_to": None}, {"on_missing": "null"}],
+    )
+    def test_configure_rejects_output_settings(
+        self, removed: dict[str, str | None]
+    ) -> None:
+        with pytest.raises(TypeError, match=r"rk\.to\("):
+            resolvekit.configure(**removed)  # ty: ignore[invalid-argument-type]
+
+    def test_to_sets_the_output_after_configure(self) -> None:
+        resolvekit.configure()
+        assert resolvekit.to("iso3").resolve("United States") == "USA"
+        result = resolvekit.resolve("United States")
+        assert isinstance(result, ResolutionResult)
