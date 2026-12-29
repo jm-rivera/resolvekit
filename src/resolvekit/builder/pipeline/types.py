@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from resolvekit.builder.models import ModuleRecipe
 from resolvekit.builder.utils import utc_now_iso
+from resolvekit.core.errors_base import ResolverError
 
 if TYPE_CHECKING:
     from resolvekit.builder.pipeline.core import BuildContext
@@ -52,8 +53,10 @@ FEATURE_SCHEMA_BY_DOMAIN = {
 }
 
 
-class BuildExecutionError(RuntimeError):
+class BuildExecutionError(ResolverError, RuntimeError):
     """Raised when one build stage cannot complete successfully."""
+
+    code = "build_execution_error"
 
 
 @dataclass(frozen=True, slots=True)

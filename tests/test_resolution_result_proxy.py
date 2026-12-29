@@ -6,9 +6,12 @@ Covers result.explain() and proxy attributes on result.
 from __future__ import annotations
 
 import json
+import pickle
+from unittest.mock import patch
 
 import pytest
 
+from resolvekit import ResolutionError, Resolver
 from resolvekit.core.errors_base import ExplainNotAvailableError
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
@@ -91,29 +94,77 @@ def test_result_flag_via_entity_proxy() -> None:
     assert result.flag == "\U0001f1fa\U0001f1f8"
 
 
-def test_result_iso3_none_when_no_entity() -> None:
-    """When entity is not populated, result.iso3 is None."""
+SHORTCUTS = ("iso2", "iso3", "name", "flag")
+
+
+@pytest.fixture(scope="module")
+def resolver():
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as instance:
+        yield instance
+
+
+@pytest.mark.parametrize("shortcut", SHORTCUTS)
+def test_result_shortcuts_raise_when_detached(shortcut: str) -> None:
+    """A resolved result with no entity and no resolver never reports None."""
     result = _resolved_result(include_entity=False)
     assert result.entity is None
-    assert result.iso3 is None
+    with pytest.raises(ResolutionError) as exc_info:
+        getattr(result, shortcut)
+    assert exc_info.value.status is ResolutionStatus.RESOLVED
+    assert exc_info.value.hint
 
 
-def test_result_iso2_none_when_no_entity() -> None:
-    """When entity is not populated, result.iso2 is None."""
-    result = _resolved_result(include_entity=False)
-    assert result.iso2 is None
+def test_shortcuts_read_the_entity_once_and_only_when_used(resolver) -> None:
+    store = resolver.store_for_domain("geo")
+    # The first call reads what the decision itself needs.
+    resolver.resolve("Germany")
+    with patch.object(store, "get_entity", wraps=store.get_entity) as read:
+        result = resolver.resolve("Germany")
+        rows = resolver.bulk(values=["Germany", "Atlantis", None], to=None)
+        repr(result), result._repr_html_(), result.to_json(), pickle.dumps(result)
+        repr(rows), rows._repr_html_(), rows.unnest()
+        read.assert_not_called()
+
+        shortcuts = [getattr(result, name) for name in SHORTCUTS]
+        assert shortcuts == ["DE", "DEU", "Germany", "\U0001f1e9\U0001f1ea"]
+        read.assert_called_once()
+    assert result.entity is None
+    assert [row.iso3 for row in rows] == ["DEU", None, None]
 
 
-def test_result_name_none_when_no_entity() -> None:
-    """When entity is not populated, result.name is None."""
-    result = _resolved_result(include_entity=False)
-    assert result.name is None
+def test_shortcuts_raise_when_the_record_is_missing(resolver) -> None:
+    result = resolver.resolve("Germany").model_copy(
+        update={"entity_id": "country/none"}
+    )
+    with pytest.raises(ResolutionError):
+        _ = result.iso3
 
 
-def test_result_flag_none_when_no_entity() -> None:
-    """When entity is not populated, result.flag is None."""
-    result = _resolved_result(include_entity=False)
-    assert result.flag is None
+def test_reading_a_shortcut_leaves_the_result_unchanged(resolver) -> None:
+    used, unused = resolver.resolve("Germany"), resolver.resolve("Germany")
+    assert used.iso3 == "DEU"
+
+    assert used == unused
+    assert used.model_dump() == unused.model_dump()
+    assert pickle.dumps(used) == pickle.dumps(unused)
+    with pytest.raises(ResolutionError):
+        _ = pickle.loads(pickle.dumps(used)).iso3
+    copied = used.model_copy(update={"entity_id": "country/FRA"})
+    assert copied.iso3 == "FRA"
+
+
+def test_shortcuts_after_the_resolver_closes() -> None:
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as closing:
+        read, unread = closing.resolve("Germany"), closing.resolve("Germany")
+        attached = closing.resolve("Germany", include_entity=True)
+        missing = closing.resolve("Atlantis")
+        assert read.iso3 == "DEU"
+
+    assert read.iso2 == "DE"
+    assert attached.iso3 == "DEU"
+    assert missing.iso3 is None
+    with pytest.raises(ResolutionError):
+        _ = unread.iso3
 
 
 def test_result_proxies_none_on_no_match() -> None:

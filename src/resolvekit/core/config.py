@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 
 class _Unset:
@@ -32,8 +31,6 @@ UNSET: _Unset = _Unset()
 class _Config:
     auto_download: bool = False
     cache_dir: Path | None = None
-    default_to: str | tuple[str, ...] | None = None
-    on_missing: Literal["raise", "null", "auto"] = "auto"
 
 
 _config = _Config()
@@ -43,8 +40,6 @@ def configure(
     *,
     auto_download: bool | None | _Unset = UNSET,
     cache_dir: str | Path | None | _Unset = UNSET,
-    default_to: str | list[str] | None | _Unset = UNSET,
-    on_missing: Literal["raise", "null", "auto"] | object = UNSET,
 ) -> None:
     """Configure resolvekit runtime behavior.
 
@@ -57,17 +52,6 @@ def configure(
         cache_dir: Custom cache directory for remote data packs.
             ``None`` resets to the platform default (removes any custom path).
             Omitting leaves the current setting unchanged.
-        default_to: Default output code system or name variant for
-            module-level resolve/bulk/snap (e.g. ``"iso3"``,
-            ``["iso3", "name"]``, ``"name:fr"``). ``None`` clears the default
-            so resolve() returns a raw ResolutionResult. Omitting leaves
-            the current setting unchanged.
-        on_missing: Miss policy for the default output chain.
-            ``"auto"`` (default) = raise for scalar resolve/snap, null +
-            ``UserWarning`` for bulk; ``"raise"`` always raises
-            ``OutputMissingError``; ``"null"`` always returns ``None``.
-            Omitting this argument leaves any previously configured policy
-            unchanged.
     """
     if auto_download is not UNSET:
         # None resets to the dataclass default (disabled).
@@ -79,23 +63,6 @@ def configure(
         _config.cache_dir = (
             Path(cache_dir) if cache_dir is not None else None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         )
-    if not isinstance(default_to, _Unset):
-        _config.default_to = (
-            tuple(default_to) if isinstance(default_to, list) else default_to
-        )
-    if on_missing is not UNSET:
-        _config.on_missing = on_missing  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
-
-
-def get_default_to() -> str | list[str] | None:
-    """Return the configured default output spec (``default_to``)."""
-    target = _config.default_to
-    return list(target) if isinstance(target, tuple) else target
-
-
-def get_on_missing() -> Literal["raise", "null", "auto"]:
-    """Return the configured miss policy (``on_missing``)."""
-    return _config.on_missing
 
 
 def get_auto_download() -> bool:
@@ -156,5 +123,3 @@ def _reset_config() -> None:
     """Reset configuration to defaults (for testing)."""
     _config.auto_download = False
     _config.cache_dir = None
-    _config.default_to = None
-    _config.on_missing = "auto"

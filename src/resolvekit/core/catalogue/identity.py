@@ -77,7 +77,6 @@ def _versions() -> dict[str, str | None]:
                 "rapidfuzz",
                 "symspellpy",
                 "editdistpy",
-                "ahocorasick-rs",
             )
         },
     }
