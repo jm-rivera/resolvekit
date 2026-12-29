@@ -150,6 +150,7 @@ object such as `{"kind": "no_match"}` for `expected`. Parse and suggestion rows
 set `operation` to `"parse"` or `"suggest"` and supply a list of expected spans
 or qualified identities. A scalar row can set `min_tier` and `prefer_types`,
 for example `"prefer_types": ["org.development_finance_provider"]`.
+`"version": 1` names the format of the file and can be left out.
 A row can also set the other keyword arguments of `Case`, `ParseCase` or
 `SuggestCase`. An unknown field or operation raises `ValueError`.
 
@@ -183,3 +184,5 @@ The run command prints a redacted summary and writes full local evidence when
 `--output` names a new file. Compare and check consume full evidence. A valid
 run or successful gate exits with status 0. A quality failure in compare or
 check exits with status 1. Invalid or incomplete evidence exits with status 2.
+
+A full report records its format in `version`. A later version of resolvekit still opens and verifies the report, so you can keep it as a baseline. An earlier version refuses a report or dataset in a format that it does not know, and names the version.

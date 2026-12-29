@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "contract": {
+    "cohort": "8d841f7565c8a19ddae1c368797f64ce0d6daa08034ff1be61f0b781b89e11b5",
+    "labels": "a5f76caac46e36af15daceabba03d9bba0e5e3a15359f73cddac8212a3ad0f6f",
+    "tags": "398d03999a36ca20086cca5f123ec77c0f1c0d879eedc92da5928cd0a7b07e4a",
+    "options": "b26e8b9d8adc81b144c5887c162ec1534cea292cc89ee0c016f9d801f082affd",
+    "rules": "a660abfaa9bb064ff9c2d716381067c8bc4867092b8b9e4ede6952392ed60c39"
+  },
+  "resolver_id": "sha256:05156278fafa9f66a125d468cf9a165cae3f7cf268d6b7b02a646906bacd0191",
+  "provenance_issue": null,
+  "rows": [
+    {
+      "case_id": "alias",
+      "expected": {
+        "pack_id": "custom",
+        "entity_id": "custom/17",
+        "kind": "resolved"
+      },
+      "observed": {
+        "status": "resolved",
+        "identity": {
+          "pack_id": "custom",
+          "entity_id": "custom/17",
+          "kind": "resolved"
+        },
+        "candidates": [
+          {
+            "pack_id": "custom",
+            "entity_id": "custom/17",
+            "kind": "resolved"
+          }
+        ],
+        "candidate_order": "ranked",
+        "candidates_complete": false,
+        "confidence": 0.9,
+        "verified_probability": null,
+        "spans": [],
+        "suggestions": [],
+        "reasons": [
+          "exact_name_match"
+        ],
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"languages\":null,\"parent_ids\":null}]",
+        "projection_evidence": "\"007\"",
+        "projection_issue": null,
+        "pack_failures": [],
+        "error_detail": null,
+        "matchers": []
+      },
+      "passed": true,
+      "reason": "expectation satisfied",
+      "issues": [],
+      "evaluators": [],
+      "input_evidence": "\"Sunbird\"",
+      "request_evidence": "[\"tuple\",[\"resolve\",\"\\\"Sunbird\\\"\",null,\"null\",false,null,null,\"reg\"]]",
+      "supplied_context_evidence": "null",
+      "tags_evidence": "[\"mapping\",{}]",
+      "expected_projection_evidence": null
+    },
+    {
+      "case_id": "context",
+      "expected": {
+        "pack_id": "custom",
+        "entity_id": "custom/18",
+        "kind": "resolved"
+      },
+      "observed": {
+        "status": "resolved",
+        "identity": {
+          "pack_id": "custom",
+          "entity_id": "custom/18",
+          "kind": "resolved"
+        },
+        "candidates": [
+          {
+            "pack_id": "custom",
+            "entity_id": "custom/18",
+            "kind": "resolved"
+          }
+        ],
+        "candidate_order": "ranked",
+        "candidates_complete": false,
+        "confidence": 0.9,
+        "verified_probability": null,
+        "spans": [],
+        "suggestions": [],
+        "reasons": [
+          "exact_name_match"
+        ],
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"languages\":null,\"parent_ids\":null}]",
+        "projection_evidence": null,
+        "projection_issue": null,
+        "pack_failures": [],
+        "error_detail": null,
+        "matchers": []
+      },
+      "passed": true,
+      "reason": "expectation satisfied",
+      "issues": [],
+      "evaluators": [],
+      "input_evidence": "\"Tern Tools\"",
+      "request_evidence": "[\"tuple\",[\"resolve\",\"\\\"Tern Tools\\\"\",null,\"null\",false,null,null,null,[\"mapping\",{\"min_tier\":\"exact\"}]]]",
+      "supplied_context_evidence": "null",
+      "tags_evidence": "[\"mapping\",{\"source\":\"invoice\"}]",
+      "expected_projection_evidence": null
+    },
+    {
+      "case_id": "blocked",
+      "expected": {
+        "kind": "blocked"
+      },
+      "observed": {
+        "status": "blocked",
+        "identity": null,
+        "candidates": [],
+        "candidate_order": null,
+        "candidates_complete": false,
+        "confidence": null,
+        "verified_probability": null,
+        "spans": [],
+        "suggestions": [],
+        "reasons": [
+          "sentinel_blocked"
+        ],
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"languages\":null,\"parent_ids\":null}]",
+        "projection_evidence": null,
+        "projection_issue": null,
+        "pack_failures": [],
+        "error_detail": null,
+        "matchers": []
+      },
+      "passed": true,
+      "reason": "expectation satisfied",
+      "issues": [],
+      "evaluators": [],
+      "input_evidence": "\"mystery\"",
+      "request_evidence": "[\"tuple\",[\"resolve\",\"\\\"mystery\\\"\",null,\"null\",false,null,null,null]]",
+      "supplied_context_evidence": "null",
+      "tags_evidence": "[\"mapping\",{}]",
+      "expected_projection_evidence": null
+    },
+    {
+      "case_id": "absent",
+      "expected": {
+        "kind": "no_match"
+      },
+      "observed": {
+        "status": "no_match",
+        "identity": null,
+        "candidates": [],
+        "candidate_order": null,
+        "candidates_complete": false,
+        "confidence": null,
+        "verified_probability": null,
+        "spans": [],
+        "suggestions": [],
+        "reasons": [
+          "no_candidates"
+        ],
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"languages\":null,\"parent_ids\":null}]",
+        "projection_evidence": null,
+        "projection_issue": null,
+        "pack_failures": [],
+        "error_detail": null,
+        "matchers": []
+      },
+      "passed": true,
+      "reason": "expectation satisfied",
+      "issues": [],
+      "evaluators": [],
+      "input_evidence": "\"weather balloon\"",
+      "request_evidence": "[\"tuple\",[\"resolve\",\"\\\"weather balloon\\\"\",null,\"null\",false,null,null,null]]",
+      "supplied_context_evidence": "null",
+      "tags_evidence": "[\"mapping\",{}]",
+      "expected_projection_evidence": null
+    },
+    {
+      "case_id": "parse",
+      "expected": {
+        "spans": [
+          {
+            "start": 0,
+            "end": 7,
+            "identity": {
+              "pack_id": "custom",
+              "entity_id": "custom/17",
+              "kind": "resolved"
+            }
+          }
+        ],
+        "nil": "require",
+        "kind": "parse"
+      },
+      "observed": {
+        "status": "parsed",
+        "identity": null,
+        "candidates": [],
+        "candidate_order": null,
+        "candidates_complete": true,
+        "confidence": null,
+        "verified_probability": null,
+        "spans": [
+          {
+            "start": 0,
+            "end": 7,
+            "status": "resolved",
+            "identity": {
+              "pack_id": "custom",
+              "entity_id": "custom/17",
+              "kind": "resolved"
+            }
+          }
+        ],
+        "suggestions": [],
+        "reasons": [],
+        "effective_context_evidence": null,
+        "projection_evidence": null,
+        "projection_issue": null,
+        "pack_failures": [],
+        "error_detail": null,
+        "matchers": []
+      },
+      "passed": true,
+      "reason": "all expected spans and links observed",
+      "issues": [],
+      "evaluators": [],
+      "input_evidence": "\"Sunbird left\"",
+      "request_evidence": "[\"tuple\",[\"parse\",\"\\\"Sunbird left\\\"\",null,\"null\",false,null,null]]",
+      "supplied_context_evidence": "null",
+      "tags_evidence": "[\"mapping\",{}]",
+      "expected_projection_evidence": null
+    },
+    {
+      "case_id": "suggest",
+      "expected": {
+        "relevant": [
+          {
+            "pack_id": "custom",
+            "entity_id": "custom/17",
+            "kind": "resolved"
+          }
+        ],
+        "k": 1,
+        "kind": "suggest"
+      },
+      "observed": {
+        "status": "suggested",
+        "identity": null,
+        "candidates": [],
+        "candidate_order": null,
+        "candidates_complete": true,
+        "confidence": null,
+        "verified_probability": null,
+        "spans": [],
+        "suggestions": [
+          {
+            "identity": {
+              "pack_id": "custom",
+              "entity_id": "custom/17",
+              "kind": "resolved"
+            },
+            "ranking_quality": "unranked",
+            "match_class": "exact_prefix"
+          }
+        ],
+        "reasons": [],
+        "effective_context_evidence": null,
+        "projection_evidence": null,
+        "projection_issue": null,
+        "pack_failures": [],
+        "error_detail": null,
+        "matchers": []
+      },
+      "passed": true,
+      "reason": "relevant identity within required ranks",
+      "issues": [],
+      "evaluators": [],
+      "input_evidence": "\"Copper F\"",
+      "request_evidence": "[\"tuple\",[\"suggest\",\"\\\"Copper F\\\"\",null,\"null\",false,null,null,\"auto\",10]]",
+      "supplied_context_evidence": "null",
+      "tags_evidence": "[\"mapping\",{}]",
+      "expected_projection_evidence": null
+    }
+  ],
+  "evaluator_versions": [],
+  "evidence_id": "d6bbc688d1f3d0efa5a3568cc0f5ab9553ac41cd277381fe1f462041ade1c201",
+  "matchers": []
+}

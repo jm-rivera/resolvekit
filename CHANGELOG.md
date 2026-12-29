@@ -197,6 +197,10 @@ development version saved still open, except those with a `SourceCapability`.
 If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
 Pass `strict=True` to raise `BundleError` instead.
 
+**Added.** Full evaluation reports and dataset files have a `version`, which is 1. Bundles and reports stay valid when a later version adds an optional field, because their digests cover the saved JSON. A recipe, dataset, report or bundle in an unknown format raises an error that names its version, before any error about its fields.
+
+**Changed behaviour.** Opening a data pack whose `entity_schema_version` has another major version raises `IncompatibleVersionError`. Only overlays were checked before, so a base pack from a later version could open and find no matches. The error now has `module_id`, `field`, `found` and `supported` in place of `base_version` and `overlay_version`. A pack that needs a later resolvekit now raises `DataPackRuntimeVersionError` even if it has fields that this version does not know.
+
 **Added.** `RecordSource(codes=...)` and `Overlay(add_codes=...)` accept a `{"system": "column"}` mapping, and `Overlay` accepts `columns=`, as `Resolver.from_records()` and `Resolver.augment()` do.
 
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.

@@ -6,9 +6,12 @@ import argparse
 import sys
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities._saved import MatcherBindingError
 from resolvekit.core.api._spec_inputs import validate_input_bindings
+from resolvekit.core.util.saved_format import UNSUPPORTED_VERSION
 from resolvekit.evals._dataset import Dataset
 from resolvekit.evals._results.comparison import Comparison
 from resolvekit.evals._results.report import (
@@ -43,6 +46,15 @@ def _resolver(args: argparse.Namespace) -> Resolver:
             f"{exc}. The command line cannot supply a matcher's function. Open the "
             "resolver in Python with matchers=[...] and call Dataset.evaluate()."
         ) from exc
+
+
+def _version_error(exc: Exception) -> str | None:
+    """Return the message about a file from a later version, which holds no input."""
+    if not isinstance(exc, ValidationError):
+        return None
+    return next(
+        (e["msg"] for e in exc.errors() if e["type"] == UNSUPPORTED_VERSION), None
+    )
 
 
 def _open(args: argparse.Namespace) -> Resolver:
@@ -149,7 +161,8 @@ def main(argv: list[str] | None = None) -> int:
         detail = (
             str(exc)
             if isinstance(exc, IncompleteEvidenceError | _InputError)
-            else (
+            else _version_error(exc)
+            or (
                 "full report evidence could not be loaded"
                 if check_errors
                 else "dataset or resolver could not be loaded"

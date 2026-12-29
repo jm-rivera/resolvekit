@@ -3,21 +3,23 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict
 from enum import StrEnum
 from html import escape
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    SerializerFunctionWrapHandler,
-    model_serializer,
+    model_validator,
 )
+from pydantic.functional_validators import ModelWrapValidatorHandler
+from pydantic_core import to_jsonable_python
 
 from resolvekit.core.errors_base import ResolverError
+from resolvekit.core.util.saved_format import check_format_version
 from resolvekit.evals._inputs.collections import ParseExpectation, SuggestExpectation
 from resolvekit.evals._inputs.resolution import CaseId, Expectation, Resolved
 from resolvekit.evals._inputs.values import Scalar, identity, restore
@@ -64,20 +66,6 @@ class Status(StrEnum):
 
 class _Evidence(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class _MatcherEvidence(_Evidence):
-    """Evidence whose ``matchers`` field is saved only when a matcher was used.
-
-    A report without matchers keeps its JSON form and its evidence ID.
-    """
-
-    @model_serializer(mode="wrap")
-    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        data = handler(self)
-        if not data.get("matchers"):
-            data.pop("matchers", None)
-        return data
 
 
 class Contract(_Evidence):
@@ -154,7 +142,7 @@ def combine_verdict(
 Label = Expectation | ParseExpectation | SuggestExpectation
 
 
-class Observation(_MatcherEvidence):
+class Observation(_Evidence):
     """A frozen decision made by one execution of the resolver.
 
     ``matchers`` names the custom matchers that gave an answer for the row, or
@@ -338,9 +326,10 @@ class MatcherUse(_Evidence):
     seconds: float
 
 
-class Report(_MatcherEvidence):
+class Report(_Evidence):
     """Detached results for one resolver and one evaluation contract."""
 
+    version: Literal[1] = 1
     contract: Contract
     resolver_id: str | None
     provenance_issue: str | None = None
@@ -349,6 +338,22 @@ class Report(_MatcherEvidence):
     evidence_id: str | None = None
     matchers: tuple[MatcherUse, ...] = ()
 
+    @model_validator(mode="wrap")
+    @classmethod
+    def _read(cls, value: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        if not isinstance(value, Mapping):
+            return handler(value)
+        if "version" in value:
+            check_format_version(value["version"], kind="report")
+        report = handler(value)
+        if report.evidence_id is None or report.evidence_id == report._evidence_id():
+            return report
+        # The ID covers the fields that existed when the report was saved.
+        saved = {name: item for name, item in value.items() if name != "evidence_id"}
+        if report.evidence_id == identity(to_jsonable_python(saved)):
+            return report._seal()
+        return report
+
     @property
     def metrics(self) -> Metrics:
         return Metrics.measure(self.rows)
@@ -356,7 +361,7 @@ class Report(_MatcherEvidence):
     def _evidence_id(self) -> str:
         return identity(self.model_dump(mode="json", exclude={"evidence_id"}))
 
-    def _seal(self) -> Report:
+    def _seal(self) -> Self:
         return self.model_copy(update={"evidence_id": self._evidence_id()})
 
     def _blockers(self) -> list[str]:

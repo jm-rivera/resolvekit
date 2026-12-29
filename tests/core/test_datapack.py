@@ -17,7 +17,10 @@ from resolvekit.core.datapack import (
     LoadedDataPack,
     _is_version_below,
 )
-from resolvekit.core.errors import DataPackRuntimeVersionError
+from resolvekit.core.errors import (
+    DataPackRuntimeVersionError,
+    IncompatibleVersionError,
+)
 
 
 def _base_metadata(**overrides: object) -> dict[str, object]:
@@ -290,11 +293,40 @@ class TestMinResolveKitVersionField:
         with pytest.raises(DataPackRuntimeVersionError, match=r"999\.0\.0"):
             DataPackLoader(validate_checksums=False).load(path)
 
+    def test_required_version_is_reported_before_unknown_fields(
+        self, tmp_path: Path
+    ) -> None:
+        path = self._make_pack(tmp_path, min_version="999.0.0")
+        meta = json.loads((path / "metadata.json").read_text())
+        (path / "metadata.json").write_text(json.dumps(meta | {"later": True}))
+        with pytest.raises(DataPackRuntimeVersionError):
+            DataPackLoader(validate_checksums=False).load(path)
+
     def test_error_message_contains_upgrade_hint(self, tmp_path: Path) -> None:
         path = self._make_pack(tmp_path, min_version="999.0.0")
         with pytest.raises(DataPackRuntimeVersionError) as exc_info:
             DataPackLoader(validate_checksums=False).load(path)
         assert "pip install" in str(exc_info.value)
+
+
+class TestEntitySchemaVersion:
+    @pytest.mark.parametrize("version", ["2.0", "0.9"])
+    @pytest.mark.parametrize("extra", [{}, {"later": True}])
+    def test_another_major_version_is_refused(
+        self, tmp_path: Path, version: str, extra: dict[str, bool]
+    ) -> None:
+        meta = _base_metadata() | {"entity_schema_version": version} | extra
+        (tmp_path / "metadata.json").write_text(json.dumps(meta))
+        _write_sqlite(tmp_path / "entities.sqlite")
+        with pytest.raises(IncompatibleVersionError) as caught:
+            DataPackLoader(validate_checksums=False).load(tmp_path)
+        assert caught.value.found == version
+
+    def test_an_unknown_field_in_a_readable_pack_is_named(self, tmp_path: Path) -> None:
+        meta = _base_metadata() | {"later": True}
+        (tmp_path / "metadata.json").write_text(json.dumps(meta))
+        with pytest.raises(ValidationError, match="later"):
+            DataPackMetadata.from_file(tmp_path / "metadata.json")
 
 
 class TestPep440VersionCompare:
