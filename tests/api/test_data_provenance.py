@@ -36,7 +36,7 @@ def test_shipped_aliases_leave_country_codes_resolved() -> None:
     resolver = resolvekit.default()
     codes = _country_codes(resolver)
     assert {"AUS", "CAF", "NCL", "EC", "TL", "AC"} <= codes.keys()
-    got = {code: resolver.resolve(code, as_result=True).entity_id for code in codes}
+    got = {code: resolver.resolve(code).entity_id for code in codes}
     assert {c: eid for c, eid in got.items() if eid != codes[c]} == {}
 
 
@@ -86,14 +86,14 @@ def test_user_alias_beside_shipped_modules_conflicts_with_code(
         get_module_path(m) for m in ("geo.countries", "org.governments")
     ]
     with Resolver.from_datapacks(datapack_paths=shipped, warm=False) as resolver:
-        assert resolver.resolve("AUS", as_result=True).entity_id == "country/AUS"
+        assert resolver.resolve("AUS").entity_id == "country/AUS"
     with (
         user_pack("AUS") as pack,
         Resolver.from_datapacks(
             datapack_paths=[*shipped, pack], warm=False
         ) as resolver,
     ):
-        result = resolver.resolve("AUS", as_result=True)
+        result = resolver.resolve("AUS")
         assert result.is_ambiguous
         assert {"country/AUS", alias_owner} <= {c.entity_id for c in result.candidates}
 
@@ -111,10 +111,7 @@ def test_numeric_agency_alias_needs_its_donor(
     context: dict[str, object], expected: str | None
 ) -> None:
     with Resolver.from_modules(module_ids=["org.governments"], warm=False) as r:
-        ids = {
-            c.entity_id
-            for c in r.resolve("1", context=context, as_result=True).candidates
-        }
+        ids = {c.entity_id for c in r.resolve("1", context=context).candidates}
         assert (
             (expected in ids)
             if expected
@@ -134,7 +131,7 @@ def test_user_codes_in_explicit_only_systems_match_bare_text(code: str) -> None:
         cache=False,
         warm=False,
     ) as resolver:
-        assert resolver.resolve(code, as_result=True).entity_id == "org/d"
+        assert resolver.resolve(code).entity_id == "org/d"
 
 
 def test_user_code_in_explicit_only_system_collides_with_other_system() -> None:

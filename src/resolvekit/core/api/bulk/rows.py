@@ -16,6 +16,7 @@ import time
 import warnings
 import weakref
 from collections.abc import Callable, Hashable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from resolvekit.core.api.bulk.native import (
@@ -24,7 +25,6 @@ from resolvekit.core.api.bulk.native import (
     _is_per_row_value,
     _to_plain_list,
 )
-from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
     OnMissing,
     OutputSpec,
@@ -665,7 +665,7 @@ def _bulk_dispatch(
     *,
     resolver: Any,
     values: Any,
-    to: Any = _UNSET,
+    to: Any = None,
     output: str,
     domain: str | list[str] | None,
     context: Any,
@@ -686,8 +686,7 @@ def _bulk_dispatch(
     Args:
         resolver: The resolver instance (duck-typed).
         values: Batch of input values (list, tuple, pd.Series, pl.Series, or ndarray).
-        to: Explicit pivot target.  ``UNSET`` (default) activates ``output_spec``
-            when set.  ``None`` forces raw ``ResolutionResult`` output.
+        to: Output of each row. ``None`` gives ``ResolutionResult`` rows.
         output: Return shape, one of ``"series"``, ``"record"``, or ``"frame"``.
         domain: Domain filter forwarded to resolver.
         context: Resolution context forwarded to resolver.
@@ -695,11 +694,12 @@ def _bulk_dispatch(
         not_found: Policy for NO_MATCH rows (``"null"`` or ``"raise"``).
         on_error: Policy for ERROR rows (``"null"``, ``"raise"``, or ``"keep"``).
         on_ambiguous: Policy for AMBIGUOUS rows (``"null"``, ``"raise"``, or ``"best"``).
-        output_spec: Compiled ``OutputSpec`` for the default-output path.  Ignored
-            when ``to`` is not ``UNSET``.
+        output_spec: Compiled output of a view or a list in ``to=``. It replaces
+            *to*, and *on_missing* replaces its miss policy.
         on_missing: What to do when a resolved entity lacks the output.
             ``"auto"`` (default) and ``"null"`` give null, and ``"raise"`` raises
-            ``OutputMissingError``. A name in ``to`` that is neither a code
+            ``OutputMissingError``. With *output_spec*, ``"auto"`` warns when no
+            resolved row has the output. A name in ``to`` that is neither a code
             system nor an attribute raises whatever this is set to.
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
@@ -729,28 +729,13 @@ def _bulk_dispatch(
 
     batch = _capture_input(values)
 
-    # Pivot detection: explicit to= (not UNSET/None) vs. spec path (UNSET + output_spec).
-    has_pivot = to is not _UNSET and to is not None
-    spec_active = to is _UNSET and output_spec is not None
-
-    # When pivoting (either path), we need entities hydrated.
-    include_entity_for_call = has_pivot or spec_active
-
-    # Build the effective spec for this call.
-    # On the spec path, honour the per-call on_missing override. The chain is
-    # already validated, so construct a new frozen OutputSpec directly.
-    effective_spec: OutputSpec | None = None
-    if spec_active and output_spec is not None:
-        if on_missing != output_spec.on_missing:
-            effective_spec = OutputSpec(
-                chain=output_spec.chain,
-                on_missing=check_on_missing(on_missing),
-            )
-        else:
-            effective_spec = output_spec
+    miss_policy = check_on_missing(on_missing)
+    if output_spec is not None:
+        output_spec = replace(output_spec, on_missing=miss_policy)
+    pivoting = output_spec is not None or to is not None
 
     domains = resolver._validate_lookup_options(domain, from_system)
-    if has_pivot:
+    if output_spec is None and to is not None:
         validate_pivot_target(to)
     columns = None
     # Before any row, so that on_error cannot hide a key that has no effect.
@@ -771,7 +756,7 @@ def _bulk_dispatch(
         from_system=from_system,
         context=context,
         columns=columns,
-        include_entity=include_entity_for_call,
+        include_entity=pivoting,
         on_error=on_error,
         crosswalk=crosswalk,
         ask_matchers=ask_matchers,
@@ -785,18 +770,18 @@ def _bulk_dispatch(
         unique_results=unique_results,
         originals=originals,
         missing=missing,
-        to=to if has_pivot else None,
-        spec=effective_spec,
+        to=to,
+        spec=output_spec,
         not_found=not_found,
         fill_value=fill_value,
         on_ambiguous=on_ambiguous,
         on_error=on_error,
         resolver=resolver,
-        on_missing=check_on_missing(on_missing),
+        on_missing=miss_policy,
     )
 
     # Warn when every RESOLVED row came back None. A partial miss does not warn.
-    if spec_active and effective_spec is not None:
+    if output_spec is not None and miss_policy == "auto":
         n_resolved = n_missing = 0
         for r, v in zip(out_source, out_values, strict=True):
             if r.status == ResolutionStatus.RESOLVED:
@@ -804,7 +789,7 @@ def _bulk_dispatch(
                 if v is None:
                     n_missing += 1
         if n_resolved > 0 and n_missing == n_resolved:
-            chain_repr = [t.raw for t in effective_spec.chain]
+            chain_repr = [t.raw for t in output_spec.chain]
             # stacklevel=4 points at the caller of Resolver.bulk. The module-level
             # resolvekit.bulk adds one more frame.
             warnings.warn(
@@ -819,6 +804,6 @@ def _bulk_dispatch(
         out_values,
         out_source,
         output=output,
-        scalar=(has_pivot or spec_active) and output == "series",
+        scalar=pivoting and output == "series",
         keep_errors=on_error == "keep",
     )

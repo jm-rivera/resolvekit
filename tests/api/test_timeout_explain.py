@@ -16,7 +16,7 @@ from resolvekit.core.model import ReasonCode, ResolutionStatus
 @pytest.fixture(scope="module")
 def resolver():
     with Resolver.auto(warm=False) as instance:
-        instance.resolve("France", include_entity=True, as_result=True)
+        instance.resolve("France", include_entity=True)
         yield instance
 
 
@@ -40,7 +40,7 @@ def test_decision_inside_budget_survives_slow_hydration(resolver, monkeypatch):
 
     monkeypatch.setattr(resolver, "_hydrate", slow_hydrate)
 
-    result = resolver.resolve("France", include_entity=True, timeout=10, as_result=True)
+    result = resolver.resolve("France", include_entity=True, timeout=10)
 
     assert offset[0] == 1_000.0
     assert result.status is ResolutionStatus.RESOLVED
@@ -59,7 +59,7 @@ def test_slow_traced_replay_still_explains(resolver, monkeypatch):
             offset[0] += 100.0
             super().emit(event)
 
-    result = resolver.resolve("France", timeout=10, as_result=True)
+    result = resolver.resolve("France", timeout=10)
     assert result.status is ResolutionStatus.RESOLVED
     monkeypatch.setattr(resolver_module, "MemoryTraceSink", SlowSink)
 
@@ -75,7 +75,7 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
 
     monkeypatch.setattr(resolver, "_hydrate", timed_out_hydrate)
 
-    result = resolver.resolve("France", include_entity=True, timeout=10, as_result=True)
+    result = resolver.resolve("France", include_entity=True, timeout=10)
     card = result.explain()
 
     assert result.reasons == (ReasonCode.TIMEOUT,)

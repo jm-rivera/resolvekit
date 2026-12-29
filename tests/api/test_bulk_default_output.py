@@ -1,7 +1,7 @@
 """Tests for the bulk path with an output spec and the empty-column warning.
 
 All tests call ``_bulk_dispatch`` directly and build spec manually to isolate
-the bulk path from constructor-level wiring.
+the bulk path from the wiring of a view.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.api.output_spec import UNSET, OutputSpec, compile_output_spec
+from resolvekit.core.api.output_spec import OutputSpec, compile_output_spec
 from resolvekit.core.errors import OutputMissingError, UnknownCodeSystemError
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.errors import ResolvekitWarning
@@ -39,7 +39,7 @@ def _bulk(
     values: list[str],
     *,
     spec: OutputSpec | None = None,
-    to: object = UNSET,
+    to: object = None,
     on_missing: str = "auto",
     output: str = "series",
 ) -> object:

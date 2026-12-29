@@ -863,7 +863,7 @@ class UnknownCodeSystemError(ValueError, ResolverError):
 
 
 class UnknownOutputError(ValueError, ResolverError):
-    """A default_to / to= token is an unknown code system or malformed name grammar.
+    """A ``to=`` token is an unknown code system or malformed name grammar.
 
     Attributes:
         token: The unrecognised token.

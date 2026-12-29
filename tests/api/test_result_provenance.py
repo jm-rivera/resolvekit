@@ -25,7 +25,7 @@ def test_blocked_query_stays_blocked_in_detailed_and_explained():
     with Resolver.auto(
         warm=False, sentinel_blocklist=SentinelBlocklist(extra={"France"})
     ) as resolver:
-        ordinary = resolver.resolve("France", as_result=True)
+        ordinary = resolver.resolve("France")
         assert ordinary.reasons == (ReasonCode.SENTINEL_BLOCKED,)
         detailed = resolver.resolve_detailed("France")
         explained = resolver.resolve_explained("France")
@@ -38,8 +38,8 @@ def test_blocked_query_stays_blocked_in_detailed_and_explained():
 
 def test_replay_preserves_constraints_and_snapshots_mutable_context(resolver):
     context = ResolutionContext(parent_ids=["country/COG"])
-    result = resolver.resolve("Congo", context=context, as_result=True)
-    assert _decision(result) != _decision(resolver.resolve("Congo", as_result=True))
+    result = resolver.resolve("Congo", context=context)
+    assert _decision(result) != _decision(resolver.resolve("Congo"))
 
     context.parent_ids.clear()
 
@@ -47,7 +47,7 @@ def test_replay_preserves_constraints_and_snapshots_mutable_context(resolver):
 
 
 def test_explicit_code_explanation_uses_the_recorded_namespace(resolver):
-    result = resolver.resolve("NA", from_system="iso2", as_result=True)
+    result = resolver.resolve("NA", from_system="iso2")
     assert result.entity_id == "country/NAM"
     card = result.explain()
     assert _decision(card) == _decision(result)
@@ -58,7 +58,7 @@ def test_explicit_code_explanation_uses_the_recorded_namespace(resolver):
     assert _decision(
         resolver.resolve_explained("NA", from_system="iso2").scorecard
     ) == _decision(result)
-    assert _decision(resolver.resolve("NA", as_result=True)) != _decision(result)
+    assert _decision(resolver.resolve("NA")) != _decision(result)
 
 
 def test_crosswalk_and_missing_rows_explain_recorded_outcomes(resolver):
@@ -90,7 +90,7 @@ def test_crosswalk_and_missing_rows_explain_recorded_outcomes(resolver):
 
 
 def test_timeout_explains_the_error_without_replaying(resolver):
-    result = resolver.resolve("France", as_result=True, timeout=1e-12)
+    result = resolver.resolve("France", timeout=1e-12)
     assert result.status == ResolutionStatus.ERROR
     assert result.reasons == (ReasonCode.TIMEOUT,)
     card = result.explain()
@@ -136,7 +136,7 @@ def test_exact_name_is_not_explained_as_a_correction(resolver):
 )
 def test_primary_source_is_the_one_that_decided_the_match(resolver, text, tier, source):
     # Every candidate also has a fuzzy score, often the highest of its scores.
-    result = resolver.resolve(text, as_result=True)
+    result = resolver.resolve(text)
     assert result.match_tier == tier
     assert result.explain().primary_source == source
     [row] = resolver.bulk(values=[text], to=None).explain()
@@ -337,7 +337,7 @@ def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
     "difference", [{"entity_id": "country/ITA"}, {"confidence": 0.51}]
 )
 def test_explain_rejects_a_contradictory_replay(resolver, monkeypatch, difference):
-    result = resolver.resolve("France", as_result=True)
+    result = resolver.resolve("France")
     resolver.diagnostics.cache.clear()
     original = resolver._runner.resolve_detailed
 

@@ -20,8 +20,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic_core import from_json
 
 from resolvekit.capabilities._declarations import (
-    ConfidenceThreshold,
-    DefaultMatching,
     Matcher,
     Selection,
 )
@@ -71,11 +69,6 @@ class _BundleOptions(BaseModel):
 
     max_query_length: int
     default_timeout: float | None
-    default_to: str | list[str] | None
-    on_missing: Literal["auto", "raise", "null"]
-    # Read from bundles that an earlier development version exported. It stays
-    # in the dump so that their options digest still matches.
-    confidence_threshold: float | None = None
     capabilities: Selection | None
     normalizer: NormalizationProfile | None
     sentinels: list[str] | None
@@ -92,10 +85,6 @@ class _BundleOptions(BaseModel):
         return cls(
             max_query_length=options.max_query_length,
             default_timeout=options.default_timeout,
-            default_to=list(options.default_to)
-            if isinstance(options.default_to, tuple)
-            else options.default_to,
-            on_missing=options.on_missing,
             # Validation leaves out the functions of matchers and rejects
             # declarations that have no JSON form.
             capabilities=cast("Selection | None", options.capabilities),
@@ -108,23 +97,9 @@ class _BundleOptions(BaseModel):
         )
 
     def open_options(self, matchers: Mapping[str, Matcher]) -> OpenOptions:
-        capabilities = restore_matchers(self.capabilities, matchers)
-        if self.confidence_threshold is not None:
-            if capabilities is not None:
-                raise BundleError(
-                    "Bundle contains conflicting threshold and capability settings"
-                )
-            capabilities = (
-                DefaultMatching(),
-                ConfidenceThreshold(self.confidence_threshold),
-            )
         return OpenOptions(
             max_query_length=self.max_query_length,
             default_timeout=self.default_timeout,
-            default_to=tuple(self.default_to)
-            if isinstance(self.default_to, list)
-            else self.default_to,
-            on_missing=self.on_missing,
             normalizer=TextNormalizer(self.normalizer)
             if self.normalizer is not None
             else None,
@@ -137,7 +112,7 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=capabilities,
+            capabilities=restore_matchers(self.capabilities, matchers),
         )
 
 
@@ -169,50 +144,6 @@ class _BundleManifest(BaseModel):
     packs: list[_BundlePack] = Field(min_length=1)
 
 
-class _FirstImplementation(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid")
-
-    source: _Digest
-    python: list[str | int] = Field(min_length=1)
-    sqlite: str
-    unicode: str
-    packages: dict[str, str | None]
-    parse_denylist: _Digest
-    parse_spelling_exclusions: _Digest
-
-
-class _FirstManifest(BaseModel):
-    """The first format, whose identity only the exporting runtime could check."""
-
-    model_config = ConfigDict(strict=True, extra="forbid")
-
-    version: Literal[1]
-    identity: _Identity
-    implementation: _FirstImplementation
-    options: _BundleOptions
-    packs: list[_BundlePack] = Field(min_length=1)
-
-    def upgrade(self) -> _BundleManifest:
-        old = self.implementation
-        name, *numbers = old.python
-        versions = {
-            "python": f"{name} {'.'.join(map(str, numbers))}",
-            "sqlite": old.sqlite,
-            "unicode": old.unicode,
-            **old.packages,
-        }
-        return _BundleManifest(
-            version=2,
-            identity=self.identity,
-            # The first format had one digest for all code, so no part of the code
-            # equals the current one and the bundle always counts as different.
-            implementation=ImplementationIdentity(versions=versions, code={}),
-            options=self.options,
-            options_digest=_options_digest(self.options.model_dump(mode="json")),
-            packs=self.packs,
-        )
-
-
 def _options_digest(options: object) -> str:
     """Digest the options in their JSON form."""
     return hashlib.sha256(canonical_json(options)).hexdigest()
@@ -223,10 +154,7 @@ def _read_manifest(path: Path) -> _BundleManifest:
     found = from_json(content)
     if not isinstance(found, dict):
         raise BundleError("The bundle manifest is not a JSON object")
-    version = found.get("version")
-    check_format_version(version, kind="bundle", supported=(1, 2))
-    if version == 1:
-        return _FirstManifest.model_validate_json(content).upgrade()
+    check_format_version(found.get("version"), kind="bundle", supported=(2,))
     manifest = _BundleManifest.model_validate_json(content)
     # The loaded options can have fields that did not exist at export.
     if _options_digest(found["options"]) != manifest.options_digest:

@@ -24,26 +24,21 @@ class _CustomMatching(ExactMatching):
 
 def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
     modules = ["geo.countries", "geo.continents"]
-    output = ["iso3", "name"]
     capabilities = [DefaultMatching(), ConfidenceThreshold(0)]
     spec = ResolverSpec(
         module_ids=modules,
-        default_to=output,
         capabilities=capabilities,
         warm=False,
         cache_size=0,
     )
     modules.reverse()
-    output.clear()
     capabilities.clear()
 
     assert spec.source == "modules"
     assert spec.module_ids == ("geo.countries", "geo.continents")
-    assert spec.default_to == ("iso3", "name")
     assert spec.capabilities == (DefaultMatching(), ConfidenceThreshold(0))
     data = json.loads(spec.model_dump_json())
     assert data["source"] == "modules"
-    assert data["default_to"] == ["iso3", "name"]
     assert data["module_ids"] == ["geo.countries", "geo.continents"]
     assert data["warm"] is False
     assert data["cache_size"] == 0

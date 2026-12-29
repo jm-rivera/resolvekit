@@ -117,7 +117,7 @@ def _load_acronyms(path: Path) -> list[str]:
 
 def _resolve(resolver: Resolver, text: str) -> ResolutionResult:
     """Resolve ``text``, and raise if a pack failed instead of answering."""
-    result = resolver.resolve(text, as_result=True)
+    result = resolver.resolve(text)
     if result.status is ResolutionStatus.ERROR or result._pack_failures:
         raise RuntimeError(f"resolving {text!r} failed: {result!r}")
     return result
