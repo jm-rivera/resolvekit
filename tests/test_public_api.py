@@ -9,7 +9,8 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import inspect
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Iterator
+from datetime import date
 from typing import Any, Literal, get_type_hints
 
 import pytest
@@ -17,6 +18,7 @@ import pytest
 import resolvekit
 from resolvekit import _convenience
 from resolvekit.core.api import resolver as resolver_module
+from resolvekit.core.api.groups import Group, GroupList
 from resolvekit.core.api.output_view import OutputView
 from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.core.model import EntityRecord, ResolutionContext
@@ -36,6 +38,7 @@ def _all(module_name: str) -> tuple[str, ...]:
 
 _EXPECTED: dict[str, tuple[str, ...]] = {
     "resolvekit": (
+        "AmbiguousGroupError",
         "AmbiguousResolutionError",
         "AugmentResult",
         "BulkResult",
@@ -46,8 +49,13 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "EntityNotFoundError",
         "EntityRecord",
         "ExplainNotAvailableError",
+        "Group",
+        "GroupCoverageError",
+        "GroupList",
         "GroupNotFoundError",
+        "GroupTermsWarning",
         "IGNORE",
+        "Membership",
         "NoModulesInstalledError",
         "OutputMissingError",
         "ParseResult",
@@ -63,12 +71,16 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownCodeSystemError",
         "UnknownContextKeyError",
         "UnknownDomainError",
+        "UnknownGroupSourceError",
         "UnknownOutputError",
         "bulk",
         "catalogues",
         "configure",
         "download",
         "entity",
+        "group",
+        "group_of",
+        "groups",
         "modules",
         "override",
         "parse",
@@ -85,10 +97,13 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "CacheInfo",
         "CandidateSummary",
         "EntityRecord",
+        "Group",
+        "GroupList",
         "InspectMatch",
         "InspectionReport",
         "LoggingTraceSink",
         "MatchTier",
+        "Membership",
         "ModuleInfo",
         "ReasonCode",
         "RefinementHint",
@@ -102,6 +117,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "Verbosity",
     ),
     "resolvekit.errors": (
+        "AmbiguousGroupError",
         "AmbiguousLinkError",
         "AmbiguousResolutionError",
         "BundleError",
@@ -114,7 +130,9 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "EntityNotFoundError",
         "ExplainNotAvailableError",
         "FingerprintError",
+        "GroupCoverageError",
         "GroupNotFoundError",
+        "GroupTermsWarning",
         "IncompatibleFeatureSchemaError",
         "IncompatibleVersionError",
         "InvalidKeyError",
@@ -131,6 +149,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownCodeSystemError",
         "UnknownContextKeyError",
         "UnknownDomainError",
+        "UnknownGroupSourceError",
         "UnknownOutputError",
         "UnsupportedStoreError",
     ),
@@ -280,7 +299,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 43
+    assert len(resolvekit.__all__) == 53
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:
@@ -333,6 +352,9 @@ def test_resolvekit_builder_sqlite_all() -> None:
 _WRAPPERS = (
     "bulk",
     "entity",
+    "group",
+    "group_of",
+    "groups",
     "parse",
     "parse_bulk",
     "resolve",
@@ -343,15 +365,65 @@ _WRAPPERS = (
     "warm",
 )
 
-# (function, parameter, attribute) -> why the module function differs.
+_BATCH_POLICY = "a policy for the rows of a batch"
+_BOUND_OUTPUT = "the view already holds the output"
+_COLUMN = "the accessor supplies the column"
+_NULL_IF_MISSING = "an accessor gives null for a missing output, bulk()'s default"
+
+# (surface, option) -> why the surface leaves out or adds the option.
+_INTENDED_OPTIONS = {
+    ("OutputView.resolve", "to"): _BOUND_OUTPUT,
+    ("OutputView.resolve", "include_entity"): (
+        "an output needs the entity, and as_result=True leaves it out"
+    ),
+    ("OutputView.bulk", "to"): _BOUND_OUTPUT,
+    ("OutputView.snap", "to"): _BOUND_OUTPUT,
+    ("Series.resolve", "values"): _COLUMN,
+    ("Series.resolve", "on_missing"): _NULL_IF_MISSING,
+    ("Series.resolve", "output"): "it always returns a Series",
+    ("Series.bulk", "values"): _COLUMN,
+    ("Series.bulk", "on_missing"): _NULL_IF_MISSING,
+    ("Expr.resolve", "values"): _COLUMN,
+    ("Expr.resolve", "on_missing"): _NULL_IF_MISSING,
+    ("Expr.resolve", "output"): "an expression gives one column",
+    ("Resolver.resolve_id", "to"): "it always returns the entity ID",
+    ("Resolver.resolve_id", "as_result"): "it always returns the entity ID",
+    ("Resolver.resolve_id", "include_entity"): "it always returns the entity ID",
+    ("Resolver.resolve_id", "on_ambiguous"): "it has no result to hold the status",
+    ("Resolver.bulk", "text"): "it takes values",
+    ("Resolver.bulk", "values"): "it takes values",
+    ("Resolver.bulk", "as_result"): "to=None gives the results",
+    ("Resolver.bulk", "include_entity"): "any output loads the entities",
+    ("Resolver.bulk", "output"): "the shape of a batch",
+    ("Resolver.bulk", "on_missing"): _BATCH_POLICY,
+    ("Resolver.bulk", "not_found"): _BATCH_POLICY,
+    ("Resolver.bulk", "fill_value"): _BATCH_POLICY,
+    ("Resolver.bulk", "on_error"): _BATCH_POLICY,
+    ("Resolver.bulk", "on_ambiguous"): _BATCH_POLICY,
+    ("Resolver.bulk", "crosswalk"): "a table of reviewed values for a column",
+    ("Resolver.snap", "text"): "it takes a query",
+    ("Resolver.snap", "query"): "it takes a query",
+    ("Resolver.snap", "candidates"): "the choice that snap() is limited to",
+    ("Resolver.snap", "max_distance"): "the acceptance rule of snap()",
+    ("Resolver.snap", "as_result"): "it returns a candidate, without a result",
+    ("Resolver.snap", "include_entity"): "it returns a candidate, without a result",
+    ("Resolver.snap", "from_system"): "it ranks names and codes together",
+    ("Resolver.snap", "min_tier"): "max_distance sets what it accepts",
+    ("Resolver.snap", "prefer_types"): "the candidates limit the answer",
+}
+
+# (surface, parameter, attribute) -> why it differs.
 _INTENDED_DIFFERENCES = {
-    ("resolve", "include_entity", "default"): (
+    ("resolvekit.resolve", "include_entity", "default"): (
         "the module function fills result.entity for interactive use"
     ),
-    ("resolve", "text", "annotation"): (
+    ("resolvekit.resolve", "text", "annotation"): (
         "the method states the accepted types in its overloads, so its "
         "implementation takes object"
     ),
+    ("Series.resolve", "to", "default"): "it is short for bulk() with an output",
+    ("Series.bulk", "to", "default"): "None ignores the resolver's default output",
+    ("Expr.resolve", "to", "default"): "an expression needs its output type",
 }
 
 # Names the signatures use that one of the two modules imports for typing only.
@@ -360,6 +432,8 @@ _ANNOTATION_NAMES = {
     "Collection": Collection,
     "Crosswalk": Crosswalk,
     "EntityRecord": EntityRecord,
+    "Group": Group,
+    "GroupList": GroupList,
     "Literal": Literal,
     "MinTier": MinTier,
     "OutputView": OutputView,
@@ -370,6 +444,7 @@ _ANNOTATION_NAMES = {
     "TypePreference": TypePreference,
     "_ResolveTarget": resolver_module._ResolveTarget,
     "_ResolveValue": resolver_module._ResolveValue,
+    "date": date,
 }
 
 
@@ -384,26 +459,56 @@ def test_every_module_wrapper_is_compared() -> None:
     assert wrappers == set(_WRAPPERS)
 
 
-def test_module_functions_match_the_resolver_methods() -> None:
-    differences = set()
+def _option_pairs() -> Iterator[tuple[str, Callable[..., Any], Callable[..., Any]]]:
+    """Yield each surface with the method whose options it should have."""
+    import pandas as pd
+    import polars as pl
+
+    import resolvekit.pandas
+    import resolvekit.polars
+
+    resolver = resolvekit.Resolver
     for name in _WRAPPERS:
-        function = getattr(_convenience, name)
-        method = getattr(resolvekit.Resolver, name)
+        yield f"resolvekit.{name}", getattr(_convenience, name), getattr(resolver, name)
+    for name in ("resolve_id", "bulk", "snap"):
+        yield f"Resolver.{name}", getattr(resolver, name), resolver.resolve
+    for name, method in inspect.getmembers(OutputView, inspect.isfunction):
+        if not name.startswith("_"):
+            yield f"OutputView.{name}", method, getattr(resolver, name)
+    # An accessor works on a column, so both its methods follow bulk().
+    for kind in (pd.Series, pl.Expr):
+        for name, method in inspect.getmembers(kind.resolvekit, inspect.isfunction):
+            if not name.startswith("_"):
+                yield f"{kind.__name__}.{name}", method, resolver.bulk
+
+
+def test_every_surface_has_the_same_options() -> None:
+    options = set()
+    differences = set()
+    for surface, function, reference in _option_pairs():
         ours = dict(inspect.signature(function).parameters)
-        theirs = dict(inspect.signature(method).parameters)
-        del theirs["self"]
-        assert list(ours) == list(theirs), name
-        our_types = get_type_hints(function, localns=_ANNOTATION_NAMES)
-        their_types = get_type_hints(method, localns=_ANNOTATION_NAMES)
-        assert our_types.get("return") == their_types.get("return"), name
-        for parameter, ours_p in ours.items():
-            theirs_p = theirs[parameter]
-            if ours_p.default is not theirs_p.default and (
-                ours_p.default != theirs_p.default
+        theirs = dict(inspect.signature(reference).parameters)
+        ours.pop("self", None)
+        theirs.pop("self")
+        options |= {(surface, name) for name in ours.keys() ^ theirs.keys()}
+        shared = [name for name in ours if name in theirs]
+        for name in shared:
+            if ours[name].default is not theirs[name].default and (
+                ours[name].default != theirs[name].default
             ):
-                differences.add((name, parameter, "default"))
-            if ours_p.kind is not theirs_p.kind:
-                differences.add((name, parameter, "kind"))
-            if our_types.get(parameter) != their_types.get(parameter):
-                differences.add((name, parameter, "annotation"))
+                differences.add((surface, name, "default"))
+            if ours[name].kind is not theirs[name].kind:
+                differences.add((surface, name, "kind"))
+        if not surface.startswith("resolvekit."):
+            continue
+        assert list(ours) == list(theirs), surface
+        our_types = get_type_hints(function, localns=_ANNOTATION_NAMES)
+        their_types = get_type_hints(reference, localns=_ANNOTATION_NAMES)
+        assert our_types.get("return") == their_types.get("return"), surface
+        differences |= {
+            (surface, name, "annotation")
+            for name in shared
+            if our_types.get(name) != their_types.get(name)
+        }
+    assert options == set(_INTENDED_OPTIONS)
     assert differences == set(_INTENDED_DIFFERENCES)

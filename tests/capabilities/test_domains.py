@@ -1,4 +1,6 @@
-"""Domain scope is additive across targets with one recipe per pack."""
+"""A domain scope overrides the unscoped selection, with one recipe per pack."""
+
+from itertools import permutations
 
 import pytest
 
@@ -56,8 +58,8 @@ def test_mixed_default_preserves_pack_order_and_policy():
     assert profile.for_domain("org").early_accept is None
 
 
-def test_scopes_are_additive_and_preserve_scope_path():
-    scoped = [FuzzyMatching()]
+def test_scoped_matching_replaces_the_global_selection_and_keeps_its_path():
+    scoped = [FuzzyMatching(), ExactMatching()]
     selection = (ExactMatching(), ForDomain("org", scoped))
     scoped.clear()
     compiled = compile_capabilities(selection, _DOMAINS)
@@ -76,6 +78,9 @@ def test_scopes_are_additive_and_preserve_scope_path():
         "org_fuzzy",
     ]
     assert not compiled.profile.for_domain("geo").fuzzy_retrieval.enabled
+    assert compiled.profile.for_domain("org").exact_matching.declaration == (
+        "capabilities[1] → ForDomain('org') → capabilities[1] → ExactMatching"
+    )
     assert compiled.profile.for_domain("org").fuzzy_retrieval.declaration == (
         "capabilities[1] → ForDomain('org') → capabilities[0] → FuzzyMatching"
     )
@@ -89,6 +94,45 @@ def test_scopes_are_additive_and_preserve_scope_path():
             _DOMAINS,
         ).identity
     )
+
+
+_ALL = ("exact_matching", "full_text_search", "fuzzy_matching")
+
+
+@pytest.mark.parametrize(
+    ("selection", "geo", "org"),
+    [
+        ((ExactMatching(), ForDomain("org", [DefaultMatching()])), _ALL[:1], _ALL),
+        ((DefaultMatching(), ForDomain("org", [ExactMatching()])), _ALL, _ALL[:1]),
+        # The methods are one selection, so a scope does not add to the global one.
+        ((ExactMatching(), ForDomain("org", [FuzzyMatching()])), _ALL[:1], _ALL[2:]),
+        # A scope without a method keeps the global one.
+        ((ExactMatching(), ForDomain("org", [PreferTypes("a")])), _ALL[:1], _ALL[:1]),
+        # Two scopes of one domain form one selection.
+        (
+            (
+                ForDomain("org", [FuzzyMatching()]),
+                DefaultMatching(),
+                ForDomain("org", [ExactMatching()]),
+            ),
+            _ALL,
+            (_ALL[0], _ALL[2]),
+        ),
+    ],
+)
+def test_scoped_matching_in_any_order(selection, geo, org):
+    for ordered in permutations(selection):
+        compiled = compile_capabilities(ordered, _DOMAINS)
+        methods = {domain: names for domain, names, *_ in compiled.identity}
+        assert methods == {"geo": geo, "org": org}
+
+
+def test_overridden_full_text_search_needs_no_index():
+    selection = (FullTextSearch(), ForDomain("org", [ExactMatching()]))
+    domains = {**_DOMAINS, "org": DomainAvailability(fts="unavailable")}
+    profile = compile_capabilities(selection, domains).profile
+    assert profile.for_domain("geo").full_text_search.enabled
+    assert not profile.for_domain("org").full_text_search.enabled
 
 
 def test_later_rule_wins_and_a_scoped_one_beats_a_global_one():
@@ -126,8 +170,21 @@ def test_later_rule_wins_and_a_scoped_one_beats_a_global_one():
         ),
         ((ForDomain("org", [ExactMatching()]),), r"'geo'.*no candidate generator"),
         (
-            (ExactMatching(), ForDomain("org", [ExactMatching()])),
+            (
+                ExactMatching(),
+                ForDomain("org", [ExactMatching()]),
+                ForDomain("org", [DefaultMatching()]),
+            ),
             r"'org'.*duplicate ExactMatching.*ForDomain",
+        ),
+        (
+            (
+                ForDomain("geo", [FuzzyMatching()]),
+                ForDomain("org", [FuzzyMatching()]),
+                ExactMatching(),
+                DefaultMatching(),
+            ),
+            r"duplicate ExactMatching: capabilities\[2\].*capabilities\[3\]",
         ),
         (
             (ForDomain("org", [ForDomain("geo", [ExactMatching()])]),),

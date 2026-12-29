@@ -73,6 +73,9 @@ class _DiagnosticsNamespace:
         matches, exact name matches, and the top-5 fuzzy candidates
         (unfiltered by the decision-policy confidence threshold).
 
+        Code matches are ordered by the name of the code system. An entity that
+        several systems match is listed once, under the first of them.
+
         This is a debugging tool. Use ``resolver.resolve()`` for production
         resolution.
 
@@ -126,8 +129,13 @@ class _DiagnosticsNamespace:
         """
         with Operation(self._resolver):
             # A dict is outside this signature and is not checked.
-            if isinstance(context, ResolutionContext) and isinstance(text, str):
-                self._resolver._warn_unmatchable_context(context, text)
+            if (
+                isinstance(context, ResolutionContext)
+                and isinstance(text, str)
+                and self._resolver._warn_unmatchable_context(context, text)
+                and context.parent_ids
+            ):
+                self._resolver._warn_parent_terms(context.parent_ids)
             return self._resolver._search_internal(
                 text, top_k=top_k, domain=domain, context=context
             )

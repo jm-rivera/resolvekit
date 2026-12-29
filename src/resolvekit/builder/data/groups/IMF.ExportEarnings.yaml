@@ -1,0 +1,79 @@
+id: IMF.ExportEarnings
+publisher: IMF
+name: Main source of export earnings
+edition: World Economic Outlook, October 2026
+published: 2026-10-13
+read: 2026-12-24
+url: https://www.imf.org/-/media/files/publications/weo/2026/october/english/statsappendix.pdf
+licence: IMF terms, ask before commercial reuse
+reuse: restricted
+check_after: 2027-05-01
+partition: true
+note: From Online Table D. An economy is in a group if more than half of its export earnings came from it on average between 2021 and 2025. The IMF publishes an edition each April and October, and its site refuses automated requests.
+groups:
+- id: groups/IMF.ExportEarnings.Fuel
+  name: Fuel exporters
+  members:
+  - {iso3: AGO}
+  - {iso3: ARE}
+  - {iso3: AZE}
+  - {iso3: BHR}
+  - {iso3: BRN}
+  - {iso3: COG}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: GAB}
+  - {iso3: GNQ}
+  - {iso3: GUY}
+  - {iso3: IRN}
+  - {iso3: IRQ}
+  - {iso3: KAZ}
+  - {iso3: KWT}
+  - {iso3: LBY}
+  - {iso3: NGA}
+  - {iso3: OMN}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SSD}
+  - {iso3: TCD}
+  - {iso3: TKM}
+  - {iso3: TLS}
+  - {iso3: VEN}
+- id: groups/IMF.ExportEarnings.Primary
+  name: Nonfuel primary product exporters
+  members:
+  - {iso3: AFG}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BOL}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CHL}
+  - {iso3: COD}
+  - {iso3: ERI}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GNB}
+  - {iso3: KIR}
+  - {iso3: LBR}
+  - {iso3: MHL}
+  - {iso3: MLI}
+  - {iso3: MNG}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: PER}
+  - {iso3: PNG}
+  - {iso3: PRY}
+  - {iso3: SDN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SUR}
+  - {iso3: TJK}
+  - {iso3: TUV}
+  - {iso3: URY}
+  - {iso3: YEM}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}

@@ -13,6 +13,8 @@ on:
       - '**.md'
       - 'docs/**'
       - 'LICENSE'
+  # refresh-groups.yml starts it for its branch.
+  workflow_dispatch:
 
 # Supersede in-flight runs for the same ref so rapid successive pushes don't
 # stack a full matrix each.
@@ -71,42 +73,48 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: uv run ty check
 
-      # Tests run in parallel via xdist (-n auto). --benchmark-disable runs the
-      # microbenchmark in tests/core as a plain correctness check; real perf
-      # benchmarking lives in benchmark.yml.
-      #
-      # Linux is the full run: it carries coverage (no second pass) and is the
-      # only platform that exercises tests/building + tests/benchmarks. Those
-      # cover the data build/release tooling, which only ever runs on Linux —
-      # the runtime tests that read the built artifacts run on every OS below.
-      - name: Run pytest with coverage (Linux 3.12, full suite)
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        run: >
-          uv run pytest -n auto --benchmark-disable
-          --cov=src/resolvekit --cov-report=xml --cov-report=term --cov-branch
+      # Windows keeps temporary files and application data on C:, where the many
+      # small databases that the tests write take twice as long as on D:.
+      - name: Use the fast disk (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/local"
+          {
+            echo "TEMP=$RUNNER_TEMP"
+            echo "TMP=$RUNNER_TEMP"
+            echo "LOCALAPPDATA=$RUNNER_TEMP\\local"
+          } >> "$GITHUB_ENV"
 
-      - name: Run pytest (Linux 3.14)
+      # Tests run in parallel via xdist. "-n logical" uses every virtual CPU of
+      # the runner; "-n auto" counts physical cores, which is half of them on
+      # Linux and Windows. --benchmark-disable runs the microbenchmark in
+      # tests/core as a plain correctness check; real perf benchmarking lives in
+      # benchmark.yml.
+      #
+      # Linux runs the full suite. It is the only platform that exercises
+      # tests/building + tests/benchmarks. Those cover the data build/release
+      # tooling, which only ever runs on Linux. The runtime tests that read the
+      # built artifacts run on every OS below.
+      - name: Run pytest (Linux 3.12, full suite)
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: uv run pytest -n logical --benchmark-disable
+
+      # Python 3.14 measures branch coverage with sys.monitoring, which costs
+      # little. Python 3.12 has to trace every line, which doubles the run.
+      - name: Run pytest with coverage (Linux 3.14, full suite)
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
-        run: uv run pytest -n auto --benchmark-disable
+        run: >
+          uv run pytest -n logical --benchmark-disable
+          --cov=src/resolvekit --cov-report=term --cov-branch
 
       # macOS/Windows run the runtime suite only — build-tooling integration
       # tests (tests/building, tests/benchmarks) are Linux-only by design.
       - name: Run pytest (runtime suite)
         if: matrix.os != 'ubuntu-latest'
         run: >
-          uv run pytest -n auto --benchmark-disable
+          uv run pytest -n logical --benchmark-disable
           --ignore=tests/building --ignore=tests/benchmarks
-
-      - name: Upload coverage reports
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        uses: codecov/codecov-action@v5
-        with:
-          file: ./coverage.xml
-          flags: unittests
-          name: codecov-umbrella
-          fail_ci_if_error: false
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
       # Eval gates run once on the Python 3.12 leg.
       - name: Run parse eval

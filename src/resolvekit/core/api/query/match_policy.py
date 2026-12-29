@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import difflib
 import os
+import sys
 import warnings
-from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from resolvekit.capabilities._declarations import preferred_types
 from resolvekit.core.config import _Unset
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
     MAX_RESULT_CANDIDATES,
+    match_strength,
     match_tier_rank,
 )
+from resolvekit.core.errors import GroupTermsWarning
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -28,6 +33,7 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.model.min_tier import (
     MinTier,
+    min_tier_name,
     reaches_tier,
     weakest_accepted,
     winning_match,
@@ -48,7 +54,8 @@ class MatchPolicy:
     Attributes:
         weakest: The weakest tier that still counts as a match, or None for any.
         preferred: Entity types that break a tie between exact matches, each with
-            the pack whose candidates it applies to, or None for every pack.
+            the pack whose candidates it applies to, or None for every pack. A
+            type from ``PreferTypes`` has a pack, and one from the call has None.
     """
 
     weakest: MatchTier | None
@@ -74,11 +81,15 @@ class MatchPolicy:
         )
         place._pack_failures = result._pack_failures
         other = self._decide(place, get_entity)
-        if not self._accepts(winning_match(result)) or self._prefers(
-            other, over=decided, get_entity=get_entity
-        ):
-            return other
-        return decided
+        if not self._accepts(winning_match(result)):
+            rule = self._refusal(result, other)
+        elif chosen := self._prefers(other, over=decided, get_entity=get_entity):
+            rule = _preference(chosen, other, decided)
+        else:
+            return decided
+        # A tie broken for the place can already name the match it yielded to.
+        other._applied_rules = tuple(dict.fromkeys((rule, *other._applied_rules)))
+        return other
 
     def _decide(
         self, result: ResolutionResult, get_entity: _GetEntity
@@ -106,13 +117,17 @@ class MatchPolicy:
             *result._unlisted_exact,
         )
         winners = [
-            c
+            (c, preference)
             for c in (_described(c, get_entity) for c in exact)
-            if self._is_preferred(c.pack_id or result.pack_id, c.entity_type)
+            if (
+                preference := self._preference_for(
+                    c.pack_id or result.pack_id, c.entity_type
+                )
+            )
         ]
         if len(winners) != 1:
             return result
-        winner = winners[0]
+        winner, preference = winners[0]
         listed = any(
             (c.pack_id, c.entity_id) == (winner.pack_id, winner.entity_id)
             for c in result.candidates
@@ -134,39 +149,65 @@ class MatchPolicy:
         )
         resolved._explicit_candidates = ()
         resolved._unlisted_exact = ()
+        rivals = _ids(exact, besides=winner.entity_id) or _ids(
+            result.candidates, besides=winner.entity_id
+        )
+        resolved._applied_rules = (
+            *result._applied_rules,
+            f"{preference} chose {winner.entity_id}"
+            + (f" over {rivals}." if rivals else "."),
+        )
         return resolved
 
     def _prefers(
         self, other: ResolutionResult, *, over: ResolutionResult, get_entity: _GetEntity
-    ) -> bool:
-        """Whether a preferred type is a reason to answer *other* and not *over*."""
+    ) -> str | None:
+        """Return the preference that answers *other* and not *over*, if one does."""
 
         def preferred(
             match: ResolutionResult | CandidateSummary, pack_id: str | None
-        ) -> bool:
+        ) -> str | None:
             if match.entity_id is None:
-                return False
+                return None
             entity = get_entity(pack_id, match.entity_id)
-            return entity is not None and self._is_preferred(
-                pack_id, entity.entity_type
-            )
+            if entity is None:
+                return None
+            return self._preference_for(pack_id, entity.entity_type)
 
         if not self.preferred or preferred(over, over.pack_id):
-            return False
+            return None
         if other.is_resolved:
             return preferred(other, other.pack_id)
-        return over.is_resolved and any(
-            preferred(c, c.pack_id or other.pack_id)
-            for c in other.candidates
-            if _is_exact(c)
+        if not over.is_resolved:
+            return None
+        return next(
+            filter(
+                None,
+                (
+                    preferred(c, c.pack_id or other.pack_id)
+                    for c in other.candidates
+                    if _is_exact(c)
+                ),
+            ),
+            None,
         )
 
-    def _is_preferred(self, pack_id: str | None, entity_type: str | None) -> bool:
-        return entity_type is not None and any(
-            entity_type == kind or entity_type.startswith(f"{kind}.")
+    def _preference_for(
+        self, pack_id: str | None, entity_type: str | None
+    ) -> str | None:
+        """Return the closest preference that covers a type, as the caller wrote it."""
+        if entity_type is None:
+            return None
+        covering = [
+            (scope, kind)
             for scope, kind in self.preferred
-            if scope is None or scope == pack_id
-        )
+            if (scope is None or scope == pack_id)
+            and (entity_type == kind or entity_type.startswith(f"{kind}."))
+        ]
+        if not covering:
+            return None
+        scope, kind = max(covering, key=lambda pair: len(pair[1]))
+        return f'prefer_types="{kind}"' if scope is None else f'PreferTypes("{kind}")'
 
     # ------------------------------------------------------------------
     # min_tier
@@ -188,9 +229,12 @@ class MatchPolicy:
         accepted = result.is_resolved and self._accepts(winning_match(result))
         missed = result.status is ResolutionStatus.NO_MATCH
         # Whether something is left to choose from, seen or not.
-        open_ended = bool(kept) or self._could_hide_match(result)
+        hidden = self._could_hide_match(result)
+        open_ended = hidden or any(
+            c.entity_id not in result._rejected_ids for c in kept
+        )
         if len(kept) == len(result.candidates) and (
-            accepted or missed or (result.is_ambiguous and open_ended)
+            accepted or missed or (result.is_ambiguous and (kept or hidden))
         ):
             return result
         update: dict[str, Any] = {"candidates": kept}
@@ -209,6 +253,8 @@ class MatchPolicy:
             # The confidence of a near miss describes its first candidate.
             if kept[:1] != result.candidates[:1]:
                 update["confidence"] = None
+            if not kept and not _REFUSALS.isdisjoint(result.reasons):
+                update["reasons"] = (ReasonCode.BELOW_MIN_TIER,)
             return result.model_copy(update=update)
 
         update |= {"entity_id": None, "confidence": None}
@@ -216,9 +262,47 @@ class MatchPolicy:
             update["status"] = ResolutionStatus.AMBIGUOUS
         else:
             update |= {"status": ResolutionStatus.NO_MATCH, "pack_id": None}
-        if result.is_resolved or not open_ended:
-            update["reasons"] = (ReasonCode.BELOW_MIN_TIER,)
-        return result.model_copy(update=update)
+        if not result.is_resolved and open_ended:
+            return result.model_copy(update=update)
+        update["reasons"] = (ReasonCode.BELOW_MIN_TIER,)
+        refused = result.model_copy(update=update)
+        refused._applied_rules = (
+            *result._applied_rules,
+            self._refusal(result, refused),
+        )
+        return refused
+
+    def _refusal(self, result: ResolutionResult, outcome: ResolutionResult) -> str:
+        """Say which match ``min_tier`` refused in *result*, and what is left."""
+        assert self.weakest is not None
+        rule = f'min_tier="{min_tier_name(self.weakest)}" refused'
+        match: ResolutionResult | CandidateSummary | None = winning_match(result)
+        found = result.entity_id
+        if not result.is_resolved:
+            refused = [c for c in result.candidates if not self._accepts(c)]
+            match = max(
+                refused,
+                key=lambda c: match_strength(
+                    c.match_tier, corrected=c.is_spelling_correction
+                ),
+                default=None,
+            )
+            found = _ids(refused)
+        if match is None:
+            tier, corrected = result._incomplete_tier or result.match_tier, False
+        else:
+            tier, corrected = match.match_tier, match.is_spelling_correction
+        left = (
+            outcome.entity_id
+            if outcome.is_resolved
+            else outcome.status.value.replace("_", " ")
+        )
+        return (
+            f"{rule} {found or 'the evidence'}. "
+            f"It matched at tier {tier.value if tier else 'unknown'}"
+            f"{', by correcting the spelling' if corrected else ''}. "
+            f"The result is {left}."
+        )
 
     def _could_hide_match(self, result: ResolutionResult) -> bool:
         """Whether a match the tier would accept is missing from the candidates."""
@@ -230,8 +314,35 @@ class MatchPolicy:
         )
 
 
+# Reasons for a near miss that are about its best candidate.
+_REFUSALS: Final = frozenset(
+    {
+        ReasonCode.BELOW_CONFIDENCE_THRESHOLD,
+        ReasonCode.PARTIAL_NAME,
+        ReasonCode.WEAK_SPELLING_CORRECTION,
+    }
+)
+
+
 def _is_exact(candidate: CandidateSummary) -> bool:
     return candidate.match_tier in EXACT_TIERS and not candidate.is_spelling_correction
+
+
+def _ids(candidates: Iterable[CandidateSummary], *, besides: str | None = None) -> str:
+    """List the distinct entities of *candidates*, without the one in *besides*."""
+    ids = [i for i in dict.fromkeys(c.entity_id for c in candidates) if i != besides]
+    shown = ", ".join(ids[:MAX_RESULT_CANDIDATES])
+    hidden = len(ids) - MAX_RESULT_CANDIDATES
+    return f"{shown} and {hidden} more" if hidden > 0 else shown
+
+
+def _preference(rule: str, chosen: ResolutionResult, over: ResolutionResult) -> str:
+    """Say that *rule* chose one answer to a text over another."""
+    rivals = over.entity_id or _ids(over.candidates, besides=chosen.entity_id)
+    if chosen.is_resolved:
+        return f"{rule} chose {chosen.entity_id} over {rivals}."
+    tied = _ids(filter(_is_exact, chosen.candidates), besides=over.entity_id)
+    return f"{rule} replaced {rivals} by a tie between {tied}."
 
 
 def _described(candidate: CandidateSummary, get_entity: _GetEntity) -> CandidateSummary:
@@ -319,6 +430,74 @@ def _closest_type(kind: str, available: frozenset[str]) -> str | None:
     return next(iter(difflib.get_close_matches(kind, sorted(available), n=1)), None)
 
 
-def warn_caller(message: str) -> None:
-    """Issue a ``UserWarning`` at the first caller outside this package."""
-    warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE_DIR,))
+@dataclass(frozen=True, slots=True)
+class CallSite:
+    """The line of the user's code where a call was written that runs later.
+
+    Attributes:
+        filename: File of the line.
+        lineno: Number of the line.
+        module: Module of the line, for warning filters that name one.
+        registry: Where Python records the warnings already shown for the module.
+        terms: The ``GroupTermsWarning`` messages already issued for the call.
+    """
+
+    filename: str
+    lineno: int
+    module: str
+    registry: dict[Any, Any]
+    terms: set[str] = field(default_factory=set)
+
+    @classmethod
+    def of_caller(cls) -> CallSite:
+        """Return the line of the first caller outside this package."""
+        frame = sys._getframe()
+        while frame.f_back and frame.f_code.co_filename.startswith(_PACKAGE_DIR):
+            frame = frame.f_back
+        return cls(
+            frame.f_code.co_filename,
+            frame.f_lineno,
+            frame.f_globals.get("__name__", "<unknown>"),
+            frame.f_globals.setdefault("__warningregistry__", {}),
+        )
+
+    def warn(self, message: str, category: type[Warning]) -> None:
+        """Issue a warning at the line. Each message about terms is issued once."""
+        if message in self.terms:
+            return
+        warnings.warn_explicit(
+            message,
+            category,
+            self.filename,
+            self.lineno,
+            module=self.module,
+            registry=self.registry,
+        )
+        # Not reached if a filter raises, so that the next run raises again.
+        if category is GroupTermsWarning:
+            self.terms.add(message)
+
+
+_call_site: ContextVar[CallSite | None] = ContextVar("call_site", default=None)
+
+
+@contextmanager
+def warnings_at(site: CallSite) -> Iterator[None]:
+    """Point the warnings of ``warn_caller`` at *site*.
+
+    Polars runs an expression in frames of its own, and sometimes in another thread,
+    so the stack does not lead to the user's code.
+    """
+    token = _call_site.set(site)
+    try:
+        yield
+    finally:
+        _call_site.reset(token)
+
+
+def warn_caller(message: str, category: type[Warning] = UserWarning) -> None:
+    """Issue a warning at the first caller outside this package."""
+    if (site := _call_site.get()) is not None:
+        site.warn(message, category)
+    else:
+        warnings.warn(message, category, skip_file_prefixes=(_PACKAGE_DIR,))

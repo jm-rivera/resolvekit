@@ -130,6 +130,9 @@ def test_resolve_valid_call_still_works():
     assert result.tolist() == ["FRA", "DEU"]
     chain = s.resolvekit.resolve(to=["iso3", "name"])
     assert chain.tolist() == ["FRA", "DEU"]
+    unmatched = pd.Series(["zzznotacountry"])
+    for call in (unmatched.resolvekit.resolve, unmatched.resolvekit.bulk):
+        assert call(to="iso3", fill_value="?").tolist() == ["?"]
 
 
 def test_resolve_on_error_null_returns_none_rows():
@@ -142,6 +145,16 @@ def test_resolve_on_error_null_returns_none_rows():
     assert result.tolist() == ["FRA", None]
     with pytest.raises(UnknownCodeSystemError, match="bad_sys"):
         s.resolvekit.resolve(to="iso3", from_system="bad_sys", on_error="null")
+
+
+def test_accessor_passes_the_crosswalk():
+    import resolvekit.pandas  # noqa: F401
+    from resolvekit import Crosswalk
+
+    column = pd.Series(["Reviewed", "France"])
+    crosswalk = Crosswalk.from_dict({"Reviewed": "country/PER"})
+    for call in (column.resolvekit.resolve, column.resolvekit.bulk):
+        assert call(to="iso3", crosswalk=crosswalk).tolist() == ["PER", "FRA"]
 
 
 def test_bulk_on_error_default_is_raise():
@@ -237,3 +250,15 @@ def test_resolver_preference_yields_to_the_call(rule, expected):
         accessor = pd.Series(["Twin"]).resolvekit
         assert accessor.resolve(to="ref", **rule).tolist() == [expected]
         assert accessor.bulk(to="ref", **rule).tolist() == [expected]
+
+
+def test_the_terms_warning_points_at_the_callers_line():
+    import resolvekit as rk
+    import resolvekit.pandas
+
+    scope = rk.ResolutionContext(parent_ids=["groups/IMF.Region.SSA"])
+    column = pd.Series(["Kenya", "Ghana"])
+    for ask in (column.resolvekit.resolve, column.resolvekit.bulk):
+        with pytest.warns(rk.GroupTermsWarning) as caught:
+            ask(to="iso3", context=scope)
+        assert [warning.filename for warning in caught] == [__file__]

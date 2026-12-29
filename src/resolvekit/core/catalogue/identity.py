@@ -121,6 +121,7 @@ def _code_parts(domains: Iterable[str]) -> set[str]:
 
 def implementation_identity(domains: Collection[str]) -> ImplementationIdentity:
     """Identify the runtime and the code that these built-in domains use."""
+    from resolvekit.core.groups.catalogue import catalogue_identity
     from resolvekit.core.parse.denylist import denylist_identity
     from resolvekit.core.parse.spelling import spelling_exclusions_identity
 
@@ -129,6 +130,7 @@ def implementation_identity(domains: Collection[str]) -> ImplementationIdentity:
         versions=_versions(),
         code={
             **{part: digests[part] for part in sorted(_code_parts(domains))},
+            "groups": catalogue_identity(),
             "parse_denylist": denylist_identity(),
             "parse_spelling_exclusions": spelling_exclusions_identity(),
         },
@@ -150,7 +152,12 @@ def verify_pack_types(pack_types: dict[str, type]) -> dict[str, str]:
     for domain, pack_type in pack_types.items():
         if pack_type is not known.get(domain):
             raise FingerprintError(
-                f"Cannot identify the implementation of domain {domain!r}"
+                f"Cannot identify the implementation of domain {domain!r}",
+                hint=(
+                    "only the built-in geo, org and custom packs can be identified. "
+                    "To use your own data or rules, load records with "
+                    "Resolver.from_records() and add a Matcher with a version"
+                ),
             )
     return {domain: pack_type.__qualname__ for domain, pack_type in pack_types.items()}
 
@@ -169,6 +176,12 @@ def verify_registered_pack_types(domains: Sequence[str]) -> None:
     verify_pack_types(factories)
 
 
+_CUSTOM_RESOLVER_HINT = (
+    "a subclass may add methods but not replace those of Resolver. Put your code in "
+    "a class that holds a resolver, or in a Matcher with a version"
+)
+
+
 def _verify_resolver_type(resolver: Resolver) -> None:
     from resolvekit.core.api.resolver import Resolver
 
@@ -179,7 +192,8 @@ def _verify_resolver_type(resolver: Resolver) -> None:
             Resolver, name, missing
         ):
             raise FingerprintError(
-                f"Cannot identify custom resolver behavior in {name}"
+                f"Cannot identify custom resolver behavior in {name}",
+                hint=_CUSTOM_RESOLVER_HINT,
             )
 
     instance_members = vars(resolver)
@@ -191,20 +205,30 @@ def _verify_resolver_type(resolver: Resolver) -> None:
             name in instance_members and not isinstance(member, cached_property)
         ):
             raise FingerprintError(
-                f"Cannot identify custom resolver behavior in {name}"
+                f"Cannot identify custom resolver behavior in {name}",
+                hint=_CUSTOM_RESOLVER_HINT,
             )
 
 
 def _policy_identity(resolver: Resolver) -> dict[str, Any]:
     normalizer = resolver._normalizer
     if type(normalizer) is not TextNormalizer:
-        raise FingerprintError("Cannot identify a custom text normalizer")
+        raise FingerprintError(
+            "Cannot identify a custom text normalizer",
+            hint="change the text before you pass it to the resolver",
+        )
     sentinels = resolver._sentinel_blocklist
     if sentinels is not None and type(sentinels) is not SentinelBlocklist:
-        raise FingerprintError("Cannot identify a custom sentinel policy")
+        raise FingerprintError(
+            "Cannot identify a custom sentinel policy",
+            hint="use SentinelBlocklist(extra=...) or SentinelBlocklist(replace=...)",
+        )
     options = resolver._open_options()
     if not isinstance(options.trace, bool):
-        raise FingerprintError("Cannot identify a caller-supplied trace sink")
+        raise FingerprintError(
+            "Cannot identify a caller-supplied trace sink",
+            hint="open the resolver with trace=True or trace=False",
+        )
     return {
         "routing": options.routing_mode,
         "max_query_length": options.max_query_length,

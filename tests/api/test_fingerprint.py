@@ -62,9 +62,10 @@ def test_fingerprint_rejects_custom_normalizer():
             warm=False,
             normalizer=CustomNormalizer(),
         ) as resolver,
-        pytest.raises(FingerprintError, match="normalizer"),
+        pytest.raises(FingerprintError, match="normalizer") as raised,
     ):
         resolver.fingerprint()
+    assert raised.value.hint
 
 
 def test_fingerprint_rejects_overridden_resolver_behavior(monkeypatch):
@@ -77,9 +78,10 @@ def test_fingerprint_rejects_overridden_resolver_behavior(monkeypatch):
         CustomResolver.from_records(
             records, name="name", cache=False, warm=False
         ) as customized,
-        pytest.raises(FingerprintError, match="_sentinel_result"),
+        pytest.raises(FingerprintError, match="_sentinel_result") as raised,
     ):
         customized.fingerprint()
+    assert raised.value.hint
 
     with Resolver.from_records(
         records, name="name", cache=False, warm=False
@@ -102,9 +104,10 @@ def test_fingerprint_rejects_caller_supplied_trace_sink():
             cache=False,
             warm=False,
         ) as resolver,
-        pytest.raises(FingerprintError, match="caller-supplied trace sink"),
+        pytest.raises(FingerprintError, match="caller-supplied trace sink") as raised,
     ):
         resolver.fingerprint()
+    assert raised.value.hint
 
 
 @pytest.mark.parametrize(("minor", "same"), [(0, True), (1, False)])
@@ -170,6 +173,24 @@ def test_fingerprint_covers_only_the_code_a_domain_uses(
         assert (resolver.fingerprint() == before) is same
 
 
+def test_identity_covers_the_group_catalogue(monkeypatch):
+    from resolvekit.core.catalogue.identity import implementation_identity
+    from resolvekit.core.groups import catalogue
+
+    before = implementation_identity(["geo"]).code["groups"]
+    edited = catalogue._read_catalogue() + b" "
+    monkeypatch.setattr(catalogue, "_read_catalogue", lambda: edited)
+    catalogue.load_catalogue.cache_clear()
+    assert implementation_identity(["geo"]).code["groups"] != before
+    monkeypatch.undo()
+
+    # Groups already in use must be the ones on disk.
+    catalogue.load_catalogue()
+    monkeypatch.setattr(catalogue, "_read_catalogue", lambda: edited)
+    with pytest.raises(ValueError, match="changed"):
+        implementation_identity(["geo"])
+
+
 @pytest.mark.parametrize("domain", ["geo", "org", "custom"])
 def test_identity_names_every_pack_whose_code_runs(domain):
     from resolvekit.core.catalogue.identity import implementation_identity
@@ -177,12 +198,11 @@ def test_identity_names_every_pack_whose_code_runs(domain):
     packs = Path(resolvekit.__file__).parent / "packs"
     # Importing a pack runs its module body, so do that before recording calls.
     known = {name: implementation_identity([name]) for name in ("geo", "org", "custom")}
-    called = set()
+    files = set()
 
     def record(frame, event, _arg):
-        path = Path(frame.f_code.co_filename)
-        if event == "call" and path.is_relative_to(packs):
-            called.add(path.relative_to(packs).parts[0])
+        if event == "call":
+            files.add(frame.f_code.co_filename)
 
     text = "Copper Finch and Frnace met the World Health Organisation"
     previous = sys.getprofile()
@@ -196,5 +216,10 @@ def test_identity_names_every_pack_whose_code_runs(domain):
             resolver.parse(text, correct_spelling=True)
     finally:
         sys.setprofile(previous)
+    called = {
+        Path(file).relative_to(packs).parts[0]
+        for file in files
+        if Path(file).is_relative_to(packs)
+    }
     assert domain in called
     assert called - {"_artifacts.py"} <= known[domain].code.keys()

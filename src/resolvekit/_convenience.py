@@ -14,15 +14,19 @@ import os
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import wraps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from resolvekit._lazy import load_core
 from resolvekit.core.config import UNSET
+from resolvekit.core.config import configure as _configure_core
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
+    from datetime import date
 
+    from resolvekit.core.api.groups import Group, GroupList
     from resolvekit.core.api.modules import ModuleInfo
     from resolvekit.core.api.output_view import OutputView
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
@@ -67,9 +71,7 @@ def _get_default() -> Resolver:
     """Return the scoped resolver or lazily create the process default.
 
     After a fork, ``os.register_at_fork(after_in_child=...)`` clears the
-    inherited resolver so the child constructs its own.  Reads ``default_to``
-    and ``on_missing`` from core config so a prior ``configure()`` call is
-    honoured on the next resolver build.
+    inherited resolver so the child constructs its own.
     """
     global _default, _default_pid
     scoped = _override.get()
@@ -88,12 +90,8 @@ def _get_default() -> Resolver:
         if _default is not None:
             return _default
         from resolvekit.core.api.resolver import Resolver
-        from resolvekit.core.config import get_default_to, get_on_missing
 
-        _default = Resolver.auto(
-            default_to=get_default_to(),
-            on_missing=get_on_missing(),
-        )
+        _default = Resolver.auto()
         _default_pid = os.getpid()
         logger.debug("Resolver initialized for pid %d", _default_pid)
         return _default
@@ -133,12 +131,28 @@ def default() -> Resolver:
     return _get_default()
 
 
+def _reject_output_settings[**P](configure: Callable[P, None]) -> Callable[P, None]:
+    """Name the replacement when a removed output argument is passed."""
+
+    @wraps(configure)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
+        removed = [name for name in ("default_to", "on_missing") if name in kwargs]
+        if removed:
+            raise TypeError(
+                f"configure() does not take {' or '.join(removed)}. "
+                'Use rk.to("iso3"), which returns a view with that output and '
+                "also takes on_missing=."
+            )
+        configure(*args, **kwargs)
+
+    return wrapper
+
+
+@_reject_output_settings
 def configure(
     *,
     auto_download: bool | None | object = UNSET,
     cache_dir: str | Path | None | object = UNSET,
-    default_to: str | list[str] | None | object = UNSET,
-    on_missing: Literal["raise", "null", "auto"] | object = UNSET,
 ) -> None:
     """Configure resolvekit runtime behavior and invalidate the singleton.
 
@@ -147,6 +161,7 @@ def configure(
     configuration. Scoped bindings established by :func:`override` stay active.
 
     Omitting a parameter leaves any previously configured value unchanged.
+    The output of a lookup is not a process setting: use :func:`to`.
 
     Args:
         auto_download: If True, remote packs are downloaded automatically
@@ -155,74 +170,13 @@ def configure(
         cache_dir: Custom cache directory for remote data packs.
             ``None`` resets to the platform default (removes any custom path).
             Omitting leaves the current setting unchanged.
-        default_to: Default output code system or name variant for
-            module-level resolve/bulk/snap (e.g. ``"iso3"``,
-            ``["iso3", "name"]``, ``"name:fr"``). ``None`` clears the default
-            so resolve() returns a raw ResolutionResult. Omitting leaves
-            the current setting unchanged.
-        on_missing: Miss policy for the default output chain.
-            ``"auto"`` = raise for scalar resolve/snap, null +
-            ``UserWarning`` for bulk; ``"raise"`` always raises
-            ``OutputMissingError``; ``"null"`` always returns ``None``.
-            Omitting this argument leaves any previously configured policy
-            unchanged.
 
     Raises:
-        ValueError: When ``default_to`` is not a ``str``, ``list[str]``, or
-            ``None``.
-        UnknownOutputError: Immediately when ``default_to`` contains a
-            malformed ``name:`` grammar token, or — when a default resolver
-            singleton already exists — when ``default_to`` names an unknown
-            code system.  Unknown code systems with no singleton defer to the
-            next resolver build (first resolve call).
-        ValueError: When ``on_missing`` is not ``"raise"``, ``"null"`` or
-            ``"auto"``.
+        TypeError: When ``default_to`` or ``on_missing`` is passed.
     """
-    load_core()
-    from resolvekit.core.api.output_spec import (
-        _validate_grammar_only,
-        check_on_missing,
-    )
-    from resolvekit.core.config import configure as _configure_core
-
-    if on_missing is not UNSET:
-        check_on_missing(on_missing)
-
-    if default_to is not UNSET:
-        # Type validation: only str, list[str], or None are accepted at configure time.
-        if default_to is not None and not isinstance(default_to, (str, list)):
-            raise ValueError(
-                f"default_to must be a str, list of str, or None;"
-                f" got {type(default_to).__name__!r}"
-            )
-        if isinstance(default_to, list):
-            bad = [x for x in default_to if not isinstance(x, str)]
-            if bad:
-                raise ValueError(
-                    f"default_to list must contain only strings;"
-                    f" got {[type(x).__name__ for x in bad]}"
-                )
-        # Grammar-only validation is always eager to catch malformed name: tokens.
-        if default_to is not None:
-            _validate_grammar_only(default_to)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-
-    # If a singleton exists and default_to is a non-None value, compile fully
-    # against its code_systems to surface typo'd code systems immediately.
-    compile_on_missing = "auto" if on_missing is UNSET else on_missing
-    if _default is not None and default_to is not UNSET and default_to is not None:
-        from resolvekit.core.api.output_spec import compile_output_spec
-
-        compile_output_spec(
-            default_to,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-            compile_on_missing,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-            known_systems=_default.code_systems(),
-        )
-
     _configure_core(
         auto_download=auto_download,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         cache_dir=cache_dir,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-        default_to=default_to,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-        on_missing=on_missing,
     )
     # Invalidate the singleton so the next call rebuilds with new config.
     reset()
@@ -253,7 +207,7 @@ def to(
     through it returns the configured representation.
 
     Args:
-        output: Target code system or name variant (e.g. ``"iso3"``,
+        output: Target code system, attribute or name variant (e.g. ``"iso3"``,
             ``["iso3", "name"]``, ``"name:fr"``).
         on_missing: Miss policy for the output chain.
             ``"auto"`` (default) = raise for scalar resolve/snap, null +
@@ -293,15 +247,17 @@ def resolve(
             on numeric columns.  ``None`` returns a NO_MATCH result silently.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
-            Omit or pass ``...`` to use the configured ``default_to`` spec.
+            Omit or pass ``...`` to use the active resolver's ``default_to``.
             When no default is set, both return a :class:`ResolutionResult`.
             A list of names is a fallback chain that returns the first value the
-            entity has.
+            entity has. An entity with no value raises
+            :class:`~resolvekit.errors.OutputMissingError`.
             Pass ``None`` to always return a raw :class:`ResolutionResult`.
         as_result: Return the full :class:`ResolutionResult` even when a
             default output is configured — the readable equivalent of
             ``to=None``.
-        domain: Optional domain pack(s) to route to.
+        domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+            Only these are searched.
         context: Optional resolution context.
         from_system: Force-disambiguate input as a specific code system.
         include_entity: Populate ``result.entity``. Defaults to ``True``
@@ -322,8 +278,8 @@ def resolve(
         A :class:`~resolvekit.ResolutionResult` for an explicit raw request,
         when ``text is None``, or when both the target and configured output
         are absent. An explicit target returns the requested code, attribute,
-        or entity record, or ``None`` on a miss. A configured output returns
-        a string or ``None``.
+        or entity record, or ``None`` when nothing matches. A configured output
+        returns a string or ``None``.
     """
     effective_to = UNSET if to is ... else to
     return _get_default().resolve(
@@ -409,12 +365,14 @@ def bulk(
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     from_system: str | None = None,
-    not_found: str = "null",
+    not_found: Literal["null", "raise"] = "null",
+    fill_value: str | None = None,
     on_error: Literal["raise", "null", "keep"] = "raise",
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
     min_tier: MinTier | None = None,
     prefer_types: TypePreference = UNSET,
+    timeout: float | None = None,
 ) -> Any:
     """Bulk resolution using the active resolver.
 
@@ -425,7 +383,7 @@ def bulk(
             or dict — resolves the values and returns a same-keyed dict).
         to: Optional pivot target (same semantics as scalar ``resolve()``,
             including a fallback list).
-            Omit to use the configured ``default_to`` spec.
+            Omit to use the active resolver's ``default_to``.
         on_missing: Miss policy override for the default output spec.
             Omit to inherit the resolver's configured ``on_missing`` policy.
             ``"auto"`` (default when using a spec) = raise for scalar
@@ -438,8 +396,9 @@ def bulk(
             (Series-of-struct), or ``"frame"`` (DataFrame for pandas/polars
             input, list-of-dict otherwise).  Ignored when ``to`` is a scalar.
         from_system: Force code-system for lookup (skips auto-detect).
-        not_found: ``"null"`` (default) → ``None``; ``"raise"`` → raises;
-            any other string → literal sentinel.
+        not_found: ``"null"`` (default) → ``None``; ``"raise"`` → raises.
+        fill_value: String to write in rows without a match. Cannot be combined
+            with ``not_found="raise"``.
         on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
         on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
         crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
@@ -458,6 +417,13 @@ def bulk(
             Omit to use the resolver's ``PreferTypes`` capability. ``None``
             leaves ties unbroken.
             Neither rule applies to values in the crosswalk.
+        timeout: Soft time budget in seconds, shared by all rows. Rows not
+            reached in time are errors with the reason ``timeout`` and follow
+            ``on_error``, so the default raises ``ResolutionError``. Rows
+            finished in time, repeats of them and crosswalk entries are kept.
+            Custom matchers are asked about all rows first, so if the budget
+            ends during those calls no row is matched. ``None`` gives each row the
+            resolver's ``default_timeout``, if it has one.
 
     Returns:
         :class:`~resolvekit.core.model.bulk_result.BulkResult` or native
@@ -474,11 +440,13 @@ def bulk(
         context=context,
         from_system=from_system,
         not_found=not_found,
+        fill_value=fill_value,
         on_error=on_error,
         on_ambiguous=on_ambiguous,
         crosswalk=crosswalk,
         min_tier=min_tier,
         prefer_types=prefer_types,
+        timeout=timeout,
     )
 
 
@@ -490,6 +458,7 @@ def snap(
     to: Any = UNSET,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
+    timeout: float | None = None,
 ) -> Any:
     """Return the closest match from an explicit candidate list.
 
@@ -505,14 +474,23 @@ def snap(
             unrestricted search, and must not exactly name an entity outside
             *candidates*. A larger value accepts looser matches.
         to: Optional pivot (same semantics as :func:`resolve`).
-            Omit to use the configured ``default_to`` spec.
+            Omit to use the active resolver's ``default_to``.
         domain: Optional domain filter.
         context: Optional resolution context.
+        timeout: Time budget in seconds for the whole call, including the
+            candidate labels and the context. ``ResolutionError`` is raised when
+            it runs out. ``None`` gives each label and the country name in the
+            context the resolver's ``default_timeout``, if it has one, and does
+            not limit the search.
 
     Returns:
         The closest matching candidate (entity_id by default, pivoted when a
         default spec is set, or pivoted via ``to``), or ``None`` when no
         candidate is accepted.
+
+    Raises:
+        ResolutionError: If ``timeout`` runs out, or the lookup of a candidate
+            label fails.
     """
     effective_to = UNSET if to is ... else to
     return _get_default().snap(
@@ -522,6 +500,7 @@ def snap(
         to=effective_to,
         domain=domain,
         context=context,
+        timeout=timeout,
     )
 
 
@@ -543,6 +522,12 @@ def entity(
 
     Returns:
         :class:`~resolvekit.EntityRecord` if found, ``None`` otherwise.
+
+    Raises:
+        ValueError: If more than one code-system kwarg is provided, or both
+            ``text_or_id`` and a code-system kwarg.
+        UnknownCodeSystemError: If no loaded pack has the code system of the
+            kwarg.
     """
     return _get_default().entity(
         text_or_id,
@@ -554,6 +539,96 @@ def entity(
         dcid=dcid,
         domain=domain,
         **code_kwargs,
+    )
+
+
+def group(
+    name: str,
+    *,
+    source: str | None = None,
+    as_of: date | str | None = None,
+) -> Group:
+    """Return one publisher's definition of a group, with its members.
+
+    ``group("EU").countries(to="iso3")`` gives the member states. Without *source*, a
+    name such as "Africa" that several publishers define means the UN's M.49 region.
+    The entity ID of a region opens the group that defines it. A list whose source does
+    not allow every use gives a ``GroupTermsWarning``. See :meth:`Resolver.group` for the
+    arguments and errors.
+
+    The group keeps working after :func:`reset`, because it looks up the active
+    resolver when it needs one.
+    """
+    found = _get_default().group(name, source=source, as_of=as_of)
+    return found._bound(_get_default)
+
+
+def groups(
+    name: str | None = None,
+    *,
+    source: str | None = None,
+    member: str | None = None,
+    as_of: date | str | None = None,
+    reuse: Literal["open", "restricted", "unstated"] | None = None,
+) -> GroupList:
+    """Return the groups that match every argument, or all of them.
+
+    ``groups("Africa")`` compares the definitions of a name, and
+    ``groups(member="Kenya")`` lists the groups of a country. *member* also takes a
+    publisher's own name or code for a line that is no country. The result is a sequence
+    that prints as a table. ``groups(reuse="open")`` lists the groups whose source allows
+    any use, with credit at most. This call gives no ``GroupTermsWarning``.
+    See :meth:`Resolver.groups` for the arguments and errors.
+    """
+    found = _get_default().groups(
+        name, source=source, member=member, as_of=as_of, reuse=reuse
+    )
+    return found._bound(_get_default)
+
+
+@overload
+def group_of(
+    values: str | float | None,
+    *,
+    source: str,
+    as_of: date | str | None = None,
+    from_system: str | None = None,
+) -> str | None: ...
+@overload
+def group_of(
+    values: list[Any],
+    *,
+    source: str,
+    as_of: Any = None,
+    from_system: str | None = None,
+) -> list[str | None]: ...
+@overload
+def group_of(
+    values: Any,
+    *,
+    source: str,
+    as_of: Any = None,
+    from_system: str | None = None,
+) -> Any: ...
+def group_of(
+    values: Any,
+    *,
+    source: str,
+    as_of: Any = None,
+    from_system: str | None = None,
+) -> Any:
+    """Return the name of the group that holds each value, in one published list.
+
+    ``group_of(df["country"], source="World Bank income groups")`` labels each row with
+    its income group. *as_of* takes one date or a column of them. A list whose source
+    does not allow every use gives a ``GroupTermsWarning``. A warning names the values
+    read by correcting their spelling, and a publisher's code that another member of
+    the list has too. In the World Bank's lists, "YUG" and "SUN" mean the country that
+    the list had on the date. See :meth:`Resolver.group_of` for the arguments and
+    errors.
+    """
+    return _get_default().group_of(
+        values, source=source, as_of=as_of, from_system=from_system
     )
 
 

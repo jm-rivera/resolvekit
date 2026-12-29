@@ -445,49 +445,21 @@ class TestResolverFromDatapacks:
             # Restore so the session-scoped fixture stays usable for the rest of the suite.
             metadata_path.write_text(original)
 
-    def test_explicit_routing_mode(self, geo_test_datapack):
-        from resolvekit.core.api import RoutingMode
-
+    @pytest.mark.parametrize("routing_mode", ["auto", "explicit", "hybrid"])
+    def test_domain_is_accepted_in_every_routing_mode(
+        self, geo_test_datapack, routing_mode
+    ):
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.EXPLICIT,
+            routing_mode=routing_mode,
         )
 
-        # With explicit routing and domains
         result = resolver.resolve("US", domain="geo")
+        explained = resolver.resolve_explained("US", domain="geo")
 
         assert result.status == ResolutionStatus.RESOLVED
-
-    def test_auto_routing_with_domains_raises(self, geo_test_datapack):
-        """AUTO mode + domains should error at API boundary."""
-        import pytest
-
-        from resolvekit.core.api import RoutingMode
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack],
-            domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
-        )
-
-        with pytest.raises(ValueError, match="not supported under the default AUTO"):
-            resolver.resolve("US", domain="geo")
-
-    def test_auto_routing_with_domains_raises_with_explanation(self, geo_test_datapack):
-        """AUTO mode + domains should error in resolve_explained."""
-        import pytest
-
-        from resolvekit.core.api import RoutingMode
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack],
-            domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
-        )
-
-        with pytest.raises(ValueError, match="not supported under the default AUTO"):
-            resolver.resolve_explained("US", domain="geo")
+        assert explained.result.entity_id == result.entity_id
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
         """raw_text should be truncated at API boundary."""
@@ -511,21 +483,6 @@ class TestResolverFromDatapacks:
         # Query text in scorecard should be truncated
         assert len(scorecard.query_text) == 10
         assert scorecard.query_text == "United Sta"
-
-    def test_hybrid_routing_allows_domains(self, geo_test_datapack):
-        """HYBRID mode should allow domains."""
-        from resolvekit.core.api import RoutingMode
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack],
-            domains=["geo"],
-            routing_mode=RoutingMode.HYBRID,
-        )
-
-        # Should not raise
-        result = resolver.resolve("US", domain="geo")
-
-        assert result.status == ResolutionStatus.RESOLVED
 
     def test_multiple_datapacks_merge_symspell_dicts(self, tmp_path):
         """When multiple same-domain datapacks are loaded, all symspell dicts are merged.
@@ -1150,193 +1107,3 @@ class TestTimeoutParam:
             ValueError, match="timeout must be a positive finite number"
         ):
             resolver.resolve_explained("US", timeout=0)
-
-
-class TestConfidenceThresholdOverride:
-    def test_confidence_threshold_applies_to_threshold_policy(self):
-        """confidence_threshold= overrides the decision policy on a real runner."""
-        store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
-        runner = PipelineRunner(
-            trace_sink=NullTraceSink(),
-            store=store,
-            sources=[MockCodeSource()],
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
-            ),
-        )
-        Resolver(runner=runner, confidence_threshold=0.55)
-        # The policy threshold must have been updated.
-        policy = runner._decision_policy
-        assert policy.confidence_threshold == 0.55
-
-    def test_confidence_threshold_zero_policies_emits_warning(self, caplog):
-        """When no ThresholdDecisionPolicy is found, a warning is emitted."""
-        import logging
-
-        from resolvekit.core.engine.interfaces import DecisionPolicy, ResolverBackend
-
-        class NoOpPolicy(DecisionPolicy):
-            """A policy that is not a ThresholdDecisionPolicy."""
-
-            def decide(self, query, context, candidates, trace):
-                from resolvekit.core.model import ResolutionResult, ResolutionStatus
-
-                return ResolutionResult(status=ResolutionStatus.NO_MATCH)
-
-        class StubRunner(ResolverBackend):
-            _decision_policy = NoOpPolicy()
-
-            @property
-            def available_packs(self):
-                return frozenset()
-
-            @property
-            def available_entity_types(self):
-                return frozenset()
-
-            @property
-            def available_code_systems(self):
-                return frozenset()
-
-            @property
-            def available_group_types(self):
-                return frozenset()
-
-            def resolve(self, query, context, *, deadline=None):
-                from resolvekit.core.model import ResolutionResult, ResolutionStatus
-
-                return ResolutionResult(status=ResolutionStatus.NO_MATCH)
-
-            def resolve_detailed(self, query, context, *, deadline=None):
-                from resolvekit.core.engine import PipelineResult
-
-                return PipelineResult(result=self.resolve(query, context))
-
-            def get_entity(self, entity_id):
-                return None
-
-            def store_for_domain(self, domain):
-                raise ValueError(f"no store for {domain}")
-
-            def apply_confidence_threshold(self, *, threshold: float) -> bool:
-                # NoOpPolicy is not a ThresholdDecisionPolicy; nothing to update.
-                return False
-
-            def close(self):
-                pass
-
-        runner = StubRunner()
-        with caplog.at_level(logging.WARNING, logger="resolvekit.core.api.resolver"):
-            Resolver(runner=runner, confidence_threshold=0.85)
-
-        assert any(
-            "no effect" in rec.message or "had no effect" in rec.message
-            for rec in caplog.records
-        ), f"Expected a 'no effect' warning; got: {[r.message for r in caplog.records]}"
-
-    def test_confidence_threshold_none_does_not_warn(self, caplog):
-        """Passing confidence_threshold=None must not emit any warning."""
-        import logging
-
-        store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
-        runner = PipelineRunner(
-            trace_sink=NullTraceSink(),
-            store=store,
-            sources=[MockCodeSource()],
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
-            ),
-        )
-        with caplog.at_level(logging.WARNING, logger="resolvekit.core.api.resolver"):
-            Resolver(runner=runner, confidence_threshold=None)
-
-        assert not caplog.records, (
-            f"Unexpected warning when confidence_threshold=None: {[r.message for r in caplog.records]}"
-        )
-
-    def test_confidence_threshold_multipack_applies_to_all_runners(self):
-        """confidence_threshold= updates all sub-runners in a multi-pack backend.
-
-        Uses a stub runner whose _runners dict holds two PipelineRunner instances,
-        matching the shape that _apply_confidence_threshold_override introspects.
-        """
-        store_a = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
-        store_b = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
-
-        policy_a = ThresholdDecisionPolicy(
-            confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
-        )
-        policy_b = ThresholdDecisionPolicy(
-            confidence_threshold=0.75, min_gap=0.05, gap_inclusive=True
-        )
-        runner_a = PipelineRunner(
-            trace_sink=NullTraceSink(),
-            store=store_a,
-            sources=[MockCodeSource()],
-            pack_id="geo",
-            decision_policy=policy_a,
-        )
-        runner_b = PipelineRunner(
-            trace_sink=NullTraceSink(),
-            store=store_b,
-            sources=[MockCodeSource()],
-            pack_id="org",
-            decision_policy=policy_b,
-        )
-
-        # Build a minimal stub runner that exposes _runners as a dict, matching
-        # the shape that _apply_confidence_threshold_override introspects on a
-        # real MultiPackRunner.
-        from resolvekit.core.engine.interfaces import ResolverBackend
-
-        class StubMultiRunner(ResolverBackend):
-            def __init__(self, runners_dict):
-                self._runners = runners_dict
-
-            @property
-            def available_packs(self):
-                return frozenset(self._runners)
-
-            @property
-            def available_entity_types(self):
-                return frozenset()
-
-            @property
-            def available_code_systems(self):
-                return frozenset()
-
-            @property
-            def available_group_types(self):
-                return frozenset()
-
-            def resolve(self, query, context, *, deadline=None):
-                from resolvekit.core.model import ResolutionResult, ResolutionStatus
-
-                return ResolutionResult(status=ResolutionStatus.NO_MATCH)
-
-            def resolve_detailed(self, query, context, *, deadline=None):
-                from resolvekit.core.engine import PipelineResult
-
-                return PipelineResult(result=self.resolve(query, context))
-
-            def get_entity(self, entity_id):
-                return None
-
-            def store_for_domain(self, domain):
-                raise ValueError(f"no store for {domain}")
-
-            def apply_confidence_threshold(self, *, threshold: float) -> bool:
-                results = [
-                    r.apply_confidence_threshold(threshold=threshold)
-                    for r in self._runners.values()
-                ]
-                return any(results)
-
-            def close(self):
-                pass
-
-        multi = StubMultiRunner({"geo": runner_a, "org": runner_b})
-        Resolver(runner=multi, confidence_threshold=0.60)
-
-        assert policy_a.confidence_threshold == 0.60
-        assert policy_b.confidence_threshold == 0.60

@@ -8,11 +8,11 @@ import sys
 import threading
 import time
 import weakref
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
-from datetime import date, datetime
-from functools import cached_property, partial
+from datetime import date
+from functools import cached_property, partial, wraps
 from inspect import getattr_static
 from pathlib import Path
 from types import EllipsisType
@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
+    from resolvekit.core.api.groups import Group, GroupFinder, GroupList
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
     from resolvekit.core.api.query.matchers import MatcherCall
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     from resolvekit.core.catalogue import Snapshot
     from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
+    from resolvekit.core.groups import PublishedList
     from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.result import SuggestionResult
@@ -39,10 +41,10 @@ if TYPE_CHECKING:
 
 from resolvekit.capabilities import (
     Capability,
-    ConfidenceThreshold,
     DefaultMatching,
     Matcher,
     ResolverProfile,
+    ResolverSettings,
 )
 from resolvekit.capabilities._compiler import (
     BoundMatcher,
@@ -56,11 +58,11 @@ from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
-    select_geographic_container,
+    output_values,
+    select_container,
 )
 from resolvekit.core.api.entities.groups import GroupAPI
 from resolvekit.core.api.entities.lookup import resolve_exact_reference
-from resolvekit.core.api.entities.ownership import owner_pack
 from resolvekit.core.api.entities.relations import related_entities
 from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
@@ -68,9 +70,11 @@ from resolvekit.core.api.loading import (
 )
 from resolvekit.core.api.output_spec import (
     OutputSpec,
-    apply_resolved_output,
+    apply_output,
+    apply_target,
     check_on_missing,
     compile_output_spec,
+    resolved_entity,
 )
 from resolvekit.core.api.query.codes import (
     CodeLookup,
@@ -79,6 +83,7 @@ from resolvekit.core.api.query.codes import (
 )
 from resolvekit.core.api.query.context import (
     _normalize_domain,
+    coerce_as_of,
     coerce_context,
 )
 from resolvekit.core.api.query.flow import ResolveFlow
@@ -99,6 +104,7 @@ from resolvekit.core.api.resolver_spec import (
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.catalogue.options import (
+    THRESHOLD_REPLACEMENT,
     MatchingOptions,
     OpenOptions,
     check_timeout,
@@ -129,7 +135,12 @@ from resolvekit.core.explain import (
     Verbosity,
 )
 from resolvekit.core.explain.result_types import ExplainedResolution
-from resolvekit.core.linking.containment import counts_country_links
+from resolvekit.core.linking.containment import (
+    COUNTRY_TYPE,
+    HIERARCHY_TYPES,
+    countries_with_code,
+    counts_country_links,
+)
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     CandidateSummary,
@@ -211,34 +222,20 @@ def _validate_confidence_threshold(value: object) -> None:
         )
 
 
-def _coerce_as_of(value: "date | str | None") -> "date | None":
-    """Coerce an ``as_of`` argument to ``datetime.date``.
-
-    Mirrors ``ResolutionContext(as_of=...)``: ISO date strings
-    (``"2020-01-01"``) are accepted and coerced, ``datetime``/``date`` pass
-    through, and anything else raises a clear ``ValueError`` / ``TypeError``
-    at the call boundary rather than crashing deep in the store layer.
-    """
-    if isinstance(value, datetime):
-        return value.date()
-    if value is None or isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        try:
-            return date.fromisoformat(value)
-        except ValueError as e:
-            raise ValueError(
-                f"as_of={value!r} is not a valid ISO date; "
-                "expected a datetime.date or an ISO-8601 string like '2020-01-01'"
-            ) from e
-    raise TypeError(
-        f"as_of must be a datetime.date or ISO-8601 string, got {type(value).__name__}"
-    )
-
-
 # Shared default used when callers pass context=None.
 _DEFAULT_CONTEXT = ResolutionContext()
 
+_REMOVED_METHODS = {
+    "members_of": (
+        'group("G20").countries(), or group("G20").countries(to="iso3") for codes. '
+        "members() also returns the members that are no country"
+    ),
+    "is_member": 'group("G20").contains("France")',
+    "known_groups": "groups()",
+}
+
+# A column can hold a different parent in each row.
+_MAX_LIMITED_LISTS = 256
 # Relations whose target ``parent_ids`` can name.
 _PARENT_RELATIONS = ("contained_in", "member_of", "part_of", "subsidiary_of")
 assert ResolutionContext.model_config.get("frozen", False), (
@@ -265,21 +262,33 @@ if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_reset_resolvers_after_fork)
 
 
-def _matching_options(
-    capabilities: Sequence[Capability] | _Unset,
-    threshold: float | None | _Unset,
-) -> MatchingOptions:
-    """Freeze caller-owned sequences before discovery, row iteration or callbacks."""
-    if not isinstance(capabilities, _Unset):
-        if not isinstance(threshold, _Unset):
-            raise ValueError(
-                "Use ConfidenceThreshold in capabilities instead of confidence_threshold"
-            )
-        return {"capabilities": freeze_capabilities(capabilities)}
-    if not isinstance(threshold, _Unset) and threshold is not None:
-        _validate_confidence_threshold(threshold)
-        return {"confidence_threshold": threshold}
-    return {"confidence_threshold": None}
+def _matching_options(capabilities: Sequence[Capability] | _Unset) -> MatchingOptions:
+    """Freeze caller-owned sequences before discovery, row iteration or callbacks.
+
+    Omitted capabilities stay omitted, so a subclass constructor's default applies.
+    """
+    if isinstance(capabilities, _Unset):
+        return {}
+    return {"capabilities": freeze_capabilities(capabilities)}
+
+
+def _refuse_confidence_threshold[**P, T](
+    replacement: str,
+) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Name the replacement for the removed ``confidence_threshold`` argument."""
+
+    def decorate(constructor: Callable[P, T]) -> Callable[P, T]:
+        @wraps(constructor)
+        def checked(*args: P.args, **kwargs: P.kwargs) -> T:
+            if "confidence_threshold" in kwargs:
+                raise TypeError(
+                    f"there is no confidence_threshold argument; {replacement}"
+                )
+            return constructor(*args, **kwargs)
+
+        return checked
+
+    return decorate
 
 
 class Resolver:
@@ -294,7 +303,7 @@ class Resolver:
         entity — code or ID → EntityRecord
         related — forward relation walk (``contained_in``, etc.)
         within — reverse geographic containment walk (``contained_in``)
-        members_of / is_member / known_groups — group membership
+        group / groups — country groups by publisher, and their members
         parse / parse_bulk — extract entity mentions from free text
         from_records / augment — bring-your-own-data
 
@@ -308,6 +317,7 @@ class Resolver:
         result = resolver.resolve("US")
     """
 
+    @_refuse_confidence_threshold("set it on the decision policy of the runner")
     def __init__(
         self,
         runner: ResolverBackend,
@@ -321,7 +331,6 @@ class Resolver:
         cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
-        confidence_threshold: float | None = None,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -363,20 +372,6 @@ class Resolver:
                 ``timeout=`` overrides this value.  ``None`` means no limit.
                 Any other value must be positive and finite.
                 ``parse()`` and ``parse_bulk()`` do not use it.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query.  The default (``None``) uses each pack's
-                built-in threshold (0.70 with calibration, higher for heuristic
-                packs).  Set a lower value (e.g. ``0.55``) to accept more
-                results; set a higher value (e.g. ``0.85``) to be stricter.
-
-                A NO_MATCH result caused by a score below this threshold carries
-                ``result.confidence`` equal to the top candidate's calibrated
-                score, letting callers distinguish a near-miss (e.g.
-                ``confidence=0.66``) from a true no-candidate (``confidence=None``).
-
-                Applies at construction time to all loaded packs.  Use the
-                ``from_modules``/``from_datapacks``/``auto`` class methods to
-                pass this option via their matching keyword argument.
             sentinel_blocklist: Set of normalized forms that are treated as
                 placeholder / junk input and returned as NO_MATCH without
                 consulting the pipeline.  Defaults to
@@ -447,12 +442,8 @@ class Resolver:
             else default_to,
             on_missing=on_missing,
             warm=warm,
-            confidence_threshold=confidence_threshold,
         )
         self._default_timeout = self._options.default_timeout
-        # Apply confidence_threshold override to all loaded pack decision policies.
-        if confidence_threshold is not None:
-            self._apply_confidence_threshold_override(confidence_threshold)
         self._call_lock = threading.Lock()
         self._warm_lock = threading.RLock()
         self._active_calls = 0
@@ -476,7 +467,6 @@ class Resolver:
             normalizer=self._normalizer,
             pack_normalizers=self._pack_normalizers,
             max_query_length=max_query_length,
-            routing_mode=routing_mode,
             default_context=_DEFAULT_CONTEXT,
         )
         self._code_lookup = CodeLookup(runner=runner)
@@ -491,13 +481,11 @@ class Resolver:
             max_query_length=max_query_length,
         )
 
-        # Compile only after the loaded code systems are available.
+        # Compile only after the loaded names are available.
         target = self._options.default_to
         self._output_spec: OutputSpec | None = (
-            compile_output_spec(
-                list(target) if isinstance(target, tuple) else target,
-                on_missing,
-                known_systems=self.code_systems(),
+            self._compile_output(
+                list(target) if isinstance(target, tuple) else target, on_missing
             )
             if target is not None
             else None
@@ -613,27 +601,6 @@ class Resolver:
         threading.Thread(
             target=_warm_runner, name="resolvekit-warm", daemon=True
         ).start()
-
-    def _apply_confidence_threshold_override(self, value: float) -> None:
-        """Set confidence_threshold on every pack's decision policy.
-
-        Applies to single-pack (``PipelineRunner``) and multi-pack
-        (``MultiPackRunner``) backends via the runner's own method.
-        Decision policies that are ``ThresholdDecisionPolicy`` instances are
-        updated; others are silently skipped.
-
-        Emits a warning when zero policies are found — this means the caller's
-        ``confidence_threshold`` argument was silently ignored, which is almost
-        always a misconfiguration (wrong runner type or no loaded packs).
-        """
-        _apply = getattr(self._runner, "apply_confidence_threshold", None)
-        if not callable(_apply) or not _apply(threshold=value):
-            logger.warning(
-                "confidence_threshold=%.4f was passed but no ThresholdDecisionPolicy "
-                "was found on any runner — the override had no effect. "
-                "Check that the resolver was built with a compatible runner type.",
-                value,
-            )
 
     def close(self) -> None:
         """Release resources held by the resolver.
@@ -751,6 +718,7 @@ class Resolver:
         context: ResolutionContext | None = None,
         allowed_identities: frozenset[tuple[str | None, str]] | None = None,
         with_records: bool = True,
+        deadline: float | None = None,
     ) -> list[CandidateSummary]:
         """Search for ``diagnostics.search`` and ``snap``."""
         from resolvekit.core.api.search.ranked import ranked_search
@@ -764,6 +732,7 @@ class Resolver:
             context=context,
             allowed_identities=allowed_identities,
             with_records=with_records,
+            deadline=deadline,
         )
 
     def _resolve_label(
@@ -773,6 +742,7 @@ class Resolver:
         context: ResolutionContext | None = None,
         timeout: float | None = None,
         normalized_domain: frozenset[str] | None = None,
+        deadline: float | None = None,
     ) -> ResolutionResult:
         """Resolve a nested label using the outer operation's admission.
 
@@ -789,8 +759,11 @@ class Resolver:
             normalized_domain=normalized_domain,
             context=context,
             include_entity=False,
-            # An infinite budget overrides the default timeout.
-            timeout=None if timeout == math.inf else self._lookup_timeout(timeout),
+            # A deadline or an infinite budget overrides the default timeout.
+            timeout=None
+            if deadline is not None or timeout == math.inf
+            else self._lookup_timeout(timeout),
+            deadline=deadline,
             **options,
         )
 
@@ -924,41 +897,73 @@ class Resolver:
         text: str,
         *,
         deadline: float | None = None,
+        checked: set[tuple[str, str]] | None = None,
     ) -> bool:
-        """Warn about entity types and parents that nothing loaded can match.
+        """Warn about entity types, parents and a country that nothing loaded has.
 
         Does nothing when *text* is answered without a lookup, because the check
         reads the store.
 
+        Args:
+            context: The context of a row.
+            text: The text of the row.
+            deadline: When to stop.
+            checked: The types and parents that the call has checked. The check leaves
+                them out, and adds the new ones.
+
         Returns:
-            Whether the check is done, so that a column needs it only once.
+            Whether the check is done, so that a context needs it only once.
+
+        Raises:
+            GroupCoverageError: If a parent is a group whose list does not go back to
+                ``as_of``. The pipeline would report this error, and the two below, as
+                an internal error.
+            AmbiguousGroupError: If a parent is a name that several groups have.
+            ValueError: If a ``member_of`` link in the user's data has a bad date.
         """
-        if context is None or not (context.entity_types or context.parent_ids):
+        if context is None or not (
+            context.entity_types or context.parent_ids or context.country
+        ):
             return True
         if self._answers_without_data(text, deadline):
             return False
-        if context.entity_types and (known := self._full_entity_types) is not None:
+        checked = set() if checked is None else checked
+        kinds = context.entity_types and {
+            kind
+            for kind in context.entity_types
+            if ("entity_types", kind) not in checked
+        }
+        if kinds and (known := self._full_entity_types) is not None:
             if self._loaded_overlays:
                 # augment() gives a new entity its domain as the type.
                 known |= self._loaded_modules.keys()
             warn_unknown_types(
-                self._unmatchable_types(context.entity_types, known),
+                self._unmatchable_types(frozenset(kinds), known),
                 available=known,
                 argument="entity_types",
                 allow_prefix=False,
                 catalogue=lambda: self._catalogue_modules_by_type,
             )
+            checked.update(("entity_types", kind) for kind in kinds)
         if not self._loaded_modules:
             return True
+        if context.parent_ids and context.as_of is not None:
+            # The pipeline reports a failing store.
+            with suppress(sqlite3.Error):
+                self._group_finder.check_parents(context.parent_ids, context.as_of)
         for parent in context.parent_ids or ():
-            if parent in self._found_parents or (
-                isinstance(self._runner, MultiPackRunner)
-                and self._runner._accepts_parent(parent)
-            ):
+            if parent in self._found_parents or ("parent_ids", parent) in checked:
                 continue
             if deadline is not None and time.monotonic() >= deadline:
                 break
             try:
+                if isinstance(
+                    self._runner, MultiPackRunner
+                ) and self._runner._accepts_parent(parent):
+                    if context.as_of is None:
+                        self._group_finder.check_parents((parent,), None)
+                    self._found_parents.add(parent)
+                    continue
                 # A parent can be a link target that only another module describes.
                 found = self._runner.get_entity(parent) is not None or any(
                     self._runner.get_reverse_relations(
@@ -973,7 +978,68 @@ class Resolver:
                 self._found_parents.add(parent)
             else:
                 warn_caller(f"parent_ids: no loaded module has the entity {parent!r}")
+                checked.add(("parent_ids", parent))
+        country = context.country
+        if (
+            country
+            and ("country", country) not in checked
+            and not self._has_country(country, deadline)
+        ):
+            warn_caller(
+                f"country: no loaded module has a country with the code {country!r}"
+            )
+            checked.add(("country", country))
         return True
+
+    def _has_country(self, code: str, deadline: float | None) -> bool:
+        """Whether a loaded country has the *code*, or the check cannot tell."""
+        if code in self._found_countries:
+            return True
+        if deadline is not None and time.monotonic() >= deadline:
+            return True
+        try:
+            packs = self._country_packs
+            found = not packs or any(
+                countries_with_code(code, self._runner.store_for_domain(pack))
+                for pack in packs
+            )
+        except sqlite3.Error:
+            # Unknown. The pipeline reports the failing store.
+            return True
+        if found:
+            self._found_countries.add(code)
+        return found
+
+    def _warn_parent_terms(self, parents: Iterable[str]) -> None:
+        """Warn once about the lists of the parents of one call that are not open."""
+        lists = [
+            published
+            for parent in parents
+            for published in self._limited_lists_of(parent)
+        ]
+        if lists:
+            from resolvekit.core.api.groups import warn_terms
+
+            warn_terms(lists)
+
+    def _limited_lists_of(self, parent: str) -> "tuple[PublishedList, ...]":
+        """Return the lists that a parent stands for and that are not open."""
+        lists = self._limited_lists.get(parent)
+        if lists is None:
+            lists = ()
+            try:
+                if isinstance(
+                    self._runner, MultiPackRunner
+                ) and self._runner._accepts_parent(parent):
+                    lists = self._group_finder.limited_lists(parent)
+            except sqlite3.Error:
+                return ()  # Unknown. The pipeline reports the failing store.
+            except ValueError:
+                pass  # A name of several groups, which stands for none of them.
+            if len(self._limited_lists) >= _MAX_LIMITED_LISTS:
+                self._limited_lists.clear()
+            self._limited_lists[parent] = lists
+        return lists
 
     def _answers_without_data(self, text: str, deadline: float | None) -> bool:
         """Whether the budget is spent, or no pack has anything left to look up."""
@@ -1017,6 +1083,32 @@ class Resolver:
         return set()
 
     @cached_property
+    def _found_countries(self) -> set[str]:
+        """Country codes already found, so that repeated calls do not read the store."""
+        return set()
+
+    @cached_property
+    def _country_packs(self) -> frozenset[str]:
+        """The loaded domains that hold countries."""
+        # One name is enough. Listing the countries would read every record.
+        kinds = frozenset({COUNTRY_TYPE})
+        return frozenset(
+            pack
+            for pack in self._runner.available_packs
+            if any(
+                True
+                for _ in self._runner.store_for_domain(pack).iter_names(
+                    entity_type_prefixes=kinds
+                )
+            )
+        )
+
+    @cached_property
+    def _limited_lists(self) -> dict[str, "tuple[PublishedList, ...]"]:
+        """What ``_limited_lists_of`` found for the last parents."""
+        return {}
+
+    @cached_property
     def _preferred_types(self) -> frozenset[tuple[str, str]]:
         """The types that ``PreferTypes`` selects, each with its domain."""
         if self._compiled is None:
@@ -1055,6 +1147,23 @@ class Resolver:
     def code_systems(self) -> frozenset[str]:
         """Return all code system names known to loaded packs."""
         return self._runner.available_code_systems
+
+    def _attribute_names(self) -> frozenset[str]:
+        """Return all attribute names in the loaded data.
+
+        The first call reads every entity's attributes, so callers ask only
+        about a name that they have not found elsewhere.
+        """
+        return self._runner.available_attributes
+
+    def _compile_output(self, output: str | list[str], on_missing: str) -> OutputSpec:
+        """Compile an output chain against the names in the loaded data."""
+        return compile_output_spec(
+            output,
+            on_missing,
+            known_systems=self.code_systems(),
+            known_attributes=self._attribute_names,
+        )
 
     def names(
         self, *, domain: str | list[str] | None = None
@@ -1116,112 +1225,209 @@ class Resolver:
             raise UnknownDomainError(unknown, sorted(available))
 
     # ------------------------------------------------------------------
-    # Group / membership surface — thin delegations to GroupAPI
+    # Groups, delegated to core.api.groups
     # ------------------------------------------------------------------
 
-    def members_of(
+    @cached_property
+    def _group_finder(self) -> "GroupFinder":
+        from resolvekit.core.api.groups import GroupFinder
+
+        return GroupFinder(self)
+
+    def group(
         self,
-        group: str,
+        name: str,
         *,
+        source: str | None = None,
         as_of: date | str | None = None,
-        as_codes: str | None = None,
-    ) -> list[str]:
-        """Return entity IDs (or codes) of all members of the given group.
+    ) -> "Group":
+        """Return one publisher's definition of a group, with its members.
+
+        A name must match exactly, apart from case and spaces. Any name that
+        the loaded packs store for the group works too, and the entity ID of a region
+        opens the group that defines it.
+
+        A list whose source does not allow every use gives a ``GroupTermsWarning``
+        that names its terms, once for each call. ``Group.reuse`` has them too, and
+        ``groups(reuse="open")`` lists the groups without such terms.
 
         Args:
-            group: Group name, abbreviation, or entity ID. Names take the same
-                forms as resolve(). An exact entity ID wins over a name with the
-                same text. Examples: "EU", "European Union", "EuropeanUnion",
-                "groups/NATO", "EU27", "G8".
-            as_of: Reference date for membership lookup. Defaults to today.
-                Accepts a ``datetime.date`` or an ISO-8601 string
-                (``"2020-01-01"``); an invalid string raises ``ValueError``.
-                **Warning:** For snapshot entities (frozen membership, e.g.
-                "EU27", "EU28", "G8", "BRIC"), as_of has no effect — passing one
-                emits a UserWarning so callers iterating future-state scenarios
-                see the mismatch. Snapshot membership is by definition fixed.
-            as_codes: When None (default), returns sorted entity_ids. Pass a
-                code system name (e.g. ``"iso3"``, ``"iso2"``) to return code
-                values instead. Must be a system known to the loaded packs;
-                raises ``UnknownCodeSystemError`` for unrecognized systems.
-
-        Returns:
-            Sorted list of member entity_ids, or sorted code strings when
-            as_codes is set. The code-form list may be shorter than the
-            entity_id form when entities lack the requested code (e.g. some
-            "iso2" codes are missing for special territories).
+            name: Name, abbreviation or ID, such as "Africa", "EU", "groups/NATO" or
+                the ID that ``resolve_id("Africa")`` returns.
+            source: Who defines the group, such as "World Bank", "UN M.49" or "World
+                Bank income groups". Needed only when several publishers have the name
+                and none is the default. The UN's M.49 list is the default for
+                regions.
+            as_of: Date for the members. None means today. Takes a ``datetime.date``,
+                a ``numpy.datetime64`` or an ISO-8601 string. A year is an error, because
+                members change during a year. A group whose members never change, such
+                as "EU28", ignores the date with a ``UserWarning``.
 
         Raises:
-            GroupNotFoundError: If group does not resolve to any entity
-                (the entity does not exist).
-            AmbiguousResolutionError: If group resolves ambiguously.
-            ResolutionError: If the resolution pipeline errored (e.g. store
-                outage) — distinct from GroupNotFoundError ("we couldn't
-                tell" vs. "it does not exist").
-            UnknownCodeSystemError: If as_codes is not a recognized code system.
+            GroupNotFoundError: If no group has the name, or none in the source.
+            AmbiguousGroupError: If several groups have the name. The message has the
+                call for each.
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupCoverageError: If the list does not go back to ``as_of``.
+            ValueError: If ``as_of`` is a year, a month or no valid date.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
-            return self._group_api.members_of(
-                group,
-                as_of=_coerce_as_of(as_of),
-                as_codes=as_codes,
-                resolve_fn=self._resolve_label,
+            return self._group_finder.group(
+                name, source=source, as_of=coerce_as_of(as_of)
             )
 
-    def is_member(
+    def groups(
         self,
-        country: str,
-        group: str,
+        name: str | None = None,
         *,
+        source: str | None = None,
+        member: str | None = None,
         as_of: date | str | None = None,
-    ) -> bool:
-        """Check whether a country is a member of a group on the given date.
+        reuse: Literal["open", "restricted", "unstated"] | None = None,
+    ) -> "GroupList":
+        """Return the groups that match every argument, or all of them.
+
+        The table has a column with the terms of each source. The groups give no
+        ``GroupTermsWarning``, here or when they are used, except in ``within()``.
 
         Args:
-            country: Country name, code, or entity ID. Names and codes take the
-                same forms as resolve().
-            group: Group name, abbreviation, or entity ID.
-            as_of: Reference date. Defaults to today.  Accepts a
-                ``datetime.date`` or an ISO-8601 string (``"2020-01-01"``).
-                **Warning:** For snapshot groups, as_of has no effect; passing
-                one emits a UserWarning.
+            name: Name of the group. Gives each publisher's definition of it.
+            source: Publisher or list, as in ``group()``.
+            member: A country or other member, by any text that ``resolve()`` takes or
+                by entity ID. A publisher's own name or code for a line that is no
+                country works too, such as "Indus Basin". Gives the groups that it
+                belongs to.
+            as_of: Date for the members. None means today. Lists that do not go back
+                to the date are left out, with a ``UserWarning``.
+            reuse: What the terms of the source must allow. ``"open"`` is any use,
+                including commercial use, with credit at most. ``"restricted"`` asks
+                for permission for some use. ``"unstated"`` means that the source gives
+                no terms. Groups in your own data have no terms, so they are left out.
+                With ``name`` or ``source``, a ``UserWarning`` names each list that is
+                left out and its terms.
 
         Returns:
-            True if the country is a member of the group on the reference date.
+            A sequence of groups that prints as a table.
 
         Raises:
-            GroupNotFoundError: If country or group does not resolve to any
-                entity (the entity does not exist).
-            AmbiguousResolutionError: If country or group resolves ambiguously.
-            ResolutionError: If the resolution pipeline errored (e.g. store
-                outage) — distinct from GroupNotFoundError ("we couldn't
-                tell" vs. "it does not exist").
+            GroupNotFoundError: If no group has the name, or none in the source.
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupCoverageError: If no list with the name goes back to ``as_of``.
+            EntityNotFoundError: If ``member`` matches no entity.
+            AmbiguousResolutionError: If ``member`` matches several entities.
+            ValueError: If ``as_of`` is a year, a month or no valid date, or ``reuse`` is
+                none of its values.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
-            return self._group_api.is_member(
-                country,
-                group,
-                as_of=_coerce_as_of(as_of),
-                resolve_fn=self._resolve_label,
+            return self._group_finder.groups(
+                name,
+                source=source,
+                member=member,
+                as_of=coerce_as_of(as_of),
+                reuse=reuse,
             )
 
-    def known_groups(self) -> list[str]:
-        """Return canonical names of all queryable group entities, sorted.
+    @overload
+    def group_of(
+        self,
+        values: str | float | None,
+        *,
+        source: str,
+        as_of: date | str | None = None,
+        from_system: str | None = None,
+    ) -> str | None: ...
+    @overload
+    def group_of(
+        self,
+        values: list[Any],
+        *,
+        source: str,
+        as_of: Any = None,
+        from_system: str | None = None,
+    ) -> list[str | None]: ...
+    @overload
+    def group_of(
+        self,
+        values: Any,
+        *,
+        source: str,
+        as_of: Any = None,
+        from_system: str | None = None,
+    ) -> Any: ...
+    def group_of(
+        self,
+        values: Any,
+        *,
+        source: str,
+        as_of: Any = None,
+        from_system: str | None = None,
+    ) -> Any:
+        """Return the name of the group that holds each value, in one published list.
 
-        Enumerates types declared by each loaded pack's
-        group_entity_types property — there is no hardcoded type set.
+        ``group_of(df["country"], source="World Bank income groups")`` labels each row
+        with its income group. A list with one group tells who was a member on the date
+        of each row: ``group_of(countries, source="EU Member states", as_of=dates)``.
+
+        The World Bank's income groups are the ones in force on ``as_of``, and a new
+        classification starts on 1 July. The Bank's own table by data year gives for
+        2010 the groups that came into force on 1 July 2011. For that reading pass
+        ``as_of=[f"{year + 1}-07-01" for year in years]``.
+
+        Values are read as in ``Group.contains``, and a warning names those read by
+        correcting their spelling. It also names a publisher's code that another
+        member of the list has too, such as the World Bank's "CHI". In the World Bank's
+        lists, "YUG" and "SUN" mean the country that the list had on the date.
+
+        One ``UserWarning`` counts the rows that have no group because the value was
+        not recognized, could mean several places or is a line for no single country,
+        because of the date, or because the publisher puts the country in none of its
+        groups. A list with one group gives None for other countries without a warning.
+
+        A list whose source does not allow every use gives a ``GroupTermsWarning``
+        that names its terms, once for each call.
+
+        Args:
+            values: One value, or a column of them in any shape that ``bulk()`` takes.
+            source: The list, such as "World Bank income groups". It has to have each
+                country in one group at most on any date.
+            as_of: One date, or a column with a date for each value, by position. Takes
+                dates, datetimes and ISO-8601 strings. None means today. A year is an
+                error, because groups change during a year.
+            from_system: Code system of the values, such as ``"iso3"`` or ``"iso_numeric"``.
+                Needed for codes that are numbers.
 
         Returns:
-            Sorted list of canonical names (e.g. ["African Union", "ASEAN",
-            "BRICS", "European Union", ...]).
+            A name or None for one value. For a column, the same shape, with the index
+            and name kept.
 
         Raises:
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupCoverageError: If one date is given and the list starts after it. In
+                a column, such rows are None, with a warning.
+            ValueError: If the source has several lists, or a list that has a country
+                in two groups. If a value is a number and ``from_system`` is not
+                given. If ``as_of`` is a year, a month, a week, no date, or a column of
+                another length.
+            TypeError: If ``as_of`` holds something else, such as a pandas ``Period``.
+            UnknownCodeSystemError: If no loaded pack has the code system.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
-            return self._group_api.known_groups()
+            return self._group_finder.group_of(
+                values, source=source, as_of=as_of, from_system=from_system
+            )
+
+    if not TYPE_CHECKING:
+        # Hidden from type checkers, which would accept every name because of it.
+        def __getattr__(self, name: str) -> object:
+            if name in _REMOVED_METHODS:
+                raise AttributeError(
+                    f"Resolver.{name}() is removed; use {_REMOVED_METHODS[name]}"
+                )
+            # Raises the usual error, or the one that a property raised.
+            return object.__getattribute__(self, name)
 
     def __repr__(self) -> str:
         domains = self.domains
@@ -1252,17 +1458,37 @@ class Resolver:
         """Frozen declarations, suitable for extending a selection on a variant."""
         if self._compiled is None:
             raise ValueError("An injected runner has no declared capabilities")
-        declarations = self._options.capabilities or (DefaultMatching(),)
-        if self._options.confidence_threshold is not None:
-            return (
-                *declarations,
-                ConfidenceThreshold(self._options.confidence_threshold),
-            )
-        return declarations
+        return self._options.capabilities or (DefaultMatching(),)
+
+    def _profile_settings(self) -> ResolverSettings:
+        """Describe the open options. The loader calls this once, on opening."""
+        options = self._options
+        normalizer = self._normalizer
+        blocklist = options.sentinel_blocklist
+        # A subclass can block by any rule, so only the built-in class is counted.
+        if blocklist is None:
+            size, default = 0, False
+        elif type(blocklist) is SentinelBlocklist:
+            size = len(blocklist._blocked)
+            default = blocklist._blocked == DEFAULT_BLOCKLIST._blocked
+        else:
+            size, default = None, False
+        return ResolverSettings(
+            routing_mode=options.routing_mode,
+            max_query_length=options.max_query_length,
+            default_timeout=options.default_timeout,
+            default_to=options.default_to,
+            on_missing=options.on_missing,
+            normalizer=normalizer._profile
+            if type(normalizer) is TextNormalizer
+            else type(normalizer).__name__,
+            blocklist_size=size,
+            default_blocklist=default,
+        )
 
     @property
     def profile(self) -> ResolverProfile:
-        """Show effective matching behaviour without loading additional indexes."""
+        """Show matching behaviour and settings without loading more indexes."""
         if self._profile is None:
             raise ValueError("An injected runner has no compiled profile")
         return self._profile
@@ -1294,25 +1520,15 @@ class Resolver:
 
         The sequence replaces the current selection. Use
         ``[*resolver.capabilities, extra]`` to keep the current declarations.
-        Passing back an unchanged legacy threshold selection also preserves
-        its compatibility with packs that only support default matching.
         Close the returned resolver explicitly or use it as a context manager.
         """
         with Operation(self), self._reserve_files():
             if not self._selection.bases or self._compiled is None:
                 raise ValueError("A variant requires a resolver loaded from data")
-            declarations = freeze_capabilities(capabilities)
-            options = self._open_options()
-            # A confidence_threshold= selection can also contain opaque packs.
-            # Reuse its permissive threshold when reopening that selection.
-            if not (
-                options.confidence_threshold is not None
-                and declarations == self.capabilities
-                and any(plan.opaque_default for plan in self._compiled.plans.values())
-            ):
-                options = replace(
-                    options, capabilities=declarations, confidence_threshold=None
-                )
+            options = replace(
+                self._open_options(),
+                capabilities=freeze_capabilities(capabilities),
+            )
             return self._reopen(self._selection, options)
 
     @classmethod
@@ -1354,7 +1570,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: Literal[False] = False,
     ) -> "Resolver": ...
 
@@ -1369,7 +1585,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: Literal[True],
     ) -> "dict[str, AugmentResult]": ...
 
@@ -1383,7 +1599,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: bool = False,
     ) -> "Resolver | dict[str, AugmentResult]":
         """Open a resolver from validated configuration or a mapping.
@@ -1391,9 +1607,9 @@ class Resolver:
         ``inputs`` supplies named tables for a record source or ordered overlays.
         ``matchers`` supplies the custom matchers that the recipe names, because a
         recipe does not hold their functions.
-        ``trace`` overrides the spec's trace setting when supplied. Pass a
-        custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
-        here and use ``sentinel_blocklist=None`` to disable the default blocklist.
+        ``trace`` and ``sentinel_blocklist`` override the spec's settings when
+        supplied. ``sentinel_blocklist=None`` disables the blocklist. Pass a custom
+        ``normalizer`` or ``sqlite_tuning`` here, because a recipe holds neither.
         The returned resolver owns its stores and supports context management.
 
         ``return_report=True`` returns an :class:`AugmentResult` for each overlay,
@@ -1423,7 +1639,9 @@ class Resolver:
             cache_size=spec.cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=spec.default_timeout,
-            sentinel_blocklist=sentinel_blocklist,
+            sentinel_blocklist=spec.sentinel_blocklist
+            if isinstance(sentinel_blocklist, _Unset)
+            else sentinel_blocklist,
             default_to=spec.default_to,
             on_missing=spec.on_missing,
             warm=spec.warm,
@@ -1468,6 +1686,7 @@ class Resolver:
         }
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_datapacks(
         cls,
         *,
@@ -1481,7 +1700,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1504,8 +1722,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1529,7 +1745,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            **_matching_options(capabilities, confidence_threshold),
+            **_matching_options(capabilities),
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to,
             on_missing=on_missing,
@@ -1537,6 +1753,7 @@ class Resolver:
         )
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_modules(
         cls,
         *,
@@ -1550,7 +1767,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1584,8 +1800,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1598,7 +1812,7 @@ class Resolver:
         Returns:
             Configured Resolver instance
         """
-        matching = _matching_options(capabilities, confidence_threshold)
+        matching = _matching_options(capabilities)
         if isinstance(default_to, list):
             default_to = default_to.copy()
         module_paths = _resolve_requested_module_paths(module_ids)
@@ -1621,6 +1835,7 @@ class Resolver:
         )
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def auto(
         cls,
         *,
@@ -1633,7 +1848,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1660,8 +1874,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1682,7 +1894,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            **_matching_options(capabilities, confidence_threshold),
+            **_matching_options(capabilities),
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to.copy()
             if isinstance(default_to, list)
@@ -1712,6 +1924,7 @@ class Resolver:
     )
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def lite(
         cls,
         *,
@@ -1724,7 +1937,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1768,8 +1980,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1782,7 +1992,7 @@ class Resolver:
         Returns:
             Configured Resolver instance
         """
-        matching = _matching_options(capabilities, confidence_threshold)
+        matching = _matching_options(capabilities)
         if isinstance(default_to, list):
             default_to = default_to.copy()
         ids = (
@@ -1821,6 +2031,8 @@ class Resolver:
     ) -> EntityRecord | None:
         """Look up a fully hydrated entity by text, ID, or code.
 
+        Pass ``text_or_id`` or one code-system kwarg, not both.
+
         Resolution order:
         1. If any code-system kwarg is set (``alpha_2``, ``iso2``, etc.),
            look up via that code system.
@@ -1843,8 +2055,8 @@ class Resolver:
             iso2: ISO 3166-1 alpha-2 code (alias for ``alpha_2``).
             iso3: ISO 3166-1 alpha-3 code (alias for ``alpha_3``).
             dcid: Data Commons ID.
-            domain: Optional domain filter. For an entity ID, it selects one
-                record when several domains hold the ID.
+            domain: Optional domain filter. A record from another domain is not
+                returned.
             **code_kwargs: Any other code system by name (e.g.
                 ``wikidata="Q30"``).
 
@@ -1852,7 +2064,11 @@ class Resolver:
             EntityRecord if found, None otherwise.
 
         Raises:
-            ValueError: If more than one code-system kwarg is provided.
+            ValueError: If more than one code-system kwarg is provided, or
+                both ``text_or_id`` and a code-system kwarg.
+            UnknownCodeSystemError: If no loaded pack has the code system of
+                the kwarg. A code that matches nothing returns ``None``.
+            UnknownDomainError: If ``domain`` names a domain that is not loaded.
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a free text failed, for example
                 because a custom matcher raised an error.
@@ -1908,7 +2124,7 @@ class Resolver:
         values instead.
 
         Unlike ``entity()``, this method is deterministic-only and never falls
-        back to fuzzy resolution. Unlike ``members_of()``, ``as_of=None``
+        back to fuzzy resolution. Unlike ``group()``, ``as_of=None``
         returns all edges regardless of date (not today's default).
 
         Args:
@@ -1968,7 +2184,7 @@ class Resolver:
 
             entity = self._resolve_entity_arg(entity_or_id)
 
-            as_of_date = _coerce_as_of(as_of)
+            as_of_date = coerce_as_of(as_of)
             records = related_entities(
                 entity, runner=self._runner, relation=relation, as_of=as_of_date
             )
@@ -1977,24 +2193,26 @@ class Resolver:
 
             return pivot_entities(records, to)
 
-    # Entity types that identify canonical geographic hierarchy nodes.
-    # ``geo.subregion`` covers UN M.49 sub-regions; ``geo.continent`` covers continents.
-    _GEO_HIERARCHY_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.subregion"})
+    _GEO_HIERARCHY_TYPES: frozenset[str] = HIERARCHY_TYPES
 
     def _resolve_container(self, container: "str | EntityRecord") -> EntityRecord:
-        """Resolve a container by exact reference, preferring geographic hierarchy nodes."""
+        """Resolve a container by exact reference. See ``select_container``."""
+        if isinstance(container, EntityRecord):
+            return container
         return resolve_exact_reference(
             container,
             runner=self._runner,
             normalize=self._name_key,
-            select_owner=lambda owners: select_geographic_container(
-                owners, hierarchy_types=self._GEO_HIERARCHY_TYPES
+            select_owner=lambda owners: select_container(
+                owners,
+                hierarchy_types=self._GEO_HIERARCHY_TYPES,
+                own=self._group_finder.own_records(container),
             ),
         )
 
     def within(
         self,
-        container: "str | EntityRecord",
+        container: "str | EntityRecord | Group",
         *,
         entity_type: str | list[str] | None = None,
         recursive: bool = True,
@@ -2009,39 +2227,57 @@ class Resolver:
         Results are deduped and sorted by ``entity_id`` (so minted regions sort in
         numeric ``m49/*`` order, NOT geographic order).
 
-        As in ``members_of``, ``as_of=None`` means today: dissolved states such
+        As in ``group()``, ``as_of=None`` means today: dissolved states such
         as Czechoslovakia (CSK) are left out unless a past ``as_of`` is given.
         ``entity_type`` filters the OUTPUT only. Intermediate
         regions are still traversed to reach their descendants. ``recursive=False``
         is equivalent to ``max_depth=1`` (direct children only). With ``to`` set,
-        each result is pivoted via ``EntityRecord.to(to)`` to a scalar code — the
-        same pivot ``related()`` uses (``members_of`` spells this ``as_codes``);
-        entities lacking the code yield ``None`` holes, so pair it with
+        each result is pivoted via ``EntityRecord.to(to)`` to a scalar code, the
+        same pivot ``related()`` uses.
+        Entities lacking the code yield ``None`` holes, so pair it with
         ``entity_type`` to keep the rows aligned.
 
         When a name matches both a canonical geographic hierarchy node and another
         entity (e.g. a same-named statistical aggregate), within() prefers the
-        geographic hierarchy node — one whose ``entity_type`` is ``"geo.subregion"``
+        geographic hierarchy node, whose ``entity_type`` is ``"geo.subregion"``
         (UN M.49 sub-regions such as Western Europe or Sub-Saharan Africa) or
-        ``"geo.continent"``.  Genuinely-ambiguous non-geographic cases still raise
+        ``"geo.continent"``.  Ambiguous non-geographic cases raise
         ``AmbiguousResolutionError``.  The same preference applies to an entity ID
         that several domains hold.
 
-        **entity_type filter vs. statistical aggregates (breaking change in 0.1):**
+        A group whose list does not allow every use gives a ``GroupTermsWarning`` that
+        names the terms, once for each call, also for a ``Group`` that is already open.
+        A name that stands for a place in the packs uses no list and gives none.
+
+        **entity_type filter and statistical aggregates:**
         ``entity_type="geo.region"`` returns *statistical* aggregates (LDCs, SIDS,
-        development groups), **NOT** geographic sub-regions.  To retrieve UN M.49
-        geographic sub-regions use ``entity_type="geo.subregion"``.  Example:
+        development groups).  For UN M.49 geographic sub-regions use
+        ``entity_type="geo.subregion"``.  Example:
         ``within("Africa", entity_type="geo.subregion")`` returns the six African
         M.49 sub-regions (Western/Eastern/Northern/Middle/Southern Africa,
         Sub-Saharan Africa); ``entity_type="geo.region"`` would return any same-named
         statistical aggregates instead.  To fetch a specific sub-region node (e.g.
-        Western Europe / ``m49/155``) use ``entity("Western Europe")`` — ``within``
-        returns descendants, not the container node itself.
+        Western Europe / ``m49/155``) use ``entity("Western Europe")``, because
+        ``within`` returns only the descendants of the container.
 
         Args:
             container: Region name, alias, or entity ID (e.g. "Africa",
-                "Eastern Africa", "wikidataId/Q15"). Resolved deterministically
-                (exact ID then exact name/alias — never fuzzy).
+                "Eastern Africa", "wikidataId/Q15"). Matched by exact ID, then
+                by exact name or alias, without fuzzy matching. A group,
+                published or from your own data, contains its members, the
+                entities with a ``contained_in`` link to it, and the places
+                inside both. Give its ID, its name or a ``Group``. The name of
+                a region that publishers define means the group that
+                ``group()`` opens: "North America" has 41 countries, and its
+                record ``wikidataId/Q49`` has the 5 of Northern America. If the
+                record has all members of the group, as for "Africa", the
+                record is used. It goes back further than the list, and can
+                have places that the list leaves out, such as Kosovo in
+                Europe. A name in your own data means your record, before any
+                of these, if a ``contained_in`` or ``member_of`` link in your
+                data points to it. The name of a country means the country. An
+                area that a ``contained_in`` link puts a group in does not
+                contain the group's members.
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
@@ -2055,9 +2291,8 @@ class Resolver:
                 unbounded.
             as_of: Half-open [valid_from, valid_until) filter. Defaults to
                 today. Accepts a ``datetime.date`` or an ISO-8601 string
-                (``"2020-01-01"``). Links to the EU carry no dates, so a past
-                date still returns today's members. Use ``members_of`` for
-                dated membership.
+                (``"2020-01-01"``). The members of a group are those on this
+                date. A ``Group`` keeps its own date when this is None.
             to: Scalar pivot (e.g. "iso3"); returns code strings (None where
                 absent) instead of EntityRecords.
 
@@ -2069,6 +2304,10 @@ class Resolver:
             EntityNotFoundError: *container* matches no entity.
             AmbiguousResolutionError: *container* matches multiple non-geographic
                 entities, or multiple canonical geographic nodes.
+            AmbiguousGroupError: *container* is a name that several groups have,
+                and no place with this name has any of their members.
+            GroupCoverageError: *container* is a group whose list does not go
+                back to *as_of*.
             UnknownCodeSystemError: *to* is unknown or non-scalar.
             RuntimeError: Resolver is closed.
 
@@ -2076,6 +2315,7 @@ class Resolver:
             >>> r.within("Africa", entity_type="geo.country", to="iso3")   # ~54 ISO3
             >>> r.within("Europe", entity_type="geo.country")              # EntityRecords
             >>> r.within("Eastern Africa", entity_type="geo.country", to="iso3")
+            >>> r.within(r.group("Africa", source="OECD"), to="name")
         """
 
         with Operation(self):
@@ -2085,8 +2325,8 @@ class Resolver:
                     to, available_code_systems=self._runner.available_code_systems
                 )
 
-            as_of = _coerce_as_of(as_of)
-            container_entity = self._resolve_container(container)
+            as_of = coerce_as_of(as_of)
+            start = self._group_finder.containment_start(container, as_of)
 
             # Normalize entity_type to frozenset for the collaborator.
             entity_type_set: frozenset[str] | None = None
@@ -2096,22 +2336,31 @@ class Resolver:
                 else:
                     entity_type_set = frozenset(entity_type)
 
-            records = self._containment_api.within(
-                container_id=container_entity.entity_id,
-                exclude_nested_countries=not counts_country_links(
-                    container_entity.entity_type
-                ),
-                container_pack=owner_pack(container_entity, runner=self._runner),
+            if not recursive:
+                max_depth = 1 if max_depth is None else min(max_depth, 1)
+            entity_ids = self._containment_api.contained_ids(
+                start.nodes,
+                members=start.members,
                 entity_type=entity_type_set,
-                recursive=recursive,
                 max_depth=max_depth,
-                as_of=as_of,
+                as_of=start.as_of,
+                exclude_nested_countries=not any(
+                    counts_country_links(node.entity_type) for node in start.nodes
+                ),
             )
-
-            if to is None:
-                return records
-
-            return pivot_entities(records, to)
+            values: list[EntityRecord] | list[str | None]
+            if to is not None:
+                values = output_values(entity_ids, to, runner=self._runner)
+            else:
+                records = self._runner.bulk_get_entities(entity_ids)
+                values = [records[eid] for eid in entity_ids if eid in records]
+            if (
+                start.members
+                and not values
+                and not self._runner.entity_types_by_id(set(start.members))
+            ):
+                warn_caller("within: no loaded module has a member of this group")
+            return values
 
     def _validate_lookup_options(
         self, domain: str | list[str] | None, from_system: str | None
@@ -2119,9 +2368,7 @@ class Resolver:
         if domain is None and from_system is None:
             return None
         domains = _normalize_domain(domain)
-        self._query_preparer.validate_domains(
-            domains, explicit_system=from_system is not None
-        )
+        self._query_preparer.validate_domains(domains)
         self._code_lookup.validate_system(from_system)
         return domains
 
@@ -2208,7 +2455,11 @@ class Resolver:
             if on_context is not None:
                 on_context(self._query_preparer.effective_context(typed_context))
             if from_system is not None or self._sentinel_result(value) is None:
-                self._warn_unmatchable_context(typed_context, value, deadline=deadline)
+                checked = self._warn_unmatchable_context(
+                    typed_context, value, deadline=deadline
+                )
+                if checked and typed_context and typed_context.parent_ids:
+                    self._warn_parent_terms(typed_context.parent_ids)
             options: dict[str, Any] = {}
             if from_system is not None:
                 options["from_system"] = from_system
@@ -2359,6 +2610,11 @@ class Resolver:
             timeout=timeout,
             source=source,
         )
+
+    def _read_entity(self, pack_id: str | None, entity_id: str) -> EntityRecord | None:
+        """Read the record of a result whose caller did not ask for the entity."""
+        with Operation(self):
+            return self._code_lookup.get_entity(pack_id, entity_id)
 
     def _hydrate(
         self,
@@ -2558,6 +2814,7 @@ class Resolver:
                 Raises ``ValueError`` when combined with an explicit non-None
                 ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+                Only these are searched, whichever routing mode the resolver uses.
             context: Optional resolution context (as_of date, entity_types, etc.).
             from_system: Match only this exact code system. When omitted,
                 use the normal pack rules for the query, independent of output.
@@ -2565,7 +2822,9 @@ class Resolver:
                 :class:`EntityRecord`.  Defaults to ``False`` for
                 ``Resolver.resolve()`` to avoid per-call overhead.  When ``to``
                 is set (or a default spec is active), ``include_entity`` is forced
-                to ``True`` internally.
+                to ``True`` internally.  Without it, ``iso2``, ``iso3``,
+                ``name`` and ``flag`` of the result read the entity when used,
+                and raise ``ResolutionError`` once the resolver is closed.
             timeout: Maximum seconds to wait.  Falls back to
                 ``Resolver._default_timeout`` when ``None``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
@@ -2605,9 +2864,13 @@ class Resolver:
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
             ResolutionError: When pivoting and the lookup failed, for example by
                 timing out.
-            OutputMissingError: When a spec is active and the entity lacks the
-                requested output and ``on_missing="raise"`` (or ``"auto"`` scalar),
-                or when the entity has none of the names in a ``to=`` list.
+            OutputMissingError: When the match has no value for ``to=``, or none
+                for any name in a ``to=`` list. When ``to`` is omitted, the
+                resolver's ``on_missing`` policy decides.
+            UnknownCodeSystemError: When the match lacks ``to=`` and nothing
+                loaded has a code system or attribute of that name.
+            UnknownOutputError: When a ``to=`` list has such a name, or a
+                ``name:`` token is malformed.
             RuntimeError: If the resolver has been closed.
         """
         if to is ...:
@@ -2619,38 +2882,57 @@ class Resolver:
             to = None
         chain: OutputSpec | None = None
         if isinstance(to, list):
-            chain = compile_output_spec(
-                cast("list[str]", to), "auto", known_systems=self.code_systems()
-            )
+            chain = self._compile_output(cast("list[str]", to), "auto")
             to = UNSET
         pivoting = to is not None and (
             to is not UNSET or chain is not None or self._output_spec is not None
         )
         if to is not UNSET and to is not None:
             validate_pivot_target(to)
-        result = self._resolve_input(
-            text,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            include_entity=include_entity or pivoting,
-            timeout=timeout,
-            **self._match_rules(min_tier, prefer_types),
-        )
-        if from_system is not None and result._explicit_candidates:
-            raise code_collision_error(result._explicit_candidates)
-        if chain is not None and text is not None:
-            return cast(_ResolveValue, apply_resolved_output(result, spec=chain))
-        return self._resolve_output(result, text=text, to=to)
+        # An output that the match lacks is checked against the open stores.
+        with Operation(self):
+            result = self._resolve_input(
+                text,
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                include_entity=include_entity or pivoting,
+                timeout=timeout,
+                **self._match_rules(min_tier, prefer_types),
+            )
+            if from_system is not None and result._explicit_candidates:
+                raise code_collision_error(result._explicit_candidates)
+            if chain is not None and text is not None:
+                return self._apply_chain(result, chain)
+            return self._resolve_output(result, text=text, to=to)
+
+    @staticmethod
+    def _apply_chain(result: ResolutionResult, spec: OutputSpec) -> str | None:
+        """Return the output of a single lookup, or raise the lookup's error."""
+        entity = resolved_entity(result)
+        return None if entity is None else apply_output(entity, spec, scalar=True)
 
     def _resolve_output(
         self, result: ResolutionResult, *, text: object, to: _ResolveTarget
     ) -> _ResolveValue:
         """Finish a scalar decision after callers have captured any literal tie."""
-        if text is None or to is None or (to is UNSET and self._output_spec is None):
+        if text is None or to is None:
             return result
+        if to is UNSET:
+            spec = self._output_spec
+            return result if spec is None else self._apply_chain(result, spec)
+        entity = resolved_entity(result)
+        if entity is None:
+            return None
         return cast(
-            _ResolveValue, apply_resolved_output(result, to=to, spec=self._output_spec)
+            _ResolveValue,
+            apply_target(
+                entity,
+                cast("str | type[EntityRecord]", to),
+                scalar=True,
+                known_systems=self.code_systems(),
+                known_attributes=self._attribute_names,
+            ),
         )
 
     def resolve_id(
@@ -2837,7 +3119,9 @@ class Resolver:
                 ``languages``, ``attributes`` (pack-specific escape hatch), and
                 ``as_of``. An empty dict is treated as no context. Unknown keys raise
                 ``UnknownContextKeyError`` listing the valid keys.
-                context is validated for shape but does not yet affect suggest ranking.
+                context is validated for shape but does not yet affect suggest ranking,
+                so a parent that ``resolve()`` refuses, such as a name of several
+                groups, raises no error here.
             to: Output code system or name variant for ``display`` (e.g.
                 ``"iso3"``, ``"name"``), or a fallback list.  Overrides
                 ``default_to`` for this call.  ``None`` (default) renders
@@ -2902,7 +3186,13 @@ class Resolver:
                 except TimeoutError:
                     return [], None, (ReasonCode.TIMEOUT,)
                 if isinstance(prefix, str):
-                    self._warn_unmatchable_context(prepared, prefix, deadline=deadline)
+                    # Suggestions are not filtered by context, so a parent that the
+                    # other calls refuse will do: a date before its list, a name of
+                    # several groups, or a group with a date that cannot be read.
+                    with suppress(ValueError):
+                        self._warn_unmatchable_context(
+                            prepared, prefix, deadline=deadline
+                        )
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
@@ -2927,12 +3217,14 @@ class Resolver:
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
-        not_found: str = "null",
+        not_found: "Literal['null', 'raise']" = "null",
+        fill_value: str | None = None,
         on_error: "Literal['raise', 'null', 'keep']" = "raise",
         on_ambiguous: "Literal['null', 'raise', 'best']" = "null",
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
     ) -> Any:
         """Resolve a collection of values in bulk using this resolver.
 
@@ -2942,8 +3234,9 @@ class Resolver:
         :func:`resolvekit.bulk` uses.
 
         Custom matchers are asked about all distinct texts first, in groups of
-        their ``batch_size``, and that time is not charged to a row. When one
-        fails, the rows of that group are errors and follow ``on_error``.
+        their ``batch_size``. That time counts towards ``timeout``, and not
+        towards the ``default_timeout`` of a row. When one fails, the rows of that
+        group are errors and follow ``on_error``.
 
         Args:
             values: Input collection — ``pd.Series``, ``pl.Series``,
@@ -2966,9 +3259,13 @@ class Resolver:
             output: ``"series"`` (default), ``"record"``, or ``"frame"``.
                 Ignored when ``to`` is a scalar.
             domain: Optional domain filter.
-            context: Optional resolution context broadcast to every row.
+            context: Optional resolution context broadcast to every row. A value can
+                be a column with one entry for each row. A parent name that several
+                groups share raises ``AmbiguousGroupError``, whatever ``on_error`` is.
             from_system: Force code-system for lookup.
-            not_found: ``"null"`` (default), ``"raise"``, or a sentinel string.
+            not_found: ``"null"`` (default) or ``"raise"``.
+            fill_value: String to write in rows without a match. Cannot be
+                combined with ``not_found="raise"``.
             on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
             on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
             crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
@@ -2988,6 +3285,13 @@ class Resolver:
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
                 leaves ties unbroken.
                 Neither rule applies to values in the crosswalk.
+            timeout: Soft time budget in seconds, shared by all rows. Rows not
+                reached in time are errors with the reason ``timeout`` and follow
+                ``on_error``, so the default raises ``ResolutionError``. Rows
+                finished in time, repeats of them and crosswalk entries are kept.
+                Custom matchers are asked about all rows first, so if the budget
+                ends during those calls no row is matched. ``None`` gives each row the
+                resolver's ``default_timeout``, if it has one.
 
         Returns:
             Native shape when ``to`` is given or a default spec is active with
@@ -3003,11 +3307,13 @@ class Resolver:
             context=context,
             from_system=from_system,
             not_found=not_found,
+            fill_value=fill_value,
             on_error=on_error,
             on_ambiguous=on_ambiguous,
             crosswalk=crosswalk,
             min_tier=min_tier,
             prefer_types=prefer_types,
+            timeout=timeout,
         )
 
     def parse(
@@ -3157,6 +3463,8 @@ class Resolver:
                 if isinstance(row, str) and self._warn_unmatchable_context(
                     context, row, deadline=deadline
                 ):
+                    if context and context.parent_ids:
+                        self._warn_parent_terms(context.parent_ids)
                     break
             call = ParseCall(
                 backend=self,
@@ -3285,6 +3593,7 @@ class Resolver:
         to: Any = UNSET,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> Any:
         """Return the closest match among *candidates*.
 
@@ -3304,7 +3613,8 @@ class Resolver:
                 *candidates*. A larger value accepts looser matches.
             to: Explicit pivot target.  ``UNSET`` (default) activates the
                 resolver's configured ``default_to`` spec when set.  ``None``
-                (explicit) forces entity_id (pre-spec behavior).
+                (explicit) forces entity_id (pre-spec behavior).  An output that
+                the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                 Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
@@ -3312,10 +3622,19 @@ class Resolver:
                 ``languages``, ``attributes`` (pack-specific escape hatch), and
                 ``as_of``. An empty dict is treated as no context. Unknown keys raise
                 ``UnknownContextKeyError`` listing the valid keys.
+            timeout: Time budget in seconds for the whole call, including the
+                candidate labels and the context. ``ResolutionError`` is raised when
+                it runs out. ``None`` gives each label and the country name in the
+                context the resolver's ``default_timeout``, if it has one, and does
+                not limit the search.
 
         Returns:
             The closest matching candidate, pivoted per the active output path,
             or ``None`` when no candidate is accepted.
+
+        Raises:
+            ResolutionError: If ``timeout`` runs out, or the lookup of a
+                candidate label fails.
         """
         with Operation(self):
             return self._snap_with_spec(
@@ -3326,6 +3645,7 @@ class Resolver:
                 to=to,
                 domain=domain,
                 context=context,
+                timeout=timeout,
             )
 
     # ------------------------------------------------------------------
@@ -3367,10 +3687,7 @@ class Resolver:
             raise code_collision_error(result._explicit_candidates)
         if as_result:
             return result
-        return cast(
-            "ResolutionResult | str | None",
-            apply_resolved_output(result, spec=spec),
-        )
+        return self._apply_chain(result, spec)
 
     def _bulk_with_spec(
         self,
@@ -3384,11 +3701,13 @@ class Resolver:
         context: "ResolutionContext | dict | None" = None,
         from_system: str | None = None,
         not_found: str = "null",
+        fill_value: str | None = None,
         on_error: str = "raise",
         on_ambiguous: str = "null",
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
     ) -> Any:
         """Internal bulk dispatch wiring spec + on_missing inherit/override.
 
@@ -3400,10 +3719,8 @@ class Resolver:
             from resolvekit.core.api.bulk import _bulk_dispatch
 
             if isinstance(to, list):
-                spec = compile_output_spec(
-                    to,
-                    "auto" if on_missing is UNSET else on_missing,
-                    known_systems=self.code_systems(),
+                spec = self._compile_output(
+                    to, "auto" if on_missing is UNSET else on_missing
                 )
                 to = UNSET
 
@@ -3427,12 +3744,14 @@ class Resolver:
                 context=context,
                 from_system=from_system,
                 not_found=not_found,
+                fill_value=fill_value,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
                 crosswalk=crosswalk,
                 ask_matchers=partial(self._ask_matchers, suggestions=min_tier is None)
                 if from_system is None and self._resolve_flow.matchers is not None
                 else None,
+                timeout=timeout,
                 **self._match_rules(min_tier, prefer_types),
             )
 
@@ -3446,27 +3765,43 @@ class Resolver:
         to: Any = UNSET,
         domain: str | list[str] | None = None,
         context: "ResolutionContext | dict[str, Any] | None" = None,
+        timeout: float | None = None,
     ) -> Any:
         """Internal snap dispatch threading output_spec."""
         from resolvekit.core.api.search.snap import _snap_dispatch
 
-        context = coerce_context(context, resolver=self)
-        candidates = list(candidates)
-        if candidates and isinstance(query, str):
-            self._warn_unmatchable_context(
-                context, query, deadline=self._deadline(None)
-            )
+        deadline = self._deadline(timeout) if timeout is not None else None
+        try:
+            context = coerce_context(context, resolver=self, deadline=deadline)
+            candidates = list(candidates)
+            if (
+                candidates
+                and isinstance(query, str)
+                and self._warn_unmatchable_context(
+                    context,
+                    query,
+                    deadline=self._deadline(None) if deadline is None else deadline,
+                )
+                and context
+                and context.parent_ids
+            ):
+                self._warn_parent_terms(context.parent_ids)
 
-        return _snap_dispatch(
-            resolver=self,
-            query=query,
-            candidates=candidates,
-            max_distance=max_distance,
-            to=to,
-            domain=domain,
-            context=context,
-            output_spec=spec,
-        )
+            return _snap_dispatch(
+                resolver=self,
+                query=query,
+                candidates=candidates,
+                max_distance=max_distance,
+                to=to,
+                domain=domain,
+                context=context,
+                output_spec=spec,
+                deadline=deadline,
+            )
+        except TimeoutError:
+            if deadline is None:
+                raise
+            raise _resolution_error(query, _TIMEOUT_RESULT) from None
 
     def to(
         self,
@@ -3480,8 +3815,9 @@ class Resolver:
         output spec; ``resolve_id`` always returns entity_id (unaffected).
 
         Args:
-            output: Code system or name variant, or a fallback chain list
-                (e.g. ``"iso3"`` or ``["iso3", "name"]``).
+            output: Code system, attribute or name variant, or a fallback chain
+                list (e.g. ``"iso3"`` or ``["iso3", "name"]``). The view returns
+                every value as text.
             on_missing: Miss policy — ``"auto"`` (default), ``"raise"``, or
                 ``"null"``.  See ``Resolver.__init__`` for semantics.
 
@@ -3494,9 +3830,7 @@ class Resolver:
 
         return OutputView(
             _resolver=self,
-            _spec=compile_output_spec(
-                output, on_missing, known_systems=self.code_systems()
-            ),
+            _spec=self._compile_output(output, on_missing),
         )
 
     def _describe_lookup(
@@ -3618,11 +3952,8 @@ class Resolver:
     def store_for_domain(self, domain: str) -> "EntityStore":
         """Return the EntityStore backing this resolver for the given domain.
 
-        Looks up the store by exact domain key first, then by prefix match
-        (e.g. ``"geo"`` matches a pack registered as ``"geo_v2"``).
-
         Args:
-            domain: Domain pack ID (e.g. ``"geo"`` or ``"org"``).
+            domain: Exact domain pack ID (e.g. ``"geo"`` or ``"org"``).
 
         Returns:
             The :class:`~resolvekit.core.store.EntityStore` for that domain.
@@ -3637,6 +3968,7 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_records(
         cls,
         data: Any,
@@ -3652,7 +3984,6 @@ class Resolver:
         cache: bool = True,
         warm: bool = True,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         **resolver_kwargs: Any,
     ) -> "Resolver":
         """Stand up a standalone resolver from user-supplied records.
@@ -3696,7 +4027,7 @@ class Resolver:
                 ``Resolver.__init__`` for full docs).
             **resolver_kwargs: Forwarded verbatim to
                 :meth:`from_datapacks` (e.g. ``routing_mode``,
-                ``confidence_threshold``).
+                ``default_timeout``).
 
         Note:
             ``from_records`` does not accept a ``columns=`` shorthand (unlike
@@ -3722,13 +4053,7 @@ class Resolver:
         target = resolver_kwargs.get("default_to")
         if isinstance(target, list):
             resolver_kwargs["default_to"] = target.copy()
-        matching: MatchingOptions = _matching_options(
-            capabilities, confidence_threshold
-        )
-        if isinstance(confidence_threshold, _Unset) and isinstance(
-            capabilities, _Unset
-        ):
-            matching = {}  # Preserve subclass defaults on legacy from_records calls.
+        matching = _matching_options(capabilities)
         outcome = prepare_standalone_pack(
             data=data,
             domain=domain,
@@ -3857,6 +4182,9 @@ class Resolver:
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
+            ValueError: If the table lacks a column named in *add_codes*,
+                *add_aliases* or *add_attrs*, or one that *columns* maps to.
+                *columns* does not apply to *add_attrs*.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.

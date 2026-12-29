@@ -56,7 +56,7 @@ def _run_inspection(
     code_matches: list[InspectMatch] = []
     seen_code_ids: set[str] = set()
     # lookup_code_attributed returns (pack_id, entity_id) pairs — pack attribution preserved.
-    for system in runner.available_code_systems:
+    for system in sorted(runner.available_code_systems):
         # Normalize through the owning pack's code normalizer so the code
         # lookup matches value_norm in the store by construction (not via the
         # TextNormalizer, which applies name-oriented transforms, not code ones).

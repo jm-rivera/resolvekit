@@ -24,9 +24,9 @@ The valid context keys are:
 
 | Key | Type | What it does |
 |-----|------|-------------|
-| `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts to entities in that country |
+| `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts places to that country and what is inside it |
 | `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.lending_entity"]`                               |
-| `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth |
+| `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The parent itself is left out. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region, such as `"Africa"`, [means what it does in `within()`](list-entities-in-a-region.md#know-what-the-name-of-a-region-means). A country needs its ID, such as `"country/KEN"`. Entities of a custom data pack are not filtered |
 | `languages` | `list[str]` | Preferred BCP 47 language codes for name matching |
 | `attributes` | `dict` | Pack-specific escape hatch for domain attributes |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |
@@ -44,7 +44,9 @@ except rk.UnknownContextKeyError as e:
 A value that nothing loaded can match raises a `UserWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
 - `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. A resolver that loads data outside the catalogue, such as one from `from_records()`, does not check types.
-- A `parent_ids` entry warns when no loaded module describes that entity or links to it. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
+- A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them. `suggest()` checks the context keys and does not filter by `parent_ids`.
+- A `parent_ids` entry warns when no loaded module describes that entity or links to it, and it is no group. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
+- A `country` code, such as `"ZZ"`, warns when no loaded country has it. A resolver without country data does not check it.
 
 ## Context works on all resolution surfaces
 
@@ -120,7 +122,7 @@ Multilateral agencies and other organizations are still matched. The `country` k
 
 ## Use country names in context
 
-The `country` key accepts ISO alpha-2 (`"FR"`), ISO alpha-3 (`"FRA"`), and plain country names (`"France"`). Names are resolved to ISO codes automatically:
+The `country` key accepts ISO alpha-2 (`"FR"`), ISO alpha-3 (`"FRA"`), and plain country names (`"France"`). Names are resolved to country codes automatically:
 
 ```python
 # All three of these set the same constraint:
@@ -128,6 +130,20 @@ rk.resolve("Paris", context={"country": "FR"})
 rk.resolve("Paris", context={"country": "FRA"})
 rk.resolve("Paris", context={"country": "France"})
 ```
+
+The country itself matches too, so a column of country names can keep its column of codes as context. `parent_ids` accepts only what is inside the parent:
+
+```python
+rk.resolve_id("Russia", context={"country": "RU"})
+# 'country/RUS'
+
+rk.resolve_id("Russia", context={"parent_ids": ["country/RUS"]})
+# 'org/oecd:agency:RUS:1' (the aid agency listed as "Russia")
+```
+
+The text must be a whole name or a code of the country, with at most one wrong letter. "Guinea" with `{"country": "GW"}` gives no match, although Guinea-Bissau contains the word.
+
+When a country and a place inside it have the same name, such as Luxembourg, the country is returned. Add `entity_types` to get the place, for example `{"country": "LU", "entity_types": {"geo.admin1"}}`.
 
 An ambiguous or unrecognized country name raises `ValueError` with a did-you-mean suggestion:
 

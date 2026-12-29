@@ -13,15 +13,56 @@ Call site::
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.core.api.output_spec import UNSET
+from resolvekit.core.errors import ResolverError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model.crosswalk import Crosswalk
 
 _REGISTERED: bool = False
+
+
+def _rebuildable(error: ResolverError) -> ResolverError:
+    """Return a copy of *error* that Polars can recreate from a message.
+
+    Polars adds the expression to the message and calls the class of the error with
+    it. The arguments of several classes are not a message.
+    """
+    original = type(error)
+
+    def initialize(self: ResolverError, message: str) -> None:
+        Exception.__init__(self, message)
+        self.__dict__.update(vars(error))
+
+    def reduce(self: ResolverError) -> tuple[object, ...]:
+        restore, (_, args), *state = original.__reduce__(self)
+        return (restore, (original, args), *state)
+
+    copy = type(
+        original.__name__,
+        (original,),
+        {
+            "__init__": initialize,
+            "__reduce__": reduce,
+            "__module__": original.__module__,
+        },
+    )
+    return copy(str(error))
+
+
+@contextmanager
+def _errors_for_polars() -> Iterator[None]:
+    try:
+        yield
+    except ResolverError as error:
+        raise _rebuildable(error) from error
 
 
 def register() -> None:
@@ -63,11 +104,14 @@ def register() -> None:
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
-            not_found: str = "null",
+            not_found: Literal["null", "raise"] = "null",
+            fill_value: str | None = None,
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
+            timeout: float | None = None,
         ) -> pl.Expr:
             """Resolve column values and pivot to a code or attribute.
 
@@ -94,49 +138,94 @@ def register() -> None:
                     entries at construction. It copies materialized columns. Mutable
                     objects inside hints remain shared.
                 from_system: Force code-system for lookup.
-                not_found: ``"null"`` (default), ``"raise"``, or sentinel.
+                not_found: ``"null"`` (default) or ``"raise"``.
+                fill_value: String to write in rows without a match.
                 on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
                     Controls what happens when a per-row resolution raises an
                     unexpected error.  ``"raise"`` propagates the exception;
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input string.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                crosswalk: Reviewed mappings that bypass resolution. Not supported
+                    together with per-row context. See :func:`resolvekit.bulk`.
                 min_tier: Weakest kind of match to accept: ``"exact"``,
                     ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
                 prefer_types: Entity types that break a tie. See
                     :func:`resolvekit.bulk`.
+                timeout: Time budget in seconds for each batch that Polars passes
+                    in. That is the whole column, or one group in a grouped or
+                    windowed expression. The clock starts when the batch runs.
+                    See :func:`resolvekit.bulk`.
 
             Returns:
                 Polars ``Expr`` of pivot values.
             """
             from resolvekit._convenience import _get_default
-            from resolvekit.core.api._pivot import validate_scalar_pivot
+            from resolvekit.core.api._pivot import (
+                _NON_SCALAR_PIVOTS,
+                validate_scalar_pivot,
+            )
             from resolvekit.core.api.bulk.native import (
                 _is_per_row_value,
                 _to_plain_list,
             )
-            from resolvekit.core.api.bulk.rows import _validate_row_policies
-            from resolvekit.core.api.output_spec import compile_output_spec
+            from resolvekit.core.api.bulk.rows import (
+                _check_crosswalk_context,
+                _context_has_per_row_value,
+                _validate_row_policies,
+            )
             from resolvekit.core.api.query.context import _validate_context_keys
-            from resolvekit.core.api.query.match_policy import match_policy_options
+            from resolvekit.core.api.query.match_policy import (
+                CallSite,
+                match_policy_options,
+                warnings_at,
+            )
+            from resolvekit.core.catalogue.options import check_timeout
+            from resolvekit.core.errors import (
+                UnknownCodeSystemError,
+                UnknownOutputError,
+            )
+            from resolvekit.core.model.entity_attributes import (
+                is_fixed_output,
+                validate_pivot_target,
+            )
 
             # Raise configuration errors directly, before Polars can wrap them.
-            _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
+            _validate_row_policies(
+                on_error=on_error,
+                on_ambiguous=on_ambiguous,
+                not_found=not_found,
+                fill_value=fill_value,
+            )
             match_policy_options(min_tier, prefer_types)
+            if timeout is not None:
+                check_timeout(timeout)
+            if _context_has_per_row_value(context):
+                _check_crosswalk_context(crosswalk)
             resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
-                compile_output_spec(to, "auto", known_systems=resolver.code_systems())
+                resolver._compile_output(to, "auto")
             else:
-                validate_scalar_pivot(
-                    to, available_code_systems=resolver.code_systems()
-                )
+                validate_pivot_target(to)
+                if to in _NON_SCALAR_PIVOTS:
+                    validate_scalar_pivot(
+                        to, available_code_systems=resolver.code_systems()
+                    )
+                try:
+                    resolver._compile_output(to, "auto")
+                except UnknownOutputError as exc:
+                    if is_fixed_output(to):  # a malformed name token
+                        raise
+                    # bulk() raises this type for one unknown name.
+                    raise UnknownCodeSystemError(to, exc.available) from None
             domains = list(domain) if isinstance(domain, list) else domain
             resolver._validate_lookup_options(domains, from_system)
 
             # Capture bindings now. Country lookups and row validation stay
             # inside bulk dispatch at collection time.
             source = self._expr
+            site = CallSite.of_caller()
             fields: dict[str, str] = {}
             bindings: dict[str, Any] = {}
             if isinstance(context, dict):
@@ -173,21 +262,25 @@ def register() -> None:
                         key: series.struct.field(name) for key, name in fields.items()
                     }
 
-                result = resolver.bulk(
-                    values=values.to_list(),
-                    to=to,
-                    output="series",
-                    domain=domains,
-                    context=batch_context,
-                    from_system=from_system,
-                    not_found=not_found,
-                    on_error=on_error,
-                    on_ambiguous=on_ambiguous,
-                    min_tier=min_tier,
-                    prefer_types=prefer_types,
-                )
-                if on_error == "keep":
-                    result = [None if value is None else str(value) for value in result]
+                with warnings_at(site), _errors_for_polars():
+                    result = resolver.bulk(
+                        values=values.to_list(),
+                        to=to,
+                        output="series",
+                        domain=domains,
+                        context=batch_context,
+                        from_system=from_system,
+                        not_found=not_found,
+                        fill_value=fill_value,
+                        on_error=on_error,
+                        on_ambiguous=on_ambiguous,
+                        crosswalk=crosswalk,
+                        min_tier=min_tier,
+                        prefer_types=prefer_types,
+                        timeout=timeout,
+                    )
+                # Attributes and kept inputs can have any type.
+                result = [None if value is None else str(value) for value in result]
                 return pl.Series(values=result, dtype=pl.String)
 
             # Keep the whole input, including a multi-chunk column under

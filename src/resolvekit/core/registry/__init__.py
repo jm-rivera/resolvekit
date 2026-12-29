@@ -39,6 +39,13 @@ class RoutingHints(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     type_prefixes: list[str] = Field(default_factory=list)
+    holds_other_types: bool = Field(
+        default=False,
+        description=(
+            "Whether the pack accepts records of any entity type, so that "
+            "type_prefixes does not list all it can hold."
+        ),
+    )
     supported_languages: list[str] | None = Field(default=None)
     keywords: list[str] = Field(default_factory=list)
     scoring_fn: PackScoringFn | None = Field(
@@ -145,8 +152,7 @@ class DomainPack(Protocol):
 
         Used by Resolver.resolve() and Resolver.resolve_explained() to
         disambiguate AMBIGUOUS results where exactly one of the top-2
-        candidates is a group entity. Also enumerated by
-        Resolver.known_groups(). Return an empty frozenset to opt out.
+        candidates is a group entity. Return an empty frozenset to opt out.
 
         Populate this when your domain has entities that *aggregate* other
         entities (e.g. a country group like G7, an alliance like NATO) —

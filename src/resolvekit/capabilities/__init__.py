@@ -17,6 +17,7 @@ from resolvekit.capabilities._profile import (
     Feature,
     MatcherProfile,
     ResolverProfile,
+    ResolverSettings,
 )
 
 __all__ = [
@@ -34,4 +35,5 @@ __all__ = [
     "MatcherProfile",
     "PreferTypes",
     "ResolverProfile",
+    "ResolverSettings",
 ]

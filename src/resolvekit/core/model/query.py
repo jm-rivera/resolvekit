@@ -54,7 +54,8 @@ class ResolutionContext(BaseModel):
     Attributes:
         as_of: Point-in-time for temporal validity checks
         entity_types: Entity type hints (e.g., {"geo.country", "geo.admin1"})
-        parent_ids: Parent/container entity hints
+        parent_ids: IDs of containers. A group, a region or a container in your own
+            data can also be given by its name
         country: ISO 3166-1 country code hint — alpha-2 or alpha-3 (useful for geo + org)
         languages: Preferred languages for name matching
         attributes: Escape hatch for domain-specific attributes (use sparingly)
@@ -74,6 +75,7 @@ class ResolutionContext(BaseModel):
         description=(
             "ISO 3166-1 country code hint — alpha-2 (e.g. 'US') or"
             " alpha-3 (e.g. 'USA'). Stored uppercased; length disambiguates the form."
+            " Accepts the country itself and the places inside it."
         ),
     )
     languages: list[str] | None = Field(default=None, description="Preferred languages")

@@ -3,6 +3,7 @@
 A type that no loaded module has, in ``prefer_types`` or ``context``, warns.
 """
 
+import json
 import re
 import sqlite3
 import warnings
@@ -248,8 +249,8 @@ def test_full_text_match_needs_the_fts_tier(resolver):
     assert resolver.resolve_id(FULL_TEXT, min_tier="exact") is None
 
 
-def test_developing_countries_is_not_an_exact_match(resolver):
-    text = "Developing Countries"
+def test_a_group_name_without_countries_is_not_an_exact_match(resolver):
+    text = "Landlocked Developing"
     assert resolver.resolve_id(text) is not None
     assert resolver.resolve_id(text, min_tier="exact") is None
 
@@ -273,6 +274,13 @@ def _candidate(entity_id, tier, *, corrected=False, entity_type=None):
 def _decision(status, *candidates, **fields):
     fields.setdefault("match_tier", candidates[0].match_tier if candidates else None)
     return ResolutionResult(status=status, candidates=candidates, **fields)
+
+
+def _assert_refused(result, tier, *entity_ids):
+    [rule] = result._applied_rules
+    assert 'min_tier="exact"' in rule
+    assert f"tier {tier}" in rule
+    assert all(entity_id in rule for entity_id in entity_ids)
 
 
 def _apply(result, **rules):
@@ -300,18 +308,20 @@ def test_ambiguous_result_keeps_only_accepted_candidates(tier, left):
     assert result.is_ambiguous, "a single survivor must not be promoted"
     assert [c.entity_id for c in result.candidates] == left
     assert result.match_tier is MatchTier.EXACT_NAME
+    assert result._applied_rules == (), "the outcome is still ambiguous"
 
 
 def test_ambiguous_result_without_accepted_candidates_is_no_match():
     decision = _decision(
         ResolutionStatus.AMBIGUOUS,
-        _candidate("c", MatchTier.FTS),
-        _candidate("d", MatchTier.FUZZY),
+        _candidate("org/d", MatchTier.FUZZY),
+        _candidate("org/c", MatchTier.FTS),
         reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
     )
     result = _apply(decision, min_tier="exact")
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
+    _assert_refused(result, "fts", "org/c", "org/d")
 
 
 @pytest.mark.parametrize(
@@ -333,14 +343,15 @@ def test_cut_off_evidence_that_could_hold_a_match_stays_open(cut_off, tier, stat
     result = _apply(decision, min_tier=tier)
     assert result.status is status
     assert result.candidates == ()
+    assert bool(result._applied_rules) is (status is ResolutionStatus.NO_MATCH)
 
 
 def test_dropped_winner_does_not_hand_over_to_a_runner_up():
     decision = _decision(
         ResolutionStatus.RESOLVED,
-        _candidate("d", MatchTier.FUZZY),
+        _candidate("org/d", MatchTier.FUZZY),
         _candidate("a", MatchTier.EXACT_NAME),
-        entity_id="d",
+        entity_id="org/d",
         confidence=0.9,
         reasons=(ReasonCode.FUZZY_MATCH,),
     )
@@ -348,6 +359,7 @@ def test_dropped_winner_does_not_hand_over_to_a_runner_up():
     assert result.is_ambiguous
     assert result.entity_id is None
     assert [c.entity_id for c in result.candidates] == ["a"]
+    _assert_refused(result, "fuzzy", "org/d")
 
 
 @pytest.mark.parametrize(
@@ -381,7 +393,22 @@ def test_near_miss_suggestions_below_the_tier_are_dropped():
     )
     result = _apply(decision, min_tier="exact")
     assert (result.candidates, result.confidence) == ((), None)
-    assert result.reasons == decision.reasons
+    assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
+    assert result._applied_rules == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Aviation", ReasonCode.PARTIAL_NAME),
+        ("Germnyy", ReasonCode.WEAK_SPELLING_CORRECTION),
+    ],
+)
+def test_refused_match_below_the_tier_reports_the_tier(resolver, text, reason):
+    assert resolver.resolve(text, as_result=True).reasons == (reason,)
+    strict = resolver.resolve(text, as_result=True, min_tier="exact")
+    assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
+    assert strict.candidates == ()
 
 
 # ----------------------------------------------------------------------
@@ -491,9 +518,9 @@ def test_bulk_per_row_context(resolver):
 
 
 def test_bulk_not_found_policy_sees_the_abstention(resolver):
-    assert resolver.bulk(values=[TYPO], to="iso3", min_tier="exact", not_found="?") == [
-        "?"
-    ]
+    assert resolver.bulk(
+        values=[TYPO], to="iso3", min_tier="exact", fill_value="?"
+    ) == ["?"]
 
 
 def test_crosswalk_entries_are_the_callers_own_decision(resolver):
@@ -526,8 +553,16 @@ def test_module_functions_and_accessors(resolver):
         assert out["c"].to_list() == ["FRA", None]
 
 
-@pytest.mark.parametrize("text", [TYPO, FULL_TEXT, "France", "Congo"])
-def test_explain_describes_the_underlying_decision(resolver, text):
+@pytest.mark.parametrize(
+    ("text", "refused"),
+    [
+        (TYPO, ("country/FRA", "fuzzy")),
+        (FULL_TEXT, ("country/MLI", "fts")),
+        ("France", None),
+        ("Congo", None),
+    ],
+)
+def test_explain_describes_the_underlying_decision(resolver, text, refused):
     default = resolver.resolve(text, as_result=True)
     results = [
         resolver.resolve(text, as_result=True, min_tier="exact"),
@@ -541,6 +576,17 @@ def test_explain_describes_the_underlying_decision(resolver, text):
             pytest.fail(str(error))
         assert card.entity_id == default.entity_id
         assert card.status == default.status
+        if refused is None:
+            assert card.applied_rules == []
+            continue
+        [rule] = card.applied_rules
+        for part in ('min_tier="exact"', *refused):
+            assert part in rule
+            assert part in card.as_text()
+            assert part in card.as_markdown()
+        assert refused[0] in card._repr_html_()
+        assert json.loads(card.as_json())["applied_rules"] == [rule]
+    assert default.explain().applied_rules == []
 
 
 @pytest.mark.parametrize(
@@ -578,7 +624,10 @@ def test_invalid_tier_raises_on_every_entry_point(resolver, value, hint):
     ],
 )
 def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provider):
-    assert resolver.resolve(name, as_result=True).is_ambiguous
+    tied = resolver.resolve(name, as_result=True)
+    assert tied.is_ambiguous
+    assert tied.explain().applied_rules == []
+    beaten = {c.entity_id for c in tied.candidates} - {provider}
     for types in (PROVIDER, [PROVIDER], {PROVIDER}):
         result = resolver.resolve(
             name, as_result=True, prefer_types=types, min_tier="exact"
@@ -587,7 +636,13 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
         assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
         assert result.match_tier is MatchTier.EXACT_NAME
         assert provider in {c.entity_id for c in result.candidates}
-        assert result.explain().status is ResolutionStatus.AMBIGUOUS
+        card = result.explain()
+        assert card.status is ResolutionStatus.AMBIGUOUS
+        [rule] = card.applied_rules
+        for part in (f'prefer_types="{PROVIDER}"', provider, *beaten):
+            assert part in rule
+    [row] = resolver.bulk(values=[name], to=None, prefer_types=PROVIDER).source
+    assert row.explain().applied_rules == [rule]
     assert resolver.resolve_id(name, prefer_types=[PROVIDER]) == provider
     assert resolver.bulk(
         values=[name], to="oecd:provider", prefer_types=[PROVIDER]
@@ -755,6 +810,8 @@ class TestUnmatchableContext:
             (ResolutionContext(entity_types=frozenset({"geo.city"})), "geo.cities"),
             ({"parent_ids": ["country/XXX"]}, "'country/XXX'"),
             (ResolutionContext(parent_ids=["country/XXX"]), "'country/XXX'"),
+            ({"country": "ZZ"}, "'ZZ'"),
+            ({"country": "XXX"}, "'XXX'"),
         ],
     )
     def test_warning_names_the_value(self, countries, context, named) -> None:
@@ -768,6 +825,7 @@ class TestUnmatchableContext:
         [
             {"entity_types": {"geo.country"}},
             {"country": "France"},
+            {"country": "FRA"},
             {"parent_ids": ["country/FRA"]},
             # Countries link to this group, and no loaded module describes it.
             {"parent_ids": ["groups/OECD"]},
@@ -778,8 +836,46 @@ class TestUnmatchableContext:
         assert _context_warnings(call) == []
         assert _context_warnings(call) == []
 
+    @pytest.mark.parametrize(
+        ("name", "entity_id"),
+        [
+            ("Kosovo", "country/XKS"),
+            ("British Antarctic Territory", "country/ATB"),
+            ("Dronning Maud Land", "country/ATN"),
+            ("Metropolitan France", "country/FXX"),
+        ],
+    )
+    def test_named_country_without_an_alpha_2_code_is_selected(
+        self, countries, name, entity_id
+    ) -> None:
+        found = []
+
+        def call() -> None:
+            for text in (name, "Kenya"):
+                found.append(countries.resolve_id(text, context={"country": name}))
+
+        assert _context_warnings(call) == []
+        assert found == [entity_id, None]
+
+    def test_named_country_without_any_iso_code_is_silent(self) -> None:
+        with Resolver.from_records(
+            [{"id": "ATL", "name": "Atlantis"}],
+            domain="geo",
+            name="name",
+            id="id",
+            entity_type="geo.country",
+            cache=False,
+            warm=False,
+        ) as own:
+            found = []
+            call = lambda: found.append(  # noqa: E731 - one call
+                own.resolve("Atlantis", context={"country": "Atlantis"}, as_result=True)
+            )
+            assert _context_warnings(call) == []
+            assert found[0].is_resolved
+
     def test_store_failure_is_left_to_the_pipeline(self) -> None:
-        context = ResolutionContext(parent_ids=["country/XXX"])
+        context = ResolutionContext(parent_ids=["country/XXX"], country="ZZ")
 
         def fail() -> None:
             raise sqlite3.OperationalError("disk I/O error")
@@ -797,11 +893,37 @@ class TestUnmatchableContext:
                             _SURFACES[surface](broken, context)
 
                 assert _context_warnings(query) == []
-            # The failed check did not record the parent as found.
-            (message,) = _context_warnings(
+            # The failed check did not record the parent or the code as found.
+            parent, country = _context_warnings(
                 lambda: broken.resolve("France", context=context)
             )
-            assert "'country/XXX'" in message
+            assert "'country/XXX'" in parent
+            assert "'ZZ'" in country
+
+    @pytest.mark.parametrize(
+        ("module_ids", "count"),
+        [
+            (["org.governments"], 0),
+            (["geo.regions"], 0),
+            (["geo.countries"], 1),
+            (["org.governments", "geo.countries"], 1),
+        ],
+    )
+    def test_unknown_country_warns_only_beside_countries(
+        self, module_ids, count
+    ) -> None:
+        with Resolver.from_modules(module_ids=module_ids, warm=False) as resolver:
+            plain = resolver.resolve("France", as_result=True)
+            hinted = []
+            caught = _context_warnings(
+                lambda: hinted.append(
+                    resolver.resolve(
+                        "France", context={"country": "ZZ"}, as_result=True
+                    )
+                )
+            )
+        assert len(caught) == count
+        assert hinted[0].entity_id == plain.entity_id
 
     def test_catalogue_is_read_once(self, monkeypatch) -> None:
         reads = []
@@ -876,11 +998,12 @@ class TestUnmatchableContext:
         ) as fresh:
             reads = []
             store = fresh.store_for_domain("geo")
-            for method in ("get_entity", "get_reverse_relations"):
+            for method in ("get_entity", "get_reverse_relations", "lookup_code"):
                 monkeypatch.setattr(store, method, lambda *_, **__: reads.append(1))
             context = ResolutionContext(
                 parent_ids=["country/XXX", "country/YYY"],
                 entity_types=frozenset({"geo.city"}),
+                country="ZZ",
             )
             assert _context_warnings(lambda: call(fresh, context)) == []
         assert reads == []

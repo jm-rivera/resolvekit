@@ -12,11 +12,10 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.core.api.output_spec import UNSET, apply_output
+from resolvekit.core.api.output_spec import UNSET, apply_output, apply_target
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import _resolution_error
 from resolvekit.core.model import MatchTier, ResolutionStatus
-from resolvekit.core.model.entity_attributes import dispatch_pivot
 
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
@@ -55,16 +54,21 @@ def _apply_to(
 ) -> Any:
     """Fetch entity and apply an explicit ``to=`` pivot.
 
-    Returns ``None`` when the entity is missing or the entity lacks the
-    requested output value.  Raises for programming errors (invalid ``to=``
-    type, unknown code system) consistent with :func:`dispatch_pivot`.
+    Returns ``None`` when the entity is missing. Otherwise follows the rules of
+    :func:`apply_target` for a single value, as ``resolve(to=)`` does.
     """
     if to is None:
         return entity_id
     entity = _entity_for_hit(resolver, entity_id, pack_id)
     if entity is None:
         return None
-    return dispatch_pivot(entity, to)
+    return apply_target(
+        entity,
+        to,
+        scalar=True,
+        known_systems=resolver.code_systems(),
+        known_attributes=resolver._attribute_names,
+    )
 
 
 def _candidate_identity(
@@ -73,6 +77,7 @@ def _candidate_identity(
     *,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
+    deadline: float | None,
 ) -> tuple[str | None, str] | None:
     """Return the candidate's ID and the pack selected for a label.
 
@@ -83,11 +88,11 @@ def _candidate_identity(
     """
     if "/" in candidate:
         return None, candidate
-    if domains is None and context is None:
+    if domains is None and context is None and deadline is None:
         result = resolver._resolve_label(candidate)
     else:
         result = resolver._resolve_label(
-            candidate, normalized_domain=domains, context=context
+            candidate, normalized_domain=domains, context=context, deadline=deadline
         )
     if result.status == ResolutionStatus.ERROR:
         raise _resolution_error(candidate, result)
@@ -183,6 +188,7 @@ def _snap_dispatch(
     domain: str | list[str] | None,
     context: ResolutionContext | None,
     output_spec: OutputSpec | None = None,
+    deadline: float | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.snap()`` and ``resolvekit.snap()``.
 
@@ -191,8 +197,8 @@ def _snap_dispatch(
     - ``to is UNSET`` and *output_spec* is set → fetch entity, apply the
       compiled output chain via :func:`apply_output` (``scalar=True``).
     - ``to is UNSET`` and no spec → return ``best.entity_id`` (legacy behavior).
-    - Explicit ``to`` value (including ``None``) → today's ``dispatch_pivot``
-      path; ``None`` returns ``entity_id``.
+    - Explicit ``to`` value → that output of the entity, read by
+      :func:`apply_target`; ``None`` returns ``entity_id``.
 
     Args:
         resolver: The resolver instance to search and fetch entities from.
@@ -208,10 +214,15 @@ def _snap_dispatch(
         context: Optional resolution context.
         output_spec: Compiled ``OutputSpec`` from the resolver's default
             output configuration.  Ignored when *to* is not ``UNSET``.
+        deadline: Monotonic time by which the match must be found.
 
     Returns:
         The closest matching candidate, pivoted according to the active
         output path, or ``None`` when below threshold or entity is missing.
+
+    Raises:
+        ResolutionError: If the lookup of a candidate label fails or times out.
+        TimeoutError: If a search passes *deadline*.
     """
     # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
     # Unresolvable labels are silently dropped; an empty result returns None early.
@@ -219,7 +230,11 @@ def _snap_dispatch(
     candidate_set = frozenset(
         eid
         for c in dict.fromkeys(candidates)
-        if (eid := _candidate_identity(resolver, c, domains=domains, context=context))
+        if (
+            eid := _candidate_identity(
+                resolver, c, domains=domains, context=context, deadline=deadline
+            )
+        )
         is not None
     )
     if not candidate_set:
@@ -237,6 +252,7 @@ def _snap_dispatch(
         context=context,
         allowed_identities=candidate_set,
         with_records=False,
+        deadline=deadline,
     )
     best = None
     unrestricted: list[CandidateSummary] | None = None
@@ -258,6 +274,7 @@ def _snap_dispatch(
                     domain=domain,
                     context=context,
                     with_records=False,
+                    deadline=deadline,
                 )
             if not _is_plausible(
                 resolver,
@@ -273,7 +290,7 @@ def _snap_dispatch(
     if best is None:
         return None
 
-    # Explicit to= (including None) → dispatch_pivot path.
+    # Explicit to=, including None.
     if to is not UNSET:
         return _apply_to(resolver, best.entity_id, to, pack_id=best.pack_id)
 

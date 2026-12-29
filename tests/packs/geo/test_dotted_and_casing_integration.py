@@ -146,7 +146,7 @@ _ORGS = [
     ("orsk", "ORSK"),
     ("relief", "World Relief Office"),
     ("trees", "World Forest Office"),
-    ("friends", "Republic of France Friends"),
+    ("friends", "Republic of France Group"),
 ]
 # An acronym matches at a weaker tier than a name.
 _ACRONYMS = {"relief": "OSTRA", "trees": "PINE"}
@@ -388,6 +388,18 @@ def test_place_yields_only_to_a_match_the_rules_accept(
     again = with_orgs.resolve(text, as_result=True, **rules)
     [row] = with_orgs.bulk(values=[text], to=None, output="record", **rules).source
     assert list(again.candidates) == list(row.candidates) == found
+
+    default = with_orgs.resolve(text, as_result=True)
+    applied = result.explain().applied_rules
+    if (result.status, result.entity_id) == (default.status, default.entity_id):
+        assert applied == []
+        return
+    [(rule, value)] = rules.items()
+    [line] = applied
+    assert f'{rule}="{value}"' in line
+    losers = [default.entity_id] if default.is_resolved else ["org/desa1", "org/desa2"]
+    for entity_id in (*losers, expected or "geo/orsk"):
+        assert entity_id in line
 
 
 def test_error_candidates_stay_out_of_the_cache(with_orgs):

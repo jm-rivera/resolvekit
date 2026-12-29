@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.errors import AmbiguousResolutionError
+from resolvekit.core.errors import AmbiguousResolutionError, OutputMissingError
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.evals._execution.collections import (
@@ -154,6 +154,8 @@ def _observe_projection(
             )
             return observed.model_copy(update={"projection_issue": issue})
         return observed.model_copy(update={"projection_evidence": capture(value)})
+    except OutputMissingError:
+        return observed.model_copy(update={"projection_evidence": capture(None)})
     except AmbiguousResolutionError:
         return observed.model_copy(
             update={

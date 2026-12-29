@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
@@ -17,6 +17,7 @@ from resolvekit.core.engine.interfaces import (
     DecisionPolicy,
     PipelineResult,
 )
+from resolvekit.core.engine.loaded_groups import LoadedGroups
 from resolvekit.core.engine.name_lookup import has_user_alias_hit, holds_exact_name
 from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
@@ -69,14 +70,24 @@ MAX_AMBIGUOUS_CANDIDATES: Final[int] = 5
 _LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
 
 
+# Reasons for refusing the best match
+_REJECTIONS: Final = frozenset(
+    {ReasonCode.WEAK_SPELLING_CORRECTION, ReasonCode.PARTIAL_NAME}
+)
+
+
 def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
     """Whether the query as typed is a code or name of the match."""
     return match.match_tier in EXACT_TIERS and not match.is_spelling_correction
 
 
 def _is_rejected(result: ResolutionResult) -> bool:
-    """Whether the best match is a spelling correction of text that is too short."""
-    return ReasonCode.WEAK_SPELLING_CORRECTION in result.reasons
+    """Whether the best match cannot be the answer, though it competes.
+
+    It corrects the spelling of text that is too short, or the text is only part of
+    its name.
+    """
+    return not _REJECTIONS.isdisjoint(result.reasons)
 
 
 def _matched_id(result: ResolutionResult) -> str | None:
@@ -133,7 +144,7 @@ class MultiPackRunner:
     1. Routes query to target pack(s)
     2. Runs each pack's pipeline
     3. Merges results across packs
-    4. Returns best result or AMBIGUOUS
+    4. Returns best result or AMBIGUOUS, or ERROR if a pack's pipeline failed
     """
 
     def __init__(
@@ -147,6 +158,7 @@ class MultiPackRunner:
         pack_code_normalizers: dict[str, Normalizer] | None = None,
         *,
         use_prepared_normalization: bool = False,
+        group_publishers: Mapping[str, str] | None = None,
     ) -> None:
         """Initialize MultiPackRunner.
 
@@ -160,6 +172,8 @@ class MultiPackRunner:
             pack_code_normalizers: Per-pack code normalizers (``merge_normalizer`` from
                 each pack) used by ``normalize_code_value`` to match the builder's
                 normalization at query time.
+            group_publishers: Name to give as the publisher of the groups in each
+                pack's user data. None gives the pack IDs.
 
         Raises:
             ValueError: If a pack has no corresponding store configured
@@ -173,6 +187,8 @@ class MultiPackRunner:
         self._use_prepared_normalization = use_prepared_normalization
         self._pack_code_normalizers: dict[str, Normalizer] = pack_code_normalizers or {}
         self._confidence_bands: dict[str, ConfidenceBand] = {}
+
+        self.groups = LoadedGroups(stores, publishers=group_publishers)
 
         # Pre-build runners for each pack
         self._runners: dict[str, PipelineRunner] = {}
@@ -213,6 +229,7 @@ class MultiPackRunner:
                 type_prefixes=type_prefixes,
                 country_relation_prefixes=country_relation_prefixes,
                 country_scoped_type_prefixes=country_scoped_type_prefixes,
+                groups=self.groups,
             )
             scorer = pack.scorer
             if scorer is not None and scorer.confidence_band is not None:
@@ -245,17 +262,6 @@ class MultiPackRunner:
         """Describe the same policy instances that make runtime decisions."""
         return {key: runner._decision_policy for key, runner in self._runners.items()}
 
-    def apply_confidence_threshold(
-        self, *, threshold: float, pack_ids: frozenset[str] | None = None
-    ) -> bool:
-        """Override supported policies in the selected packs, or all packs."""
-        results = [
-            runner.apply_confidence_threshold(threshold=threshold)
-            for key, runner in self._runners.items()
-            if pack_ids is None or key in pack_ids
-        ]
-        return any(results)
-
     @property
     def trace_sink(self) -> TraceSink:
         """Return the trace sink for event collection."""
@@ -285,15 +291,30 @@ class MultiPackRunner:
         """Fetch multiple entities by ID; missing IDs are omitted from the result."""
         return self._view.bulk_get_entities(entity_ids)
 
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the type of each entity ``bulk_get_entities`` would return."""
+        return self._view.entity_types_by_id(entity_ids)
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the name of each entity ``bulk_get_entities`` would return."""
+        return self._view.canonical_names_by_id(entity_ids)
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+
+        Entities without such a code are left out.
+        """
+        return self._view.codes_by_id(entity_ids, system)
+
     def normalize_code_value(
         self, system: str, value: str, *, pack_filter: frozenset[str] | None = None
     ) -> str:
         """Normalize *value* for *system* using the owning pack's code normalizer.
 
         Walks the in-scope packs (``pack_filter`` when provided, otherwise all
-        loaded packs) and returns the normalization from the first pack whose
-        ``available_code_systems`` declares *system*.  Falls back to
-        ``BaseNormalizer().normalize_code`` when no pack owns the system.
+        loaded packs) in loading order and returns the normalization from the
+        first pack whose ``available_code_systems`` declares *system*.  Falls
+        back to ``BaseNormalizer().normalize_code`` when no pack owns the system.
 
         This mirrors how ``pack_normalizers`` wires the text normalizer through
         the runner — the code normalizer is resolved per-domain so that
@@ -308,12 +329,8 @@ class MultiPackRunner:
         Returns:
             Normalized code value ready for a single ``lookup_code`` call.
         """
-        candidate_ids = (
-            pack_filter if pack_filter is not None else frozenset(self._runners)
-        )
-        for pack_id in candidate_ids:
-            runner = self._runners.get(pack_id)
-            if runner is None:
+        for pack_id, runner in self._runners.items():
+            if pack_filter is not None and pack_id not in pack_filter:
                 continue
             if system in runner.available_code_systems:
                 normalizer = self._pack_code_normalizers.get(pack_id)
@@ -426,7 +443,9 @@ class MultiPackRunner:
                 before entering a pack's runner.
 
         Returns:
-            ResolutionResult with explicit status (RESOLVED, AMBIGUOUS, NO_MATCH, or ERROR)
+            ResolutionResult with explicit status (RESOLVED, AMBIGUOUS, NO_MATCH, or ERROR).
+            The status is ERROR if any pack that ran returned ERROR, whatever the
+            other packs found.
         """
         return self._run(
             query, context, trace_sink=trace_sink, deadline=deadline
@@ -634,8 +653,12 @@ class MultiPackRunner:
                 result._pack_failures = tuple(failures)
                 return PipelineResult(result=result, candidates=candidates)
 
+            if _names_in is not None:
+                named = routed
+            elif query.domains:
+                routed, named = self._split_by_shape(query, context, routed)
             answered = {result.entity_id for result in results.values()}
-            for pack_id in named if _names_in is None else routed:
+            for pack_id in named:
                 result = results.get(pack_id)
                 if (
                     result is not None
@@ -742,6 +765,23 @@ class MultiPackRunner:
                 named.append(pack_id)
         return named
 
+    def _split_by_shape(
+        self, query: Query, context: ResolutionContext, requested: list[str]
+    ) -> tuple[list[str], list[str]]:
+        """Split the packs of ``domain=`` as routing without it would.
+
+        The first list holds the packs that the shape of the text selects. The
+        second holds those that ``AutoRouter`` would have skipped.
+        """
+        unscoped = query.model_copy(update={"domains": None})
+        if not self._router_guessed(unscoped, context):
+            return requested, []
+        guessed = set(self._router.route(unscoped, context).target_packs)
+        return (
+            [pack_id for pack_id in requested if pack_id in guessed],
+            [pack_id for pack_id in requested if pack_id not in guessed],
+        )
+
     def _stands_in(
         self,
         result: ResolutionResult,
@@ -751,9 +791,9 @@ class MultiPackRunner:
     ) -> bool:
         """Whether a match only replaces the entity it is named after.
 
-        "Russia" within Russia matches no place, since a country does not contain
-        itself. The routed pack owns the name and the context ruled its entity
-        out, so the agency reported as "Russia" is not what the text means.
+        "Russia" with the country FR matches no place. The routed pack owns the
+        name and the context ruled its entity out, so the agency reported as
+        "Russia" is not what the text means.
         ``parent_ids`` asks for what belongs to the country, agencies included.
         """
         namesake = result._named_after
@@ -1060,6 +1100,11 @@ class MultiPackRunner:
     ) -> tuple[ResolutionResult, str | None]:
         """Merge results from multiple packs.
 
+        A failed pack could have held a better match or a tie, so its error is the
+        merged result. If several packs failed, the first error is returned. The
+        failure of a pack without the requested ``entity_types`` is left out when
+        another pack answered.
+
         Args:
             results: Mapping of pack_id to resolution results
             trace: Trace sink for event collection
@@ -1076,42 +1121,13 @@ class MultiPackRunner:
                 None,
             )
 
-        successful_results = self._filter_successful_results(results, trace)
-
-        # If all packs failed, return first error
-        if not successful_results:
-            first_pack_id = next(iter(results.keys()))
-            return results[first_pack_id], first_pack_id
-
-        # Single pack → return directly
-        if len(successful_results) == 1:
-            pack_id = next(iter(successful_results.keys()))
-            return successful_results[pack_id], pack_id
-
-        return self._merge_multiple_results(successful_results, context)
-
-    def _filter_successful_results(
-        self,
-        results: dict[str, ResolutionResult],
-        trace: TraceSink,
-    ) -> dict[str, ResolutionResult]:
-        """Filter out ERROR results and emit trace for failures.
-
-        Args:
-            results: All results from pack runs
-            trace: Trace sink for event collection
-
-        Returns:
-            Dict containing only non-ERROR results
-        """
-        successful = {
-            pack_id: r
-            for pack_id, r in results.items()
-            if r.status != ResolutionStatus.ERROR
-        }
-        if trace_enabled(trace):
-            failed_packs = [pack_id for pack_id in results if pack_id not in successful]
-            if failed_packs:
+        failed_packs = [
+            pack_id
+            for pack_id, result in results.items()
+            if result.status is ResolutionStatus.ERROR
+        ]
+        if failed_packs:
+            if trace_enabled(trace):
                 trace.emit(
                     TraceEvent(
                         event_type=EventType.ERROR,
@@ -1119,34 +1135,62 @@ class MultiPackRunner:
                         data={"failed_packs": failed_packs},
                     )
                 )
+            if len(failed_packs) == len(results):
+                return results[failed_packs[0]], failed_packs[0]
+            for pack_id in failed_packs:
+                if self._may_hold_types(pack_id, context):
+                    return results[pack_id], pack_id
+            results = {p: r for p, r in results.items() if p not in failed_packs}
 
-        return successful
+        # Single pack → return directly
+        if len(results) == 1:
+            pack_id = next(iter(results))
+            return results[pack_id], pack_id
+
+        return self._merge_multiple_results(results, context)
+
+    def _may_hold_types(self, pack_id: str, context: ResolutionContext) -> bool:
+        """Whether a pack can hold the requested entity types.
+
+        A type that no pack declares could be in any pack. A pack that declares no
+        types, or that it holds others, could hold any type.
+        """
+        hints = self._packs[pack_id].routing_hints
+        if (
+            not context.entity_types
+            or hints is None
+            or hints.holds_other_types
+            or not hints.type_prefixes
+        ):
+            return True
+        prefixes = {name.split(".")[0] for name in context.entity_types}
+        return not prefixes <= self.available_entity_types or not prefixes.isdisjoint(
+            hints.type_prefixes
+        )
 
     def _merge_multiple_results(
         self,
-        successful_results: dict[str, ResolutionResult],
+        results: dict[str, ResolutionResult],
         context: ResolutionContext,
     ) -> tuple[ResolutionResult, str | None]:
-        """Merge results when multiple packs succeeded.
+        """Merge results when multiple packs ran and none failed.
 
-        A pack that rejected a weak correction still competes, so its rejection
+        A pack that rejected its best match still competes, so its rejection
         does not make another pack's entity the match.
 
         Args:
-            successful_results: Results from packs that didn't error
+            results: Results of the packs, none of them an error
 
         Returns:
             Tuple of (best result or AMBIGUOUS, winning pack_id or None)
         """
         contenders = [
             (pack_id, result)
-            for pack_id, result in successful_results.items()
+            for pack_id, result in results.items()
             if result.is_resolved or result.is_ambiguous or _is_rejected(result)
         ]
         code_packs = [
-            pack_id
-            for pack_id, result in successful_results.items()
-            if result._code_out_of_scope
+            pack_id for pack_id, result in results.items() if result._code_out_of_scope
         ]
         if code_packs:
             contenders = [
@@ -1158,7 +1202,7 @@ class MultiPackRunner:
             pack_id, result = min(
                 (
                     (pack_id, result)
-                    for pack_id, result in successful_results.items()
+                    for pack_id, result in results.items()
                     if not code_packs or pack_id in code_packs
                 ),
                 key=self._near_miss_sort_key,
@@ -1311,7 +1355,9 @@ class MultiPackRunner:
             # Negative when the other pack is the more confident one.
             gap = other_neg_confidence - neg_confidence
             both_exact = _is_exact(result) and _is_exact(other)
-            if not result.is_ambiguous and other.is_ambiguous:
+            if not result.is_ambiguous and (
+                other.is_ambiguous or other._part_of_several
+            ):
                 # Only an ambiguity at least as strong can unsettle a match.
                 competes = gap <= 0
             elif tier == other_tier:
@@ -1419,7 +1465,7 @@ class MultiPackRunner:
 
         Packs take turns in order of match strength. Exact matches come first,
         so weaker hits cannot push out an entity that owns the name. A pack that
-        rejected a weak correction comes last. Up to
+        rejected its best match comes last. Up to
         MAX_CANDIDATES_PER_PACK candidates from each pack fill what is left.
 
         Args:
@@ -1569,13 +1615,12 @@ class MultiPackRunner:
             *(runner.available_code_systems for runner in self._runners.values())
         )
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        """Return all group entity types declared across loaded packs."""
-        types: set[str] = set()
-        for pack in self._packs.values():
-            types.update(getattr(pack, "group_entity_types", frozenset()))
-        return frozenset(types)
+    @cached_property
+    def available_attributes(self) -> frozenset[str]:
+        """Return the names of all entity attributes in the loaded stores."""
+        return frozenset().union(
+            *(runner.available_attributes for runner in self._runners.values())
+        )
 
     def get_reverse_relations(
         self,
@@ -1598,6 +1643,22 @@ class MultiPackRunner:
                 entity_id=entity_id, relation_type=relation_type, as_of=as_of
             )
         )
+
+    def bulk_get_reverse_relations(
+        self,
+        *,
+        entity_ids: Collection[str],
+        relation_type: str,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each entity.
+
+        Entities without any such relation are left out.
+        """
+        found = self._view.bulk_get_reverse_relations(
+            entity_ids=entity_ids, relation_type=relation_type, as_of=as_of
+        )
+        return {target_id: sorted(sources) for target_id, sources in found.items()}
 
     def get_relations_as_of(
         self,
@@ -1648,18 +1709,6 @@ class MultiPackRunner:
             return frozenset()
         return getattr(pack, "group_entity_types", frozenset())
 
-    def is_snapshot_entity(
-        self,
-        *,
-        entity_id: str,
-    ) -> bool:
-        """Return True when any store reports attributes['snapshot'] = True.
-
-        Args:
-            entity_id: Entity ID to check.
-        """
-        return self._view.is_snapshot_entity(entity_id=entity_id)
-
     def lookup_pack_id(self) -> str | None:
         """Return None — multi-pack runners do not resolve to a single pack ID."""
         return None
@@ -1667,11 +1716,8 @@ class MultiPackRunner:
     def store_for_domain(self, domain: str) -> EntityStore:
         """Return the EntityStore for *domain*.
 
-        Checks for an exact key match first, then falls back to the first store
-        whose pack ID starts with *domain* (e.g. ``"geo"`` matches ``"geo_v2"``).
-
         Args:
-            domain: Domain pack ID (e.g. ``"geo"`` or ``"org"``).
+            domain: Exact domain pack ID (e.g. ``"geo"`` or ``"org"``).
 
         Raises:
             ValueError: If *domain* is empty or no store is found for it.
@@ -1680,10 +1726,6 @@ class MultiPackRunner:
             raise ValueError("store_for_domain requires a non-empty domain pack ID")
         if domain in self._stores:
             return self._stores[domain]
-        if domain not in self._packs:
-            for pack_id, store in self._stores.items():
-                if pack_id.startswith(domain):
-                    return store
         raise ValueError(
             f"Cannot find EntityStore for domain '{domain}'. "
             f"Available packs: {list(self._stores)}"

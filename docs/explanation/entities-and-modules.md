@@ -46,7 +46,7 @@ e.code("iso_numeric")# "276"
 ```
 
 The `.codes_dict` property returns every code system as a `{system: value}`
-dict. Germany's record contains 46 entries spanning ISO, Wikidata, GND,
+dict. Germany's record contains 49 entries spanning ISO, Wikidata, GND,
 VIAF, OpenStreetMap, IOC, and many national library authority IDs:
 
 ```python
@@ -85,8 +85,9 @@ rk.entity(wikidata="Q30")        # United States
 ```
 
 !!! warning "Heads up"
-    Passing two code kwargs to `rk.entity()` raises `ValueError`. Only one
-    lookup key at a time.
+    `rk.entity()` takes one lookup key: a name, an ID or one code kwarg.
+    Passing two raises `ValueError`. A code system that no loaded pack has,
+    such as `is03=`, raises `UnknownCodeSystemError`.
 
 ## Modules and domains
 
@@ -103,7 +104,7 @@ resolvekit ships 17 modules across two domains:
 
 | Module | Entity types | Coverage |
 |---|---|---|
-| `geo.countries` | `geo.country` | Sovereign states and territories (currently 241 entities) |
+| `geo.countries` | `geo.country` | Sovereign states and territories (currently 260 entities) |
 | `geo.regions` | `geo.region`, `geo.subregion` | World Bank/UN **statistical** aggregates (LDCs, SIDS, development groups) and UN M.49 **geographic** sub-regions (Western Africa, Eastern Europe, …), IDs like `m49/155` |
 | `geo.continents` | `geo.continent` | Continental classifications |
 | `geo.continental_unions` | `geo.continental_union` | Unions with membership — EU, AU, ASEAN, and others |
@@ -141,7 +142,7 @@ same name as a provider or an agency. "UNDP" names all three. Name it in
 
 The org domain is bundled and usable offline; examples in these docs lead with
 geo, where entity coverage and multilingual matching are strongest. Per-language
-names (en, fr, es, de, ru, ja, it, pt, zh, ar) and their aliases are indexed for
+names (en, fr, es, de, ru, ja, it, pt, zh, ar, sw) and their aliases are indexed for
 countries; deeper sub-national multilingual coverage is available via the remote
 admin and cities packs where applicable.
 
@@ -169,7 +170,8 @@ rk.download("geo")          # all geo remote modules
 
 The default `Resolver.auto()` loads all installed modules except `org.channels` and routes each query
 based on entity type signals detected in the input. This is the AUTO routing
-mode. You don't specify which module to use; the router does it.
+mode. You don't specify which module to use; the router does it. Pass
+`domain="geo"` or `domain="org"` to search only that domain.
 
 ```python
 rk.resolve_id("United States")  # routes to geo.countries -> "country/USA"
@@ -209,22 +211,23 @@ r.domains  # ['geo']
 
 ## Group membership
 
-Membership is modeled as `member_of` edges in the entity graph. Three methods
-on `Resolver` surface them: `members_of`, `is_member`, and `known_groups`.
+`group()` returns the members of a published group, and `groups()` lists the
+groups. Both read a catalogue that ships with the package. It records who
+publishes each list, its edition, and the dates of each member.
 
 ```python
-r = rk.default()
-r.members_of("EU")          # 27 entity IDs: ['country/AUT', 'country/BEL', ...]
-r.is_member("Germany", "EU")  # True
+rk.group("EU").countries()    # 27 entity IDs: ['country/AUT', 'country/BEL', ...]
+rk.group("EU").contains("France")    # True
+rk.groups("Africa")           # one row for each publisher's definition
 ```
 
-For the full explanation — edge direction, time-aware validity, and snapshot
-groups — see [The entity graph](knowledge-graph.md). For query recipes see
-[Resolve group membership](../how-to/resolve-group-membership.md).
+`member_of` links in your own data add groups, or add members to a published
+one. For recipes, see
+[Work with country groups](../how-to/resolve-group-membership.md).
 
 ## What the entity graph powers
 
-The same graph that backs group membership also drives three other features:
+The graph drives three features:
 
 - **Containment queries** — `Resolver.within()` walks `contained_in` edges to
   return every entity inside a region, continent, or UN M.49 sub-region; see

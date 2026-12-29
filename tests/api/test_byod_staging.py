@@ -1,5 +1,6 @@
 """BYOD cache equivalence, effective overlay vocabulary, and staged recipes."""
 
+import math
 from datetime import date
 from pathlib import Path
 
@@ -8,7 +9,6 @@ import pytest
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import (
     ConfidenceThreshold,
-    DefaultMatching,
     ExactMatching,
 )
 from resolvekit.core import overlay_loader
@@ -194,10 +194,22 @@ def test_nullable_id_and_scalar_date_agree_between_cached_and_private_builds(
 def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
     with GenericDataPackBuilder(tmp_path / "overlay") as writer:
         writer.create_database()
-        writer.add_entity("custom/hidden", "custom", "Hidden", "hidden")
+        writer.add_entity(
+            "custom/hidden",
+            "custom",
+            "Hidden",
+            "hidden",
+            attrs={"fleet": 7, "load": math.nan},
+        )
         writer.add_code("custom/hidden", "reg", "R17", "r17")
         if visible:
-            writer.add_entity("custom/0", "custom", "Visible", "visible")
+            writer.add_entity(
+                "custom/0",
+                "custom",
+                "Visible",
+                "visible",
+                attrs={"fleet": 8, "load": math.nan},
+            )
             writer.add_code("custom/0", "reg", "R18", "r18")
         writer.finalize()
         writer.build_overlay_metadata(
@@ -232,11 +244,13 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
                 warm=False,
             ) as resolver:
                 assert resolver.resolve("Visible") == "R18"
+                assert resolver.to("fleet").resolve("Visible") == "8"
         else:
-            with pytest.raises(UnknownOutputError):
-                Resolver.from_datapacks(
-                    datapack_paths=paths, default_to="reg", warm=False
-                )
+            for name in ("reg", "fleet"):
+                with pytest.raises(UnknownOutputError):
+                    Resolver.from_datapacks(
+                        datapack_paths=paths, default_to=name, warm=False
+                    )
 
 
 @pytest.mark.parametrize(
@@ -296,7 +310,7 @@ def test_recipe_without_overlays_uses_subclass_overrides():
     class LocalResolver(Resolver):
         @classmethod
         def from_records(cls, data, **options):
-            options.setdefault("confidence_threshold", 0.42)
+            options.setdefault("capabilities", [ConfidenceThreshold(0.42)])
             return super().from_records(data, **options)
 
         def augment(self, *args, **kwargs):
@@ -307,7 +321,7 @@ def test_recipe_without_overlays_uses_subclass_overrides():
         spec, inputs={"base": [{"name": "Lunar"}]}
     ) as resolver:
         assert isinstance(resolver, LocalResolver)
-        assert resolver.capabilities == (DefaultMatching(), ConfidenceThreshold(0.42))
+        assert resolver.capabilities == (ConfidenceThreshold(0.42),)
 
 
 @pytest.mark.parametrize("cache", [False, True])

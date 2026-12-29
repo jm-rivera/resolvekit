@@ -7,7 +7,7 @@ Domain packs implement these to provide domain-specific behavior.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -15,6 +15,7 @@ from typing import (
     TYPE_CHECKING,
     Literal,
     Protocol,
+    Self,
     TypeVar,
     runtime_checkable,
 )
@@ -37,6 +38,7 @@ from resolvekit.core.model import (
 from resolvekit.core.store import EntityStore
 
 if TYPE_CHECKING:
+    from resolvekit.core.engine.loaded_groups import LoadedGroups
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
 
 
@@ -148,6 +150,21 @@ class ResolverBackend(Protocol):
         """Fetch multiple entities by ID; missing IDs are omitted from the result."""
         ...
 
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the type of each entity ``bulk_get_entities`` would return."""
+        ...
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the name of each entity ``bulk_get_entities`` would return."""
+        ...
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+
+        Entities without such a code are left out.
+        """
+        ...
+
     def lookup_code(
         self,
         system: str,
@@ -187,8 +204,11 @@ class ResolverBackend(Protocol):
         ...
 
     @property
-    def available_group_types(self) -> frozenset[str]:
-        """Return all group entity types declared across loaded packs."""
+    def available_attributes(self) -> frozenset[str]:
+        """Return all attribute names in the loaded stores.
+
+        The first read may scan every entity. Implementations keep the answer.
+        """
         ...
 
     def get_reverse_relations(
@@ -199,6 +219,19 @@ class ResolverBackend(Protocol):
         as_of: date | None = None,
     ) -> list[str]:
         """Return entity IDs that have a relation of relation_type pointing to entity_id."""
+        ...
+
+    def bulk_get_reverse_relations(
+        self,
+        *,
+        entity_ids: Collection[str],
+        relation_type: str,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each entity.
+
+        Entities without any such relation are left out.
+        """
         ...
 
     def get_relations_as_of(
@@ -225,14 +258,6 @@ class ResolverBackend(Protocol):
         pack_id: str,
     ) -> frozenset[str]:
         """Return the group entity types declared by the given pack."""
-        ...
-
-    def is_snapshot_entity(
-        self,
-        *,
-        entity_id: str,
-    ) -> bool:
-        """Return True if the entity is a snapshot (time-bounded membership) entity."""
         ...
 
     def lookup_pack_id(self) -> str | None:
@@ -278,7 +303,7 @@ class ResolverBackend(Protocol):
         ...
 
     def store_for_domain(self, domain: str) -> EntityStore:
-        """Return the EntityStore for the given domain.
+        """Return the EntityStore whose domain pack ID equals *domain*.
 
         Raises:
             ValueError: If no store is found for the given domain.
@@ -481,6 +506,19 @@ class Constraint(ABC):
         ...
 
 
+class GroupConstraint(Constraint):
+    """A constraint that reads country groups.
+
+    A pack can serve several resolvers, so its constraints hold no groups. Each
+    runner asks for a copy that reads its own.
+    """
+
+    @abstractmethod
+    def with_groups(self, groups: LoadedGroups) -> Self:
+        """Return a copy of this constraint that reads *groups*."""
+        ...
+
+
 class FeatureExtractor(ABC):
     """Interface for feature extraction.
 
@@ -632,3 +670,12 @@ class DecisionPolicy(ABC):
             Final ResolutionResult
         """
         ...
+
+    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+        """Whether full-text search may match an entity by *text*.
+
+        *text* consists of words of *name*, a stored name of the entity. Text that
+        identifies the entity by none of its names is no match for it. The default
+        accepts any part of a name.
+        """
+        return True

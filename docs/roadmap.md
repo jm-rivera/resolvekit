@@ -27,12 +27,12 @@ Codes and output:
 
 - 50+ country code systems per entity, including ISO 3166-1 alpha-2/alpha-3/numeric, M49, FIPS 10-4, Wikidata QID, DCID, IOC, ITU, UN numeric, and 40+ national-library authority IDs.
 - Output pivot grammar: `name`, `name:fr`, `name:zh:Hant`, plus computed properties iso2/iso3/numeric/name/flag/continent/aliases.
-- `configure(default_to=)` and `to()` set a resolver-wide or call-scoped output spec with a fallback chain and on-missing policy.
+- `Resolver(default_to=)` and `to()` set a resolver-wide or view-scoped output spec with a fallback chain and on-missing policy.
 - Bundled country names in 11 languages: en, fr, es, de, ru, ja, it, pt, zh, ar, sw.
 
 Graph and groups:
 
-- `members_of()` / `is_member()` / `known_groups()` — group membership with as-of date support.
+- `group()`, `groups()` and `group_of()`: the members of published groups, by publisher and date, and the group of each row of a table.
 - `related()` — forward relation walk (e.g. contained_in) with relation-type and as-of filters.
 - `within()` — reverse containment traversal filtered by entity type and as-of.
 
@@ -47,7 +47,7 @@ Engineering surface:
 - Calibrated confidence on every result (Platt/isotonic calibrators).
 - pandas Series accessor and polars Expr namespace (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
-- `extensions.py` custom-pack author surface under a v1 stability guarantee.
+- `Matcher` in `resolvekit.capabilities` is the supported way to add your own matching. The lower-level names in `resolvekit.extensions` have no stability guarantee and may change in any release.
 - Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~9.5 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
 
 ## Next (0.2.x)
@@ -56,7 +56,7 @@ Country-code-system parity with country-converter. resolvekit already covers ISO
 
 - Statistical-agency code systems: FAOcode (FAOSTAT), GBDcode (IHME Global Burden of Disease), IEA (v2021 and v2025), DACcode (numeric OECD DAC), ccTLD, GWcode (Gleditsch & Ward), FIFA, GEOnumeric (Eurostat Prodcom), BACI (CEPII), UNIDO — all 1:1 country-to-code maps.
 - MRIO/IAM classification systems: EXIOBASE 1/2/3 (plus 3-letter and hybrid variants), WIOD, Eora, MESSAGE, IMAGE, REMIND, CC41, Cecilia2050 — region-aggregation strings widely used in sustainability/LCA work.
-- Membership groups: APEC, CIS, and EFTA membership edges (the region entities already exist) plus BASIC and CoE. Also surface the UN-membership join year as a typed attribute; resolvekit already tracks UN membership via date-stamped membership edges, but the join-year scalar is not exposed.
+- Membership groups: BASIC. Also surface the year a country joined the UN as a typed attribute. `group("UN").history()` has the dates, and no attribute holds the year.
 - Continent_7 — surface the 7-continent split as a named output; the North/South America entities already exist, only the labelled pivot is missing.
 
 Multilingual country names:

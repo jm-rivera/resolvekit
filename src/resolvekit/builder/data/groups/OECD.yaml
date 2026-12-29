@@ -1,0 +1,54 @@
+id: OECD
+publisher: OECD
+name: Member countries
+edition: May 2021
+published: 2021-05-25
+read: 2026-12-20
+url: https://www.oecd.org/en/about/members-partners.html
+licence: CC BY 4.0
+reuse: open
+history_from: 1961-09-30
+check_after: 2027-12-20
+groups:
+- id: groups/OECD
+  name: Organisation for Economic Co-operation and Development
+  entities: [undata-geo/G00406000]
+  members:
+  - {iso3: AUS, from: 1971-06-07}
+  - {iso3: AUT, from: 1961-09-29}
+  - {iso3: BEL, from: 1961-09-13}
+  - {iso3: CAN, from: 1961-04-10}
+  - {iso3: CHE, from: 1961-09-28}
+  - {iso3: CHL, from: 2010-05-07}
+  - {iso3: COL, from: 2020-04-28}
+  - {iso3: CRI, from: 2021-05-25}
+  - {iso3: CZE, from: 1995-12-21}
+  - {iso3: DEU, from: 1961-09-27}
+  - {iso3: DNK, from: 1961-05-30}
+  - {iso3: ESP, from: 1961-08-03}
+  - {iso3: EST, from: 2010-12-09}
+  - {iso3: FIN, from: 1969-01-28}
+  - {iso3: FRA, from: 1961-08-07}
+  - {iso3: GBR, from: 1961-05-02}
+  - {iso3: GRC, from: 1961-09-27}
+  - {iso3: HUN, from: 1996-05-07}
+  - {iso3: IRL, from: 1961-08-17}
+  - {iso3: ISL, from: 1961-06-05}
+  - {iso3: ISR, from: 2010-09-07}
+  - {iso3: ITA, from: 1962-03-29}
+  - {iso3: JPN, from: 1964-04-28}
+  - {iso3: KOR, from: 1996-12-12}
+  - {iso3: LTU, from: 2018-07-05}
+  - {iso3: LUX, from: 1961-12-07}
+  - {iso3: LVA, from: 2016-07-01}
+  - {iso3: MEX, from: 1994-05-18}
+  - {iso3: NLD, from: 1961-11-13}
+  - {iso3: NOR, from: 1961-07-04}
+  - {iso3: NZL, from: 1973-05-29}
+  - {iso3: POL, from: 1996-11-22}
+  - {iso3: PRT, from: 1961-08-04}
+  - {iso3: SVK, from: 2000-12-14}
+  - {iso3: SVN, from: 2010-07-21}
+  - {iso3: SWE, from: 1961-09-28}
+  - {iso3: TUR, from: 1961-08-02}
+  - {iso3: USA, from: 1961-04-12}
