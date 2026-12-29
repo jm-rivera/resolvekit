@@ -1421,7 +1421,7 @@ A capability that asks your function which entities a text means. Pass it in `ca
 | Argument | Type | Meaning |
 |---|---|---|
 | `name` | `str` | Identifies the matcher in profiles, results and explanations. Unique within a resolver. |
-| `function` | `Callable[[list[Question]], Sequence[Sequence[Match] \| Reject]]` | Receives distinct [questions](#question) and returns a list with one entry for each, in the same order: a list of [matches](#match), empty for no opinion, or [`Reject()`](#reject). |
+| `function` | `Callable[[list[Question]], Sequence[Sequence[Match] \| Reject]]` or [`FromRecords`](#fromrecords) | Receives distinct [questions](#question) and returns a list with one entry for each, in the same order: a list of [matches](#match), empty for no opinion, or [`Reject()`](#reject). |
 | `evidence` | `"exact" \| "inexact"` | Whether an answer is certain or a suggestion with a score. A call with `min_tier` does not ask an inexact matcher. |
 | `accept_from` | `float \| None` | Lowest score at which a suggestion can become the result, from 0 to 1. Required for an inexact matcher and refused for an exact one. |
 | `batch_size` | `int` | Most questions to send in one call. |
@@ -1453,6 +1453,17 @@ One text that a [`Matcher`](#matcher) function is asked about. Import it from `r
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
 
 ---
+
+### `FromRecords` { #fromrecords }
+
+`FromRecords(build)` makes the function of a [`Matcher`](#matcher) from the loaded data. Import it from `resolvekit.capabilities`. The resolver calls `build(records)` once when it opens, and `build` returns the function to ask. A resolver made with `variant()` or `augment()` calls it again.
+
+`records` holds the domains that the matcher applies to:
+
+| Method | Yields |
+| --- | --- |
+| `names()` | Each stored name as written, with its entity ID |
+| `entities()` | Each entity, with its names, codes and attributes |
 
 ### `Reject` { #reject }
 

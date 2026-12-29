@@ -97,6 +97,7 @@ def _build_resolver_from_paths(
         _domain_availability,
         _factories,
     )
+    from resolvekit.core.api.loading.records import build_matchers
     from resolvekit.core.api.loading.store_builder import (
         _build_domain_stores,
         _build_final_stores,
@@ -251,6 +252,7 @@ def _build_resolver_from_paths(
             key: type(pack) for key, pack in available_packs.items()
         }
         resolver._artifact_uses = tuple(artifacts)
+        compiled = replace(compiled, matchers=build_matchers(compiled.matchers, stores))
         resolver._compiled = compiled
         if compiled.matchers:
             resolver._use_matchers(compiled.matchers, runner)

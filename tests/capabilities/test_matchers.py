@@ -22,6 +22,7 @@ from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
     ForDomain,
+    FromRecords,
     FuzzyMatching,
     Match,
     Matcher,
@@ -1368,3 +1369,71 @@ def test_the_guide_prints_what_it_says(monkeypatch, capsys):
 
     assert {"registration", "register", "similar"} <= namespace.keys()
     assert capsys.readouterr().out.splitlines() == said
+
+
+def _first_letters(records) -> Callable:
+    """Index the names by the first letter of each word."""
+    index = {
+        "".join(word[0] for word in name.split()): entity_id
+        for name, entity_id in records.names()
+    }
+
+    def function(questions: list[Question]) -> list[list[Match]]:
+        return [
+            [Match(id=index[q.text], score=0.9)] if q.text in index else []
+            for q in questions
+        ]
+
+    return function
+
+
+def test_a_function_made_from_the_records_of_each_resolver() -> None:
+    letters = Matcher(
+        "letters", FromRecords(_first_letters), evidence="inexact", accept_from=0.8
+    )
+    capabilities = [DefaultMatching(), letters]
+    first = [{"id": "a", "name": "Aster Marine Holdings"}]
+    second = [{"id": "b", "name": "Aster Mountain Homes"}]
+    for records, expected in ((first, "custom/a"), (second, "custom/b")):
+        with (
+            Resolver.from_records(
+                records, name="name", id="id", capabilities=capabilities
+            ) as resolver,
+            resolver.variant(capabilities=resolver.capabilities) as again,
+        ):
+            assert resolver.resolve("AMH").entity_id == expected
+            assert again.resolve("AMH").entity_id == expected
+
+
+def test_a_function_is_made_from_the_domains_of_its_matcher() -> None:
+    seen = []
+
+    def build(records) -> Callable:
+        seen.append({entity.entity_type for entity in records.entities()})
+        return lambda questions: [[] for _ in questions]
+
+    matcher = Matcher("countries", FromRecords(build), evidence="exact")
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.lenders"],
+        capabilities=[DefaultMatching(), ForDomain("geo", [matcher])],
+    ):
+        pass
+    assert len(seen) == 1
+    assert "geo.country" in seen[0]
+    assert not any(kind.startswith("org.") for kind in seen[0])
+
+
+@pytest.mark.parametrize("build", [lambda records: None, lambda records: _asked_later])
+def test_records_must_give_an_ordinary_function(build) -> None:
+    matcher = Matcher("wrong", FromRecords(build), evidence="exact")
+    with pytest.raises(TypeError, match="wrong"):
+        Resolver.from_records(
+            [{"id": "a", "name": "Aster"}],
+            name="name",
+            id="id",
+            capabilities=[DefaultMatching(), matcher],
+        )
+
+
+async def _asked_later(questions: list[Question]) -> list[list[Match]]:
+    return [[] for _ in questions]

@@ -170,74 +170,86 @@ A repeated `resolve()` with the same options uses the resolver's cache, so its q
 
 ## Suggest matches from embeddings
 
-`Resolver.names()` lists the stored names with their entity IDs. Embed them once, then compare each new text with the index. In this example `embed` is your own function, which returns an array with one unit vector per text:
+A function that searches an index needs the loaded data first. Write a function that receives the records, builds the index and returns the function to ask, and wrap it in `FromRecords`. In this example `embed` is your own function, which returns an array with one unit vector per text:
 
 ```python
 from my_model import embed
 
-base = Resolver.auto(domains=["org"])
-rows = list(base.names(domain="org"))  # (name, entity ID)
-index = embed([name for name, _ in rows])
+from resolvekit.capabilities import FromRecords, Records
 
 
-def similar(questions: list[Question]) -> list[list[Match]]:
-    answers = []
-    for scores in embed([question.text for question in questions]) @ index.T:
-        best = int(scores.argmax())
-        score = min(max(float(scores[best]), 0.0), 1.0)
-        answers.append([Match(id=rows[best][1], score=score)])
-    return answers
+def by_meaning(records: Records):
+    rows = list(records.names())  # (name, entity ID)
+    index = embed([name for name, _ in rows])
+
+    def similar(questions: list[Question]) -> list[list[Match]]:
+        answers = []
+        for scores in embed([question.text for question in questions]) @ index.T:
+            best = int(scores.argmax())
+            score = min(max(float(scores[best]), 0.0), 1.0)
+            answers.append([Match(id=rows[best][1], score=score)])
+        return answers
+
+    return similar
 
 
 embeddings = Matcher(
     "org-embeddings",
-    similar,
+    FromRecords(by_meaning),
     evidence="inexact",
     accept_from=0.82,
     version="model-3/2026-12",
 )
-resolver = base.variant(capabilities=[*base.capabilities, embeddings])
+resolver = Resolver.auto(domains=["org"], capabilities=[DefaultMatching(), embeddings])
 print(resolver.bulk(values=["the lender on H Street"], to="name"))  # ['World Bank']
 print(resolver.resolve("the lender on H Street").match_tier)  # suggested
 resolver.close()
-base.close()
 ```
 
-The index holds the names that were loaded when you built it. If you also use [`augment()`](bring-your-own-data.md), call it first and build the index from the resolver it returns. Rebuild the index after each later `augment()`.
+The resolver calls `by_meaning` once when it opens. `records.entities()` yields the entities with their codes and attributes. `variant()` and [`augment()`](bring-your-own-data.md) make a new resolver, which calls `by_meaning` again with its own records. If the index is slow to build, save it in `by_meaning` and read it back when the names are the same.
+
+To build a capability that others can use, write a function that takes its settings and returns the `Matcher`.
 
 ### Choose `accept_from`
 
 `accept_from` is the lowest score at which a suggestion can become the result. The right value depends on the model, so 0.82 is only an example. Run the function on texts whose answers you know, including texts that should match nothing, and pick a value that keeps out the wrong answers. [Evaluate resolution](../evaluation.md) shows how to compare two settings on the same cases.
 
-A nearest-neighbour search always finds something. Two checks remove many of its wrong answers. Return no match for short texts such as "MIN", which carry too little meaning to place. Do the same when the best score is close to the best score of another entity. Compare entities, because one entity can have several similar names. To try the function on its own, build the questions yourself:
+A nearest-neighbour search always finds something. Two checks remove many of its wrong answers. Return no match for short texts such as "MIN", which carry too little meaning to place. Do the same when the best score is close to the best score of another entity. Compare entities, because one entity can have several similar names. To try the function on its own, build the questions yourself. A resolver has the same `names()` method as the records, so you can pass one:
 
 ```python
 import numpy as np
 
 from resolvekit import ResolutionContext
 
-entity_ids = np.array([entity_id for _, entity_id in rows])
 
+def by_meaning_with_checks(records: Records):
+    rows = list(records.names())
+    index = embed([name for name, _ in rows])
+    entity_ids = np.array([entity_id for _, entity_id in rows])
 
-def similar_with_checks(questions: list[Question]) -> list[list[Match]]:
-    texts = [question.text for question in questions]
-    answers = []
-    for text, scores in zip(texts, embed(texts) @ index.T, strict=True):
-        best = int(scores.argmax())
-        runner_up = scores[entity_ids != entity_ids[best]].max()
-        if len(text) < 5 or scores[best] - runner_up < 0.05:
-            answers.append([])
-            continue
-        score = min(max(float(scores[best]), 0.0), 1.0)
-        answers.append([Match(id=rows[best][1], score=score)])
-    return answers
+    def similar(questions: list[Question]) -> list[list[Match]]:
+        texts = [question.text for question in questions]
+        answers = []
+        for text, scores in zip(texts, embed(texts) @ index.T, strict=True):
+            best = int(scores.argmax())
+            runner_up = scores[entity_ids != entity_ids[best]].max()
+            if len(text) < 5 or scores[best] - runner_up < 0.05:
+                answers.append([])
+                continue
+            score = min(max(float(scores[best]), 0.0), 1.0)
+            answers.append([Match(id=rows[best][1], score=score)])
+        return answers
+
+    return similar
 
 
 questions = [
     Question(text, ResolutionContext(), frozenset({"org"}))
     for text in ("the lender on H Street", "MIN", "the regional lender")
 ]
-print([len(matches) for matches in similar_with_checks(questions)])  # [1, 0, 0]
+with Resolver.auto(domains=["org"]) as base:
+    similar = by_meaning_with_checks(base)
+    print([len(matches) for matches in similar(questions)])  # [1, 0, 0]
 ```
 
 Choose the length and the margin on the same known texts. To let a reviewer pick between two close entities, return both. The result is then ambiguous if both reach `accept_from`.

@@ -14,6 +14,7 @@ from resolvekit.capabilities._declarations import (
     DefaultMatching,
     ExactMatching,
     ForDomain,
+    FromRecords,
     FullTextSearch,
     FuzzyMatching,
     Matcher,
@@ -250,6 +251,16 @@ def _expand_matching(selection: list[_Located], domain: str) -> dict[Matching, s
     return methods
 
 
+def check_function(function: Callable[..., object], user: str) -> None:
+    """Refuse an async function. *user* names what uses it, for the message."""
+    for called in (function, getattr(function, "__call__", None)):  # noqa: B004 - an instance may define an async __call__
+        if iscoroutinefunction(called) or isasyncgenfunction(called):
+            raise TypeError(
+                f"{user} uses an async function; pass a function that returns its "
+                "answer directly"
+            )
+
+
 def _bind_matchers(
     selection: tuple[_Located, ...], domains: Mapping[str, DomainAvailability]
 ) -> tuple[BoundMatcher, ...]:
@@ -259,12 +270,11 @@ def _bind_matchers(
         matcher = located.declaration
         if type(matcher) is not Matcher:
             continue
-        for function in (matcher.function, getattr(matcher.function, "__call__", None)):  # noqa: B004 - an instance may define an async __call__
-            if iscoroutinefunction(function) or isasyncgenfunction(function):
-                raise TypeError(
-                    f"Matcher {matcher.name!r} at {located.path} uses an async "
-                    "function; pass a function that returns its matches directly"
-                )
+        given = matcher.function
+        check_function(
+            given.build if isinstance(given, FromRecords) else given,
+            f"Matcher {matcher.name!r} at {located.path}",
+        )
         first, scope = bound.setdefault(matcher.name, (located, set()))
         added = {domain for domain in domains if located.applies_to(domain)}
         if first.declaration is not matcher or scope & added:

@@ -14,7 +14,7 @@ from resolvekit.core.api.query.context import coerce_context
 from resolvekit.core.api.query.matchers import (
     MatcherCall,
     Reply,
-    _checked,
+    ask_function,
     question_key,
 )
 from resolvekit.core.api.query.mentions import ResolverMentionMatchers
@@ -83,8 +83,7 @@ class _Meter:
         self.texts += len(questions)
         started = perf_counter()
         try:
-            reply = self.matcher.function(list(questions))
-            return _checked(self.matcher, len(questions), reply)
+            return ask_function(self.matcher, list(questions))
         finally:
             self.seconds += perf_counter() - started
 

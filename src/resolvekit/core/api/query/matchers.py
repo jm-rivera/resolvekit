@@ -13,7 +13,7 @@ from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
 
-from resolvekit.capabilities import Match, Matcher, Question, Reject
+from resolvekit.capabilities import FromRecords, Match, Matcher, Question, Reject
 from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.engine.settle import (
     GetEntity,
@@ -488,7 +488,7 @@ def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
 def _call(matcher: Matcher, questions: list[Question]) -> list[Reply] | None:
     """Call the function once, or return None and log why it failed."""
     try:
-        return _checked(matcher, len(questions), matcher.function(questions))
+        return ask_function(matcher, questions)
     except Exception as error:  # The function is the user's code, so any is possible.
         if isinstance(error, AttributeError) and isinstance(error.obj, Question):
             error.add_note(
@@ -496,6 +496,13 @@ def _call(matcher: Matcher, questions: list[Question]) -> list[Reply] | None:
             )
         logger.warning("Matcher %r failed", matcher.name, exc_info=True)
         return None
+
+
+def ask_function(matcher: Matcher, questions: list[Question]) -> list[Reply]:
+    """Call the function and check its reply. Any error reaches the caller."""
+    # The loader has replaced it.
+    assert not isinstance(matcher.function, FromRecords)
+    return _checked(matcher, len(questions), matcher.function(questions))
 
 
 def _checked(matcher: Matcher, asked: int, reply: object) -> list[Reply]:

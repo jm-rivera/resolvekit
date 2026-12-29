@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Protocol
 
 from pydantic import (
     BeforeValidator,
@@ -19,6 +19,7 @@ from pydantic import (
 from pydantic_core import CoreSchema
 
 if TYPE_CHECKING:
+    from resolvekit.core.model.entity import EntityRecord
     from resolvekit.core.model.query import ResolutionContext
 
 
@@ -290,6 +291,44 @@ class Match:
             object.__setattr__(self, "score", score)
 
 
+type MatchFunction = Callable[[list[Question]], Sequence[Sequence[Match] | Reject]]
+
+
+class Records(Protocol):
+    """The loaded records of the domains that a :class:`Matcher` applies to."""
+
+    def names(self) -> Iterator[tuple[str, str]]:
+        """Yield every stored name as written, with the ID of its entity."""
+        ...
+
+    def entities(self) -> Iterator[EntityRecord]:
+        """Yield every entity, with its names, codes and attributes."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class FromRecords:
+    """Make the function of a :class:`Matcher` from the loaded records.
+
+    Use it for a function that searches an index of the data. The resolver calls
+    ``build`` once when it opens, and again for each resolver made from it, because
+    the records can differ. Save an index that is slow to build in ``build`` itself.
+
+    Attributes:
+        build: Receives the :class:`Records` and returns the function to ask. Read
+            the records before it returns.
+
+    Raises:
+        TypeError: If ``build`` cannot be called.
+    """
+
+    build: Callable[[Records], MatchFunction]
+
+    def __post_init__(self) -> None:
+        if not callable(self.build):
+            raise TypeError(f"FromRecords requires a function, got {self.build!r}")
+
+
 @dataclass(frozen=True, slots=True)
 class Matcher(Capability):
     """Ask a function which entities a text means.
@@ -313,7 +352,9 @@ class Matcher(Capability):
 
     Attributes:
         name: Identifies the matcher in profiles, results and explanations.
-        function: The function to ask. Async functions are not supported.
+        function: The function to ask, or :class:`FromRecords` to make it from the
+            loaded records. Async functions are not supported. The function can be
+            called from several threads at once.
         evidence: ``"exact"`` when an answer is certain, or ``"inexact"`` when it
             is a suggestion with a score.
         accept_from: The lowest score at which a suggestion can become the
@@ -328,7 +369,7 @@ class Matcher(Capability):
 
     type: Literal["matcher"] = field(default="matcher", init=False, repr=False)
     name: str
-    function: Callable[[list[Question]], Sequence[Sequence[Match] | Reject]]
+    function: MatchFunction | FromRecords
     evidence: Literal["exact", "inexact"] = field(kw_only=True)
     accept_from: float | None = field(default=None, kw_only=True)
     batch_size: int = field(default=256, kw_only=True)
@@ -336,7 +377,7 @@ class Matcher(Capability):
 
     def __post_init__(self) -> None:
         _check_matcher(self)
-        if not callable(self.function):
+        if not isinstance(self.function, FromRecords) and not callable(self.function):
             raise TypeError(f"Matcher {self.name!r} requires a function")
 
 
