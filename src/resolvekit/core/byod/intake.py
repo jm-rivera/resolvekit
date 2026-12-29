@@ -13,7 +13,7 @@ import json
 import math
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
@@ -22,6 +22,7 @@ from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from resolvekit.core.errors import RecordProblem, RecordsError
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 # ---------------------------------------------------------------------------
@@ -159,17 +160,20 @@ def _attribute_value(column: str, value: object) -> str | int | float | bool | N
     )
 
 
-def missing_declared_id(rows: list[dict[str, Any]], column: str) -> str | None:
-    """Identify the first row with a missing explicit key."""
-    for row_number, row in enumerate(rows, start=1):
-        if column not in row:
-            return f"ID column {column!r} is missing in row {row_number}"
-        value = row[column]
-        if type(value) is str and value.strip():
+def missing_declared_ids(
+    rows: list[dict[str, Any]], column: str
+) -> list[RecordProblem]:
+    """Find the records with no value in the ID column."""
+    problems = []
+    for index, row in enumerate(rows):
+        value = row.get(column)
+        if (type(value) is str and value.strip()) or not is_missing_record_value(value):
             continue
-        if is_missing_record_value(value):
-            return f"ID column {column!r} is null or blank in row {row_number}"
-    return None
+        fault = "is null or blank" if column in row else "is missing"
+        problems.append(
+            RecordProblem(index, column, "missing_id", f"ID column {column!r} {fault}")
+        )
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -558,6 +562,22 @@ class RecordSchema:
     def _code_columns(self) -> tuple[tuple[str, str], ...]:
         return tuple(self.codes.items())
 
+    def _attribute_columns(self, row: dict[str, Any]) -> Sequence[str]:
+        if self.attrs == "rest":
+            return sorted(row.keys() - self._assigned_columns)
+        return self._listed_attrs
+
+    def attribute_faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
+        """Give the column and the fault of each attribute that cannot be stored."""
+        for column in self._attribute_columns(row):
+            value = row.get(column)
+            if is_missing_record_value(value):
+                continue
+            try:
+                _attribute_value(column, value)
+            except ValueError as exc:
+                yield column, str(exc)
+
     def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
         """Convert one raw row dict into a ``ByodRecord``.
 
@@ -646,13 +666,8 @@ class RecordSchema:
                         lookup_values[system] = False
 
         # attrs
-        columns = (
-            sorted(row.keys() - self._assigned_columns)
-            if self.attrs == "rest"
-            else self._listed_attrs
-        )
         attrs: dict[str, str | int | float | bool] = {}
-        for col in columns:
+        for col in self._attribute_columns(row):
             val: Any = get(col)
             kind = type(val)
             if (
@@ -697,13 +712,57 @@ class RecordSchema:
 
 
 def normalize_records(
-    rows: list[dict[str, Any]], schema: RecordSchema
+    rows: list[dict[str, Any]], schema: RecordSchema, *, all_new: bool = False
 ) -> list[ByodRecord]:
-    """Freeze configured row values with the context needed to report errors."""
-    records = []
+    """Convert rows to records, and report every row that cannot be used.
+
+    Args:
+        rows: Row dicts from ``read_records``.
+        schema: Column roles of the table.
+        all_new: Each row creates an entity, so it needs a name and an ID of
+            its own.
+
+    Raises:
+        RecordsError: If a row holds a value that cannot be stored, or breaks a
+            rule of ``all_new``.
+    """
+    records: list[ByodRecord] = []
+    problems: list[RecordProblem] = []
+    first_rows: dict[str, int] = {}
     for index, row in enumerate(rows):
         try:
-            records.append(schema.row_to_record(row))
+            record = schema.row_to_record(row)
         except ValueError as exc:
-            raise ValueError(f"record {index}: {exc}") from exc
+            faults = list(schema.attribute_faults(row)) or [(None, str(exc))]
+            problems.extend(
+                RecordProblem(index, column, "invalid_value", message)
+                for column, message in faults
+            )
+            continue
+        records.append(record)
+        if not all_new:
+            continue
+        if record.canonical_name is None:
+            problems.append(_empty_name(index, schema.names))
+        seed = record.entity_id_seed
+        if seed is not None and (first := first_rows.setdefault(seed, index)) != index:
+            problems.append(
+                RecordProblem(
+                    index,
+                    schema.id,
+                    "repeated_id",
+                    f"ID {seed!r} is already used by record {first}",
+                )
+            )
+    if problems:
+        raise RecordsError(problems)
     return records
+
+
+def _empty_name(row: int, columns: list[str]) -> RecordProblem:
+    if len(columns) == 1:
+        message = f"name column {columns[0]!r} is empty"
+        return RecordProblem(row, columns[0], "empty_name", message)
+    return RecordProblem(
+        row, None, "empty_name", f"name columns {columns!r} are all empty"
+    )

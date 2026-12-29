@@ -27,6 +27,7 @@ from resolvekit.core import (
 )
 from resolvekit.core.errors_base import ResolverError
 from resolvekit.core.model import CandidateSummary, ResolutionStatus
+from resolvekit.types import RecordProblem
 
 _ERROR_MODULES = ["resolvekit.errors", "resolvekit.evals"]
 if all(importlib.util.find_spec(name) for name in ("numpy", "pandas")):
@@ -91,6 +92,9 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
         field="entity_schema_version",
         found="2.0",
         supported="1.0",
+    ),
+    "RecordsError": lambda cls: cls(
+        [RecordProblem(3, "sku", "missing_id", "no ID")], table="companies"
     ),
     "InvalidKeyError": lambda cls: cls("iso3", "?", "bad key"),
     "MissingModuleDependencyError": lambda cls: cls("geo.cities", ["geo.admin1"]),

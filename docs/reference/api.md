@@ -1624,6 +1624,7 @@ A subclass that does not set its own `code` has its parent's.
 | `NoModulesInstalledError` | `no_modules_installed` |
 | `OutputMissingError` | `output_missing` |
 | `OverlayConstraintError` | `overlay_constraint` |
+| `RecordsError` | `invalid_records` |
 | `RegistryError` | `registry_error` |
 | `ResolutionError` | `resolution_error` |
 | `ResolutionTimeoutError` | `resolution_timeout` |
@@ -1755,6 +1756,32 @@ try:
 except EntityNotFoundError as e:
     print(e)
 ```
+
+### `RecordsError(ValueError, ResolverError)` { #recordserror }
+
+Raised by `Resolver.from_records()`, `Resolver.augment()` and recipes with records when a table has records that cannot be used. The message lists the first ten problems.
+
+```python
+from resolvekit.errors import RecordsError
+```
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.problems` | `tuple[RecordProblem, ...]` | Every problem found, in record order. |
+| `.table` | `str | None` | Name of the recipe input, or `None` outside a recipe. |
+
+A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`:
+
+| `code` | Meaning |
+|---|---|
+| `missing_id` | The ID column has no value. Only recipes require one. |
+| `repeated_id` | An earlier record of `from_records()` has the same ID. |
+| `empty_name` | No name column has a value. |
+| `invalid_value` | An attribute is not a finite scalar. |
+| `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
+| `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
+
+Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe does the same with `missing_id`.
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.core.errors_base import (
     ExplainNotAvailableError,
@@ -904,6 +905,70 @@ class UnknownOutputError(ValueError, ResolverError):
             f"unknown output token {token!r}",
             hint=hint,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class RecordProblem:
+    """One fault in a table of records.
+
+    Attributes:
+        row: Position of the record in the data, counted from 0.
+        column: Column that holds the fault, or None when no single one does.
+        code: Kind of fault. ``"missing_id"``, ``"repeated_id"``,
+            ``"empty_name"`` and ``"invalid_value"`` concern the record itself.
+            ``"not_found"``, ``"ambiguous"``, ``"invalid_key"`` and
+            ``"id_in_use"`` concern a record that ``augment()`` cannot add.
+        message: Description for a person. Its wording can change.
+    """
+
+    row: int
+    column: str | None
+    code: Literal[
+        "missing_id",
+        "repeated_id",
+        "empty_name",
+        "invalid_value",
+        "not_found",
+        "ambiguous",
+        "invalid_key",
+        "id_in_use",
+    ]
+    message: str
+
+
+_LISTED_PROBLEMS = 10
+
+
+class RecordsError(ValueError, ResolverError):
+    """A table has records that ``from_records()`` or ``augment()`` cannot use.
+
+    The message lists the first ten problems, and ``problems`` holds them all.
+
+    Attributes:
+        problems: Every problem found, in record order.
+        table: Name of the recipe input, or None outside a recipe.
+    """
+
+    code = "invalid_records"
+
+    def __init__(
+        self,
+        problems: Sequence[RecordProblem],
+        *,
+        table: str | None = None,
+        hint: str | None = None,
+    ) -> None:
+        self.problems = tuple(problems)
+        self.table = table
+        lines = [
+            f"record {problem.row}: {problem.message}"
+            for problem in self.problems[:_LISTED_PROBLEMS]
+        ]
+        if (left := len(self.problems) - _LISTED_PROBLEMS) > 0:
+            lines.append(f"and {left} more in .problems")
+        if table is not None:
+            lines.insert(0, f"Input {table!r} has records that cannot be used:")
+        ResolverError.__init__(self, "\n".join(lines), hint=hint)
 
 
 class OutputMissingError(ResolverError):
