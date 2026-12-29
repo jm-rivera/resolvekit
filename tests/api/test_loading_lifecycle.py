@@ -77,7 +77,6 @@ class InjectedOpenError(Exception):
         ("router", InjectedOpenError, 3),
         ("runner", InjectedOpenError, 3),
         ("resolver", InjectedOpenError, 3),
-        ("no factories", ValueError, 3),
     ],
 )
 def test_failed_open_closes_each_store_once(
@@ -91,7 +90,6 @@ def test_failed_open_closes_each_store_once(
             super().__init__(**options)
             fail()
 
-    match = None
     if stage == "second store":
         compose = store_builder.compose_base_module_store
 
@@ -103,7 +101,6 @@ def test_failed_open_closes_each_store_once(
         monkeypatch.setattr(
             store_builder, "compose_base_module_store", fail_second_store
         )
-        _skip_custom_factory(monkeypatch)
     elif stage == "overlay policy":
         monkeypatch.setattr(store_builder, "OverlayPolicy", fail)
     elif stage == "merge":
@@ -118,11 +115,8 @@ def test_failed_open_closes_each_store_once(
         monkeypatch.setattr(paths, "_build_router", fail)
     elif stage == "runner":
         monkeypatch.setattr(paths, "MultiPackRunner", fail)
-    elif stage == "no factories":
-        monkeypatch.setattr(pack_loader, "get_pack_factory", lambda domain: None)
-        match = "No valid packs found"
 
-    with pytest.raises(error, match=match) as caught:
+    with pytest.raises(error) as caught:
         resolver_class = FailedResolver if stage == "resolver" else Resolver
         resolver_class.from_datapacks(datapack_paths=datapack_paths, warm=False)
 
@@ -140,17 +134,8 @@ def test_failed_open_closes_each_store_once(
     assert caught.value.__traceback__ is not None
 
 
-def _skip_custom_factory(monkeypatch):
-    get_factory = pack_loader.get_pack_factory
-    monkeypatch.setattr(
-        pack_loader,
-        "get_pack_factory",
-        lambda domain: None if domain == "custom" else get_factory(domain),
-    )
-
-
 @pytest.mark.parametrize("corrupt", [False, True])
-def test_unsupported_stores_open_before_factories_and_feature_validation(
+def test_all_stores_open_before_factories_and_feature_validation(
     datapack_paths, tracked_handles, monkeypatch, corrupt
 ):
     geo, custom, overlay = datapack_paths
@@ -224,25 +209,13 @@ def test_registered_factory_without_merge_normalizer_uses_base_normalizer(
         assert isinstance(normalizers[0], BaseNormalizer)
 
 
-@pytest.mark.parametrize("skip_custom", [False, True])
-def test_open_transfers_only_the_used_stores(
-    datapack_paths, tracked_handles, monkeypatch, skip_custom
-):
-    if skip_custom:
-        _skip_custom_factory(monkeypatch)
-
+def test_open_transfers_the_stores(datapack_paths, tracked_handles):
     connections, close_calls = tracked_handles
     with Resolver.from_datapacks(datapack_paths=datapack_paths, warm=False) as resolver:
         assert len(connections) == 3
         assert resolver.entity("country/USA").canonical_name == "United States"
-        if skip_custom:
-            assert resolver.domains == ["geo"]
-            assert {store._db_path.parent for store in close_calls} == set(
-                datapack_paths[1:]
-            )
-        else:
-            assert "Sunbird" in resolver.entity("custom/0").aliases
-            assert not close_calls
+        assert "Sunbird" in resolver.entity("custom/0").aliases
+        assert not close_calls
     assert close_calls == Counter(dict.fromkeys(connections, 1))
 
 

@@ -74,9 +74,9 @@ def prepare_standalone_pack(
 
     Args:
         data: Records in any supported form.
-        domain: Domain pack (``"custom"``, ``"geo"``, or ``"org"``).
-        namespace: Entity-ID prefix; when ``None``, *domain* is used after
-            validation.
+        domain: Domain name. ``"geo"`` and ``"org"`` use the rules of those
+            packs, and any other name the generic ones.
+        namespace: Entity-ID prefix; when ``None``, *domain* is used.
         name: Canonical name column name(s).
         id: Column whose values become entity-ID seeds; ``None`` → sequential.
         aliases: Alias column name(s).
@@ -89,8 +89,7 @@ def prepare_standalone_pack(
         ``ByodBuildOutcome`` with the finished pack directory and tally counters.
 
     Raises:
-        ValueError: If *namespace* (or *domain* when *namespace* is None)
-            contains disallowed characters.
+        ValueError: If *domain* or *namespace* contains disallowed characters.
     """
     from resolvekit.core.byod.build import build_byod_pack
     from resolvekit.core.byod.intake import (
@@ -100,20 +99,15 @@ def prepare_standalone_pack(
         validate_namespace,
     )
 
-    # Namespace guard is the first act, before any filesystem work.
-    # When namespace is not given, validate the domain string and name
-    # the parameter that should carry a valid value in the error message.
-    if namespace is not None:
-        effective_namespace = validate_namespace(namespace)
-    else:
-        try:
-            effective_namespace = validate_namespace(domain)
-        except ValueError:
-            raise ValueError(
-                f"Invalid domain {domain!r}: must match "
-                r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$ (no slashes, dots, or leading dashes). "
-                "Pass an explicit namespace= if you want a different entity-ID prefix."
-            ) from None
+    # Check both names before any filesystem work.
+    try:
+        validate_namespace(domain)
+    except ValueError:
+        raise ValueError(
+            f"Invalid domain {domain!r}: must match "
+            r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$ (no slashes, dots, or leading dashes)"
+        ) from None
+    effective_namespace = domain if namespace is None else validate_namespace(namespace)
 
     # Row adapters may run user code before schema inference.
     if isinstance(name, list):
