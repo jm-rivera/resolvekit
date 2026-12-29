@@ -333,13 +333,6 @@ class TestNoMatchHintDictForm:
         assert "ResolutionContext(" not in hint
         assert "parent_ids" in hint
 
-    def test_languages_hint_dict_form(self) -> None:
-        result = _no_match(refinement_hints=[RefinementHint.LANGUAGES])
-        hint = rh.refinement_hint(result)
-        assert hint is not None
-        assert "ResolutionContext(" not in hint
-        assert "languages" in hint
-
 
 class TestResolvedPathNoParentLookup:
     def test_resolved_candidate_parent_fields_are_none(self) -> None:

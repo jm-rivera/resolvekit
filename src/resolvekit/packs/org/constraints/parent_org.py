@@ -19,6 +19,8 @@ class ParentOrgConstraint(Constraint):
     Soft constraint: every candidate is kept.
     """
 
+    context_keys = frozenset({"parent_ids"})
+
     @property
     def name(self) -> str:
         return "org_parent_constraint"
