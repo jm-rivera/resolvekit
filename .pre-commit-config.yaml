@@ -56,6 +56,8 @@ repos:
 
       # Ensure files end with a newline
       - id: end-of-file-fixer
+        # A saved bundle stays as resolvekit wrote it.
+        exclude: ^tests/fixtures/saved/bundle/
 
       # Prevent mixed line endings (Unix vs Windows)
       - id: mixed-line-ending
@@ -98,6 +100,7 @@ repos:
         exclude: |
           (?x)^(
               src/resolvekit/_data/groups/groups\.json|
+              tests/fixtures/saved/bundle/.*|
               \.vscode/.*|
               \.claude/.*
           )$

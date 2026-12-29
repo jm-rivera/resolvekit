@@ -155,7 +155,7 @@ def _build_final_stores(
     available_packs: dict[str, DomainPack],
     pack_normalizers_for_merge: dict[str, Normalizer],
 ) -> dict[str, EntityStore]:
-    """Build the final stores for the domains with registered factories."""
+    """Build the store of each domain."""
     return {
         pack_id: domains[pack_id].merged(pack_normalizers_for_merge.get(pack_id))
         for pack_id in available_packs

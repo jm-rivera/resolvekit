@@ -153,20 +153,16 @@ def _validate_feature_schema(pack: DomainPack, loaded: LoadedDataPack) -> None:
 
 
 def _builtin_paths(
-    factory: type,
     domain: _DomainStores,
     plan: DomainPlan,
     uses: list[ArtifactUse],
 ) -> dict[str, str | list[str]]:
-    """Bind the selected artifacts for built-ins without probing signatures."""
-    from resolvekit.packs.custom import GenericPack
+    """Bind the selected artifacts of geo or org without probing signatures."""
     from resolvekit.packs.geo import GeoPack
 
     paths: dict[str, str | list[str]] = {}
     bases = domain.bases
     key = bases[0].pack_id
-    if factory is GenericPack:
-        return paths
     for role, parameter in _DOMAIN_ARTIFACT_PARAMS.items():
         for pack in bases:
             if (path := pack.artifact_path(role)) is not None:
@@ -250,11 +246,10 @@ def _domain_availability(
 
 
 def _factories(domains: dict[str, _DomainStores]) -> dict[str, type]:
-    return {
-        key: factory
-        for key in domains
-        if (factory := get_pack_factory(key)) is not None
-    }
+    """Select each domain's pack type. An unregistered domain gets the generic one."""
+    from resolvekit.packs.custom import GenericPack
+
+    return {key: get_pack_factory(key) or GenericPack for key in domains}
 
 
 def _create_pack_instances(
@@ -267,6 +262,8 @@ def _create_pack_instances(
     dict[str, DomainPack], dict[str, NormalizationProfile], dict[str, Normalizer]
 ]:
     """Create pack instances and extract normalizers."""
+    from resolvekit.packs.custom import GenericPack
+
     available_packs: dict[str, DomainPack] = {}
     pack_profiles: dict[str, NormalizationProfile] = {}
     pack_normalizers_for_merge: dict[str, Normalizer] = {}
@@ -279,14 +276,20 @@ def _create_pack_instances(
         plan = compiled.plans[pack_id] if compiled is not None else None
         if plan is not None and not plan.opaque_default:
             used: list[ArtifactUse] = []
-            paths = _builtin_paths(pack_factory, domain, plan, used)
-            with observe_artifacts(used):
-                pack = pack_factory(plan=plan, **paths)
+            if pack_factory is GenericPack:
+                pack = GenericPack(plan=plan, domain=pack_id)
+            else:
+                paths = _builtin_paths(domain, plan, used)
+                with observe_artifacts(used):
+                    pack = pack_factory(plan=plan, **paths)
             if artifacts is not None:
                 artifacts.extend(used)
         else:
             pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
-        _validate_feature_schema(pack, loaded)
+        # The generic pack reads no stored features, so data for an unregistered
+        # domain can declare a schema of its own.
+        if get_pack_factory(pack_id) is not None:
+            _validate_feature_schema(pack, loaded)
         available_packs[pack_id] = pack
 
         if pack.normalization_profile is not None:

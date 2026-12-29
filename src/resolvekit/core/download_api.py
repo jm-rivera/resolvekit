@@ -6,11 +6,11 @@ import logging
 from pathlib import Path
 
 from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.errors import DataModuleNotFoundError
 from resolvekit.core.module_registry import (
     get_manifest_overrides,
     list_available_modules,
     load_module_metadata,
+    missing_module_error,
 )
 from resolvekit.core.remote import (
     cached_module_path,
@@ -100,6 +100,6 @@ def _resolve_download_targets(
             modules[module_id] = (metadata, path)
 
     if not modules:
-        raise DataModuleNotFoundError(target, searched=sorted(available))
+        raise missing_module_error(target, available)
 
     return modules

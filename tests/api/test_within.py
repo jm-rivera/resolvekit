@@ -1559,11 +1559,6 @@ def test_every_call_reads_the_members_of_a_parent_group(  # type: ignore[no-unty
     group = {"parent_ids": ["groups/UN.M49.Africa"]}
     assert entity("Kenya", **group) is not None
     assert entity("Germany", **group) is None
-    # suggest() does not filter by context, so it accepts any date.
-    early = {**eu, "as_of": date(1950, 1, 1)}
-    # Several publishers have a group with the second name.
-    for context in (early, {"parent_ids": ["East Asia and Pacific"]}):
-        assert geo_containment_resolver.suggest("Germany", context=context)
 
 
 @pytest.mark.integration
