@@ -1,12 +1,11 @@
 # How to write your own capability
 
-A capability adds your own matching to a resolver. Write a class that inherits from `Capability` and give it one or more of these methods:
+A capability adds your own matching to a resolver. Write a class that inherits from `Capability` and give it one or both of these methods:
 
 | Method | Answers | Asked about |
 | --- | --- | --- |
 | `match(question)` | Which entity the text names, for certain | Every text |
 | `search(question)` | Which entities the text may mean, with scores | Texts that are not a stored name or code, and that no `match()` answered |
-| `rerank(question)` | Which of the candidates found so far is right | Texts whose result is ambiguous, inexact or missing, if there are candidates |
 
 ResolveKit looks each answer up in the loaded data, applies the filters of the row and combines it with its own matching. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them ask capabilities. `suggest()`, `snap()` and lookups with `from_system=` do not.
 
@@ -155,7 +154,7 @@ with Resolver.auto(domains=["org"], capabilities=[search]) as resolver:
     print(result.entity_id, result.match_tier)  # undata-geo/G00700300 suggested
 ```
 
-A candidate is only listed in the result, unless you set `accept=True`. An accepted candidate can become the result. It then has the tier `suggested` and your score, up to 0.89. No `min_tier` accepts a suggestion, so a call with `min_tier` does not ask `search()` or `rerank()`. In a [review](reconcile-a-column-with-review.md), suggestions always go to the review file.
+A candidate is only listed in the result, unless you set `accept=True`. An accepted candidate can become the result. It then has the tier `suggested` and your score, up to 0.89. No `min_tier` accepts a suggestion, so a call with `min_tier` does not ask `search()`. In a [review](reconcile-a-column-with-review.md), suggestions always go to the review file.
 
 `open()` receives a [`Catalogue`](../reference/api.md#catalogue) of the loaded records. `cache_dir()` returns a folder that depends on those records and on the names you pass, so another model or other data has a folder of its own. `variant()` and `augment()` return a new resolver, which calls `open()` again.
 
@@ -169,7 +168,7 @@ A nearest-neighbour search always finds something. Two checks remove many wrong 
 
 ## Ask a service
 
-Give a class the `_bulk` form of a method when one call can answer many texts. It receives a list of at most `batch_size` questions, and returns a dictionary from questions to answers. A question that you leave out counts as `None`. Write one form or the other: `match()` or `match_bulk()`, `search()` or `search_bulk()`, `rerank()` or `rerank_bulk()`.
+Give a class the `_bulk` form of a method when one call can answer many texts. It receives a list of at most `batch_size` questions, and returns a dictionary from questions to answers. A question that you leave out counts as `None`. Write one form or the other: `match()` or `match_bulk()`, `search()` or `search_bulk()`.
 
 ```python
 import os
@@ -211,28 +210,6 @@ class _Client(Capability):
 Read a secret inside `open()`, because fields are visible in the profile and in saved files. Set a timeout on the client. ResolveKit cannot interrupt a method that is running, so a `timeout=` on the call takes effect only after the method returns.
 
 A resolver can be used from several threads, so the object that `open()` yields must allow that. A child process made by a fork calls `open()` itself on first use.
-
-## Let a model choose
-
-`rerank()` receives the candidates that matching found in `question.candidates`, best first. It returns `Candidate` objects for the ones it judged, with the ID of each. This class asks a language model, where `choose` is your own function that returns an index or `None`:
-
-```python
-from my_model import choose
-
-
-class Chooser(Capability):
-    """Let a language model choose one of the candidates."""
-
-    def rerank(self, question):
-        names = [candidate.canonical_name for candidate in question.candidates]
-        index = choose(question.text, names)
-        if index is None:
-            return Reject("the model chose none")
-        chosen = question.candidates[index]
-        return [Candidate(id=chosen.entity_id, score=0.8, accept=True)]
-```
-
-An accepted candidate replaces the result. Candidates that you do not accept only change the order of the list. An ID that is not among the candidates is ignored, so a model cannot make up an entity. A text that is a stored name or code of one entity is not sent to `rerank()`.
 
 ## Use the context of the row
 
@@ -303,8 +280,6 @@ A hint that no capability names in `hint_keys` raises `UnknownContextKeyError`. 
 | `match()` names an entity that is not loaded, and the text is not stored | No match, reason `capability_unknown_entity` |
 | `search()` accepts one entity, and built-in matching finds nothing | That entity, tier `suggested` |
 | `search()` accepts several entities | Ambiguous |
-| `rerank()` accepts one candidate | That entity |
-| `rerank()` rejects the text | No match, reason `capability_rejected` |
 
 If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect the result. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain()` lists what each capability answered.
 
@@ -312,7 +287,7 @@ If the filters of the row exclude the entity that `match()` names, the answer do
 
 ## When a method fails
 
-An exception in `match()`, `search()` or `rerank()` fails that text. In a `_bulk` method it fails every text of the call. To fail one of them, return `Fail(reason)` for it. ResolveKit does not retry, and a failed text does not fall back to built-in matching:
+An exception in `match()` or `search()` fails that text. In a `_bulk` method it fails every text of the call. To fail one of them, return `Fail(reason)` for it. ResolveKit does not retry, and a failed text does not fall back to built-in matching:
 
 - `resolve()` returns a result with the status `error` and the reason `capability_failed`. It raises `ResolutionError` if you asked for an output such as `to="iso3"`, and so does `resolve_id()`.
 - `bulk()` treats the rows as errors, and [`on_error=`](../reference/api.md#bulk) decides what happens next.

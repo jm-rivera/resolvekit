@@ -1420,8 +1420,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 |---|---|---|
 | `match(question)` | [`Match`](#match), [`Reject`](#reject), [`Fail`](#fail) or `None` | Which entity the text names, for certain. |
 | `search(question)` | A sequence of [`Candidate`](#candidate), `Fail` or `None` | Which entities the text may mean. Not asked in a call with `min_tier`. |
-| `rerank(question)` | A sequence of `Candidate`, `Reject`, `Fail` or `None` | Which of `question.candidates` are right. Not asked in a call with `min_tier`. |
-| `match_bulk(questions)`, `search_bulk(questions)`, `rerank_bulk(questions)` | A dictionary from questions to answers | The same for at most `batch_size` questions. A question left out counts as `None`. The default asks the single form about each question. |
+| `match_bulk(questions)`, `search_bulk(questions)` | A dictionary from questions to answers | The same for at most `batch_size` questions. A question left out counts as `None`. The default asks the single form about each question. |
 | `open(catalogue)` | A context manager that yields a `Capability` | Entered once before the resolver is returned, and left when it closes. The object it yields answers the questions. Receives a [`Catalogue`](#catalogue). The default yields the object itself. |
 
 | Class attribute | Type | Default | Meaning |
@@ -1441,10 +1440,10 @@ These codes appear in `ResolutionResult.reasons`:
 | Reason | Status | Meaning |
 |---|---|---|
 | `capability_match` | `resolved` | `match()` named the entity. |
-| `capability_suggestion` | `resolved` | `search()` or `rerank()` accepted the entity. |
+| `capability_suggestion` | `resolved` | `search()` accepted the entity. |
 | `capability_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
 | `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
-| `capability_rejected` | `no_match` | `match()` or `rerank()` returned `Reject`. |
+| `capability_rejected` | `no_match` | `match()` returned `Reject`. |
 | `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid. |
 
 ---
@@ -1458,7 +1457,6 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 | `text` | `str` | The text to match. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
-| `candidates` | `tuple[CandidateSummary, ...]` | What matching found, best first. Empty except in `rerank()`. |
 
 ---
 
@@ -1476,7 +1474,7 @@ The entity that a text names, from `match()`. Import it from `resolvekit.capabil
 
 ### `Candidate` { #candidate }
 
-An entity that a text may mean, from `search()` or `rerank()`. Import it from `resolvekit.capabilities`. It takes `id`, `code` or `name` as [`Match`](#match) does. From `rerank()` it needs an `id`.
+An entity that a text may mean, from `search()`. Import it from `resolvekit.capabilities`. It takes `id`, `code` or `name` as [`Match`](#match) does.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -1487,7 +1485,7 @@ An entity that a text may mean, from `search()` or `rerank()`. Import it from `r
 
 ### `Reject` { #reject }
 
-`Reject(reason="")` says that a text names no entity, from `match()` or `rerank()`. Import it from `resolvekit.capabilities`. The result is `no_match` with the reason `capability_rejected`, also for a stored name or code. `result.explain()` shows the reason.
+`Reject(reason="")` says that a text names no entity, from `match()`. Import it from `resolvekit.capabilities`. The result is `no_match` with the reason `capability_rejected`, also for a stored name or code. `result.explain()` shows the reason.
 
 ---
 
@@ -1520,7 +1518,7 @@ Describes one capability of your own in a domain. `resolver.profile.for_domain(d
 |---|---|---|
 | `name` | `str` | Its name. |
 | `version` | `str \| None` | Its version. |
-| `methods` | `tuple[str, ...]` | Which of `match`, `search` and `rerank` it has. |
+| `methods` | `tuple[str, ...]` | Which of `match` and `search` it has. |
 | `settings` | `Mapping[str, object]` | Its fields. |
 | `declaration` | `str` | Where it stands in `capabilities`. |
 
