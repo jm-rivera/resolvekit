@@ -6,7 +6,7 @@ import logging
 import sys
 import time
 from collections import defaultdict
-from collections.abc import Callable, Collection, Hashable
+from collections.abc import Callable, Hashable
 from datetime import date
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Literal
@@ -119,9 +119,10 @@ _FILTERED_RESULT = ResolutionResult(
 
 
 class PipelineRunner:
-    """The core resolution pipeline runner.
+    """The resolution pipeline of one pack.
 
-    Executes a resolution pipeline:
+    ``MultiPackRunner`` holds one for each pack and is the backend of a resolver.
+    The pipeline has these steps:
     1. Generate candidates from ALL sources (including rerankers)
     2. Merge candidates (dedup by entity_id)
     3. Apply constraints
@@ -144,8 +145,6 @@ class PipelineRunner:
         code_normalizer: Normalizer | None = None,
         *,
         decision_policy: DecisionPolicy,
-        group_entity_types: frozenset[str] = frozenset(),
-        type_prefixes: frozenset[str] = frozenset(),
         groups: LoadedGroups | None = None,
         retired: RetiredRecords | None = None,
         find_parent: Callable[[str], EntityRecord | None] | None = None,
@@ -153,11 +152,11 @@ class PipelineRunner:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
         self._sources = sources or []
-        self.groups = groups or LoadedGroups(
+        groups = groups or LoadedGroups(
             {pack_id or "": store} if store is not None else {}
         )
         self._constraints = [
-            constraint.with_groups(self.groups)
+            constraint.with_groups(groups)
             if isinstance(constraint, GroupConstraint)
             else constraint
             for constraint in constraints or ()
@@ -174,12 +173,9 @@ class PipelineRunner:
         self._decision_policy = decision_policy
         self._budget = budget
         self._pack_id = pack_id
-        self._candidate_ordering_key = candidate_ordering_key
         self._code_normalizer: Normalizer = (
             code_normalizer if code_normalizer is not None else BaseNormalizer()
         )
-        self._group_entity_types = group_entity_types
-        self._type_prefixes = type_prefixes
         from resolvekit.core.engine.enrichment import (
             ResultEnricher,
         )  # local to avoid circular
@@ -192,7 +188,7 @@ class PipelineRunner:
             find_parent=find_parent,
         )
         self._view = StoreView(
-            [(pack_id, store)] if store is not None else [], retired=retired
+            [(pack_id or "", store)] if store is not None else [], retired=retired
         )
 
     def warm(self) -> None:
@@ -216,111 +212,6 @@ class PipelineRunner:
                     exc_info=True,
                 )
 
-    def close(self) -> None:
-        """Close the underlying store."""
-        if self._store is not None:
-            self._store.close()
-
-    @property
-    def trace_sink(self) -> TraceSink:
-        """Return the trace sink for event collection."""
-        return self._trace
-
-    @property
-    def available_packs(self) -> frozenset[str]:
-        """Return the valid pack IDs for this runner."""
-        if self._pack_id is None:
-            return frozenset()
-        return frozenset({self._pack_id})
-
-    def get_entity(self, entity_id: str) -> EntityRecord | None:
-        """Fetch a fully hydrated entity record from the configured store."""
-        return self._view.get_entity(entity_id)
-
-    def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
-        """Fetch multiple entities by ID; missing IDs are omitted from the result."""
-        return self._view.bulk_get_entities(entity_ids)
-
-    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
-        """Return the type of each entity ``bulk_get_entities`` would return."""
-        return self._view.entity_types_by_id(entity_ids)
-
-    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
-        """Return the name of each entity ``bulk_get_entities`` would return."""
-        return self._view.canonical_names_by_id(entity_ids)
-
-    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
-        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
-
-        Entities without such a code are left out.
-        """
-        return self._view.codes_by_id(entity_ids, system)
-
-    def normalize_code_value(
-        self, system: str, value: str, *, pack_filter: frozenset[str] | None = None
-    ) -> str:
-        """Normalize *value* for *system* using this runner's code normalizer.
-
-        Single-pack runners delegate to the normalizer supplied at construction
-        (defaulting to ``BaseNormalizer``).  ``pack_filter`` is accepted for
-        interface compatibility but is ignored — a single-pack runner owns one
-        normalizer regardless of filter.
-
-        Args:
-            system: Code system name (e.g., ``"iso3"``).
-            value: Raw query value.
-            pack_filter: Accepted for interface parity; unused here.
-
-        Returns:
-            Normalized code value.
-        """
-        return self._code_normalizer.normalize_code(system, value)
-
-    def lookup_code(
-        self,
-        system: str,
-        value_norm: str,
-        *,
-        pack_filter: frozenset[str] | None = None,
-    ) -> list[str]:
-        """Look up entity IDs by code system and normalized value.
-
-        Args:
-            system: Code system name (e.g., "iso2").
-            value_norm: Already-normalized lookup value.
-            pack_filter: When set, restrict the lookup to those pack ids. None
-                aggregates across the runner's pack (current behaviour). The
-                single-pack runner returns ``[]`` if its pack id is excluded.
-        """
-        return self._view.lookup_code(system, value_norm, pack_filter=pack_filter)
-
-    def lookup_user_code(
-        self,
-        system: str,
-        value_norm: str,
-        *,
-        pack_filter: frozenset[str] | None = None,
-    ) -> list[str]:
-        """Like ``lookup_code``, keeping only hits from user data.
-
-        User data is every row outside resolvekit's shipped modules.
-        """
-        return self._view.lookup_code(
-            system, value_norm, pack_filter=pack_filter, user_only=True
-        )
-
-    def lookup_code_attributed(
-        self,
-        *,
-        system: str,
-        value_norm: str,
-        pack_filter: frozenset[str] | None = None,
-    ) -> list[tuple[str, str]]:
-        """Return (pack_id, entity_id) pairs for a code lookup in this pack."""
-        return self._view.lookup_code_attributed(
-            system=system, value_norm=value_norm, pack_filter=pack_filter
-        )
-
     def _exact_code_matches(
         self,
         system: str,
@@ -329,10 +220,8 @@ class PipelineRunner:
         *,
         pack_filter: frozenset[str] | None,
         deadline: float | None,
-        pad: bool = True,
+        pad: bool,
     ) -> tuple[list[tuple[str | None, str]], bool]:
-        if pack_filter is not None and self._pack_id not in pack_filter:
-            return [], False
         store = self._require_store()
         normalized, ids = lookup_exact_code(
             system,
@@ -522,7 +411,7 @@ class PipelineRunner:
         if found is None:
             entity_ids, slow = store.all_entity_ids(), []
             for constraint in filters:
-                kept = _stages.admitted(constraint, context, entity_ids, store)
+                kept = constraint._admitted(context, entity_ids, store)
                 if kept is None:
                     slow.append(constraint)
                 else:
@@ -534,7 +423,7 @@ class PipelineRunner:
                 self._admitted_ids.pop(oldest, None)
         entity_ids, slow = found
         for constraint in filters:
-            named = _stages.named(constraint, query, context, store)
+            named = constraint._named(query, context, store)
             if named is not None:
                 entity_ids &= named
         if slow:
@@ -549,20 +438,15 @@ class PipelineRunner:
         return self._store
 
     # ------------------------------------------------------------------
-    # ResolverBackend introspection methods (single-pack semantics)
+    # What the pack holds and applies
     # ------------------------------------------------------------------
-
-    @property
-    def available_entity_types(self) -> frozenset[str]:
-        """Return the entity type prefixes declared by this pack."""
-        return self._type_prefixes
 
     @cached_property
     def available_code_systems(self) -> frozenset[str]:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
 
-    def context_keys(self, domains: frozenset[str] | None = None) -> frozenset[str]:
+    def context_keys(self) -> frozenset[str]:
         """Return the fields of a context that this pack applies."""
         return frozenset().union(
             *(constraint.context_keys for constraint in self._constraints)
@@ -573,105 +457,8 @@ class PipelineRunner:
         """Return the names of all entity attributes in this pack's store."""
         return self._view.available_attributes()
 
-    def get_reverse_relations(
-        self,
-        *,
-        entity_id: str,
-        relation_type: str,
-        as_of: date | None = None,
-    ) -> list[str]:
-        """Return entity IDs that have a relation of relation_type pointing to entity_id."""
-        return self._view.get_reverse_relations(
-            entity_id=entity_id, relation_type=relation_type, as_of=as_of
-        )
-
-    def bulk_get_reverse_relations(
-        self,
-        *,
-        entity_ids: Collection[str],
-        relation_type: str,
-        as_of: date | None = None,
-    ) -> dict[str, list[str]]:
-        """Return what ``get_reverse_relations`` returns for each entity.
-
-        Entities without any such relation are left out.
-        """
-        return self._view.bulk_get_reverse_relations(
-            entity_ids=entity_ids, relation_type=relation_type, as_of=as_of
-        )
-
-    def get_relations_as_of(
-        self,
-        *,
-        entity_id: str,
-        relation_type: str,
-        as_of: date,
-    ) -> frozenset[str]:
-        """Return the set of target entity IDs for a relation as of a given date."""
-        return self._view.get_relations_as_of(
-            entity_id=entity_id, relation_type=relation_type, as_of=as_of
-        )
-
-    def list_entities_by_type(
-        self,
-        *,
-        entity_type: str,
-    ) -> list[EntityRecord]:
-        """Return all entities with the given entity_type in this pack's store."""
-        return self._view.list_entities_by_type(entity_type=entity_type)
-
-    def get_pack_group_types(
-        self,
-        *,
-        pack_id: str,
-    ) -> frozenset[str]:
-        """Return the group entity types for the given pack.
-
-        For a single-pack runner, returns the declared group_entity_types when
-        pack_id matches; otherwise returns an empty frozenset.
-        """
-        if self._pack_id is None or pack_id != self._pack_id:
-            return frozenset()
-        return self._group_entity_types
-
-    def lookup_pack_id(self) -> str | None:
-        """Return this runner's pack ID (single-pack semantics)."""
-        return self._pack_id
-
-    def lookup_name_exact(
-        self,
-        *,
-        value: str,
-        pack_filter: frozenset[str] | None = None,
-    ) -> list[tuple[str, str]]:
-        """Return (pack_id, entity_id) pairs matching the given name exactly.
-
-        When pack_filter is provided and this runner's pack_id is not in it,
-        returns an empty list.
-        """
-        return self._view.lookup_name_exact(value=value, pack_filter=pack_filter)
-
-    def store_for_domain(self, domain: str) -> EntityStore:
-        """Return the EntityStore for the given domain.
-
-        A single-pack runner holds one store, so *domain* must equal its pack ID.
-
-        Raises:
-            ValueError: If the runner has no store or the domain doesn't match.
-        """
-        if self._store is None:
-            raise ValueError(
-                f"Cannot find EntityStore for domain '{domain}': runner has no store"
-            )
-        if self._pack_id is not None and self._pack_id == domain:
-            return self._store
-        raise ValueError(
-            f"Cannot find EntityStore for domain '{domain}'. "
-            f"Available packs: {[self._pack_id] if self._pack_id else []}"
-        )
-
     # ------------------------------------------------------------------
-    # suggest_prefix — autocomplete path (bypasses resolution pipeline)
+    # Suggestions, which bypass the resolution pipeline
     # ------------------------------------------------------------------
 
     @cached_property
@@ -745,58 +532,6 @@ class PipelineRunner:
             return get
 
         return pool
-
-    def suggest_prefix(
-        self,
-        *,
-        query_norm: str,
-        top_k: int,
-        entity_type_prefixes: frozenset[str] | None = None,
-        fuzzy: Literal["auto", "always", "never"] = "auto",
-        deadline: float | None = None,
-        pack_filter: frozenset[str] | None = None,
-        _every: bool = False,
-    ) -> list[SuggestCandidate]:
-        """Return ranked suggest candidates for a normalized prefix.
-
-        Literal matches come first (``_suggest_literals``). When they leave room,
-        ``_suggest_fuzzy`` fills it. ``MultiPackRunner`` runs the two phases
-        itself, because only the merged packs show whether there is room.
-
-        MUST NOT call ``resolve_detailed()``, run feature extraction, the
-        scorer, the decision policy, or ``_QueryCache``.
-
-        Args:
-            query_norm: Already-normalized prefix string.
-            top_k: Maximum number of candidates to return.
-            entity_type_prefixes: Optional entity type filter.
-            fuzzy: Fuzzy policy — ``"auto"``, ``"always"``, or ``"never"``.
-            deadline: Absolute ``time.monotonic()`` deadline; returns partial
-                results on overrun rather than raising.
-            pack_filter: Accepted for interface parity with
-                ``MultiPackRunner.suggest_prefix``; ignored here since a
-                single-pack runner owns exactly one pack.
-            _every: Return every candidate that was read, also after ``top_k``.
-
-        Returns:
-            Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries unless
-            *_every* is set.
-        """
-        candidates = self._suggest_literals(
-            query_norm=query_norm,
-            top_k=top_k,
-            entity_type_prefixes=entity_type_prefixes,
-            deadline=deadline,
-        )
-        found = self._suggest_fuzzy(
-            candidates,
-            query_norm=query_norm,
-            top_k=top_k,
-            entity_type_prefixes=entity_type_prefixes,
-            fuzzy=fuzzy,
-            deadline=deadline,
-        )
-        return found if _every else found[:top_k]
 
     def _suggest_literals(
         self,
@@ -940,23 +675,6 @@ class PipelineRunner:
                 start = end
 
         return sorted(candidates.values(), key=sort_key)
-
-    def resolve(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        *,
-        trace_sink: TraceSink | None = None,
-        deadline: float | None = None,
-    ) -> ResolutionResult:
-        """Run the resolution pipeline and return the final result.
-
-        Use ``resolve_detailed()`` to retrieve the full ``PipelineResult``
-        including candidates.
-        """
-        return self._run(
-            query, context, trace_sink=trace_sink, deadline=deadline
-        ).result
 
     def resolve_detailed(
         self,

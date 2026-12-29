@@ -337,10 +337,7 @@ class ResolverBackend(Protocol):
             deadline: Absolute ``time.monotonic()`` deadline.  When exceeded
                 before the fuzzy phase, return partial results rather than
                 raising.
-            pack_filter: When set, restrict to these pack IDs.  Single-pack
-                runners accept the parameter for interface parity but ignore it
-                (they own exactly one pack).  Multi-pack runners skip packs
-                whose ID is not in the filter.
+            pack_filter: When set, restrict to these pack IDs.
 
         Returns:
             Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries.
@@ -363,6 +360,15 @@ _REMOVED_ATTRIBUTES = {
 }
 
 
+class SpellingSuggestion(Protocol):
+    """One stored spelling that is close to a text."""
+
+    @property
+    def term(self) -> str:
+        """The normalized spelling."""
+        ...
+
+
 class CandidateSource(ABC):
     """Interface for candidate generators.
 
@@ -372,6 +378,10 @@ class CandidateSource(ABC):
 
     # Whether the source looks up the stored names behind an unaccented mention.
     _links_detected_names: bool = False
+
+    # The kinds of name that the terms of spelling_suggestions() are looked up
+    # as. None allows every kind.
+    _name_kinds: set[str] | None = None
 
     @property
     @abstractmethod
@@ -421,6 +431,14 @@ class CandidateSource(ABC):
             found: All evidence so far, including this source's, by entity ID.
         """
         return False
+
+    def spelling_suggestions(self, text: str) -> Sequence[SpellingSuggestion]:
+        """Return stored spellings close to *text*, best first.
+
+        The engine lists their entities as candidates when nothing matches. The
+        default is empty, for sources that do not correct spelling.
+        """
+        return ()
 
     def warm(self) -> None:  # noqa: B027 - intentional no-op default, subclasses override to build indexes
         """Eagerly build any lazily-constructed internal index.

@@ -100,10 +100,9 @@ class CodeLookup:
         deadline: float | None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
         from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.engine.runner import PipelineRunner
 
         runner = self._runner
-        if isinstance(runner, (PipelineRunner, MultiPackRunner)):
+        if isinstance(runner, MultiPackRunner):
             return runner._exact_code_matches(
                 system, value, context, pack_filter=domains, deadline=deadline
             )
@@ -191,10 +190,7 @@ class CodeLookup:
 
     def get_entity(self, pack_id: str | None, entity_id: str) -> EntityRecord | None:
         from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.engine.runner import PipelineRunner
 
-        if pack_id is not None and isinstance(
-            self._runner, (PipelineRunner, MultiPackRunner)
-        ):
+        if pack_id is not None and isinstance(self._runner, MultiPackRunner):
             return self._runner.store_for_domain(pack_id).get_entity(entity_id)
         return self._runner.get_entity(entity_id)
