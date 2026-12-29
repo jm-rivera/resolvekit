@@ -211,7 +211,6 @@ _NAMES_DOMAINS = {
     "core/api/query/context.py",
     "core/api/resolver.py",
     "core/catalogue/identity.py",
-    "core/engine/suggest_rank.py",
     "core/linking/containment.py",
     "core/registry/__init__.py",
     "core/renamed.py",

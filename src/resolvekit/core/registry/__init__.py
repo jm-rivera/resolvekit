@@ -116,6 +116,22 @@ class ArtifactRules:
     fuzzy_retrieval: "Mapping[Availability, tuple[Availability, str]] | None" = None
 
 
+@dataclass(frozen=True, slots=True)
+class SuggestRules:
+    """How ``suggest()`` treats the entity types of a pack.
+
+    A pack declares them as the class attribute ``suggest_rules``, which a subclass
+    inherits. A pack without the attribute has the empty rules. A type includes its
+    subtypes.
+    """
+
+    # Types with prominence data. A complete name comes before longer names only if its
+    # entity has enough prominence. In other types it always does.
+    ranked_types: frozenset[str] = frozenset()
+    # Types that fuzzy="auto" does not search for misspelt names.
+    skip_fuzzy_types: frozenset[str] = frozenset()
+
+
 class DomainPack(Protocol):
     """Protocol for domain packs.
 
