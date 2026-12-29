@@ -93,7 +93,7 @@ resolver.close()
 
 ## Prefer an entity type
 
-`PreferTypes` sets the type preference for the whole resolver. A selection that holds only `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the matchers as implied. It has the same meaning as `prefer_types=` on a call.
+`PreferTypes` sets the type preference for the whole resolver. It has the same meaning as `prefer_types=` on a call. A selection that holds only `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the matchers as implied.
 
 ```python
 from resolvekit import Resolver
