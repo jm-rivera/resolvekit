@@ -13,6 +13,8 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
+from resolvekit.core.util.decision_csv import read_csv_table
+
 # Returned by Crosswalk._get for an absent value, because None means IGNORE.
 _MISSING: object = object()
 
@@ -98,24 +100,16 @@ class Crosswalk:
             ValueError: A required column is missing, a ``value`` appears twice,
                 or a row's action is unknown or contradicts its ``entity_id``.
         """
-        path = Path(path)
+        table = read_csv_table(
+            Path(path), kind="crosswalk", required=("value", "entity_id")
+        )
+        read = _decision if "action" in table.columns else _legacy_decision
         internal: dict[str, str | None] = {}
-        with path.open(newline="", encoding="utf-8") as fh:
-            reader = csv.DictReader(fh)
-            if reader.fieldnames is None or not {
-                "value",
-                "entity_id",
-            }.issubset(set(reader.fieldnames)):
-                got = list(reader.fieldnames) if reader.fieldnames else []
-                raise ValueError(
-                    f"crosswalk CSV must have columns 'value','entity_id'; got {got}"
-                )
-            read = _decision if "action" in reader.fieldnames else _legacy_decision
-            for row in reader:
-                value = row["value"]
-                if value in internal:
-                    raise ValueError(f"crosswalk CSV has duplicate value {value!r}")
-                internal[value] = read(row)
+        for row in table.rows:
+            value = row["value"]
+            if value in internal:
+                raise ValueError(f"crosswalk CSV has duplicate value {value!r}")
+            internal[value] = read(row)
         return cls(_mapping=internal, strict=strict)
 
     def to_csv(self, path: str | Path) -> None:
@@ -159,12 +153,6 @@ class Crosswalk:
 def _decision(row: dict[str, str]) -> str | None:
     """Return the entity-id of a CSV row, or None for an ignored value."""
     action, entity_id = row["action"], row["entity_id"]
-    # DictReader puts the cells beyond the header under None.
-    if None in row:
-        raise ValueError(
-            f"crosswalk CSV row for {row['value']!r} has too many cells. "
-            "Quote a cell that holds a comma"
-        )
     if action == _MAP and entity_id:
         return entity_id
     if action == _IGNORE and not entity_id:

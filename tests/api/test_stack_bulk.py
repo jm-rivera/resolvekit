@@ -16,7 +16,7 @@ def test_ignored_crosswalk_row_is_explained_but_not_queued_for_review(tmp_path):
         assert bulk.explain()[0].primary_source == "crosswalk_ignore"
         review = tmp_path / "review.csv"
         bulk.to_review(review)
-        with review.open(newline="") as stream:
+        with review.open(newline="", encoding="utf-8-sig") as stream:
             assert [row["value"] for row in csv.DictReader(stream)] == [
                 "zzzzzzzzzzzzzzzz"
             ]
