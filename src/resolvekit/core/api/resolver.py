@@ -1816,7 +1816,9 @@ class Resolver:
            look up via that code system.
         2. Else if ``text_or_id`` looks like an entity ID
            (e.g. ``"country/USA"``), look up that exact ID.
-        3. Else resolve ``text_or_id`` as free text and return the entity.
+        3. Else resolve ``text_or_id`` as free text and return the entity. If the
+           text is ambiguous and is the ID of one candidate, such as the retired
+           ID ``"OSCE"``, return that one.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
         path (code-lookup and free-text alike) — there's no silent path that

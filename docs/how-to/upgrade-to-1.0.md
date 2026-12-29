@@ -161,7 +161,7 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 
 ## You store results or IDs
 
-- Entity IDs: no country ID has changed. 365 IDs of organizations have a replacement, which `rk.entity(old_id).entity_id` gives. Only `OSCE` is ambiguous: use `org/oecd:provider:978`. Store the new ones, because `resolve()` does not read every old one.
+- Entity IDs: no country ID has changed. 365 IDs of organizations have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
 - Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
 - Review files of 0.1 still work, in `to_review()` and in `Corrections.from_csv()`. New files have `cand_1_score` in place of `cand_1_conf`, and start with a byte order mark. Read them in Python with `encoding="utf-8-sig"`.
 
