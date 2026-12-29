@@ -10,11 +10,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import ExitStack
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Capability, DefaultMatching
 from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
+from resolvekit.core.catalogue.inputs import ArtifactUse
+from resolvekit.core.catalogue.opened import OpenedCatalogue
 from resolvekit.core.catalogue.options import OpenOptions
 from resolvekit.core.engine import (
     MultiPackRunner,
@@ -27,7 +28,6 @@ if TYPE_CHECKING:
 
     from resolvekit.core.api.loading.store_builder import _DomainStores
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.datapack import LoadedDataPack
     from resolvekit.core.store.sqlite import SQLiteTuning
     from resolvekit.core.util.sentinel import SentinelBlocklist
@@ -183,36 +183,19 @@ def _build_resolver_from_paths(
             sentinel_blocklist=options.sentinel_blocklist,
             warm=options.warm,
         )
-        resolver._pack_types = {
-            key: type(pack) for key, pack in available_packs.items()
-        }
-        resolver._readers = tuple(
-            reader for pack_id in available_packs for reader in domains[pack_id].readers
-        )
-        resolver._artifact_uses = tuple(artifacts)
-        resolver._compiled = compiled
-        methods: dict[str, tuple[str, ...]] = {}
-        if compiled.custom:
-            opened = resolver._use_capabilities(compiled.custom, runner)
-            cleanup.callback(opened.close)
-            # Open before the caller gets the resolver, so errors stop the opening.
-            for method in opened.methods():
-                methods[method.name] = (*methods.get(method.name, ()), method.kind)
-        resolver._profile = compiled.profile_for(
-            available_packs,
-            settings=resolver._profile_settings(),
-            decision_policies=runner._decision_policies(),
-            methods=methods,
-        )
-        resolver._context_checks.warn_unknown(
-            {kind for _, kind in resolver._preferred_types}, "PreferTypes"
-        )
-        # Keep constructor customisation of runtime settings while preserving
-        # the matching and tracing choices bound by this loader.
-        resolver._options = replace(
-            resolver._options,
-            trace=options.trace,
-            capabilities=options.capabilities,
+        resolver._bind_catalogue(
+            OpenedCatalogue(
+                compiled=compiled,
+                packs=available_packs,
+                readers=tuple(
+                    reader
+                    for pack_id in available_packs
+                    for reader in domains[pack_id].readers
+                ),
+                artifact_uses=tuple(artifacts),
+            ),
+            runner=runner,
+            options=options,
         )
         # The runner now owns the final stores, including the children of composites.
         cleanup.pop_all()
