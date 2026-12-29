@@ -106,14 +106,13 @@ class BaseLinker:
         Tries each key in link_keys order.  Returns as soon as one produces
         a definitive result (linked or ambiguous).
 
-        Supply name forms separately for verified rows so that a real
-        code system called ``__name__`` remains usable. Independent builders
-        can still pass a normalized name as ``overlay_row["__name__"]``.
+        Supply name forms in ``name_value_norm`` so that a real code system
+        called ``__name__`` remains usable. Without it, the normalized name is
+        read from ``overlay_row["__name__"]``.
 
         Args:
-            overlay_row: Lookup values keyed by code system. For ``"name"``,
-                independent builders may store the normalized name under
-                ``overlay_row["__name__"]`` as a string, a tuple of forms, or a
+            overlay_row: Lookup values keyed by code system. ``"__name__"``
+                may hold the normalized name as a string, a tuple of forms, or a
                 ``NameLinkKey``.
             link_keys: Ordered list of keys to try.
             base_store: Store to search for matching entities.
@@ -123,8 +122,8 @@ class BaseLinker:
             name_value_norm: One or more normalized names, or a
                 ``NameLinkKey`` that tries the current key before the legacy
                 key. An empty tuple disables the legacy name fallback.
-            normalize_code: Pack normalizer for raw input values. Independent
-                builders can omit it when supplying normalized strings.
+            normalize_code: Pack normalizer for raw input values. It can be
+                omitted when the values are normalized strings.
 
         Returns:
             LinkResult with status linked/not_found/ambiguous/invalid_key.

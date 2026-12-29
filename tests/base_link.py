@@ -1,11 +1,17 @@
 """Link a pack builder to a base pack on disk."""
 
-from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 
 
-def link_to_base(builder, base_dir, normalizer):
-    builder.configure_byod(
-        "legacy",
-        normalizer=normalizer,
-        base_snapshots=[SQLiteSnapshot.capture(base_dir / "entities.sqlite")],
-    )
+@contextmanager
+def link_to_base(builder, base_dir, normalizer) -> Iterator[SQLiteEntityStore]:
+    """Configure *builder* for linking and yield the store to link against."""
+    builder.configure_byod("verified", normalizer=normalizer)
+    store = SQLiteEntityStore(base_dir / "entities.sqlite")
+    try:
+        yield store
+    finally:
+        store.close()

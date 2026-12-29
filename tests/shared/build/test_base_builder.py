@@ -6,6 +6,7 @@ from contextlib import closing
 
 import pytest
 
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.packs.geo.normalizer import GeoNormalizer
 from tests.base_link import link_to_base
 
@@ -606,13 +607,13 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, GeoNormalizer())
-
-            result = builder.link_and_add(
-                codes={"iso3": "FRA"},
-                attrs={"gdp_usd": 2700000000000},
-            )
-            builder.finalize()
+            with link_to_base(builder, base_dir, GeoNormalizer()) as store:
+                result = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"iso3": "FRA"},
+                    attrs={"gdp_usd": 2700000000000},
+                )
+                builder.finalize()
 
         assert result.is_success
         assert result.entity_id == "geo/FRA"
@@ -631,37 +632,6 @@ class TestLinkAndAdd:
         assert row[1] == "France"  # Fetched from base
         assert json.loads(row[2])["gdp_usd"] == 2700000000000
 
-    def test_link_and_add_with_canonical_name_override(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-
-        base_dir = tmp_path / "base"
-        self._create_base_module(base_dir)
-
-        overlay_dir = tmp_path / "overlay"
-        with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
-            builder.create_database()
-            link_to_base(builder, base_dir, GeoNormalizer())
-
-            result = builder.link_and_add(
-                codes={"iso3": "FRA"},
-                canonical_name="French Republic",
-            )
-            builder.finalize()
-
-        assert result.is_success
-
-        import sqlite3
-
-        conn = sqlite3.connect(overlay_dir / "entities.sqlite")
-        row = conn.execute(
-            "SELECT canonical_name, canonical_name_norm FROM entities WHERE entity_id = ?",
-            ("geo/FRA",),
-        ).fetchone()
-        conn.close()
-
-        assert row[0] == "French Republic"
-        assert row[1] == "french republic"
-
     def test_link_and_add_not_found(self, tmp_path):
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
 
@@ -671,14 +641,14 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, GeoNormalizer())
-
-            result = builder.link_and_add(
-                codes={"iso3": "ZZZ"},
-                canonical_name="Nonexistent",
-                entity_type="geo.country",
-            )
-            builder.finalize()
+            with link_to_base(builder, base_dir, GeoNormalizer()) as store:
+                result = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"iso3": "ZZZ"},
+                    canonical_name="Nonexistent",
+                    entity_type="geo.country",
+                )
+                builder.finalize()
 
         assert not result.is_success
         assert result.status == "not_found"
@@ -699,20 +669,20 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, GeoNormalizer())
-
-            result = builder.link_and_add(
-                codes={"iso3": "FRA"},
-                names=[
-                    {
-                        "name_kind": "official",
-                        "value": "République française",
-                        "value_norm": "république française",
-                        "lang": "fr",
-                    }
-                ],
-            )
-            builder.finalize()
+            with link_to_base(builder, base_dir, GeoNormalizer()) as store:
+                result = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"iso3": "FRA"},
+                    names=[
+                        {
+                            "name_kind": "official",
+                            "value": "République française",
+                            "value_norm": "république française",
+                            "lang": "fr",
+                        }
+                    ],
+                )
+                builder.finalize()
 
         assert result.is_success
 
@@ -740,13 +710,13 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, GeoNormalizer())
-
-            result = builder.link_and_add(
-                codes={"iso3": "fra"},
-                attrs={"gdp_usd": 2700000000000},
-            )
-            builder.finalize()
+            with link_to_base(builder, base_dir, GeoNormalizer()) as store:
+                result = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"iso3": "fra"},
+                    attrs={"gdp_usd": 2700000000000},
+                )
+                builder.finalize()
 
         assert result.is_success
         assert result.entity_id == "geo/FRA"
@@ -760,10 +730,9 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, GeoNormalizer())
-
-            builder.link_and_add(codes={"iso3": "FRA"})
-            builder.finalize()
+            with link_to_base(builder, base_dir, GeoNormalizer()) as store:
+                builder.link_and_add(borrowed_store=store, codes={"iso3": "FRA"})
+                builder.finalize()
 
         import sqlite3
 
@@ -778,20 +747,6 @@ class TestLinkAndAdd:
         assert row[0] == "iso3"
         assert row[1] == "FRA"
         assert row[2] == "fra"  # iso3 casefolded by normalizer at build time
-
-    def test_close_cleans_up_base_store(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-
-        base_dir = tmp_path / "base"
-        self._create_base_module(base_dir)
-
-        builder = GeoDataPackBuilder(output_dir=tmp_path / "overlay")
-        builder.create_database()
-        link_to_base(builder, base_dir, GeoNormalizer())
-
-        assert builder._base_store is not None
-        builder.close()
-        assert builder._base_store is None
 
 
 class TestBatchTransactions:
@@ -930,7 +885,7 @@ class _MinimalNormalizer:
 class _MinimalLinker:
     """Linker stub that always returns not_found (used in error/skip tests)."""
 
-    def resolve_link(self, overlay_row, link_keys, base_store, *, valid_systems=None):
+    def resolve_link(self, overlay_row, link_keys, base_store, **options):
         from resolvekit.core.linking.linker import LinkResult
 
         return LinkResult.not_found("stub: no match")
@@ -1038,11 +993,12 @@ class TestLinkAndAddMintOnMiss:
         builder._normalizer = _MinimalNormalizer()
         builder._linker = _MinimalLinker()
 
-        # Open a real base store so the guard passes
-        builder._open_base_stores([base_dir])
+        # A real base store, so the guard passes.
+        store = SQLiteEntityStore(base_dir / "entities.sqlite")
 
         with pytest.raises(ValueError, match="linking failed"):
             builder.link_and_add(
+                borrowed_store=store,
                 codes={"iso3": "ZZZ"},
                 canonical_name="Nowhere",
                 entity_type="geo.country",
@@ -1051,6 +1007,7 @@ class TestLinkAndAddMintOnMiss:
             )
 
         builder.close()
+        store.close()
 
     def test_on_miss_skip_returns_failure_result(self, tmp_path):
         """on_miss='skip' (default) returns the failure LinkResult unchanged."""
@@ -1064,9 +1021,10 @@ class TestLinkAndAddMintOnMiss:
         builder.create_database()
         builder._normalizer = _MinimalNormalizer()
         builder._linker = _MinimalLinker()
-        builder._open_base_stores([base_dir])
+        store = SQLiteEntityStore(base_dir / "entities.sqlite")
 
         result = builder.link_and_add(
+            borrowed_store=store,
             codes={"iso3": "ZZZ"},
             canonical_name="Nowhere",
             entity_type="geo.country",
@@ -1078,6 +1036,7 @@ class TestLinkAndAddMintOnMiss:
         assert result.status == "not_found"
 
         builder.close()
+        store.close()
 
     def test_on_miss_skip_does_not_write_entity(self, tmp_path):
         import sqlite3
@@ -1092,9 +1051,10 @@ class TestLinkAndAddMintOnMiss:
         builder.create_database()
         builder._normalizer = _MinimalNormalizer()
         builder._linker = _MinimalLinker()
-        builder._open_base_stores([base_dir])
+        store = SQLiteEntityStore(base_dir / "entities.sqlite")
 
         builder.link_and_add(
+            borrowed_store=store,
             codes={"iso3": "ZZZ"},
             canonical_name="Nowhere",
             entity_type="geo.country",
@@ -1103,6 +1063,7 @@ class TestLinkAndAddMintOnMiss:
         )
         builder.finalize()
         builder.close()
+        store.close()
 
         conn = sqlite3.connect(pack_dir / "entities.sqlite")
         count = conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
@@ -1116,7 +1077,7 @@ class TestLinkAndAddMintOnMiss:
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
         builder._normalizer = _MinimalNormalizer()
-        # _base_store and _linker stay None
+        # _linker stays None and no store is passed.
 
         with pytest.raises(RuntimeError, match="Base modules not set"):
             builder.link_and_add(
@@ -1143,9 +1104,10 @@ class TestLinkAndAddMintOnMiss:
         builder.create_database()
         builder._normalizer = _MinimalNormalizer()
         builder._linker = _MinimalLinker()
-        builder._open_base_stores([base_dir])
+        store = SQLiteEntityStore(base_dir / "entities.sqlite")
 
         result = builder.link_and_add(
+            borrowed_store=store,
             codes={"iso3": "XYZ"},
             canonical_name="Ruritania",
             entity_type="geo.country",
@@ -1159,6 +1121,7 @@ class TestLinkAndAddMintOnMiss:
 
         builder.finalize()
         builder.close()
+        store.close()
 
         conn = sqlite3.connect(pack_dir / "entities.sqlite")
         row = conn.execute(
@@ -1170,10 +1133,7 @@ class TestLinkAndAddMintOnMiss:
         assert row[0] == "Ruritania"
 
 
-@pytest.mark.parametrize("verified", [False, True], ids=["legacy", "verified"])
-def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
-    from resolvekit.core.linking.base_linker import BaseLinker
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+def test_link_and_add_preserves_verified_caller_policy(tmp_path):
     from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
     from resolvekit.packs.geo.normalizer import GeoNormalizer
 
@@ -1187,13 +1147,10 @@ def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
         return allocations[-1]
 
     store = SQLiteEntityStore(base_dir / "entities.sqlite")
-    borrowed_store = store if verified else None
     try:
         with GeoDataPackBuilder(output_dir=output_dir) as builder:
             builder.create_database()
-            builder._normalizer = GeoNormalizer()
-            builder._linker = BaseLinker()
-            builder._open_base_stores([base_dir])
+            builder.configure_byod("verified", normalizer=GeoNormalizer())
             linked = builder.link_and_add(
                 codes={"local_id": "linked"},
                 canonical_name="France override",
@@ -1201,7 +1158,7 @@ def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
                 link_keys=["name"],
                 on_miss="mint",
                 mint_entity_id=mint,
-                borrowed_store=borrowed_store,
+                borrowed_store=store,
             )
             invalid = builder.link_and_add(
                 codes={"unknown_system": "value"},
@@ -1209,7 +1166,7 @@ def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
                 link_keys=["unknown_system"],
                 on_miss="mint",
                 mint_entity_id=mint,
-                borrowed_store=borrowed_store,
+                borrowed_store=store,
             )
         assert store.get_entity("geo/FRA") is not None
     finally:
@@ -1228,27 +1185,14 @@ def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
             "SELECT value FROM names WHERE name_kind = 'canonical' ORDER BY value"
         ).fetchall()
 
-    if verified:
-        assert (invalid.action, invalid.status, invalid.entity_id) == (
-            "skip",
-            "invalid_key",
-            None,
-        )
-        assert allocations == []
-        assert entities == [("geo/FRA", "France")]
-        assert canonical_rows == []
-    else:
-        assert (invalid.action, invalid.status, invalid.entity_id) == (
-            "mint",
-            "linked",
-            "geo/local",
-        )
-        assert allocations == ["geo/local"]
-        assert entities == [
-            ("geo/FRA", "France override"),
-            ("geo/local", "Local entity"),
-        ]
-        assert canonical_rows == [("France override",), ("Local entity",)]
+    assert (invalid.action, invalid.status, invalid.entity_id) == (
+        "skip",
+        "invalid_key",
+        None,
+    )
+    assert allocations == []
+    assert entities == [("geo/FRA", "France")]
+    assert canonical_rows == []
 
 
 def test_byod_mode_is_fixed_for_the_build(tmp_path):

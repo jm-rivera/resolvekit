@@ -436,7 +436,6 @@ def test_augment_keeps_selected_bases_and_overlays_through_row_intake(
             assert latest.metadata.byod is not None
             assert latest.metadata.byod.base == ordered_base
             assert latest.metadata.byod.parents == ordered_parents
-            assert options[-1]["base_module_ids"] == []
 
 
 @pytest.mark.parametrize("cache", [True, False])

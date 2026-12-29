@@ -195,7 +195,6 @@ def prepare_standalone_pack(
         domain=domain,
         namespace=effective_namespace,
         pack_type="base",
-        base_paths=None,
         link_on=[],
         on_miss="mint",
         cache=cache,
