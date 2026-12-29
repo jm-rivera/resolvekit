@@ -406,6 +406,7 @@ def test_auto_suggestions_stop_early_and_forced_suggestions_still_run(monkeypatc
 def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
     from resolvekit.core import registry
     from resolvekit.packs.custom import GenericPack
+    from resolvekit.packs.geo import GeoPack
 
     class ProductPack(GenericPack):
         """A subclass owns its matching, so only the default can be declared."""
@@ -429,6 +430,13 @@ def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
         assert candidate.resolve_id("Aster Marine") == "company/A17"
         with candidate.variant(capabilities=candidate.capabilities) as again:
             assert again.capabilities == candidate.capabilities
+
+    # The pack of another domain owns its matching too.
+    monkeypatch.setitem(registry._pack_factories, "products", GeoPack)
+    with pytest.raises(ValueError, match=r"supports only DefaultMatching"):
+        Resolver.from_datapacks(
+            datapack_paths=[pack], capabilities=[ExactMatching()], warm=False
+        )
 
 
 def test_truncated_exact_evidence_cannot_be_promoted_or_certify_ambiguity():

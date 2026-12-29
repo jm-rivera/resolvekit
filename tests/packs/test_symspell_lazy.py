@@ -321,20 +321,6 @@ class TestSymSpellPerTierIndexes:
         assert sym_src._prefix_len == 7
         assert sym_src._max_edit == 2
 
-    def test_large_tier_module_ids_set(self):
-        from resolvekit.packs.geo import GeoPack
-
-        expected = {
-            "geo.admin2",
-            "geo.admin3",
-            "geo.admin4",
-            "geo.admin5",
-            "geo.cities",
-        }
-        assert expected.issubset(GeoPack._LARGE_TIER_MODULE_IDS)
-        assert "geo.countries" not in GeoPack._LARGE_TIER_MODULE_IDS
-        assert "geo.admin1" not in GeoPack._LARGE_TIER_MODULE_IDS
-
     def test_no_large_source_when_no_large_paths(self):
         from resolvekit.packs.geo import GeoPack
 
@@ -462,41 +448,38 @@ class TestSymSpellPerTierLoaderWiring:
         assert sym_src._max_edit == 2
         assert find_source(pack, "geo_symspell_large") is None
 
-    def test_mixed_load_creates_separate_small_and_large_sources(self):
-        import pathlib
-        import tempfile
-
+    def test_mixed_load_creates_separate_small_and_large_sources(self, tmp_path):
         from resolvekit.core.api.loading.pack_loader import _create_pack_instance
         from resolvekit.packs.geo import GeoPack
 
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as sf:
-            sf.write("france\t100\n")
-            small_path = pathlib.Path(sf.name)
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as lf:
-            lf.write("paris\t1000\n")
-            large_path = pathlib.Path(lf.name)
+        tiers = {
+            "geo_symspell": ["geo.countries", "geo.admin1"],
+            "geo_symspell_large": [
+                "geo.admin2",
+                "geo.admin3",
+                "geo.admin4",
+                "geo.admin5",
+                "geo.cities",
+            ],
+        }
+        paths = {
+            module_id: tmp_path / f"{module_id}.txt"
+            for modules in tiers.values()
+            for module_id in modules
+        }
+        for path in paths.values():
+            path.write_text("paris\t1000\n")
+        all_loaded = [self._make_stub_loaded(*item) for item in paths.items()]
+        pack = _create_pack_instance(GeoPack, all_loaded[0], all_loaded=all_loaded)
 
-        try:
-            all_loaded = [
-                self._make_stub_loaded("geo.countries", symspell_path=small_path),
-                self._make_stub_loaded("geo.cities", symspell_path=large_path),
+        for name, modules in tiers.items():
+            source = find_source(pack, name)
+            assert source is not None
+            assert source._prefix_len == 7
+            assert source._max_edit == 2
+            assert [source._dict_path, *source._extra_dict_paths] == [
+                str(paths[module_id]) for module_id in modules
             ]
-            pack = _create_pack_instance(GeoPack, all_loaded[0], all_loaded=all_loaded)
-
-            small_src = find_source(pack, "geo_symspell")
-            large_src = find_source(pack, "geo_symspell_large")
-            assert small_src is not None, "SMALL source must be created"
-            assert large_src is not None, (
-                "LARGE source must be created for cities module"
-            )
-
-            assert small_src._prefix_len == 7
-            assert small_src._max_edit == 2
-            assert large_src._prefix_len == 7
-            assert large_src._max_edit == 2
-        finally:
-            small_path.unlink(missing_ok=True)
-            large_path.unlink(missing_ok=True)
 
     def test_large_only_load_routes_to_large_source(self):
         from resolvekit.core.api.loading.pack_loader import _create_pack_instance

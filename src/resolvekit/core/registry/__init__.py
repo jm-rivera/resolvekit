@@ -1,6 +1,6 @@
 """Domain pack registry for managing available packs."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Protocol
@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
+    from resolvekit.capabilities._profile import Availability
     from resolvekit.core.engine import (
         CandidateSource,
         Constraint,
@@ -91,6 +92,27 @@ class RecordRules:
     # Whether a name may link to an entity that has the normalizer's key of it. Read
     # only with name_profile.
     may_link: "Callable[[str, EntityRecord], bool] | None" = None
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactRules:
+    """How the loader builds a pack for a selection of matching methods.
+
+    A pack declares them as the class attribute ``artifact_rules``, and its
+    constructor then takes ``plan``. A subclass must declare them again, because its
+    constructor can differ. The loader reads the signature of any other pack and
+    accepts only the default matching for it.
+    """
+
+    # The only domain that the pack serves. None is any domain, which the
+    # constructor then takes as ``domain``.
+    domain: str | None = None
+    # Gives the constructor argument for the spelling dictionary of a module. None if
+    # the pack reads no data files.
+    spelling_parameter: Callable[[str], str] | None = None
+    # The availability of fuzzy retrieval, and the reason, for each coverage of the
+    # modules by spelling dictionaries. None if it depends on the number of names.
+    fuzzy_retrieval: "Mapping[Availability, tuple[Availability, str]] | None" = None
 
 
 class DomainPack(Protocol):

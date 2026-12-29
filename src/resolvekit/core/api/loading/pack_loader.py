@@ -21,7 +21,12 @@ from resolvekit.core.catalogue.inputs import ArtifactUse, observe_artifacts
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.errors import IncompatibleFeatureSchemaError
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.registry import DomainPack, get_pack_factory
+from resolvekit.core.registry import (
+    ArtifactRules,
+    DomainPack,
+    _builtin_pack_type,
+    get_pack_factory,
+)
 from resolvekit.core.util.normalization import NormalizationProfile
 
 if TYPE_CHECKING:
@@ -81,9 +86,10 @@ def _create_pack_instance(
     has_plural_param = "symspell_dict_paths" in sig.parameters
 
     if has_split_params and all_loaded:
-        # Partition loaded modules into SMALL and LARGE groups by module ID.
-        large_tier_ids: frozenset[str] = getattr(
-            pack_factory, "_LARGE_TIER_MODULE_IDS", frozenset()
+        # A subclass of a built-in pack keeps the partition of its parent.
+        rules = getattr(pack_factory, "artifact_rules", None)
+        parameter_for = (
+            rules.spelling_parameter if isinstance(rules, ArtifactRules) else None
         )
         small_paths: list[str] = []
         large_paths: list[str] = []
@@ -92,7 +98,10 @@ def _create_pack_instance(
             if p is None:
                 continue
             path_str = str(p)
-            if ld.module_id in large_tier_ids:
+            if (
+                parameter_for is not None
+                and parameter_for(ld.module_id) == "symspell_dict_paths_large"
+            ):
                 large_paths.append(path_str)
             else:
                 small_paths.append(path_str)
@@ -151,45 +160,33 @@ def _validate_feature_schema(pack: DomainPack, loaded: LoadedDataPack) -> None:
     )
 
 
-def _builtin_paths(
-    domain: _DomainStores,
-    plan: DomainPlan,
-    uses: list[ArtifactUse],
-) -> dict[str, str | list[str]]:
-    """Bind the selected artifacts of geo or org without probing signatures."""
-    from resolvekit.packs.geo import GeoPack
+def _artifact_rules(factory: type, domain: str) -> ArtifactRules | None:
+    """Return the rules that a pack type itself declares, if it serves the domain."""
+    rules = vars(factory).get("artifact_rules")
+    if isinstance(rules, ArtifactRules) and rules.domain in (None, domain):
+        return rules
+    return None
 
-    paths: dict[str, str | list[str]] = {}
-    bases = domain.bases
-    key = bases[0].pack_id
+
+def _bind_artifacts(
+    rules: ArtifactRules, bases: Sequence[LoadedDataPack], plan: DomainPlan
+) -> list[ArtifactUse]:
+    """Choose the constructor argument for each data file that the plan uses."""
+    if rules.spelling_parameter is None:
+        return []
+    uses = []
     for role, parameter in _DOMAIN_ARTIFACT_PARAMS.items():
         for pack in bases:
-            if (path := pack.artifact_path(role)) is not None:
+            if pack.artifact_path(role) is not None:
                 uses.append(ArtifactUse(pack, role, parameter))
-                paths[parameter] = str(path)
                 break
     if plan.includes(FuzzyMatching):
-        if key == "geo":
-            for pack in bases:
-                if (path := pack.artifact_path("symspell")) is not None:
-                    tier = (
-                        "large"
-                        if pack.module_id in GeoPack._LARGE_TIER_MODULE_IDS
-                        else "small"
-                    )
-                    parameter = f"symspell_dict_paths_{tier}"
-                    group = paths.setdefault(parameter, [])
-                    assert isinstance(group, list)
-                    uses.append(ArtifactUse(pack, "symspell", parameter))
-                    group.append(str(path))
-        else:
-            for pack in bases:
-                if (path := pack.artifact_path("symspell")) is not None:
-                    group = paths.setdefault("symspell_dict_paths", [])
-                    assert isinstance(group, list)
-                    uses.append(ArtifactUse(pack, "symspell", "symspell_dict_paths"))
-                    group.append(str(path))
-    return paths
+        uses += [
+            ArtifactUse(pack, "symspell", rules.spelling_parameter(pack.module_id))
+            for pack in bases
+            if pack.artifact_path("symspell") is not None
+        ]
+    return uses
 
 
 def _coverage(present: set[bool]) -> Availability:
@@ -205,29 +202,25 @@ def _domain_availability(
     """Bind declarations to facts already known at store open."""
     from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
     from resolvekit.core.store.merging import bounded_merged_suggest_name_count
-    from resolvekit.packs.custom import GenericPack
-    from resolvekit.packs.geo import GeoPack
-    from resolvekit.packs.org import OrgPack
-
-    builtins = {"geo": GeoPack, "org": OrgPack}
 
     facts = {}
     for key, factory in factories.items():
         domain = domains[key]
         readers = domain.readers
         fts = {reader.has_full_text_index for reader in readers}
+        spelling = _coverage(
+            {
+                path is not None and path.is_file()
+                for pack in domain.bases
+                for path in [pack.artifact_path("symspell")]
+            }
+        )
+        rules = _artifact_rules(factory, key)
+        fuzzy = rules.fuzzy_retrieval if rules is not None else None
         facts[key] = DomainAvailability(
             fts=_coverage(fts),
-            supports_selection=factory is GenericPack or factory is builtins.get(key),
-            spelling=_coverage(
-                {
-                    path is not None and path.is_file()
-                    for pack in (
-                        domain.bases[:1] if factory is GenericPack else domain.bases
-                    )
-                    for path in [pack.artifact_path("symspell")]
-                }
-            ),
+            supports_selection=rules is not None,
+            fuzzy_retrieval=fuzzy[spelling] if fuzzy is not None else None,
             count_fuzzy_names=(
                 partial(
                     bounded_merged_suggest_name_count,
@@ -235,7 +228,7 @@ def _domain_availability(
                     domain.overlays,
                     limit=FUZZY_AUTO_MAX_NAMES + 1,
                 )
-                if factory is GenericPack
+                if rules is not None and fuzzy is None
                 else None
             ),
             code_systems=domain.code_systems(),
@@ -246,9 +239,7 @@ def _domain_availability(
 
 def _factories(domains: dict[str, _DomainStores]) -> dict[str, type]:
     """Select each domain's pack type. An unregistered domain gets the generic one."""
-    from resolvekit.packs.custom import GenericPack
-
-    return {key: get_pack_factory(key) or GenericPack for key in domains}
+    return {key: get_pack_factory(key) or _builtin_pack_type(key) for key in domains}
 
 
 def _create_pack_instances(
@@ -261,8 +252,6 @@ def _create_pack_instances(
     dict[str, DomainPack], dict[str, NormalizationProfile], dict[str, Normalizer]
 ]:
     """Create pack instances and extract normalizers."""
-    from resolvekit.packs.custom import GenericPack
-
     available_packs: dict[str, DomainPack] = {}
     pack_profiles: dict[str, NormalizationProfile] = {}
     pack_normalizers_for_merge: dict[str, Normalizer] = {}
@@ -273,16 +262,20 @@ def _create_pack_instances(
         domain = domains[pack_id]
         loaded = domain.bases[0]
         plan = compiled.plans[pack_id] if compiled is not None else None
-        if plan is not None and not plan.opaque_default:
-            used: list[ArtifactUse] = []
-            if pack_factory is GenericPack:
-                pack = GenericPack(plan=plan, domain=pack_id)
-            else:
-                paths = _builtin_paths(domain, plan, used)
-                with observe_artifacts(used):
-                    pack = pack_factory(plan=plan, **paths)
+        rules = _artifact_rules(pack_factory, pack_id)
+        if plan is not None and rules is not None:
+            uses = _bind_artifacts(rules, domain.bases, plan)
+            arguments: dict[str, Any] = {} if rules.domain else {"domain": pack_id}
+            for use in uses:
+                path = str(use.pack.artifact_path(use.role))
+                if use.role == "symspell":
+                    arguments.setdefault(use.parameter, []).append(path)
+                else:
+                    arguments[use.parameter] = path
+            with observe_artifacts(uses):
+                pack = pack_factory(plan=plan, **arguments)
             if artifacts is not None:
-                artifacts.extend(used)
+                artifacts.extend(uses)
         else:
             pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
         # The generic pack reads no stored features, so data for an unregistered

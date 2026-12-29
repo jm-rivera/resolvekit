@@ -205,11 +205,9 @@ _DOMAIN_STRING = re.compile(
 _DOMAIN_FREE = ("core", "shared", "capabilities")
 # The files that still name a domain or import a pack.
 _NAMES_DOMAINS = {
-    "capabilities/_compiler.py",
     # "custom" is also a kind of capability.
     "capabilities/_declarations.py",
     "core/api/loading/module_catalog.py",
-    "core/api/loading/pack_loader.py",
     "core/api/query/context.py",
     "core/api/resolver.py",
     "core/catalogue/identity.py",
@@ -218,7 +216,6 @@ _NAMES_DOMAINS = {
     "core/registry/__init__.py",
     "core/renamed.py",
     "shared/build/base_builder.py",
-    "shared/sources/symspell_base.py",
 }
 
 
