@@ -1,10 +1,13 @@
 """Choose which matching behaviors a resolver runs."""
 
 from resolvekit.capabilities._declarations import (
+    Candidate,
     Capability,
+    Catalogue,
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
+    Fail,
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
@@ -15,6 +18,7 @@ from resolvekit.capabilities._declarations import (
     Reject,
 )
 from resolvekit.capabilities._profile import (
+    CapabilityProfile,
     DomainProfile,
     Feature,
     MatcherProfile,
@@ -23,11 +27,15 @@ from resolvekit.capabilities._profile import (
 )
 
 __all__ = [
+    "Candidate",
     "Capability",
+    "CapabilityProfile",
+    "Catalogue",
     "ConfidenceThreshold",
     "DefaultMatching",
     "DomainProfile",
     "ExactMatching",
+    "Fail",
     "Feature",
     "ForDomain",
     "FullTextSearch",

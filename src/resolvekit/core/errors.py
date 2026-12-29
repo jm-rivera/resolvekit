@@ -928,7 +928,11 @@ def _matcher_hint(result: ResolutionResult) -> str | None:
     if answers is None:
         return None
     if ReasonCode.MATCHER_FAILED in result.reasons:
-        return f"the custom matcher {answers.failed!r} failed; its error is in the log"
+        why = f" ({answers.failure})" if answers.failure else ""
+        return (
+            f"the custom matcher {answers.failed!r} failed{why}; "
+            "an exception that it raised is in the log"
+        )
     lines = answers.describe()
     said = ", ".join(lines[:3]) + (", ..." if len(lines) > 3 else "")
     if ReasonCode.MATCHER_UNKNOWN_ENTITY in result.reasons:

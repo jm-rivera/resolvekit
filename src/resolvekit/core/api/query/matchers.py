@@ -8,18 +8,22 @@ built-in result.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import replace
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from resolvekit.capabilities import Match, Matcher, Question, Reject
+from resolvekit.capabilities import Fail, Match, Matcher, Question, Reject
+from resolvekit.capabilities._declarations import Ask
 from resolvekit.core.api.query.match_policy import MatchPolicy
+from resolvekit.core.engine.interfaces import PipelineResult
 from resolvekit.core.engine.settle import (
     GetEntity,
     MatcherEvidence,
     MatcherHit,
     StoredText,
+    is_open,
     list_guesses,
     settle,
 )
@@ -42,7 +46,7 @@ if TYPE_CHECKING:
     from resolvekit.capabilities._compiler import BoundMatcher
     from resolvekit.core.api.query.codes import CodeLookup
     from resolvekit.core.api.query.prepare import QueryPreparer
-    from resolvekit.core.engine import MultiPackRunner, PipelineResult
+    from resolvekit.core.engine import MultiPackRunner
     from resolvekit.core.explain import TraceSink
 
 logger = logging.getLogger(__name__)
@@ -54,7 +58,7 @@ _MATCHER_REASONS = ((ReasonCode.MATCHER_EXACT,), (ReasonCode.MATCHER_SUGGESTION,
 type Row = tuple[Query, ResolutionContext]
 
 # What a function said about one question.
-type Reply = tuple[Match, ...] | Reject
+type Reply = tuple[Match, ...] | Reject | Fail
 
 # A question about a row, with the answers that it has so far.
 type _Asked = tuple[Question, RowAnswers]
@@ -73,20 +77,23 @@ class MatcherCall:
     """
 
     def __init__(
-        self, exact: Sequence[BoundMatcher], inexact: Sequence[BoundMatcher]
+        self,
+        exact: Sequence[BoundMatcher],
+        inexact: Sequence[BoundMatcher],
+        rerank: Sequence[BoundMatcher] = (),
     ) -> None:
         self._exact = exact
         self._inexact = inexact
-        # None stands for a failed call.
-        self._replies: dict[str, dict[Hashable, Reply | None]] = {}
+        self._rerank = rerank
+        self._replies: dict[tuple[str, str], dict[Hashable, Reply]] = {}
 
     @property
     def answered_by(self) -> tuple[str, ...]:
         """The matchers that gave an answer or failed, in the order of asking."""
         return tuple(
             name
-            for name, replies in self._replies.items()
-            if any(reply is None or reply for reply in replies.values())
+            for (name, _), replies in self._replies.items()
+            if any(reply for reply in replies.values())
         )
 
     def ask(
@@ -117,12 +124,22 @@ class MatcherCall:
         for _, answers in asked:
             yield replace(answers, exact=exact and answers.answered)
 
+    def rank(
+        self, questions: Sequence[Question], *, deadline: float | None = None
+    ) -> Iterator[RowAnswers]:
+        """Ask about the candidates of *questions*, and yield the answers in order."""
+        asked: Iterator[_Asked] = ((question, RowAnswers()) for question in questions)
+        for bound in self._rerank:
+            asked = self._add_answers(bound, asked, deadline)
+        for _, answers in asked:
+            yield answers
+
     def _add_answers(
         self, bound: BoundMatcher, questions: Iterator[_Asked], deadline: float | None
     ) -> Iterator[_Asked]:
         """Add the answers of one matcher to the questions, a batch at a time."""
         matcher = bound.matcher
-        replies = self._replies.setdefault(matcher.name, {})
+        replies = self._replies.setdefault((matcher.name, matcher.evidence), {})
         # A row has no key when the matcher is not asked about it.
         waiting: list[tuple[_Asked, Hashable | None]] = []
         batch: dict[Hashable, Question] = {}
@@ -131,11 +148,7 @@ class MatcherCall:
             if batch:
                 check_deadline(deadline)
                 reply = _call(matcher, list(batch.values()))
-                replies.update(
-                    dict.fromkeys(batch)
-                    if reply is None
-                    else zip(batch, reply, strict=True)
-                )
+                replies.update(zip(batch, reply, strict=True))
                 batch.clear()
             for (question, known), key in waiting:
                 if key is None:
@@ -158,18 +171,23 @@ class MatcherCall:
         yield from answered()
 
 
-def _with_reply(
-    known: RowAnswers, bound: BoundMatcher, reply: Reply | None
-) -> RowAnswers:
+def _with_reply(known: RowAnswers, bound: BoundMatcher, reply: Reply) -> RowAnswers:
     """Add what one matcher said about a row to its answers."""
     matcher = bound.matcher
-    if reply is None:
-        return replace(known, failed=matcher.name)
+    if isinstance(reply, Fail):
+        return replace(known, failed=matcher.name, failure=reply.reason)
     if isinstance(reply, Reject):
-        rejection = Rejection(matcher.name, bound.domains)
+        rejection = Rejection(matcher.name, bound.domains, reply.reason)
         return replace(known, rejections=(*known.rejections, rejection))
     new = tuple(
-        Answer(matcher.name, bound.domains, matcher.accept_from, match)
+        Answer(
+            matcher.name,
+            bound.domains,
+            matcher.accept_from
+            if match._accept is None
+            else (0.0 if match._accept else math.inf),
+            match,
+        )
         for match in reply
     )
     return replace(known, answers=known.answers + new)
@@ -197,6 +215,7 @@ class MatcherStep:
     ) -> None:
         self._exact = [m for m in matchers if m.matcher.evidence == "exact"]
         self._inexact = [m for m in matchers if m.matcher.evidence == "inexact"]
+        self._rerank = [m for m in matchers if m.matcher.evidence == "rerank"]
         self._runner = runner
         self._code_lookup = code_lookup
         self._query_preparer = query_preparer
@@ -205,7 +224,11 @@ class MatcherStep:
     @property
     def suggests(self) -> bool:
         """Whether any of the matchers is inexact."""
-        return bool(self._inexact)
+        return bool(self._inexact or self._rerank)
+
+    @property
+    def reranks(self) -> bool:
+        return bool(self._rerank)
 
     @property
     def decides(self) -> bool:
@@ -219,7 +242,7 @@ class MatcherStep:
 
     def start(self) -> MatcherCall:
         """Return the questions of one public call, which start empty."""
-        return MatcherCall(self._exact, self._inexact)
+        return MatcherCall(self._exact, self._inexact, self._rerank)
 
     def ask(
         self,
@@ -293,7 +316,54 @@ class MatcherStep:
             )
         for index in unreadable:
             answers[index] = RowAnswers(unreadable=True)
+        if self._rerank and suggestions:
+            self._rank(rows, answers, call, deadline)
         return list(answers.values())
+
+    def _rank(
+        self,
+        rows: Sequence[Row],
+        answers: dict[int, RowAnswers],
+        call: MatcherCall,
+        deadline: float | None,
+    ) -> None:
+        """Match the rows that nothing settled, and ask rerank() about them."""
+        questions: dict[int, Question] = {}
+        for index, row in enumerate(rows):
+            known = answers[index]
+            if known.failed or known.unreadable or (known.exact and known.answers):
+                continue
+            query, context = row
+            opened = self.open_query(row, known)
+            if known.answered:
+                built = self._runner.resolve_detailed(
+                    opened, context, deadline=deadline, trace_sink=NullTraceSink()
+                )
+            else:
+                built = PipelineResult(
+                    result=self._runner.resolve(opened, context, deadline=deadline)
+                )
+            built.result = self._prefer_group(built.result)
+            result = self.settle(
+                row, known, built, trace=NullTraceSink(), deadline=deadline
+            ).result
+            answers[index] = replace(known, settled=result)
+            if is_open(result):
+                questions[index] = Question(
+                    query.raw_text,
+                    context,
+                    self._runner.packs_in_scope(opened, context),
+                    result.candidates,
+                )
+        replies = call.rank(list(questions.values()), deadline=deadline)
+        for index, reply in zip(questions, replies, strict=True):
+            known = answers[index]
+            if reply.failed is not None:
+                answers[index] = replace(
+                    known, failed=reply.failed, failure=reply.failure
+                )
+            elif reply.answered:
+                answers[index] = replace(known, ranking=reply)
 
     def _is_stored(self, row: Row, deadline: float | None) -> bool:
         stored = self._runner.stored_text(*row, deadline=deadline)
@@ -502,7 +572,8 @@ def _hit(
         value=value,
         score=answer.match.score,
         accept_from=answer.accept_from,
-        outside=outside,
+        outside=outside and not answer.match.overrides,
+        overrides=answer.match.overrides,
     )
 
 
@@ -528,8 +599,8 @@ def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
     )
 
 
-def _call(matcher: Matcher, questions: list[Question]) -> list[Reply] | None:
-    """Call the function once, or return None and log why it failed."""
+def _call(matcher: Matcher | Ask, questions: list[Question]) -> list[Reply]:
+    """Call the function once. If it raises, log why and fail every question."""
     try:
         return _checked(matcher, len(questions), matcher.function(questions))
     except Exception as error:  # The function is the user's code, so any is possible.
@@ -538,10 +609,11 @@ def _call(matcher: Matcher, questions: list[Question]) -> list[Reply] | None:
                 "A matcher receives Question objects. Read the text from question.text."
             )
         logger.warning("Matcher %r failed", matcher.name, exc_info=True)
-        return None
+        batch = "" if len(questions) == 1 else f" in a batch of {len(questions)}"
+        return [Fail(f"{type(error).__name__}{batch}")] * len(questions)
 
 
-def _checked(matcher: Matcher, asked: int, reply: object) -> list[Reply]:
+def _checked(matcher: Matcher | Ask, asked: int, reply: object) -> list[Reply]:
     """Copy a function's reply to *asked* questions, or raise if it is not valid.
 
     The errors go to the log, so they count the faults and leave out the texts.
@@ -555,11 +627,18 @@ def _checked(matcher: Matcher, asked: int, reply: object) -> list[Reply]:
         raise ValueError(f"the reply has {len(reply)} entries for {asked} questions")
     found = [entry for entry in reply if isinstance(entry, (list, tuple))]
     rejected = sum(isinstance(entry, Reject) for entry in reply)
-    if wrong := asked - len(found) - rejected:
+    failed = sum(isinstance(entry, Fail) for entry in reply)
+    if wrong := asked - len(found) - rejected - failed:
         raise TypeError(
-            f"{wrong} of {asked} entries are neither a list of Match objects nor "
-            "Reject()"
+            f"{wrong} of {asked} entries are not a list of Match objects, Reject() "
+            "or Fail()"
         )
+    if matcher.evidence == "rerank" and any(
+        isinstance(m, Match) and (m.score is None or m.id is None)
+        for entry in found
+        for m in entry
+    ):
+        raise TypeError("rerank() returns Candidate objects with an id")
     if rejected and matcher.evidence == "inexact":
         raise ValueError(
             f"{rejected} of {asked} entries are Reject(), and only an exact matcher "
@@ -581,8 +660,8 @@ def _checked(matcher: Matcher, asked: int, reply: object) -> list[Reply]:
             f"{wrong} of {total} matches have a score, and an exact matcher takes none"
         )
     return [
-        tuple(match for match in entry if isinstance(match, Match))
-        if isinstance(entry, (list, tuple))
-        else Reject()
-        for entry in reply
+        entry
+        if isinstance(entry, (Reject, Fail))
+        else tuple(match for match in entry if isinstance(match, Match))
+        for entry in cast("Sequence[Reply]", reply)  # Checked above.
     ]

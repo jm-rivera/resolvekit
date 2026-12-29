@@ -9,6 +9,7 @@ from resolvekit.capabilities._declarations import Match
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
+    from resolvekit.core.model.result import ResolutionResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,10 +44,12 @@ class Rejection:
     Attributes:
         matcher: The name of the matcher.
         domains: The domains in which the rejection counts.
+        reason: What the author of the matcher said about it.
     """
 
     matcher: str
     domains: frozenset[str]
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +81,7 @@ class RowAnswers:
         answers: The matches, in the order of the matchers.
         rejections: The rejections, in the order of the matchers.
         failed: The name of the matcher that failed, or None.
+        failure: What went wrong, for a failed matcher.
         unreadable: Whether the loaded data could not be read for this row, so
             that nobody knows which matchers to ask.
         mention: The scope of the call for a mention in a document, or None when
@@ -91,14 +95,24 @@ class RowAnswers:
     answers: tuple[Answer, ...] = ()
     rejections: tuple[Rejection, ...] = ()
     failed: str | None = None
+    failure: str = ""
     unreadable: bool = False
     mention: MentionScope | None = None
     preferred: frozenset[tuple[str | None, str]] = frozenset()
+    # What rerank() said, and the result that it was asked about.
+    ranking: RowAnswers | None = None
+    settled: ResolutionResult | None = None
 
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
-        return not self.answered and self.failed is None and not self.unreadable
+        return (
+            not self.answered
+            and self.failed is None
+            and not self.unreadable
+            and self.settled is None
+            and self.ranking is None
+        )
 
     @property
     def answered(self) -> bool:
@@ -123,11 +137,25 @@ class RowAnswers:
     def describe(self) -> list[str]:
         """Return each reply as text, or the failure, with the matcher's name."""
         if self.failed is not None:
-            return [f"{self.failed}: failed"]
+            return [_said(f"{self.failed}: failed", self.failure)]
         lines = []
         for answer in self.answers:
             field, value = answer.reference
             score = answer.match.score
             suffix = "" if score is None else f" ({score:.2f})"
             lines.append(f"{answer.matcher}: {field} {value!r}{suffix}")
-        return [*lines, *(f"{reply.matcher}: rejected" for reply in self.rejections)]
+        lines += [
+            _said(f"{reply.matcher}: rejected", reply.reason)
+            for reply in self.rejections
+        ]
+        return lines if self.ranking is None else [*lines, *self.ranking.describe()]
+
+    @property
+    def rejection_reasons(self) -> tuple[str, ...]:
+        """The reasons that came with the rejections, in the order of asking."""
+        ranked = self.ranking.rejections if self.ranking is not None else ()
+        return tuple(r.reason for r in (*self.rejections, *ranked) if r.reason)
+
+
+def _said(what: str, why: str) -> str:
+    return f"{what} ({why})" if why else what

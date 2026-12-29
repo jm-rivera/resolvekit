@@ -432,6 +432,40 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
             )
     if call.matchers is not None:
         _suggest([m for doc in documents for m in _open_mentions(doc)], call)
+        _rank(documents, call)
+
+
+def _rank(documents: Sequence[Document], call: ParseCall) -> None:
+    """Ask rerank() about the detected mentions that nothing settled."""
+    from resolvekit.core.engine.settle import is_open
+    from resolvekit.core.parse.result import DroppedSpan
+
+    if call.matchers is None or not call.matchers.reranks:
+        return
+    mentions = [
+        mention
+        for document in documents
+        for mention in document.mentions
+        if mention.result is not None
+        and is_open(mention.result)
+        and not isinstance(mention.outcome, DroppedSpan)
+        and mention.corrected_to is None
+    ]
+    try:
+        replies = call.matchers.rank(
+            [
+                (m.hit.surface, _open_scope(m), m.result)
+                for m in mentions
+                if m.result is not None
+            ]
+        )
+        for mention, answers in zip(mentions, replies, strict=True):
+            if answers.failed is not None or (
+                answers.ranking is not None and answers.ranking.answered
+            ):
+                _combine(mention, answers, call, keep_link=True)
+    except TimeoutError:
+        call.timed_out()
 
 
 def _link_found(documents: Sequence[Document], call: ParseCall) -> None:

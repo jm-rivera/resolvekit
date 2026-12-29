@@ -20,12 +20,14 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic_core import from_json
 
 from resolvekit.capabilities._declarations import (
+    Capability,
     Matcher,
     Selection,
 )
 from resolvekit.capabilities._saved import (
     MatcherBindingError,
     matchers_by_name,
+    restore_capabilities,
     restore_matchers,
 )
 from resolvekit.core.catalogue.identity import (
@@ -95,7 +97,11 @@ class _BundleOptions(BaseModel):
             warm=options.warm,
         )
 
-    def open_options(self, matchers: Mapping[str, Matcher]) -> OpenOptions:
+    def open_options(
+        self,
+        matchers: Mapping[str, Matcher],
+        capability_types: Sequence[type[Capability]] = (),
+    ) -> OpenOptions:
         return OpenOptions(
             max_query_length=self.max_query_length,
             default_timeout=self.default_timeout,
@@ -111,7 +117,9 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=restore_matchers(self.capabilities, matchers),
+            capabilities=restore_matchers(
+                restore_capabilities(self.capabilities, capability_types), matchers
+            ),
         )
 
 
@@ -315,6 +323,7 @@ def open_bundle(
     *,
     strict: bool = False,
     matchers: Sequence[Matcher] = (),
+    capability_types: Sequence[type[Capability]] = (),
 ) -> Resolver:
     """Open verified local data."""
     from inspect import getattr_static
@@ -333,7 +342,7 @@ def open_bundle(
         _directory(root)
         _regular_file(root / _MANIFEST)
         manifest = _read_manifest(root / _MANIFEST)
-        options = manifest.options.open_options(supplied)
+        options = manifest.options.open_options(supplied, capability_types)
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
             raise BundleError("Unexpected files in bundle directory")

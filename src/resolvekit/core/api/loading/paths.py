@@ -212,6 +212,15 @@ def _build_resolver_from_paths(
         }
         resolver._artifact_uses = tuple(artifacts)
         resolver._compiled = compiled
+        if compiled.custom:
+            from resolvekit.core.api.query.custom import open_capabilities
+
+            # Open before the caller gets the resolver, so errors stop the opening.
+            # The resolver leaves them in _close_runtime().
+            cleanup.push(resolver._entered)
+            opened = open_capabilities(resolver, compiled.custom, resolver._entered)
+            compiled = replace(compiled, matchers=(*compiled.matchers, *opened))
+            resolver._compiled = compiled
         if compiled.matchers:
             resolver._use_matchers(compiled.matchers, runner)
         resolver._profile = compiled.profile_for(

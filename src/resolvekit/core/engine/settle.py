@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
-from typing import Final, NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from resolvekit.core.engine.enrichment import (
     DESCRIBED_CANDIDATES,
@@ -31,6 +31,9 @@ from resolvekit.core.model import (
 from resolvekit.core.model.min_tier import winning_candidate
 from resolvekit.core.model.result import CandidateEvidenceSummary
 
+if TYPE_CHECKING:
+    from resolvekit.core.model.matcher_answers import RowAnswers
+
 # The score of an answer that an exact matcher declares certain.
 EXACT_ANSWER_SCORE: Final[float] = 0.95
 
@@ -39,6 +42,9 @@ MAX_SUGGESTION_SCORE: Final[float] = 0.89
 
 # Most candidates that suggestions can add to a result.
 _MAX_SUGGESTIONS: Final[int] = 5
+
+# The tiers of a built-in tie that one accepted suggestion settles.
+_WEAK_TIERS: Final = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
 
 _NOTHING: Final = ResolutionResult(
     status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.MATCHER_REJECTED,)
@@ -92,6 +98,7 @@ class MatcherHit:
     score: float | None = None
     accept_from: float | None = None
     outside: bool = False
+    overrides: bool = False
 
     @property
     def accepted(self) -> bool:
@@ -181,6 +188,73 @@ def settle(
     return settled
 
 
+def is_open(result: ResolutionResult) -> bool:
+    """Whether rerank() is asked: there are candidates, and no exact one won."""
+    if not result.candidates or result.status is ResolutionStatus.ERROR:
+        return False
+    return not result.is_resolved or (
+        result.is_spelling_correction
+        or result.match_tier not in (MatchTier.EXACT_CODE, MatchTier.EXACT_NAME)
+    )
+
+
+def settle_ranking(
+    settled: PipelineResult, ranking: RowAnswers, *, get_entity: GetEntity
+) -> PipelineResult:
+    """Apply what rerank() said about the candidates of *settled*."""
+    result = settled.result
+    listed = {c.entity_id: c for c in result.candidates}
+    hits = _best_hits(
+        MatcherHit(
+            matcher=answer.matcher,
+            pack_id=listed[answer.match.id].pack_id or "",
+            entity_id=answer.match.id,
+            field="id",
+            value=answer.match.id,
+            score=answer.match.score,
+            accept_from=answer.accept_from,
+        )
+        for answer in ranking.answers
+        if answer.match.id in listed
+    )
+    accepted = [hit for hit in hits if hit.accepted]
+    if ranking.rejections and not accepted:
+        decided = _no_match(result, ReasonCode.MATCHER_REJECTED)
+    elif len(accepted) > 1 or (accepted and ranking.rejections):
+        decided = _conflict(result, [], accepted, get_entity)
+    elif accepted:
+        if result.is_resolved and result.entity_id == accepted[0].entity_id:
+            return settled
+        decided = _resolved(
+            _NOTHING.model_copy(update={"candidates": result.candidates}),
+            accepted[0],
+            ReasonCode.MATCHER_SUGGESTION,
+            get_entity,
+        )
+    elif hits:
+        order = {hit.entity_id: rank for rank, hit in enumerate(hits)}
+        decided = result.model_copy(
+            update={
+                "candidates": tuple(
+                    sorted(
+                        result.candidates,
+                        key=lambda c: order.get(c.entity_id, len(order)),
+                    )
+                )
+            }
+        )
+    else:
+        return settled
+    ranked = replace(
+        settled,
+        result=decided,
+        candidates=_with_evidence(settled.candidates, hits, decided),
+        pack_id=decided.pack_id if decided.is_resolved else settled.pack_id,
+    )
+    ranked._set_pack_normalizations(settled._pack_normalizations)
+    return ranked
+
+
 def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineResult:
     """List what built-in matching finds for a text that has no match.
 
@@ -231,6 +305,10 @@ def _settle_exact(
     hits: list[MatcherHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
+    if reviewed := [hit for hit in hits if hit.overrides]:
+        # A reviewed answer needs no agreement, except from other reviewed answers.
+        hits = reviewed
+        evidence = MatcherEvidence(exact=True)
     owners = {
         owner.entity_id
         for owner in evidence.stored.owners
@@ -269,6 +347,16 @@ def _settle_suggestions(
     get_entity: GetEntity,
 ) -> ResolutionResult:
     accepted = [hit for hit in hits if hit.accepted]
+    if (
+        result.status is ResolutionStatus.AMBIGUOUS
+        and result.match_tier in _WEAK_TIERS
+        and len(accepted) == 1
+        and not accepted[0].outside
+        and not evidence.unknown
+    ):
+        # Built-in matching found nothing exact and no winner, so nothing
+        # contradicts the one entity that search() accepts.
+        return _resolved(result, accepted[0], ReasonCode.MATCHER_SUGGESTION, get_entity)
     if result.is_resolved and result.entity_id is not None:
         rivals = [hit for hit in accepted if hit.entity_id != result.entity_id]
         if rivals or evidence.unknown:

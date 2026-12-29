@@ -93,6 +93,8 @@ class ResolutionContext(BaseModel):
         attributes: Values that the stored attributes must have, such as
             ``{"gender": "Female"}``. A list accepts any of its values. A record
             without the attribute does not match. Values are compared exactly
+        hints: Values for custom capabilities, which declare the keys that they read.
+            The loaded data never uses them
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -115,6 +117,9 @@ class ResolutionContext(BaseModel):
     attributes: dict[
         str, AttributeValue | Annotated[tuple[AttributeValue, ...], Field(min_length=1)]
     ] = Field(default_factory=dict, description="Values of stored attributes")
+    hints: Mapping[str, AttributeValue] = Field(
+        default_factory=dict, description="Values that only custom capabilities read"
+    )
 
     @field_validator("entity_types", mode="before")
     @classmethod
@@ -176,6 +181,12 @@ class ResolutionContext(BaseModel):
             self.country,
             tuple(
                 (key, _typed(value)) for key, value in sorted(self.attributes.items())
+            ),
+            # Present only when set, so the usual key stays short.
+            *(
+                (tuple((k, _typed(v)) for k, v in sorted(self.hints.items())),)
+                if self.hints
+                else ()
             ),
         )
 

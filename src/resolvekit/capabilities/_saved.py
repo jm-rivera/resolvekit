@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import is_dataclass
+
+from pydantic import TypeAdapter
 
 from resolvekit.capabilities._declarations import (
     Capability,
     ForDomain,
     Matcher,
+    SavedCapability,
     SavedMatcher,
 )
 
@@ -70,6 +74,48 @@ def restore_matchers(
                 f"{'; '.join(differences)}"
             )
     return None if selection is None else _restored(selection, supplied)
+
+
+def restore_capabilities(
+    selection: Sequence[Capability] | None, types: Sequence[type[Capability]]
+) -> tuple[Capability, ...] | None:
+    """Build each saved custom capability from the class that has its name.
+
+    Raises:
+        MatcherBindingError: If a class is missing, two classes have one name, or a
+            version differs from the saved one.
+    """
+    if selection is None:
+        return None
+    by_name: dict[str, type[Capability]] = {}
+    for kind in types:
+        if by_name.setdefault(kind.name, kind) is not kind:
+            raise MatcherBindingError(f"Two capability types are named {kind.name!r}")
+
+    def restore(declaration: Capability) -> Capability:
+        if isinstance(declaration, ForDomain):
+            scoped = [restore(inner) for inner in declaration.capabilities]
+            return ForDomain(declaration.domain, scoped)
+        if not isinstance(declaration, SavedCapability):
+            return declaration
+        kind = by_name.get(declaration.name)
+        if kind is None:
+            raise MatcherBindingError(
+                f"The saved selection uses the capability {declaration.name!r}. Pass "
+                "its class in capability_types=[...]"
+            )
+        if not is_dataclass(kind):
+            restored = kind()
+        else:
+            restored = TypeAdapter(kind).validate_python(declaration.settings)
+        if restored.version != declaration.version:
+            raise MatcherBindingError(
+                f"Capability {declaration.name!r} has version {restored.version!r}, "
+                f"saved as {declaration.version!r}"
+            )
+        return restored
+
+    return tuple(map(restore, selection))
 
 
 def _saved_matchers(selection: Sequence[Capability]) -> Iterator[SavedMatcher]:

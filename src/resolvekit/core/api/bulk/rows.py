@@ -110,6 +110,24 @@ def per_row_keys(context: Any) -> list[str]:
     return [key for key, value in context.items() if _is_per_row_value(value)]
 
 
+def _hints_by_row(context: Any, n: int) -> Any:
+    """Turn columns inside ``hints`` into one column of hints."""
+    hints = context.get("hints") if isinstance(context, dict) else None
+    if not isinstance(hints, dict) or not per_row_keys(hints):
+        return context
+    fixed, columns = _context_columns(hints, n)
+    rows = [
+        fixed
+        | {
+            key: value
+            for key, value in zip(columns, values, strict=True)
+            if value is not None
+        }
+        for values in zip(*columns.values(), strict=True)
+    ]
+    return context | {"hints": rows}
+
+
 def _check_crosswalk_context(crosswalk: Crosswalk | None) -> None:
     """Refuse a crosswalk in a call whose context differs between rows."""
     if crosswalk is not None:
@@ -744,6 +762,7 @@ def _bulk_dispatch(
         domains=domains,
         columns=per_row_keys(context),
     )
+    context = _hints_by_row(context, len(batch.items))
     if _context_has_per_row_value(context):
         _check_crosswalk_context(crosswalk)
         context, columns = _context_columns(context, len(batch.items))

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
+from resolvekit.capabilities._declarations import settings_of
 from resolvekit.core.errors_base import FingerprintError
 from resolvekit.core.registry import ParsePolicy
 from resolvekit.core.util.normalization import TextNormalizer
@@ -282,6 +283,12 @@ def _matcher_identity(compiled: CompiledCapabilities) -> list[dict[str, object]]
             "accept_from": bound.matcher.accept_from,
             "version": bound.matcher.version,
             "domains": sorted(bound.domains),
+            # A live object in a setting raises, because nothing identifies it.
+            **(
+                {"settings": settings_of(bound.capability)}
+                if bound.capability is not None
+                else {}
+            ),
         }
         for bound in compiled.matchers
     ]

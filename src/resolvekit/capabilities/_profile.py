@@ -42,6 +42,26 @@ class MatcherProfile:
 
 
 @dataclass(frozen=True, slots=True)
+class CapabilityProfile:
+    """One custom capability whose answers count in a domain.
+
+    Attributes:
+        name: The name of the capability. A second one with the same name gets
+            ``#2``. Results and explanations use this name.
+        version: What identifies the code or model behind it.
+        methods: Which of ``match``, ``search`` and ``rerank`` the resolver asks.
+        settings: The fields of the dataclass, without those with ``repr=False``.
+        declaration: Where the selection declares it.
+    """
+
+    name: str
+    version: str | None
+    methods: tuple[str, ...]
+    settings: Mapping[str, object]
+    declaration: str
+
+
+@dataclass(frozen=True, slots=True)
 class DomainProfile:
     """Matching and decision behavior for one active domain."""
 
@@ -59,6 +79,7 @@ class DomainProfile:
     preferred_types: tuple[str, ...] = ()
     preference_declaration: str | None = None
     matchers: tuple[MatcherProfile, ...] = ()
+    custom: tuple[CapabilityProfile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

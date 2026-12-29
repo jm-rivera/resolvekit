@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
+from resolvekit.core.engine.settle import settle_ranking
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.explain.helpers import emit_pipeline_error
 from resolvekit.core.linking.exact_code import check_deadline
@@ -212,7 +213,9 @@ class ResolveFlow:
             elif answers.unreadable:
                 result = _error(ReasonCode.INTERNAL_ERROR)
             else:
-                if built is not None:
+                if answers.settled is not None and on_detailed is None:
+                    details = PipelineResult(result=answers.settled)
+                elif built is not None:
                     details = PipelineResult(result=built)
                 else:
                     details = self._runner.resolve_detailed(
@@ -222,9 +225,16 @@ class ResolveFlow:
                         trace_sink=trace_sink,
                     )
                     details.result = self._prefer_group(details.result)
-                details = matchers.settle(
-                    row, answers, details, trace=trace, deadline=deadline
-                )
+                if answers.settled is None or on_detailed is not None:
+                    details = matchers.settle(
+                        row, answers, details, trace=trace, deadline=deadline
+                    )
+                if answers.ranking is not None:
+                    details = settle_ranking(
+                        details,
+                        answers.ranking,
+                        get_entity=self._code_lookup.get_entity,
+                    )
                 check_deadline(deadline)
                 if on_detailed is not None:
                     on_detailed(query, details)

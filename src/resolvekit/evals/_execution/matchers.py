@@ -35,6 +35,7 @@ from resolvekit.evals._results.report import MatcherUse
 if TYPE_CHECKING:
     from resolvekit import Resolver
     from resolvekit.capabilities import Matcher, Question
+    from resolvekit.capabilities._declarations import Ask
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.evals._execution.custom import EvaluationCase
 
@@ -52,9 +53,9 @@ class SharedReplies:
 
     def __init__(self) -> None:
         # Holding the matcher keeps its id() from being reused.
-        self._replies: dict[int, tuple[Matcher, _Batches]] = {}
+        self._replies: dict[int, tuple[Matcher | Ask, _Batches]] = {}
 
-    def of(self, matcher: Matcher) -> _Batches:
+    def of(self, matcher: Matcher | Ask) -> _Batches:
         return self._replies.setdefault(id(matcher), (matcher, {}))[1]
 
 
@@ -62,7 +63,7 @@ class SharedReplies:
 class _Meter:
     """Stand in for a matcher's function, to count, time and reuse its calls."""
 
-    matcher: Matcher
+    matcher: Matcher | Ask
     batches: _Batches
     calls: int = 0
     texts: int = 0
@@ -158,6 +159,7 @@ def ask_matchers(
         return MatcherCall(
             [bound for bound in metered if bound.matcher.evidence == "exact"],
             [bound for bound in metered if bound.matcher.evidence == "inexact"],
+            [bound for bound in metered if bound.matcher.evidence == "rerank"],
         )
 
     call = start([meter.ask for meter in meters])

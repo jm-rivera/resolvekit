@@ -429,7 +429,7 @@ class BulkResult:
         Columns: ``value``, ``status``, ``match_tier``, then for k in 1..top_n:
         ``cand_k_id``, ``cand_k_name``, ``cand_k_conf``, then
         ``chosen`` (empty), ``note`` (empty, or ``matcher_rejected`` for a value that
-        a custom matcher rejected). For a resolved row the first
+        a custom matcher rejected, with its reasons). For a resolved row the first
         candidate is the current match and ``match_tier`` is its tier. Copy
         ``cand_1_id`` to ``chosen`` to accept it. ``match_tier`` is empty for
         other rows.
@@ -485,8 +485,7 @@ class BulkResult:
                     row[f"cand_{k}_name"] = ""
                     row[f"cand_{k}_conf"] = ""
             row["chosen"] = ""
-            rejected = ReasonCode.MATCHER_REJECTED
-            row["note"] = rejected.value if rejected in r.reasons else ""
+            row["note"] = _rejection_note(r)
             rows.append(row)
 
         if pending:
@@ -774,3 +773,14 @@ class BulkResult:
             _container_id=container_id,
         )
         return f"{summary_html}\n{table_block}\n{hint_html}"
+
+
+def _rejection_note(result: ResolutionResult) -> str:
+    """Return the review note of a rejected value, or an empty string."""
+    if ReasonCode.MATCHER_REJECTED not in result.reasons:
+        return ""
+    answers = result._matcher_answers
+    reasons = answers.rejection_reasons if answers is not None else ()
+    return ": ".join(
+        part for part in (ReasonCode.MATCHER_REJECTED.value, "; ".join(reasons)) if part
+    )

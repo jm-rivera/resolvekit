@@ -9,7 +9,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, nullcontext, suppress
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import replace
 from datetime import date
 from functools import cached_property, partial
@@ -50,7 +50,11 @@ from resolvekit.capabilities._compiler import (
     CompiledCapabilities,
     freeze_capabilities,
 )
-from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
+from resolvekit.capabilities._saved import (
+    matchers_by_name,
+    restore_capabilities,
+    restore_matchers,
+)
 from resolvekit.core._retrieval_health import retrieval_failures
 from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
@@ -375,6 +379,8 @@ class Resolver:
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
+        # What the open() methods of custom capabilities returned.
+        self._entered = ExitStack()
         self._readers: tuple[SQLiteEntityStore, ...] = ()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
@@ -598,8 +604,16 @@ class Resolver:
                     for module in caches:
                         module.invalidate(store)
         finally:
-            with self._leases:
-                self._runner.close()
+            # A capability can read the stores while it closes.
+            with self._leases, self._runner_closing(), self._entered:
+                pass
+
+    @contextmanager
+    def _runner_closing(self) -> "Iterator[None]":
+        try:
+            yield
+        finally:
+            self._runner.close()
 
     def _retain_directory(self, directory: SharedDirectory) -> None:
         # Store iterators can outlive close(). The last pool to drain owns cleanup.
@@ -1497,6 +1511,7 @@ class Resolver:
         *,
         strict: bool = False,
         matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
 
@@ -1516,7 +1531,13 @@ class Resolver:
         """
         from resolvekit.core.catalogue import open_bundle
 
-        return open_bundle(cls, path, strict=strict, matchers=matchers)
+        return open_bundle(
+            cls,
+            path,
+            strict=strict,
+            matchers=matchers,
+            capability_types=capability_types,
+        )
 
     @overload
     @classmethod
@@ -1526,6 +1547,7 @@ class Resolver:
         *,
         inputs: Mapping[str, object] | None = None,
         matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1541,6 +1563,7 @@ class Resolver:
         *,
         inputs: Mapping[str, object] | None = None,
         matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1556,6 +1579,7 @@ class Resolver:
         *,
         inputs: Mapping[str, object] | None = None,
         matchers: Sequence[Matcher] = (),
+        capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1603,7 +1627,8 @@ class Resolver:
             else sentinel_blocklist,
             warm=spec.warm,
             capabilities=restore_matchers(
-                spec.capabilities, matchers_by_name(matchers)
+                restore_capabilities(spec.capabilities, capability_types),
+                matchers_by_name(matchers),
             ),
         )
 

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from inspect import isasyncgenfunction, iscoroutinefunction
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
 from resolvekit.capabilities._declarations import (
+    Ask,
     Capability,
     ConfidenceThreshold,
     DefaultMatching,
@@ -19,9 +20,11 @@ from resolvekit.capabilities._declarations import (
     Matcher,
     PreferTypes,
     freeze_capabilities,
+    is_custom,
 )
 from resolvekit.capabilities._profile import (
     Availability,
+    CapabilityProfile,
     DomainProfile,
     Feature,
     MatcherProfile,
@@ -81,8 +84,20 @@ class DomainPlan:
 class BoundMatcher:
     """A custom matcher and the domains in which its answers are looked up."""
 
-    matcher: Matcher
+    matcher: Matcher | Ask
     domains: frozenset[str]
+    capability: Capability | None = None
+    settings: Mapping[str, object] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BoundCapability:
+    """A custom capability before it is opened, with its label and domains."""
+
+    capability: Capability
+    label: str
+    domains: frozenset[str]
+    path: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +107,13 @@ class CompiledCapabilities:
     plans: Mapping[str, DomainPlan]
     profile: ResolverProfile
     matchers: tuple[BoundMatcher, ...] = ()
+    custom: tuple[BoundCapability, ...] = ()
+
+    def hint_keys(self, domains: Collection[str]) -> frozenset[str]:
+        """The hints that custom capabilities read in any of *domains*."""
+        return frozenset().union(
+            *(b.capability.hint_keys for b in self.custom if b.domains & set(domains))
+        )
 
     @property
     def identity(self) -> tuple[tuple[object, ...], ...]:
@@ -123,6 +145,24 @@ class CompiledCapabilities:
             for kind in plan.preferred_types
         )
 
+    def _custom_profiles(self, domain: str) -> tuple[CapabilityProfile, ...]:
+        names = {"exact": "match", "inexact": "search", "rerank": "rerank"}
+        profiles = []
+        for bound in self.custom:
+            if domain not in bound.domains:
+                continue
+            asked = [m for m in self.matchers if m.capability is bound.capability]
+            profiles.append(
+                CapabilityProfile(
+                    name=bound.label,
+                    version=bound.capability.version,
+                    methods=tuple(names[m.matcher.evidence] for m in asked),
+                    settings=MappingProxyType(dict(asked[0].settings or {})),
+                    declaration=bound.path,
+                )
+            )
+        return tuple(profiles)
+
     def profile_for(
         self,
         packs: Mapping[str, DomainPack],
@@ -131,7 +171,10 @@ class CompiledCapabilities:
         decision_policies: Mapping[str, DecisionPolicy] | None = None,
     ) -> ResolverProfile:
         """Add the settings and each effective pack's score basis and threshold."""
-        profiles = dict(self.profile.domains)
+        profiles = {
+            domain: replace(profile, custom=self._custom_profiles(domain))
+            for domain, profile in self.profile.domains.items()
+        }
         for domain, pack in packs.items():
             scorer = pack.scorer
             policy = (
@@ -199,7 +242,10 @@ def _locate_capabilities(
                 located.append(_Located(declaration, path, domain))
 
     visit(freeze_capabilities(capabilities), "capabilities", None)
-    if located and all(type(item.declaration) in _RULES for item in located):
+    if located and all(
+        type(item.declaration) in _RULES or is_custom(item.declaration)
+        for item in located
+    ):
         located.append(_Located(DefaultMatching(), "DefaultMatching (implied)"))
     return tuple(located)
 
@@ -223,7 +269,9 @@ def _effective_matching(
     """The matching declarations of the domain's own scope, or the unscoped ones."""
     scoped, unscoped = [], []
     for located in selection:
-        if type(located.declaration) not in (*_RULES, Matcher):
+        if type(located.declaration) not in (*_RULES, Matcher) and not is_custom(
+            located.declaration
+        ):
             (unscoped if located.domain is None else scoped).append(located)
     # Expand both, so that an overridden selection is still checked.
     unscoped_methods = _expand_matching(unscoped, domain)
@@ -278,6 +326,51 @@ def _bind_matchers(
     )
 
 
+def _check_custom(capability: Capability, path: str) -> None:
+    """Check what the author of a capability sets, before it is opened."""
+    if not isinstance(capability.name, str) or not capability.name.strip():
+        raise ValueError(f"{path} requires a nonempty name")
+    if type(capability.batch_size) is not int or capability.batch_size < 1:
+        raise ValueError(f"{path} requires a positive integer batch_size")
+    keys = capability.hint_keys
+    if not isinstance(keys, (set, frozenset)) or not all(
+        isinstance(key, str) and key.strip() for key in keys
+    ):
+        raise TypeError(f"hint_keys of {path} must be a set of nonempty strings")
+
+
+def _bind_custom(
+    selection: tuple[_Located, ...], domains: Mapping[str, DomainAvailability]
+) -> tuple[BoundCapability, ...]:
+    """Group the domains of equal capabilities, and give each group a label."""
+    groups: list[tuple[_Located, set[str]]] = []
+    for located in selection:
+        if not is_custom(located.declaration):
+            continue
+        if type(located.declaration) is Capability:
+            raise TypeError(f"Unsupported capability at {located.path}")
+        _check_custom(located.declaration, located.path)
+        added = {domain for domain in domains if located.applies_to(domain)}
+        for first, scope in groups:
+            if first.declaration == located.declaration:
+                if scope & added:
+                    raise ValueError(f"Duplicate: {first.path} and {located.path}")
+                scope.update(added)
+                break
+        else:
+            groups.append((located, added))
+    seen: dict[str, int] = {}
+    bound = []
+    for located, scope in groups:
+        name = located.declaration.name
+        seen[name] = seen.get(name, 0) + 1
+        label = name if seen[name] == 1 else f"{name}#{seen[name]}"
+        bound.append(
+            BoundCapability(located.declaration, label, frozenset(scope), located.path)
+        )
+    return tuple(bound)
+
+
 def compile_capabilities(
     capabilities: tuple[Capability, ...],
     domains: Mapping[str, DomainAvailability],
@@ -285,6 +378,7 @@ def compile_capabilities(
     """Validate matching against store facts before building sources or policies."""
     selection = _locate_capabilities(capabilities, domains)
     matchers = _bind_matchers(selection, domains)
+    custom = _bind_custom(selection, domains)
     plans = {}
     profiles = {}
     for domain, availability in domains.items():
@@ -321,7 +415,7 @@ def compile_capabilities(
             custom_matching=Feature(
                 True,
                 "available",
-                bool(matchers),
+                bool(matchers or custom),
                 "Used by resolve(), bulk(), parse(), parse_bulk() and the methods "
                 "built on them. suggest(), snap(), "
                 "from_system= lookups, diagnostics, group labels and country= names "
@@ -329,6 +423,7 @@ def compile_capabilities(
             ),
         ),
         matchers,
+        custom,
     )
 
 
