@@ -1,6 +1,6 @@
 # How to extract entities using your own NER front-end
 
-Run a NER model to detect spans in free text, then call `resolver.resolve()` per span to link each one to a canonical entity with codes and confidence scores.
+Run a NER model to detect spans in free text, then call `resolver.resolve()` per span to link each one to a canonical entity with codes and scores.
 
 ## When to use this vs native `parse()`
 
@@ -11,7 +11,7 @@ This recipe is better when:
 - you already run a NER stack (spaCy, GLiNER, Stanza) and don't want a second detection path, or
 - your text is caseless, messy, or uses metonymy — "Brussels announced", "the Bank" — where a dictionary-first detector silently misses spans that a trained NER model catches.
 
-The split is clean: NER handles **detection** (finding where entities are); resolvekit handles **linking** (mapping each span to a canonical ID, code, and confidence). Neither half does the other's job.
+The split is clean: NER handles **detection** (finding where entities are); resolvekit handles **linking** (mapping each span to a canonical ID, code, and score). Neither half does the other's job.
 
 !!! note
     [`parse()`](extract-entities-from-text.md) is the better default for most use cases: no extra dependency, offline-safe, and its outputs are calibrated. Switch to this recipe if you already have a NER pipeline or if dictionary-first detection is leaving spans on the floor.
@@ -27,10 +27,10 @@ The split is clean: NER handles **detection** (finding where entities are); reso
 Given the text `"The UN and FAO coordinated aid delivery to Ethiopia and Sudan"`, the recipe produces a list like:
 
 ```
-span="UN"       entity_id="groups/UN"                entity_type="geo.organization"          conf=0.92
-span="FAO"      entity_id="org/oecd:agency:1022:9"   entity_type="org.government_organization" conf=0.92
-span="Ethiopia" entity_id="country/ETH"              entity_type="geo.country"               conf=0.94
-span="Sudan"    entity_id="country/SDN"              entity_type="geo.country"               conf=0.94
+span="UN"       entity_id="groups/UN"                entity_type="geo.organization"          score=0.92
+span="FAO"      entity_id="org/oecd:agency:1022:9"   entity_type="org.government_organization" score=0.92
+span="Ethiopia" entity_id="country/ETH"              entity_type="geo.country"               score=0.94
+span="Sudan"    entity_id="country/SDN"              entity_type="geo.country"               score=0.94
 ```
 
 ## The recipe
@@ -72,7 +72,7 @@ for ent in doc.ents:
         "end":         ent.end_char,
         "entity_id":   res.entity_id,
         "entity_type": top.entity_type if top is not None else None,
-        "confidence":  res.confidence,
+        "score":  res.score,
     })
 ```
 

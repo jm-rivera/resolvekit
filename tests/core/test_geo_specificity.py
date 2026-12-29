@@ -63,14 +63,14 @@ class TestRunnerReordering:
             store=store,
             candidate_ordering_key=ordering_key,
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
-    def _make_summary(self, entity_id: str, confidence: float):
+    def _make_summary(self, entity_id: str, score: float):
         from resolvekit.core.model.result import CandidateSummary
 
-        return CandidateSummary(entity_id=entity_id, confidence=confidence)
+        return CandidateSummary(entity_id=entity_id, score=score)
 
     def _make_result(self, candidates):
         from resolvekit.core.model.result import (
@@ -86,7 +86,7 @@ class TestRunnerReordering:
         )
 
     def test_runner_reorders_when_mixed_types_present(self):
-        """Country precedes region when confidence is tied."""
+        """Country precedes region when score is tied."""
         from resolvekit.core.model import EntityRecord
 
         entities = {
@@ -105,7 +105,7 @@ class TestRunnerReordering:
         }
         runner = self._make_runner(entities, geo_candidate_ordering_key)
 
-        # Region appears first in raw candidates. Tied confidence makes reorder fire.
+        # Region appears first in raw candidates. Tied score makes reorder fire.
         candidates = [
             self._make_summary("region/A", 0.75),
             self._make_summary("country/B", 0.75),
@@ -205,9 +205,9 @@ class TestRunnerReordering:
         # No ordering hook, so region remains first.
         assert enriched.candidates[0].entity_id == "region/A"
 
-    def test_runner_reorders_preserves_confidence_order_across_buckets(self):
-        """Confidence difference dominates: higher-confidence region stays above
-        lower-confidence country; lowest-confidence entity is always last."""
+    def test_runner_reorders_preserves_score_order_across_buckets(self):
+        """Score difference dominates: higher-score region stays above
+        lower-score country; lowest-score entity is always last."""
         from resolvekit.core.model import EntityRecord
 
         entities = {
@@ -220,20 +220,20 @@ class TestRunnerReordering:
             "country/high": EntityRecord(
                 entity_id="country/high",
                 entity_type="geo.country",
-                canonical_name="High Confidence Country",
-                canonical_name_norm="high confidence country",
+                canonical_name="High Score Country",
+                canonical_name_norm="high score country",
             ),
             "country/low": EntityRecord(
                 entity_id="country/low",
                 entity_type="geo.country",
-                canonical_name="Low Confidence Country",
-                canonical_name_norm="low confidence country",
+                canonical_name="Low Score Country",
+                canonical_name_norm="low score country",
             ),
         }
         runner = self._make_runner(entities, geo_candidate_ordering_key)
 
-        # region/X (0.75) has higher confidence than country/high (0.74);
-        # confidence buckets differ, so the specificity tie-break does not apply there.
+        # region/X (0.75) has higher score than country/high (0.74);
+        # score buckets differ, so the specificity tie-break does not apply there.
         # country/low (0.60) must always sort last.
         candidates = [
             self._make_summary("region/X", 0.75),

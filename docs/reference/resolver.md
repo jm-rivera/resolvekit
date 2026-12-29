@@ -65,7 +65,7 @@ Loads a specific list of installed modules.
 r = Resolver.from_modules(module_ids=["geo.countries"])
 result = r.resolve("Germany")
 result.entity_id   # "country/DEU"
-result.confidence  # 0.9078...
+result.score  # 0.9078...
 result.status      # <ResolutionStatus.resolved: 'resolved'>
 ```
 
@@ -165,7 +165,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
     r = Resolver.auto(cache_size=0)
     ```
 
-**Threshold** — Set the minimum score with `capabilities=[ConfidenceThreshold(value)]`. A `NO_MATCH` result caused by a score below the threshold still carries `result.confidence` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`confidence=0.66`) from a true no-candidate (`confidence=None`).
+**Threshold** — `resolver.profile` shows the score from which each pack accepts a match. A `NO_MATCH` result caused by a score below the threshold still carries `result.score` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`score=0.66`) from a true no-candidate (`score=None`).
 
 **`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Extend the defaults:
 
@@ -370,7 +370,7 @@ Returns the closest match among `candidates`, or `None` when nothing clears the 
 
 - **`query`** (`str`) — The string to match. Required.
 - **`candidates`** (`list[str]`) — Entity IDs or free-text labels to match against. Required.
-- **`max_distance`** (`float`, default: `0.5`) — Confidence floor. Results below this return `None`. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Pass a larger value to accept a looser match, such as one shared word.
+- **`max_distance`** (`float`, default: `0.5`) — Score floor. Results below this return `None`. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Pass a larger value to accept a looser match, such as one shared word.
 - **`to`** — Optional pivot (same semantics as `resolve()`, for one name).
 - **`domain`**, **`context`** — Optional filters.
 - **`timeout`** (`float | None`, default: `None`) — Time budget in seconds for the whole call, including the candidate labels and the context. Must be positive if set. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. The search itself then has no limit.
@@ -774,9 +774,9 @@ r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, curr
 
 Debugging namespace. Not for production resolution.
 
-**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the confidence threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly.
+**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the score threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly.
 
-**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by confidence. Across packs, it is ordered by match tier, then confidence.
+**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by score. Across packs, it is ordered by match tier, then score.
 
 **`diagnostics.unresolved_relations(entity_or_id, *, relation=None)`** — Returns relation edges whose `target_id` does not resolve in the loaded packs. See [`diagnostics.unresolved_relations`](#diagnostics-unresolved-relations) for the full contract.
 

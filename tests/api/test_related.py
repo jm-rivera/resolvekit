@@ -37,7 +37,7 @@ from resolvekit.packs.org import OrgPack
 from tests.conftest import MockEntityStore
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
-    confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
 
@@ -188,7 +188,7 @@ def test_exact_alias_ambiguity_and_container_preference(
         with pytest.raises(AmbiguousResolutionError) as exc_info:
             lookup("ALIAS")
         assert [
-            (c.pack_id, c.entity_id, c.confidence) for c in exc_info.value.candidates
+            (c.pack_id, c.entity_id, c.score) for c in exc_info.value.candidates
         ] == [("geo", entity_id, None) for entity_id in owners]
         assert exc_info.value.hint is not None
         assert all(entity_id in exc_info.value.hint for entity_id in owners)

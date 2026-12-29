@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.capabilities import ConfidenceThreshold, PreferTypes
+from resolvekit.capabilities import ExactMatching, PreferTypes
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.evals import (
@@ -41,7 +41,7 @@ def test_same_accuracy_still_contains_a_regression():
     dataset = Dataset(pack_id="custom", cases=cases)
     with (
         companies() as baseline,
-        companies(capabilities=[ConfidenceThreshold(0.90)]) as candidate,
+        companies(capabilities=[ExactMatching()]) as candidate,
     ):
         shipped = dataset.evaluate(baseline)
         proposed = Dataset(pack_id="custom", cases=reversed(cases)).evaluate(candidate)

@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, cast
 
 from resolvekit.capabilities._declarations import (
     Capability,
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -48,7 +47,7 @@ __all__ = [
 type Matching = type[ExactMatching] | type[FullTextSearch] | type[FuzzyMatching]
 
 _DEFAULT_MATCHERS: tuple[Matching, ...] = (ExactMatching, FullTextSearch, FuzzyMatching)
-_RULES = (ConfidenceThreshold, PreferTypes)
+_RULES = (PreferTypes,)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +67,6 @@ class DomainPlan:
     """Pack-owned stages selected for one resolver open."""
 
     matching: frozenset[Matching]
-    threshold: float | None
     opaque_default: bool = False
     fuzzy_retrieval: bool = False
     preferred_types: tuple[str, ...] = ()
@@ -107,11 +105,9 @@ class CompiledCapabilities:
                     if plan.includes(matcher)
                 )
             )
-            # 1 and 1.0 select the same threshold and must share an identity.
-            threshold = None if plan.threshold is None else float(plan.threshold)
             # Present only when set, so other resolvers keep their fingerprint.
             preference = (plan.preferred_types,) if plan.preferred_types else ()
-            identity.append((domain, families, threshold, *preference))
+            identity.append((domain, families, *preference))
         return tuple(identity)
 
     @property
@@ -144,8 +140,8 @@ class CompiledCapabilities:
                 score_basis=scorer.score_basis
                 if isinstance(scorer, PackScorer)
                 else "unknown",
-                confidence_threshold=(
-                    policy.confidence_threshold
+                threshold=(
+                    policy.score_threshold
                     if isinstance(policy, ThresholdDecisionPolicy)
                     else None
                 ),
@@ -337,9 +333,6 @@ def _compile_domain(
     availability: DomainAvailability,
     selection: tuple[_Located, ...],
 ) -> tuple[DomainPlan, DomainProfile]:
-    threshold = threshold_path = None
-    if declared := _effective(selection, ConfidenceThreshold):
-        threshold, threshold_path = declared[0].value, declared[1]
     preference = _effective(selection, PreferTypes)
     types, types_path = (
         (preference[0].types, preference[1]) if preference else ((), None)
@@ -365,7 +358,7 @@ def _compile_domain(
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
                 f"Domain {domain!r} supports only DefaultMatching(), "
-                "with an optional ConfidenceThreshold, PreferTypes and Matcher"
+                "with an optional PreferTypes and Matcher"
             )
         unknown = Feature(
             None,
@@ -375,9 +368,7 @@ def _compile_domain(
             matching[0].path,
         )
         return (
-            DomainPlan(
-                frozenset(), threshold, opaque_default=True, preferred_types=types
-            ),
+            DomainPlan(frozenset(), opaque_default=True, preferred_types=types),
             DomainProfile(
                 unknown,
                 unknown,
@@ -385,8 +376,6 @@ def _compile_domain(
                 unknown,
                 availability.code_systems,
                 availability.code_systems_complete,
-                confidence_threshold=threshold,
-                threshold_declaration=threshold_path,
                 preferred_types=types,
                 preference_declaration=types_path,
                 matchers=matchers,
@@ -415,7 +404,6 @@ def _compile_domain(
 
     plan = DomainPlan(
         frozenset(declarations),
-        threshold,
         fuzzy_retrieval=bool(fuzzy.enabled),
         preferred_types=types,
     )
@@ -438,8 +426,6 @@ def _compile_domain(
         ),
         code_systems=availability.code_systems,
         code_systems_complete=availability.code_systems_complete,
-        confidence_threshold=threshold,
-        threshold_declaration=threshold_path,
         preferred_types=types,
         preference_declaration=types_path,
         matchers=matchers,

@@ -224,10 +224,10 @@ def test_geo_scope_is_used_for_stop_conditions_and_recovery():
         assert not miss.refinement_hints
 
 
-def _contender(pack_id, tier, confidence, *, ambiguous=False):
+def _contender(pack_id, tier, score, *, ambiguous=False):
     candidates = (
         CandidateSummary(
-            pack_id=pack_id, entity_id="shared", confidence=confidence, match_tier=tier
+            pack_id=pack_id, entity_id="shared", score=score, match_tier=tier
         ),
     )
     if ambiguous:
@@ -235,7 +235,7 @@ def _contender(pack_id, tier, confidence, *, ambiguous=False):
             CandidateSummary(
                 pack_id=pack_id,
                 entity_id="alternate",
-                confidence=confidence - 0.01,
+                score=score - 0.01,
                 match_tier=tier,
             ),
         )
@@ -243,7 +243,7 @@ def _contender(pack_id, tier, confidence, *, ambiguous=False):
         pack_id=pack_id,
         status=ResolutionStatus.AMBIGUOUS if ambiguous else ResolutionStatus.RESOLVED,
         entity_id=None if ambiguous else "shared",
-        confidence=None if ambiguous else confidence,
+        score=None if ambiguous else score,
         candidates=candidates,
         match_tier=tier,
     )
@@ -545,7 +545,7 @@ def bundled():
         ("Mexican", None, "country/MEX"),
         ("Brazilian", None, "country/BRA"),
         ("Portuguese", None, "country/PRT"),
-        # Geo reads this as an ambiguous region, with less confidence.
+        # Geo reads this as an ambiguous region, with less score.
         ("East African Community", None, "East_African_Community"),
         # Geo's scoped full-text and fuzzy lookups are cut off for these.
         ("JSF", {"country": "US"}, "org/oecd:agency:915:5"),

@@ -52,7 +52,7 @@ class _CustomError(ResolverError, KeyError):
         super().__init__(f"no entry for {key}", hint="add the entry")
 
 
-_CANDIDATES = [CandidateSummary(entity_id="country/USA", confidence=0.9)]
+_CANDIDATES = [CandidateSummary(entity_id="country/USA", score=0.9)]
 
 # Classes that are not listed take a message and a hint.
 _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
@@ -226,8 +226,8 @@ def test_resolution_error() -> None:
 
 def test_ambiguous_resolution_error() -> None:
     candidates = [
-        CandidateSummary(entity_id="country/USA", confidence=0.9),
-        CandidateSummary(entity_id="org/USA", confidence=0.85),
+        CandidateSummary(entity_id="country/USA", score=0.9),
+        CandidateSummary(entity_id="org/USA", score=0.85),
     ]
     error = AmbiguousResolutionError(candidates=candidates)
     assert isinstance(error, ResolutionError)

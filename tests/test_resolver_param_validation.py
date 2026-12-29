@@ -9,7 +9,7 @@ import pytest
 
 from resolvekit.core.api.resolver import (
     _on_ambiguous_error,
-    _validate_confidence_threshold,
+    _validate_min_score,
     coerce_as_of,
 )
 from resolvekit.core.errors import UnknownDomainError
@@ -59,24 +59,24 @@ class TestCoerceAsOf:
             coerce_as_of(20200101)  # type: ignore[arg-type]
 
 
-class TestConfidenceThresholdValidation:
+class TestMinScoreValidation:
     def test_none_ok(self) -> None:
-        _validate_confidence_threshold(None)
+        _validate_min_score(None)
 
     def test_in_range_float_ok(self) -> None:
-        _validate_confidence_threshold(0.9)
+        _validate_min_score(0.9)
 
     def test_string_raises(self) -> None:
-        with pytest.raises(ValueError, match=r"confidence_threshold='0\.9'"):
-            _validate_confidence_threshold("0.9")
+        with pytest.raises(ValueError, match=r"min_score='0\.9'"):
+            _validate_min_score("0.9")
 
     def test_bool_raises(self) -> None:
-        with pytest.raises(ValueError, match="confidence_threshold"):
-            _validate_confidence_threshold(True)
+        with pytest.raises(ValueError, match="min_score"):
+            _validate_min_score(True)
 
     def test_out_of_range_raises(self) -> None:
         with pytest.raises(ValueError, match="out of range"):
-            _validate_confidence_threshold(5.0)
+            _validate_min_score(5.0)
 
 
 class TestResolveIdOnAmbiguousValidation:
@@ -111,10 +111,10 @@ class TestParseValidation:
         with pytest.raises(UnknownDomainError):
             resolver.parse("United States", domain="xyz")
 
-    def test_parse_bad_confidence_threshold_raises_eagerly(self, resolver: Any) -> None:
+    def test_parse_bad_min_score_raises_eagerly(self, resolver: Any) -> None:
         # Eager: raises even when no span would resolve.
-        with pytest.raises(ValueError, match="confidence_threshold"):
-            resolver.parse("zzzz qqqq", confidence_threshold="0.9")
+        with pytest.raises(ValueError, match="min_score"):
+            resolver.parse("zzzz qqqq", min_score="0.9")
 
     def test_parse_bulk_unknown_domain_raises(self, resolver: Any) -> None:
         with pytest.raises(UnknownDomainError):

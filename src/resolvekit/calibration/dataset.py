@@ -29,7 +29,7 @@ class LabeledExample(BaseModel):
     mutation_type: str | None = None  # perturbation type (synthetic adapter only)
     top_entity_id: str | None = None  # what resolver returned
     raw_score: float | None = (
-        None  # heuristic score (= confidence when calibrate is identity)
+        None  # heuristic score (= calibrated score when calibrate is identity)
     )
     label: int | None = None  # 1 if correct, 0 if wrong
     features_dict: dict[str, float] | None = None  # vectorized features for ML training
@@ -219,8 +219,8 @@ def label_examples(
         raw_score: float | None = None
         if candidates:
             raw_score = candidates[0].scores.raw_score
-        elif result.confidence is not None:
-            raw_score = result.confidence
+        elif result.score is not None:
+            raw_score = result.score
 
         if raw_score is None:
             n_no_candidates += 1

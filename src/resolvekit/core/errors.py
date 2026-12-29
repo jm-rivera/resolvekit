@@ -512,7 +512,7 @@ def entity_types_would_disambiguate(
     cannot separate them — even if a lower-ranked outlier carries a different
     type — so we report ``False``.
 
-    Candidates are assumed confidence-ordered, which the pipeline guarantees.
+    Candidates are assumed score-ordered, which the pipeline guarantees.
     """
     if not candidates or len(candidates) < 2:
         return False
@@ -553,11 +553,11 @@ def _ambiguous_resolution_hint(
 def _candidate_preview(
     candidates: Sequence[CandidateSummary], *, limit: int = 3
 ) -> str:
-    """Render ``entity_id (conf)`` for the top *limit* candidates."""
+    """Render ``entity_id (score)`` for the top *limit* candidates."""
     parts: list[str] = []
     for c in candidates[:limit]:
-        conf = f" ({c.confidence:.2f})" if c.confidence is not None else ""
-        parts.append(f"{c.entity_id}{conf}")
+        score = f" ({c.score:.2f})" if c.score is not None else ""
+        parts.append(f"{c.entity_id}{score}")
     suffix = ", ..." if len(candidates) > limit else ""
     return ", ".join(parts) + suffix
 

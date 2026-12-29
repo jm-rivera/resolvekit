@@ -452,7 +452,7 @@ def snap(
     Args:
         query: Text to match.
         candidates: Candidate entity IDs or names to match against.
-        max_distance: Confidence floor; below this threshold returns ``None``.
+        max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match faces a further check. It passes
             when the query equals one of the candidate's names. Any other query
             must resemble one of those names or lead to the candidate in an
@@ -689,13 +689,14 @@ def clear_cache(target: str | None = None) -> None:
     _clear_cache(target)
 
 
+@refuse_arguments(confidence_threshold="use min_score=")
 def parse(
     text: str,
     *,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     include_nil: bool = False,
     correct_spelling: bool = False,
     timeout: float | None = None,
@@ -707,7 +708,7 @@ def parse(
 
     Returns a :class:`~resolvekit.core.parse.result.ParseResult` of
     :class:`~resolvekit.core.parse.result.ParsedEntity` objects with
-    raw-input offsets, confidence, type, and full ``.resolution.explain()``,
+    raw-input offsets, score, type, and full ``.resolution.explain()``,
     ordered by ascending start offset.
 
     Two abstention channels: NIL spans (detected but below threshold,
@@ -715,7 +716,7 @@ def parse(
     spans (sentinel/short-input/word-boundary) always live on
     ``ParseResult.dropped_spans`` as a debug channel and are never emitted as
     entities.  By default the result holds only resolved entities, so
-    ``e.confidence`` is a float on the common path.
+    ``e.score`` is a float on the common path.
 
     Cost is ``O(spans x packs x passes x pipeline)``; each span is a full
     pipeline run.  Repeated surfaces of the same entity-type within one call
@@ -730,7 +731,7 @@ def parse(
             span.
         to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
             NIL spans get ``output=None``.  Does not collapse the result.
-        confidence_threshold: Minimum confidence.  ``None`` uses
+        min_score: Minimum score.  ``None`` uses
             each pack's built-in threshold.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
@@ -751,7 +752,7 @@ def parse(
         domain=domain,
         context=context,
         to=to,
-        confidence_threshold=confidence_threshold,
+        min_score=min_score,
         include_nil=include_nil,
         correct_spelling=correct_spelling,
         timeout=timeout,
@@ -815,13 +816,14 @@ def warm() -> None:
     _get_default().warm()
 
 
+@refuse_arguments(confidence_threshold="use min_score=")
 def parse_bulk(
     *,
     values: Any,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     include_nil: bool = False,
     correct_spelling: bool = False,
     timeout: float | None = None,
@@ -836,7 +838,7 @@ def parse_bulk(
     ``ParsedEntity.row_idx`` tags the source row (0-based).
     ``.to_dataframe()`` yields the exploded table with columns
     ``[row_idx, surface, entity_id, entity_type, pack_id, status,
-    confidence, start, end, to]``.  No cross-row deduplication.
+    score, start, end, to]``.  No cross-row deduplication.
     Single-threaded.
 
     Two abstention channels: ``include_nil=True`` surfaces
@@ -853,7 +855,7 @@ def parse_bulk(
         domain: Pack(s) to detect over.  ``None`` routes to all available.
         context: Resolution hints broadcast to every span in every row.
         to: Output pivot applied to each RESOLVED entity.
-        confidence_threshold: Minimum confidence.
+        min_score: Minimum score.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
@@ -876,7 +878,7 @@ def parse_bulk(
         domain=domain,
         context=context,
         to=to,
-        confidence_threshold=confidence_threshold,
+        min_score=min_score,
         include_nil=include_nil,
         correct_spelling=correct_spelling,
         timeout=timeout,

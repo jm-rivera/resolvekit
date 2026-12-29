@@ -64,7 +64,7 @@ def _make_runner(*, sources=None, store=None):
         store=store,
         sources=sources or [],
         decision_policy=ThresholdDecisionPolicy(
-            confidence_threshold=0.8,
+            score_threshold=0.8,
             min_gap=0.1,
             gap_inclusive=True,
         ),

@@ -75,7 +75,7 @@ def _runner(store: MockEntityStore, source: CandidateSource) -> PipelineRunner:
         store=store,
         sources=[source],
         decision_policy=ThresholdDecisionPolicy(
-            confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.8, min_gap=0.1, gap_inclusive=True
         ),
     )
 

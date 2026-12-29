@@ -137,9 +137,7 @@ class _ExclusiveBackend(PipelineRunner):
     def __init__(self) -> None:
         super().__init__(
             store=None,
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.7, min_gap=0.1
-            ),
+            decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
         )
         self.busy = threading.Lock()
         self.started, self.release = threading.Event(), threading.Event()

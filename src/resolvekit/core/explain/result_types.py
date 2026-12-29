@@ -15,11 +15,9 @@ class ExplainedResolution(NamedTuple):
     def __repr__(self) -> str:
         status = self.result.status.value
         entity = self.result.entity_id or "(no match)"
-        conf_str = (
-            f", conf={self.result.confidence:.2f}" if self.result.confidence else ""
-        )
+        score_str = f", score={self.result.score:.2f}" if self.result.score else ""
         alts = len(self.scorecard.alternatives)
         return (
             f"ExplainedResolution(status={status!r}, entity={entity!r}"
-            f"{conf_str}, alternatives={alts})"
+            f"{score_str}, alternatives={alts})"
         )

@@ -13,7 +13,7 @@ Resolve messy place and entity strings — and codes — to canonical entity IDs
 
 - **Offline and deterministic.** No network call, no LLM, no external service at resolution time. The same input gives the same output, today and next year.
 - **Countries to cities to organizations.** Resolve countries, UN M.49 regions, continents, sub-national admin levels 1–5, cities, and organizations through one pipeline. Most alternatives stop at countries.
-- **Typo- and alias-tolerant.** Exact-code and exact-name matching, full-text search, fuzzy matching, and typo correction, with a confidence score on every match.
+- **Typo- and alias-tolerant.** Exact-code and exact-name matching, full-text search, fuzzy matching, and typo correction, with a score on every match.
 - **Built for tabular data.** `bulk()` cleans a whole pandas or polars column in one call, deduplicating repeated values.
 - **A graph, not a lookup table.** List the members of the EU, NATO, or OECD, check membership, convert between code systems, and query it all as of a past date.
 
@@ -61,14 +61,14 @@ df["iso3"] = rk.bulk(values=df["country"], to="iso3")
 
 ## What you can do with it
 
-### Every match carries a confidence score
+### Every match carries a score
 
-`confidence` is a score from 0 to 1. It has not been validated as a probability, so `0.93` does not mean that 93% of such matches are correct. A code match and a fuzzy name match are on the same scale:
+`score` runs from 0 to 1. It has not been validated as a probability, so `0.93` does not mean that 93% of such matches are correct. A code match and a fuzzy name match are on the same scale:
 
 ```python
 r = rk.resolve("US")
 r.entity_id     # "country/USA"
-r.confidence    # 0.974
+r.score    # 0.974
 r.match_tier    # "exact_code"
 ```
 
@@ -76,12 +76,12 @@ Call `r.explain(verbosity="full").as_text()` for a scorecard of which matchers f
 
 ### It abstains instead of guessing
 
-When two candidates score too close to separate, the result is ambiguous — `confidence` is `None`, and each candidate carries its own score:
+When two candidates score too close to separate, the result is ambiguous — `score` is `None`, and each candidate carries its own score:
 
 ```python
 r = rk.resolve("Congo")
 r.is_ambiguous                          # True
-[(c.entity_id, round(c.confidence, 3)) for c in r.candidates[:2]]
+[(c.entity_id, round(c.score, 3)) for c in r.candidates[:2]]
 # [("country/COD", 0.941), ("country/COG", 0.934)]
 ```
 
@@ -113,7 +113,7 @@ import resolvekit as rk
 
 for e in rk.parse("Leaders from Kenya, Uganda and the United States met to discuss trade."):
     if e.entity_id:
-        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.confidence:.2f})")
+        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.score:.2f})")
 # 'Kenya' [13:18] -> country/KEN (0.94)
 # 'Uganda' [20:26] -> country/UGA (0.94)
 # 'the United States' [31:48] -> country/USA (0.96)
@@ -212,7 +212,7 @@ resolvekit is benchmarked against eight other resolvers on a public, reproducibl
 | pycountry | yes | country | 0.099 | 0.143 | — | — |
 | data_commons_resolve | no | country, admin1–2, city | 0.625 | **0.827** | 0.598 | 0.502 |
 
-The lead is widest on sub-national data. Six of the eight competitors are country-only and can't answer admin or city queries at all. On `cities`, resolvekit scores 0.858 against data_commons_resolve's 0.502 and geonamescache's 0.000; on `admin`, 0.935 against data_commons_resolve's 0.598. resolvekit is also the only tool that emits a calibrated confidence score (ECE 0.043 on the geo eval set).
+The lead is widest on sub-national data. Six of the eight competitors are country-only and can't answer admin or city queries at all. On `cities`, resolvekit scores 0.858 against data_commons_resolve's 0.502 and geonamescache's 0.000; on `admin`, 0.935 against data_commons_resolve's 0.598. resolvekit is also the only tool that emits a calibrated score (ECE 0.043 on the geo eval set).
 
 ## How it works
 
@@ -220,7 +220,7 @@ The lead is widest on sub-national data. Six of the eight competitors are countr
 
 **The graph.** Those entities are nodes in a graph, not rows in a flat code table. A small set of typed, time-aware edges — `contained_in`, `part_of`, `subsidiary_of` — connect them, each carrying a `[valid_from, valid_until)` validity window. The members of country groups, with their dates, are in a catalogue beside the graph. Together they answer questions a code-conversion library can't: which countries were in the EU on a given date, what a region contains, which government an agency belongs to. It's a small, fixed graph for entity relations — there's no query language, just the membership and containment methods on `Resolver`.
 
-**Resolution.** A query is normalized, then run through a cascade of matchers, cheapest first — exact code, exact name, full-text search, fuzzy edit distance, then SymSpell typo correction — stopping once a confident match is found. Each candidate is scored by a calibrated model that folds match tier, edit distance, query length, and entity prominence into one confidence value, so a code match and a fuzzy name match sit on the same scale. The result is `resolved` when the top candidate clears the threshold and leads the runner-up by a margin, `ambiguous` when two are too close to separate, and `no_match` when nothing clears it.
+**Resolution.** A query is normalized, then run through a cascade of matchers, cheapest first — exact code, exact name, full-text search, fuzzy edit distance, then SymSpell typo correction — stopping once a confident match is found. Each candidate is scored by a calibrated model that folds match tier, edit distance, query length, and entity prominence into one score value, so a code match and a fuzzy name match sit on the same scale. The result is `resolved` when the top candidate clears the threshold and leads the runner-up by a margin, `ambiguous` when two are too close to separate, and `no_match` when nothing clears it.
 
 Country, region, continent, and organization modules ship in the wheel; sub-national admin levels and cities are separate packs that you download and load by name. See [How resolution works](https://jm-rivera.github.io/resolvekit/explanation/how-resolution-works/), [The entity graph](https://jm-rivera.github.io/resolvekit/explanation/knowledge-graph/), and [Offline-first and the data-pack split](https://jm-rivera.github.io/resolvekit/explanation/offline-and-data-packs/).
 

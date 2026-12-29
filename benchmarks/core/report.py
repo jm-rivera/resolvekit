@@ -247,14 +247,14 @@ class BenchmarkReport:
                 lines.append("")
                 lines.append(f"ECE: {ece}. Brier: {brier}. Reliability diagram data:")
                 lines.append("")
-                lines.append("| bin | count | mean conf | observed acc |")
+                lines.append("| bin | count | mean score | observed acc |")
                 lines.append("|---|---|---|---|")
                 for entry in calib.reliability_bins:
-                    mean_conf = _fmt_rate(entry.mean_confidence)
+                    mean_score = _fmt_rate(entry.mean_score)
                     obs_acc = _fmt_rate(entry.observed_accuracy)
                     lines.append(
                         f"| [{entry.lower:.1f}, {entry.upper:.1f}) | "
-                        f"{_fmt_int(entry.count)} | {mean_conf} | {obs_acc} |"
+                        f"{_fmt_int(entry.count)} | {mean_score} | {obs_acc} |"
                     )
                 lines.append("")
 

@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
-from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
+from resolvekit.capabilities import ExactMatching
 from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.model import ReasonCode
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -64,8 +64,8 @@ def test_json_round_trip_preserves_order_and_values() -> None:
         ({"source": "auto", "default_to": None}, r"Resolver\.to\("),
         ({"source": "auto", "default_timeout": float("inf")}, "default_timeout"),
         ({"source": "auto", "default_timeout": 0}, "default_timeout"),
-        ({"source": "auto", "confidence_threshold": 0.8}, "ConfidenceThreshold"),
-        ({"source": "auto", "confidence_threshold": None}, "ConfidenceThreshold"),
+        ({"source": "auto", "confidence_threshold": 0.8}, "min_tier="),
+        ({"source": "auto", "confidence_threshold": None}, "min_tier="),
         *(
             ({"source": "auto", "version": version}, "unsupported .* version")
             for version in (0, 2, True, 1.0, "1", None)
@@ -186,7 +186,7 @@ def test_opens_datapack_with_runtime_dependencies(
             "cache_size": 0,
             "max_query_length": 80,
             "default_timeout": 10,
-            "capabilities": [DefaultMatching(), ConfidenceThreshold(0.6)],
+            "capabilities": [ExactMatching()],
             "trace": True,
             "warm": False,
         }
@@ -211,7 +211,7 @@ def test_opens_datapack_with_runtime_dependencies(
         assert resolver._open_options().sqlite_tuning is tuning
         assert resolver._sentinel_blocklist is blocklist
         assert resolver._default_timeout == 10
-        assert resolver.profile.for_domain("geo").confidence_threshold == 0.6
+        assert resolver.capabilities == (ExactMatching(),)
         assert resolver._open_options().warm is False
     assert resolver.info.closed
 

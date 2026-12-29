@@ -100,20 +100,6 @@ def _unit_interval(value: float | None, name: str) -> float:
     return float(value) or 0.0
 
 
-@dataclass(frozen=True, slots=True)
-class ConfidenceThreshold(Capability):
-    """Set the ordinary decision threshold on a target pack's score scale."""
-
-    type: Literal["confidence_threshold"] = field(
-        default="confidence_threshold", init=False, repr=False
-    )
-    value: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
-
-    def __post_init__(self) -> None:
-        value = _unit_interval(self.value, "ConfidenceThreshold")
-        object.__setattr__(self, "value", value)
-
-
 def preferred_types(
     value: str | Collection[str], *, name: str = "prefer_types"
 ) -> frozenset[str]:
@@ -396,7 +382,6 @@ _Unscoped = (
     | FullTextSearch
     | FuzzyMatching
     | DefaultMatching
-    | ConfidenceThreshold
     | PreferTypes
     | SavedMatcher
 )
@@ -407,9 +392,9 @@ class ForDomain(Capability):
     """Declare capabilities for a single active domain.
 
     For that domain, matching methods declared here replace all unscoped ones. A
-    ``ConfidenceThreshold`` or ``PreferTypes`` replaces the unscoped one. A
-    ``Matcher`` is added to the unscoped ones. The position of ``ForDomain`` in
-    the selection has no effect on this.
+    ``PreferTypes`` replaces the unscoped one. A ``Matcher`` is added to the
+    unscoped ones. The position of ``ForDomain`` in the selection has no effect on
+    this.
 
     Attributes:
         domain: The active domain, such as ``"geo"`` or ``"org"``.

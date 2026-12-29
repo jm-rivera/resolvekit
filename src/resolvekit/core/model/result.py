@@ -96,7 +96,7 @@ class SuggestionResult(BaseModel):
 class ResolutionStatus(StrEnum):
     """Explicit resolution status - never None."""
 
-    RESOLVED = "resolved"  # Single entity matched with high confidence
+    RESOLVED = "resolved"  # One entity matched above the threshold
     AMBIGUOUS = "ambiguous"  # Multiple plausible matches
     NO_MATCH = "no_match"  # No candidates found or all below threshold
     ERROR = "error"  # Internal error during resolution
@@ -160,7 +160,7 @@ class ReasonCode(StrEnum):
     # No match reasons
     NO_CANDIDATES = "no_candidates"
     FILTERED_BY_CONSTRAINT = "filtered_by_constraint"
-    BELOW_CONFIDENCE_THRESHOLD = "below_confidence_threshold"
+    BELOW_THRESHOLD = "below_threshold"
     # The best match corrects more letters than a text of this length allows.
     WEAK_SPELLING_CORRECTION = "weak_spelling_correction"
     # The text is only part of the best match's name, and does not identify it.
@@ -236,7 +236,7 @@ class CandidateSummary(BaseModel):
 
     Attributes:
         entity_id: The entity ID
-        confidence: Confidence score
+        score: How strong the evidence for this candidate is, from 0 to 1
         top_evidence: Key evidence (limited to top 3)
         key_features: Selected features for transparency (limited set)
         parent_name: Human-readable name of the parent entity (e.g. country or
@@ -252,7 +252,7 @@ class CandidateSummary(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     entity_id: str = Field(..., min_length=1)
-    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
     canonical_name: str | None = Field(default=None)
     entity_type: str | None = Field(default=None)
     pack_id: str | None = Field(default=None)
@@ -263,12 +263,19 @@ class CandidateSummary(BaseModel):
     parent_country: str | None = Field(default=None)
     is_spelling_correction: bool = Field(default=False)
 
+    if not TYPE_CHECKING:
+
+        def __getattr__(self, name: str) -> object:
+            if name == "confidence":
+                raise AttributeError("confidence is now score")
+            return super().__getattr__(name)
+
     def __repr__(self) -> str:  # explicit by design
-        conf = f"{self.confidence:.2f}" if self.confidence is not None else "?"
+        score = f"{self.score:.2f}" if self.score is not None else "?"
         ev = len(self.top_evidence)
         pack = f" [{self.pack_id}]" if self.pack_id else ""
         ev_str = f" ({ev} evidence)" if ev else ""
-        return f"CandidateSummary({self.entity_id!r}, conf={conf}{pack}{ev_str})"
+        return f"CandidateSummary({self.entity_id!r}, score={score}{pack}{ev_str})"
 
 
 class Trace(BaseModel):
@@ -295,7 +302,8 @@ class ResolutionResult(BaseModel):
         entity: Full entity record (optional, only if requested). ``iso2``,
             ``iso3``, ``name`` and ``flag`` work without it while the resolver
             is open.
-        confidence: Confidence score (only if RESOLVED)
+        score: How strong the evidence for the match is, from 0 to 1. A near
+            miss keeps the score of its closest candidate
         candidates: Top-k candidate summaries (bounded)
         reasons: Reason codes explaining the result
         is_spelling_correction: True when the match was reached only after
@@ -312,7 +320,7 @@ class ResolutionResult(BaseModel):
     status: ResolutionStatus = Field(..., description="Explicit status, never None")
     entity_id: str | None = Field(default=None)
     entity: EntityRecord | None = Field(default=None)
-    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
     pack_id: str | None = Field(default=None)
     match_tier: MatchTier | None = Field(default=None)
     candidates: tuple[CandidateSummary, ...] = Field(default=(), max_length=10)
@@ -436,6 +444,13 @@ class ResolutionResult(BaseModel):
             state = dict(state)
             state["__pydantic_private__"] = {**priv, "_explainer": None}
         return state
+
+    if not TYPE_CHECKING:
+
+        def __getattr__(self, name: str) -> object:
+            if name == "confidence":
+                raise AttributeError("confidence is now score")
+            return super().__getattr__(name)
 
     # ------------------------------------------------------------------
     # Entity shortcuts
@@ -646,11 +661,11 @@ class ResolutionResult(BaseModel):
         return (
             self.status,
             self.entity_id,
-            self.confidence,
+            self.score,
             self.reasons,
             self.pack_id,
             self.match_tier,
-            tuple((c.pack_id, c.entity_id, c.confidence) for c in self.candidates)
+            tuple((c.pack_id, c.entity_id, c.score) for c in self.candidates)
             if self.is_ambiguous
             else (),
         )
@@ -671,11 +686,11 @@ class ResolutionResult(BaseModel):
 
     @property
     def best_candidate(self) -> CandidateSummary | None:
-        """Return the highest-confidence candidate, or None."""
+        """Return the highest-scoring candidate, or None."""
         return self.candidates[0] if self.candidates else None
 
     def top_candidates(self, n: int = 3) -> tuple[CandidateSummary, ...]:
-        """Return the top *n* candidates by confidence."""
+        """Return the top *n* candidates by score."""
         return self.candidates[:n]
 
     def _render_refinement_hint(self, hint: RefinementHint) -> str | None:
@@ -718,7 +733,7 @@ class ResolutionResult(BaseModel):
         if self.status == ResolutionStatus.RESOLVED:
             return (
                 f"ResolutionResult(status='{s}', entity_id='{self.entity_id}', "
-                f"confidence={self.confidence}, pack_id='{self.pack_id}')"
+                f"score={self.score}, pack_id='{self.pack_id}')"
             )
         if self.status == ResolutionStatus.AMBIGUOUS:
             lines: list[str] = []
@@ -730,8 +745,8 @@ class ResolutionResult(BaseModel):
                 elif c.parent_country:
                     parts.append(c.parent_country)
                 description = ", ".join(parts)
-                conf = f" (conf={c.confidence:.2f})" if c.confidence is not None else ""
-                lines.append(f"  {description}{conf}")
+                score = f" (score={c.score:.2f})" if c.score is not None else ""
+                lines.append(f"  {description}{score}")
             hint = disambiguate_hint(self)
             if lines or hint:
                 header = "AMBIGUOUS — candidates:"

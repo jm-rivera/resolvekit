@@ -3,7 +3,7 @@ import json
 import pytest
 
 from resolvekit import ResolverSpec
-from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching, Matcher
+from resolvekit.capabilities import DefaultMatching, ExactMatching, Matcher
 from resolvekit.evals import (
     Case,
     Dataset,
@@ -33,7 +33,7 @@ def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path):
     ]
     with (
         companies() as before,
-        companies(capabilities=[ConfidenceThreshold(0.90)]) as after,
+        companies(capabilities=[ExactMatching()]) as after,
     ):
         first = dataset.evaluate(before)
         second = dataset.evaluate(after)
@@ -232,12 +232,12 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
             lambda: Case("Aster Boats", timeout=True, expected="company/A17"),
         ),
         (
-            {**parse, "confidence_threshold": "0.5"},
-            lambda: ParseCase("Aster Boats", expected=[], confidence_threshold="0.5"),
+            {**parse, "min_score": "0.5"},
+            lambda: ParseCase("Aster Boats", expected=[], min_score="0.5"),
         ),
         (
-            {**parse, "confidence_threshold": True},
-            lambda: ParseCase("Aster Boats", expected=[], confidence_threshold=True),
+            {**parse, "min_score": True},
+            lambda: ParseCase("Aster Boats", expected=[], min_score=True),
         ),
         (
             {**parse, "expected": [{"start": True, "end": 4}]},
@@ -322,7 +322,7 @@ def test_from_json_builds_the_same_dataset_as_the_constructors():
                 "operation": "parse",
                 "input": "Aster Boats",
                 "expected": [{"start": 0, "end": 11, "identity": item}],
-                "confidence_threshold": 0.5,
+                "min_score": 0.5,
                 "nil": "ignore",
             },
             {
@@ -354,7 +354,7 @@ def test_from_json_builds_the_same_dataset_as_the_constructors():
             ParseCase(
                 "Aster Boats",
                 expected=[Span(start=0, end=11, identity=identity)],
-                confidence_threshold=0.5,
+                min_score=0.5,
                 nil="ignore",
                 **shared,
             ),

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     )
 
 # The default ``max_distance``. A caller who passes a larger one has asked for
-# loose matches, so only the confidence floor applies.
+# loose matches, so only the score floor applies.
 _DEFAULT_MAX_DISTANCE = 0.5
 
 # "republic" is 0.73 similar to "czech republic"; "amber trail" is 0.88 similar
@@ -163,7 +163,7 @@ def _is_plausible(
 ) -> bool:
     """Judge an inexact hit against the search without the candidate restriction.
 
-    Confidence reflects rank among the candidates, so a lone candidate scores
+    Score reflects rank among the candidates, so a lone candidate scores
     well on one shared word. A query equal to one of the hit's own names passes.
     Any other must not name another entity exactly, and must resemble the hit's
     name or lead to it in an ordinary search.
@@ -205,7 +205,7 @@ def _snap_dispatch(
         query: The query string to match.
         candidates: Entity IDs or free-text labels to constrain the match to.
             Labels are resolved to entity IDs; unresolvable labels are skipped.
-        max_distance: Confidence floor; below this threshold returns ``None``.
+        max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match must also pass
             :func:`_is_plausible`.
         to: Output to read from the match. ``None`` returns its entity ID.
@@ -238,7 +238,7 @@ def _snap_dispatch(
     if not candidate_set:
         return None
 
-    min_confidence = 1.0 - max_distance
+    min_score = 1.0 - max_distance
 
     # Use the search path to get ranked candidates without a hard decision cut-off.
     ranked = resolver._search_internal(
@@ -257,7 +257,7 @@ def _snap_dispatch(
     for hit in ranked:
         if not _is_candidate(hit, candidate_set):
             continue
-        if (hit.confidence or 0.0) < min_confidence:
+        if (hit.score or 0.0) < min_score:
             continue
         # A backend outside the package may not report a tier.
         if (
