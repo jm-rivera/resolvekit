@@ -156,8 +156,6 @@ class SuggestFlow:
                 deadline=deadline,
             )[: len(candidates)]
 
-        from resolvekit.core.engine.suggest_rank import ranking_quality
-
         results: list[SuggestionResult] = []
         for cand in candidates:
             display = _render_display(cand=cand, runner=self._runner, spec=spec)
@@ -178,7 +176,7 @@ class SuggestFlow:
                         if cand.match_class == MatchClass.FUZZY
                         else None
                     ),
-                    ranking_quality=ranking_quality(cand.entity_type),
+                    ranking_quality="ranked" if cand.ranked else "unranked",
                     display=display,
                     highlight_ranges=highlight_ranges,
                 )

@@ -2777,8 +2777,8 @@ class Resolver:
           ``"infix"``, ``"fuzzy"``).
         - ``fuzzy_score``: raw ``partial_ratio`` score (0-100) from RapidFuzz;
           ``None`` unless ``match_class == "fuzzy"``.
-        - ``ranking_quality``: ``"ranked"`` when the tier has live prominence
-          data (currently ``geo.country``); ``"unranked"`` otherwise.
+        - ``ranking_quality``: ``"ranked"`` when the entity type has prominence
+          data, as most places do; ``"unranked"`` otherwise.
         - ``display``: ``to=``-rendered output string; ``None`` on miss.
         - ``highlight_ranges``: Unicode **code-point** offsets (NOT UTF-16),
           end-exclusive, into ``display``; JS/browser callers must convert.
@@ -2795,8 +2795,9 @@ class Resolver:
                 (e.g. ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
                 ``canonical_name``.
             fuzzy: Fuzzy-matching policy.
-                ``"auto"`` (default) — fuzzy on small non-denylisted tiers
-                (bundled geo tiers ≤20 k names, excl. cities/admin2+).
+                ``"auto"`` (default) — fuzzy on up to 25,000 names.
+                In the ``geo`` domain it leaves out cities and ``geo.admin2`` to
+                ``geo.admin5``.
                 ``"always"`` — force fuzzy regardless (caller accepts noise).
                 ``"never"`` — exact prefix / infix only.
             context: Hints for capabilities of your own, as ``{"hints": {...}}``.
