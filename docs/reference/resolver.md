@@ -233,7 +233,7 @@ With `to=`, no match gives `None`.
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous.
 - **`OutputMissingError`** — When the entity has no value for `to=`, or for any name in a `to=` list. For `None` instead, use [`to(..., on_no_value="null")`](#resolver-to).
 - **`ResolutionError`** — When an output was requested and the lookup failed. Exceeding `timeout` raises its subclass `ResolutionTimeoutError`. With `to=None` the result has status `error` instead.
-- **`UnknownCodeSystemError`** — When the entity lacks `to=` and nothing loaded has a code system or attribute of that name. A list with such a name raises `UnknownOutputError`.
+- **`UnknownOutputError`** — When nothing loaded has a code system or attribute named in `to=`. The name is checked before the lookup.
 - **`ValueError`** — When `timeout <= 0`, or when `min_tier` is not a known tier.
 - **`ResolverClosedError`** — When the resolver has been closed.
 
@@ -375,7 +375,7 @@ Returns the closest match among `candidates`, or `None` when nothing clears the 
 - **`query`** (`str`) — The string to match. Required.
 - **`candidates`** (`list[str]`) — Entity IDs or free-text labels to match against. Required.
 - **`max_distance`** (`float`, default: `0.5`) — Score floor. Results below this return `None`. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Pass a larger value to accept a looser match, such as one shared word.
-- **`to`** — Optional pivot (same semantics as `resolve()`, for one name).
+- **`to`** — Optional pivot (same semantics as `resolve()`).
 - **`domain`**, **`context`** — Optional filters.
 - **`timeout`** (`float | None`, default: `None`) — Time budget in seconds for the whole call, including the candidate labels and the context. Must be positive if set. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. The search itself then has no limit.
 
@@ -430,7 +430,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`top_k`** (`int`, default: `10`) — Maximum suggestions to return. Clamped to `[1, 100]`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
-- **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or a list of them as a fallback chain. Unlike in `resolve(to=...)` and [`Resolver.to()`](#resolver-to), attribute names from the loaded data are not accepted. `None` renders `display` from the `canonical_name`. When an entity lacks the output, `display` is `None`.
+- **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), an attribute, or a list of them as a fallback chain. `None` renders `display` from the `canonical_name`. When an entity lacks the output, `display` is `None`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
 
@@ -438,7 +438,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 
 **Raises**
 
-- **`ValueError`** — When `domain` contains a dotted name, or `to=` names an unknown code system or an attribute from the loaded data (an `UnknownOutputError`, which subclasses `ValueError`).
+- **`ValueError`** — When `domain` contains a dotted name, or nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`).
 - **`TypeError`** — When `context=` is passed. Narrow the suggestions with `domain` or `entity_type`.
 - **`ResolverClosedError`** — When the resolver has been closed.
 
@@ -575,15 +575,15 @@ Follow an entity's relation edges and return the resolved target entities, dedup
 - **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"` or `"EuropeanUnion"`) then by exact name or alias, with no fuzzy matching. Names ignore case and follow each pack's normalization, so any stored name is accepted. A name or ID that several entities own raises `AmbiguousResolutionError`. Pass an `EntityRecord` to select one.
 - **`relation`** (`str | None`, default: `None`) — Filter to a specific edge type (`"contained_in"`, `"member_of"`, `"subsidiary_of"`, `"succeeded_by"`, `"shares_code:<system>"`). `None` follows all edge types.
 - **`as_of`** (`date | None`, default: `None`) — Hard point-in-time filter: only include edges whose validity window `[valid_from, valid_until)` contains this date. `None` returns all edges regardless of time.
-- **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownCodeSystemError`. When set the return type changes to `list[str | None]`.
+- **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownOutputError`. When set the return type changes to a list of values, with attributes in their stored type and `None` where one is missing.
 
-**Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set. Edges whose `target_id` cannot be resolved are omitted. Duplicates are deduplicated by resolved entity ID, preserving first-seen edge order.
+**Returns** — `list[EntityRecord]` when `to=None`; a list of values, with attributes in their stored type and `None` where one is missing when `to=` is set. Edges whose `target_id` cannot be resolved are omitted. Duplicates are deduplicated by resolved entity ID, preserving first-seen edge order.
 
 **Raises**
 
 - **`EntityNotFoundError`** — String `entity_or_id` matches no entity.
 - **`AmbiguousResolutionError`** — String `entity_or_id` matches more than one entity by exact name.
-- **`UnknownCodeSystemError`** — `to=` names an unknown or non-scalar system.
+- **`UnknownOutputError`** — `to=` names an unknown output, or one that is a list.
 - **`ResolverClosedError`** — When the resolver has been closed.
 
 **Example**
@@ -626,9 +626,9 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
 - **`as_of`** (`date | numpy.datetime64 | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. The members of a group are those on this date, so `within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. A `Group` keeps its own date when `as_of` is `None`.
-- **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to `list[str | None]`.
+- **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to a list of values, with attributes in their stored type and `None` where one is missing.
 
-**Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set.
+**Returns** — `list[EntityRecord]` when `to=None`; a list of values, with attributes in their stored type and `None` where one is missing when `to=` is set.
 
 **Raises**
 
@@ -636,7 +636,7 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`AmbiguousResolutionError`** — `container` matches more than one entity by exact name.
 - **`AmbiguousGroupError`** — `container` is a name that several groups have, and no region with that name has any of their members.
 - **`GroupCoverageError`** — `container` is a group whose published list does not go back to `as_of`.
-- **`UnknownCodeSystemError`** — `to=` names an unknown or non-scalar system.
+- **`UnknownOutputError`** — `to=` names an unknown output, or one that is a list.
 - **`ResolverClosedError`** — When the resolver has been closed.
 
 A group whose source does not allow every use gives a [`GroupTermsWarning`](api.md#grouptermswarning).

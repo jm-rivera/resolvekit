@@ -64,12 +64,7 @@ def _apply_to(
     entity = _entity_for_hit(resolver, entity_id, pack_id)
     if entity is None:
         return None
-    return apply_target(
-        entity,
-        to,
-        known_systems=resolver.code_systems(),
-        known_attributes=resolver._attribute_names,
-    )
+    return apply_target(entity, to)
 
 
 def _candidate_identity(

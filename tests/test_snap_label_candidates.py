@@ -1,18 +1,14 @@
-"""Tests for label candidates in snap() and for errors from _apply_to.
+"""Tests for label candidates in snap() and for the output of its match.
 
 snap() resolves free-text candidates such as 'France' to entity IDs before
-filtering. _apply_to raises TypeError for a list ``to=`` and
-UnknownCodeSystemError for an unknown code system.
+filtering.
 """
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 from resolvekit.core.api.search.snap import _apply_to, _snap_dispatch
-from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import (
     CandidateSummary,
@@ -194,44 +190,6 @@ def test_label_candidates_with_to_pivot():
         context=None,
     )
     assert result == "FRA"
-
-
-def test_apply_to_list_raises_type_error():
-    search_results = [
-        CandidateSummary(entity_id="country/FRA", score=0.9),
-    ]
-    entity = _make_entity("country/FRA")
-    resolver = _make_resolver(search_results, entity=entity)
-
-    with pytest.raises(TypeError, match="to= takes a single target string"):
-        _snap_dispatch(
-            resolver=resolver,
-            query="France",
-            candidates=["country/FRA"],
-            max_distance=0.5,
-            to=["iso3", "name"],
-            domain=None,
-            context=None,
-        )
-
-
-def test_apply_to_unknown_code_system_raises():
-    search_results = [
-        CandidateSummary(entity_id="country/FRA", score=0.9),
-    ]
-    entity = _make_entity("country/FRA")
-    resolver = _make_resolver(search_results, entity=entity)
-
-    with pytest.raises(UnknownCodeSystemError):
-        _snap_dispatch(
-            resolver=resolver,
-            query="France",
-            candidates=["country/FRA"],
-            max_distance=0.5,
-            to="not_a_real_system",
-            domain=None,
-            context=None,
-        )
 
 
 def test_apply_to_returns_none_when_entity_missing():
