@@ -402,10 +402,13 @@ def test_auto_suggestions_stop_early_and_forced_suggestions_still_run(monkeypatc
         assert streams == [2, 4, 2, 4]
 
 
-@pytest.mark.parametrize("subclassed", [False, True])
-def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
+@pytest.mark.parametrize(
+    ("domain", "subclassed"), [("products", False), ("products", True), ("org", False)]
+)
+def test_registered_pack_on_another_domain(monkeypatch, tmp_path, domain, subclassed):
     from resolvekit.core import registry
     from resolvekit.packs.custom import GenericPack
+    from resolvekit.packs.geo import GeoPack
 
     class ProductPack(GenericPack):
         """A subclass owns its matching, so only the default can be declared."""
@@ -415,20 +418,31 @@ def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
 
     registry._ensure_builtin_factories()
     monkeypatch.setitem(
-        registry._pack_factories, "products", ProductPack if subclassed else GenericPack
+        registry._pack_factories, domain, ProductPack if subclassed else GenericPack
     )
     matching = [DefaultMatching() if subclassed else ExactMatching()]
     with catalogue() as records:
         pack = shutil.copytree(records._selection.bases[0].load_path, tmp_path / "pack")
     metadata = json.loads((pack / "metadata.json").read_text())
-    metadata["domain_pack_id"] = "products"
+    metadata["domain_pack_id"] = domain
     (pack / "metadata.json").write_text(json.dumps(metadata))
     with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as resolver:
+        assert resolver.resolve_id("Astar Marine") == "company/A17"
         candidate = resolver.variant(capabilities=matching)
     with candidate:
         assert candidate.resolve_id("Aster Marine") == "company/A17"
         with candidate.variant(capabilities=candidate.capabilities) as again:
             assert again.capabilities == candidate.capabilities
+        if not subclassed:
+            with candidate.variant(capabilities=[FuzzyMatching()]) as fuzzy:
+                assert fuzzy.resolve_id("Astar Marine") == "company/A17"
+
+    # The pack of another domain owns its matching too.
+    monkeypatch.setitem(registry._pack_factories, domain, GeoPack)
+    with pytest.raises(ValueError, match=r"supports only DefaultMatching"):
+        Resolver.from_datapacks(
+            datapack_paths=[pack], capabilities=[ExactMatching()], warm=False
+        )
 
 
 def test_truncated_exact_evidence_cannot_be_promoted_or_certify_ambiguity():

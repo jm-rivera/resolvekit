@@ -61,7 +61,7 @@ class TestSingletonInvalidation:
         assert resolver.group_of(["Kenya"], source="World Bank income groups")
         assert resolver.parse("France and Germany")
         assert resolver.diagnostics.search("France")
-        pools = [reader._pool for reader in resolver._readers]
+        pools = [reader._pool for reader in resolver._opened.readers]
         assert pools
         for thread in threading.enumerate():
             if thread.name == "resolvekit-warm":

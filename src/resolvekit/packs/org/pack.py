@@ -11,7 +11,12 @@ from resolvekit.core.engine import (
     FeatureExtractor,
 )
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.registry import ParsePolicy, RecordRules, RoutingHints
+from resolvekit.core.registry import (
+    ArtifactRules,
+    ParsePolicy,
+    RecordRules,
+    RoutingHints,
+)
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
@@ -63,6 +68,25 @@ _ORG_RECORD_RULES = RecordRules(
     may_link=may_name,
 )
 
+_ORG_ARTIFACT_RULES = ArtifactRules(
+    domain="org",
+    spelling_parameter=lambda _module: "symspell_dict_paths",
+    fuzzy_retrieval={
+        "available": (
+            "conditional",
+            "Org spelling retrieval depends on query eligibility",
+        ),
+        "partial": (
+            "partial",
+            "Org fuzzy retrieval depends on spelling dictionary coverage",
+        ),
+        "unavailable": (
+            "unavailable",
+            "Org fuzzy retrieval requires a spelling dictionary",
+        ),
+    },
+)
+
 
 def _symspell_source(paths: list[str]) -> OrgSymSpellSource:
     source = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
@@ -83,6 +107,7 @@ class OrgPack:
 
     parse_policy = _ORG_PARSE_POLICY
     record_rules = _ORG_RECORD_RULES
+    artifact_rules = _ORG_ARTIFACT_RULES
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(

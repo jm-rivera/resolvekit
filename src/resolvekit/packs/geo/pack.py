@@ -14,7 +14,13 @@ from resolvekit.core.engine import (
     FeatureExtractor,
 )
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.registry import ParsePolicy, RecordRules, RoutingHints
+from resolvekit.core.registry import (
+    ArtifactRules,
+    ParsePolicy,
+    RecordRules,
+    RoutingHints,
+    SuggestRules,
+)
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
@@ -90,6 +96,56 @@ _GEO_RECORD_RULES = RecordRules(
     feature_schema_version="geo.features.v1",
     normalizer=GeoNormalizer(),
     code_columns=GEO_CODE_COLUMNS,
+)
+
+_LARGE_TIER_MODULES = frozenset(
+    {"geo.admin2", "geo.admin3", "geo.admin4", "geo.admin5", "geo.cities"}
+)
+
+
+def _spelling_parameter(module_id: str) -> str:
+    tier = "large" if module_id in _LARGE_TIER_MODULES else "small"
+    return f"symspell_dict_paths_{tier}"
+
+
+_GEO_ARTIFACT_RULES = ArtifactRules(
+    domain="geo",
+    spelling_parameter=_spelling_parameter,
+    fuzzy_retrieval={
+        "available": (
+            "conditional",
+            "Geo spelling retrieval depends on query eligibility and dictionary tier",
+        ),
+        "partial": (
+            "partial",
+            "Geo spelling dictionaries cover only some modules; eligibility depends on query and tier",
+        ),
+        "unavailable": (
+            "partial",
+            "No Geo spelling dictionary is available; prefix fallback remains available",
+        ),
+    },
+)
+
+
+# Fuzzy matches on these types rank poorly.
+_SKIP_FUZZY_TYPES = frozenset(
+    {"geo.city", "geo.admin2", "geo.admin3", "geo.admin4", "geo.admin5"}
+)
+
+_GEO_SUGGEST_RULES = SuggestRules(
+    # The prominence of a region is the sum over its member countries, normalized per
+    # tier. Cities and admin tiers use Data Commons population, or else Wikidata
+    # sitelinks.
+    ranked_types=_SKIP_FUZZY_TYPES
+    | {
+        "geo.country",
+        "geo.subregion",
+        "geo.region",
+        "geo.continental_union",
+        "geo.admin1",
+    },
+    skip_fuzzy_types=_SKIP_FUZZY_TYPES,
 )
 
 
@@ -177,13 +233,10 @@ class GeoPack:
 
     parse_policy = _GEO_PARSE_POLICY
     record_rules = _GEO_RECORD_RULES
+    artifact_rules = _GEO_ARTIFACT_RULES
+    suggest_rules = _GEO_SUGGEST_RULES
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset(
         {"geo.organization", "geo.continental_union"}
-    )
-
-    # Module IDs that belong to the LARGE tier group.
-    _LARGE_TIER_MODULE_IDS: frozenset[str] = frozenset(
-        {"geo.admin2", "geo.admin3", "geo.admin4", "geo.admin5", "geo.cities"}
     )
 
     def __init__(

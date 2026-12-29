@@ -98,9 +98,9 @@ r.suggest("germny", fuzzy="never")   # prefix/infix only
 
 !!! info "Why"
     `"auto"` runs fuzzy only where it pays off: tiers with at most 25,000
-    eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5`. Those
-    denylisted tiers still get exact and prefix matching — just not the
-    brute-force fuzzy pass, which would blow the per-keystroke latency budget.
+    eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5` in the
+    `geo` domain. Those types still get exact and prefix matching. The fuzzy
+    pass over them would take too long for each keystroke.
     Pass `fuzzy="always"` to override the gate when you've accepted the cost.
 
 ## Filter by type or domain
@@ -167,12 +167,11 @@ entities where the tier carries prominence, then shorter names. So an exact
 prefix always outranks a fuzzy hit, and an entity whose complete name you typed
 outranks one that merely starts with the same letters.
 
-`ranking_quality` is an honesty hint about that ordering. It's `"ranked"` for
-tiers that carry prominence data — countries and the region tiers (subregions,
-regions, and continental unions) — and `"unranked"` otherwise (continents,
-organizations, and the admin/city tiers), where the order is match-class plus
-alphabetical. It's tier-based, not per-candidate: a country with no prominence
-value still reports `"ranked"`.
+`ranking_quality` says whether prominence helps to order the entity type. It is
+`"ranked"` for the places that have prominence data: countries, regions and
+subregions, continental unions, cities and administrative areas. It is
+`"unranked"` for continents, organizations and your own domains. A country
+without a prominence value is also `"ranked"`.
 
 ```python
 # Region tiers are prominence-ranked by their member countries:

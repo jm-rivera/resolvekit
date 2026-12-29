@@ -27,6 +27,7 @@ class TestCreateDatabase:
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
+        builder.close()
 
         assert db_path.exists()
         assert db_path.name == "test.db"
@@ -36,6 +37,7 @@ class TestCreateDatabase:
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
+        builder.close()
 
         conn = sqlite3.connect(db_path)
         tables = conn.execute(
@@ -56,6 +58,7 @@ class TestCreateDatabase:
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
+        builder.close()
 
         conn = sqlite3.connect(db_path)
         indexes = conn.execute(
@@ -165,6 +168,7 @@ class TestAddName:
                 value="Test",
                 value_norm="test",
             )
+        builder.close()
 
     def test_add_name_inserts_row(self, tmp_path):
         from resolvekit.shared import BaseDataPackBuilder
@@ -900,6 +904,7 @@ class TestLinkAndAddMintOnMiss:
             on_miss="mint",
             mint_entity_id="custom/widget-1",
         )
+        builder.close()
 
         assert result.is_success
         assert result.entity_id == "custom/widget-1"

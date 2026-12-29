@@ -10,6 +10,7 @@ import json
 import logging
 import shutil
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -513,7 +514,7 @@ def _external_shipped_ids(
         if not db_path.exists():
             continue
         try:
-            with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as conn:
+            with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)) as conn:
                 ids.update(
                     row[0] for row in conn.execute("SELECT entity_id FROM entities")
                 )
