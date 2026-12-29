@@ -166,7 +166,7 @@ def gate_span(
         base_context=base_context,
         entity_types=entity_types,
         ctx_cache=ctx_cache,
-        pack_id=hit.pack_id,
+        pack_ids=frozenset({hit.pack_id}),
         detected_names=hit.stored_names,
     )
 
@@ -174,6 +174,21 @@ def gate_span(
     if policy.blocks_short_input and policy.blocks_short_input(hit.surface, ctx):
         return _dropped("short_input")
     return ctx
+
+
+def shared_context(
+    contexts: Sequence[ResolutionContext], ctx_cache: dict
+) -> ResolutionContext:
+    """Return the scope of a name that several packs detected."""
+    from resolvekit.core.model.query import _SpanContext
+
+    spans = [context for context in contexts if isinstance(context, _SpanContext)]
+    return _intern_context(
+        base_context=spans[0],
+        entity_types=frozenset().union(*(span.entity_types or () for span in spans)),
+        ctx_cache=ctx_cache,
+        pack_ids=frozenset().union(*(span.detected_packs for span in spans)),
+    )
 
 
 def finish_span(
@@ -279,7 +294,7 @@ def finish_span(
         end=hit.end,
         surface=hit.surface,
         entity_ids=hit.entity_ids,
-        pack_id=hit.pack_id,
+        pack_id=result.pack_id or hit.pack_id,
         result=result,
         status=result.status,
         score=result.score,
@@ -383,14 +398,14 @@ def _intern_context(
     base_context: ResolutionContext | None,
     entity_types: frozenset[str],
     ctx_cache: dict,
-    pack_id: str | None = None,
+    pack_ids: frozenset[str] = frozenset(),
     detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
     """Reuse the validated scope of repeated mentions within one call."""
     from resolvekit.core.model.query import ResolutionContext, _SpanContext
 
     key = (
-        pack_id,
+        pack_ids,
         detected_names,
         entity_types,
         base_context._cache_key() if base_context else None,
@@ -399,8 +414,10 @@ def _intern_context(
         values = base_context.model_dump() if base_context else {}
         values["entity_types"] = entity_types
         ctx_cache[key] = (
-            _SpanContext(detected_pack=pack_id, detected_names=detected_names, **values)
-            if pack_id is not None
+            _SpanContext(
+                detected_packs=pack_ids, detected_names=detected_names, **values
+            )
+            if pack_ids
             else ResolutionContext(**values)
         )
     return ctx_cache[key]
