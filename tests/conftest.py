@@ -127,9 +127,7 @@ class MockEntityStore(EntityStore):
     ) -> list[str]:
         """Return entity IDs whose relations include (relation_type, target_id).
 
-        Derived by scanning every stored entity's ``relations`` list.  Honors
-        the half-open ``[valid_from, valid_until)`` ``as_of`` filter when set.
-        Matches the ``EntityStore.get_reverse_relations`` interface signature.
+        Honours the half-open ``[valid_from, valid_until)`` ``as_of`` filter.
         """
         result: list[str] = []
         for eid, entity in self._entities.items():
@@ -166,31 +164,26 @@ def make_query(text: str, normalized: str | None = None) -> Query:
 
 @pytest.fixture
 def empty_store() -> MockEntityStore:
-    """Empty mock store with no entities."""
     return MockEntityStore()
 
 
 @pytest.fixture
 def null_trace() -> NullTraceSink:
-    """Null trace sink that discards events."""
     return NullTraceSink()
 
 
 @pytest.fixture
 def memory_trace() -> MemoryTraceSink:
-    """Memory trace sink that collects events."""
     return MemoryTraceSink()
 
 
 @pytest.fixture
 def empty_context() -> ResolutionContext:
-    """Empty resolution context."""
     return ResolutionContext()
 
 
 @pytest.fixture
 def usa_store() -> MockEntityStore:
-    """Mock store with USA entity for common test scenarios."""
     return MockEntityStore(
         entities={
             "country/USA": EntityRecord(

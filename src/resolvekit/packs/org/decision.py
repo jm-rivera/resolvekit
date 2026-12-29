@@ -28,7 +28,6 @@ from resolvekit.core.util.name_words import (
 from resolvekit.packs.org._acronym import is_acronym_like
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
-# Decision policy defaults
 DEFAULT_CONFIDENCE_THRESHOLD = 0.7
 DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
@@ -62,10 +61,6 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         )
         self._acronym_gap = acronym_min_gap
 
-    # ------------------------------------------------------------------
-    # Hook overrides
-    # ------------------------------------------------------------------
-
     @override
     def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
         """Use stricter gap for acronym-like queries."""
@@ -96,9 +91,8 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
     ) -> tuple[Candidate, ReasonCode] | None:
         """Break a tie by parent org context, then by match tier.
 
-        Parent context: reads outcome.role == ConstraintRole.PARENT_SCOPE; a
-        sole close candidate with a passing parent scope wins with
-        PARENT_CONTEXT_TIEBREAK.
+        Parent context: the only close candidate with a passing PARENT_SCOPE
+        constraint wins with PARENT_CONTEXT_TIEBREAK.
 
         Match tier: when exactly one close candidate matched a code or name
         exactly and every other close candidate came only from full-text or
@@ -126,10 +120,6 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         if winner is None:
             return None
         return winner, self._resolved_reason(winner)
-
-    # ------------------------------------------------------------------
-    # decide() override: patch acronym-ambiguous reason code
-    # ------------------------------------------------------------------
 
     def decide(
         self,
@@ -163,10 +153,6 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         if donor is not None:
             result._named_after = f"country/{donor}"
         return result
-
-    # ------------------------------------------------------------------
-    # Helpers
-    # ------------------------------------------------------------------
 
     def _has_parent_match(
         self, candidate: Candidate, context: ResolutionContext
