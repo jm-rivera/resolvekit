@@ -63,8 +63,10 @@ def test_country_stays_a_hint(auto):
         ("Ministry of Finance", {"country": "KE"}, None),
         # Two agencies of Mexico have the name.
         ("SEDATU", {"country": "MX"}, None),
-        # The Czech ministry has a longer name.
-        ("Ministry of Industry", {"country": "CZ"}, None),
+        # A misspelt name counts as the name.
+        ("ministry of finnance", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
+        # The British department has a longer name.
+        ("Department of Energy", {"country": "GB"}, None),
         # The international organization is no agency of a donor.
         ("OSCE", {"country": "PE"}, None),
     ],
