@@ -259,6 +259,12 @@ def test_cache_hit_returns_identical_entity_set(
     assert entities1 == entities2
     assert fts1 == fts2 == ["region/NAM"]
 
+    # Another version of SQLite writes other bytes, so it builds its own file.
+    monkeypatch.setattr(sqlite3, "sqlite_version", "3.99.0")
+    store3 = compose_base_module_store(domain="geo", loaded_packs=[regions, countries])
+    store3.close()
+    assert store1._db_path == store2._db_path != store3._db_path
+
 
 def test_cache_hit_fts_works(
     tmp_path: Path,
