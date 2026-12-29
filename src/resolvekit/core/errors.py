@@ -94,31 +94,28 @@ class InvalidKeyError(LinkError):
 
 
 class IncompatibleVersionError(DataPackError):
-    """Schema versions are incompatible.
-
-    Raised when overlay and base packs have incompatible schema versions
-    (major version mismatch).
+    """A datapack has a schema that this resolvekit cannot read.
 
     Attributes:
-        base_version: The base pack's schema version
-        overlay_version: The overlay pack's schema version
-        field: Which schema field is incompatible (e.g., "entity_schema_version")
+        module_id: The module of the datapack
+        field: The metadata field with the version (e.g., "entity_schema_version")
+        found: The version in the datapack
+        supported: The version that this resolvekit reads
     """
 
     code = "incompatible_version"
 
     def __init__(
-        self,
-        base_version: str,
-        overlay_version: str,
-        field: str,
+        self, *, module_id: str, field: str, found: str, supported: str
     ) -> None:
-        self.base_version = base_version
-        self.overlay_version = overlay_version
+        self.module_id = module_id
         self.field = field
+        self.found = found
+        self.supported = supported
         super().__init__(
-            f"incompatible {field}: base has {base_version}, "
-            f"overlay has {overlay_version} (major version mismatch)"
+            f"datapack '{module_id}' has {field} {found}, and this resolvekit reads "
+            f"{supported}. Install a resolvekit version that reads {found}, or "
+            "rebuild the datapack with this one."
         )
 
 

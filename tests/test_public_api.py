@@ -163,10 +163,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownOutputError",
         "UnsupportedStoreError",
     ),
-    "resolvekit.diagnostics": (
-        "inspect",
-        "search",
-    ),
     "resolvekit.core": (
         "AmbiguousLinkError",
         "AmbiguousResolutionError",
@@ -323,10 +319,6 @@ def test_resolvekit_types_all() -> None:
 
 def test_resolvekit_errors_all() -> None:
     assert _all("resolvekit.errors") == _EXPECTED["resolvekit.errors"]
-
-
-def test_resolvekit_diagnostics_all() -> None:
-    assert _all("resolvekit.diagnostics") == _EXPECTED["resolvekit.diagnostics"]
 
 
 def test_resolvekit_core_all() -> None:

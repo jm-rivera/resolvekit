@@ -379,16 +379,6 @@ def test_report_needs_an_overlay() -> None:
         Resolver.from_spec(spec, inputs={"companies": []}, return_report=True)
 
 
-def test_unknown_pack_rejected_before_reading_input():
-    spec = ResolverSpec(records=_company_source(domain="unregistered"))
-    with (
-        patch("resolvekit.core.api._spec_inputs.read_records") as read,
-        pytest.raises(ValueError, match="unregistered"),
-    ):
-        Resolver.from_spec(spec, inputs={"companies": []})
-    read.assert_not_called()
-
-
 @pytest.mark.parametrize(
     ("filename", "content"),
     [
@@ -510,7 +500,7 @@ def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, source: str
         assert resolver.resolve("United Kingdom") == "Group7"
 
 
-def test_named_overlay_ignores_layers_of_unregistered_domains(tmp_path):
+def test_named_overlay_ignores_layers_of_unselected_domains(tmp_path):
     with Resolver.from_records(
         [{"name": "Aster Marine"}], name="name", cache=False, warm=False
     ) as base:
@@ -524,14 +514,14 @@ def test_named_overlay_ignores_layers_of_unregistered_domains(tmp_path):
             update={
                 "datapack_id": unused_base.name,
                 "module_id": unused_base.name,
-                "domain_pack_id": "unregistered",
+                "domain_pack_id": "other",
             }
         ).to_file(unused_base / "metadata.json")
         metadata.model_copy(
             update={
                 "datapack_id": unused_overlay.name,
                 "module_id": unused_overlay.name,
-                "domain_pack_id": "unregistered",
+                "domain_pack_id": "other",
                 "pack_type": "overlay",
                 "base_module_ids": [unused_base.name],
                 "link_keys": ["name"],
@@ -541,6 +531,7 @@ def test_named_overlay_ignores_layers_of_unregistered_domains(tmp_path):
         spec = ResolverSpec(
             source="datapacks",
             datapack_paths=[path, unused_base, unused_overlay],
+            domains=["custom"],
             overlays=[
                 Overlay("updates", link_on=["name"], add_aliases="alias", cache=False)
             ],

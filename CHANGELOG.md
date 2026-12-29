@@ -6,7 +6,11 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
-**Changed behaviour.** `resolve()`, `bulk()`, `suggest()`, `parse()`, `snap()` and the other calls that take `context=` raise a `UserWarning` when `entity_types` or `parent_ids` names something that nothing loaded can match. With organization data, any ISO 3166-1 country is a valid parent, because it limits national agencies to that donor. `entity_types` needs full types, so `{"geo"}` warns. For an unknown type, the warning names the module that holds it, or the nearest loaded type. Results do not change.
+**Changed behaviour.** `resolve()`, `bulk()`, `parse()`, `snap()` and the other calls that take `context=` raise a `UserWarning` when `entity_types` or `parent_ids` names something that nothing loaded can match. With organization data, any ISO 3166-1 country is a valid parent, because it limits national agencies to that donor. `entity_types` needs full types, so `{"geo"}` warns. For an unknown type, the warning names the module that holds it, or the nearest loaded type. Results do not change.
+
+**Changed behaviour.** `suggest()` no longer takes `context=`, which did not change the suggestions, and `SuggestCase` in `resolvekit.evals` no longer takes `context`. Passing it raises `TypeError`, and a dataset JSON with it on a suggest case raises `ValueError`. Remove it, and narrow the suggestions with `domain=` or `entity_type=`.
+
+**Changed behaviour.** The organization scoring features no longer include `top1_top2_gap`, which was never set. An org scoring model that lists it fails to load. Remove the name and its weight from the model file. Scores do not change.
 
 **Changed behaviour.** A code that several places own is now ambiguous when `from_system=` is not given. `resolve("76")` used to return Norway, whose railway code is 76, and now lists Norway and Brazil, whose ISO numeric code is 076. Of the 31 ISO numeric codes below 100, 20 gave another country without their leading zeros, as in a column of integers. Pass `from_system="iso_numeric"` for such a column. The printed result and `AmbiguousResolutionError` name the systems that settle it, unless both owners have the code in the same system, as with "61". A country still wins over a region inside a country. `snap()` returns `None` when two of its candidates own the code. ISO codes in their standard form, such as "076", "GB" and "BRA", keep their answers, and so does a code with one owner. Of the 4,003 codes in the bundled geographic data, 35 no longer resolve on their own, such as "61" and "NIG".
 
@@ -54,6 +58,8 @@
 | `known_groups()` | `groups()` |
 
 Four results differ from those of the removed methods. The lists of the DAC, the small island developing States and the ODA recipients start on 2026-12-24, so `group("DAC", as_of="2025-12-31")` raises `GroupCoverageError`, where `members_of()` returned the current members with a warning. Most lists by region have no history either, so use them without `as_of` for a table with several years. Group names are matched exactly and are not corrected for spelling. An ID that two packs hold raises `AmbiguousGroupError`, where it used to raise `AmbiguousResolutionError`. `to=` returns one code for each member.
+
+**Removed.** `resolvekit.diagnostics`, `resolvekit.calibration.train_calibrator()`, `TrainResult` and `CalibrationDataset`, the builder presets `geo_base()` and `all_modules()`, and the `EntityFilter` fields `include_entity_ids` and `include_relation_types`. Use `resolvekit.default().diagnostics` for the first. To fit a calibrator, use `resolvekit.calibration.fitting`. For all modules, build a `BuildPlan` from the recipes of `presets.geo()` and `presets.org()`. `EntityFilter` raises an error for an unknown field, where it used to ignore it, so a build run started with an earlier version cannot be resumed.
 
 **Changed behaviour.** A `member_of` link in your own data with a date that is not in ISO form, such as `31/01/2010`, raises `ValueError` in calls that need that date. It used to be compared as text.
 
@@ -201,11 +207,20 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 Opening a bundle always checks its data files and settings, and an invalid bundle raises
 `resolvekit.errors.BundleError`. Bundles, recipes and comparisons that an earlier
-development version saved still open, except those with a `SourceCapability`.
+development version saved still open, except those with a `SourceCapability` and bundles with overlays.
+A report from an earlier development version opens, but it cannot be compared with a new run if it has a parse case, a case with a `ResolutionContext`, or an `Ambiguous()` label without candidates.
 If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
 Pass `strict=True` to raise `BundleError` instead.
 
+**Added.** Full evaluation reports and dataset files have a `version`, which is 1. Bundles and reports stay valid when a later version adds an optional field, because their digests cover the saved JSON. A recipe, dataset, report or bundle in an unknown format raises an error that names its version, before any error about its fields.
+
+**Changed behaviour.** Opening a data pack whose `entity_schema_version` has another major version raises `IncompatibleVersionError`. Only overlays were checked before, so a base pack from a later version could open and find no matches. The error now has `module_id`, `field`, `found` and `supported` in place of `base_version` and `overlay_version`. A pack that needs a later resolvekit now raises `DataPackRuntimeVersionError` even if it has fields that this version does not know. Without a request for it by ID, an installed module that fails either version check is skipped with a logged warning.
+
 **Added.** `RecordSource(codes=...)` and `Overlay(add_codes=...)` accept a `{"system": "column"}` mapping, and `Overlay` accepts `columns=`, as `Resolver.from_records()` and `Resolver.augment()` do.
+
+**Added.** `Resolver.from_records(rows, name="title", id="code", domain="currency")` and `RecordSource(..., domain="currency")` accept any domain name made of letters, digits, `-` and `_` that starts with a letter or digit. Results, `domain=`, `ForDomain`, entity types, snapshots and bundles use that name. Names other than `geo`, `org` and `custom` used to raise an error. They get the matching rules of `custom`.
+
+**Changed behaviour.** `from_datapacks()`, `from_modules()` and `auto()` load data of a domain that has no registered pack, with the matching rules of `custom`. Such data used to be left out, or raised `ValueError` when there was no other. Pass `domains=[...]` to leave it out. `from_records()` now checks `domain=` when `namespace=` is given too.
 
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
 

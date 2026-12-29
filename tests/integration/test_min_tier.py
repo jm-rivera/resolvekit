@@ -744,7 +744,6 @@ _SURFACES = {
     "bulk_per_row": lambda r, c: r.bulk(
         values=["France", "France"], context=dict(c) | {"country": ["FR", "FR"]}
     ),
-    "suggest": lambda r, c: r.suggest("Fra", context=c),
     "parse": lambda r, c: r.parse("France and Spain", context=c),
     "snap": lambda r, c: r.snap(query="Frnace", candidates=["France"], context=c),
     "search": lambda r, c: r.diagnostics.search(
@@ -762,7 +761,6 @@ _EMPTY = {
     "bulk_no_rows": lambda r, c: r.bulk(values=[], context=c),
     "parse": lambda r, c: r.parse("", context=c),
     "parse_bulk": lambda r, c: r.parse_bulk(values=["", None], context=c),
-    "suggest": lambda r, c: r.suggest(" ", context=c),
     "snap": lambda r, c: r.snap(query="", candidates=["country/FRA"], context=c),
     "snap_no_candidates": lambda r, c: r.snap(query="Fr", candidates=[], context=c),
     "search": lambda r, c: r.diagnostics.search("", context=c),
@@ -770,7 +768,6 @@ _EMPTY = {
 _SPENT = {
     "resolve_spent": lambda r, c: r.resolve("France", context=c),
     "bulk_spent": lambda r, c: r.bulk(values=["Fr"], context=c, on_error="null"),
-    "suggest_spent": lambda r, c: r.suggest("Fra", context=c, timeout=0),
     "parse_spent": lambda r, c: r.parse("France", context=c, timeout=1e-12),
 }
 

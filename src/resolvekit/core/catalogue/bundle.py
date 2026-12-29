@@ -41,6 +41,7 @@ from resolvekit.core.catalogue.retained import (
 )
 from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.engine import RoutingMode
+from resolvekit.core.errors import DataPackError
 from resolvekit.core.errors_base import (
     BundleError,
     FingerprintError,
@@ -49,6 +50,7 @@ from resolvekit.core.errors_base import (
 )
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
+from resolvekit.core.util.saved_format import check_format_version
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 if TYPE_CHECKING:
@@ -64,6 +66,8 @@ _ArtifactRole = Literal["calibrator", "model", "symspell"]
 
 
 class _BundleOptions(BaseModel):
+    """The saved options. A field added later needs a default, for older bundles."""
+
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
 
     routing_mode: RoutingMode
@@ -105,10 +109,6 @@ class _BundleOptions(BaseModel):
             trace=bool(options.trace),
             warm=options.warm,
         )
-
-    @property
-    def digest(self) -> str:
-        return hashlib.sha256(canonical_json(self.model_dump(mode="json"))).hexdigest()
 
     def open_options(self, matchers: Mapping[str, Matcher]) -> OpenOptions:
         capabilities = restore_matchers(self.capabilities, matchers)
@@ -164,8 +164,7 @@ class _BundlePack(BaseModel):
 class _BundleManifest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    # A numeric Literal accepts True and 1.0 on some Pydantic versions.
-    version: int = Field(strict=True, ge=2, le=2)
+    version: Literal[2]
     identity: _Identity
     implementation: ImplementationIdentity
     options: _BundleOptions
@@ -191,7 +190,7 @@ class _FirstManifest(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    version: int = Field(strict=True, ge=1, le=1)
+    version: Literal[1]
     identity: _Identity
     implementation: _FirstImplementation
     options: _BundleOptions
@@ -213,19 +212,30 @@ class _FirstManifest(BaseModel):
             # equals the current one and the bundle always counts as different.
             implementation=ImplementationIdentity(versions=versions, code={}),
             options=self.options,
-            options_digest=self.options.digest,
+            options_digest=_options_digest(self.options.model_dump(mode="json")),
             packs=self.packs,
         )
+
+
+def _options_digest(options: object) -> str:
+    """Digest the options in their JSON form."""
+    return hashlib.sha256(canonical_json(options)).hexdigest()
 
 
 def _read_manifest(path: Path) -> _BundleManifest:
     content = path.read_bytes()
     found = from_json(content)
-    version = found.get("version") if isinstance(found, dict) else None
-    # True and 1.0 equal 1, and are not versions.
-    if type(version) is int and version == 1:
+    if not isinstance(found, dict):
+        raise BundleError("The bundle manifest is not a JSON object")
+    version = found.get("version")
+    check_format_version(version, kind="bundle", supported=(1, 2))
+    if version == 1:
         return _FirstManifest.model_validate_json(content).upgrade()
-    return _BundleManifest.model_validate_json(content)
+    manifest = _BundleManifest.model_validate_json(content)
+    # The loaded options can have fields that did not exist at export.
+    if _options_digest(found["options"]) != manifest.options_digest:
+        raise BundleError("Bundle options differ from those exported")
+    return manifest
 
 
 def _regular_file(path: Path) -> None:
@@ -360,7 +370,7 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
                 identity=snapshot.id,
                 implementation=implementation_identity(selection.domains),
                 options=options,
-                options_digest=options.digest,
+                options_digest=_options_digest(options.model_dump(mode="json")),
                 packs=entries,
             )
             (stage / _MANIFEST).write_bytes(
@@ -400,8 +410,6 @@ def open_bundle(
         _directory(root)
         _regular_file(root / _MANIFEST)
         manifest = _read_manifest(root / _MANIFEST)
-        if manifest.options.digest != manifest.options_digest:
-            raise BundleError("Bundle options differ from those exported")
         options = manifest.options.open_options(supplied)
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
@@ -449,5 +457,5 @@ def open_bundle(
     except MatcherBindingError:
         # The caller's matchers are at fault, and the bundle is valid.
         raise
-    except (OSError, ValueError, TypeError, FingerprintError) as exc:
+    except (OSError, ValueError, TypeError, FingerprintError, DataPackError) as exc:
         raise BundleError(f"Cannot verify the resolver bundle: {exc}") from exc

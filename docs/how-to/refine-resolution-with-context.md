@@ -44,23 +44,24 @@ except rk.UnknownContextKeyError as e:
 A value that nothing loaded can match raises a `ResolvekitWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
 - `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. A resolver that loads data outside the catalogue, such as one from `from_records()`, does not check types.
-- A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them. `suggest()` checks the context keys and does not filter by `parent_ids`.
+- A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them.
 - A `parent_ids` entry warns when no loaded module describes that entity or links to it, and it is no group. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
 - A `country` code, such as `"ZZ"`, warns when no loaded country has it. A resolver without country data does not check it.
 
 ## Context works on all resolution surfaces
 
-`context=` is accepted on every call:
+`context=` is accepted on these calls:
 
 ```python
 rk.resolve("...",     context={...})
 rk.resolve_id("...", context={...})
 rk.bulk(values=...,  context={...})
 rk.snap(query="...", context={...})
-rk.suggest("...",    context={...})
 rk.parse("...",      context={...})
 rk.parse_bulk(values=..., context={...})
 ```
+
+`suggest()` takes no context. Narrow it with `domain=` or `entity_type=`.
 
 The pandas and polars accessors also accept it:
 

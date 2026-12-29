@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
 from typing import Any, Literal
 
@@ -21,6 +21,7 @@ from pydantic import (
     Field,
     SerializerFunctionWrapHandler,
     StrictBool,
+    ValidationError,
     field_validator,
     model_serializer,
     model_validator,
@@ -30,15 +31,18 @@ from resolvekit.core import sqlite_snapshot
 from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
     DataPackRuntimeVersionError,
+    IncompatibleVersionError,
 )
 from resolvekit.core.sqlite_snapshot import (
     FileGeneration,
     SQLiteSnapshot,
     file_generation,
 )
+from resolvekit.core.version import check_version_compatibility
 
 # Entity schema version written into every built datapack. A change requires a
-# full rebuild and release.
+# full rebuild and release. Raise the major version when an earlier resolvekit
+# would misread the new packs, because it then refuses them.
 ENTITY_SCHEMA_VERSION: str = "1.0"
 
 # Bump (e.g. "casefold.2") whenever normalize_code's output changes for ANY system, so the
@@ -57,6 +61,52 @@ def _is_version_below(actual: str, required: str) -> bool:
         return Version(actual) < Version(required)
     except InvalidVersion:
         return actual < required
+
+
+@cache
+def _installed_version() -> str:
+    try:
+        return importlib.metadata.version("resolvekit")
+    except importlib.metadata.PackageNotFoundError:
+        return "0.0.0"
+
+
+def _check_versions(
+    *,
+    module_id: str,
+    entity_schema_version: str,
+    min_resolvekit_version: str | None,
+) -> None:
+    """Refuse a pack that this resolvekit cannot read.
+
+    Raises:
+        DataPackRuntimeVersionError: The pack requires a later resolvekit.
+        IncompatibleVersionError: The entity schema version has another major
+            number or another form.
+    """
+    installed = _installed_version()
+    if min_resolvekit_version is not None and _is_version_below(
+        installed, min_resolvekit_version
+    ):
+        raise DataPackRuntimeVersionError(
+            required_version=min_resolvekit_version,
+            installed_version=installed,
+            module_id=module_id,
+        )
+    try:
+        readable = check_version_compatibility(
+            ENTITY_SCHEMA_VERSION, entity_schema_version
+        ).compatible
+    except ValueError:
+        # A version in another form comes from an unknown builder.
+        readable = False
+    if not readable:
+        raise IncompatibleVersionError(
+            module_id=module_id,
+            field="entity_schema_version",
+            found=entity_schema_version,
+            supported=ENTITY_SCHEMA_VERSION,
+        )
 
 
 class PackContent(BaseModel):
@@ -316,9 +366,42 @@ class DataPackMetadata(BaseModel):
 
     @classmethod
     def from_file(cls, path: Path) -> "DataPackMetadata":
-        """Load metadata from JSON file."""
+        """Load metadata from JSON file.
+
+        Raises:
+            DataPackRuntimeVersionError: The fields are invalid, and the pack
+                requires a later resolvekit.
+            IncompatibleVersionError: The fields are invalid, and the entity
+                schema has another major version.
+            ValidationError: The fields are invalid for this version.
+        """
         data = json.loads(path.read_text(encoding="utf-8"))
-        return cls(**data)
+        try:
+            return cls(**data)
+        except ValidationError:
+            # A later version can have added or changed fields.
+            minimum = data.get("min_resolvekit_version")
+            _check_versions(
+                module_id=str(data.get("module_id")),
+                entity_schema_version=str(
+                    data.get("entity_schema_version", ENTITY_SCHEMA_VERSION)
+                ),
+                min_resolvekit_version=None if minimum is None else str(minimum),
+            )
+            raise
+
+    def check_readable(self) -> None:
+        """Refuse a pack that this resolvekit cannot read.
+
+        Raises:
+            DataPackRuntimeVersionError: The pack requires a later resolvekit.
+            IncompatibleVersionError: The entity schema is not supported.
+        """
+        _check_versions(
+            module_id=self.module_id,
+            entity_schema_version=self.entity_schema_version,
+            min_resolvekit_version=self.min_resolvekit_version,
+        )
 
     def to_file(self, path: Path) -> None:
         """Write metadata to JSON file in canonical format."""
@@ -447,6 +530,9 @@ class LoadedDataPack:
         self.assert_unchanged()
         metadata = self.metadata.model_dump(
             mode="json",
+            # A field added later must not change the digest of existing packs,
+            # which BYOD overlays record.
+            exclude_defaults=True,
             exclude={
                 "build_timestamp",
                 "description",
@@ -566,14 +652,6 @@ class DataPackLoader:
     def __init__(self, validate_checksums: bool = True):
         self._validate_checksums = validate_checksums
 
-    @cached_property
-    def _installed_version(self) -> str:
-        """The running resolvekit's version, looked up once for all packs."""
-        try:
-            return importlib.metadata.version("resolvekit")
-        except importlib.metadata.PackageNotFoundError:
-            return "0.0.0"
-
     def load(self, path: Path | str) -> LoadedDataPack:
         """Load a DataPack from a directory.
 
@@ -588,6 +666,8 @@ class DataPackLoader:
         Raises:
             FileNotFoundError: If directory or required files missing
             ValueError: If metadata invalid
+            DataPackRuntimeVersionError: If the pack requires a later resolvekit
+            IncompatibleVersionError: If the entity schema is not supported
             DataPackNotAvailableError: If remote pack not cached and
                 auto-download disabled
         """
@@ -606,14 +686,7 @@ class DataPackLoader:
         metadata = DataPackMetadata.from_file(meta_path)
         metadata = _overlay_manifest_if_canonical(metadata, path)
 
-        if metadata.min_resolvekit_version is not None:
-            installed = self._installed_version
-            if _is_version_below(installed, metadata.min_resolvekit_version):
-                raise DataPackRuntimeVersionError(
-                    required_version=metadata.min_resolvekit_version,
-                    installed_version=installed,
-                    module_id=metadata.module_id,
-                )
+        metadata.check_readable()
 
         # Codes built by another normalizer version would not match.
         if metadata.normalizer_version != NORMALIZER_VERSION:

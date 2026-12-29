@@ -11,15 +11,21 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from functools import lru_cache
 from importlib import metadata as importlib_metadata
 from importlib import resources
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
 from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.errors import DataModuleNotFoundError, ModuleRegistryError
+from resolvekit.core.errors import (
+    DataModuleNotFoundError,
+    DataPackError,
+    ModuleRegistryError,
+    ResolverError,
+)
 
 __all__ = [
     "DataModuleNotFoundError",
@@ -78,7 +84,7 @@ def get_module_path(module_id: str) -> Path:
     available = list_available_modules()
     if module_id in available:
         return available[module_id]
-    raise DataModuleNotFoundError(module_id, searched=sorted(available))
+    raise missing_module_error(module_id, available)
 
 
 def list_available_modules() -> dict[str, Path]:
@@ -91,21 +97,26 @@ def list_available_modules() -> dict[str, Path]:
     3. ``resolvekit.modules`` entry points, for third-party packs.
     """
     available: dict[str, Path] = {}
+    for module_id, path in _iter_module_dirs(skip=available.__contains__):
+        try:
+            if _holds_module(path, module_id):
+                available[module_id] = path
+        except DataPackError as exc:
+            logger.warning("Skipping module '%s': %s", module_id, exc)
+    return available
 
-    for module_id, path in _iter_manifest_modules():
-        if module_id in available:
-            continue
-        if _is_valid_module_dir(path, expected_module_id=module_id):
-            available[module_id] = path
 
-    for module_id, path in _registered.items():
-        if module_id in available:
-            continue
-        if _is_valid_module_dir(path, expected_module_id=module_id):
-            available[module_id] = path
+def _iter_module_dirs(*, skip: Callable[[str], bool]) -> Iterator[tuple[str, Path]]:
+    """Yield module IDs with their directories, in precedence order.
+
+    An entry point is not loaded when *skip* is true for its module ID.
+    """
+    for module_id, path in chain(_iter_manifest_modules(), _registered.items()):
+        if not skip(module_id):
+            yield module_id, path
 
     for entry_point in _iter_module_entry_points():
-        if entry_point.name in available:
+        if skip(entry_point.name):
             continue
         try:
             path = _load_module_path_from_entry_point(entry_point)
@@ -116,10 +127,22 @@ def list_available_modules() -> dict[str, Path]:
                 exc,
             )
             continue
-        if _is_valid_module_dir(path, expected_module_id=entry_point.name):
-            available[entry_point.name] = path
+        yield entry_point.name, path
 
-    return available
+
+def missing_module_error(
+    module_id: str, available: Mapping[str, Path]
+) -> ResolverError:
+    """Return the error for a module that is not in *available*.
+
+    An installed module that this version cannot read gives its version error.
+    """
+    for _, path in _iter_module_dirs(skip=lambda found: found != module_id):
+        try:
+            _holds_module(path, module_id)
+        except DataPackError as exc:
+            return exc
+    return DataModuleNotFoundError(module_id, searched=sorted(available))
 
 
 def _iter_manifest_modules() -> Iterator[tuple[str, Path]]:
@@ -323,12 +346,22 @@ def _iter_module_entry_points() -> list[Any]:
     return list(entry_points.get(_MODULE_ENTRYPOINT_GROUP, ()))
 
 
-def _is_valid_module_dir(path: Path, *, expected_module_id: str) -> bool:
+def _holds_module(path: Path, module_id: str) -> bool:
+    """Tell whether *path* holds readable metadata of the module.
+
+    Raises:
+        DataPackError: The metadata needs another version of resolvekit.
+    """
     try:
         metadata = DataPackMetadata.from_file(path / "metadata.json")
+    except DataPackError:
+        raise
     except Exception:
         return False
-    return metadata.module_id == expected_module_id
+    if metadata.module_id != module_id:
+        return False
+    metadata.check_readable()
+    return True
 
 
 def _reset_registrations() -> None:

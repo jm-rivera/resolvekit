@@ -1,8 +1,4 @@
-"""Shared numeric primitives with no upward dependencies.
-
-``benchmarks/`` and ``scripts/benchmark/`` both import this module, so it must
-not import from the rest of the benchmarks package.
-"""
+"""Shared numeric primitives."""
 
 from __future__ import annotations
 

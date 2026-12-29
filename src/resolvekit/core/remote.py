@@ -25,7 +25,11 @@ from resolvekit.core.datapack import (
     DataPackMetadata,
     RemoteArtifactSpec,
 )
-from resolvekit.core.errors import DataPackNotAvailableError, DownloadError
+from resolvekit.core.errors import (
+    DataPackError,
+    DataPackNotAvailableError,
+    DownloadError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -224,6 +228,8 @@ def _verify_generation(path: Path, metadata: DataPackMetadata) -> None:
     published = DataPackMetadata.from_file(path / "metadata.json")
     if _file_identity(published) != _file_identity(metadata):
         raise ValueError(f"Cached metadata describes other files: {path}")
+    # The path can be opened directly, which reads this metadata.
+    published.check_readable()
     # Resolve the staged files directly. The public loader can redirect remote
     # metadata through the live cache, which would check the wrong generation.
     # The remote metadata makes this check share its digests with later loads.
@@ -233,7 +239,7 @@ def _verify_generation(path: Path, metadata: DataPackMetadata) -> None:
 def _generation_is_verified(path: Path, metadata: DataPackMetadata) -> bool:
     try:
         _verify_generation(path, metadata)
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, DataPackError):
         return False
     return True
 

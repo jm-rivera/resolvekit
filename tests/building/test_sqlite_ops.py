@@ -163,9 +163,8 @@ def test_recipe_filter_relation_target_expansion(tmp_path: Path) -> None:
     selected = compute_selected_ids(
         source_db,
         EntityFilter(
-            include_entity_ids=["city/Toronto"],
+            include_entity_types=["geo.city"],
             include_relation_targets=True,
-            include_relation_types=["contained_in"],
         ),
     )
     assert selected == {"city/Toronto", "country/CAN"}

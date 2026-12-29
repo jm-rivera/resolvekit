@@ -23,8 +23,6 @@ if any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "skl
         "parse/test_parse_eval_dataset.py",
         "parse/test_span_metrics.py",
         "release/test_verify_bundled_data_freshness.py",
-        "test_benchmark_autocomplete.py",
-        "test_benchmark_resolver.py",
     ]
 from resolvekit.core.explain import MemoryTraceSink, NullTraceSink
 from resolvekit.core.model import (
