@@ -6,6 +6,17 @@ import sqlite3
 import pytest
 
 
+def _link_to_base(builder, base_dir):
+    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit.packs.geo.normalizer import GeoNormalizer
+
+    builder.configure_byod(
+        "legacy",
+        normalizer=GeoNormalizer(),
+        base_snapshots=[SQLiteSnapshot.capture(base_dir / "entities.sqlite")],
+    )
+
+
 class TestGeoDataPackBuilder:
     def test_builds_metadata(self, tmp_path):
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
@@ -288,7 +299,7 @@ class TestGeoSetBaseModules:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            _link_to_base(builder, base_dir)
 
             result_fra = builder.link_and_add(
                 codes={"iso3": "FRA"},
@@ -337,7 +348,7 @@ class TestGeoSetBaseModules:
         overlay_dir = tmp_path / "overlay"
         builder = GeoDataPackBuilder(output_dir=overlay_dir)
         builder.create_database()
-        builder.set_base_modules([base_dir])
+        _link_to_base(builder, base_dir)
         assert builder._base_store is not None
 
         builder.close()

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from resolvekit.shared.sources import short_input
+
 if TYPE_CHECKING:
     from resolvekit.core.model import ResolutionContext
 
@@ -29,47 +31,8 @@ _GEO_CODE_CONTEXT_TYPES = frozenset(
     }
 )
 
-_SHORT_ALPHA_MAX_LEN = 3
 
-_PUNCTUATION = frozenset("#/\\-_.,;:!?*|()[]{}'\"`")
-
-# Common spreadsheet/dataframe missing-value markers. These should never resolve
-# to a geo entity even when the casing/length looks code-like (e.g. "NA" reads
-# as ISO2 for Namibia, but in real-world tabular data it almost always means
-# "not available"). Compared casefolded.
-_DEGENERATE_TOKENS = frozenset(
-    {
-        "na",
-        "n/a",
-        "n.a.",
-        "n.a",
-        "n/k",
-        "null",
-        "none",
-        "nan",
-        "nil",
-        "tbd",
-        "tba",
-        "unknown",
-        "<null>",
-        "#n/a",
-        "?",
-        "-",
-        "--",
-        "---",
-        ".",
-    }
-)
-
-
-def is_degenerate_token(raw_text: str) -> bool:
-    """Return True for known missing-value markers (``NA``, ``#N/A``, ``--`` …).
-
-    The check is casefolded so ``NA``, ``Na``, ``na`` are all treated alike.
-    Pure-ASCII whitespace is stripped first; surrounding punctuation is left
-    intact (we want ``#N/A`` to match the ``#n/a`` entry).
-    """
-    return raw_text.strip().casefold() in _DEGENERATE_TOKENS
+_SHORT_ALPHA_MAX_LEN = short_input.SHORT_ALPHA_MAX_LEN
 
 
 def has_geo_code_context(context: ResolutionContext) -> bool:
@@ -101,16 +64,6 @@ def short_alpha_code_allowed(raw_text: str) -> bool:
     return raw.isupper()
 
 
-def single_letter_code_allowed(raw_text: str) -> bool:
-    """Return False when ``raw_text`` is a single ASCII letter.
-
-    Single-letter ITU/UIC codes (``I`` = Italy, ``F`` = France) are real but
-    too ambiguous to auto-resolve. The caller must opt in via context.
-    """
-    raw = raw_text.strip()
-    return not (len(raw) == 1 and raw.isascii() and raw.isalpha())
-
-
 def is_dotted_initialism(normalized_text: str) -> bool:
     """Return True for period-delimited letter initialisms (``U.S.A.``, ``U.K.``).
 
@@ -138,36 +91,13 @@ def is_dotted_initialism(normalized_text: str) -> bool:
 
 
 def is_punctuation_noise(normalized_text: str) -> bool:
-    """Return True for short tokens dominated by punctuation/symbols.
+    """Return True for punctuation noise that is not a dotted initialism.
 
-    Captures null-marker shapes like ``#N/A``, ``N/A``, ``-``, ``--``, ``.``
-    that data scientists encode missing values with. These should never
-    resolve to a country, even via fuzzy matching.
-
-    Heuristic: after stripping common spreadsheet punctuation
-    (``# / \\ - _ . , ; : ! ? * | ( ) [ ] { } ' " `` whitespace), the
-    remaining alphanumeric content must be either empty or a short alpha
-    fragment that ``short_alpha_code_allowed`` would already block.
-
-    Period-delimited initialisms (``U.S.A.``, ``U.K.``) are exempt: they are
-    real abbreviations aliasing geo entities, not missing-value markers.
+    ``U.S.A.`` and ``U.K.`` are aliases of geo entities, so geo sources keep them.
     """
-    if not normalized_text:
-        return True
     if is_dotted_initialism(normalized_text):
         return False
-    stripped = normalized_text
-    for ch in _PUNCTUATION.intersection(normalized_text):
-        stripped = stripped.replace(ch, "")
-    stripped = stripped.strip()
-    if not stripped:
-        return True
-    # Return True only if punctuation was present AND the residual is short
-    # alpha that short_alpha_code_allowed would reject.
-    had_punctuation = stripped != normalized_text.strip()
-    if not had_punctuation:
-        return False
-    return len(stripped) <= _SHORT_ALPHA_MAX_LEN and stripped.isalpha()
+    return short_input.is_punctuation_noise(normalized_text)
 
 
 def short_input_blocked(
@@ -190,15 +120,14 @@ def short_input_blocked(
       4. Short lowercase or mixed-case alpha, blocked without a hint.
       5. Punctuation-noise tokens.
     """
-    if is_degenerate_token(raw_text):
+    if short_input.is_degenerate_token(raw_text):
         return True
-    raw = raw_text.strip()
-    if len(raw) == 1 and raw.isascii() and raw.isalpha() and raw.islower():
+    if short_input.is_single_letter(raw_text) and raw_text.strip().islower():
         return True
     if has_geo_code_context(context):
         return False
     if not short_alpha_code_allowed(raw_text):
         return True
-    if not single_letter_code_allowed(raw_text):
+    if short_input.is_single_letter(raw_text):
         return True
     return is_punctuation_noise(normalized_text)

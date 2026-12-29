@@ -11,27 +11,21 @@ EXPLICIT_CODE_SYSTEMS = frozenset({"wb:ids:counterpart", "fec:party", "elstat"})
 
 def evidence_from_code_hits(
     hits: list[tuple[str, str]],
+    *,
     source_name: str,
     matched_value: str,
-    budget: int,
-    *,
-    context: GenerationContext | None = None,
+    ctx: GenerationContext,
 ) -> list[CandidateEvidence]:
-    """Build CandidateEvidence from lookup_code_any results.
+    """Build CandidateEvidence for the eligible owners of a code.
 
     Args:
         hits: (entity_id, system) pairs from store.lookup_code_any
         source_name: Name of the calling source
         matched_value: Display value for the match (typically raw user input)
-        budget: Max candidates to return
+        ctx: Query context, which sets the scope and the budget
     """
-    if context is None:
-        hits = hits[:budget]
-    else:
-        eligible = set(
-            context.limit_exact(context.retain_eligible(eid for eid, _ in hits))
-        )
-        hits = [(eid, system) for eid, system in hits if eid in eligible]
+    eligible = set(ctx.limit_exact(ctx.retain_eligible(eid for eid, _ in hits)))
+    hits = [(eid, system) for eid, system in hits if eid in eligible]
     return [
         CandidateEvidence(
             entity_id=eid,

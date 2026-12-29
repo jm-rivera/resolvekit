@@ -140,28 +140,3 @@ class TemporalConstraint(Constraint):
         )
 
         return result
-
-
-def temporal_constraint(
-    name: str,
-    format_not_yet_valid: MessageFormatter | None = None,
-    format_no_longer_valid: MessageFormatter | None = None,
-    role: ConstraintRole | None = None,
-) -> Constraint:
-    """Create a temporal constraint with the given configuration.
-
-    Args:
-        name: Unique name for the constraint
-        format_not_yet_valid: Custom formatter for "not yet valid" messages
-        format_no_longer_valid: Custom formatter for "no longer valid" messages
-        role: Semantic role to stamp on emitted ConstraintOutcome records.
-
-    Returns:
-        Configured TemporalConstraint instance
-    """
-    return TemporalConstraint(
-        name=name,
-        format_not_yet_valid=format_not_yet_valid,
-        format_no_longer_valid=format_no_longer_valid,
-        role=role,
-    )

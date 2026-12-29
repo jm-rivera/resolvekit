@@ -19,6 +19,7 @@ from resolvekit.core.model import (
     ResolutionContext,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.shared.sources import fuzzy_retrieval_brute_base as brute_base
 from resolvekit.shared.sources.fuzzy_retrieval_brute_base import (
     FuzzyRetrievalBruteSource,
 )
@@ -162,7 +163,7 @@ class TestTypoEvidence:
 class TestShortInputGates:
     def test_min_length_gate_two_chars_returns_empty(self) -> None:
         store = _StubStore(_ROWS_2)
-        source = _make_source(min_query_length=3)
+        source = _make_source()
         ctx = _make_ctx("ab", store)
 
         assert source.generate(ctx) == []
@@ -194,18 +195,20 @@ class TestShortInputGates:
 
 
 class TestCapCheck:
-    def test_cap_exceeded_returns_empty(self) -> None:
-        # Two rows exceed max_names=1, so the brute-force pass is skipped.
+    def test_cap_exceeded_returns_empty(self, monkeypatch) -> None:
+        monkeypatch.setattr(brute_base, "FUZZY_AUTO_MAX_NAMES", 1)
+        # Two rows exceed the cap, so the brute-force pass is skipped.
         store = _StubStore(_ROWS_2)
-        source = _make_source(max_names=1)
+        source = _make_source()
         ctx = _make_ctx("andean watr trust", store)
 
         assert source.generate(ctx) == []
 
-    def test_cap_at_limit_still_runs(self) -> None:
-        # Two rows are within max_names=2, so the pass runs.
+    def test_cap_at_limit_still_runs(self, monkeypatch) -> None:
+        monkeypatch.setattr(brute_base, "FUZZY_AUTO_MAX_NAMES", 2)
+        # Two rows are within the cap, so the pass runs.
         store = _StubStore(_ROWS_2)
-        source = _make_source(max_names=2)
+        source = _make_source()
         ctx = _make_ctx("andean watr trust", store)
 
         evidence = source.generate(ctx)
@@ -316,7 +319,8 @@ class TestChoicesParam:
         assert len(result) >= 1
 
 
-def test_cap_closes_stream_and_caches_only_the_overflow_decision():
+def test_cap_closes_stream_and_caches_only_the_overflow_decision(monkeypatch):
+    monkeypatch.setattr(brute_base, "FUZZY_AUTO_MAX_NAMES", 1)
     closed = []
 
     class Store(_StubStore):
@@ -327,7 +331,7 @@ def test_cap_closes_stream_and_caches_only_the_overflow_decision():
             finally:
                 closed.append(True)
 
-    source = _make_source(max_names=1)
+    source = _make_source()
     ctx = _make_ctx("andean watr trust", Store([]))
     assert source.generate(ctx) == []
     assert source.generate(ctx) == []
