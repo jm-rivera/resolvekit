@@ -3038,7 +3038,7 @@ class Resolver:
         as the resolver — the same dispatch the convenience-layer
         :func:`resolvekit.bulk` uses.
 
-        Custom matchers are asked about all distinct texts first, in groups of
+        Custom matchers are asked about all distinct rows first, in groups of
         their ``batch_size``. That time counts towards ``timeout``, and not
         towards the ``default_timeout`` of a row. When one fails, the rows of that
         group are errors and follow ``on_error``.
@@ -3149,8 +3149,8 @@ class Resolver:
         read; not currently batched).  Use one Resolver per worker thread.
 
         Custom matchers are asked about the mentions that pass the gates, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             text: Free-text input string.
@@ -3336,8 +3336,8 @@ class Resolver:
         entities (no crash).
 
         Custom matchers are asked about the mentions of all rows together, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             values: Text column — ``list``, ``tuple``, ``pd.Series``,
