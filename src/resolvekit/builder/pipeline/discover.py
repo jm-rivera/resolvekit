@@ -79,7 +79,9 @@ class _ChunkWriter:
     def add(self, entity_ids: list[str]) -> None:
         """Queue the IDs not seen before and write every full chunk."""
         new_ids = [
-            entity_id for entity_id in entity_ids if entity_id not in self._seen_ids
+            entity_id
+            for entity_id in dict.fromkeys(entity_ids)
+            if entity_id not in self._seen_ids
         ]
         self._seen_ids.update(new_ids)
         self._domain_progress.discovered_entities = len(self._seen_ids)

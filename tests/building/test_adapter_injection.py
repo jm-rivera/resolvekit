@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from resolvekit.builder.api import build, inspect, resume
-from resolvekit.builder.models import BuildOptions, BuildPlan, ModuleRecipe
+from resolvekit.builder.models import BuildOptions, BuildPlan, EntityFilter, ModuleRecipe
 from resolvekit.builder.sources.datacommons.models import (
     NormalizedChunk,
     NormalizedCode,
@@ -17,6 +17,7 @@ from resolvekit.builder.sources.datacommons.models import (
     RawEntity,
     RawRelation,
 )
+from resolvekit.builder.state import RunStateStore
 
 
 class _StubAdapter:
@@ -146,6 +147,40 @@ def test_build_with_injected_adapter_builder_succeeds_without_monkeypatch(
     )
 
     assert outcome.status.value == "success", outcome.errors
+
+
+class _UnfilteredAdapter:
+    """Has only the required adapter methods, and lists one entity twice."""
+
+    def __init__(self, stub: _StubAdapter) -> None:
+        self._stub = stub
+        self.fetch_raw_chunk = stub.fetch_raw_chunk
+        self.normalize_raw_chunk = stub.normalize_raw_chunk
+
+    def discover_entities(self, domain: str) -> list[str]:
+        ids = self._stub.discover_entities(domain)
+        return [*ids, ids[0]]
+
+
+def test_typed_recipe_with_an_adapter_that_cannot_filter(tmp_path: Path) -> None:
+    adapter = _UnfilteredAdapter(_make_stub_adapter())
+    plan = _make_plan(tmp_path)
+    typed = plan.recipes[0].model_copy(
+        update={"entity_filter": EntityFilter(include_entity_types=["geo.country"])}
+    )
+    plan = plan.model_copy(update={"recipes": [typed]})
+
+    outcome = build(plan, adapter_builder=lambda _plan: {"geo": adapter})
+
+    assert outcome.status.value == "success", outcome.errors
+    state = RunStateStore(plan.options.runs_root / outcome.run_id / "state.sqlite")
+    progress = state.get_meta("discover_progress")["domains"]["geo"]
+    assert progress["mode"] == "full"
+    assert progress["discovered_entities"] == 2
+    assert [
+        state.entity_ids_for_chunk(f"geo:{index:06d}")
+        for index in range(progress["chunk_count"])
+    ] == [["country/USA"], ["region/NAM"]]
 
 
 def test_inspect_reports_an_adapter_without_inspection(tmp_path: Path) -> None:
