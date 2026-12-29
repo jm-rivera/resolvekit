@@ -82,6 +82,7 @@ def index_with_user_links(
         for (pack_id, target), members in sorted(own.items())
     ]
     catalogue = load_catalogue()
+    shipped_names = {publisher.name for publisher in catalogue.publishers}
     names = dict(catalogue.names)
     own_names = positions_by_name(
         (group.all_names for group in own_groups), start=len(published)
@@ -92,7 +93,7 @@ def index_with_user_links(
         (*published, *own_groups),
         (
             *catalogue.publishers,
-            *(Publisher(name, ()) for name in set(publisher_of.values())),
+            *(Publisher(name, ()) for name in {*publisher_of.values()} - shipped_names),
         ),
         names=names,
     )

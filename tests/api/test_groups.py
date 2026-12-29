@@ -491,7 +491,12 @@ def test_removed_methods_name_their_replacement(geo, name, replacement):
 # --- The user's own groups ---------------------------------------------------
 
 
-def _pack(tmp_path: Path, links: list[tuple[str, str, str | None, str | None]]) -> Path:
+def _pack(
+    tmp_path: Path,
+    links: list[tuple[str, str, str | None, str | None]],
+    *,
+    name: str = "teams",
+) -> Path:
     """Write a custom pack with an alliance, two teams and ``member_of`` links."""
     records = [
         {"id": "alliance", "name": "Northern Alliance", "alias": "NA-1"},
@@ -499,10 +504,10 @@ def _pack(tmp_path: Path, links: list[tuple[str, str, str | None, str | None]]) 
         {"id": "red", "name": "Red Team", "alias": None},
         {"id": "blue", "name": "Blue Team", "alias": None},
     ]
-    path = tmp_path / "teams"
+    path = tmp_path / name
     with Resolver.from_records(
         records,
-        namespace="teams",
+        namespace=name,
         id="id",
         name="name",
         aliases="alias",
@@ -563,6 +568,19 @@ def test_links_in_your_own_data_make_a_group(tmp_path):
         with pytest.raises(GroupNotFoundError):
             resolver.group("Red Team")
         assert resolver.group("EU").countries() == rk.group("EU").countries()
+
+    # A pack can have the name of a publisher, which keeps its other names.
+    path = _pack(tmp_path, [("country/CAN", "OECD/alliance", None, None)], name="OECD")
+    with _open(path) as resolver:
+        found = {
+            source: {group.id for group in resolver.groups(source=source)}
+            for source in (
+                "OECD",
+                "Organisation for Economic Co-operation and Development",
+            )
+        }
+    shipped = {group.id for group in rk.groups(source="OECD")}
+    assert [*found.values()] == [shipped | {"OECD/alliance"}] * 2
 
 
 CANADA_IN_ALLIANCE = ("country/CAN", "teams/alliance", "2010-01-01", None)
