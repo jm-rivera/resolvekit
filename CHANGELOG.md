@@ -155,6 +155,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
 
+**Added.** `bulk()` and `snap()` accept `timeout=`, also as module functions and `Resolver.to()` views, and so do the pandas and polars accessors. It is one budget for the whole call. In `bulk()`, rows not reached in time are errors with the reason `timeout` and follow `on_error`. `snap()` raises `ResolutionError`. Without `timeout=`, the resolver's `default_timeout` still applies to each row or candidate label. The accessors also accept `crosswalk=`.
+
 **Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above `2**53` next to nulls or fractions stay in an `object` column, where they used to be rounded.
 
 **Fixed.** `BulkResult.unnest()` keeps the index of the pandas Series passed to `bulk()`. It used to return rows numbered from 0, so `df.join(result.unnest())` gave rows the result of another row when `df` had been filtered or sorted.

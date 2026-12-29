@@ -77,6 +77,7 @@ def _candidate_identity(
     *,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
+    deadline: float | None,
 ) -> tuple[str | None, str] | None:
     """Return the candidate's ID and the pack selected for a label.
 
@@ -87,11 +88,11 @@ def _candidate_identity(
     """
     if "/" in candidate:
         return None, candidate
-    if domains is None and context is None:
+    if domains is None and context is None and deadline is None:
         result = resolver._resolve_label(candidate)
     else:
         result = resolver._resolve_label(
-            candidate, normalized_domain=domains, context=context
+            candidate, normalized_domain=domains, context=context, deadline=deadline
         )
     if result.status == ResolutionStatus.ERROR:
         raise _resolution_error(candidate, result)
@@ -187,6 +188,7 @@ def _snap_dispatch(
     domain: str | list[str] | None,
     context: ResolutionContext | None,
     output_spec: OutputSpec | None = None,
+    deadline: float | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.snap()`` and ``resolvekit.snap()``.
 
@@ -212,10 +214,15 @@ def _snap_dispatch(
         context: Optional resolution context.
         output_spec: Compiled ``OutputSpec`` from the resolver's default
             output configuration.  Ignored when *to* is not ``UNSET``.
+        deadline: Monotonic time by which the match must be found.
 
     Returns:
         The closest matching candidate, pivoted according to the active
         output path, or ``None`` when below threshold or entity is missing.
+
+    Raises:
+        ResolutionError: If the lookup of a candidate label fails or times out.
+        TimeoutError: If a search passes *deadline*.
     """
     # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
     # Unresolvable labels are silently dropped; an empty result returns None early.
@@ -223,7 +230,11 @@ def _snap_dispatch(
     candidate_set = frozenset(
         eid
         for c in dict.fromkeys(candidates)
-        if (eid := _candidate_identity(resolver, c, domains=domains, context=context))
+        if (
+            eid := _candidate_identity(
+                resolver, c, domains=domains, context=context, deadline=deadline
+            )
+        )
         is not None
     )
     if not candidate_set:
@@ -241,6 +252,7 @@ def _snap_dispatch(
         context=context,
         allowed_identities=candidate_set,
         with_records=False,
+        deadline=deadline,
     )
     best = None
     unrestricted: list[CandidateSummary] | None = None
@@ -262,6 +274,7 @@ def _snap_dispatch(
                     domain=domain,
                     context=context,
                     with_records=False,
+                    deadline=deadline,
                 )
             if not _is_plausible(
                 resolver,

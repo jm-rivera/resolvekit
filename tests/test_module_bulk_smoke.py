@@ -34,9 +34,8 @@ def test_module_bulk_does_not_raise_type_error() -> None:
     assert call_kwargs["values"] == ["United States"]
     # to= is forwarded as UNSET-converted — "iso3" is not UNSET so it passes through
     assert call_kwargs["to"] == "iso3"
-    # Must NOT pass include_entity or timeout (never part of bulk signature)
+    # include_entity is not an option of Resolver.bulk().
     assert "include_entity" not in call_kwargs
-    assert "timeout" not in call_kwargs
 
 
 def test_module_bulk_output_record_dispatches() -> None:

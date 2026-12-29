@@ -371,6 +371,7 @@ def bulk(
     crosswalk: Crosswalk | None = None,
     min_tier: MinTier | None = None,
     prefer_types: TypePreference = UNSET,
+    timeout: float | None = None,
 ) -> Any:
     """Bulk resolution using the active resolver.
 
@@ -414,6 +415,13 @@ def bulk(
             Omit to use the resolver's ``PreferTypes`` capability. ``None``
             leaves ties unbroken.
             Neither rule applies to values in the crosswalk.
+        timeout: Soft time budget in seconds, shared by all rows. Rows not
+            reached in time are errors with the reason ``timeout`` and follow
+            ``on_error``, so the default raises ``ResolutionError``. Rows
+            finished in time, repeats of them and crosswalk entries are kept.
+            Custom matchers are asked about all rows first, so if the budget
+            ends during those calls no row is matched. ``None`` gives each row the
+            resolver's ``default_timeout``, if it has one.
 
     Returns:
         :class:`~resolvekit.core.model.bulk_result.BulkResult` or native
@@ -435,6 +443,7 @@ def bulk(
         crosswalk=crosswalk,
         min_tier=min_tier,
         prefer_types=prefer_types,
+        timeout=timeout,
     )
 
 
@@ -446,6 +455,7 @@ def snap(
     to: Any = UNSET,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
+    timeout: float | None = None,
 ) -> Any:
     """Return the closest match from an explicit candidate list.
 
@@ -464,11 +474,20 @@ def snap(
             Omit to use the active resolver's ``default_to``.
         domain: Optional domain filter.
         context: Optional resolution context.
+        timeout: Time budget in seconds for the whole call, including the
+            candidate labels and the context. ``ResolutionError`` is raised when
+            it runs out. ``None`` gives each label and the country name in the
+            context the resolver's ``default_timeout``, if it has one, and does
+            not limit the search.
 
     Returns:
         The closest matching candidate (entity_id by default, pivoted when a
         default spec is set, or pivoted via ``to``), or ``None`` when no
         candidate is accepted.
+
+    Raises:
+        ResolutionError: If ``timeout`` runs out, or the lookup of a candidate
+            label fails.
     """
     effective_to = UNSET if to is ... else to
     return _get_default().snap(
@@ -478,6 +497,7 @@ def snap(
         to=effective_to,
         domain=domain,
         context=context,
+        timeout=timeout,
     )
 
 

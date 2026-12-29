@@ -8,10 +8,15 @@ Verifies:
 
 from __future__ import annotations
 
+import pickle
 import sys
 import warnings
 
 import pytest
+
+from resolvekit import Crosswalk
+from resolvekit.errors import CrosswalkError, ResolutionError
+from resolvekit.types import ResolutionStatus
 
 pl = pytest.importorskip("polars")
 cs = pytest.importorskip("polars.selectors")
@@ -274,6 +279,43 @@ def test_lazy_policy_hint_and_unknown_context_are_eager():
         resolve(to="iso3", on_error="rais")
     with pytest.raises(UnknownContextKeyError):
         resolve(to="iso3", context={"not_a_key": pl.col("country")})
+    with pytest.raises(ValueError, match="timeout"):
+        resolve(to="iso3", timeout=0)
+    with pytest.raises(ValueError, match="crosswalk="):
+        resolve(
+            to="iso3",
+            context={"country": pl.col("country")},
+            crosswalk=Crosswalk.from_dict({}),
+        )
+
+
+def test_resolve_passes_the_crosswalk_and_the_budget():
+    import resolvekit.polars  # noqa: F401
+
+    frame = pl.DataFrame({"country": ["Reviewed", "France"]})
+    crosswalk = Crosswalk.from_dict({"Reviewed": "country/PER"})
+    for timeout, expected in ((None, ["PER", "FRA"]), (1e-12, ["PER", None])):
+        column = pl.col("country").resolvekit.resolve(
+            to="iso3", crosswalk=crosswalk, timeout=timeout, on_error="null"
+        )
+        assert frame.select(column)["country"].to_list() == expected
+
+
+def test_resolve_errors_keep_their_attributes():
+    import resolvekit.polars  # noqa: F401
+
+    frame = pl.DataFrame({"country": ["Nope"]})
+    resolve = pl.col("country").resolvekit.resolve
+    unknown = Crosswalk.from_dict({"Nope": "country/ZZZ"})
+    with pytest.raises(CrosswalkError, match="country/ZZZ") as crosswalk_error:
+        frame.select(resolve(to="iso3", crosswalk=unknown))
+    assert crosswalk_error.value.offenders == ["country/ZZZ"]
+    with pytest.raises(ResolutionError, match="Nope") as error:
+        frame.select(resolve(to="iso3", not_found="raise"))
+    assert error.value.status is ResolutionStatus.NO_MATCH
+    reloaded = pickle.loads(pickle.dumps(error.value))
+    assert type(reloaded) is ResolutionError
+    assert reloaded.status is ResolutionStatus.NO_MATCH
 
 
 def test_lazy_resolve_captures_scoped_resolver():

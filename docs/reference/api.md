@@ -145,6 +145,7 @@ rk.bulk(
     crosswalk: Crosswalk | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
     prefer_types: str | Collection[str] | None = UNSET,
+    timeout: float | None = None,
 ) -> Any
 ```
 
@@ -169,6 +170,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, and `not_found`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
 | `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found`. Entries in `crosswalk` are not checked. |
 | `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
+| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionError`](#resolutionerror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
 
 **Returns**
 
@@ -230,6 +232,7 @@ rk.snap(
     to: Any = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
+    timeout: float | None = None,
 ) -> Any
 ```
 
@@ -247,10 +250,11 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | `to` | Pivot the matched entity (same semantics as `resolve`, for one name). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
+| `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
 **Returns** The best matching candidate (entity ID or pivot value), or `None` when below threshold.
 
-**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`.
+**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, and [`ResolutionError`](#resolutionerror) when `timeout` runs out or the lookup of a candidate label fails.
 
 **Example**
 
@@ -1056,8 +1060,8 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 |---|---|---|
 | `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
 | `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET)` | native shape or `BulkResult` | Applies the bound spec to every row. |
-| `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
+| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
+| `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None, timeout=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
 

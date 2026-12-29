@@ -67,7 +67,7 @@ if TYPE_CHECKING:
 # starts after the date of the row.
 type _RowContext = tuple[Any, Any, GroupCoverageError | None]
 # Resolver._ask_matchers, passed only when the resolver has custom matchers.
-type _AskMatchers = Callable[[list[tuple[str, Any, Any]]], list[RowAnswers | None]]
+type _AskMatchers = Callable[..., list[RowAnswers | None]]
 
 
 def _validate_row_policies(
@@ -91,6 +91,15 @@ def _context_has_per_row_value(context: Any) -> bool:
     return isinstance(context, dict) and any(
         _is_per_row_value(v) for v in context.values()
     )
+
+
+def _check_crosswalk_context(crosswalk: Crosswalk | None) -> None:
+    """Refuse a crosswalk in a call whose context differs between rows."""
+    if crosswalk is not None:
+        raise ValueError(
+            "crosswalk= is not supported together with per-row context; "
+            "remove either crosswalk= or the per-row context column(s)"
+        )
 
 
 def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
@@ -277,10 +286,13 @@ def _ask_ahead(
     reviewed: dict[str, ResolutionResult],
     row_context: Callable[[int], _RowContext] | None,
     fixed_context: Any,
+    deadline: float | None,
 ) -> dict[Hashable, RowAnswers | None]:
     """Ask the custom matchers about every distinct row, keyed as in the row loop.
 
     A row that cannot be prepared is left out. The row loop reports its error.
+    When *deadline* passes there are no answers, and the row loop reports the
+    timeout.
     """
     rows: dict[Hashable, tuple[str, Any, Any]] = {}
     for index, item in enumerate(items):
@@ -297,7 +309,13 @@ def _ask_ahead(
                 rows.setdefault((text, context_key), (text, context, domains))
         except Exception:
             continue
-    return dict(zip(rows, ask(list(rows.values())), strict=True))
+    try:
+        answers = ask(list(rows.values()), deadline=deadline)
+    except TimeoutError:
+        if deadline is None:
+            raise
+        return {}
+    return dict(zip(rows, answers, strict=True))
 
 
 def _coverage_error(context: Any, resolver: Any) -> GroupCoverageError | None:
@@ -343,25 +361,32 @@ def _resolve_rows(
     crosswalk: Crosswalk | None,
     ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
+    timeout: float | None = None,
+    call_deadline: float | None = None,
 ) -> tuple[list[ResolutionResult], list[Any], list[int | None], ResolutionResult]:
     ref = weakref.ref(resolver)
     missing = ResolutionResult(
         status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.INVALID_QUERY,)
     )._bind_explanation(ref, source="missing_input")
-    timeout = resolver._lookup_timeout(None)
+    row_budget = resolver._lookup_timeout(None) if call_deadline is None else None
+    if row_budget is not None:
+        timeout = row_budget
+    # The matchers need the context before any row has a time budget.
+    shared_deadline = call_deadline if row_budget is None else math.inf
     fixed_context, country_name = (
         _prepare_context(context) if columns is None else (None, None)
     )
-    if country_name is not None and (timeout is None or ask_matchers is not None):
+    if country_name is not None and (row_budget is None or ask_matchers is not None):
         assert fixed_context is not None
-        fixed_context = _with_resolved_country(
-            fixed_context,
-            country_name,
-            resolver,
-            # The matchers need the context before any row has a time budget.
-            None if timeout is None else math.inf,
-        )
-        country_name = None
+        try:
+            fixed_context = _with_resolved_country(
+                fixed_context, country_name, resolver, shared_deadline
+            )
+            country_name = None
+        except TimeoutError:
+            if call_deadline is None:
+                raise
+            ask_matchers = None  # Every row that needs a lookup times out.
     if error := _coverage_error(fixed_context, resolver):
         raise error
     typed_contexts: dict[Any, _RowContext] = {}
@@ -400,8 +425,9 @@ def _resolve_rows(
             reviewed=reviewed,
             row_context=None
             if columns is None
-            else lambda index: typed_context(index, math.inf),
+            else lambda index: typed_context(index, shared_deadline),
             fixed_context=fixed_context,
+            deadline=call_deadline,
         )
         if ask_matchers is not None
         else {}
@@ -414,16 +440,18 @@ def _resolve_rows(
 
     options = {} if policy is None else {"policy": policy}
     records: dict[tuple[str | None, str], Any] | None = (
-        {} if include_entity and timeout is None else None
+        {} if include_entity and row_budget is None else None
     )
-    fixed = columns is None and timeout is None
+    fixed = columns is None and row_budget is None
     for row_index, original in enumerate(items):
         if fixed and type(original) is str:
             prior = seen.get(original)
             if prior is not None:
                 indexer.append(prior)
                 continue
-        deadline = time.monotonic() + timeout if timeout is not None else None
+        deadline = (
+            call_deadline if row_budget is None else time.monotonic() + row_budget
+        )
         text = None
         key = None
         resolving_fixed_country = False
@@ -444,13 +472,13 @@ def _resolve_rows(
                 row_context, context_key, uncovered = typed_context(row_index, deadline)
                 key = (text, context_key)
             in_scope = country_name is None
-            review_result = reviewed.get(text) if reviewed else None
-            if deadline is not None and review_result is None:
-                check_deadline(deadline)
             prior = seen.get(key) if not fixed or type(original) is not str else None
             if prior is not None:
                 indexer.append(prior)
                 continue
+            review_result = reviewed.get(text) if reviewed else None
+            if deadline is not None and review_result is None:
+                check_deadline(deadline)
             if uncovered is not None:
                 uncovered_at[len(results)] = uncovered
                 result = ResolutionResult(
@@ -645,6 +673,7 @@ def _bulk_dispatch(
     crosswalk: Crosswalk | None = None,
     ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
+    timeout: float | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.bulk()`` and ``resolvekit.bulk()``.
 
@@ -673,7 +702,10 @@ def _bulk_dispatch(
             when it has none, or when ``from_system`` is set.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
+        timeout: Time budget in seconds shared by all rows. ``None`` gives each
+            row the resolver's ``default_timeout``, if it has one.
     """
+    call_deadline = resolver._deadline(timeout) if timeout is not None else None
     if output not in {"series", "record", "frame"}:
         raise ValueError(
             f"output={output!r} is not valid; "
@@ -710,11 +742,7 @@ def _bulk_dispatch(
         validate_pivot_target(to)
     columns = None
     if _context_has_per_row_value(context):
-        if crosswalk is not None:
-            raise ValueError(
-                "crosswalk= is not supported together with per-row context; "
-                "remove either crosswalk= or the per-row context column(s)"
-            )
+        _check_crosswalk_context(crosswalk)
         context, columns = _context_columns(context, len(batch.items))
 
     unique_results, originals, indexer, missing = _resolve_rows(
@@ -729,6 +757,8 @@ def _bulk_dispatch(
         crosswalk=crosswalk,
         ask_matchers=ask_matchers,
         policy=policy,
+        timeout=timeout,
+        call_deadline=call_deadline,
     )
     out_values, out_source = _assemble_output(
         record_output=output in {"record", "frame"},

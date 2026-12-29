@@ -713,6 +713,7 @@ class Resolver:
         context: ResolutionContext | None = None,
         allowed_identities: frozenset[tuple[str | None, str]] | None = None,
         with_records: bool = True,
+        deadline: float | None = None,
     ) -> list[CandidateSummary]:
         """Search for ``diagnostics.search`` and ``snap``."""
         from resolvekit.core.api.search.ranked import ranked_search
@@ -726,6 +727,7 @@ class Resolver:
             context=context,
             allowed_identities=allowed_identities,
             with_records=with_records,
+            deadline=deadline,
         )
 
     def _resolve_label(
@@ -735,6 +737,7 @@ class Resolver:
         context: ResolutionContext | None = None,
         timeout: float | None = None,
         normalized_domain: frozenset[str] | None = None,
+        deadline: float | None = None,
     ) -> ResolutionResult:
         """Resolve a nested label using the outer operation's admission.
 
@@ -751,8 +754,11 @@ class Resolver:
             normalized_domain=normalized_domain,
             context=context,
             include_entity=False,
-            # An infinite budget overrides the default timeout.
-            timeout=None if timeout == math.inf else self._lookup_timeout(timeout),
+            # A deadline or an infinite budget overrides the default timeout.
+            timeout=None
+            if deadline is not None or timeout == math.inf
+            else self._lookup_timeout(timeout),
+            deadline=deadline,
             **options,
         )
 
@@ -3160,6 +3166,7 @@ class Resolver:
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
     ) -> Any:
         """Resolve a collection of values in bulk using this resolver.
 
@@ -3169,8 +3176,9 @@ class Resolver:
         :func:`resolvekit.bulk` uses.
 
         Custom matchers are asked about all distinct texts first, in groups of
-        their ``batch_size``, and that time is not charged to a row. When one
-        fails, the rows of that group are errors and follow ``on_error``.
+        their ``batch_size``. That time counts towards ``timeout``, and not
+        towards the ``default_timeout`` of a row. When one fails, the rows of that
+        group are errors and follow ``on_error``.
 
         Args:
             values: Input collection — ``pd.Series``, ``pl.Series``,
@@ -3217,6 +3225,13 @@ class Resolver:
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
                 leaves ties unbroken.
                 Neither rule applies to values in the crosswalk.
+            timeout: Soft time budget in seconds, shared by all rows. Rows not
+                reached in time are errors with the reason ``timeout`` and follow
+                ``on_error``, so the default raises ``ResolutionError``. Rows
+                finished in time, repeats of them and crosswalk entries are kept.
+                Custom matchers are asked about all rows first, so if the budget
+                ends during those calls no row is matched. ``None`` gives each row the
+                resolver's ``default_timeout``, if it has one.
 
         Returns:
             Native shape when ``to`` is given or a default spec is active with
@@ -3237,6 +3252,7 @@ class Resolver:
             crosswalk=crosswalk,
             min_tier=min_tier,
             prefer_types=prefer_types,
+            timeout=timeout,
         )
 
     def parse(
@@ -3516,6 +3532,7 @@ class Resolver:
         to: Any = UNSET,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> Any:
         """Return the closest match among *candidates*.
 
@@ -3544,10 +3561,19 @@ class Resolver:
                 ``languages``, ``attributes`` (pack-specific escape hatch), and
                 ``as_of``. An empty dict is treated as no context. Unknown keys raise
                 ``UnknownContextKeyError`` listing the valid keys.
+            timeout: Time budget in seconds for the whole call, including the
+                candidate labels and the context. ``ResolutionError`` is raised when
+                it runs out. ``None`` gives each label and the country name in the
+                context the resolver's ``default_timeout``, if it has one, and does
+                not limit the search.
 
         Returns:
             The closest matching candidate, pivoted per the active output path,
             or ``None`` when no candidate is accepted.
+
+        Raises:
+            ResolutionError: If ``timeout`` runs out, or the lookup of a
+                candidate label fails.
         """
         with Operation(self):
             return self._snap_with_spec(
@@ -3558,6 +3584,7 @@ class Resolver:
                 to=to,
                 domain=domain,
                 context=context,
+                timeout=timeout,
             )
 
     # ------------------------------------------------------------------
@@ -3618,6 +3645,7 @@ class Resolver:
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
     ) -> Any:
         """Internal bulk dispatch wiring spec + on_missing inherit/override.
 
@@ -3660,6 +3688,7 @@ class Resolver:
                 ask_matchers=partial(self._ask_matchers, suggestions=min_tier is None)
                 if from_system is None and self._resolve_flow.matchers is not None
                 else None,
+                timeout=timeout,
                 **self._match_rules(min_tier, prefer_types),
             )
 
@@ -3673,33 +3702,43 @@ class Resolver:
         to: Any = UNSET,
         domain: str | list[str] | None = None,
         context: "ResolutionContext | dict[str, Any] | None" = None,
+        timeout: float | None = None,
     ) -> Any:
         """Internal snap dispatch threading output_spec."""
         from resolvekit.core.api.search.snap import _snap_dispatch
 
-        context = coerce_context(context, resolver=self)
-        candidates = list(candidates)
-        if (
-            candidates
-            and isinstance(query, str)
-            and self._warn_unmatchable_context(
-                context, query, deadline=self._deadline(None)
-            )
-            and context
-            and context.parent_ids
-        ):
-            self._warn_parent_terms(context.parent_ids)
+        deadline = self._deadline(timeout) if timeout is not None else None
+        try:
+            context = coerce_context(context, resolver=self, deadline=deadline)
+            candidates = list(candidates)
+            if (
+                candidates
+                and isinstance(query, str)
+                and self._warn_unmatchable_context(
+                    context,
+                    query,
+                    deadline=self._deadline(None) if deadline is None else deadline,
+                )
+                and context
+                and context.parent_ids
+            ):
+                self._warn_parent_terms(context.parent_ids)
 
-        return _snap_dispatch(
-            resolver=self,
-            query=query,
-            candidates=candidates,
-            max_distance=max_distance,
-            to=to,
-            domain=domain,
-            context=context,
-            output_spec=spec,
-        )
+            return _snap_dispatch(
+                resolver=self,
+                query=query,
+                candidates=candidates,
+                max_distance=max_distance,
+                to=to,
+                domain=domain,
+                context=context,
+                output_spec=spec,
+                deadline=deadline,
+            )
+        except TimeoutError:
+            if deadline is None:
+                raise
+            raise _resolution_error(query, _TIMEOUT_RESULT) from None
 
     def to(
         self,

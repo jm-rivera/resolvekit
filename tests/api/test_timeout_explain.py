@@ -1,11 +1,14 @@
-"""A call that finishes inside its budget keeps its result, and explains it."""
+"""Time budgets of single, bulk and snap calls, and the results they leave."""
 
 import time
 import types
 
+import pandas as pd
 import pytest
 
-from resolvekit import ResolutionError, Resolver
+import resolvekit as rk
+import resolvekit.pandas
+from resolvekit import Crosswalk, ResolutionError, Resolver
 from resolvekit.core.api import resolver as resolver_module
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 
@@ -86,10 +89,153 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
         lambda r: r.resolve("France", to="iso3", timeout=1e-12),
         lambda r: r.resolve("France", to=["iso3", "name"], timeout=1e-12),
         lambda r: r.to("iso3").resolve("France", timeout=1e-12),
+        lambda r: r.bulk(values=["France"], timeout=1e-12),
+        lambda r: rk.bulk(values=["France"], timeout=1e-12),
+        lambda r: r.to("iso3").bulk(values=["France"], timeout=1e-12),
+        lambda r: pd.Series(["France"]).resolvekit.bulk(timeout=1e-12),
+        lambda r: pd.Series(["France"]).resolvekit.resolve(to="iso3", timeout=1e-12),
+        lambda r: r.snap(query="France", candidates=["country/FRA"], timeout=1e-12),
+        lambda r: r.snap(query="France", candidates=["France"], timeout=1e-12),
+        lambda r: r.snap(
+            query="France",
+            candidates=["country/FRA"],
+            context={"country": "Kenya"},
+            timeout=1e-12,
+        ),
+        lambda r: rk.snap(query="France", candidates=["country/FRA"], timeout=1e-12),
+        lambda r: r.to("iso3").snap(
+            query="France", candidates=["country/FRA"], timeout=1e-12
+        ),
     ],
-    ids=["to", "chain", "view"],
+    ids=[
+        "to",
+        "chain",
+        "view",
+        "bulk",
+        "module bulk",
+        "view bulk",
+        "series bulk",
+        "series resolve",
+        "snap",
+        "snap label",
+        "snap context",
+        "module snap",
+        "view snap",
+    ],
 )
 def test_a_timed_out_projection_raises_as_resolve_id_does(resolver, call):
-    with pytest.raises(ResolutionError) as raised:
+    with rk.override(resolver), pytest.raises(ResolutionError) as raised:
         call(resolver)
     assert raised.value.status is ResolutionStatus.ERROR
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Seconds to add to the real clock."""
+    offset = [0.0]
+    real_monotonic = time.monotonic
+    monkeypatch.setattr(time, "monotonic", lambda: real_monotonic() + offset[0])
+    return offset
+
+
+@pytest.mark.parametrize(
+    "context",
+    [None, {"entity_types": [["geo.country"]] * 6}],
+    ids=["none", "per row"],
+)
+def test_bulk_rows_share_one_budget(resolver, clock, monkeypatch, context):
+    decide = resolver._resolve_flow.decide
+
+    def slow_decide(*args, **kwargs):
+        result = decide(*args, **kwargs)
+        clock[0] += 40.0
+        return result
+
+    monkeypatch.setattr(resolver._resolve_flow, "decide", slow_decide)
+    values = ["France", "Kenya", "Peru", "Italy", "France", None]
+
+    def bulk(**options):
+        clock[0] = 0.0
+        return resolver.bulk(values=values, context=context, timeout=100, **options)
+
+    rows = bulk(on_error="null").source
+
+    # The third row passes the deadline while it is matched.
+    assert [row.entity_id for row in rows] == [
+        "country/FRA",
+        "country/KEN",
+        None,
+        None,
+        "country/FRA",
+        None,
+    ]
+    assert [row.reasons for row in rows[2:4]] == [(ReasonCode.TIMEOUT,)] * 2
+    assert rows[3].explain().primary_source == "timeout"
+    assert rows[5].status is ResolutionStatus.NO_MATCH
+    assert bulk(to="iso3", on_error="keep") == [
+        "FRA",
+        "KEN",
+        "Peru",
+        "Italy",
+        "FRA",
+        None,
+    ]
+    with pytest.raises(ResolutionError):
+        bulk()
+
+
+@pytest.mark.parametrize("context", [None, {"country": "Kenya"}])
+def test_bulk_keeps_reviewed_values_when_the_budget_is_spent(resolver, context):
+    rows = resolver.bulk(
+        values=["Reviewed", "France"],
+        context=context,
+        crosswalk=Crosswalk.from_dict({"Reviewed": "country/PER"}),
+        on_error="null",
+        timeout=1e-12,
+    ).source
+    assert rows[0].entity_id == "country/PER"
+    assert rows[1].reasons == (ReasonCode.TIMEOUT,)
+
+
+def test_a_call_budget_replaces_the_default_timeout():
+    with Resolver.auto(warm=False, default_timeout=1e-12) as resolver:
+        (row,) = resolver.bulk(values=["France"], timeout=60).source
+        assert row.entity_id == "country/FRA"
+        assert row.explain().entity_id == "country/FRA"
+        (row,) = resolver.bulk(
+            values=["France"], context={"country": "Kenya"}, timeout=60
+        ).source
+        assert row.status is not ResolutionStatus.ERROR
+        snap = {"query": "Frnace", "candidates": ["France", "Kenya"]}
+        with pytest.raises(ResolutionError):
+            resolver.snap(**snap)
+        assert resolver.snap(**snap, timeout=60) == "country/FRA"
+
+
+@pytest.mark.parametrize("passes_during", [1, 2])
+def test_snap_raises_when_a_search_passes_the_deadline(
+    resolver, clock, monkeypatch, passes_during
+):
+    # An inexact match needs a second search, without the candidate limit.
+    detailed = resolver._runner.resolve_detailed
+    searches = []
+
+    def slow_detailed(*args, **kwargs):
+        result = detailed(*args, **kwargs)
+        searches.append(result)
+        if len(searches) == passes_during:
+            clock[0] = 1_000.0
+        return result
+
+    monkeypatch.setattr(resolver._runner, "resolve_detailed", slow_detailed)
+    with pytest.raises(ResolutionError):
+        resolver.snap(query="Frnace", candidates=["country/FRA"], timeout=60)
+    assert len(searches) == passes_during
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), True])
+def test_bulk_and_snap_reject_an_unusable_timeout(resolver, timeout):
+    with pytest.raises(ValueError, match="timeout"):
+        resolver.bulk(values=[], timeout=timeout)
+    with pytest.raises(ValueError, match="timeout"):
+        resolver.snap(query="France", candidates=[], timeout=timeout)
