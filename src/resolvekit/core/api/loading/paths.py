@@ -255,7 +255,9 @@ def _build_resolver_from_paths(
         if compiled.matchers:
             resolver._use_matchers(compiled.matchers, runner)
         resolver._profile = compiled.profile_for(
-            available_packs, decision_policies=runner._decision_policies()
+            available_packs,
+            settings=resolver._profile_settings(),
+            decision_policies=runner._decision_policies(),
         )
         resolver._warn_unknown_types(
             {kind for _, kind in resolver._preferred_types}, "PreferTypes"

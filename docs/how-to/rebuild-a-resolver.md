@@ -27,6 +27,8 @@ In Python, selectors take lists or tuples and are stored as tuples. JSON uses ar
 
 Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capabilities are saved by type, with their settings. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding. To set a threshold, pass `capabilities=[DefaultMatching(), ConfidenceThreshold(0.85)]`.
 
+A recipe also stores the texts that `resolve()`, `bulk()`, `parse()` and `snap()` do not match. A text of more than 20 characters is never blocked. Set them with `sentinel_blocklist=SentinelBlocklist(extra={"missing", "see note"})`, or pass `None` to block nothing. JSON holds the full list of blocked texts, or `null`. A recipe without the field opens with the default blocklist of the installed version.
+
 ## Rebind named tables
 
 Use `RecordSource` to name a base input and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities and output fields once, after applying the last overlay. A default output can therefore use a code system added by an overlay. Overlays require one selected domain, so filter a multi-domain base to one domain in the recipe.
@@ -50,6 +52,13 @@ resolver = Resolver.from_spec(
 
 print(resolver.resolve_id("Bluebird"))  # company/0017
 resolver.close()
+```
+
+`codes` and `add_codes` also take a `{"system": "column"}` mapping, and `Overlay` takes the `columns` mapping of `augment()`. They mean what they do in [`from_records()` and `augment()`](bring-your-own-data.md#augment-parameters):
+
+```python
+RecordSource("companies", name="name", codes={"reg": "registry_no"})
+Overlay("updates", link_on=["reg"], columns={"reg": "old_no"}, add_codes={"sku": "new_sku"})
 ```
 
 Bind exactly the declared input names. Tables can come from lists of records, CSV or JSON files, or pandas or Polars DataFrames. All explicitly named columns must exist, and every row must have a value when an ID column is declared. Without `id`, entity IDs follow the row order, so a saved ID can point to another entity after the table changes, and opening the recipe warns. The keys of a keyed table (a dict or JSON object of records) serve as IDs. Use `Column("category")` for an entity type read from a column or `EntityType("supplier")` for a fixed value. Import both from `resolvekit.specs`.

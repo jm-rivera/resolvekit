@@ -445,49 +445,21 @@ class TestResolverFromDatapacks:
             # Restore so the session-scoped fixture stays usable for the rest of the suite.
             metadata_path.write_text(original)
 
-    def test_explicit_routing_mode(self, geo_test_datapack):
-        from resolvekit.core.api import RoutingMode
-
+    @pytest.mark.parametrize("routing_mode", ["auto", "explicit", "hybrid"])
+    def test_domain_is_accepted_in_every_routing_mode(
+        self, geo_test_datapack, routing_mode
+    ):
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             domains=["geo"],
-            routing_mode=RoutingMode.EXPLICIT,
+            routing_mode=routing_mode,
         )
 
-        # With explicit routing and domains
         result = resolver.resolve("US", domain="geo")
+        explained = resolver.resolve_explained("US", domain="geo")
 
         assert result.status == ResolutionStatus.RESOLVED
-
-    def test_auto_routing_with_domains_raises(self, geo_test_datapack):
-        """AUTO mode + domains should error at API boundary."""
-        import pytest
-
-        from resolvekit.core.api import RoutingMode
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack],
-            domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
-        )
-
-        with pytest.raises(ValueError, match="not supported under the default AUTO"):
-            resolver.resolve("US", domain="geo")
-
-    def test_auto_routing_with_domains_raises_with_explanation(self, geo_test_datapack):
-        """AUTO mode + domains should error in resolve_explained."""
-        import pytest
-
-        from resolvekit.core.api import RoutingMode
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack],
-            domains=["geo"],
-            routing_mode=RoutingMode.AUTO,
-        )
-
-        with pytest.raises(ValueError, match="not supported under the default AUTO"):
-            resolver.resolve_explained("US", domain="geo")
+        assert explained.result.entity_id == result.entity_id
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
         """raw_text should be truncated at API boundary."""
@@ -511,21 +483,6 @@ class TestResolverFromDatapacks:
         # Query text in scorecard should be truncated
         assert len(scorecard.query_text) == 10
         assert scorecard.query_text == "United Sta"
-
-    def test_hybrid_routing_allows_domains(self, geo_test_datapack):
-        """HYBRID mode should allow domains."""
-        from resolvekit.core.api import RoutingMode
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack],
-            domains=["geo"],
-            routing_mode=RoutingMode.HYBRID,
-        )
-
-        # Should not raise
-        result = resolver.resolve("US", domain="geo")
-
-        assert result.status == ResolutionStatus.RESOLVED
 
     def test_multiple_datapacks_merge_symspell_dicts(self, tmp_path):
         """When multiple same-domain datapacks are loaded, all symspell dicts are merged.

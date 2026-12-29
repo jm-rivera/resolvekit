@@ -28,6 +28,7 @@ from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     EntityRecord,
     Query,
+    ReasonCode,
     ResolutionContext,
     ResolutionResult,
 )
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
     from resolvekit.core.explain import TraceSink
 
 logger = logging.getLogger(__name__)
+
+_MATCHER_REASONS = ((ReasonCode.MATCHER_EXACT,), (ReasonCode.MATCHER_SUGGESTION,))
 
 # A prepared text with its row filters. The text is the query's ``raw_text``, and
 # the filters are the query's domains and the context.
@@ -281,6 +284,14 @@ class MatcherStep:
         wide, filters = (
             (scope, context) if mention is None else (mention.domains, mention.context)
         )
+        chosen: dict[str | None, tuple[str, ...]] = {}
+
+        def prefer_owner(owners: ResolutionResult) -> ResolutionResult:
+            owner = prefer(owners)
+            if owner._applied_rules:
+                chosen[owner.entity_id] = owner._applied_rules
+            return owner
+
         hits: list[MatcherHit] = []
         unknown = filtered = False
         for answer in answers.answers:
@@ -288,7 +299,7 @@ class MatcherStep:
                 answer.match,
                 wide & answer.domains,
                 filters,
-                prefer=prefer,
+                prefer=prefer_owner,
                 deadline=deadline,
             )
             located = [
@@ -337,6 +348,9 @@ class MatcherStep:
             ),
             get_entity=read,
         )
+        result = settled.result
+        if result.is_resolved and result.reasons in _MATCHER_REASONS:
+            result._applied_rules = chosen.get(result.entity_id, ())
         if trace_enabled(trace):
             trace.emit(_trace_event(answers, settled.result))
         return settled

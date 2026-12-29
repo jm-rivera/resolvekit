@@ -31,6 +31,7 @@ from pydantic import (
 from resolvekit.capabilities import Capability
 from resolvekit.capabilities._declarations import Selection
 from resolvekit.core.api._spec_fields import (
+    Blocklist,
     Items,
     NonBlankText,
     OrderedText,
@@ -39,6 +40,7 @@ from resolvekit.core.api._spec_fields import (
 from resolvekit.core.api.output_spec import OnMissing, _validate_grammar_only
 from resolvekit.core.catalogue.options import THRESHOLD_REPLACEMENT
 from resolvekit.core.engine import RoutingMode
+from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 from resolvekit.specs import Overlay, RecordSource
 
 DEFAULT_MAX_QUERY_LENGTH = 1000
@@ -79,6 +81,7 @@ if TYPE_CHECKING:
         max_query_length: int
         cache_size: int
         default_timeout: float | None
+        sentinel_blocklist: SentinelBlocklist | None
         capabilities: Sequence[Capability]
         default_to: str | Items[str] | None
         on_missing: OnMissing
@@ -136,6 +139,10 @@ class ResolverSpec(BaseModel):
 
     A custom matcher is stored without its function. Pass the ``Matcher`` again
     in ``from_spec(spec, matchers=[...])``.
+
+    ``sentinel_blocklist`` is saved as the full list of blocked texts, and ``None``
+    as null. The default blocklist is left out, and a recipe without the field
+    opens with the default blocklist.
     """
 
     model_config = ConfigDict(
@@ -169,6 +176,11 @@ class ResolverSpec(BaseModel):
     cache_size: int = Field(default=DEFAULT_CACHE_SIZE, strict=True, ge=0)
     default_timeout: float | None = Field(
         default=None, strict=True, gt=0, allow_inf_nan=False
+    )
+    sentinel_blocklist: Blocklist = Field(
+        # A factory keeps the default texts, which can change, out of the schema.
+        default_factory=lambda: DEFAULT_BLOCKLIST,
+        description="All blocked texts. Omit for the defaults, or null for none.",
     )
     capabilities: Selection | None = None
     default_to: NonBlankText | OrderedText | None = None
@@ -304,11 +316,20 @@ class ResolverSpec(BaseModel):
         self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
     ):
         data = handler(self)
+
+        def requested(field: str) -> bool:
+            return (info.include is None or field in info.include) and (
+                info.exclude is None or field not in info.exclude
+            )
+
         # exclude_unset and exclude_defaults would otherwise drop the version.
-        if (info.include is None or "version" in info.include) and (
-            info.exclude is None or "version" not in info.exclude
-        ):
+        if requested("version"):
             data = {"version": self.version, **data}
+        if self.sentinel_blocklist == DEFAULT_BLOCKLIST:
+            data.pop("sentinel_blocklist", None)
+        elif self.sentinel_blocklist is None and requested("sentinel_blocklist"):
+            # exclude_none would otherwise restore the default blocklist.
+            data["sentinel_blocklist"] = None
         if self.capabilities is None:
             data.pop("capabilities", None)
         if self.records is None:

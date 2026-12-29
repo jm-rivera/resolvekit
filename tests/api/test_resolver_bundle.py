@@ -72,22 +72,33 @@ def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
             PreferTypes(["fund", "company"]),
         ],
         default_to="reg",
+        sentinel_blocklist=SentinelBlocklist(extra={"Bluebird"}),
         warm=False,
     )
     inputs = {
         "companies": [{"key": "17", "name": "Copper Finch"}],
         "registry": [{"name": "Copper Finch", "reg": "007"}],
-        "warehouse": [{"reg": "007", "alias": "Sunbird"}],
+        "warehouse": [
+            {"reg": "007", "alias": "Sunbird"},
+            {"reg": "007", "alias": "Bluebird"},
+        ],
     }
     restored = ResolverSpec.model_validate_json(spec.model_dump_json())
     with Resolver.from_spec(restored, inputs=inputs) as resolver:
         assert resolver.capabilities == spec.capabilities
         assert resolver.resolve("Sunbird") == "007"
+        assert resolver.resolve_id("Bluebird") is None
         with resolver.snapshot() as snapshot:
             path = snapshot.export(tmp_path / "bundle")
             expected = snapshot.id
 
+    unblocked = restored.model_copy(update={"sentinel_blocklist": None})
+    with Resolver.from_spec(unblocked, inputs=inputs) as resolver:
+        assert resolver.resolve_id("Bluebird") == "custom/17"
+        assert resolver.fingerprint() != expected
+
     with Resolver.from_bundle(path) as replay:
+        assert replay.resolve_id("Bluebird") is None
         assert replay.capabilities == spec.capabilities
         assert replay.fingerprint() == expected
         assert replay.resolve("Sunbird") == "007"

@@ -1,6 +1,7 @@
 """Resolver specs validate independently and open through the existing loaders."""
 
 import inspect
+import json
 from pathlib import Path
 from types import MappingProxyType
 from unittest.mock import patch
@@ -12,8 +13,13 @@ from resolvekit import Resolver, ResolverSpec, SentinelBlocklist, UnknownOutputE
 from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
 from resolvekit.core.engine import RoutingMode
 from resolvekit.core.explain import MemoryTraceSink
+from resolvekit.core.model import ReasonCode
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.normalization import TextNormalizer
+
+
+class _CustomBlocklist(SentinelBlocklist):
+    """A policy that JSON cannot describe."""
 
 
 def test_json_round_trip_preserves_order_and_values() -> None:
@@ -74,6 +80,12 @@ def test_json_round_trip_preserves_order_and_values() -> None:
         ({"source": "auto", "cache_size": True}, "cache_size"),
         ({"source": "auto", "warm": "false"}, "warm"),
         ({"source": "auto", "trace": 1}, "trace"),
+        ({"source": "auto", "sentinel_blocklist": "canada"}, "sentinel_blocklist"),
+        ({"source": "auto", "sentinel_blocklist": [1]}, "sentinel_blocklist"),
+        (
+            {"source": "auto", "sentinel_blocklist": _CustomBlocklist()},
+            "sentinel_blocklist",
+        ),
         ({"source": "auto", "normalizer": "my_module:normalizer"}, "normalizer"),
     ],
 )
@@ -240,3 +252,48 @@ def test_round_trip_reopens_base_and_overlay(geo_test_datapack: Path) -> None:
             ResolverSpec.model_validate_json(composed_spec.model_dump_json())
         ) as reopened:
             assert reopened.resolve_id("Fixture Britain") == "country/GBR"
+
+
+@pytest.mark.parametrize("options", [{}, {"exclude_none": True}])
+@pytest.mark.parametrize(
+    ("fields", "blocked"),
+    [
+        ({}, {"unknown"}),
+        ({"sentinel_blocklist": None}, set()),
+        (
+            {"sentinel_blocklist": SentinelBlocklist(extra={"Canada"})},
+            {"unknown", "Canada"},
+        ),
+        ({"sentinel_blocklist": SentinelBlocklist(replace={"Canada"})}, {"Canada"}),
+    ],
+)
+def test_a_saved_recipe_keeps_its_blocklist(
+    geo_test_datapack: Path,
+    fields: dict[str, SentinelBlocklist | None],
+    blocked: set[str],
+    options: dict[str, bool],
+) -> None:
+    spec = ResolverSpec(datapack_paths=[geo_test_datapack], warm=False, **fields)
+    text = spec.model_dump_json(**options)
+    # Recipes from before the field existed also omit it.
+    assert ("sentinel_blocklist" in json.loads(text)) == bool(fields)
+    restored = ResolverSpec.model_validate_json(text)
+    assert restored == spec
+    validator = pytest.importorskip("jsonschema").Draft202012Validator
+    assert validator(ResolverSpec.model_json_schema()).is_valid(json.loads(text))
+
+    def blocked_by(resolver: Resolver) -> set[str]:
+        names = ["unknown", "Canada", "United States"]
+        return {
+            name
+            for name in names
+            if ReasonCode.SENTINEL_BLOCKED
+            in resolver.resolve(name, as_result=True).reasons
+        }
+
+    with Resolver.from_spec(restored) as resolver:
+        assert blocked_by(resolver) == blocked
+    with Resolver.from_spec(
+        restored, sentinel_blocklist=SentinelBlocklist()
+    ) as resolver:
+        assert blocked_by(resolver) == {"unknown"}

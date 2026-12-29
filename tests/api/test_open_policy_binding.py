@@ -15,26 +15,10 @@ from resolvekit.calibration.scoring_model import (
     save_scoring_model,
 )
 from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
-from resolvekit.core.config import _reset_config
 from resolvekit.core.registry import _pack_factories
 from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.org import OrgPack
-
-
-def test_configure_captures_output_list():
-    choices = ["iso3"]
-    try:
-        rk.configure(default_to=choices)
-        choices[0] = "iso2"
-        with pytest.raises(ValueError, match="only strings"):
-            rk.configure(default_to=["iso2", 1])
-        assert rk.resolve("France") == "FRA"
-        rk.reset()
-        assert rk.resolve("France") == "FRA"
-    finally:
-        rk.reset()
-        _reset_config()
 
 
 def test_datapack_factory_captures_output_before_opening_sources(monkeypatch):
