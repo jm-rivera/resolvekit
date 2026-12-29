@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import csv
+import re
 import warnings
 import weakref
 from collections.abc import Sequence
@@ -31,6 +31,7 @@ from resolvekit.core.model.result import (
 from resolvekit.core.util.decision_csv import (
     CsvTable,
     read_csv_table,
+    write_csv_table,
 )
 from resolvekit.core.util.row_notes import counted, listed
 
@@ -50,6 +51,9 @@ class _TextOutcome(NamedTuple):
     candidates: tuple[tuple[str | None, str], ...]
 
 
+_CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score)")
+
+
 def _read_review(path: Path) -> CsvTable:
     """Return the review file at *path*, or an empty table if there is none."""
     if not path.exists() or path.stat().st_size == 0:
@@ -57,21 +61,33 @@ def _read_review(path: Path) -> CsvTable:
     return read_csv_table(path, kind="review", required=("value", "chosen"))
 
 
-def _with_filled_rows(
-    earlier: CsvTable, columns: list[str], rows: list[dict[str, Any]]
-) -> tuple[list[str], list[dict[str, Any]]]:
+def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
     """Put the rows that a person filled in before the new ones."""
-    fresh = {row["value"]: row for row in rows}
-    kept: list[dict[str, Any]] = []
+    added = [
+        name
+        for name in earlier.columns
+        if name not in new.columns and not _CANDIDATE_COLUMN.fullmatch(name)
+    ]
+    fresh = {row["value"]: row for row in new.rows}
+    kept: list[dict[str, str]] = []
     for row in earlier.rows:
-        by_matcher = row.get("note") == ReasonCode.MATCHER_REJECTED.value
-        if row["chosen"].strip() or (row.get("note", "").strip() and not by_matcher):
-            update = fresh.get(row["value"], {})
-            filled = {name: row[name] for name in ("chosen", "note") if row.get(name)}
-            kept.append({**row, **update, **filled})
-    values = {row["value"] for row in kept}
-    added = [name for name in earlier.columns if name not in columns]
-    return columns + added, kept + [row for row in rows if row["value"] not in values]
+        filled = {
+            name: row[name]
+            for name in ("chosen", "note", *added)
+            if row.get(name, "").strip()
+        }
+        if filled.get("note") == ReasonCode.MATCHER_REJECTED.value:
+            del filled["note"]
+        if filled:
+            kept.append({**fresh.get(row["value"], row), **filled})
+    columns = [*new.columns, *added]
+    done = {row["value"] for row in kept}
+    return CsvTable(
+        columns,
+        [{name: row.get(name, "") for name in columns} for row in kept]
+        + [row for row in new.rows if row["value"] not in done],
+        earlier.delimiter,
+    )
 
 
 def _is_certain(row: ResolutionResult, weakest: MatchTier | None) -> bool:
@@ -415,10 +431,10 @@ class BulkResult:
         ``to_crosswalk`` leaves out for the same *min_tier*. ERROR rows, rows
         decided by a crosswalk and rows with ``query_text=None`` are omitted.
 
-        If *path* is a review file already, its rows with a choice or a note stay,
-        with their other columns. When one of these values still needs a decision,
-        only its status and candidates are updated. Rows that nobody filled in are
-        replaced.
+        If *path* is a review file already, rows with a choice, a note or text in a
+        column that a person added stay. When one of these values still needs a
+        decision, only its status and candidates are updated. Rows that nobody
+        filled in are replaced.
 
         The file always includes the header, even when no value needs a decision.
 
@@ -454,7 +470,8 @@ class BulkResult:
         ------
         ValueError
             When *min_tier* is not a known tier, or *path* holds a file without
-            the columns ``value`` and ``chosen``.
+            the columns ``value`` and ``chosen``, or that cannot be read. The file
+            is then left as it is.
         """
         path = Path(path)
         earlier = _read_review(path)
@@ -466,12 +483,12 @@ class BulkResult:
 
         pending = self._rows_to_review(weakest_accepted(min_tier))
         _, conflicts = self._text_outcomes(values=set(pending))
-        rows: list[dict[str, Any]] = []
+        rows: list[dict[str, str]] = []
         for value, r in pending.items():
             if value in conflicts:
                 continue
             tier = winning_match(r).match_tier if r.is_resolved else None
-            row: dict[str, Any] = {
+            row = {
                 "value": value,
                 "status": r.status.value,
                 "match_tier": tier.value if tier is not None else "",
@@ -494,14 +511,9 @@ class BulkResult:
             row["note"] = rejected.value if rejected in r.reasons else ""
             rows.append(row)
 
-        columns, rows = _with_filled_rows(earlier, fieldnames, rows)
-        # Excel reads accents only with a byte order mark.
-        with path.open("w", newline="", encoding="utf-8-sig") as fh:
-            writer = csv.DictWriter(
-                fh, fieldnames=columns, delimiter=earlier.delimiter, restval=""
-            )
-            writer.writeheader()
-            writer.writerows(rows)
+        write_csv_table(
+            path, _with_filled_rows(earlier, CsvTable(fieldnames, rows, ","))
+        )
         if left_out := [value for value in pending if value in conflicts]:
             warnings.warn(
                 f"to_review() left out {counted(len(left_out), 'value')} whose rows "

@@ -1,4 +1,4 @@
-"""Read the CSV files that people edit in a spreadsheet."""
+"""Read and write the CSV files that people edit in a spreadsheet."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ class CsvTable(NamedTuple):
 def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTable:
     """Read a UTF-8 file, with or without a byte order mark.
 
-    A spreadsheet saves with semicolons where the comma is the decimal mark, so a
-    header with semicolons and no comma is split at the semicolons.
+    A spreadsheet saves with semicolons where the comma is the decimal mark, so
+    either may separate the columns.
 
     Args:
         path: File to read.
@@ -28,19 +28,25 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
         required: Columns that the file must have.
 
     Raises:
-        ValueError: A required column is missing, or a row has more cells than
-            the header.
+        ValueError: A required column is missing, two columns have one name, or a
+            row lacks a required cell or has more cells than the header.
     """
-    with path.open(newline="", encoding="utf-8-sig") as fh:
-        header = fh.readline()
-        delimiter = ";" if ";" in header and "," not in header else ","
-        fh.seek(0)
-        reader = csv.DictReader(fh, delimiter=delimiter, restval="")
-        columns = list(reader.fieldnames or ())
-        if not set(required) <= set(columns):
-            names = ",".join(map(repr, required))
-            raise ValueError(f"{kind} CSV must have columns {names}; got {columns}")
-        rows = list(reader)
+    for delimiter in (",", ";"):
+        with path.open(newline="", encoding="utf-8-sig") as fh:
+            reader = csv.DictReader(fh, delimiter=delimiter)
+            columns = list(reader.fieldnames or ())
+            if set(required) <= set(columns):
+                rows = list(reader)
+                break
+    else:
+        names = ",".join(map(repr, required))
+        header = path.read_text(encoding="utf-8-sig").partition("\n")[0]
+        raise ValueError(f"{kind} CSV must have columns {names}; got {header!r}")
+    if repeated := {name for name in columns if columns.count(name) > 1}:
+        raise ValueError(
+            f"{kind} CSV has two columns with the same name: {sorted(repeated)}. "
+            "Give each column its own name"
+        )
     for row in rows:
         # DictReader puts the cells beyond the header under None.
         if None in row:
@@ -48,4 +54,30 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
                 f"{kind} CSV row for {row['value']!r} has too many cells. "
                 "Quote a cell that holds a comma"
             )
-    return CsvTable(columns, rows, delimiter)
+        if missing := [name for name in required if row[name] is None]:
+            raise ValueError(
+                f"{kind} CSV row for {row['value']!r} has no cell for {missing[0]!r}"
+            )
+    return CsvTable(
+        columns,
+        [{name: cell or "" for name, cell in row.items()} for row in rows],
+        delimiter,
+    )
+
+
+def write_csv_table(path: Path, table: CsvTable) -> None:
+    """Write a file that Excel reads with its accents, as UTF-8 with a byte order mark.
+
+    The file at *path* stays as it was if the write fails.
+    """
+    unfinished = path.with_name(f"{path.name}.tmp")
+    try:
+        with unfinished.open("w", newline="", encoding="utf-8-sig") as fh:
+            writer = csv.DictWriter(
+                fh, table.columns, delimiter=table.delimiter, restval=""
+            )
+            writer.writeheader()
+            writer.writerows(table.rows)
+        unfinished.replace(path)
+    finally:
+        unfinished.unlink(missing_ok=True)

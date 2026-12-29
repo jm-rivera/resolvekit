@@ -58,9 +58,9 @@ Atlantis,resolved,fuzzy,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6
 
 `match_tier` says how a resolved value was matched, and its first candidate is the current match. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
 
-The file opens in Excel with its accents, and can be saved there as CSV. To read it with Python's `csv` module, use `encoding="utf-8-sig"`.
+The file opens in Excel with its accents. Save it there as "CSV UTF-8". To read it with Python's `csv` module, use `encoding="utf-8-sig"`.
 
-You can write to the same file again, for example with next month's data. Rows with a choice or a note stay, with any columns that you added, and new values are added below them. Rows that nobody filled in are replaced. If the path holds a CSV without the columns `value` and `chosen`, `to_review` raises `ValueError` and leaves the file as it is.
+You can write to the same file again, for example with next month's data. Rows with a choice, a note, or text in a column that you added stay, and new values are added below them. Rows that nobody filled in are replaced. If the path holds a CSV without the columns `value` and `chosen`, `to_review` raises `ValueError` and leaves the file as it is.
 
 To send fewer values to review, pass `min_tier` to both `to_review` and `to_crosswalk`:
 

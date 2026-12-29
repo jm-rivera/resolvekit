@@ -599,10 +599,12 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
         [_make_ambiguous(value) for value in ("Congo", "Côte", "Guinea", "Niger")]
     )
     rows = _review_rows(first, path)
-    # Congo has a choice, Côte a note and an extra column, Guinea neither.
+    # Excel reads accents only with a byte order mark.
+    assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+    # Congo has a choice, Côte only an added column, and nobody filled in Guinea.
     rows[0] |= {"chosen": "country/COG", "note": "asked Marie", "cand_1_id": "old"}
-    rows[1] |= {"note": "ask again"}
-    rows = [row | {"owner": "Ana"} for row in rows]
+    rows[2] |= {"note": "matcher_rejected"}
+    rows = [row | {"owner; date": "" if row is rows[2] else "Ana"} for row in rows]
     with path.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.DictWriter(fh, rows[0], delimiter=delimiter)
         writer.writeheader()
@@ -614,22 +616,48 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
     second = _make_bulk_result(
         [_make_ambiguous("Mali"), _make_ambiguous("Congo"), _make_resolved("Guinea")]
     )
-    second.to_review(path)
+    second.to_review(path, top_n=1)
     with path.open(newline="", encoding="utf-8-sig") as fh:
         updated = list(csv.DictReader(fh, delimiter=delimiter))
     assert [
-        (row["value"], row["chosen"], row["note"], row["owner"]) for row in updated
+        (row["value"], row["chosen"], row["note"], row["owner; date"])
+        for row in updated
     ] == [
         ("Congo", "country/COG", "asked Marie", "Ana"),
-        ("Côte", "", "ask again", "Ana"),
+        ("Côte", "", "", "Ana"),
         ("Mali", "", "", ""),
     ]
     assert updated[0]["cand_1_id"] == "country/COD"
+    assert "cand_2_id" not in updated[0]
 
 
-def test_to_review_does_not_overwrite_another_file(tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    "text",
+    [
+        "country,amount\nKenya,3\n",
+        "value,chosen,,\nCongo,country/COG,one,two\n",
+        "value,chosen\nCongo, Republic,country/COG\n",
+        "value,chosen\nCongo\n",
+    ],
+)
+def test_a_file_that_cannot_be_read_as_a_review_is_left_as_it_is(
+    tmp_path: pathlib.Path, text: str
+) -> None:
     path = tmp_path / "data.csv"
-    path.write_text("country,amount\nKenya,3\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="'value','chosen'"):
-        _make_bulk_result([_make_ambiguous("Congo")]).to_review(path)
-    assert path.read_text(encoding="utf-8") == "country,amount\nKenya,3\n"
+    path.write_text(text, encoding="utf-8")
+    result = _make_bulk_result([_make_ambiguous("Congo")])
+    with pytest.raises(ValueError):
+        result.to_review(path)
+    with pytest.raises(ValueError):
+        result.to_crosswalk(review=path)
+    assert path.read_text(encoding="utf-8") == text
+
+
+def test_a_failed_write_keeps_the_choices(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "review.csv"
+    path.write_text("value,chosen\nCongo,country/COG\n", encoding="utf-8")
+    # A lone surrogate cannot be written as UTF-8.
+    with pytest.raises(UnicodeEncodeError):
+        _make_bulk_result([_make_ambiguous("\ud800")]).to_review(path)
+    assert "country/COG" in path.read_text(encoding="utf-8")
+    assert list(tmp_path.iterdir()) == [path]
