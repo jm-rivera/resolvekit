@@ -314,14 +314,14 @@ def test_to_crosswalk_warns_until_every_value_has_a_decision(
     assert br.to_crosswalk(review)._get("Skipped") is None
 
 
-def test_to_review_refuses_conflict_with_previously_ignored_row(
+def test_to_review_leaves_out_a_value_that_a_row_ignored(
     tmp_path: pathlib.Path,
 ) -> None:
     ignored = _make_no_match("Ruritania")
     ignored._explanation_source = "crosswalk_ignore"
     result = _make_bulk_result([ignored, _make_no_match("Ruritania")])
 
-    with pytest.raises(ValueError, match="conflicting"):
+    with pytest.warns(ResolvekitWarning, match="1 value .*Ruritania"):
         result.to_review(tmp_path / "review.csv")
 
 
@@ -461,11 +461,10 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
         resolver=resolver1,
         values=["Congo"],
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -496,11 +495,10 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
         resolver=resolver2,
         values=["Congo"],
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
         crosswalk=cw,
@@ -540,11 +538,10 @@ def test_pandas_absent_review_path(
         resolver=resolver,
         values=["France"],
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -560,11 +557,10 @@ def test_pandas_absent_review_path(
         resolver=resolver,
         values=["France"],
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
         crosswalk=cw,
@@ -575,11 +571,13 @@ def test_pandas_absent_review_path(
 def test_review_rejects_disjoint_candidates_for_same_value(tmp_path: pathlib.Path):
     first = _make_ambiguous("Congo")
     second = _make_ambiguous("Congo", [CandidateSummary(entity_id="river/Congo")])
-    combined = _make_bulk_result([first, second])
+    combined = _make_bulk_result([first, second, _make_no_match("Atlantis")])
     review = tmp_path / "review.csv"
-    review.write_text("value,chosen\nCongo,country/COD\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="conflicting"):
+    with pytest.warns(ResolvekitWarning, match="1 value .*Congo"):
         combined.to_review(review)
+    with review.open(encoding="utf-8", newline="") as file:
+        assert [row["value"] for row in csv.DictReader(file)] == ["Atlantis"]
+    review.write_text("value,chosen\nCongo,country/COD\n", encoding="utf-8")
     with pytest.raises(ValueError, match="conflicting"):
         combined.to_crosswalk(review)
 

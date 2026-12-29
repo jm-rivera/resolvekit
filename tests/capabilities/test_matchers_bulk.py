@@ -109,7 +109,11 @@ def test_rows_with_different_filters_are_different_questions():
     with catalogue(exact(by_type)) as resolver:
         rows = resolver.bulk(
             values=["both", "both", "one", "both"],
-            context={"entity_types": [["company"], ["fund"], ["company"], ["company"]]},
+            context={
+                "entity_types": pd.Series(
+                    [["company"], ["fund"], ["company"], ["company"]]
+                )
+            },
         ).source
     assert asked == [
         [
@@ -142,7 +146,7 @@ def test_a_text_is_stored_only_for_the_rows_whose_filters_allow_it():
     with catalogue(inexact(function)) as resolver:
         rows = resolver.bulk(
             values=["Aster Marine"] * 2,
-            context={"entity_types": [["company"], ["fund"]]},
+            context={"entity_types": pd.Series([["company"], ["fund"]])},
         )
     assert function.calls == [["Aster Marine"]]
     assert ids(rows) == ["co/A17", "co/B28"]
@@ -179,7 +183,9 @@ def test_a_failed_batch_fails_only_its_own_rows():
         # A failed text is not sent again within the call.
         assert function.calls == [["a", "b"], ["c", "Aster Marine"], ["d"]]
 
-        kept = resolver.bulk(values=values, to="name", on_error="keep")
+        kept = resolver.bulk(
+            values=values, to="name", on_no_match="null", on_error="keep"
+        )
         assert kept == ["Aster Marine", None, "c", "Aster Marine", "Beetle Tools", "c"]
         with pytest.raises(ResolutionError):
             resolver.bulk(values=values)
@@ -206,12 +212,15 @@ def test_matcher_time_is_not_charged_to_rows():
             "co/B28",
         ]
         rows = resolver.bulk(
-            values=["zzqx"] * 2, context={"entity_types": [["company"], ["fund"]]}
+            values=["zzqx"] * 2,
+            context={"entity_types": pd.Series([["company"], ["fund"]])},
         )
         assert ids(rows) == ["co/A17", None]
 
 
-@pytest.mark.parametrize("context", [None, {"entity_types": [["company"], ["fund"]]}])
+@pytest.mark.parametrize(
+    "context", [None, {"entity_types": pd.Series([["company"], ["fund"]])}]
+)
 def test_matcher_time_counts_towards_the_budget_of_the_call(context):
     function = Register({"zzqx": [A17]}, delay=0.4)
     with catalogue(exact(function, batch_size=1)) as resolver:

@@ -93,7 +93,7 @@ def test_resolve_valid_call_still_works():
     assert chain.tolist() == ["FRA", "DEU"]
     unmatched = pd.Series(["zzznotacountry"])
     for call in (unmatched.resolvekit.resolve, unmatched.resolvekit.bulk):
-        assert call(to="iso3", fill_value="?").tolist() == ["?"]
+        assert call(to="iso3", fill_value="?", on_no_match="null").tolist() == ["?"]
 
 
 def test_resolve_on_error_null_returns_none_rows():
@@ -140,10 +140,14 @@ def test_resolve_uses_scoped_resolver():
         ) as continents,
         rk.override(continents),
     ):
-        assert series.resolvekit.resolve(to="name").tolist() == [None]
+        assert series.resolvekit.resolve(to="name", on_no_match="null").tolist() == [
+            None
+        ]
         with rk.override(countries):
             assert series.resolvekit.resolve(to="name").tolist() == ["France"]
-        assert series.resolvekit.resolve(to="name").tolist() == [None]
+        assert series.resolvekit.resolve(to="name", on_no_match="null").tolist() == [
+            None
+        ]
 
 
 def test_accessor_admits_the_whole_batch_before_close(monkeypatch):
@@ -195,8 +199,12 @@ def test_resolver_preference_yields_to_the_call(rule, expected):
         rk.override(resolver),
     ):
         accessor = pd.Series(["Twin"]).resolvekit
-        assert accessor.resolve(to="ref", **rule).tolist() == [expected]
-        assert accessor.bulk(to="ref", **rule).tolist() == [expected]
+        assert accessor.resolve(to="ref", **rule, on_ambiguous="null").tolist() == [
+            expected
+        ]
+        assert accessor.bulk(to="ref", **rule, on_ambiguous="null").tolist() == [
+            expected
+        ]
 
 
 def test_the_terms_warning_points_at_the_callers_line():

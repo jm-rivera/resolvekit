@@ -1041,7 +1041,7 @@ def test_errors_and_explanations_name_what_a_matcher_said(world):
                 assert typo in rendered
         for call, status in (
             (lambda: resolver.require_id(UNKNOWN), NO_MATCH),
-            (lambda: resolver.bulk(values=[UNKNOWN], not_found="raise"), NO_MATCH),
+            (lambda: resolver.bulk(values=[UNKNOWN], on_no_match="raise"), NO_MATCH),
             (lambda: resolver.require_id(world.stored[0]), AMBIGUOUS),
             (lambda: resolver.resolve_id(world.stored[0]), AMBIGUOUS),
             (lambda: resolver.resolve(world.stored[0], to="name"), AMBIGUOUS),

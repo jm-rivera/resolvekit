@@ -20,7 +20,7 @@ from resolvekit.core.api.group_columns import (
     read_date,
     read_dates,
 )
-from resolvekit.core.api.groups import _LISTED, listed, warn_terms
+from resolvekit.core.api.groups import warn_terms
 from resolvekit.core.api.output_spec import UNSET
 from resolvekit.core.api.query.match_policy import warn_caller
 from resolvekit.core.api.query.operation import Operation
@@ -39,6 +39,12 @@ from resolvekit.core.groups.lookup import name_key
 from resolvekit.core.linking.containment import COUNTRY_TYPE
 from resolvekit.core.model import ReasonCode, ResolutionResult
 from resolvekit.core.model.min_tier import winning_match
+from resolvekit.core.util.row_notes import (
+    ambiguous_note,
+    corrected_note,
+    listed,
+    row_message,
+)
 
 if TYPE_CHECKING:
     from resolvekit.core.api.group import Group
@@ -178,7 +184,7 @@ class TextMatcher:
         # The preference warns when no loaded module has countries.
         held = resolver._full_entity_types
         countries = held is None or COUNTRY_TYPE in held
-        results = resolver._bulk_with_spec(
+        results = resolver.bulk(
             values=new,
             from_system=from_system,
             prefer_types=COUNTRY_TYPE if countries else UNSET,
@@ -337,7 +343,7 @@ def group_of(
 ) -> Any:
     """Return the group of each value in a list. See ``Resolver.group_of``."""
     column = Column.of(values)
-    dated = _is_per_row_value(as_of) or isinstance(as_of, tuple)
+    dated = _is_per_row_value(as_of) or isinstance(as_of, (list, tuple))
     if dated and column.batch is None:
         raise ValueError("as_of is a column, so values must be one too")
     if as_of is not None and published.fixed:
@@ -626,11 +632,7 @@ def report_unread(
         notes.append(note)
     ambiguous = {text: ids for text, ids in reading.ambiguous.items() if rows.get(text)}
     if ambiguous:
-        meanings = [
-            f"{text!r} ({' or '.join(ids[:_LISTED])})"
-            for text, ids in ambiguous.items()
-        ]
-        notes.append(f"{count(ambiguous)} ambiguous: {listed(meanings)}.")
+        notes.append(ambiguous_note(count(ambiguous), ambiguous, ambiguous.__getitem__))
 
     outside = {
         text: key
@@ -711,10 +713,11 @@ def report_guesses(
     notes = []
     if reading.corrected:
         rows = column.number(sum(reading.counts[text] for text in reading.corrected))
-        read = [
-            f"{text!r} read as {name(reading.keys[text])}" for text in reading.corrected
-        ]
-        notes.append(f"{rows} with a spelling correction: {listed(read)}.")
+        notes.append(
+            corrected_note(
+                rows, reading.corrected, lambda text: name(reading.keys[text])
+            )
+        )
     if shared:
         read = [
             f"{text!r} read as {name(reading.keys[text])}, also a code of "
@@ -728,14 +731,8 @@ def report_guesses(
 
 def warn_rows(name: str, answer: str, notes: list[str], guesses: list[str]) -> None:
     """Issue one warning about rows without a group and rows that need a check."""
-    parts = []
-    if notes:
-        parts.append("\n  ".join((f"{name} {answer}:", *notes)))
-    if guesses:
-        title = "Check how these were read:"
-        parts.append("\n  ".join((title if notes else f"{name}. {title}", *guesses)))
-    if parts:
-        warn_caller("\n".join(parts))
+    if message := row_message(name, answer, notes, guesses):
+        warn_caller(message)
 
 
 def _line_keys(

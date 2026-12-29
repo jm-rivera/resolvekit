@@ -307,7 +307,7 @@ PARENT_CALLS = {
     "bulk with a column": lambda r, name: r.bulk(
         values=["Kenya", "Ghana"],
         to="iso3",
-        context={"parent_ids": [[name], [name, "groups/NATO"]]},
+        context={"parent_ids": pd.Series([[name], [name, "groups/NATO"]])},
     ),
     "parse": lambda r, name: r.parse("From Kenya to Ghana", context=_asked(name)),
     "parse_bulk": lambda r, name: r.parse_bulk(
@@ -369,7 +369,7 @@ def test_group_of_and_within_warn_about_the_terms(geo):
 
 def test_one_warning_names_every_list_of_a_call(geo):
     both = [IMF, WHO, "groups/IMF.Region.Europe", "groups/NATO"]
-    column = {"parent_ids": [[one] for one in both]}
+    column = {"parent_ids": pd.Series([[one] for one in both])}
     for call in (
         lambda: geo.resolve("Kenya", context=_asked(both)),
         lambda: geo.bulk(values=["Kenya"] * 4, context=column),
@@ -648,11 +648,12 @@ def test_a_column_of_parents_is_checked_once_for_each_name(geo, tmp_path, on_err
                 values=values,
                 to="iso3",
                 on_error=on_error,
-                context={"parent_ids": repeated, **context},
+                on_no_match="null",
+                context={"parent_ids": pd.Series(repeated), **context},
             )
 
         # A later row raises the same error as the first row.
-        for as_of in ({}, {"as_of": ["2020-01-01"] * 6}):
+        for as_of in ({}, {"as_of": pd.Series(["2020-01-01"] * 6)}):
             for bad, error in (
                 ("MENA", AmbiguousGroupError),
                 ("Northern Alliance", ValueError),
@@ -684,7 +685,7 @@ def test_a_column_of_parents_is_checked_once_for_each_name(geo, tmp_path, on_err
 
 
 def test_a_column_of_many_parents_leaves_little_behind():
-    parents = [[f"x/{number}"] for number in range(2000)]
+    parents = pd.Series([[f"x/{number}"] for number in range(2000)])
     with Resolver.from_modules(module_ids=GEO, warm=False) as resolver:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -1079,13 +1080,13 @@ def test_parent_groups_and_a_column_of_dates(geo, order, on_error):
         ("United Kingdom", "2010-01-01", "GBR"),
     ]
     values, days, expected = zip(*(rows[place] for place in order), strict=True)
-    parents = [["EuropeanUnion"]] * len(rows)
+    context = {"parent_ids": ["EuropeanUnion"], "as_of": pd.Series(days)}
     with pytest.warns(UserWarning) as caught:
         found = geo.bulk(
             values=list(values),
             to="iso3",
             on_error=on_error,
-            context={"parent_ids": parents, "as_of": list(days)},
+            context=context,
         )
     assert found == list(expected)
     [warning] = caught
@@ -1094,20 +1095,16 @@ def test_parent_groups_and_a_column_of_dates(geo, order, on_error):
     assert "1958-01-01" in str(warning.message)
 
     # Each row can still be explained, those before the first date too.
-    with pytest.warns(UserWarning, match="2 rows"):
-        batch = geo.bulk(
-            values=list(values),
-            output="record",
-            on_error=on_error,
-            context={"parent_ids": parents, "as_of": list(days)},
-        )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        batch = geo.bulk(values=list(values), on_error=on_error, context=context)
     explained = [(card.status, card.entity_id) for card in batch.explain()]
     assert explained == [(row.status, row.entity_id) for row in batch.source]
 
     # One date for the call is an error of the call, whatever the rows hold.
     for context in (
         rk.ResolutionContext(parent_ids=["EuropeanUnion"], as_of="1950-01-01"),
-        {"parent_ids": parents, "as_of": "1950-01-01"},
+        {"parent_ids": pd.Series([["EuropeanUnion"]] * 4), "as_of": "1950-01-01"},
     ):
         with pytest.raises(GroupCoverageError):
             geo.bulk(values=list(values), context=context, on_error=on_error)

@@ -243,7 +243,7 @@ def test_place_in_capitals_matches_as_in_title_case(places, text, expected):
     assert result.entity_id == expected
     assert _verdict(result) == _verdict(places.resolve(text.title()))
 
-    [row] = places.bulk(values=[text], to=None, output="record").source
+    [row] = places.bulk(values=[text], to=None).source
     assert _verdict(row) == _verdict(result)
     if expected is not None:
         ids = [f"geo/{i}" for i, _, _ in _PLACES]
@@ -259,9 +259,7 @@ def test_village_or_accented_name_needs_a_place_type(places, text, owner):
     typed = {"entity_types": {"geo.city", "geo.admin2", "geo.admin4"}}
     for context, expected in ((None, None), (typed, owner)):
         assert places.resolve_id(text, context=context) == expected
-        [row] = places.bulk(
-            values=[text], to=None, output="record", context=context
-        ).source
+        [row] = places.bulk(values=[text], to=None, context=context).source
         assert row.entity_id == expected
         assert places.snap(query=text, candidates=ids, context=context) == expected
     assert places.resolve_id(text.title()) == owner
@@ -370,7 +368,7 @@ def test_place_yields_only_to_a_match_the_rules_accept(
     result = with_orgs.resolve(text, **rules)
     assert result.entity_id == expected
     assert result.query_text == text
-    [row] = with_orgs.bulk(values=[text], to=None, output="record", **rules).source
+    [row] = with_orgs.bulk(values=[text], to=None, **rules).source
     assert _verdict(row) == _verdict(result)
 
     # A caller's changes to either answer stay out of the cache.
@@ -378,7 +376,7 @@ def test_place_yields_only_to_a_match_the_rules_accept(
     for candidate in (*result.candidates, *row.candidates):
         candidate.key_features.clear()
     again = with_orgs.resolve(text, **rules)
-    [row] = with_orgs.bulk(values=[text], to=None, output="record", **rules).source
+    [row] = with_orgs.bulk(values=[text], to=None, **rules).source
     assert list(again.candidates) == list(row.candidates) == found
 
     default = with_orgs.resolve(text)
@@ -441,7 +439,7 @@ def test_custom_code_or_name_wins_over_the_town(paths, warehouses, packs):
     with Resolver.from_datapacks(datapack_paths=selected, warm=False) as mixed:
         for text, owner in expected.items():
             assert mixed.resolve_id(text) == owner
-            [row] = mixed.bulk(values=[text], to=None, output="record").source
+            [row] = mixed.bulk(values=[text], to=None).source
             assert row.entity_id == owner
             assert mixed.snap(query=text, candidates=ids) == owner
             assert mixed.diagnostics.search(text)[0].entity_id == owner

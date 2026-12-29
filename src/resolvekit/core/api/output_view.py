@@ -11,10 +11,16 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from resolvekit.core.api.output_spec import UNSET, OutputSpec
+from resolvekit.core.api.policies import (
+    OnAmbiguous,
+    OnError,
+    OnNoMatch,
+    OnNoValue,
+)
 from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.arguments import refuse_arguments
+from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.crosswalk import Crosswalk
 
@@ -123,63 +129,61 @@ class OutputView:
             prefer_types=prefer_types,
         )
 
+    @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
         self,
         *,
         values: Any,
-        on_missing: Any = UNSET,
-        output: str = "series",
         domain: str | list[str] | None = None,
-        context: Any = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
-        not_found: Literal["null", "raise"] = "null",
+        on_no_match: OnNoMatch = "warn",
+        on_ambiguous: OnAmbiguous = "warn",
+        on_no_value: OnNoValue | None = None,
+        on_error: OnError = "raise",
         fill_value: str | None = None,
-        on_error: str = "raise",
-        on_ambiguous: str = "null",
         crosswalk: Crosswalk | None = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
     ) -> Any:
-        """Resolve *values* in bulk applying the bound output spec.
+        """Resolve *values* in bulk and return the bound output of each row.
+
+        The arguments are those of :meth:`Resolver.bulk`, without ``to``.
 
         Args:
-            values: Iterable of text values to resolve.
-            on_missing: Miss policy override — ``"auto"`` (default), ``"raise"``,
-                or ``"null"``.  ``UNSET`` inherits the spec's configured policy.
-            output: Output format — ``"series"`` (default), ``"record"``, or
-                ``"frame"``.
+            values: The values to resolve.
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
             from_system: Force-disambiguate inputs as a code system.
-            not_found: ``"null"`` (default) or ``"raise"``.
-            fill_value: String to write in rows without a match. See
-                :meth:`Resolver.bulk`.
-            on_error: How to handle pipeline errors.
-            on_ambiguous: How to handle ambiguous inputs.
-            crosswalk: Reviewed mappings that bypass resolution. See
-                :meth:`Resolver.bulk`.
-            min_tier: Weakest kind of match to accept. See :meth:`Resolver.bulk`.
-            prefer_types: Entity types that break a tie. See :meth:`Resolver.bulk`.
-            timeout: Time budget in seconds shared by all rows. See
-                :meth:`Resolver.bulk`.
+            on_no_match: Policy for a row without a match.
+            on_ambiguous: Policy for a row that could mean several entities.
+            on_no_value: Policy for a match without the output. ``None`` (default)
+                uses the policy of the view, whose ``"auto"`` is ``"warn"`` here.
+            on_error: Policy for a row whose lookup failed.
+            fill_value: Text for the rows without a value.
+            crosswalk: Reviewed mappings that bypass resolution.
+            min_tier: Weakest kind of match to accept.
+            prefer_types: Entity types that break a tie.
+            timeout: Time budget in seconds shared by all rows.
 
         Returns:
-            A native series when ``output="series"``, otherwise a
-            :class:`BulkResult`.
+            A column of values in the shape of the input.
         """
-        return self._resolver._bulk_with_spec(
+        if on_no_value is None:
+            bound = self._spec.on_no_value
+            on_no_value = "warn" if bound == "auto" else bound
+        return self._resolver.bulk(
             values=values,
-            spec=self._spec,
-            on_missing=on_missing,
-            output=output,
+            to=self._spec,
             domain=domain,
             context=context,
             from_system=from_system,
-            not_found=not_found,
-            fill_value=fill_value,
-            on_error=on_error,
+            on_no_match=on_no_match,
             on_ambiguous=on_ambiguous,
+            on_no_value=on_no_value,
+            on_error=on_error,
+            fill_value=fill_value,
             crosswalk=crosswalk,
             min_tier=min_tier,
             prefer_types=prefer_types,

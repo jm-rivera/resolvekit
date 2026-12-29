@@ -278,13 +278,12 @@ def test_bulk_result_unnest_returns_records_for_list_kind() -> None:
     assert records[0]["status"] == "resolved"
 
 
-@pytest.mark.parametrize("as_frame", [False, True])
-def test_bulk_result_unnest_keeps_the_pandas_index(as_frame: bool) -> None:
+def test_bulk_result_unnest_keeps_the_pandas_index() -> None:
     """BulkResult.unnest() returns a pd.DataFrame on the index of ``values``."""
     pd = pytest.importorskip("pandas")
     values = pd.Series(["country/USA", None], index=[7, 3])
     bulk = BulkResult(
-        values=values.to_frame("entity_id") if as_frame else values,
+        values=values,
         source=(_resolved_result(), _no_match_result()),
         kind="pandas",
     )
@@ -292,8 +291,6 @@ def test_bulk_result_unnest_keeps_the_pandas_index(as_frame: bool) -> None:
     assert isinstance(df, pd.DataFrame)
     assert df.index.tolist() == [7, 3]
     assert df["status"].to_dict() == {7: "resolved", 3: "no_match"}
-    if as_frame:
-        assert bulk.failures.unnest().index.tolist() == [3]
 
 
 def test_bulk_result_unnest_returns_polars_dataframe_when_kind_polars() -> None:
@@ -331,39 +328,3 @@ def test_bulk_result_to_pandas_passthrough_when_kind_pandas() -> None:
     bulk = BulkResult(values=values, source=tuple(sources), kind="pandas")
     result = bulk.to_pandas()
     assert result is values
-
-
-def test_bulk_result_to_list_raises_for_frame_values() -> None:
-    """to_list() refuses to enumerate columns of an output='frame' DataFrame."""
-    pd = pytest.importorskip("pandas")
-    df = pd.DataFrame([{"value": "USA", "status": "resolved"}])
-    bulk = BulkResult(values=df, source=(_resolved_result(),), kind="pandas")
-    with pytest.raises(TypeError, match="frame"):
-        bulk.to_list()
-
-
-def test_bulk_result_to_pandas_raises_for_frame_values() -> None:
-    """to_pandas() refuses to misrepresent a DataFrame as a Series."""
-    pd = pytest.importorskip("pandas")
-    df = pd.DataFrame([{"value": "USA", "status": "resolved"}])
-    bulk = BulkResult(values=df, source=(_resolved_result(),), kind="pandas")
-    with pytest.raises(TypeError, match="frame"):
-        bulk.to_pandas()
-
-
-def test_bulk_result_failures_preserves_dataframe_shape() -> None:
-    """failures on output='frame' BulkResult slices rows of the DataFrame."""
-    pd = pytest.importorskip("pandas")
-    df = pd.DataFrame(
-        [
-            {"value": "USA", "status": "resolved"},
-            {"value": None, "status": "no_match"},
-        ]
-    )
-    sources = [_resolved_result(), _no_match_result()]
-    bulk = BulkResult(values=df, source=tuple(sources), kind="pandas")
-    failures = bulk.failures
-    assert isinstance(failures.values, pd.DataFrame)
-    assert len(failures.values) == 1
-    assert failures.values.iloc[0]["status"] == "no_match"
-    assert failures.kind == "pandas"

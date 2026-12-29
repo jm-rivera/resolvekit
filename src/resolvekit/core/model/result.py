@@ -74,7 +74,8 @@ class SuggestionResult(BaseModel):
             has live prominence data (currently ``geo.country``); ``"unranked"``
             otherwise.  A country with no prominence value still reports
             ``"ranked"`` — the hint is tier-based, not per-candidate.
-        display: ``to=``-rendered output string; follows ``on_missing="null"``.
+        display: ``to=``-rendered output string, or None when the entity
+            has no such output.
         highlight_ranges: Unicode **code-point** offsets (NOT UTF-16),
             end-exclusive, into ``display``; JS/browser callers must convert.
             Empty list when no reliable span is available (e.g. fuzzy matches).

@@ -111,7 +111,7 @@ class SuggestFlow:
 
             spec = compile_output_spec(
                 to,
-                "null",  # on_missing for suggest is always "null"
+                "null",
                 known_systems=self._runner.available_code_systems,
             )
 
@@ -168,7 +168,7 @@ def _render_display(
 
     from resolvekit.core.api.output_spec import apply_output
 
-    return apply_output(entity, spec, scalar=False)
+    return apply_output(entity, spec)
 
 
 def _compute_highlight_ranges(

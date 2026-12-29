@@ -7,22 +7,25 @@ Public symbols
 --------------
 UNSET               — sentinel distinguishing "omitted" from explicit None
 OutputTarget        — one link in an output chain (re-exported from name_grammar)
-OutputSpec          — compiled chain + on_missing policy
+OutputSpec          — compiled chain + on_no_value policy
 parse_name_grammar  — parse a ``name[:<lang|kind>][:<script>]`` token (re-exported)
 compile_output_spec — validate and compile a raw output spec
-apply_output        — walk a chain and apply miss policy
-apply_target        — read a single ``to=`` output and apply miss policy
+read_chain          — walk a chain
+read_target         — read a single ``to=`` output
+apply_output        — walk a chain for one lookup and apply its policy
+apply_target        — read a single ``to=`` output for one lookup
+missing_output      — the error for an entity without the output
 resolved_entity     — the entity of a single lookup, or the lookup's error
 apply_name          — resolve a name-kind target against entity.names (re-exported)
 """
 
 from __future__ import annotations
 
-import difflib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, cast
 
+from resolvekit.core.api.policies import ViewOnNoValue, check_policy
 from resolvekit.core.config import (
     UNSET,  # noqa: F401 — re-export; the api modules import UNSET from here
 )
@@ -50,35 +53,6 @@ if TYPE_CHECKING:
     from resolvekit.core.model.entity import EntityRecord
     from resolvekit.core.model.result import ResolutionResult
 
-# Miss-policy literal shared by OutputSpec and the compile/coerce helpers.
-OnMissing = Literal["raise", "null", "auto"]
-
-
-def _invalid_policy(name: str, value: object, choices: tuple[str, ...]) -> ValueError:
-    """Build the error for a value outside a closed set of policy names."""
-    matches = (
-        difflib.get_close_matches(value, choices, n=1, cutoff=0.6)
-        if isinstance(value, str)
-        else []
-    )
-    hint = f"; did you mean {matches[0]!r}?" if matches else ""
-    expected = ", ".join(map(repr, choices))
-    return ValueError(
-        f"{name}={value!r} is not valid; expected one of {expected}{hint}"
-    )
-
-
-def check_on_missing(on_missing: object) -> OnMissing:
-    """Return *on_missing* as an ``OnMissing`` literal, or raise ``ValueError``."""
-    if on_missing == "raise":
-        return "raise"
-    if on_missing == "null":
-        return "null"
-    if on_missing == "auto":
-        return "auto"
-    raise _invalid_policy("on_missing", on_missing, ("raise", "null", "auto"))
-
-
 # ---------------------------------------------------------------------------
 # OutputSpec dataclass
 # ---------------------------------------------------------------------------
@@ -90,12 +64,12 @@ class OutputSpec:
 
     Attributes:
         chain: Ordered sequence of targets; first non-miss value wins.
-        on_missing: Miss policy — ``"raise"``, ``"null"``, or ``"auto"``
-            (``"auto"`` = raise for scalar resolve/snap, null for bulk).
+        on_no_value: What to do when the entity has none of them. ``"auto"``
+            raises for one value and warns for bulk.
     """
 
     chain: tuple[OutputTarget, ...]
-    on_missing: OnMissing
+    on_no_value: ViewOnNoValue
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +79,7 @@ class OutputSpec:
 
 def compile_output_spec(
     output: str | list[str],
-    on_missing: str,
+    on_no_value: str,
     *,
     known_systems: frozenset[str],
     known_attributes: Callable[[], frozenset[str]] = frozenset,
@@ -122,7 +96,7 @@ def compile_output_spec(
 
     Args:
         output: One token or a list of tokens.
-        on_missing: Miss policy string (``"raise"``, ``"null"``, or ``"auto"``).
+        on_no_value: ``"raise"``, ``"null"`` or ``"auto"``.
         known_systems: Code systems available in the resolver scope.
         known_attributes: Returns the attribute names in the resolver scope.
             Called only for a name that is not a code system.
@@ -135,10 +109,10 @@ def compile_output_spec(
             code system nor an attribute.
         TypeError: If ``output`` is neither a string nor a list, or a token is
             not a string.
-        ValueError: If ``output`` is an empty list or ``on_missing`` is not a
+        ValueError: If ``output`` is an empty list or ``on_no_value`` is not a
             known policy.
     """
-    policy = check_on_missing(on_missing)
+    check_policy("on_no_value", on_no_value, ViewOnNoValue)
     if not isinstance(output, Iterable):
         raise TypeError(
             f"an output must be a string or a list of strings; got {type(output).__name__}"
@@ -164,7 +138,9 @@ def compile_output_spec(
                 )
             targets.append(OutputTarget(raw=raw, kind="code"))
 
-    return OutputSpec(chain=tuple(targets), on_missing=policy)
+    return OutputSpec(
+        chain=tuple(targets), on_no_value=cast(ViewOnNoValue, on_no_value)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -172,45 +148,21 @@ def compile_output_spec(
 # ---------------------------------------------------------------------------
 
 
-def _is_missing(value: object) -> bool:
-    return value is None or value == ""
+def missing_output(
+    entity: EntityRecord, target: OutputSpec | str
+) -> OutputMissingError:
+    """Build the error for an entity that lacks an output."""
+    return OutputMissingError(
+        entity_id=entity.entity_id,
+        requested=target if isinstance(target, str) else target.chain[-1].raw,
+        available_codes=sorted(entity.codes_dict),
+    )
 
 
-def _apply_miss_policy(
-    entity: EntityRecord, requested: str, on_missing: OnMissing, *, scalar: bool
-) -> None:
-    """Raise ``OutputMissingError`` if the policy asks for it, else return ``None``.
-
-    ``"auto"`` raises for one value (*scalar*) and gives ``None`` for a bulk row.
-    """
-    if on_missing == "raise" or (on_missing == "auto" and scalar):
-        raise OutputMissingError(
-            entity_id=entity.entity_id,
-            requested=requested,
-            available_codes=sorted(entity.codes_dict),
-        )
-
-
-def apply_output(
-    entity: EntityRecord,
-    spec: OutputSpec,
-    *,
-    scalar: bool,
-) -> str | None:
+def read_chain(entity: EntityRecord, spec: OutputSpec) -> str | None:
     """Return the first value in the chain that *entity* has, as text.
 
-    Args:
-        entity: The resolved entity to pivot.
-        spec: Compiled output spec (chain + miss policy).
-        scalar: True for single-row resolve/snap; False for bulk rows.
-
-    Returns:
-        The first chain value that is non-None and non-empty, or ``None``
-        when the whole chain misses and the policy allows it.
-
-    Raises:
-        OutputMissingError: When the whole chain misses and the policy is
-            ``"raise"``, or ``"auto"`` with ``scalar=True``.
+    An empty string counts as no value.
     """
     for target in spec.chain:
         value = (
@@ -218,44 +170,36 @@ def apply_output(
             if target.kind == "name"
             else read_output(entity, target.raw)
         )
-        if not _is_missing(value):
+        if value is not None and value != "":
             return str(value)
-    return _apply_miss_policy(
-        entity, spec.chain[-1].raw, spec.on_missing, scalar=scalar
-    )
+    return None
 
 
-def apply_target(
+def read_target(
     entity: EntityRecord,
     to: str | type[EntityRecord],
     *,
-    on_missing: OnMissing = "auto",
-    scalar: bool,
     known_systems: frozenset[str],
     known_attributes: Callable[[], frozenset[str]],
 ) -> object:
-    """Return the value of a single ``to=`` output, in its stored type.
+    """Return the value of a single ``to=`` output, in its stored type, or ``None``.
 
-    Follows the same miss policy as :func:`apply_output`. The name is checked
-    only when the entity lacks it.
+    The name is checked only when the entity lacks it. An empty string counts as no
+    value.
 
     Args:
-        entity: The resolved entity to pivot.
+        entity: The entity to read.
         to: One output name, or ``EntityRecord`` for the entity itself.
-        on_missing: Miss policy.
-        scalar: True for single-row resolve/snap; False for bulk rows.
         known_systems: Code systems available in the resolver scope.
         known_attributes: Returns the attribute names in the resolver scope.
 
     Raises:
-        OutputMissingError: When the entity lacks the output and the policy is
-            ``"raise"``, or ``"auto"`` with ``scalar=True``.
         UnknownCodeSystemError: When nothing loaded has an output of this name.
         UnknownOutputError: When ``to`` is a malformed name-grammar token.
         TypeError: When ``to`` is a list or other unsupported type.
     """
     value = read_output(entity, to)
-    if not isinstance(to, str) or not _is_missing(value):
+    if not isinstance(to, str) or (value is not None and value != ""):
         return value
     if (
         not is_fixed_output(to)
@@ -265,7 +209,40 @@ def apply_target(
         raise UnknownCodeSystemError(
             to, sorted(known_systems | attributes | KNOWN_PIVOTS)
         )
-    return _apply_miss_policy(entity, to, on_missing, scalar=scalar)
+    return None
+
+
+def apply_output(entity: EntityRecord, spec: OutputSpec) -> str | None:
+    """Return the output of one entity, following the policy of *spec*.
+
+    Raises:
+        OutputMissingError: When the entity has no value for the whole chain, unless
+            the policy is ``"null"``.
+    """
+    value = read_chain(entity, spec)
+    if value is None and spec.on_no_value != "null":
+        raise missing_output(entity, spec)
+    return value
+
+
+def apply_target(
+    entity: EntityRecord,
+    to: str | type[EntityRecord],
+    *,
+    known_systems: frozenset[str],
+    known_attributes: Callable[[], frozenset[str]],
+) -> object:
+    """Return a single ``to=`` output of one entity. See :func:`read_target`.
+
+    Raises:
+        OutputMissingError: When the entity lacks the output.
+    """
+    value = read_target(
+        entity, to, known_systems=known_systems, known_attributes=known_attributes
+    )
+    if value is None and isinstance(to, str):
+        raise missing_output(entity, to)
+    return value
 
 
 def resolved_entity(result: ResolutionResult) -> EntityRecord | None:

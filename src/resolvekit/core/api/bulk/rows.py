@@ -1,11 +1,7 @@
-"""Batch resolution with native-shape dispatch (``_bulk_dispatch``).
+"""Batch resolution: one decision for each distinct row, and the column it gives.
 
-Returns the user's native shape directly when ``to=`` is a scalar pivot or
-a spec is active with ``output="series"``, or a
-:class:`~resolvekit.core.model.bulk_result.BulkResult` otherwise.
-
-The public surface lives at :func:`resolvekit.bulk` (convenience layer) and
-:meth:`Resolver.bulk`; both delegate here.
+``_bulk_dispatch`` serves :meth:`Resolver.bulk`. ``_output_of`` serves
+:meth:`~resolvekit.core.model.bulk_result.BulkResult.to`.
 """
 
 from __future__ import annotations
@@ -13,25 +9,29 @@ from __future__ import annotations
 import math
 import sqlite3
 import time
-import warnings
 import weakref
 from collections.abc import Callable, Hashable
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from resolvekit.core.api.bulk.native import (
-    _assemble_native,
+    _build_native,
+    _build_output,
+    _BulkInput,
     _capture_input,
     _is_per_row_value,
     _to_plain_list,
 )
+from resolvekit.core.api.bulk.warning import _Rows, _warn_rows, _was_asked
 from resolvekit.core.api.output_spec import (
-    OnMissing,
     OutputSpec,
-    _invalid_policy,
-    apply_output,
-    apply_target,
-    check_on_missing,
+    missing_output,
+    read_chain,
+    read_target,
+)
+from resolvekit.core.api.policies import (
+    OnNoValue,
+    check_policy,
+    check_row_policies,
 )
 from resolvekit.core.api.query.codes import select_ambiguous_candidate
 from resolvekit.core.api.query.context import (
@@ -40,7 +40,7 @@ from resolvekit.core.api.query.context import (
     check_context_keys,
     coerce_context,
 )
-from resolvekit.core.api.query.match_policy import MatchPolicy, warn_caller
+from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.errors import (
     CrosswalkError,
     GroupCoverageError,
@@ -50,18 +50,20 @@ from resolvekit.core.errors import (
     _matcher_hint,
     _resolution_error,
 )
-from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.crosswalk import _MISSING, Crosswalk
 from resolvekit.core.model.entity_attributes import validate_pivot_target
-from resolvekit.core.model.result import ReasonCode
+from resolvekit.core.model.min_tier import winning_match
+from resolvekit.core.model.result import Cause, ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
+    from resolvekit.core.model import EntityRecord
     from resolvekit.core.model.matcher_answers import RowAnswers
 
 # The context of a row, its cache key, and the error of a parent group whose list
@@ -70,54 +72,47 @@ type _RowContext = tuple[Any, Any, GroupCoverageError | None]
 # Resolver._ask_matchers, passed only when the resolver has custom matchers.
 type _AskMatchers = Callable[..., list[RowAnswers | None]]
 
+# The context keys that hold several values.
+_LISTED_KEYS = frozenset({"entity_types", "parent_ids"})
 
-def _validate_row_policies(
+
+def check_bulk_context(
+    context: Any,
     *,
-    on_error: str,
-    on_ambiguous: str,
-    on_missing: str = "auto",
-    not_found: str = "null",
-    fill_value: str | None = None,
-) -> None:
-    """Check policy names before capturing inputs or building lazy expressions."""
-    if on_error not in {"raise", "null", "keep"}:
-        raise _invalid_policy("on_error", on_error, ("raise", "null", "keep"))
-    if on_ambiguous not in {"raise", "null", "best"}:
-        raise _invalid_policy("on_ambiguous", on_ambiguous, ("raise", "null", "best"))
-    if on_missing not in {"raise", "null", "auto"}:
-        raise _invalid_policy("on_missing", on_missing, ("raise", "null", "auto"))
-    if not_found not in {"null", "raise"}:
-        error = _invalid_policy("not_found", not_found, ("null", "raise"))
-        raise ValueError(
-            f"{error}. To write a string in rows without a match, pass fill_value="
-        )
-    if fill_value is not None and not_found == "raise":
-        raise ValueError("fill_value= cannot be combined with not_found='raise'")
+    resolver: Any,
+    domains: frozenset[str] | None,
+    crosswalk: Crosswalk | None,
+) -> bool:
+    """Check the context of a column before its first row.
 
+    Returns:
+        Whether a key has one value for each row.
 
-def _context_has_per_row_value(context: Any) -> bool:
-    """Return True when *context* is a dict carrying any per-row (Series/list/array) value.
-
-    Such a context bypasses eager coercion and the uniform-context dedup path,
-    using the per-row context keys in the resolver loop.
+    Raises:
+        UnknownContextKeyError: For a key that does not exist or has no effect.
+        ValueError: For a list that looks like one value for each row, or a crosswalk
+            next to such a key.
     """
-    return bool(per_row_keys(context))
-
-
-def per_row_keys(context: Any) -> list[str]:
-    """Return the context keys that have a value for each row."""
-    if not isinstance(context, dict):
-        return []
-    return [key for key, value in context.items() if _is_per_row_value(value)]
-
-
-def _check_crosswalk_context(crosswalk: Crosswalk | None) -> None:
-    """Refuse a crosswalk in a call whose context differs between rows."""
-    if crosswalk is not None:
+    items = context.items() if isinstance(context, dict) else ()
+    columns = [key for key, value in items if _is_per_row_value(value)]
+    check_context_keys(context, resolver=resolver, domains=domains, columns=columns)
+    for key, value in items:
+        if key in columns or not isinstance(value, (list, tuple)):
+            continue
+        nested = any(isinstance(v, (list, tuple, set, frozenset)) for v in value)
+        if key not in _LISTED_KEYS or nested:
+            raise ValueError(
+                f"context[{key!r}] is a {type(value).__name__}, which is one value "
+                "for every row. To give one value for each row, pass a pandas or "
+                "Polars Series, or a NumPy array: "
+                f"context={{{key!r}: pd.Series([...])}}"
+            )
+    if columns and crosswalk is not None:
         raise ValueError(
             "crosswalk= is not supported together with per-row context; "
             "remove either crosswalk= or the per-row context column(s)"
         )
+    return bool(columns)
 
 
 def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
@@ -141,7 +136,7 @@ def _context_columns(
             columns[key] = _extract_scalar_list(value, n, key)
         else:
             # Row memoization assumes one stable set of fixed hints per call.
-            fixed[key] = value.copy() if isinstance(value, (dict, set)) else value
+            fixed[key] = value.copy() if isinstance(value, (dict, set, list)) else value
     return fixed, columns
 
 
@@ -171,79 +166,45 @@ def _typed_key(value: Any) -> Any:
     return value_type, data
 
 
-def _apply_not_found(
-    result: ResolutionResult,
-    original: str,
-    not_found: str,
+def _settle(
+    decision: ResolutionResult,
+    original: Any,
+    *,
+    on_no_match: str,
     on_ambiguous: str,
-    fill_value: str | None,
+    on_error: str,
 ) -> Any:
-    """Convert a ResolutionResult to the caller's desired value.
-
-    Returns a resolved result as it is, to be pivoted later. An ambiguous result
-    follows *on_ambiguous*, which gives a resolved copy, gives ``None`` or raises.
-    Any other result gives *fill_value*, or raises when *not_found* is
-    ``"raise"``.
-    """
-    if result.status == ResolutionStatus.RESOLVED:
-        return result  # pivot applied later
-
-    if result.status == ResolutionStatus.AMBIGUOUS:
-        candidate = select_ambiguous_candidate(result, on_ambiguous)
+    """Return what the policies make of a decision. See ``_Rows.answers``."""
+    if not _was_asked(decision):
+        return None
+    if decision.status is ResolutionStatus.RESOLVED:
+        return decision
+    if decision.status is ResolutionStatus.ERROR:
+        return original if on_error == "keep" else None
+    if decision.status is ResolutionStatus.AMBIGUOUS:
+        policy = "null" if on_ambiguous == "warn" else on_ambiguous
+        candidate = select_ambiguous_candidate(decision, policy)
         if candidate is None:
             return None
-        displayed = result.model_copy(
+        chosen = decision.model_copy(
             update={
                 "status": ResolutionStatus.RESOLVED,
                 "entity_id": candidate.entity_id,
-                "pack_id": candidate.pack_id or result.pack_id,
+                "pack_id": candidate.pack_id or decision.pack_id,
                 "match_tier": candidate.match_tier,
                 "is_spelling_correction": candidate.is_spelling_correction,
             }
         )
-        displayed._raw_decision = result
-        return displayed
-
-    # NO_MATCH or ERROR
-    if not_found == "raise":
+        chosen._raw_decision = decision
+        return chosen
+    if on_no_match == "raise":
         raise ResolutionError(
-            status=result.status,
+            status=decision.status,
             candidates=(),
-            message=f"no match for {original!r}",
-            hint=_matcher_hint(result),
-        )
-    return fill_value
-
-
-def _pivot_result(
-    result: ResolutionResult,
-    to: Any,
-    *,
-    spec: OutputSpec | None,
-    on_missing: OnMissing,
-    resolver: Any,
-) -> Any:
-    """Return the output of a RESOLVED *result*, or ``None`` for any other status.
-
-    A *spec* and an explicit ``to=`` follow the same miss policy: ``"raise"``
-    raises ``OutputMissingError``, which aborts the batch, and ``"auto"`` and
-    ``"null"`` return ``None``. An explicit ``to=`` that nothing loaded has
-    raises ``UnknownCodeSystemError``.
-    """
-    if result.status != ResolutionStatus.RESOLVED or result.entity is None:
-        return None
-
-    if spec is not None:
-        return apply_output(result.entity, spec, scalar=False)
-
-    return apply_target(
-        result.entity,
-        to,
-        on_missing=on_missing,
-        scalar=False,
-        known_systems=resolver.code_systems(),
-        known_attributes=resolver._attribute_names,
-    )
+            message=f"no match for {decision.query_text or str(original)!r}",
+            hint=_matcher_hint(decision),
+        ) from (decision._cause.error if decision._cause is not None else None)
+    return None
 
 
 def _crosswalk_results(
@@ -352,18 +313,6 @@ def _coverage_error(context: Any, resolver: Any) -> GroupCoverageError | None:
     return None
 
 
-def _warn_uncovered(errors: list[GroupCoverageError]) -> None:
-    """Count the rows of a column of dates that are before the list of a parent."""
-    starts = dict.fromkeys(f"{e.name} on {e.history_from}" for e in errors)
-    rows = (
-        "1 row has a date" if len(errors) == 1 else f"{len(errors):,} rows have dates"
-    )
-    warn_caller(
-        f"{rows} before the first date of a group in parent_ids, and no match. "
-        f"First dates: {'; '.join(starts)}."
-    )
-
-
 def _resolve_rows(
     *,
     resolver: Any,
@@ -379,7 +328,11 @@ def _resolve_rows(
     policy: MatchPolicy | None = None,
     timeout: float | None = None,
     call_deadline: float | None = None,
-) -> tuple[list[ResolutionResult], list[Any], list[int | None], ResolutionResult]:
+) -> tuple[list[ResolutionResult], list[Any], list[int]]:
+    """Return the distinct decisions, their inputs, and the position of each row's.
+
+    The first decision stands for the empty cells, and exists in every call.
+    """
     ref = weakref.ref(resolver)
     missing = ResolutionResult(
         status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.INVALID_QUERY,)
@@ -450,11 +403,10 @@ def _resolve_rows(
         if ask_matchers is not None
         else {}
     )
-    uncovered_at: dict[int, GroupCoverageError] = {}
     seen: dict[str | tuple[str, Any], int] = {}
-    results: list[ResolutionResult] = []
-    originals: list[Any] = []
-    indexer: list[int | None] = []
+    results: list[ResolutionResult] = [missing]
+    originals: list[Any] = [None]
+    indexer: list[int] = []
 
     options = {} if policy is None else {"policy": policy}
     records: dict[tuple[str | None, str], Any] | None = (
@@ -480,7 +432,7 @@ def _resolve_rows(
                 original if isinstance(original, str) else coerce_lookup_input(original)
             )
             if text is None:
-                indexer.append(None)
+                indexer.append(0)
                 continue
             row_context = fixed_context
             context_key = None
@@ -496,7 +448,6 @@ def _resolve_rows(
             if deadline is not None and review_result is None:
                 check_deadline(deadline)
             if uncovered is not None:
-                uncovered_at[len(results)] = uncovered
                 result = ResolutionResult(
                     status=ResolutionStatus.NO_MATCH,
                     query_text=text,
@@ -509,6 +460,7 @@ def _resolve_rows(
                     # Resolving the row again would raise the coverage error.
                     source="group_coverage",
                 )
+                result._cause = Cause(uncovered)
             elif review_result is not None:
                 result = review_result._bind_explanation(
                     ref, source=review_result._explanation_source
@@ -580,85 +532,120 @@ def _resolve_rows(
         results.append(result)
         originals.append(original)
 
-    if uncovered_at:
-        _warn_uncovered([uncovered_at[i] for i in indexer if i in uncovered_at])
     if used_parents:
         resolver._warn_parent_terms(used_parents)
-    return results, originals, indexer, missing
+    return results, originals, indexer
 
 
-def _assemble_output(
+def _compile_target(to: Any, resolver: Any) -> Any:
+    """Check an output, and compile a chain. A view passes a compiled chain."""
+    if isinstance(to, OutputSpec):
+        return to
+    if isinstance(to, list):
+        return resolver._compile_output(to, "auto")
+    validate_pivot_target(to)
+    return to
+
+
+def _output_column(
+    rows: _Rows,
+    batch: _BulkInput,
+    target: Any,
     *,
-    indexer: list[int | None],
-    record_output: bool,
-    unique_results: list[ResolutionResult],
-    originals: list[Any],
-    missing: ResolutionResult,
-    to: Any,
-    spec: OutputSpec | None,
-    not_found: str,
-    on_ambiguous: str,
-    on_error: str,
     resolver: Any,
-    on_missing: OnMissing,
-    fill_value: str | None = None,
-) -> tuple[list[Any], list[ResolutionResult]]:
-    """Apply not_found / on_ambiguous contracts, pivot, and broadcast to original order.
+    on_no_value: str,
+    fill_value: str | None,
+) -> tuple[Any, list[int]]:
+    """Read an output for each distinct row, and assemble the column.
 
-    Returns ``(out_values, out_source)``.  Entity fetches for ``on_ambiguous="best"``
-    happen per-unique (not per-broadcast), so each entity is fetched at most once.
+    Args:
+        rows: The distinct rows.
+        batch: The input, for its shape.
+        target: What ``_compile_target`` returned.
+        resolver: Holds the entities.
+        on_no_value: Policy for a match without a value.
+        fill_value: Text for the rows without a value, unless nobody asked for one.
 
-    Outputs are read by ``_pivot_result``, which applies ``on_missing``.
+    Returns:
+        The column, and the positions of the matches without a value.
     """
-    pivoting = spec is not None or to is not None
+    systems = resolver.code_systems()
 
-    unique_out: list[Any] = []  # pivot result per unique (len == len(uniques))
-    for i, r in enumerate(unique_results):
-        if r._explanation_source == "crosswalk_ignore":
-            # IGNORE entry bypasses _apply_not_found, so not_found="raise" never fires.
-            unique_out.append(None)
-            continue
-        if r.status is ResolutionStatus.ERROR:
-            unique_out.append(originals[i] if on_error == "keep" else None)
-            continue
-        coerced = _apply_not_found(
-            r, r.query_text or str(originals[i]), not_found, on_ambiguous, fill_value
+    def read(entity: EntityRecord) -> object:
+        if isinstance(target, OutputSpec):
+            return read_chain(entity, target)
+        return read_target(
+            entity,
+            target,
+            known_systems=systems,
+            known_attributes=resolver._attribute_names,
         )
-        if coerced is None or isinstance(coerced, str):
-            unique_out.append(coerced)
-        elif hasattr(coerced, "status"):
-            # When on_ambiguous="best" promotes an AMBIGUOUS result, the synthetic
-            # RESOLVED result has entity_id set but entity=None.  Fetch the entity
-            # lazily so that pivot dispatch works correctly.
-            if pivoting and coerced.entity is None and coerced.entity_id is not None:
-                fetched = resolver._code_lookup.get_entity(
-                    coerced.pack_id, coerced.entity_id
-                )
-                if fetched is not None:
-                    coerced = coerced.model_copy(update={"entity": fetched})
-            value = (
-                _pivot_result(
-                    coerced,
-                    to,
-                    spec=spec,
-                    on_missing=on_missing,
-                    resolver=resolver,
-                )
-                if pivoting
-                else coerced
-            )
-            # Project models to IDs once per decision, before repeating rows.
-            # Kept error inputs bypass projection and retain their identity.
-            if record_output and isinstance(value, ResolutionResult):
-                value = value.entity_id
-            unique_out.append(value)
-        else:
-            unique_out.append(coerced)
 
-    # Broadcast the display value and the original decision independently.
-    out_values = [unique_out[i] if i is not None else None for i in indexer]
-    out_source = [unique_results[i] if i is not None else missing for i in indexer]
-    return out_values, out_source
+    records: dict[tuple[str | None, str], EntityRecord | None] = {}
+    table: list[Any] = []
+    lacking: list[int] = []
+    kept = False
+    pairs = zip(rows.decisions, rows.answers, strict=True)
+    for position, (decision, answer) in enumerate(pairs):
+        value = answer
+        if answer is None:
+            pass
+        elif decision.status is ResolutionStatus.ERROR:
+            kept = True
+        else:
+            entity = answer.entity or resolver._hydrate(answer, records).entity
+            value = None if entity is None else read(entity)
+            if value is None:
+                if on_no_value == "raise" and entity is not None:
+                    raise missing_output(entity, target)
+                lacking.append(position)
+        if value is None and fill_value is not None and _was_asked(decision):
+            value = fill_value
+        table.append(value)
+    column = _build_output([table[i] for i in rows.indexer], batch, kept=kept)
+    return column, lacking
+
+
+def _output_of(
+    resolver: Any,
+    result: BulkResult,
+    to: Any,
+    *,
+    on_no_value: str,
+    fill_value: str | None,
+) -> Any:
+    """Return the column of an output for a finished result. See ``BulkResult.to``."""
+    check_policy("on_no_value", on_no_value, OnNoValue)
+    target = _compile_target(to, resolver)
+    batch = _capture_input(result.values)
+    # The rows of one decision share the object.
+    distinct: dict[int, int] = {}
+    indexer = [distinct.setdefault(id(row), len(distinct)) for row in result.source]
+    decisions: list[Any] = [None] * len(distinct)
+    answers: list[Any] = [None] * len(distinct)
+    for position, row, answer in zip(indexer, result.source, batch.items, strict=True):
+        decisions[position] = row
+        answers[position] = answer
+    rows = _Rows(decisions, answers, indexer)
+    column, lacking = _output_column(
+        rows,
+        batch,
+        target,
+        resolver=resolver,
+        on_no_value=on_no_value,
+        fill_value=fill_value,
+    )
+    if on_no_value == "warn":
+        _warn_rows(rows, target, resolver=resolver, causes={"on_no_value": lacking})
+    return column
+
+
+# The policy that a decision without a value follows.
+_POLICY_OF = {
+    ResolutionStatus.NO_MATCH: "on_no_match",
+    ResolutionStatus.AMBIGUOUS: "on_ambiguous",
+    ResolutionStatus.ERROR: "on_error",
+}
 
 
 def _bulk_dispatch(
@@ -666,97 +653,66 @@ def _bulk_dispatch(
     resolver: Any,
     values: Any,
     to: Any = None,
-    output: str,
-    domain: str | list[str] | None,
-    context: Any,
-    from_system: str | None,
-    not_found: str,
-    on_error: str,
-    on_ambiguous: str,
-    output_spec: OutputSpec | None = None,
-    on_missing: str = "auto",
+    domain: str | list[str] | None = None,
+    context: Any = None,
+    from_system: str | None = None,
+    on_no_match: str = "warn",
+    on_ambiguous: str = "warn",
+    on_no_value: str = "warn",
+    on_error: str = "raise",
+    fill_value: str | None = None,
     crosswalk: Crosswalk | None = None,
     ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
-    fill_value: str | None = None,
     timeout: float | None = None,
 ) -> Any:
-    """Core implementation shared by ``Resolver.bulk()`` and ``resolvekit.bulk()``.
+    """Resolve a column. See :meth:`Resolver.bulk` for the other arguments.
 
     Args:
         resolver: The resolver instance (duck-typed).
-        values: Batch of input values (list, tuple, pd.Series, pl.Series, or ndarray).
-        to: Output of each row. ``None`` gives ``ResolutionResult`` rows.
-        output: Return shape, one of ``"series"``, ``"record"``, or ``"frame"``.
-        domain: Domain filter forwarded to resolver.
-        context: Resolution context forwarded to resolver.
-        from_system: Source code system forwarded to resolver.
-        not_found: Policy for NO_MATCH rows (``"null"`` or ``"raise"``).
-        on_error: Policy for ERROR rows (``"null"``, ``"raise"``, or ``"keep"``).
-        on_ambiguous: Policy for AMBIGUOUS rows (``"null"``, ``"raise"``, or ``"best"``).
-        output_spec: Compiled output of a view or a list in ``to=``. It replaces
-            *to*, and *on_missing* replaces its miss policy.
-        on_missing: What to do when a resolved entity lacks the output.
-            ``"auto"`` (default) and ``"null"`` give null, and ``"raise"`` raises
-            ``OutputMissingError``. With *output_spec*, ``"auto"`` warns when no
-            resolved row has the output. A name in ``to`` that is neither a code
-            system nor an attribute raises whatever this is set to.
-        crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
-            mapping.  Matched values bypass code-detection and name resolution
-            entirely; IGNORE entries map unconditionally to ``None``.
+        to: Output of each row, or the compiled output of a view. ``None`` gives a
+            :class:`BulkResult`.
         ask_matchers: Asks the resolver's custom matchers about many rows. ``None``
             when it has none, or when ``from_system`` is set.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
-        fill_value: String to write in rows without a match. Cannot be combined
-            with ``not_found="raise"``.
-        timeout: Time budget in seconds shared by all rows. ``None`` gives each
-            row the resolver's ``default_timeout``, if it has one.
     """
     call_deadline = resolver._deadline(timeout) if timeout is not None else None
-    if output not in {"series", "record", "frame"}:
-        raise ValueError(
-            f"output={output!r} is not valid; "
-            "expected one of 'series', 'record', 'frame'"
-        )
-    _validate_row_policies(
-        on_error=on_error,
+    check_row_policies(
+        on_no_match=on_no_match,
         on_ambiguous=on_ambiguous,
-        on_missing=on_missing,
-        not_found=not_found,
-        fill_value=fill_value,
+        on_no_value=on_no_value,
+        on_error=on_error,
     )
+    if to is None:
+        for option, given in (
+            ("fill_value", fill_value is not None),
+            ("on_no_value", on_no_value != "warn"),
+        ):
+            if given:
+                raise ValueError(
+                    f"{option}= needs to=. Pass to=, or use "
+                    f"bulk(...).to(..., {option}=)"
+                )
 
     batch = _capture_input(values)
-
-    miss_policy = check_on_missing(on_missing)
-    if output_spec is not None:
-        output_spec = replace(output_spec, on_missing=miss_policy)
-    pivoting = output_spec is not None or to is not None
-
     domains = resolver._validate_lookup_options(domain, from_system)
-    if output_spec is None and to is not None:
-        validate_pivot_target(to)
+    target = None if to is None else _compile_target(to, resolver)
     columns = None
     # Before any row, so that on_error cannot hide a key that has no effect.
-    check_context_keys(
-        context,
-        resolver=resolver,
-        domains=domains,
-        columns=per_row_keys(context),
-    )
-    if _context_has_per_row_value(context):
-        _check_crosswalk_context(crosswalk)
+    if check_bulk_context(
+        context, resolver=resolver, domains=domains, crosswalk=crosswalk
+    ):
         context, columns = _context_columns(context, len(batch.items))
 
-    unique_results, originals, indexer, missing = _resolve_rows(
+    decisions, originals, indexer = _resolve_rows(
         resolver=resolver,
         items=batch.items,
         domains=domains,
         from_system=from_system,
         context=context,
         columns=columns,
-        include_entity=pivoting,
+        include_entity=target is not None,
         on_error=on_error,
         crosswalk=crosswalk,
         ask_matchers=ask_matchers,
@@ -764,46 +720,61 @@ def _bulk_dispatch(
         timeout=timeout,
         call_deadline=call_deadline,
     )
-    out_values, out_source = _assemble_output(
-        record_output=output in {"record", "frame"},
-        indexer=indexer,
-        unique_results=unique_results,
-        originals=originals,
-        missing=missing,
-        to=to,
-        spec=output_spec,
-        not_found=not_found,
-        fill_value=fill_value,
-        on_ambiguous=on_ambiguous,
-        on_error=on_error,
-        resolver=resolver,
-        on_missing=miss_policy,
-    )
+    answers = [
+        _settle(
+            decision,
+            original,
+            on_no_match=on_no_match,
+            on_ambiguous=on_ambiguous,
+            on_error=on_error,
+        )
+        for decision, original in zip(decisions, originals, strict=True)
+    ]
+    if target is None:
+        return BulkResult(
+            values=_build_native([answers[i] for i in indexer], batch),
+            source=[decisions[i] for i in indexer],
+            kind=batch.kind,
+            _resolver=decisions[0]._explainer,
+        )
 
-    # Warn when every RESOLVED row came back None. A partial miss does not warn.
-    if output_spec is not None and miss_policy == "auto":
-        n_resolved = n_missing = 0
-        for r, v in zip(out_source, out_values, strict=True):
-            if r.status == ResolutionStatus.RESOLVED:
-                n_resolved += 1
-                if v is None:
-                    n_missing += 1
-        if n_resolved > 0 and n_missing == n_resolved:
-            chain_repr = [t.raw for t in output_spec.chain]
-            # stacklevel=4 points at the caller of Resolver.bulk. The module-level
-            # resolvekit.bulk adds one more frame.
-            warnings.warn(
-                f"output {chain_repr!r}: {n_missing} resolved value(s) "
-                f"had no output (column wholly empty among resolved rows)",
-                ResolvekitWarning,
-                stacklevel=4,
-            )
-
-    return _assemble_native(
+    rows = _Rows(decisions, answers, indexer)
+    column, lacking = _output_column(
+        rows,
         batch,
-        out_values,
-        out_source,
-        output=output,
-        scalar=pivoting and output == "series",
-        keep_errors=on_error == "keep",
+        target,
+        resolver=resolver,
+        on_no_value=on_no_value,
+        fill_value=fill_value,
     )
+    policies = {
+        "on_no_match": on_no_match,
+        "on_ambiguous": on_ambiguous,
+        "on_no_value": on_no_value,
+        "on_error": on_error,
+    }
+    causes: dict[str, list[int]] = {
+        name: [] for name, choice in policies.items() if choice == "warn"
+    }
+    if on_no_value == "warn":
+        causes["on_no_value"] = lacking
+    corrected = []
+    for position, (decision, answer) in enumerate(zip(decisions, answers, strict=True)):
+        if answer is None:
+            name = _POLICY_OF[decision.status]
+            if name in causes and _was_asked(decision):
+                causes[name].append(position)
+        elif (
+            decision.status is not ResolutionStatus.ERROR
+            and winning_match(answer).is_spelling_correction
+        ):
+            corrected.append(position)
+    _warn_rows(
+        rows,
+        target,
+        resolver=resolver,
+        causes=causes,
+        corrected=corrected,
+        advice="bulk() without to= gives the result of each row.",
+    )
+    return column

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from resolvekit.core.api.query.context import check_day_unit
-from resolvekit.core.model import EntityRecord, ResolutionResult, ResolutionStatus
-from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit.core.model import EntityRecord
 
 _InputKind = Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
 _BUILTIN_KINDS: tuple[tuple[type, _InputKind], ...] = (
@@ -96,17 +95,25 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
     raise TypeError(_base_msg + (f"; {_df_hint}" if _df_hint else ""))
 
 
+class _RowValues(list):
+    """A context column, already read, with one value for each row."""
+
+
 def _is_per_row_value(v: Any) -> bool:
-    """Return True when *v* is a Series, list, or numpy array (per-row context value)."""
-    if isinstance(v, list):
+    """Return True when *v* is a Series, an array or an expression.
+
+    A list is one value.
+    """
+    if isinstance(v, _RowValues):
         return True
-    # Exact scalar builtins cannot be a third-party per-row container.
+    # An exact builtin cannot be a third-party column.
     value_type = type(v)
     if (
         value_type is str
         or value_type is int
         or value_type is float
         or value_type is bool
+        or value_type is list
         or value_type is type(None)
     ):
         return False
@@ -135,11 +142,11 @@ def _is_per_row_value(v: Any) -> bool:
 
 
 def _to_plain_list(v: Any) -> list[Any]:
-    """Materialize a per-row context value (list, Series, or ndarray) to a list.
+    """Materialize a column (list, Series or ndarray) to a list.
 
     NumPy datetimes become ``date`` or ``datetime`` objects. A year, a month or a week
-    raises ``ValueError``. Arrays may have
-    several dimensions, so that each row can hold a list-valued hint.
+    raises ``ValueError``. Arrays may have several dimensions, so that each row can
+    hold a list-valued hint.
     """
     if isinstance(v, list):
         return _convert_numpy_datetimes(v)
@@ -239,173 +246,28 @@ def _validate_numpy_column(values: Any) -> None:
         )
 
 
-def _assemble_native(
-    batch: _BulkInput,
-    values: list[Any],
-    source: list[ResolutionResult],
-    *,
-    output: str,
-    scalar: bool,
-    keep_errors: bool,
-) -> Any:
-    if scalar:
+def _build_output(values: list[Any], batch: _BulkInput, *, kept: bool) -> Any:
+    """Assemble the column of values that ``to=`` gives.
+
+    Args:
+        values: One value for each row.
+        batch: The input.
+        kept: Whether a row has its input as the value.
+    """
+    if batch.kind != "polars":
         return _build_native(values, batch)
-
-    requires_object = (
-        batch.kind == "polars"
-        and keep_errors
-        and any(
-            result.status is ResolutionStatus.ERROR and not isinstance(value, str)
-            for result, value in zip(source, values, strict=True)
-        )
-    )
-    if output == "frame" and batch.kind in {"pandas", "polars"}:
-        columns = _frame_columns_from_output(source, values)
-        native = _build_frame_native(columns, batch, object_values=requires_object)
-    elif output in {"record", "frame"}:
-        # Non-dataframe inputs use the same rows for the frame fallback.
-        records = [
-            _record_fields(
-                value,
-                result.status.value,
-                result.entity_id,
-                result.confidence,
-                result.pack_id,
-                result.query_text,
-            )
-            for result, value in zip(source, values, strict=True)
-        ]
-        native = (
-            records
-            if output == "frame"
-            else _build_records_native(records, batch, object_values=requires_object)
-        )
-    else:
-        native = _build_native(values, batch)
-    return BulkResult(values=native, source=source, kind=batch.kind)
-
-
-def _record_fields(
-    value: Any,
-    status: Any,
-    entity_id: Any,
-    confidence: Any,
-    pack_id: Any,
-    query_text: Any,
-) -> dict[str, Any]:
-    """The field names and order shared by record and frame output."""
-    return {
-        "value": value,
-        "status": status,
-        "entity_id": entity_id,
-        "confidence": confidence,
-        "pack_id": pack_id,
-        "query_text": query_text,
-    }
-
-
-def _build_records_native(
-    records: list[dict[str, Any]],
-    batch: _BulkInput,
-    *,
-    object_values: bool,
-) -> Any:
-    if batch.kind == "polars":
+    kinds = {*map(type, values)} - {type(None)}
+    if kinds <= {str}:
+        return _build_native(values, batch, item=str)
+    if not kept and len(kinds) == 1 and kinds != {EntityRecord}:
         import polars as pl
 
-        # A Struct field cannot hold Object values, so retain the entire row.
-        use_object = object_values or _polars_needs_object(
-            row["value"] for row in records
-        )
-        dtype = pl.Object if use_object else None
-        return pl.Series(name=batch.name or "", values=records, dtype=dtype)
-    return _build_native(records, batch)
-
-
-def _frame_columns_from_output(
-    source: list[ResolutionResult],
-    values: list[Any],
-) -> dict[str, list[Any]]:
-    """Build columns directly without allocating a row dict for each value."""
-    col_value: list[Any] = []
-    col_status: list[Any] = []
-    col_entity_id: list[Any] = []
-    col_confidence: list[Any] = []
-    col_pack_id: list[Any] = []
-    col_query_text: list[Any] = []
-    for result, value in zip(source, values, strict=True):
-        col_value.append(value)
-        col_status.append(result.status.value)
-        col_entity_id.append(result.entity_id)
-        col_confidence.append(result.confidence)
-        col_pack_id.append(result.pack_id)
-        col_query_text.append(result.query_text)
-    return _record_fields(
-        col_value,
-        col_status,
-        col_entity_id,
-        col_confidence,
-        col_pack_id,
-        col_query_text,
-    )
-
-
-def _build_frame_native(
-    columns: dict[str, list[Any]],
-    batch: _BulkInput,
-    *,
-    object_values: bool,
-) -> Any:
-    if batch.kind == "pandas":
-        import pandas as pd
-
-        value_column = _pandas_values(columns["value"], batch.index)
-        frame = pd.DataFrame(columns | {"value": value_column}, index=batch.index)
-        # Keep missing strings as None across pandas 2 and 3.
-        for column, values in columns.items():
-            if isinstance(frame[column].dtype, pd.StringDtype):
-                frame[column] = pd.Series(values, index=frame.index, dtype=object)
-        return frame
-
-    import polars as pl
-
-    if object_values or _polars_needs_object(columns["value"]):
-        return pl.DataFrame(columns, schema_overrides={"value": pl.Object})
-    return pl.DataFrame(columns)
-
-
-def _pandas_values(values: list[Any], index: Any) -> Any:
-    """Build a column with a numeric or boolean dtype only when it is lossless.
-
-    A null becomes NaN, which turns whole numbers into floats. Integers that a
-    float cannot hold exactly stay in an object column.
-    """
-    import pandas as pd
-
-    inferred = pd.Series(values, index=index)
-    if inferred.dtype.kind in "biuf" and all(
-        old == new or pd.isna(new) for old, new in zip(values, inferred, strict=True)
-    ):
-        return inferred
-    return pd.Series(values, index=index, dtype=object)
-
-
-def _polars_needs_object(values: Iterable[object]) -> bool:
-    """Detect values Polars would reject or coerce to a different Python type."""
-    first_type = None
-    for value in values:
-        if value is None:
-            continue
-        if isinstance(value, EntityRecord):
-            return True
-        # Older Polars versions infer signed Int64 for Python integers.
-        if isinstance(value, int) and not -(2**63) <= value < 2**63:
-            return True
-        value_type = type(value)
-        if first_type is not None and value_type is not first_type:
-            return True
-        first_type = value_type
-    return False
+        with suppress(TypeError, OverflowError, pl.exceptions.PolarsError):
+            typed = pl.Series(batch.name or "", values)
+            # Polars can round a number, or add keys to a dict.
+            if typed.dtype != pl.Object and typed.to_list() == values:
+                return typed
+    return _build_native(values, batch)
 
 
 def _build_native(

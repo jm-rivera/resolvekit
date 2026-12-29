@@ -23,7 +23,7 @@ REMOVED_OPTIONS = {
         "use capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
     ),
     "default_to": 'use Resolver.to("iso3"), which returns a view with that output',
-    "on_missing": "pass it to Resolver.to()",
+    "on_missing": "pass on_no_value to Resolver.to()",
     "routing_mode": "every loaded domain is searched, and domain= limits a call",
 }
 

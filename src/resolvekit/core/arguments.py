@@ -5,6 +5,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import wraps
 
+# What to write instead of each removed argument of bulk().
+REMOVED_BULK_ARGUMENTS = {
+    "output": (
+        "use bulk(...).unnest() for the columns, and bulk(...).to() for the values"
+    ),
+    "not_found": "use on_no_match",
+    "on_missing": "use on_no_value",
+}
+
 
 def refuse_arguments[**P, T](
     **replacements: str,

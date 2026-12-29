@@ -60,6 +60,9 @@ A code system that no loaded domain has raises `UnknownCodeSystemError`.
 The same text can mean different entities in different rows. This function reads the country of each row:
 
 ```python
+import pandas as pd
+
+
 def government(questions: list[Question]) -> list[list[Match]]:
     answers = []
     for question in questions:
@@ -78,7 +81,7 @@ with Resolver.auto(
 ) as resolver:
     rows = resolver.bulk(
         values=["the government", "the government"],
-        context={"country": ["KE", "GH"]},
+        context={"country": pd.Series(["KE", "GH"])},
     )
     print([row.entity_id for row in rows])  # ['country/KEN', 'country/GHA']
 ```

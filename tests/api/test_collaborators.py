@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from resolvekit.core.api.query.prepare import QueryPreparer
@@ -321,7 +322,9 @@ class TestBulkResolution:
             Resolver(runner=_StubRunner()) as resolver,
             pytest.raises(ValueError, match=r"context\['country'\] length 1 != 2"),
         ):
-            resolver.bulk(values=["Italy", "Germany"], context={"country": ["IT"]})
+            resolver.bulk(
+                values=["Italy", "Germany"], context={"country": pd.Series(["IT"])}
+            )
 
     def test_bulk_retries_after_timeout_then_reuses_success(
         self, monkeypatch: pytest.MonkeyPatch

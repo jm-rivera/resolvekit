@@ -907,9 +907,8 @@ class UnknownOutputError(ValueError, ResolverError):
 class OutputMissingError(ResolverError):
     """An entity (and the whole fallback chain) lacks the requested output.
 
-    Raised at runtime when a scalar resolve() or snap() call exhausts the
-    fallback chain with on_missing='raise', and by ``Group.members`` when a member
-    has no such code.
+    Raised by ``resolve()`` and ``snap()`` for one value, by ``bulk()`` with
+    ``on_no_value="raise"``, and by ``Group.members`` when a member has no such code.
 
     Attributes:
         entity_id: The entity that lacked the output. For a group, the first one.

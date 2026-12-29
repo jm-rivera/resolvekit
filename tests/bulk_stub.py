@@ -1,7 +1,9 @@
 """One row-level backend for tests of bulk presentation and review."""
 
+from functools import partial
 from unittest.mock import MagicMock
 
+from resolvekit import Resolver
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 
 
@@ -24,4 +26,5 @@ def mock_resolver(
     resolver._runner.available_packs = frozenset({"geo"})
     resolver._runner.get_entity.side_effect = (entities_by_id or {}).get
     resolver._resolve_inner.side_effect = decide
+    resolver._hydrate = partial(Resolver._hydrate, resolver)
     return resolver
