@@ -10,9 +10,10 @@ from pydantic import ValidationError
 
 from resolvekit import ResolutionContext, Resolver, ResolverSpec
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
+    ExactMatching,
     ForDomain,
+    FuzzyMatching,
     PreferTypes,
 )
 from resolvekit.core.catalogue import bundle
@@ -52,7 +53,7 @@ def test_saved_recipe_opens():
     recipe = ResolverSpec.model_validate_json((SAVED / "recipe.json").read_bytes())
     assert recipe.capabilities == (
         DefaultMatching(),
-        ForDomain("custom", [ConfidenceThreshold(0.8)]),
+        ForDomain("custom", [FuzzyMatching(), ExactMatching()]),
         PreferTypes(["fund", "company"]),
     )
     with Resolver.from_spec(recipe, inputs=INPUTS) as resolver:

@@ -55,7 +55,7 @@ def parse_observation(
             domain=case._call_domain,
             context=case.context,
             to=None,
-            confidence_threshold=None,
+            min_score=None,
             include_nil=False,
         )
     started = monotonic() if case.timeout is not None else None
@@ -64,7 +64,7 @@ def parse_observation(
         domain=case._call_domain,
         context=case.context,
         to=None,
-        confidence_threshold=case.confidence_threshold,
+        min_score=case.min_score,
         include_nil=True,
         timeout=case.timeout,
         matcher_call=asked.call(case),

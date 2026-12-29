@@ -9,10 +9,10 @@ resolvers over the bundled packs: ``geo``, ``org`` and ``both``.
 Answers, by file:
 
 * ``resolve``: ``[status, entity_id, match_tier, is_spelling_correction,
-  confidence, reason_codes, top_3_candidate_ids]``
+  score, reason_codes, top_3_candidate_ids]``
 * ``suggest``: ``[[entity_id, match_class, fuzzy_score], ...]`` (top 5)
 * ``snap``: the accepted candidate, or ``null``
-* ``parse``: ``[[[start, end, entity_id, status, confidence, corrected], ...],
+* ``parse``: ``[[[start, end, entity_id, status, score, corrected], ...],
   [[start, end, drop_reason], ...]]``
 
 ``resolve`` rows also carry ``expect`` (the entity IDs that are correct) or
@@ -73,7 +73,7 @@ _FIELDS = (
     "entity_id",
     "tier",
     "corrected",
-    "confidence",
+    "score",
     "reasons",
     "candidates",
 )
@@ -107,7 +107,7 @@ def _resolve(resolver: Resolver, row: Row) -> list[Any]:
         result.entity_id,
         result.match_tier.value if result.match_tier else None,
         result.is_spelling_correction,
-        _round(result.confidence),
+        _round(result.score),
         [reason.value for reason in result.reasons],
         [candidate.entity_id for candidate in result.candidates[:3]],
     ]
@@ -135,7 +135,7 @@ def _parse(resolver: Resolver, row: Row) -> list[Any]:
                 e.end,
                 e.entity_id,
                 e.status.value,
-                _round(e.confidence),
+                _round(e.score),
                 e.is_spelling_correction,
             ]
             for e in parsed.entities

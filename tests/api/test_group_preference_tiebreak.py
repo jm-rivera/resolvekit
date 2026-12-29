@@ -132,7 +132,7 @@ def _resolved(entity_id: str = "groups/G7") -> ResolutionResult:
     return ResolutionResult(
         status=ResolutionStatus.RESOLVED,
         entity_id=entity_id,
-        confidence=0.95,
+        score=0.95,
         reasons=[ReasonCode.ACRONYM_MATCH],
     )
 
@@ -154,13 +154,13 @@ def _error() -> ResolutionResult:
 def _group_cand(
     entity_id: str = "groups/G7",
     *,
-    confidence: float = 0.92,
+    score: float = 0.92,
     entity_type: str = "geo.organization",
     pack_id: str = "geo",
 ) -> CandidateSummary:
     return CandidateSummary(
         entity_id=entity_id,
-        confidence=confidence,
+        score=score,
         entity_type=entity_type,
         pack_id=pack_id,
     )
@@ -169,13 +169,13 @@ def _group_cand(
 def _non_group_cand(
     entity_id: str = "region/SomeRegion",
     *,
-    confidence: float = 0.91,
+    score: float = 0.91,
     entity_type: str = "geo.region",
     pack_id: str = "geo",
 ) -> CandidateSummary:
     return CandidateSummary(
         entity_id=entity_id,
-        confidence=confidence,
+        score=score,
         entity_type=entity_type,
         pack_id=pack_id,
     )
@@ -186,8 +186,8 @@ def _make_group_api() -> GroupAPI:
 
 
 def test_rule_fires_when_unique_group_in_top_two() -> None:
-    group = _group_cand(confidence=0.92)
-    other = _non_group_cand(confidence=0.91)
+    group = _group_cand(score=0.92)
+    other = _non_group_cand(score=0.91)
     result = _ambiguous([group, other])
 
     group_api = _make_group_api()
@@ -195,15 +195,15 @@ def test_rule_fires_when_unique_group_in_top_two() -> None:
 
     assert out.is_resolved
     assert out.entity_id == group.entity_id
-    assert out.confidence == group.confidence
+    assert out.score == group.score
     assert out.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
     assert out.match_tier is None
     assert out.candidates == result.candidates
 
 
 def test_rule_fires_when_group_at_rank_two() -> None:
-    other = _non_group_cand(confidence=0.93)
-    group = _group_cand(confidence=0.91)
+    other = _non_group_cand(score=0.93)
+    group = _group_cand(score=0.91)
     result = _ambiguous([other, group])
 
     group_api = _make_group_api()
@@ -211,8 +211,8 @@ def test_rule_fires_when_group_at_rank_two() -> None:
 
     assert out.is_resolved
     assert out.entity_id == group.entity_id
-    # The confidence comes from the group at rank 2.
-    assert out.confidence == group.confidence
+    # The score comes from the group at rank 2.
+    assert out.score == group.score
     assert out.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
     assert out.match_tier is None
 
@@ -222,9 +222,9 @@ def test_rule_fires_when_group_at_rank_two() -> None:
 
 
 def test_rule_no_op_when_group_at_rank_three() -> None:
-    other1 = _non_group_cand("region/A", confidence=0.93)
-    other2 = _non_group_cand("region/B", confidence=0.90)
-    group = _group_cand(confidence=0.85)
+    other1 = _non_group_cand("region/A", score=0.93)
+    other2 = _non_group_cand("region/B", score=0.90)
+    group = _group_cand(score=0.85)
     result = _ambiguous([other1, other2, group])
 
     group_api = _make_group_api()
@@ -235,10 +235,8 @@ def test_rule_no_op_when_group_at_rank_three() -> None:
 
 
 def test_rule_no_op_when_two_groups_tied_at_top() -> None:
-    group1 = _group_cand("groups/G7", confidence=0.92, entity_type="geo.organization")
-    group2 = _group_cand(
-        "groups/G20", confidence=0.91, entity_type="geo.continental_union"
-    )
+    group1 = _group_cand("groups/G7", score=0.92, entity_type="geo.organization")
+    group2 = _group_cand("groups/G20", score=0.91, entity_type="geo.continental_union")
     result = _ambiguous([group1, group2])
 
     group_api = _make_group_api()
@@ -248,8 +246,8 @@ def test_rule_no_op_when_two_groups_tied_at_top() -> None:
 
 
 def test_rule_no_op_when_zero_groups() -> None:
-    other1 = _non_group_cand("region/A", confidence=0.93)
-    other2 = _non_group_cand("region/B", confidence=0.91)
+    other1 = _non_group_cand("region/A", score=0.93)
+    other2 = _non_group_cand("region/B", score=0.91)
     result = _ambiguous([other1, other2])
 
     group_api = _make_group_api()
@@ -286,10 +284,10 @@ def test_rule_consults_pack_metadata_per_candidate() -> None:
     """
     # geo declares "geo.organization" as a group type, so the rule fires.
     geo_group = _group_cand(
-        "groups/G7", confidence=0.92, entity_type="geo.organization", pack_id="geo"
+        "groups/G7", score=0.92, entity_type="geo.organization", pack_id="geo"
     )
     org_region = _non_group_cand(
-        "org/SomeOrg", confidence=0.90, entity_type="org.ngo", pack_id="org"
+        "org/SomeOrg", score=0.90, entity_type="org.ngo", pack_id="org"
     )
     result_a = _ambiguous([geo_group, org_region])
 
@@ -302,7 +300,7 @@ def test_rule_consults_pack_metadata_per_candidate() -> None:
     # The same entity_type in the org pack, whose group_entity_types is empty.
     org_group = _group_cand(
         "org/G7Alias",
-        confidence=0.92,
+        score=0.92,
         entity_type="geo.organization",
         pack_id="org",
     )
@@ -327,7 +325,7 @@ def test_a_failed_lookup_raises_resolution_error() -> None:
 
 
 def test_rule_no_op_when_single_candidate() -> None:
-    single = _group_cand(confidence=0.92)
+    single = _group_cand(score=0.92)
     result = _ambiguous([single])
 
     group_api = _make_group_api()

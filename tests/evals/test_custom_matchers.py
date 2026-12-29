@@ -7,11 +7,11 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     Match,
     Matcher,
+    PreferTypes,
     Question,
 )
 from resolvekit.core.engine.multi_runner import MultiPackRunner
@@ -108,7 +108,7 @@ def test_comparison_shares_the_answers_of_one_matcher_object(register, matcher):
     )
     with (
         opened(matcher) as baseline,
-        opened(matcher, ExactMatching(), ConfidenceThreshold(0.5)) as candidate,
+        opened(matcher, ExactMatching()) as candidate,
         candidate.snapshot() as snapshot,
         opened(replace(matcher, version="2")) as other,
     ):
@@ -283,7 +283,7 @@ def test_mentions_of_all_parse_cases_share_batches():
     options = [
         {},
         {"domain": "custom"},
-        {"confidence_threshold": 0.5},
+        {"min_score": 0.5},
         {"context": {"entity_types": ["custom"]}},
     ]
     cases = [
@@ -351,7 +351,7 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
     selection = [DefaultMatching(), guess]
     with (
         Resolver.auto(domains=["org"], warm=False, capabilities=selection) as baseline,
-        baseline.variant(capabilities=[*selection, ConfidenceThreshold(0.6)]) as other,
+        baseline.variant(capabilities=[*selection, PreferTypes("org.agency")]) as other,
     ):
         comparison = dataset.compare(baseline=baseline, candidate=other)
     assert calls == [["FK", "AG"]]

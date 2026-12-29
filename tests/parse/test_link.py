@@ -114,7 +114,7 @@ def test_short_input_unlocked_with_entity_type_hint(
         hit_upper,
         backend=geo_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -127,7 +127,7 @@ def test_short_input_unlocked_with_entity_type_hint(
         hit_lower,
         backend=geo_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -148,7 +148,7 @@ def test_short_input_blocked_when_no_entity_ids_in_payload(
         hit,
         backend=geo_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -181,7 +181,7 @@ def test_resolve_one_called_with_entity_types_context(geo_resolver: Resolver) ->
         hit,
         backend=adapter,
         base_context=context,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -207,7 +207,7 @@ def test_nil_surfacing_appear_only_with_include_nil(
         hit,
         backend=geo_backend,
         base_context=context,
-        confidence_threshold=0.9999,
+        min_score=0.9999,
         ctx_cache={},
         include_nil=True,
     )
@@ -215,7 +215,7 @@ def test_nil_surfacing_appear_only_with_include_nil(
         hit,
         backend=geo_backend,
         base_context=context,
-        confidence_threshold=0.9999,
+        min_score=0.9999,
         ctx_cache={},
         include_nil=False,
     )
@@ -229,8 +229,8 @@ def test_nil_surfacing_appear_only_with_include_nil(
         assert outcome_drop.reason in {"below_threshold", "sentinel", "short_input"}
 
 
-def test_near_miss_confidence_is_float(geo_backend: _ResolverAdapter) -> None:
-    """When the engine finds candidates but rejects on threshold, confidence is a float."""
+def test_near_miss_score_is_float(geo_backend: _ResolverAdapter) -> None:
+    """When the engine finds candidates but rejects on threshold, score is a float."""
     from resolvekit.core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
@@ -241,17 +241,17 @@ def test_near_miss_confidence_is_float(geo_backend: _ResolverAdapter) -> None:
         hit,
         backend=geo_backend,
         base_context=context,
-        confidence_threshold=0.9999,
+        min_score=0.9999,
         ctx_cache={},
         include_nil=True,
     )
     if (
         isinstance(outcome, _LinkedSpan)
         and outcome.status == ResolutionStatus.NO_MATCH
-        and outcome.confidence is not None
+        and outcome.score is not None
     ):
-        assert isinstance(outcome.confidence, float)
-        assert 0.0 <= outcome.confidence <= 1.0
+        assert isinstance(outcome.score, float)
+        assert 0.0 <= outcome.score <= 1.0
 
 
 def test_sentinel_blocked_surface_drops(geo_backend: _ResolverAdapter) -> None:
@@ -262,7 +262,7 @@ def test_sentinel_blocked_surface_drops(geo_backend: _ResolverAdapter) -> None:
         hit,
         backend=geo_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -278,7 +278,7 @@ def test_null_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> None:
         hit,
         backend=geo_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -293,7 +293,7 @@ def test_unknown_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> Non
         hit,
         backend=geo_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -313,7 +313,7 @@ def test_explain_survives_on_resolved_span(geo_backend: _ResolverAdapter) -> Non
         hit,
         backend=geo_backend,
         base_context=context,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -339,7 +339,7 @@ def test_explain_weakref_is_live_resolver(geo_backend: _ResolverAdapter) -> None
         hit,
         backend=geo_backend,
         base_context=context,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -512,7 +512,7 @@ def test_continent_excluded(continent_backend: _ResolverAdapter) -> None:
         hit,
         backend=continent_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -533,7 +533,7 @@ def test_country_span_untouched(continent_backend: _ResolverAdapter) -> None:
         hit,
         backend=continent_backend,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
