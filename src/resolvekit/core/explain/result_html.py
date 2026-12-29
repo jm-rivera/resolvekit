@@ -134,18 +134,32 @@ def refinement_hint(result: ResolutionResult) -> str | None:
     return None
 
 
+def _code_system_lines(result: ResolutionResult) -> str | None:
+    """Return one ``from_system=`` call for each candidate that owns the text."""
+    from resolvekit.core.errors import separating_code_systems
+
+    return (
+        "\n    ".join(
+            f"resolvekit.resolve(text={result.query_text!r}, from_system={system!r})"
+            for system in separating_code_systems(result.candidates)
+        )
+        or None
+    )
+
+
 def disambiguate_hint(result: ResolutionResult) -> str | None:
     """Return a runnable disambiguation hint when query_text is available.
 
-    One ``resolve()`` call for each candidate canonical name comes first, because
-    a type filter can narrow to an outlier. A type filter is offered only if it
-    leaves one candidate.
+    A code that belongs to several entities needs its code system. Otherwise, one
+    ``resolve()`` call for each candidate canonical name comes first, because a type
+    filter can narrow to an outlier. A type filter is offered only if it leaves one
+    candidate.
     """
     from resolvekit.core.errors import _single_candidate_type
 
     if result.query_text is None:
         return None
-    lines = did_you_mean_lines(result)
+    lines = _code_system_lines(result) or did_you_mean_lines(result)
     if lines is not None:
         return lines
     disambiguating_type = _single_candidate_type(result.candidates)
