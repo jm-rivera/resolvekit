@@ -695,7 +695,9 @@ def test_error_result_does_not_keep_the_resolver_alive(monkeypatch):
             inner.__cause__ = outer  # A cycle must not hang the call.
             raise outer from inner
 
-    resolver = Resolver.from_records([{"name": "Copper Finch"}], name="name")
+    resolver = Resolver.from_records(
+        [{"name": "Copper Finch"}], name="name", warm=False
+    )
     with monkeypatch.context() as patch:
         patch.setattr(SQLiteEntityStore, "lookup_name_exact", fail)
         try:
