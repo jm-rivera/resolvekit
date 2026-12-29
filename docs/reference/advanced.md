@@ -19,4 +19,4 @@ These modules are for building and calibrating your own data packs and evaluatin
 
 [Module-level API](api.md) — The convenience functions (`rk.resolve`, `rk.bulk`, `rk.entity`, etc.) for day-to-day resolution without touching builder or calibration.
 
-[Confidence and calibration](../explanation/confidence.md) — How scores are produced, what the calibrator parameters mean, and why confidence is pack-specific.
+[Scores](../explanation/scores.md) — How scores are produced, what the calibrator parameters mean, and why they are specific to a pack.

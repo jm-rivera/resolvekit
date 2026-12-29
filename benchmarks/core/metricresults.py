@@ -62,7 +62,7 @@ class ReliabilityBin:
     lower: float
     upper: float
     count: int
-    mean_confidence: float
+    mean_score: float
     observed_accuracy: float
 
 
@@ -70,7 +70,7 @@ class ReliabilityBin:
 class CalibrationResult:
     """Return type of ``calibration_metrics``."""
 
-    n_with_confidence: int
+    n_with_score: int
     ece: float | None
     brier: float | None
     reliability_bins: tuple[ReliabilityBin, ...]

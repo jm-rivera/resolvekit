@@ -200,13 +200,13 @@ def latency_metrics(*, latencies_ms: list[float]) -> LatencyResult:
 
 
 def calibration_metrics(*, observations: list[Observation]) -> CalibrationResult:
-    with_conf = [obs for obs in observations if obs.response.confidence is not None]
-    n = len(with_conf)
+    scored = [obs for obs in observations if obs.response.score is not None]
+    n = len(scored)
 
     bin_edges = [(i / 10.0, (i + 1) / 10.0) for i in range(10)]
     lower_vals = [lower for lower, _ in bin_edges]
     upper_vals = [upper for _, upper in bin_edges]
-    conf_sums = [0.0] * 10
+    score_sums = [0.0] * 10
     correct_sums = [0.0] * 10
     counts = [0] * 10
 
@@ -216,13 +216,13 @@ def calibration_metrics(*, observations: list[Observation]) -> CalibrationResult
                 lower=lower_vals[i],
                 upper=upper_vals[i],
                 count=0,
-                mean_confidence=0.0,
+                mean_score=0.0,
                 observed_accuracy=0.0,
             )
             for i in range(10)
         )
         return CalibrationResult(
-            n_with_confidence=0,
+            n_with_score=0,
             ece=None,
             brier=None,
             reliability_bins=bins,
@@ -230,14 +230,14 @@ def calibration_metrics(*, observations: list[Observation]) -> CalibrationResult
 
     brier_sum = 0.0
 
-    for obs in with_conf:
+    for obs in scored:
         query, response = obs.query, obs.response
-        confidence = float(response.confidence or 0.0)
-        confidence_clamped = max(0.0, min(1.0, confidence))
+        score = float(response.score or 0.0)
+        clamped = max(0.0, min(1.0, score))
         correct = 1.0 if is_row_correct(query, response) else 0.0
-        brier_sum += (confidence_clamped - correct) ** 2
-        index = min(int(confidence_clamped * 10), 9)
-        conf_sums[index] += confidence_clamped
+        brier_sum += (clamped - correct) ** 2
+        index = min(int(clamped * 10), 9)
+        score_sums[index] += clamped
         correct_sums[index] += correct
         counts[index] += 1
 
@@ -246,7 +246,7 @@ def calibration_metrics(*, observations: list[Observation]) -> CalibrationResult
             lower=lower_vals[i],
             upper=upper_vals[i],
             count=counts[i],
-            mean_confidence=conf_sums[i] / counts[i] if counts[i] > 0 else 0.0,
+            mean_score=score_sums[i] / counts[i] if counts[i] > 0 else 0.0,
             observed_accuracy=correct_sums[i] / counts[i] if counts[i] > 0 else 0.0,
         )
         for i in range(10)
@@ -254,7 +254,7 @@ def calibration_metrics(*, observations: list[Observation]) -> CalibrationResult
 
     if n < 20:
         return CalibrationResult(
-            n_with_confidence=n,
+            n_with_score=n,
             ece=None,
             brier=None,
             reliability_bins=bins,
@@ -264,12 +264,12 @@ def calibration_metrics(*, observations: list[Observation]) -> CalibrationResult
     for idx, count in enumerate(counts):
         if count == 0:
             continue
-        mean_conf = conf_sums[idx] / count
+        mean_score = score_sums[idx] / count
         obs_acc = correct_sums[idx] / count
-        ece += (count / n) * abs(mean_conf - obs_acc)
+        ece += (count / n) * abs(mean_score - obs_acc)
 
     return CalibrationResult(
-        n_with_confidence=n,
+        n_with_score=n,
         ece=ece,
         brier=brier_sum / n,
         reliability_bins=bins,

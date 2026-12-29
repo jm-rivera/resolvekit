@@ -102,8 +102,8 @@ def test_snap_skips_an_implausible_leader():
     from resolvekit.core.api.search.snap import _snap_dispatch
     from resolvekit.core.model import CandidateSummary, MatchTier
 
-    leader = CandidateSummary(entity_id="x/a", confidence=0.9, match_tier=MatchTier.FTS)
-    second = CandidateSummary(entity_id="x/b", confidence=0.8, match_tier=MatchTier.FTS)
+    leader = CandidateSummary(entity_id="x/a", score=0.9, match_tier=MatchTier.FTS)
+    second = CandidateSummary(entity_id="x/b", score=0.8, match_tier=MatchTier.FTS)
     resolver = MagicMock()
     resolver._search_internal.side_effect = (
         lambda *_, top_k, allowed_identities=None, **__: (
@@ -178,7 +178,7 @@ def test_diagnostics_search_keeps_parent_country():
         }
 
 
-def _candidate(entity_id, tier, confidence):
+def _candidate(entity_id, tier, score):
     from resolvekit.core.model import (
         Candidate,
         CandidateEvidence,
@@ -191,20 +191,20 @@ def _candidate(entity_id, tier, confidence):
         sources=[
             CandidateEvidence(entity_id=entity_id, source_name="test", match_tier=tier)
         ],
-        retrieval=RetrievalSummary(best_source="test", best_raw_score=confidence),
-        scores=ScoreSummary(raw_score=confidence, calibrated_score=confidence),
+        retrieval=RetrievalSummary(best_source="test", best_raw_score=score),
+        scores=ScoreSummary(raw_score=score, calibrated_score=score),
     )
 
 
-def test_ranked_packs_merge_by_tier_then_normalized_confidence():
-    from resolvekit.core.engine.interfaces import ConfidenceBand, PipelineResult
+def test_ranked_packs_merge_by_tier_then_normalized_score():
+    from resolvekit.core.engine.interfaces import PipelineResult, ScoreBand
     from resolvekit.core.model import MatchTier, ResolutionResult, ResolutionStatus
     from tests.conftest import MockEntityStore
 
     runner = _two_pack_runner(MockEntityStore(), MockEntityStore())
-    runner._confidence_bands = {
-        "geo": ConfidenceBand(0.95, 0.9, 0.5),
-        "org": ConfidenceBand(0.6, 0.4, 0.2),
+    runner._score_bands = {
+        "geo": ScoreBand(0.95, 0.9, 0.5),
+        "org": ScoreBand(0.6, 0.4, 0.2),
     }
 
     def answer(pack, *candidates):

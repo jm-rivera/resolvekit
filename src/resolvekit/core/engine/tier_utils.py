@@ -56,7 +56,7 @@ def match_tier_rank(tier: MatchTier | None) -> int:
 def match_strength(tier: MatchTier | None, *, corrected: bool) -> int:
     """Rank a match by its reported tier for comparison across packs.
 
-    A spelling correction ranks with full-text search in every pack, so confidence
+    A spelling correction ranks with full-text search in every pack, so score
     decides between the two. Any code, name or acronym as typed is stronger.
     """
     return match_tier_rank(MatchTier.FTS if corrected else tier)
@@ -297,7 +297,7 @@ def build_candidate_summary(
 
     return CandidateSummary(
         entity_id=candidate.entity_id,
-        confidence=candidate.scores.calibrated_score,
+        score=candidate.scores.calibrated_score,
         match_tier=candidate_reported_tier(candidate),
         top_evidence=tuple(top_evidence),
         key_features=key_features,

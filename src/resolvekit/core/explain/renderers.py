@@ -85,8 +85,8 @@ class TextRenderer(ScorecardRenderer):
         if scorecard.status != ResolutionStatus.RESOLVED:
             return
         lines.append(f"Entity: {scorecard.entity_id}")
-        if scorecard.confidence is not None:
-            lines.append(f"Confidence: {scorecard.confidence * 100:.1f}%")
+        if scorecard.score is not None:
+            lines.append(f"Score: {scorecard.score * 100:.1f}%")
 
     def _render_alternatives(self, scorecard: Scorecard, lines: list[str]) -> None:
         """Render alternatives section."""
@@ -96,12 +96,10 @@ class TextRenderer(ScorecardRenderer):
         lines.append(f"Alternatives ({len(scorecard.alternatives)}):")
         lines.append("-" * 40)
         for alt in scorecard.alternatives:
-            conf_str = (
-                f" (confidence: {alt.confidence * 100:.1f}%)"
-                if alt.confidence is not None
-                else ""
+            score_str = (
+                f" (score: {alt.score * 100:.1f}%)" if alt.score is not None else ""
             )
-            lines.append(f"  {alt.rank}. {alt.entity_id}{conf_str}")
+            lines.append(f"  {alt.rank}. {alt.entity_id}{score_str}")
 
     def _render_trace_events(self, scorecard: Scorecard, lines: list[str]) -> None:
         """Render trace events section."""
@@ -207,8 +205,8 @@ class MarkdownRenderer(ScorecardRenderer):
 
         if scorecard.status == ResolutionStatus.RESOLVED:
             lines.append(f"**Entity:** `{scorecard.entity_id}`")
-            if scorecard.confidence is not None:
-                lines.append(f"**Confidence:** {scorecard.confidence * 100:.1f}%")
+            if scorecard.score is not None:
+                lines.append(f"**Score:** {scorecard.score * 100:.1f}%")
         if scorecard.reasons:
             reasons_str = ", ".join(f"`{r}`" for r in scorecard.reasons)
             lines.append(f"**Reasons:** {reasons_str}")
@@ -241,15 +239,11 @@ class MarkdownRenderer(ScorecardRenderer):
         if scorecard.alternatives:
             lines.append(f"## Alternatives ({len(scorecard.alternatives)})")
             lines.append("")
-            lines.append("| Rank | Entity | Confidence |")
+            lines.append("| Rank | Entity | Score |")
             lines.append("|------|--------|------------|")
             for alt in scorecard.alternatives:
-                conf_str = (
-                    f"{alt.confidence * 100:.1f}%"
-                    if alt.confidence is not None
-                    else "-"
-                )
-                lines.append(f"| {alt.rank} | `{alt.entity_id}` | {conf_str} |")
+                score_str = f"{alt.score * 100:.1f}%" if alt.score is not None else "-"
+                lines.append(f"| {alt.rank} | `{alt.entity_id}` | {score_str} |")
             lines.append("")
 
         if scorecard.trace_events:

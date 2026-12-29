@@ -5,7 +5,6 @@ from itertools import permutations
 import pytest
 
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -23,10 +22,8 @@ _DOMAINS = {
 }
 
 
-def test_mixed_default_preserves_pack_order_and_policy():
-    compiled = compile_capabilities(
-        (DefaultMatching(), ConfidenceThreshold(1)), _DOMAINS
-    )
+def test_mixed_default_preserves_pack_order():
+    compiled = compile_capabilities((DefaultMatching(),), _DOMAINS)
     geo = GeoPack(plan=compiled.plans["geo"], symspell_dict_paths_large=["unused.dict"])
     org = OrgPack(plan=compiled.plans["org"])
     assert [source.name for source in geo.sources] == [
@@ -52,7 +49,7 @@ def test_mixed_default_preserves_pack_order_and_policy():
     ]
     profile = compiled.profile_for({"geo": geo, "org": org})
     geo_profile = profile.for_domain("geo")
-    assert geo_profile.confidence_threshold == 1
+    assert geo_profile.threshold == 0.7
     assert "exact code" in (geo_profile.early_accept or "")
     assert geo_profile.fuzzy_retrieval.availability == "partial"
     assert profile.for_domain("org").early_accept is None
@@ -138,26 +135,19 @@ def test_overridden_full_text_search_needs_no_index():
 def test_later_rule_wins_and_a_scoped_one_beats_a_global_one():
     compiled = compile_capabilities(
         (
-            ConfidenceThreshold(0.5),
             PreferTypes("org.a"),
-            ForDomain("org", [ConfidenceThreshold(0.6), PreferTypes("org.b")]),
-            ForDomain("org", [ConfidenceThreshold(0.7), PreferTypes("org.c")]),
-            ConfidenceThreshold(0.8),
+            ForDomain("org", [PreferTypes("org.b")]),
+            ForDomain("org", [PreferTypes("org.c")]),
             PreferTypes(["org.e", "org.d"]),
         ),
         _DOMAINS,
     )
     geo, org = map(compiled.profile.for_domain, ("geo", "org"))
-    assert (geo.confidence_threshold, org.confidence_threshold) == (0.8, 0.7)
     assert geo.preferred_types == ("org.d", "org.e")
-    assert geo.preference_declaration == "capabilities[5] → PreferTypes"
+    assert geo.preference_declaration == "capabilities[3] → PreferTypes"
     assert org.preferred_types == ("org.c",)
     assert org.preference_declaration == (
-        "capabilities[3] → ForDomain('org') → capabilities[1] → PreferTypes"
-    )
-    assert (compiled.plans["geo"].threshold, compiled.plans["org"].threshold) == (
-        0.8,
-        0.7,
+        "capabilities[2] → ForDomain('org') → capabilities[0] → PreferTypes"
     )
 
 

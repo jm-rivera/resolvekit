@@ -45,7 +45,7 @@ class _StubRunner:
         return ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id=f"entity/{query.raw_text}",
-            confidence=0.9,
+            score=0.9,
             reasons=[ReasonCode.FTS_MATCH],
             query_text=query.raw_text,
         )
@@ -62,7 +62,7 @@ class _StubRunner:
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id=f"entity/{query.raw_text}",
-            confidence=0.9,
+            score=0.9,
             reasons=[ReasonCode.FTS_MATCH],
             query_text=query.raw_text,
         )

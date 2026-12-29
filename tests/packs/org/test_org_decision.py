@@ -207,7 +207,7 @@ class TestOrgDecisionPolicy:
         result = policy.decide(query, ResolutionContext(), candidates, NullTraceSink())
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons
 
 
 class TestOrgDecisionGapBoundaries:

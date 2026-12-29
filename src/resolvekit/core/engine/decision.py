@@ -39,7 +39,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
     duplicating the threshold/gap dispatch loop.
 
     Args:
-        confidence_threshold: Minimum calibrated score to consider RESOLVED.
+        score_threshold: Minimum calibrated score to consider RESOLVED.
         min_gap: Minimum gap between top-1 and top-2 scores to consider a
             clear winner.
         gap_inclusive: When True, the clear-winner branch uses ``>=``; the
@@ -52,12 +52,12 @@ class ThresholdDecisionPolicy(DecisionPolicy):
     def __init__(
         self,
         *,
-        confidence_threshold: float,
+        score_threshold: float,
         min_gap: float,
         gap_inclusive: bool = False,
         max_candidates: int = DEFAULT_TOP_K_RESULTS,
     ) -> None:
-        self._confidence_threshold = confidence_threshold
+        self._score_threshold = score_threshold
         self._min_gap = min_gap
         self._gap_inclusive = gap_inclusive
         self._max_candidates = max_candidates
@@ -77,7 +77,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         2. Candidates are sorted by calibrated score, highest first.
         3. A reason from ``_early_accept`` gives RESOLVED.
         4. A top score below the threshold gives NO_MATCH with
-           BELOW_CONFIDENCE_THRESHOLD.
+           BELOW_THRESHOLD.
         5. A single candidate, or a clear gap over the second, gives RESOLVED with
            the reason from ``_resolved_reason``. A clear gap is at least the
            effective gap when ``gap_inclusive``, and larger than it otherwise.
@@ -103,12 +103,12 @@ class ThresholdDecisionPolicy(DecisionPolicy):
             return result
 
         # The score tells a near miss apart from a query with no candidates.
-        if top_score < self._confidence_threshold:
+        if top_score < self._score_threshold:
             result = ResolutionResult(
                 status=ResolutionStatus.NO_MATCH,
-                confidence=top_score,
+                score=top_score,
                 candidates=self._make_summaries(candidates),
-                reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
+                reasons=(ReasonCode.BELOW_THRESHOLD,),
             )
             emit_decision(trace, result.status)
             return result
@@ -149,22 +149,13 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         return None
 
     @property
-    def confidence_threshold(self) -> float:
+    def score_threshold(self) -> float:
         """Minimum calibrated score for a RESOLVED result.
 
         Scores below this value produce NO_MATCH with the calibrated score
         attached so callers can distinguish near-misses from true no-candidates.
         """
-        return self._confidence_threshold
-
-    @confidence_threshold.setter
-    def confidence_threshold(self, value: float) -> None:
-        """Override the confidence threshold after construction.
-
-        Args:
-            value: New threshold in [0, 1].
-        """
-        self._confidence_threshold = value
+        return self._score_threshold
 
     def _early_accept(
         self, top: Candidate, all_candidates: list[Candidate]
@@ -207,7 +198,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         return ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id=top.entity_id,
-            confidence=top.scores.calibrated_score,
+            score=top.scores.calibrated_score,
             candidates=self._make_summaries(all_candidates),
             reasons=(reason,),
         )

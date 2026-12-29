@@ -223,7 +223,7 @@ def _verdict(result) -> tuple:
         result.status,
         result.entity_id,
         result.is_spelling_correction,
-        [(c.entity_id, c.confidence) for c in result.candidates],
+        [(c.entity_id, c.score) for c in result.candidates],
     )
 
 

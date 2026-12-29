@@ -49,7 +49,7 @@ def test_calibrated_cross_pack_group_winner_retains_score(tmp_path, monkeypatch)
         result = mixed.resolve("European Union", domain=domains)
         assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
         assert result.entity_id == expected.entity_id
-        assert result.confidence == pytest.approx(probability)
+        assert result.score == pytest.approx(probability)
         report = Dataset(
             cases=[Case("European Union", domain=domains, expected=expected)]
         ).evaluate(mixed)

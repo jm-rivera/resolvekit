@@ -49,7 +49,7 @@ class TestCustomFuzzyRetrieval:
         r = resolver.resolve("Andean Watr Trust")
         assert r.status == ResolutionStatus.RESOLVED, r
         assert r.entity_id == "custom/A5", r
-        assert r.confidence is not None and r.confidence >= 0.7, r
+        assert r.score is not None and r.score >= 0.7, r
 
     def test_degenerate_inputs_abstain(self, resolver: Resolver) -> None:
         for q in ["NA", "#N/A", "--", "x", "ab"]:
@@ -67,15 +67,15 @@ class TestCustomFuzzyRetrieval:
         r = resolver.resolve("AWT")
         assert r.status == ResolutionStatus.RESOLVED, r
         assert r.entity_id == "custom/A5", r
-        assert r.confidence is not None and r.confidence >= 0.9, (
-            f"Expected exact-code confidence ≥ 0.9, got {r.confidence}"
+        assert r.score is not None and r.score >= 0.9, (
+            f"Expected exact-code score ≥ 0.9, got {r.score}"
         )
 
     def test_exact_still_exact(self, resolver: Resolver) -> None:
         r = resolver.resolve("Andean Water Trust")
         assert r.status == ResolutionStatus.RESOLVED, r
         assert r.entity_id == "custom/A5", r
-        assert r.confidence is not None and r.confidence >= 0.9, r
+        assert r.score is not None and r.score >= 0.9, r
 
     def test_new_source_surfaces(self, resolver: Resolver) -> None:
         """``custom_fuzzy_retrieval`` is among the sources of a candidate."""

@@ -10,11 +10,11 @@ from pydantic import ValidationError
 from resolvekit import ResolverSpec
 from resolvekit.capabilities import (
     Capability,
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
     FullTextSearch,
+    PreferTypes,
 )
 
 
@@ -24,7 +24,7 @@ class _CustomMatching(ExactMatching):
 
 def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
     modules = ["geo.countries", "geo.continents"]
-    capabilities = [DefaultMatching(), ConfidenceThreshold(0)]
+    capabilities = [DefaultMatching(), PreferTypes("geo.country")]
     spec = ResolverSpec(
         module_ids=modules,
         capabilities=capabilities,
@@ -36,7 +36,7 @@ def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
 
     assert spec.source == "modules"
     assert spec.module_ids == ("geo.countries", "geo.continents")
-    assert spec.capabilities == (DefaultMatching(), ConfidenceThreshold(0))
+    assert spec.capabilities == (DefaultMatching(), PreferTypes("geo.country"))
     data = json.loads(spec.model_dump_json())
     assert data["source"] == "modules"
     assert data["module_ids"] == ["geo.countries", "geo.continents"]
@@ -44,7 +44,7 @@ def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
     assert data["cache_size"] == 0
     assert data["capabilities"] == [
         {"type": "default_matching"},
-        {"type": "confidence_threshold", "value": 0.0},
+        {"type": "prefer_types", "types": ["geo.country"]},
     ]
     assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
     assert ResolverSpec.model_validate(data) == spec
@@ -117,7 +117,7 @@ def test_wire_mapping_needs_a_source_only_as_json() -> None:
 def test_every_dump_records_the_version_and_types(options: dict[str, bool]) -> None:
     spec = ResolverSpec(
         source="auto",
-        capabilities=[ExactMatching(), ForDomain("geo", [ConfidenceThreshold(0)])],
+        capabilities=[ExactMatching(), ForDomain("geo", [PreferTypes("geo.country")])],
         warm=False,
     )
     assert spec.model_dump(**options)["version"] == 1
@@ -135,7 +135,7 @@ def test_every_dump_records_the_version_and_types(options: dict[str, bool]) -> N
         '{"version":1,"module_ids":["geo.countries"]}',
         '{"version":2,"source":"auto"}',
         '{"version":1,"source":"auto","capabilities":[{"type":"unknown"}]}',
-        '{"version":1,"source":"auto","capabilities":[{"type":"confidence_threshold","value":NaN}]}',
+        '{"version":1,"source":"auto","capabilities":[{"type":"matcher","name":"m","evidence":"inexact","accept_from":NaN}]}',
         '{"version":1,"source":"auto","capabilities":null}',
         '{"version":1,"source":"auto","capabilities":[]}',
     ],
@@ -149,10 +149,9 @@ def test_schema_describes_required_selection_and_capability_tags() -> None:
     schema = ResolverSpec.model_json_schema()
     assert schema["required"] == ["source"]
     assert schema["properties"]["version"]["const"] == 1
-    assert "confidence_threshold" not in schema["properties"]
     assert "module_ids" in schema["oneOf"][2]["required"]
     assert "exact_matching" in json.dumps(schema["properties"]["capabilities"])
     assert schema["properties"]["capabilities"]["type"] == "array"
     assert schema["properties"]["capabilities"]["minItems"] == 1
-    assert schema["$defs"]["ConfidenceThreshold"]["required"] == ["type", "value"]
+    assert schema["$defs"]["PreferTypes"]["required"] == ["type", "types"]
     assert r"\S" in repr(schema["properties"]["datapack_paths"])

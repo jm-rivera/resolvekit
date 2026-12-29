@@ -39,7 +39,7 @@ class _FakeBackend:
         return ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.95,
+            score=0.95,
             reasons=[ReasonCode.FTS_MATCH],
             query_text=query.raw_text,
         )
@@ -55,7 +55,7 @@ class _FakeBackend:
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.95,
+            score=0.95,
             reasons=[ReasonCode.FTS_MATCH],
             query_text=query.raw_text,
         )
@@ -271,13 +271,13 @@ class _AmbiguousGroupBackend(_FakeBackend):
             candidates=[
                 CandidateSummary(
                     entity_id="group/EU",
-                    confidence=0.80,
+                    score=0.80,
                     entity_type="geo.group",
                     pack_id="geo",
                 ),
                 CandidateSummary(
                     entity_id="country/FRA",
-                    confidence=0.79,
+                    score=0.79,
                     entity_type="geo.country",
                     pack_id="geo",
                 ),
