@@ -1,4 +1,4 @@
-"""StoreView — multi-store data-access union helper.
+"""StoreView, a union of reads over several stores.
 
 Wraps an ordered list of ``(pack_id, store)`` pairs and provides the store-read
 accessors shared by PipelineRunner (single pair) and MultiPackRunner (multi
@@ -27,10 +27,6 @@ class StoreView:
         self._relation_type_index: list[frozenset[str] | None] = [
             store.relation_types() for _, store in self._stores
         ]
-
-    # ------------------------------------------------------------------
-    # Entity fetch — first non-None wins; no dedup needed
-    # ------------------------------------------------------------------
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         """Return the first EntityRecord found for *entity_id*, or None."""
@@ -89,10 +85,6 @@ class StoreView:
             codes.update(store.codes_by_id(held, system))
             remaining = remaining - held
         return codes
-
-    # ------------------------------------------------------------------
-    # Lookups — dedup by entity_id, preserve first-seen order
-    # ------------------------------------------------------------------
 
     def lookup_code(
         self,
@@ -159,10 +151,6 @@ class StoreView:
                     seen.add(eid)
                     result.append((pack_id, eid))
         return result
-
-    # ------------------------------------------------------------------
-    # Relations — dedup / union across all stores
-    # ------------------------------------------------------------------
 
     def get_reverse_relations(
         self,
@@ -231,10 +219,6 @@ class StoreView:
                 continue
             result.update(store.get_relations_as_of(entity_id, relation_type, as_of))
         return frozenset(result)
-
-    # ------------------------------------------------------------------
-    # Listings & metadata — dedup / union across all stores
-    # ------------------------------------------------------------------
 
     def list_entities_by_type(
         self,

@@ -44,12 +44,10 @@ from resolvekit.core.api import Resolver, RoutingMode
 from resolvekit.core.datapack import DataPackLoader, DataPackMetadata
 from resolvekit.core.model import ResolutionStatus
 
-# Continent seed entities the containment enricher (pipeline/enrich.py) points
-# M.49 sub-regions at via ``contained_in`` edges.  Real geo builds always include
-# the geo.continents module, so reconcile hydrates these as relation targets.
-# These synthetic builds omit that module, so we serve the same entities on
-# demand — hydratable as relation targets but never *discovered* as primaries,
-# matching production and keeping other tests' discovered entity sets unchanged.
+# Continents that the containment enricher (pipeline/enrich.py) points M.49
+# sub-regions at with ``contained_in`` edges. Real geo builds include the
+# geo.continents module and these synthetic ones do not, so the adapter serves
+# them when fetched but never discovers them.
 _GEO_CONTINENT_HYDRATION_TARGETS: dict[str, dict[str, Any]] = {
     entry.entity_id: {
         "entity_type": "geo.continent",
@@ -77,8 +75,7 @@ class StaticAdapter:
         self.entities = entities
         self.fail_fetch_counts = fail_fetch_counts or {}
         self.discovered_ids = discovered_ids
-        # Relation targets the enricher mints edges to but that are not
-        # discovered primaries (continents). Only consulted on fetch.
+        # Continents: served on fetch, never discovered.
         self.hydration_targets: dict[str, dict[str, Any]] = (
             dict(_GEO_CONTINENT_HYDRATION_TARGETS) if domain == "geo" else {}
         )
@@ -624,8 +621,8 @@ def test_build_is_inplace_preserves_version_and_writes_no_registry(
 
     assert first.status.value == "success"
     assert second.status.value == "success"
-    # First build has no pack on disk → placeholder version; the rebuild
-    # preserves it rather than bumping.
+    # The first build has no pack on disk and gets the placeholder version, which
+    # the rebuild keeps.
     assert [r.version for r in first.releases] == ["0.0.0"]
     assert [r.version for r in second.releases] == ["0.0.0"]
     # build() leaves the release ledger untouched.
@@ -635,9 +632,9 @@ def test_build_is_inplace_preserves_version_and_writes_no_registry(
 def test_release_data_stamps_calver_records_ledger_and_freezes(
     monkeypatch, tmp_path: Path
 ) -> None:
-    # The release path owns versioning + the ledger + immutability. A built pack
-    # carries a placeholder version; release_data stamps the CalVer, records the
-    # ledger row (with the build's quality_metrics), and refuses re-release.
+    # A built pack has a placeholder version. release_data stamps the CalVer,
+    # records the ledger row with the build's quality_metrics, and refuses to
+    # release a version twice.
     from scripts.release import release_data
 
     geo_adapter = StaticAdapter(domain="geo", entities=make_geo_entities())
@@ -656,12 +653,10 @@ def test_release_data_stamps_calver_records_ledger_and_freezes(
 
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
-    # PROJECT_ROOT is used for the manifest write — redirect it into tmp so the
-    # test never touches the real repo root.
+    # The manifest is written under PROJECT_ROOT, so point it at tmp.
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
-    # Immutability is now sourced from the GitHub release tag via `gh release
-    # view`; stub the check so the first run() proceeds and the second sees
-    # the tag as already-published.
+    # A published GitHub release tag (`gh release view`) blocks a re-release. The
+    # stub lets the first run() proceed and the second see the tag.
     tag_published: set[str] = set()
 
     def fake_tag_exists(tag: str) -> bool:
@@ -682,7 +677,6 @@ def test_release_data_stamps_calver_records_ledger_and_freezes(
     assert [r.version for r in releases] == ["2026.5"]
     assert releases[0].metrics["geo.entity_count"] > 0
 
-    # Immutability: once the GitHub release tag exists, re-releasing refuses.
     tag_published.add("data-v2026.5")
     with pytest.raises(RuntimeError, match="already exists"):
         release_data.run("2026.5", dry_run=False)
@@ -919,13 +913,9 @@ def _make_geo_country_grid(count: int) -> dict[str, dict[str, Any]]:
 def test_suspicious_drop_quality_gate_blocks_release(
     monkeypatch, tmp_path: Path
 ) -> None:
-    # The OECD DAC enricher always injects ~177 recipient aggregates into the
-    # geo.region pool, so the entity-drop drift metric is computed over a
-    # source + OECD population. To exercise the gate meaningfully we seed a large
-    # source country set and then drop a chunk large enough that the drop exceeds
-    # 10% of the *total* (source + OECD) entity count. See the design note in the
-    # task report: embracing OECD aggregates dilutes whole-pack drift; per-type or
-    # per-source drift would be a more targeted future option.
+    # The OECD DAC enricher adds about 177 recipient aggregates to geo.region and
+    # the drift gate counts every entity. The source set must be large enough for
+    # a drop to exceed 10% of the total.
     geo_adapter = StaticAdapter(domain="geo", entities=_make_geo_country_grid(100))
     patch_adapters(monkeypatch, {"geo": geo_adapter})
 
@@ -944,20 +934,17 @@ def test_suspicious_drop_quality_gate_blocks_release(
     published_meta = first.releases[0].output_path / "metadata.json"
     before = DataPackMetadata.from_file(published_meta).quality_metrics
 
-    # Drop half the source countries. Against a first-build total of ~278
-    # (100 countries + 1 region + ~177 OECD regions), dropping 50 is ~18%, well
-    # above the 10% gate threshold.
+    # Dropping 50 of about 278 entities (100 countries, 1 region, 177 OECD
+    # regions) is 18%, above the 10% threshold.
     geo_adapter.entities = _make_geo_country_grid(50)
     invalidate_all_geo_coverage(options)
-    # Rebuild in place (same datapacks_root). The gate snapshots the first
-    # build's pack before overwriting it and compares the new pack against that
-    # snapshot — the in-place rebuild semantics. The drop must fire the gate.
+    # The gate compares the rebuild with a snapshot of the pack it overwrites.
     plan2 = BuildPlan(recipes=[recipe], options=options)
     second = build(plan2)
 
     assert second.status.value == "failed"
     assert second.stage == "package"
-    # Build-to-temp invariant: a failed gate must not corrupt the published pack.
+    # A failed gate must leave the published pack untouched.
     after = DataPackMetadata.from_file(published_meta).quality_metrics
     assert after == before
 
@@ -968,11 +955,8 @@ def test_diff_and_changelog_outputs_are_generated(monkeypatch, tmp_path: Path) -
     )
     patch_adapters(monkeypatch, {"geo": geo_adapter})
 
-    # This test isolates diff/changelog mechanics for a country add + rename.
-    # Disable reconcile relation closure so the M.49 containment enricher's
-    # continent edges (minted in enrich, after reconcile) are not hydrated —
-    # the second in-place build would otherwise surface continents as spurious
-    # "added" entities (a reconcile-before-enrich shared-store artifact).
+    # Relation closure is off. The continent edges that enrich adds after
+    # reconcile would otherwise show as "added" entities in the second build.
     options = make_options(tmp_path, reconcile_relation_closure=False)
     recipe = ModuleRecipe(module_id="geo.diff", domain="geo", include_symspell=False)
     plan = BuildPlan(recipes=[recipe], options=options)
@@ -986,9 +970,7 @@ def test_diff_and_changelog_outputs_are_generated(monkeypatch, tmp_path: Path) -
     ]
     invalidate_all_geo_coverage(options)
 
-    # Rebuild in place (same datapacks_root). The changelog diffs the new pack
-    # against a snapshot of the one it replaced — taken before overwrite — so an
-    # in-place rebuild still reports +added / -removed / ~changed correctly.
+    # The changelog compares the rebuild with a snapshot of the pack it replaced.
     plan2 = BuildPlan(recipes=[recipe], options=options)
     second = build(plan2)
     assert second.status.value == "success"
@@ -1127,15 +1109,11 @@ def test_geo_preset_builds_disjoint_module_outputs(monkeypatch, tmp_path: Path) 
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
 
-    # The geo.regions module holds source regions plus the OECD DAC recipient
-    # aggregates ("West Africa, regional", etc.), which the enricher injects as
-    # first-class ``geo.region/oecd:*`` entities. Assert the source region is
-    # present and OECD aggregates were embraced, rather than pinning the exact
-    # (170+) id set.
+    # geo.regions also holds the OECD DAC recipient aggregates that the enricher
+    # adds as ``geo.region/oecd:*``, more than 170 IDs, so they are not listed.
     assert "region/NAM" in region_ids
     assert any(rid.startswith("geo.region/oecd:") for rid in region_ids)
-    # OECD attaches codes/names to existing countries but creates no new country
-    # entities, so the countries module is unchanged.
+    # OECD adds codes and names to countries but creates none.
     assert country_ids == {"country/USA"}
     assert admin1_ids == {"admin1/US-CA"}
     assert city_ids == {"city/US-CA-SF"}
@@ -1287,9 +1265,7 @@ def test_build_filtered_geo_group_modules(monkeypatch, tmp_path: Path) -> None:
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
 
-    # geo.regions filters on geo.region, which now also holds the OECD DAC
-    # recipient aggregates injected by the enricher as first-class entities.
-    # Assert the source region is present alongside the embraced OECD aggregates.
+    # geo.regions filters on geo.region, which includes the OECD DAC aggregates.
     assert "geo/GroupOf7" in region_ids
     assert any(rid.startswith("geo.region/oecd:") for rid in region_ids)
     # OECD creates no geo.continental_union entities, so this module is unchanged.
@@ -1677,11 +1653,7 @@ def test_filter_payload_by_entity_ids_accepts_normalized_chunk_models() -> None:
 
 
 def test_geo_build_pins_names_relations_fts(monkeypatch, tmp_path: Path) -> None:
-    """Characterization: packaged geo sqlite has expected names, relations, FTS rows.
-
-    Pins the full pipeline (discover → merge → reconcile → enrich → package)
-    for the name/relation/FTS content so changes cannot silently break them.
-    """
+    """The full pipeline packages the expected names, relations and FTS rows."""
     import sqlite3
 
     geo_adapter = StaticAdapter(
@@ -1699,14 +1671,12 @@ def test_geo_build_pins_names_relations_fts(monkeypatch, tmp_path: Path) -> None
     loader = DataPackLoader().load(outcome.releases[0].output_path)
 
     with sqlite3.connect(loader.db_path) as conn:
-        # Names table: canonical name for country/USA
         rows = conn.execute(
             "SELECT value FROM names WHERE entity_id = 'country/USA' AND name_kind = 'canonical'"
         ).fetchall()
         assert rows == [("United States",)], f"expected canonical name, got {rows}"
 
-        # Relations table: country/USA contained_in region/NAM
-        # (StaticAdapter.normalize_raw_chunk emits relation_type='contained_in' for parents)
+        # StaticAdapter.normalize_raw_chunk emits 'contained_in' for parents.
         target_ids = {
             row[0]
             for row in conn.execute(
@@ -1718,7 +1688,6 @@ def test_geo_build_pins_names_relations_fts(monkeypatch, tmp_path: Path) -> None
             f"expected region/NAM in relations, got {target_ids}"
         )
 
-        # FTS index: MATCH 'united' returns country/USA
         fts_ids = {
             row[0]
             for row in conn.execute(
@@ -1731,7 +1700,7 @@ def test_geo_build_pins_names_relations_fts(monkeypatch, tmp_path: Path) -> None
 
 
 def test_reconcile_then_package_survival(monkeypatch, tmp_path: Path) -> None:
-    """Characterization: entities in a reconcile-enabled build appear in the packaged sqlite.
+    """Entities of a reconcile-enabled build appear in the packaged sqlite.
 
     Single-run: discover all three entities (city/Toronto, country/CAN, region/NAM).
     Reconcile is enabled and runs, but finds no missing targets because all
@@ -1766,8 +1735,7 @@ def test_reconcile_then_package_survival(monkeypatch, tmp_path: Path) -> None:
             "parents": [],
         },
     }
-    # Discover all three — reconcile has no missing targets to hydrate, but the
-    # reconcile stage still runs and must not drop any entity on the path to package.
+    # All three are discovered, so reconcile runs with nothing to hydrate.
     geo_adapter = StaticAdapter(
         domain="geo",
         entities=geo_entities,
@@ -1797,17 +1765,15 @@ def test_reconcile_then_package_survival(monkeypatch, tmp_path: Path) -> None:
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
 
-    # All three must survive discover → materialize → reconcile → package.
     assert "city/Toronto" in entity_ids
     assert "country/CAN" in entity_ids
     assert "region/NAM" in entity_ids
 
 
 def test_two_run_incremental_reconcile_survival(monkeypatch, tmp_path: Path) -> None:
-    """Characterization: reconcile-hydrated entities survive to the packaged sqlite
-    in a two-run incremental build scenario.
+    """Entities that reconcile hydrates reach the packaged sqlite in a second run.
 
-    Run 1: discover country/USA + region/NAM → merged into shared geo store.
+    Run 1 merges country/USA and region/NAM into the shared geo store.
     Run 2: discover city/Toronto only (country/CAN NOT discovered in run 2, so
     reconcile must hydrate it from relation targets). Assert country/CAN appears
     in run 2's packaged sqlite. Reconcile and stage_package read the same DB,
@@ -1843,8 +1809,8 @@ def test_two_run_incremental_reconcile_survival(monkeypatch, tmp_path: Path) -> 
     run1 = build(plan1)
     assert run1.status.value == "success"
 
-    # Run 2: adapter exposes city/Toronto (discovered) plus country/CAN and
-    # region/NAM (relation targets — hydrated by reconcile, NOT discovered).
+    # Run 2 discovers city/Toronto only. Reconcile hydrates country/CAN and
+    # region/NAM as relation targets.
     run2_entities = {
         "city/Toronto": {
             "entity_type": "geo.city",
@@ -1897,8 +1863,6 @@ def test_two_run_incremental_reconcile_survival(monkeypatch, tmp_path: Path) -> 
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
 
-    # Reconcile and stage_package read the same DB, so reconcile-hydrated
-    # country/CAN appears in the packaged sqlite.
     assert "city/Toronto" in entity_ids
     assert "country/CAN" in entity_ids, (
         "reconcile-hydrated country/CAN must appear in packaged sqlite"
@@ -1945,27 +1909,22 @@ def test_build_allows_external_relation_targets_when_reconcile_disabled(
     assert outcome.status.value == "success"
 
 
-# ---------------------------------------------------------------------------
-# Finding 2 — _publish_pack is atomic / crash-safe
-# ---------------------------------------------------------------------------
+# _publish_pack is atomic.
 
 
 def test_publish_pack_crash_during_swapin_leaves_previous_pack_intact(
     monkeypatch, tmp_path: Path
 ) -> None:
-    """If the final os.replace (swap-in) raises, the previously-published pack
-    must remain intact (entities.sqlite and metadata.json unchanged)."""
+    """A failing swap-in ``os.replace`` leaves the published pack unchanged."""
     import os
 
     from resolvekit.builder.pipeline.packaging import _publish_pack
 
-    # Simulate an already-published pack
     output_path = tmp_path / "geo" / "countries"
     output_path.mkdir(parents=True)
     (output_path / "entities.sqlite").write_bytes(b"original-sqlite")
     (output_path / "metadata.json").write_text('{"datapack_id": "geo.countries-v1"}')
 
-    # Create a work_dir to publish
     work_dir = tmp_path / "work"
     work_dir.mkdir(parents=True)
     (work_dir / "entities.sqlite").write_bytes(b"new-sqlite")
@@ -1977,9 +1936,8 @@ def test_publish_pack_crash_during_swapin_leaves_previous_pack_intact(
     def _fail_on_second_replace(src: Any, dst: Any) -> None:
         nonlocal call_count
         call_count += 1
-        # First call: move-aside of old pack → let it succeed.
-        # Second call: swap-in of staging → raise to simulate crash.
-        # Third call (rollback): must succeed so the previous pack is restored.
+        # The calls move the old pack aside, swap in the new one (which fails),
+        # and restore the old one.
         if call_count == 2:
             raise OSError("simulated crash during swap-in")
         original_os_replace(src, dst)
@@ -1989,23 +1947,16 @@ def test_publish_pack_crash_during_swapin_leaves_previous_pack_intact(
     with pytest.raises(OSError, match="simulated crash"):
         _publish_pack(work_dir=work_dir, output_path=output_path)
 
-    # Previously-published pack must be intact after rollback
     assert (output_path / "entities.sqlite").read_bytes() == b"original-sqlite"
     assert (
         output_path / "metadata.json"
     ).read_text() == '{"datapack_id": "geo.countries-v1"}'
 
 
-# ---------------------------------------------------------------------------
-# Finding 3 — data_version is preserved on in-place rebuild
-# ---------------------------------------------------------------------------
-
-
 def test_inplace_rebuild_preserves_stamped_data_version(
     monkeypatch, tmp_path: Path
 ) -> None:
-    """After release_data stamps data_version=2026.5, a subsequent plain build()
-    must preserve that data_version rather than resetting it to the default."""
+    """A plain build() keeps the data_version that release_data stamped."""
     from resolvekit.core.datapack import DataPackMetadata
     from scripts.release import release_data
 
@@ -2026,7 +1977,6 @@ def test_inplace_rebuild_preserves_stamped_data_version(
     first = build(plan)
     assert first.status.value == "success"
 
-    # Release stamps the CalVer
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
@@ -2036,7 +1986,7 @@ def test_inplace_rebuild_preserves_stamped_data_version(
     meta_after_release = DataPackMetadata.from_file(meta_path)
     assert meta_after_release.data_version == "2026.5"
 
-    # In-place rebuild (fresh adapter data; invalidate geo coverage)
+    # Invalidate coverage so that the rebuild discovers again.
     invalidate_all_geo_coverage(options)
     plan2 = BuildPlan(recipes=[plan.recipes[0]], options=options)
     second = build(plan2)
@@ -2048,16 +1998,10 @@ def test_inplace_rebuild_preserves_stamped_data_version(
     )
 
 
-# ---------------------------------------------------------------------------
-# Finding 5 — resume after package stage reloads release_candidates
-# ---------------------------------------------------------------------------
-
-
 def test_resume_after_package_stage_has_nonempty_releases(
     monkeypatch, tmp_path: Path
 ) -> None:
-    """On a resume where package is already 'done', outcome.releases must be
-    non-empty because release_candidates are reloaded from persisted state."""
+    """A resume that skips a done package stage reloads the release candidates."""
     from resolvekit.builder.pipeline.core import BuildContext, execute_build
     from resolvekit.builder.pipeline.types import load_release_candidates
     from resolvekit.builder.utils import utc_now_iso
@@ -2071,7 +2015,6 @@ def test_resume_after_package_stage_has_nonempty_releases(
     )
     plan = BuildPlan(recipes=[recipe], options=options)
 
-    # Complete a full successful build first
     first = build(plan)
     assert first.status.value == "success"
     assert first.releases
@@ -2083,15 +2026,12 @@ def test_resume_after_package_stage_has_nonempty_releases(
         started_at=utc_now_iso(),
         resume_mode=True,
     )
-    # Mark package stage as done so it is skipped (release_candidates won't be
-    # populated from stage_package again); mark changelog pending so it re-runs.
+    # A skipped package stage does not fill release_candidates.
     ctx.state.set_stage_status("package", "done")
     ctx.state.set_stage_status("changelog", "pending")
 
-    # In-memory candidates are empty (simulates a fresh context on resume)
     assert ctx.release_candidates == []
 
-    # load_release_candidates should find the persisted meta
     loaded = load_release_candidates(ctx)
     assert loaded, "release_candidates must be reloadable from state on resume"
 
@@ -2100,22 +2040,15 @@ def test_resume_after_package_stage_has_nonempty_releases(
     assert outcome.releases, "outcome.releases must be non-empty after resume"
 
 
-# ---------------------------------------------------------------------------
-# Finding 7 — per-module ledger write (partial failure test)
-# ---------------------------------------------------------------------------
-
-
 def test_release_data_records_first_module_in_ledger_on_partial_failure(
     monkeypatch, tmp_path: Path
 ) -> None:
-    """If release_data fails partway through (e.g. on the 2nd module), the
-    1st module must already be recorded in the ledger."""
+    """The first module is in the ledger even if release_data fails on the second."""
 
     from resolvekit.builder import registry as registry_mod
     from resolvekit.builder.api import list_releases
     from scripts.release import release_data
 
-    # Build two modules
     geo_adapter = StaticAdapter(domain="geo", entities=make_geo_entities())
     org_adapter = StaticAdapter(domain="org", entities=make_org_entities())
     patch_adapters(monkeypatch, {"geo": geo_adapter, "org": org_adapter})
@@ -2137,8 +2070,7 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
 
-    # Make append_releases raise on the second call to simulate a mid-loop
-    # failure after the first module has been ledgered.
+    # The second append fails, after the first module is recorded.
     original_append = registry_mod.append_releases
     call_count = 0
 
@@ -2155,7 +2087,6 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     with pytest.raises(RuntimeError, match="simulated mid-loop failure"):
         release_data.run("2026.5", dry_run=False)
 
-    # The first module (whichever was processed first) must be in the ledger
     all_releases = list_releases(options=options)
     assert len(all_releases) >= 1, (
         "At least one module must be in the ledger after a partial failure"

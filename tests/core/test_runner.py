@@ -40,7 +40,6 @@ class TestPipelineRunner:
         )
         context = ResolutionContext()
 
-        # Should raise if no store configured
         with pytest.raises(ValueError, match="store"):
             runner.resolve(query, context)
 
@@ -93,7 +92,6 @@ class TestPipelineRunner:
             ) -> dict[str, EntityRecord]:
                 return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
 
-        # Mock source that finds USA by ISO2 code
         class MockCodeSource(CandidateSource):
             tier = MatchTier.EXACT_CODE
 
@@ -102,7 +100,6 @@ class TestPipelineRunner:
                 return "mock_exact_code"
 
             def generate(self, ctx: GenerationContext):
-                # Simulate finding USA by code "US"
                 if ctx.text_norm.upper() in ("US", "USA"):
                     return [
                         CandidateEvidence(
@@ -117,7 +114,6 @@ class TestPipelineRunner:
                     ]
                 return []
 
-        # Simple decision policy
         class MockDecisionPolicy(DecisionPolicy):
             def decide(self, query, context, candidates, trace) -> ResolutionResult:
                 if candidates:
@@ -161,7 +157,6 @@ class TestPipelineRunner:
         assert result.candidates[0].canonical_name == "United States"
         assert result.candidates[0].entity_type == "geo.country"
 
-        # Check trace has events
         events = trace_sink.get_events()
         assert len(events) > 0
 
@@ -227,7 +222,6 @@ class TestPipelineRunner:
             normalized=NormalizedText(original="test", normalized="test"),
         )
 
-        # Deadline already expired
         past_deadline = time.monotonic() - 1.0
 
         start = time.monotonic()
