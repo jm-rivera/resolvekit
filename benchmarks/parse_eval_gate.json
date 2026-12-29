@@ -11,6 +11,6 @@
     "min_precision": 0.94,
     "misspelt_names": 44,
     "near_miss_rows": 34,
-    "note": "parse(correct_spelling=True), pinned 2026-12-22 on linux with bundled data. Measured: recall=0.9091 on 44 misspelt names (four known misses: a five-letter name, two edits in a six-letter name, 'Austrlia', which is as close to Austria, and 'Democratic Republc of Congo', where the exact name 'Congo' wins), precision=0.9907 over all rows, no near-miss word linked. Pin formula: round(measured - 0.05, 2). A single linked near-miss word fails the gate. Raise the row counts when adding rows."
+    "note": "parse(correct_spelling=True), pinned on linux with bundled data. Measured: recall=0.9091 on 44 misspelt names (four known misses: a five-letter name, two edits in a six-letter name, 'Austrlia', which is as close to Austria, and 'Democratic Republc of Congo', where the exact name 'Congo' wins), precision=0.9907 over all rows, no near-miss word linked. Pin formula: round(measured - 0.05, 2). A single linked near-miss word fails the gate. Raise the row counts when adding rows."
   }
 }

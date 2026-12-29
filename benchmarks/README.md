@@ -1,6 +1,6 @@
 # resolvekit competitive benchmark
 
-A public, reproducible comparison of resolvekit against eight other name-resolution libraries and APIs. Everything here — datasets, adapter shims, and runner — is independent of the main resolvekit package at runtime. Nothing in this folder is imported by `resolvekit.*`; it exists to generate the numbers that back the README, the launch post, and the CI accuracy gate.
+A public, reproducible comparison of resolvekit against seven other name-resolution libraries and APIs. Everything here — datasets, adapter shims, and runner — is independent of the main resolvekit package at runtime. Nothing in this folder is imported by `resolvekit.*`; it exists to generate the numbers that back the README, the launch post, and the CI accuracy gate.
 
 ## Quick start
 
@@ -114,7 +114,7 @@ uv run python -m scripts.benchmark.check_capitals_eval_gate
 
 ## Competitors
 
-Eight adapters are in the active comparative set. The `name` column matches the argument accepted by `run_benchmark(tools=[...])`; `offline` indicates whether the adapter hits the network at query time; `supports` lists the entity types the adapter answers for. `uv.lock` pins their versions.
+Nine adapters are in the active comparative set. The `name` column matches the argument accepted by `run_benchmark(tools=[...])`; `offline` indicates whether the adapter hits the network at query time; `supports` lists the entity types the adapter answers for. `uv.lock` pins their versions.
 
 Each tool is scored only on rows whose `entity_type` falls within its declared `supports` set. A `coverage` column in the results reports what fraction of each dataset the tool attempted. A tool with 90% accuracy at 30% coverage is a different proposition from one with 60% accuracy at 100% coverage.
 
