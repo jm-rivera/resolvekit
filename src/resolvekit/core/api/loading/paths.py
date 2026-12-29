@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Capability, DefaultMatching
 from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
-from resolvekit.core.catalogue.inputs import ArtifactUse, OpenedCatalogue
+from resolvekit.core.catalogue.inputs import ArtifactUse
+from resolvekit.core.catalogue.opened import OpenedCatalogue
 from resolvekit.core.catalogue.options import OpenOptions
 from resolvekit.core.engine import (
     MultiPackRunner,

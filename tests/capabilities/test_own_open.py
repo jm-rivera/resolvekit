@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import warnings
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -19,6 +20,7 @@ from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
     Match,
+    PreferTypes,
     Question,
 )
 
@@ -98,6 +100,37 @@ def test_an_error_in_open_stops_the_resolver_and_closes_the_others(suppresses):
     with pytest.raises(ConnectionError, match="no index"):
         companies(first, Opened("second", log, fails="open"))
     assert log == ["open first", "close first"]
+
+
+def test_an_error_after_open_closes_the_capabilities_before_the_data():
+    log: list[str] = []
+
+    class ReadsOnClose(Opened):
+        @contextmanager
+        def open(self, catalogue):
+            with super().open(catalogue) as answers:
+                try:
+                    yield answers
+                finally:
+                    log.append(f"{self.name} read {len(dict(catalogue.names()))}")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(UserWarning, match="PreferTypes"):
+            companies(
+                ReadsOnClose("first", log),
+                ReadsOnClose("second", log),
+                DefaultMatching(),
+                PreferTypes("custom.unknown"),
+            )
+    assert log == [
+        "open first",
+        "open second",
+        "second read 2",
+        "close second",
+        "first read 2",
+        "close first",
+    ]
 
 
 def test_an_error_on_closing_is_raised_after_the_others_are_closed():

@@ -113,7 +113,7 @@ from resolvekit.core.api.resolver_spec import (
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
-from resolvekit.core.catalogue.inputs import OpenedCatalogue
+from resolvekit.core.catalogue.opened import OpenedCatalogue
 from resolvekit.core.catalogue.options import (
     REMOVED_OPTIONS,
     MatchingOptions,

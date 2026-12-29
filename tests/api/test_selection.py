@@ -231,7 +231,7 @@ def test_close_releases_private_store_even_if_cache_eviction_fails(monkeypatch):
 
 def test_directory_without_readers_is_released_on_close(tmp_path):
     from resolvekit.core.api.loading.selection import SharedDirectory
-    from resolvekit.core.catalogue.inputs import OpenedCatalogue
+    from resolvekit.core.catalogue.opened import OpenedCatalogue
 
     private = tmp_path / "private"
     private.mkdir()
