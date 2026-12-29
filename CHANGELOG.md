@@ -65,6 +65,8 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Organization names in automatic routing.** `Resolver.auto()` and other resolvers with the default routing now search every domain that holds the query as an exact name. Names such as `"ECOWAS"`, `"Bank of Thailand"` and `"DANONE"` used to return no match, and `"UNIDIR"` returned the United States. Your own organization data loaded beside `geo.countries` is found by every name and alias, including short ones such as `"ec"`. Lowercase words such as "in" and "no" still do not match bundled abbreviations. A name shared by several records returns an ambiguous result, so `"UNICEF"`, `"UNAIDS"` and `"CIRAD"` no longer resolve to a geographic record. Ambiguous results list exact matches before weaker ones. A country name that an aid agency also reports under, such as `"Malta"` or `"Türkiye"`, resolves to the country and lists the agency after it. A multilateral agency's alias that equals a country code, such as `"CAF"`, is listed the same way. Names stored with punctuation, such as `"Amazon.com, Inc."`, now match exactly. The data source records `dc/s/UnitedNationsUn` and `c/s/2` are removed, because `groups/UN` and `groups/OECD.DAC` already hold the United Nations and the OECD Development Assistance Committee.
 
+**Changed behaviour.** `entity()` and `rk.entity()` raise `UnknownCodeSystemError` for a code system that no loaded pack has, such as `entity(is03="DEU")`, as `from_system=` does. They used to return `None`. They raise `ValueError` when given both a name or ID and a code, such as `entity("X", iso3="FRA")`, where the name used to be ignored. A code that matches nothing still returns `None`.
+
 **Entity IDs and stored names** are accepted by the graph methods. `related()`, `within()` and `diagnostics.unresolved_relations()` take IDs without a slash, such as `"AfricanDevelopmentBank"`, and find any stored name, such as `"Weißrussland"`. An exact ID wins over a name with the same text. A name stored by several records raises `AmbiguousResolutionError`, including when they store it with different punctuation, so `related("Joint United Nations Programme on HIV/AIDS")` no longer follows one of them. An ID that two domains both hold raises the same error in these methods and in `entity()`, where `domain=` selects one record. `within()` still prefers a continent or subregion. In `Resolver.auto()`, `"UNWomen"` now gives the record with that ID instead of `org/oecd:agency:1022:5`.
 
 **Added.** `is_spelling_correction` on `ResolutionResult` and `CandidateSummary` is true when a match was reached only by correcting the query's spelling. `match_tier` is `fuzzy` for these. Across domains, a correction ranks below a code, name or acronym match and level with a full-text match. Of a correction and a full-text match, the more confident one comes first, and the result is ambiguous when they are close.
@@ -147,6 +149,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above `2**53` next to nulls or fractions stay in an `object` column, where they used to be rounded.
 
+**Fixed.** `BulkResult.unnest()` keeps the index of the pandas Series passed to `bulk()`. It used to return rows numbered from 0, so `df.join(result.unnest())` gave rows the result of another row when `df` had been filtered or sorted.
+
 **Changed behaviour.** An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built. When `parse()` is limited by `entity_types`, a match inside a longer name of another type is left out, such as "Ireland" in "Northern Ireland". `suggest()` falls back to the resolver's `default_timeout` when you give no `timeout=`. In every method, `timeout=math.inf` raises `ValueError`.
 
 **Faster.** `suggest()` runs fuzzy matching only when literal matches leave room for it. The background warm-up gives way to queries, so building the typo index no longer slows a first call that does not need it. `resolve()` measures edit distance with RapidFuzz, and reopening cached records takes less time. Results are unchanged. With `timeout=`, a misspelled prefix can now time out before fuzzy matching starts.
@@ -214,12 +218,24 @@ unchanged.
 **Large geographic packs.** With the admin2 to admin5 and cities packs, the first
 lookup that needs them takes about 0.1 seconds in each process instead of about
 6 seconds, and the process uses about 170 MB of memory instead of 1.5 GB. The
-first use after an install takes about 18 seconds instead of 49 seconds. The
+first use after an install takes about 20 seconds instead of 49 seconds. The
 spelling index is rebuilt once after the upgrade.
+
+**No parsing extra.** `parse()` and `parse_bulk()` work without the `parsing`
+extra. `resolvekit[parsing]` is still accepted and installs nothing.
+
+**First `parse()` and phrase suggestions.** With the admin1 to admin5 and cities
+packs, the first `parse()` takes about 2.5 seconds instead of 5.5 seconds with
+`correct_spelling=True`, and the process needs about 345 MB of memory at its peak
+instead of 530 MB. `suggest()` is faster for text that ends in a one- or two-letter
+word: "Large M" takes about 1 ms instead of 64 ms. A misspelt name in a
+`from_records()` resolver with 20,000 names takes 10 to 15% less time. Results are
+unchanged. `parse()` no longer raises an error when the text holds an unpaired
+surrogate outside a name.
 
 **Memory and disk space.** After 10,000 lookups in the admin1 to admin5 and cities
 packs, a process uses about 470 MB instead of 1 GB. `SQLiteTuning.cache_size_mb` is 8 by default instead of 64, for
-each connection. The combined database of these packs takes 674 MB on disk instead
+each connection. The combined database of these packs takes about 690 MB on disk instead
 of 807 MB, and building it needs less than half the temporary space. It is rebuilt
 once after the upgrade. The old file stays, because another process may be using it.
 `resolvekit.clear_cache()` deletes it along with all downloaded data.
