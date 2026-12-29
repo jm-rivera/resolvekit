@@ -455,6 +455,7 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
             )
     if call.capabilities is not None:
         _suggest([m for doc in documents for m in _open_mentions(doc)], call)
+        _rerank([m for doc in documents for m in _rankable_mentions(doc)], call)
 
 
 def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
@@ -648,6 +649,36 @@ def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
             mention.outcome = dropped_span(mention.hit, "lookup_failed")
 
 
+def _rerank(mentions: list[tuple[_Mention, ResolutionResult]], call: ParseCall) -> None:
+    """Ask the rerankers about the candidates that the mentions have."""
+    from resolvekit.core.model.capability_answers import RowAnswers
+
+    if call.capabilities is None:
+        return
+    asked = [
+        (
+            mention.hit.surface,
+            mention.context,
+            mention.scope.for_capabilities,
+            mention.answers or RowAnswers(),
+            result,
+        )
+        for mention, result in mentions
+    ]
+    try:
+        for (mention, _), answers in zip(
+            mentions, call.capabilities.rerank(asked), strict=True
+        ):
+            if call.expired(mention.hit.pack_id):
+                return
+            mention.answers = replace(answers, settled=None)
+            changed = answers.reranking is not None and answers.reranking.changes
+            if changed or answers.failed is not None:
+                _combine(mention, answers, call, keep_link=True)
+    except TimeoutError:
+        call.timed_out()
+
+
 def _ask(
     mentions: list[_Mention], call: ParseCall, *, exact: bool
 ) -> Iterator[RowAnswers]:
@@ -797,12 +828,8 @@ def _open_mentions(document: Document) -> list[_Mention]:
 
     if (document.scope.min_score or 0.0) > MAX_SUGGESTION_SCORE:
         return []
-    mentions = document.mentions
-    settled = [mention for mention in mentions if _is_settled(mention)]
-    starts = sorted(mention.hit.start for mention in settled)
-    ends = sorted(mention.hit.end for mention in settled)
     still_open = []
-    for mention in mentions:
+    for mention in _without_overlap(document):
         result, exact = mention.result, mention.answers
         if result is None or not _can_combine(result):
             continue
@@ -810,19 +837,53 @@ def _open_mentions(document: Document) -> list[_Mention]:
             continue
         if not _open_scope(mention).domains:
             continue
-        is_settled = _is_settled(mention)
         if (
-            is_settled
+            _is_settled(mention)
             and mention.corrected_to is None
             and not (result.is_ambiguous and not _shares_name(mention.hit, result))
         ):
             continue
+        still_open.append(mention)
+    return still_open
+
+
+def _rankable_mentions(
+    document: Document,
+) -> list[tuple[_Mention, ResolutionResult]]:
+    """Return the mentions that a reranker can change, with their matches.
+
+    These have candidates, and no stored name or code settles them. An unlinked
+    mention that another link or ambiguity overlaps is left out.
+    """
+    from resolvekit.core.engine.settle import is_open
+
+    free = {id(mention) for mention in _without_overlap(document)}
+    rankable = []
+    for mention in document.mentions:
+        result = mention.result
+        if result is None or not _can_combine(result) or _is_left_out(mention):
+            continue
+        if not (_is_settled(mention) or id(mention) in free):
+            continue
+        # A failed part of the search hides a decision that has candidates.
+        decision = result._raw_decision if _failed(result) else result
+        if decision is not None and is_open(decision):
+            rankable.append((mention, result))
+    return rankable
+
+
+def _without_overlap(document: Document) -> Iterator[_Mention]:
+    """Yield the mentions that no other linked or ambiguous mention overlaps."""
+    mentions = document.mentions
+    settled = [mention for mention in mentions if _is_settled(mention)]
+    starts = sorted(mention.hit.start for mention in settled)
+    ends = sorted(mention.hit.end for mention in settled)
+    for mention in mentions:
         overlapping = bisect_left(starts, mention.hit.end) - bisect_right(
             ends, mention.hit.start
         )
-        if overlapping == is_settled:  # Only the mention itself, or none.
-            still_open.append(mention)
-    return still_open
+        if overlapping == _is_settled(mention):  # Only the mention itself, or none.
+            yield mention
 
 
 def _failed(result: ResolutionResult) -> bool:

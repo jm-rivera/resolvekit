@@ -755,6 +755,7 @@ class PipelineRunner:
         fuzzy: Literal["auto", "always", "never"] = "auto",
         deadline: float | None = None,
         pack_filter: frozenset[str] | None = None,
+        _every: bool = False,
     ) -> list[SuggestCandidate]:
         """Return ranked suggest candidates for a normalized prefix.
 
@@ -775,9 +776,11 @@ class PipelineRunner:
             pack_filter: Accepted for interface parity with
                 ``MultiPackRunner.suggest_prefix``; ignored here since a
                 single-pack runner owns exactly one pack.
+            _every: Return every candidate that was read, also after ``top_k``.
 
         Returns:
-            Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries.
+            Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries unless
+            *_every* is set.
         """
         candidates = self._suggest_literals(
             query_norm=query_norm,
@@ -785,7 +788,7 @@ class PipelineRunner:
             entity_type_prefixes=entity_type_prefixes,
             deadline=deadline,
         )
-        return self._suggest_fuzzy(
+        found = self._suggest_fuzzy(
             candidates,
             query_norm=query_norm,
             top_k=top_k,
@@ -793,6 +796,7 @@ class PipelineRunner:
             fuzzy=fuzzy,
             deadline=deadline,
         )
+        return found if _every else found[:top_k]
 
     def _suggest_literals(
         self,
@@ -875,7 +879,7 @@ class PipelineRunner:
         entities leave nothing for fuzzy matching to add, even for ``"always"``.
 
         Returns:
-            Sorted candidates, at most ``top_k`` entries.
+            Every candidate, sorted.
         """
         from resolvekit.core.engine import suggest_rank
         from resolvekit.core.engine.suggest_rank import (
@@ -935,7 +939,7 @@ class PipelineRunner:
                         )
                 start = end
 
-        return sorted(candidates.values(), key=sort_key)[:top_k]
+        return sorted(candidates.values(), key=sort_key)
 
     def resolve(
         self,
@@ -964,6 +968,7 @@ class PipelineRunner:
         _ranked: bool = False,
         _allowed: frozenset[str] | None = None,
         _names_only: bool = False,
+        _budget: int = 0,
     ) -> PipelineResult:
         """Run the resolution pipeline and return full pipeline data including candidates."""
         details = self._run(
@@ -974,6 +979,7 @@ class PipelineRunner:
             _ranked=_ranked,
             _allowed=_allowed,
             _names_only=_names_only,
+            _budget=_budget,
         )
         if self._pack_id is not None and details.candidates:
             for candidate in details.candidates:
@@ -990,6 +996,7 @@ class PipelineRunner:
         _ranked: bool = False,
         _allowed: frozenset[str] | None = None,
         _names_only: bool = False,
+        _budget: int = 0,
     ) -> PipelineResult:
         """Run the resolution pipeline, returning a PipelineResult with candidates.
 
@@ -1003,6 +1010,8 @@ class PipelineRunner:
             trace_sink: Optional per-call trace sink (falls back to self._trace)
             deadline: Absolute monotonic time by which the call must return.
                 When exceeded, returns ERROR/TIMEOUT immediately.
+            _budget: Most candidates to take from each source, if that is more
+                than the budget of the runner. It can change the decision.
 
         Returns:
             PipelineResult with result and full candidate list.
@@ -1091,7 +1100,7 @@ class PipelineRunner:
             if _names_only
             else self._sources_for(context)
         )
-        budget = self._budget
+        budget = max(self._budget, _budget)
         constraints = self._constraints
         feature_extractor = self._feature_extractor
         scorer = self._scorer

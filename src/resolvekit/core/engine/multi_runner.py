@@ -421,6 +421,7 @@ class MultiPackRunner:
         deadline: float | None = None,
         _ranked: bool = False,
         _allowed: frozenset[tuple[str | None, str]] | None = None,
+        _budget: int = 0,
     ) -> PipelineResult:
         """Resolve query across domain packs, returning full pipeline data.
 
@@ -441,6 +442,7 @@ class MultiPackRunner:
             deadline=deadline,
             _ranked=_ranked,
             _allowed=_allowed,
+            _budget=_budget,
         )
 
     def _run(
@@ -453,11 +455,13 @@ class MultiPackRunner:
         _ranked: bool = False,
         _allowed: frozenset[tuple[str | None, str]] | None = None,
         _names_in: frozenset[str] | None = None,
+        _budget: int = 0,
     ) -> PipelineResult:
         """Internal implementation: run resolution and return a PipelineResult.
 
         *_allowed* limits the search to the listed entities, each with its pack or
-        with None for any pack.
+        with None for any pack. *_budget* raises the number of candidates that a
+        *_ranked* search takes from each source.
         *_names_in* looks the text up as a stored name in exactly these packs.
         """
         trace = trace_sink if trace_sink is not None else self._trace
@@ -526,6 +530,7 @@ class MultiPackRunner:
                         deadline=deadline,
                         _ranked=_ranked,
                         _allowed=allowed,
+                        _budget=_budget,
                     )
                 elif _names_in is not None:
                     run_result = runner.resolve_detailed(
@@ -928,6 +933,7 @@ class MultiPackRunner:
         fuzzy: Literal["auto", "always", "never"] = "auto",
         deadline: float | None = None,
         pack_filter: frozenset[str] | None = None,
+        _every: bool = False,
     ) -> list[SuggestCandidate]:
         """Return a ranked list of suggest candidates across all loaded packs.
 
@@ -955,9 +961,11 @@ class MultiPackRunner:
                 pack's fan-out and returns partial rather than raising.
             pack_filter: When set, only query packs whose ID is in this set
                 (mirrors ``domain=`` in the resolve loop).
+            _every: Return every candidate that was read, also after ``top_k``.
 
         Returns:
-            Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries.
+            Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries unless
+            *_every* is set.
         """
         from resolvekit.core.engine.suggest_rank import sort_key
 
@@ -1018,7 +1026,7 @@ class MultiPackRunner:
         unique: dict[str, SuggestCandidate] = {}
         for candidate in all_candidates:
             unique.setdefault(candidate.entity_id, candidate)
-            if len(unique) >= top_k:
+            if len(unique) >= top_k and not _every:
                 break
         return list(unique.values())
 

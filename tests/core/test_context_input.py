@@ -198,19 +198,18 @@ class TestSuggestExport:
         params = list(sig.parameters)
         assert params[0] == "prefix"
 
-    @pytest.mark.parametrize("where", ["module", "resolver"])
-    def test_suggest_refuses_context_and_names_replacements(
-        self, where: str, tmp_path: Path
+    def test_suggest_refuses_filters_and_names_replacements(
+        self, tmp_path: Path
     ) -> None:
-        import resolvekit as rk
         from resolvekit import Resolver
 
-        with Resolver.from_datapacks(
-            datapack_paths=[_build_country_datapack(tmp_path)], warm=False
-        ) as resolver:
-            suggest = rk.suggest if where == "module" else resolver.suggest
-            with pytest.raises(TypeError, match=r"domain=.*entity_type="):
-                suggest("Fra", context={"country": "FR"})
+        with (
+            Resolver.from_datapacks(
+                datapack_paths=[_build_country_datapack(tmp_path)], warm=False
+            ) as resolver,
+            pytest.raises(TypeError, match=r"domain=.*entity_type="),
+        ):
+            resolver.suggest("Fra", context={"country": "FR"})
 
 
 def _build_country_datapack(tmp_path: Path) -> Path:

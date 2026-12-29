@@ -26,6 +26,7 @@ class Register(Capability):
     batch_size = 8
     hint_keys = frozenset({"year", "country"})
     overrides_stored = True
+    candidate_limit = 40
 
     def match(self, question):
         return Match(id="custom/A17") if question.text == "KX-1" else None
@@ -57,6 +58,7 @@ SAVED = [
         "version": "2",
         "hint_keys": ["country", "year"],
         "overrides_stored": True,
+        "candidate_limit": 40,
         "settings": {},
     },
     {
@@ -69,6 +71,7 @@ SAVED = [
                 "version": "m/1",
                 "hint_keys": [],
                 "overrides_stored": False,
+                "candidate_limit": 100,
                 "settings": {
                     "name": "model",
                     "threshold": 0.7,
@@ -173,6 +176,7 @@ class NarrowModel(Capability):
             [changed(Register, overrides_stored=False), Model],
             "Register.*overrides_stored",
         ),
+        ([changed(Register, candidate_limit=9), Model], "Register.*candidate_limit"),
         ([Register, type("Model", (NarrowModel,), {})], "Model.*settings"),
     ],
 )
@@ -330,8 +334,9 @@ def test_fingerprint_covers_what_changes_an_answer():
         identity(replace(MODEL, version="m/2")),
         identity(changed(Model, overrides_stored=True)("model")),
         identity(changed(Model, hint_keys=frozenset({"year"}))("model")),
+        identity(changed(Model, candidate_limit=9)("model")),
     ]
-    assert len({expected, *others}) == 7
+    assert len({expected, *others}) == 8
 
 
 def test_fingerprint_covers_the_domain_of_a_capability():

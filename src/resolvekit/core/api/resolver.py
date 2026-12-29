@@ -96,6 +96,7 @@ from resolvekit.core.api.query.context import (
     check_context_keys,
     coerce_as_of,
     coerce_context,
+    hints_only,
 )
 from resolvekit.core.api.query.context_checks import ContextChecks
 from resolvekit.core.api.query.flow import ResolveFlow
@@ -472,13 +473,14 @@ class Resolver:
             query_preparer=self._query_preparer,
             prefer_group=self._group_api.apply_group_preference_tiebreak,
         )
+        self._suggest_flow.capabilities = self._resolve_flow.capabilities
         return self._open_capabilities
 
     def _ask_capabilities(
         self,
         rows: "Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]]",
         *,
-        suggestions: bool = True,
+        policy: MatchPolicy | None = None,
         deadline: float | None = None,
         call: "CapabilityCall | None" = None,
     ) -> "list[RowAnswers | None]":
@@ -489,8 +491,8 @@ class Resolver:
 
         Args:
             rows: Text, context and domains of each row.
-            suggestions: Whether to ask search(). A call with ``min_tier``
-                refuses every suggestion.
+            policy: The rules of the call. With ``min_tier``, only match() is
+                asked, because the call refuses every suggestion.
             deadline: Monotonic time after which no further call starts.
             call: Earlier questions to continue, whose replies are used again.
 
@@ -514,9 +516,9 @@ class Resolver:
                 prepared[index] = self._query_preparer.prepare_query(
                     text, context, domains
                 )
-        answers = capabilities.ask(
+        answers = capabilities.ask_ahead(
             list(prepared.values()),
-            suggestions=suggestions,
+            policy=policy,
             deadline=deadline,
             call=call,
         )
@@ -2686,7 +2688,6 @@ class Resolver:
             raise _ambiguous_error(result)
         raise _resolution_error(text, result)
 
-    @refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
     def suggest(
         self,
         prefix: str,
@@ -2696,6 +2697,7 @@ class Resolver:
         entity_type: str | list[str] | None = None,
         to: str | list[str] | None = None,
         fuzzy: "Literal['auto', 'always', 'never']" = "auto",
+        context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
     ) -> "list":
         """Return a ranked typeahead suggestion list for *prefix*.
@@ -2736,6 +2738,8 @@ class Resolver:
                 (bundled geo tiers ≤20 k names, excl. cities/admin2+).
                 ``"always"`` — force fuzzy regardless (caller accepts noise).
                 ``"never"`` — exact prefix / infix only.
+            context: Hints for capabilities of your own, as ``{"hints": {...}}``.
+                It takes no filters.
             timeout: Per-call time budget in seconds.  Exceeding it returns
                 partial results rather than raising, and ``0`` returns ``[]``.
                 ``None`` falls back to the resolver's ``default_timeout``.
@@ -2748,6 +2752,8 @@ class Resolver:
             ResolverClosedError: If the resolver has been closed.
             ValueError: If *domain* contains dotted names (use *entity_type*
                 instead) or nothing loaded has an output named in *to*.
+            TypeError: If *context* holds a filter.
+            UnknownContextKeyError: If no capability reads one of the hints.
         """
         hits, _ = self._suggest_with_evidence(
             prefix,
@@ -2757,6 +2763,7 @@ class Resolver:
             to=to,
             fuzzy=fuzzy,
             timeout=timeout,
+            context=context,
         )
         return hits
 
@@ -2770,9 +2777,13 @@ class Resolver:
         to: str | list[str] | None,
         fuzzy: Literal["auto", "always", "never"],
         timeout: float | None,
+        context: ResolutionContext | dict[str, Any] | None = None,
     ) -> tuple[list["SuggestionResult"], tuple[ReasonCode, ...]]:
         """Keep validation and retrieval inside one admitted suggestion call."""
         with Operation(self):
+            hints = hints_only(
+                context, resolver=self, domains=_normalize_domain(domain)
+            )
             # A nested public suggestion owns its failures, even if its caller
             # is collecting evidence for a different query.
             token = retrieval_failures.set(NO_FAILURES)
@@ -2788,6 +2799,7 @@ class Resolver:
                     spec=None if to is None else self._compile_output(to, "null"),
                     fuzzy=fuzzy,
                     deadline=deadline,
+                    context=hints,
                 )
                 failures = retrieval_failures.get() or NO_FAILURES
                 return hits, failures.reasons
@@ -2890,6 +2902,7 @@ class Resolver:
         with Operation(self):
             from resolvekit.core.api.bulk import _bulk_dispatch
 
+            rules = self._match_rules(min_tier, prefer_types)
             return _bulk_dispatch(
                 resolver=self,
                 values=values,
@@ -2904,12 +2917,12 @@ class Resolver:
                 fill_value=fill_value,
                 crosswalk=crosswalk,
                 ask_capabilities=partial(
-                    self._ask_capabilities, suggestions=min_tier is None
+                    self._ask_capabilities, policy=rules.get("policy")
                 )
                 if from_system is None and self._resolve_flow.capabilities is not None
                 else None,
                 timeout=timeout,
-                **self._match_rules(min_tier, prefer_types),
+                **rules,
             )
 
     def _output_of(

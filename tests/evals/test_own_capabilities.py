@@ -8,6 +8,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.capabilities import (
+    Capability,
     DefaultMatching,
     ExactMatching,
     Match,
@@ -394,3 +395,28 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
     assert rows["bad"].observed.status is Status.ERROR
     assert rows["faulty"].observed.status is Status.ERROR
     assert register.calls == [["Aster Boats"], ["Aster Marine"], ["Tern Tools"]]
+
+
+class PreferTern(Capability):
+    """Chooses Tern Tools among the candidates of a misspelt name."""
+
+    version = "1"
+
+    def rerank(self, question):
+        ids = [c.entity_id for c in question.candidates]
+        return Match(id=B28.entity_id) if B28.entity_id in ids else None
+
+
+def test_rerankers_are_asked_and_compared():
+    cases = [
+        Case("Tern Tols", expected=B28, id="misspelt"),
+        Case("Tern Tools", expected=B28, id="stored"),
+    ]
+    dataset = Dataset(cases=cases)
+    with companies() as baseline, opened(PreferTern()) as candidate:
+        comparison = dataset.compare(baseline=baseline, candidate=candidate)
+    rows = {row.case_id: row for row in comparison.candidate.rows}
+    assert rows["misspelt"].observed.capabilities == ("PreferTern",)
+    assert rows["stored"].observed.capabilities == ()
+    (use,) = comparison.candidate.capabilities
+    assert (use.name, use.calls, use.texts) == ("PreferTern", 1, 1)

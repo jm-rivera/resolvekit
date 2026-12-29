@@ -201,6 +201,12 @@ r.suggest("EU", top_k=1)[0].canonical_name
 The same rule is why `suggest("niger")` returns Niger — the exact name — ahead
 of the more-populous Nigeria, which only starts with those letters.
 
+## Put your own entries first
+
+A class with a `rerank()` method changes the order, for example to show the
+countries that you work in, or what your users pick most, before the others. See
+[Rerank candidates](rerank-candidates.md).
+
 ## Highlight the matched span
 
 `highlight_ranges` gives the character span of the query inside `display`, ready

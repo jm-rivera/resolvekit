@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from resolvekit.core.model import EntityRecord
 
 _READ_AT_ONCE = 500
-_METHODS: tuple[MethodName, ...] = ("match", "search")
+_METHODS: tuple[MethodName, ...] = ("match", "search", "rerank")
 
 
 def data_identity(resolver: Resolver, domains: frozenset[str]) -> list[object]:
@@ -189,5 +189,7 @@ def _written(kind: type[Capability], path: str) -> list[MethodName]:
             if name not in found:
                 found.append(name)
     if not found:
-        raise TypeError(f"{path} has none of match(), search() and their _bulk forms")
+        raise TypeError(
+            f"{path} has none of match(), search(), rerank() and their _bulk forms"
+        )
     return found

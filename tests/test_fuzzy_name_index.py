@@ -193,7 +193,7 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
                 entity_type_prefixes=None,
                 fuzzy="auto",
                 deadline=None,
-            )
+            )[:top_k]
             matches = fuzzy_matches(query, names, top_k=top_k)
             entities = store._suggest_entities([match.row[1] for match in matches])
             everything = [*literals.values()]

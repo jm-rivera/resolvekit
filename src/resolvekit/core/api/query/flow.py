@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
+from resolvekit.core.engine.settle import settle_reranking
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.explain.helpers import emit_pipeline_error
 from resolvekit.core.linking.exact_code import check_deadline
@@ -93,6 +94,7 @@ class ResolveFlow:
         if (
             capability_answers is not None
             and capability_answers.decide_nothing
+            and capability_answers.settled is None
             and on_detailed is None
         ):
             # The built-in decision stands, so it can come from the cache. The
@@ -113,9 +115,6 @@ class ResolveFlow:
         )
         if capabilities is not None:
             capabilities.prepare()
-        # No tier admits a suggestion, so a call with min_tier asks for none.
-        suggestions = policy is None or policy.weakest is None
-        preferred = policy.preferred if policy is not None else None
 
         def run() -> ResolutionResult:
             if from_system is not None:
@@ -138,8 +137,7 @@ class ResolveFlow:
                     answers=capability_answers,
                     call=capability_call,
                     built=built,
-                    suggestions=suggestions,
-                    preferred=preferred,
+                    policy=policy,
                 )
             return self._resolve_text(
                 text,
@@ -168,7 +166,7 @@ class ResolveFlow:
                 deadline=deadline,
                 capability_key=None
                 if capabilities is None
-                else (capabilities.suggests and suggestions, preferred or None),
+                else capabilities.cache_key(policy),
             )
         return run()
 
@@ -185,8 +183,7 @@ class ResolveFlow:
         answers: RowAnswers | None,
         call: CapabilityCall | None,
         built: ResolutionResult | None,
-        suggestions: bool,
-        preferred: frozenset[tuple[str | None, str]] | None,
+        policy: MatchPolicy | None,
     ) -> ResolutionResult:
         """Ask the custom capabilities, run the built-in matching and combine both."""
         from resolvekit.core.util.normalization import NormalizationError
@@ -201,37 +198,35 @@ class ResolveFlow:
         row = (query, ctx)
         trace = trace_sink if trace_sink is not None else capabilities.trace_sink
         try:
+            ask_rerankers = answers is None and capabilities.reranks(policy)
+            call = call or capabilities.start()
             if answers is None:
                 (answers,) = capabilities.ask(
-                    [row],
-                    suggestions=suggestions,
-                    deadline=deadline,
-                    trace=trace,
-                    call=call,
+                    [row], policy=policy, deadline=deadline, trace=trace, call=call
                 )
-            if preferred is not None:
-                answers = replace(answers, preferred=preferred)
-            if answers.failed is not None:
-                result = ResolutionResult(
-                    status=ResolutionStatus.ERROR,
-                    reasons=(ReasonCode.CAPABILITY_FAILED,),
-                )
-            elif answers.unreadable is not None:
-                result = ResolutionResult._from_error(answers.unreadable.error)
-            else:
-                if built is not None:
-                    details = PipelineResult(result=built)
+            if policy is not None:
+                answers = replace(answers, preferred=policy.preferred)
+            result = _undecided(answers)
+            if result is None:
+                if answers.settled is not None:
+                    details = PipelineResult(result=answers.settled)
                 else:
-                    details = self._runner.resolve_detailed(
-                        capabilities.open_query(row, answers),
-                        ctx,
+                    details = capabilities.decide(
+                        row,
+                        answers,
+                        built=built,
                         deadline=deadline,
                         trace_sink=trace_sink,
                     )
-                    details.result = self._prefer_group(details.result)
-                details = capabilities.settle(
-                    row, answers, details, trace=trace, deadline=deadline
-                )
+                if ask_rerankers:
+                    settled = capabilities.settled(row, answers, details)
+                    (answers,) = capabilities.rerank(
+                        [settled], policy=policy, deadline=deadline, call=call
+                    )
+                    result = _undecided(answers)
+            if result is None:
+                if answers.reranking is not None:
+                    details = settle_reranking(details, answers.reranking)
                 check_deadline(deadline)
                 if on_detailed is not None:
                     on_detailed(query, details)
@@ -245,6 +240,8 @@ class ResolveFlow:
             emit_pipeline_error(trace, error)
             result = ResolutionResult._from_error(error)
         result = result.model_copy(update={"query_text": text})
+        if answers is not None and answers.settled is not None:
+            answers = replace(answers, settled=None)
         result._capability_answers = answers
         return result
 
@@ -277,3 +274,14 @@ class ResolveFlow:
             on_detailed(query, details)
             result = details.result
         return self._prefer_group(result.model_copy(update={"query_text": text}))
+
+
+def _undecided(answers: RowAnswers) -> ResolutionResult | None:
+    """Return the error of a row whose capabilities did not answer, if there is one."""
+    if answers.failed is not None:
+        return ResolutionResult(
+            status=ResolutionStatus.ERROR, reasons=(ReasonCode.CAPABILITY_FAILED,)
+        )
+    if answers.unreadable is not None:
+        return ResolutionResult._from_error(answers.unreadable.error)
+    return None

@@ -9,7 +9,7 @@ from resolvekit.capabilities._declarations import Candidate, Match
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
-    from resolvekit.core.model.result import Cause
+    from resolvekit.core.model.result import CandidateSummary, Cause, ResolutionResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +75,44 @@ class MentionScope:
 
 
 @dataclass(frozen=True, slots=True)
+class Reranking:
+    """What the rerankers made of the candidates of one row.
+
+    Attributes:
+        said: What each reranker answered, in the order of asking.
+        answered_by: The rerankers that had an opinion.
+        candidates: The first candidates of the new order, as many as a result
+            lists. None if the rerankers left the order as it was.
+        taken_out: The IDs of the candidates that they took out.
+        best_guess: What matching ranks first, if the first candidate of the new
+            order is a guess. Scores do not choose between guesses.
+        chosen: The candidate that replaces the decision, or None.
+        chosen_by: The reranker that chose it.
+        rejected_by: The reranker that withdrew the decision, or None.
+        reason: Why, in the words of its author.
+    """
+
+    said: tuple[tuple[str, str], ...] = ()
+    answered_by: tuple[str, ...] = ()
+    candidates: tuple[CandidateSummary, ...] | None = None
+    taken_out: frozenset[str] = frozenset()
+    best_guess: CandidateSummary | None = None
+    chosen: CandidateSummary | None = None
+    chosen_by: str = ""
+    rejected_by: str | None = None
+    reason: str = ""
+
+    @property
+    def changes(self) -> bool:
+        """Whether the result differs from what it was before."""
+        return (
+            self.candidates is not None
+            or self.chosen is not None
+            or self.rejected_by is not None
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class RowAnswers:
     """The answers that apply to one row.
 
@@ -95,6 +133,9 @@ class RowAnswers:
         preferred: Entity types that settle a tie between the owners of a name, each
             with the domain it applies to, or None for every domain. An explanation
             replays the answers with the preference of the call.
+        reranking: What the rerankers did, or None if they were not asked.
+        settled: The decision that the rerankers were asked about, so that a row of
+            a batch is not matched twice. A result does not keep it.
     """
 
     exact: bool = False
@@ -105,11 +146,18 @@ class RowAnswers:
     unreadable: Cause | None = None
     mention: MentionScope | None = None
     preferred: frozenset[tuple[str | None, str]] = frozenset()
+    reranking: Reranking | None = None
+    settled: ResolutionResult | None = None
 
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
-        return not self.answered and self.failed is None and self.unreadable is None
+        return (
+            not self.answered
+            and self.failed is None
+            and self.unreadable is None
+            and not (self.reranking is not None and self.reranking.changes)
+        )
 
     @property
     def answered(self) -> bool:
@@ -154,12 +202,17 @@ class RowAnswers:
             _said(f"{reply.capability}: rejected", reply.reason)
             for reply in self.rejections
         ]
+        if self.reranking is not None:
+            lines += [f"{name}: {what}" for name, what in self.reranking.said]
         return lines
 
     @property
     def rejection_reasons(self) -> tuple[str, ...]:
         """The reasons that came with the rejections, in the order of asking."""
-        return tuple(reply.reason for reply in self.rejections if reply.reason)
+        reasons = [reply.reason for reply in self.rejections]
+        if self.reranking is not None:
+            reasons.append(self.reranking.reason)
+        return tuple(filter(None, reasons))
 
 
 def _said(what: str, why: str) -> str:

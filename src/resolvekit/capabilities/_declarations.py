@@ -7,6 +7,7 @@ import math
 from collections.abc import (
     Callable,
     Collection,
+    Hashable,
     Iterable,
     Iterator,
     Mapping,
@@ -37,6 +38,7 @@ from pydantic_core import CoreSchema, PydanticSerializationError
 # typing.get_type_hints(Question) reads this name.
 from resolvekit.core.model.entity import EntityRecord
 from resolvekit.core.model.query import ResolutionContext
+from resolvekit.core.model.result import CandidateSummary, MatchTier
 from resolvekit.core.renamed import reject_renamed_types
 
 
@@ -44,8 +46,8 @@ class Capability:
     """Something a resolver does when it matches a text.
 
     The built-in capabilities are declarations that the resolver compiles. To write
-    your own, subclass this class and override :meth:`match`, :meth:`search`
-    or both. Make a subclass with settings a frozen
+    your own, subclass this class and override one or more of :meth:`match`,
+    :meth:`search` and :meth:`rerank`. Make a subclass with settings a frozen
     dataclass. Its fields are the settings, which a recipe saves and
     ``Resolver.profile`` shows.
 
@@ -67,6 +69,9 @@ class Capability:
         version: Identifies the code, model or remote data behind the answers.
             ``fingerprint()``, ``snapshot()`` and a bundle need it.
         batch_size: The most questions to send to a ``_bulk`` method in one call.
+        candidate_limit: The most candidates that :meth:`rerank` receives for one
+            question. Exact matches do not count towards it and are never cut. The
+            candidates after the limit stay behind the others.
         hint_keys: The keys of ``context={"hints": {...}}`` that the capability
             reads. A call with any other hint raises. Several capabilities can read
             one key, and all of them get the same value.
@@ -83,6 +88,7 @@ class Capability:
     name: str
     version: str | None = None
     batch_size: int = 256
+    candidate_limit: int = 100
     hint_keys: frozenset[str] = frozenset()
     overrides_stored: bool = False
 
@@ -127,6 +133,28 @@ class Capability:
         """
         return None
 
+    def rerank(
+        self, question: Question, /
+    ) -> Iterable[float | None] | Match | Reject | Fail | None:
+        """Order the candidates that were found, or choose among them.
+
+        ``question.candidates`` holds them, best first. Return one of these:
+
+        - A score for each candidate, in the same order. The highest score comes
+          first, and equal scores change nothing. ``None`` in place of a score takes
+          the candidate out. A score moves a candidate only among those that match
+          the text equally well.
+        - ``Match(id=...)`` with the ID of the candidate that is the answer.
+        - ``Reject(reason)`` if none of the candidates is the answer.
+        - ``None`` if you have no opinion.
+
+        ``suggest()`` asks about every text. ``resolve()``, ``bulk()`` and ``parse()``
+        ask about a text for which something was found, and which no stored name, no
+        stored code and no :meth:`match` settles. All rerankers run, in the order of
+        the selection. Each receives what the one before it left.
+        """
+        return None
+
     def match_bulk(
         self, questions: Sequence[Question], /
     ) -> Mapping[Question, Match | Reject | Fail | None]:
@@ -138,6 +166,12 @@ class Capability:
     ) -> Mapping[Question, Sequence[Candidate] | Fail | None]:
         """Answer many questions at once. The default calls :meth:`search` for each."""
         return _each(self.search, questions)
+
+    def rerank_bulk(
+        self, questions: Sequence[Question], /
+    ) -> Mapping[Question, Iterable[float | None] | Match | Reject | Fail | None]:
+        """Answer many questions at once. The default calls :meth:`rerank` for each."""
+        return _each(self.rerank, questions)
 
     @classmethod
     def __get_pydantic_core_schema__(
@@ -301,15 +335,52 @@ class Question:
         text: The text to match.
         context: The filters and hints of the row, or of the call. Do not change it.
         domains: The domains in which the answer counts.
+        candidates: What was found for the text, best first. Only
+            :meth:`Capability.rerank` receives candidates.
+        answer: The one of ``candidates`` that is the answer so far, or None if the
+            text has no single answer.
+        is_prefix: Whether the text may be half typed, because it comes from
+            ``suggest()``.
     """
 
     text: str
     context: ResolutionContext = field(default_factory=ResolutionContext)
     domains: frozenset[str] = frozenset()
+    candidates: tuple[CandidateSummary, ...] = ()
+    answer: CandidateSummary | None = None
+    is_prefix: bool = False
+
+    @property
+    def exact_matches(self) -> tuple[CandidateSummary, ...]:
+        """The candidates that have the text as a full name, best first.
+
+        Case, accents and punctuation do not count.
+        """
+        from resolvekit.core.engine.suggest_rank import match_text
+
+        text = match_text(self.text)
+        return tuple(
+            candidate
+            for candidate in self.candidates
+            if candidate.match_tier is MatchTier.EXACT_NAME
+            or match_text(candidate.matched_name or "") == text
+        )
+
+    def _key(self) -> tuple[Hashable, ...]:
+        """Return what makes a question distinct."""
+        # The context has no hash of its own.
+        key = self.text, self.context._cache_key(), self.domains
+        if not self.candidates:
+            return key
+        found = tuple((c.entity_id, c.match_tier, c.score) for c in self.candidates)
+        answer = None if self.answer is None else self.answer.entity_id
+        return (*key, found, answer, self.is_prefix)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Question) and self._key() == other._key()
 
     def __hash__(self) -> int:
-        # The context has no hash of its own.
-        return hash((self.text, self.context._cache_key(), self.domains))
+        return hash(self._key())
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,7 +388,8 @@ class Reject:
     """The answer that a text names no entity.
 
     It counts in the domains of the question. The result is no match, also when
-    the text is a stored name or code.
+    the text is a stored name or code. From :meth:`Capability.rerank`, it says that
+    none of the candidates is the answer.
 
     Attributes:
         reason: Why, for the person who reads the result. ``explain()``, the error
@@ -355,6 +427,8 @@ class Raised(Fail):
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Match:
     """One entity that a text certainly names.
+
+    :meth:`Capability.rerank` returns it with the ID of one of its candidates.
 
     Set exactly one of ``id``, ``code`` and ``name``. The resolver looks it up in
     the loaded data.
@@ -496,6 +570,7 @@ class SavedCapability(Capability):
         frozenset[_HintKey], PlainSerializer(sorted, return_type=list[_HintKey])
     ] = frozenset()
     overrides_stored: Annotated[bool, Field(strict=True)] = False
+    candidate_limit: Annotated[int, Field(strict=True, ge=1)] = 100
     settings: dict[str, Any] = field(default_factory=dict)
 
 
@@ -648,6 +723,7 @@ def _saved_form(value: object) -> object:
             version=value.version,
             hint_keys=frozenset(value.hint_keys),
             overrides_stored=value.overrides_stored,
+            candidate_limit=value.candidate_limit,
             settings=settings_of(value),
         )
     return value
