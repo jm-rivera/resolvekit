@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from resolvekit.builder.models import EntityFilter
@@ -171,7 +172,7 @@ def test_recipe_filter_relation_target_expansion(tmp_path: Path) -> None:
 
 
 def _packed_relations(target_db: Path) -> set[tuple[str, str]]:
-    with sqlite3.connect(target_db) as conn:
+    with closing(sqlite3.connect(target_db)) as conn:
         return {
             (entity_id, target_id)
             for entity_id, target_id in conn.execute(
@@ -498,7 +499,7 @@ def test_name_coverage_excludes_identifiers_but_counts_real_aliases(
     tmp_path: Path,
 ) -> None:
     db_path = build_source_db(tmp_path)
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "UPDATE entities SET canonical_name = entity_id WHERE entity_id LIKE 'country/%'"
         )

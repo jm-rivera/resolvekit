@@ -430,7 +430,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), an attribute, or a list of them as a fallback chain. `None` renders `display` from the `canonical_name`. When an entity lacks the output, `display` is `None`.
-- **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
+- **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5` in the `geo` domain (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
 
@@ -472,7 +472,7 @@ for s in r.suggest("united", top_k=3, entity_type="geo.country", to="iso3"):
 ```
 
 !!! note
-    `suggest()` ranks by a cascade — `match_class`, then whole-name matches (the query equals the name in full, so typing an acronym like `"EU"` or `"NATO"` surfaces that entity first), then typo count, then prominence (where the tier carries it), then name length. `SuggestionResult.ranking_quality` reports `"ranked"` for tiers with prominence data — `geo.country` and the region tiers (`geo.subregion`, `geo.region`, `geo.continental_union`); continents, organizations, and the admin/city tiers are `"unranked"` (match-class + alphabetical order). See [`SuggestionResult`](api.md#suggestionresult) and [`MatchClass`](api.md#matchclass).
+    `suggest()` ranks by a cascade — `match_class`, then whole-name matches (the query equals the name in full, so typing an acronym like `"EU"` or `"NATO"` surfaces that entity first), then typo count, then prominence (where the tier carries it), then name length. `SuggestionResult.ranking_quality` reports `"ranked"` in the `geo` domain for countries, subregions, regions, continental unions, cities and `geo.admin1` to `geo.admin5`, which have prominence data, and `"unranked"` for all other types and domains. See [`SuggestionResult`](api.md#suggestionresult) and [`MatchClass`](api.md#matchclass).
 
 !!! warning "Heads up"
     `highlight_ranges` offsets are Unicode **code-point** offsets into `display`, not UTF-16. JavaScript strings are UTF-16; convert before slicing in the browser, or a span past a non-BMP character lands wrong. Fuzzy matches and alias-only matches return an empty `highlight_ranges`.
@@ -485,7 +485,7 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one.
+Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. If the text is ambiguous and is the ID of one candidate, current or retired, that candidate is the answer. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one.
 
 **Returns** — `EntityRecord | None`.
 

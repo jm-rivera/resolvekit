@@ -17,8 +17,10 @@ from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.org import OrgPack
 
 _DOMAINS = {
-    "geo": DomainAvailability(fts="available", spelling="partial"),
-    "org": DomainAvailability(fts="available", spelling="available"),
+    pack.artifact_rules.domain: DomainAvailability(
+        fts="available", fuzzy_retrieval=pack.artifact_rules.fuzzy_retrieval[coverage]
+    )
+    for pack, coverage in ((GeoPack, "partial"), (OrgPack, "available"))
 }
 
 
@@ -189,7 +191,8 @@ def test_invalid_scope(selection, error):
 
 
 def test_org_without_dictionary_requires_another_generator():
-    domains = {"org": DomainAvailability(spelling="unavailable")}
+    fuzzy = OrgPack.artifact_rules.fuzzy_retrieval["unavailable"]
+    domains = {"org": DomainAvailability(fuzzy_retrieval=fuzzy)}
     with pytest.raises(ValueError, match=r"'org'.*requires a spelling dictionary"):
         compile_capabilities((FuzzyMatching(),), domains)
     profile = compile_capabilities((DefaultMatching(),), domains).profile.for_domain(

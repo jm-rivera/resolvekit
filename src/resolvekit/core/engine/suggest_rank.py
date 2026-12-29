@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import accumulate, chain, compress, islice, pairwise, repeat
-from typing import TYPE_CHECKING, Final, Literal, NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from resolvekit.core.model.result import MatchClass
 from resolvekit.core.util.normalization import fold_for_match, fold_with_offsets
@@ -28,39 +28,6 @@ if TYPE_CHECKING:
 # bundled tiers (countries, admin1, regions, and continental unions) hold about
 # 20,500 names. Cities and admin2 upwards would break the latency budget.
 FUZZY_AUTO_MAX_NAMES: Final[int] = 25_000
-
-# Automatic fuzzy matching skips these types even under FUZZY_AUTO_MAX_NAMES,
-# because fuzzy hits on them rank poorly.
-FUZZY_DENYLIST_PREFIXES: Final[frozenset[str]] = frozenset(
-    {
-        "geo.city",
-        "geo.admin2",
-        "geo.admin3",
-        "geo.admin4",
-        "geo.admin5",
-    }
-)
-
-# Entity-type prefixes that have prominence data. ``ranking_quality`` reports
-# "ranked" for the whole tier, even for a candidate with no prominence value.
-PROMINENCE_LIVE_TYPE_PREFIXES: Final[frozenset[str]] = frozenset(
-    {
-        "geo.country",
-        # A region's prominence is the sum over its member countries, normalized
-        # per tier.
-        "geo.subregion",
-        "geo.region",
-        "geo.continental_union",
-        # City and admin tiers use Data Commons population, with Wikidata
-        # sitelinks as the fallback.
-        "geo.city",
-        "geo.admin1",
-        "geo.admin2",
-        "geo.admin3",
-        "geo.admin4",
-        "geo.admin5",
-    }
-)
 
 # On ranked tiers, an exact full-name hit below this prominence loses its lift,
 # so that "Germ" (a French commune) does not outrank "Germany". Unranked tiers,
@@ -119,6 +86,7 @@ class SuggestCandidate:
         matched_value: Original-cased matched name string.
         literal_match: True when the matched name contains the query as typed,
             punctuation included. Always False when the query has none.
+        ranked: Whether the pack lists the entity type in its ``ranked_types``.
         _store: Store holding the entity, for the few callers that need the
             full record.
     """
@@ -136,6 +104,7 @@ class SuggestCandidate:
     canonical_name: str | None
     matched_value: str
     literal_match: bool = False
+    ranked: bool = False
     _store: EntityStore | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -228,12 +197,14 @@ def lexical_candidate(
     query_text: str,
     *,
     typed: str | None = None,
+    ranked: bool,
     pack_id: str | None,
     store: EntityStore,
 ) -> SuggestCandidate | None:
     """Return a candidate for the entity's best lexical match, or ``None``.
 
-    ``typed`` is ``typed_text()`` of the same query.
+    ``typed`` is ``typed_text()`` of the same query, and ``ranked`` is copied to the
+    candidate.
     """
     best: tuple[tuple[int, bool, bool, int, int], MatchClass, NameRow] | None = None
     for row in entity.names:
@@ -281,6 +252,7 @@ def lexical_candidate(
         canonical_name=entity.canonical_name,
         matched_value=row[4],
         literal_match=not not_literal,
+        ranked=ranked,
         _store=store,
     )
 
@@ -307,8 +279,7 @@ def sort_key(
     always produce the same sequence.
     """
     exact_lift = c.exact_match and (
-        ranking_quality(c.entity_type) == "unranked"
-        or c.prominence >= EXACT_MATCH_MIN_PROMINENCE
+        not c.ranked or c.prominence >= EXACT_MATCH_MIN_PROMINENCE
     )
     return (
         MATCH_CLASS_RANK[c.match_class],
@@ -320,27 +291,6 @@ def sort_key(
         len(c.matched_value_norm),
         c.entity_id,
     )
-
-
-@lru_cache(maxsize=256)
-def ranking_quality(entity_type: str | None) -> Literal["ranked", "unranked"]:
-    """Return ``"ranked"`` when the entity_type belongs to a tier with live prominence.
-
-    The check is a prefix match against ``PROMINENCE_LIVE_TYPE_PREFIXES``, so a
-    country with no stored prominence still returns ``"ranked"``.
-
-    Args:
-        entity_type: Entity type string (e.g. ``"geo.country"``), or ``None``.
-
-    Returns:
-        ``"ranked"`` or ``"unranked"``.
-    """
-    if entity_type is None:
-        return "unranked"
-    for prefix in PROMINENCE_LIVE_TYPE_PREFIXES:
-        if entity_type == prefix or entity_type.startswith(f"{prefix}."):
-            return "ranked"
-    return "unranked"
 
 
 def name_kind_rank(name_kind: str, *, is_preferred: bool) -> int:
@@ -731,6 +681,7 @@ class FuzzyMatch(NamedTuple):
         pack_id: str | None = None,
         entity_type: str | None = None,
         canonical_name: str | None = None,
+        ranked: bool = False,
         store: EntityStore | None = None,
     ) -> SuggestCandidate:
         """Return the match as a candidate with the given entity fields."""
@@ -748,6 +699,7 @@ class FuzzyMatch(NamedTuple):
             entity_type=entity_type,
             canonical_name=canonical_name,
             matched_value=value,
+            ranked=ranked,
             _store=store,
         )
 

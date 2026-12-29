@@ -1142,7 +1142,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ```python
 >>> from resolvekit.capabilities import Corrections
 >>> result = rk.bulk(values=["France", "Congo", "Atlantis"])
->>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
+>>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no match)
 >>> # ... a human fills the `chosen` column ...
 >>> resolver = rk.Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
 >>> resolver.bulk(values=["France", "Congo", "Atlantis"], to="iso3")
@@ -1248,7 +1248,7 @@ from resolvekit.core.model import SuggestionResult, MatchClass
 | `pack_id` | `str | None` | Pack that produced the candidate. |
 | `match_class` | [`MatchClass`](#matchclass) | How the candidate was found. |
 | `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. Not comparable with `score`. |
-| `ranking_quality` | `"ranked" | "unranked"` | Tier-based honesty hint about the sort. `"ranked"` for tiers with prominence data — `geo.country` and the region tiers (`geo.subregion`, `geo.region`, `geo.continental_union`); `"unranked"` otherwise (continents, organizations, admin/city — match-class + alphabetical). Tier-based, not per-candidate: a country with no prominence value still reports `"ranked"`. |
+| `ranking_quality` | `"ranked" | "unranked"` | Whether prominence helps to order this entity type. `"ranked"` in the `geo` domain for countries, subregions, regions, continental unions, cities and `geo.admin1` to `geo.admin5`. `"unranked"` for continents, organizations and other domains. A country without a prominence value is also `"ranked"`. |
 | `display` | `str | None` | The `to=`-rendered output string, or `canonical_name` when no `to=` was set. `None` on an output miss. |
 | `highlight_ranges` | `list[tuple[int, int]]` | Unicode **code-point** offsets (not UTF-16), end-exclusive, into `display`. Empty for fuzzy matches and for matches that hit an alias rather than `display`. JS/browser callers must convert offsets. |
 
@@ -1817,9 +1817,9 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `code` | Meaning |
 |---|---|
 | `missing_id` | The ID column has no value. Only recipes require one. |
-| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name that would be lost. |
+| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
-| `invalid_value` | An attribute is not a finite scalar. |
+| `invalid_value` | An attribute is not a finite scalar, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 

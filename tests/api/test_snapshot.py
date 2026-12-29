@@ -142,7 +142,7 @@ def test_snapshot_compiled_store_lives_under_retained_lease(tmp_path, monkeypatc
         combined.snapshot() as snapshot,
     ):
         replay = snapshot.open()
-        copied = replay._readers[0]._snapshot.path
+        copied = replay._opened.readers[0]._snapshot.path
         # macOS and Windows temporary paths can be links or short names.
         assert copied.resolve().is_relative_to(snapshot._directory.path.resolve())
         assert replay.fingerprint() == snapshot.id
@@ -175,4 +175,4 @@ def test_snapshot_retains_artifacts_its_plan_does_not_use(geo_test_datapack, tmp
         replay.variant(capabilities=[DefaultMatching()]) as fuzzy,
     ):
         assert replay.fingerprint() == snapshot.id
-        assert [use.role for use in fuzzy._artifact_uses] == ["symspell"]
+        assert [use.role for use in fuzzy._opened.artifact_uses] == ["symspell"]

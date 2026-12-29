@@ -138,6 +138,8 @@ def _freeze_records(
 
     try:
         rows = read_records(data, strict_columns=True)
+    except RecordsError as exc:
+        raise RecordsError(exc.problems, table=binding) from None
     except (OSError, TypeError, ValueError) as exc:
         raise ValueError(f"Cannot read record input {binding!r}: {exc}") from exc
 
