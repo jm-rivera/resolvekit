@@ -136,7 +136,9 @@ def test_country_name_within_itself_is_not_its_agency(bundled, text, country):
         ("Malta", {"org/oecd:agency:MLT:1"}),
     ],
 )
-def test_naming_every_domain_equals_naming_none(bundled, text, answers):
+def test_naming_both_domains_keeps_the_country_rule_for_exact_names(
+    bundled, text, answers
+):
     france = {"country": "FR"}
     assert {
         bundled.resolve_id(text, context=france, domain=domain)
