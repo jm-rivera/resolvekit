@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, fields, is_dataclass
+from dataclasses import MISSING, asdict, fields, is_dataclass
 from enum import StrEnum
 from html import escape
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
@@ -74,12 +74,17 @@ def _fields_in_use(label: object) -> object:
         return tuple(map(_fields_in_use, label))
     if not is_dataclass(label):
         return label
-    return {
-        field.name: _fields_in_use(value)
-        for field in fields(label)
-        if (value := getattr(label, field.name)) != field.default
-        or field.name == "kind"
-    }
+    used = {}
+    for field in fields(label):
+        value = getattr(label, field.name)
+        default = (
+            field.default
+            if field.default_factory is MISSING
+            else field.default_factory()
+        )
+        if value != default or field.name == "kind":
+            used[field.name] = _fields_in_use(value)
+    return used
 
 
 class Contract(_Evidence):

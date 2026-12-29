@@ -20,12 +20,14 @@ def check_format_version(
     """
     # True and 1.0 equal 1, and are not versions.
     if type(value) is not int or value not in supported:
+        # The command line prints this, so the message leaves out other values.
+        shown = value if type(value) is int else f"of type {type(value).__name__}"
         raise PydanticCustomError(
             UNSUPPORTED_VERSION,
             "unsupported {kind} version {value}; this resolvekit reads {supported}",
             {
                 "kind": kind,
-                "value": repr(value),
+                "value": str(shown),
                 "supported": " and ".join(map(str, supported)),
             },
         )

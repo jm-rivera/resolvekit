@@ -2,7 +2,7 @@
 
 import json
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -119,6 +119,7 @@ def test_labels_without_a_later_field_stay_comparable():
     @dataclass(frozen=True, kw_only=True)
     class LaterResolved(Resolved):
         later: str | None = None
+        others: tuple[str, ...] = field(default_factory=tuple)
 
     def contract(label):
         cases = [Case("x", expected=label, id="x")]

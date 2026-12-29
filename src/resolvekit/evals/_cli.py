@@ -49,7 +49,7 @@ def _resolver(args: argparse.Namespace) -> Resolver:
 
 
 def _version_error(exc: Exception) -> str | None:
-    """Return the message about a file from a later version, which holds no input."""
+    """Return the message about an unsupported file version, which quotes no input."""
     if not isinstance(exc, ValidationError):
         return None
     return next(

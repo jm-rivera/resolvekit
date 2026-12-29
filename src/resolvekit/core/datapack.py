@@ -678,12 +678,7 @@ class DataPackLoader:
         metadata = DataPackMetadata.from_file(meta_path)
         metadata = _overlay_manifest_if_canonical(metadata, path)
 
-        _check_versions(
-            module_id=metadata.module_id,
-            entity_schema_version=metadata.entity_schema_version,
-            min_resolvekit_version=metadata.min_resolvekit_version,
-            installed=self._installed_version,
-        )
+        self._check_readable(metadata)
 
         # Codes built by another normalizer version would not match.
         if metadata.normalizer_version != NORMALIZER_VERSION:
@@ -705,6 +700,15 @@ class DataPackLoader:
             effective_path,
             metadata_path=meta_path,
             metadata_generation=metadata_generation,
+        )
+
+    def _check_readable(self, metadata: DataPackMetadata) -> None:
+        """Refuse a pack whose metadata names versions that cannot be read here."""
+        _check_versions(
+            module_id=metadata.module_id,
+            entity_schema_version=metadata.entity_schema_version,
+            min_resolvekit_version=metadata.min_resolvekit_version,
+            installed=self._installed_version,
         )
 
     def _load_local(
