@@ -149,7 +149,9 @@ class RowAnswers:
         for answer in self.answers:
             field, value = answer.reference
             suffix = "" if answer.score is None else f" ({answer.score:.2f})"
-            lines.append(f"{answer.capability}: {field} {value!r}{suffix}")
+            line = f"{answer.capability}: {field} {value!r}{suffix}"
+            reason = answer.named.reason if isinstance(answer.named, Match) else ""
+            lines.append(_said(line, reason))
         lines += [
             _said(f"{reply.capability}: rejected", reply.reason)
             for reply in self.rejections

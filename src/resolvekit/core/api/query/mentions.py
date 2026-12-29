@@ -36,6 +36,11 @@ class ResolverMentionCapabilities:
         self._call = call
         self._deadline = deadline
 
+    @property
+    def overrides(self) -> bool:
+        """Whether an answer can win over the blocklist."""
+        return self._call.overrides
+
     def ask(
         self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
     ) -> Iterator[RowAnswers]:
