@@ -206,6 +206,8 @@ class Sets(Capability):
     groups: frozenset[frozenset[str]]
     by_key: dict[str, tuple[Pattern, ...]]
     untyped: object
+    prefer: PreferTypes
+    type: str = field(init=False, default="sets")
     longest: str = field(init=False)
     client: object = field(init=False, default_factory=object, compare=False)
 
@@ -226,6 +228,7 @@ def test_settings_are_the_same_in_every_process_and_open_again(tmp_path):
         frozenset(map(frozenset, pairs)),
         {"z": (Pattern(frozenset(words)),), "a": ()},
         [{"known": frozenset(words)}],
+        PreferTypes("a"),
     )
     spec = ResolverSpec(
         sources=[RecordSource("companies", id="key", name="name", cache=False)],
@@ -239,6 +242,8 @@ def test_settings_are_the_same_in_every_process_and_open_again(tmp_path):
         "groups": pairs,
         "by_key": {"z": [{"words": words}], "a": []},
         "untyped": [{"known": words}],
+        "prefer": {"type": "prefer_types", "types": ["a"]},
+        "type": "sets",
     }
     plain = replace(capability, untyped=None)
     with companies(plain) as resolver, resolver.snapshot() as snapshot:

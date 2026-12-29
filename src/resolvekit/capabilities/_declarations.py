@@ -540,7 +540,7 @@ def settings_of(capability: Capability) -> dict[str, Any]:
         saved = TypeAdapter(kind).dump_python(
             capability,
             mode="json",
-            exclude={name for name, one in held.items() if not one.init},
+            exclude=_computed(capability),
             warnings="error",
         )
     except (PydanticUserError, PydanticSerializationError) as error:
@@ -550,6 +550,17 @@ def settings_of(capability: Capability) -> dict[str, Any]:
             "live objects in open()"
         ) from error
     return _canonical(capability, saved, capability.name)
+
+
+def _computed(value: object) -> set[str]:
+    """Return the fields of a dataclass object that cannot be passed to open it again.
+
+    The schema of a capability takes ``type``, although its constructor does not.
+    """
+    if not is_dataclass(value) or isinstance(value, type):
+        return set()
+    names = {one.name for one in fields(value) if not one.init}
+    return names - {"type"} if isinstance(value, Capability) else names
 
 
 def _canonical(value: object, saved: Any, path: str) -> Any:
@@ -573,15 +584,13 @@ def _canonical(value: object, saved: Any, path: str) -> Any:
         )
     if isinstance(value, RootModel):
         return _canonical(value.root, saved, path)
-    if is_dataclass(value) and not isinstance(value, type) and isinstance(saved, dict):
+    if isinstance(saved, dict):
         # Such a field can tell two classes apart, so it cannot be left out either.
-        computed = {one.name for one in fields(value) if not one.init}
-        if refused := sorted(computed & saved.keys()):
+        if refused := sorted(_computed(value) & saved.keys()):
             raise ValueError(
                 f"Capability setting {path} cannot be saved, because the constructor of "
                 f"{type(value).__name__} does not take {', '.join(refused)}"
             )
-    if isinstance(saved, dict):
         # JSON keys are text, so the values are paired by their order.
         held = (
             value.values()
