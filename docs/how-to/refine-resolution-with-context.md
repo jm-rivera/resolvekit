@@ -26,7 +26,7 @@ The valid context keys are:
 |-----|------|-------------|
 | `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts to entities in that country |
 | `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.lending_entity"]`                               |
-| `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth |
+| `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region, such as `"Africa"`, [means what it does in `within()`](list-entities-in-a-region.md#know-what-the-name-of-a-region-means). A country needs its ID, such as `"country/KEN"`. Entities of a custom data pack are not filtered |
 | `languages` | `list[str]` | Preferred BCP 47 language codes for name matching |
 | `attributes` | `dict` | Pack-specific escape hatch for domain attributes |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |
@@ -44,7 +44,8 @@ except rk.UnknownContextKeyError as e:
 A value that nothing loaded can match raises a `UserWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
 - `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. A resolver that loads data outside the catalogue, such as one from `from_records()`, does not check types.
-- A `parent_ids` entry warns when no loaded module describes that entity or links to it. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
+- A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them. `suggest()` checks the context keys and does not filter by `parent_ids`.
+- A `parent_ids` entry warns when no loaded module describes that entity or links to it, and it is no group. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
 
 ## Context works on all resolution surfaces
 

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import difflib
 import os
+import sys
 import warnings
-from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -18,6 +21,7 @@ from resolvekit.core.engine.tier_utils import (
     MAX_RESULT_CANDIDATES,
     match_tier_rank,
 )
+from resolvekit.core.errors import GroupTermsWarning
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -319,6 +323,74 @@ def _closest_type(kind: str, available: frozenset[str]) -> str | None:
     return next(iter(difflib.get_close_matches(kind, sorted(available), n=1)), None)
 
 
-def warn_caller(message: str) -> None:
-    """Issue a ``UserWarning`` at the first caller outside this package."""
-    warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE_DIR,))
+@dataclass(frozen=True, slots=True)
+class CallSite:
+    """The line of the user's code where a call was written that runs later.
+
+    Attributes:
+        filename: File of the line.
+        lineno: Number of the line.
+        module: Module of the line, for warning filters that name one.
+        registry: Where Python records the warnings already shown for the module.
+        terms: The ``GroupTermsWarning`` messages already issued for the call.
+    """
+
+    filename: str
+    lineno: int
+    module: str
+    registry: dict[Any, Any]
+    terms: set[str] = field(default_factory=set)
+
+    @classmethod
+    def of_caller(cls) -> CallSite:
+        """Return the line of the first caller outside this package."""
+        frame = sys._getframe()
+        while frame.f_back and frame.f_code.co_filename.startswith(_PACKAGE_DIR):
+            frame = frame.f_back
+        return cls(
+            frame.f_code.co_filename,
+            frame.f_lineno,
+            frame.f_globals.get("__name__", "<unknown>"),
+            frame.f_globals.setdefault("__warningregistry__", {}),
+        )
+
+    def warn(self, message: str, category: type[Warning]) -> None:
+        """Issue a warning at the line. Each message about terms is issued once."""
+        if message in self.terms:
+            return
+        warnings.warn_explicit(
+            message,
+            category,
+            self.filename,
+            self.lineno,
+            module=self.module,
+            registry=self.registry,
+        )
+        # Not reached if a filter raises, so that the next run raises again.
+        if category is GroupTermsWarning:
+            self.terms.add(message)
+
+
+_call_site: ContextVar[CallSite | None] = ContextVar("call_site", default=None)
+
+
+@contextmanager
+def warnings_at(site: CallSite) -> Iterator[None]:
+    """Point the warnings of ``warn_caller`` at *site*.
+
+    Polars runs an expression in frames of its own, and sometimes in another thread,
+    so the stack does not lead to the user's code.
+    """
+    token = _call_site.set(site)
+    try:
+        yield
+    finally:
+        _call_site.reset(token)
+
+
+def warn_caller(message: str, category: type[Warning] = UserWarning) -> None:
+    """Issue a warning at the first caller outside this package."""
+    if (site := _call_site.get()) is not None:
+        site.warn(message, category)
+    else:
+        warnings.warn(message, category, skip_file_prefixes=(_PACKAGE_DIR,))
