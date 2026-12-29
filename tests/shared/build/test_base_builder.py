@@ -6,6 +6,9 @@ from contextlib import closing
 
 import pytest
 
+from resolvekit.packs.geo.normalizer import GeoNormalizer
+from tests.base_link import link_to_base
+
 
 class TestBaseDataPackBuilderInit:
     def test_init_creates_output_directory(self, tmp_path):
@@ -603,7 +606,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "FRA"},
@@ -637,7 +640,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "FRA"},
@@ -668,7 +671,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "ZZZ"},
@@ -696,7 +699,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "FRA"},
@@ -737,7 +740,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             result = builder.link_and_add(
                 codes={"iso3": "fra"},
@@ -757,7 +760,7 @@ class TestLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            link_to_base(builder, base_dir, GeoNormalizer())
 
             builder.link_and_add(codes={"iso3": "FRA"})
             builder.finalize()
@@ -784,7 +787,7 @@ class TestLinkAndAdd:
 
         builder = GeoDataPackBuilder(output_dir=tmp_path / "overlay")
         builder.create_database()
-        builder.set_base_modules([base_dir])
+        link_to_base(builder, base_dir, GeoNormalizer())
 
         assert builder._base_store is not None
         builder.close()
@@ -935,13 +938,12 @@ class _MinimalLinker:
 
 class TestLinkAndAddMintOnMiss:
     def test_pure_mint_no_base_does_not_raise(self, tmp_path):
-        """on_miss='mint' + empty link_keys mints without calling set_base_modules."""
+        """on_miss='mint' + empty link_keys mints without base modules."""
         from resolvekit.shared.build.base_builder import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path / "pack")
         builder.create_database()
 
-        # Subclasses set the normalizer in set_base_modules.
         builder._normalizer = _MinimalNormalizer()
 
         result = builder.link_and_add(
@@ -1170,8 +1172,10 @@ class TestLinkAndAddMintOnMiss:
 
 @pytest.mark.parametrize("verified", [False, True], ids=["legacy", "verified"])
 def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
+    from resolvekit.core.linking.base_linker import BaseLinker
     from resolvekit.core.store.sqlite import SQLiteEntityStore
     from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+    from resolvekit.packs.geo.normalizer import GeoNormalizer
 
     base_dir = tmp_path / "base"
     _make_base_module(base_dir)
@@ -1187,7 +1191,9 @@ def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
     try:
         with GeoDataPackBuilder(output_dir=output_dir) as builder:
             builder.create_database()
-            builder.set_base_modules([base_dir])
+            builder._normalizer = GeoNormalizer()
+            builder._linker = BaseLinker()
+            builder._open_base_stores([base_dir])
             linked = builder.link_and_add(
                 codes={"local_id": "linked"},
                 canonical_name="France override",

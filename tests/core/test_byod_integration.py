@@ -558,7 +558,9 @@ class TestFromRecordsOrgDomain:
             builder = OrgDataPackBuilder(output_dir=tmp_path)
             with builder:
                 builder.create_database()
-                builder.add_org("org/foundation", "foundation", name, "c&a foundation")
+                builder.add_entity(
+                    "org/foundation", "org.foundation", name, "c&a foundation"
+                )
                 builder.finalize()
                 builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
             base = Resolver.from_datapacks(datapack_paths=[tmp_path])
@@ -642,10 +644,12 @@ class TestFromRecordsOrgDomain:
     ) -> None:
         with OrgDataPackBuilder(output_dir=tmp_path) as builder:
             builder.create_database()
-            builder.add_org(
-                "org/punct", "foundation", "C&A Foundation", "c&a foundation"
+            builder.add_entity(
+                "org/punct", "org.foundation", "C&A Foundation", "c&a foundation"
             )
-            builder.add_org("org/plain", "foundation", "CA Foundation", "ca foundation")
+            builder.add_entity(
+                "org/plain", "org.foundation", "CA Foundation", "ca foundation"
+            )
             builder.finalize()
             builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
         with (
