@@ -97,7 +97,7 @@ def test_typed_lookup_without_eligible_suggestion_is_bounded() -> None:
         "queryterm",
         store,
         budget,
-        entity_types=frozenset({"org.lending_entity"}),
+        entity_types=frozenset({"org.institution"}),
     )
     assert evidence == []
     assert store.lookups == 4 * budget

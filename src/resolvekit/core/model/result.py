@@ -18,6 +18,38 @@ if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
 
 
+class Cause:
+    """The exception behind an error result, kept so that an error can name it.
+
+    It takes no part in comparing results, and is left out when they are pickled or
+    deep-copied. The tracebacks of the exception and of its explicit causes are
+    dropped, and so are implicitly chained exceptions, because their frames would
+    keep the resolver alive.
+    """
+
+    __slots__ = ("error",)
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        seen: set[int] = set()
+        linked: BaseException | None = error
+        while linked is not None and id(linked) not in seen:
+            seen.add(id(linked))
+            linked.__traceback__ = None
+            # The implicit chain can end at an exception the caller is handling.
+            linked.__context__ = None
+            linked = linked.__cause__
+
+    def __eq__(self, other: object) -> bool:
+        return other is None or isinstance(other, Cause)
+
+    def __hash__(self) -> int:
+        return hash(None)
+
+    def __reduce__(self) -> tuple[type[Cause], tuple[()]]:
+        return Cause, ()
+
+
 class MatchClass(StrEnum):
     """How the candidate was matched during a suggest() call."""
 
@@ -310,6 +342,9 @@ class ResolutionResult(BaseModel):
         default=()
     )
 
+    # What failed, on an error result that came from an exception.
+    _cause: Cause | None = PrivateAttr(default=None)
+
     # Strongest tier whose evidence was cut off, on an incomplete result. None
     # there means unknown, which counts as exact.
     _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
@@ -376,6 +411,16 @@ class ResolutionResult(BaseModel):
         self._resolve_timeout = timeout
         self._explanation_source = source
         return self
+
+    @classmethod
+    def _from_error(cls, error: Exception | None) -> ResolutionResult:
+        """Return the result of a lookup that *error* stopped."""
+        result = cls(
+            status=ResolutionStatus.ERROR,
+            reasons=(ReasonCode.INTERNAL_ERROR,),
+        )
+        result._cause = Cause(error)
+        return result
 
     # ------------------------------------------------------------------
     # Pickle support — drop the unpicklable weakref on serialization

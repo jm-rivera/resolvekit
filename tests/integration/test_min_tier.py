@@ -34,11 +34,12 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.errors import ResolvekitWarning
 from tests.core.test_context_input import _build_country_datapack
 
 TYPO = "Frnace"
 FULL_TEXT = "Mali Republic"
-PROVIDER = "org.development_finance_provider"
+PROVIDER = "org.institution"
 
 
 @pytest.fixture(scope="module")
@@ -608,11 +609,8 @@ def test_invalid_tier_raises_on_every_entry_point(resolver, value, hint):
 @pytest.mark.parametrize(
     ("name", "provider"),
     [
-        ("UNAIDS", "org/oecd:provider:971"),
-        ("CGIAR", "org/oecd:provider:1055"),
-        ("Asian Infrastructure Investment Bank", "org/oecd:provider:1024"),
-        # More agencies carry this name than a result lists.
-        ("Global Environment Facility", "org/oecd:provider:811"),
+        # An agency of Peru has this acronym too.
+        ("OSCE", "org/oecd:provider:978"),
     ],
 )
 def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provider):
@@ -624,7 +622,7 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
         result = resolver.resolve(name, prefer_types=types, min_tier="exact")
         assert result.entity_id == provider
         assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
-        assert result.match_tier is MatchTier.EXACT_NAME
+        assert result.match_tier is MatchTier.EXACT_CODE
         assert provider in {c.entity_id for c in result.candidates}
         card = result.explain()
         assert card.status is ResolutionStatus.AMBIGUOUS
@@ -711,7 +709,7 @@ def test_invalid_preferred_types_raise(resolver, value, error):
 
 def test_unknown_preferred_type_warns(resolver):
     with pytest.warns(UserWarning, match=f"did you mean '{PROVIDER}'"):
-        result = resolver.resolve("UNAIDS", prefer_types=f"{PROVIDER}s")
+        result = resolver.resolve("OSCE", prefer_types=f"{PROVIDER}s")
     assert result.is_ambiguous
 
 
@@ -768,11 +766,11 @@ _SPENT = {
 
 
 def _context_warnings(call) -> list[str]:
-    """Run *call* and return the ``UserWarning`` messages raised at this file."""
+    """Run *call* and return the ``ResolvekitWarning`` messages raised at this file."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         call()
-    found = [w for w in caught if issubclass(w.category, UserWarning)]
+    found = [w for w in caught if issubclass(w.category, ResolvekitWarning)]
     assert all(w.filename == __file__ for w in found)
     return [str(w.message) for w in found]
 
@@ -789,7 +787,7 @@ class TestUnmatchableContext:
         [
             ({"entity_types": {"geo"}}, "'geo'"),
             ({"entity_types": {"geo.countyr"}}, "'geo.country'"),
-            ({"entity_types": {"geo.country", "org.lending_entity"}}, "org.lenders"),
+            ({"entity_types": {"geo.country", "org.institution"}}, "org.institutions"),
             (ResolutionContext(entity_types=frozenset({"geo.city"})), "geo.cities"),
             ({"parent_ids": ["country/XXX"]}, "'country/XXX'"),
             (ResolutionContext(parent_ids=["country/XXX"]), "'country/XXX'"),
@@ -955,7 +953,7 @@ class TestUnmatchableContext:
     @pytest.mark.parametrize(
         "module_ids",
         [
-            ["org.providers"],
+            ["org.institutions"],
             ["org.governments", "geo.regions"],
             ["org.governments", "geo.countries"],
         ],

@@ -45,6 +45,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "Crosswalk",
         "CrosswalkError",
         "DataPackNotAvailableError",
+        "DownloadError",
         "DroppedSpan",
         "EntityNotFoundError",
         "EntityRecord",
@@ -64,7 +65,10 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "ResolutionError",
         "ResolutionResult",
         "ResolutionStatus",
+        "ResolutionTimeoutError",
+        "ResolvekitWarning",
         "Resolver",
+        "ResolverClosedError",
         "ResolverError",
         "ResolverSpec",
         "Snapshot",
@@ -126,7 +130,9 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "DataPackNormalizerVersionError",
         "DataPackNotAvailableError",
         "DataPackRuntimeVersionError",
+        "DownloadError",
         "EntityNotFoundError",
+        "EnvironmentVariableError",
         "ExplainNotAvailableError",
         "FingerprintError",
         "GroupCoverageError",
@@ -136,6 +142,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "IncompatibleVersionError",
         "InvalidKeyError",
         "LinkError",
+        "MatcherBindingError",
         "MissingModuleDependencyError",
         "ModuleConflictError",
         "ModuleRegistryError",
@@ -144,6 +151,9 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "OverlayConstraintError",
         "RegistryError",
         "ResolutionError",
+        "ResolutionTimeoutError",
+        "ResolvekitWarning",
+        "ResolverClosedError",
         "ResolverError",
         "UnknownCodeSystemError",
         "UnknownContextKeyError",
@@ -293,7 +303,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 53
+    assert len(resolvekit.__all__) == 57
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:

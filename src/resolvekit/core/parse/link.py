@@ -42,12 +42,9 @@ if TYPE_CHECKING:
     from resolvekit.core.util.normalization import TextNormalizer
 
 
-# Drop continents and continental unions from parse output, because a text such
-# as "South America" rarely means them as a mention. Set False if a gold
-# evaluation row requires one.
-_EXCLUDE_CONTINENTS: bool = True
-
-_CONTINENT_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.continental_union"})
+# Dropped from parse output, because a text such as "South America" rarely means the
+# continent as a mention.
+_CONTINENT_TYPE = "geo.continent"
 
 
 @runtime_checkable
@@ -274,7 +271,7 @@ def finish_span(
             None,
         )
 
-    if _EXCLUDE_CONTINENTS and entity_type in _CONTINENT_TYPES:
+    if entity_type == _CONTINENT_TYPE:
         return _dropped("continent_excluded")
 
     return _LinkedSpan(

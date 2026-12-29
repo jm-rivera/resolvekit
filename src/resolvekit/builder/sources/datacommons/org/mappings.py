@@ -50,16 +50,14 @@ ORG_UNFILTERED_ENTITY_TYPES: tuple[str, ...] = (
     "org.ngo",
     "org.government_organization",
     "org.political_party",
-    "org.development_finance_provider",
-    "org.lending_entity",
-    "org.igo",
+    "org.institution",
     "org.data_source",
     "org.subsidiary",
 )
 
 _ORG_TYPE_MAPPING = {
-    "IntergovernmentalOrganization": "org.igo",
-    "InternationalOrganization": "org.igo",
+    "IntergovernmentalOrganization": "org.institution",
+    "InternationalOrganization": "org.institution",
     # Empty upstream. See ORG_UNFILTERED_ENTITY_TYPES above.
     "NonGovernmentalOrganization": "org.ngo",
     "NGO": "org.ngo",
@@ -69,8 +67,8 @@ _ORG_TYPE_MAPPING = {
     "Subsidiary": "org.subsidiary",
     "PoliticalParty": "org.political_party",
     "GovernmentOrganization": "org.government_organization",
-    "DevelopmentFinanceProviderEnum": "org.development_finance_provider",
-    "LendingEntityEnum": "org.lending_entity",
+    "DevelopmentFinanceProviderEnum": "org.institution",
+    "LendingEntityEnum": "org.institution",
 }
 
 

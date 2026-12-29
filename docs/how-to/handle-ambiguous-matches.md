@@ -160,22 +160,21 @@ The input is still ambiguous — context can't pick between two genuine countrie
 
 ## Preferring an entity type
 
-An aid provider often shares its name with the agency that reports for it, and sometimes with a lender. List the type you want in `prefer_types`:
+Two organizations of different types can share an acronym. "OSCE" is the Organization for Security and Co-operation in Europe and an agency of Peru. List the type you want in `prefer_types`:
 
 ```python
-rk.resolve("UNAIDS").status
+rk.resolve("OSCE").status
 # 'ambiguous'
 
-provider = "org.development_finance_provider"
-rk.resolve_id("UNAIDS", prefer_types=[provider])
-# 'org/oecd:provider:971'
+rk.resolve_id("OSCE", prefer_types=["org.institution"])
+# 'org/oecd:provider:978'
 
 rk.bulk(
-    values=["Global Environment Facility", "UNAIDS"],
+    values=["Global Environment Facility", "OSCE"],
     to="oecd:provider",
-    prefer_types=[provider],
+    prefer_types=["org.institution"],
 )
-# ['811', '971']
+# ['811', '978']
 ```
 
 The preference applies only when exactly one entity of that type carries the text as a code or name. If two do, or the match came from a corrected spelling or a partial match, the result stays ambiguous.

@@ -232,7 +232,7 @@ class Group:
 
         A name that several places share is True if all of them are members.
 
-        One ``UserWarning`` counts the rows that are False because the value was not
+        One ``ResolvekitWarning`` counts the rows that are False because the value was not
         recognized, could mean several places, is a line for no single country, such as
         "Africa unspecified", or is a country that the list leaves out although another
         definition of the group has it, such as Kosovo in the UN's Europe. It also
@@ -252,7 +252,7 @@ class Group:
         Raises:
             ValueError: If a value is a number and ``from_system`` is not given.
             UnknownCodeSystemError: If no loaded pack has the code system.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         from resolvekit.core.api.group_values import contains
 

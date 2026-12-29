@@ -7,8 +7,13 @@ from collections.abc import Sequence
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
+from resolvekit.core.errors_base import (
+    ExplainNotAvailableError,
+    ResolvekitWarning,
+    ResolverError,
+)
 from resolvekit.core.model.result import CandidateSummary, ReasonCode, ResolutionStatus
+from resolvekit.core.renamed import RENAMED_MODULES
 
 if TYPE_CHECKING:
     from resolvekit.core.model.result import ResolutionResult
@@ -238,9 +243,10 @@ class DataModuleNotFoundError(ModuleRegistryError):
         self.module_id = module_id
         self.searched = searched or []
         locations = ", ".join(self.searched) if self.searched else "none"
-        super().__init__(
-            f"no module found for '{module_id}'; searched providers: {locations}"
-        )
+        message = f"no module found for '{module_id}'"
+        if (renamed := RENAMED_MODULES.get(module_id)) is not None:
+            message = f"the module '{module_id}' is now '{renamed}'"
+        super().__init__(f"{message}; searched providers: {locations}")
 
 
 class NoModulesInstalledError(ModuleRegistryError):
@@ -368,6 +374,27 @@ class DataPackNotAvailableError(DataPackError):
         super().__init__(msg)
 
 
+class DownloadError(DataPackError):
+    """The data of a remote module could not be downloaded, or arrived corrupt.
+
+    ``__cause__`` is the error that stopped the download.
+
+    Attributes:
+        module_id: The module whose data was requested.
+        url: The address of the file that failed, without a user name or
+            password. None if no single file is at fault, for example when the
+            cache directory is not writable.
+    """
+
+    code = "download_failed"
+
+    def __init__(self, *, module_id: str, url: str | None, reason: str) -> None:
+        self.module_id = module_id
+        self.url = url
+        source = f" from {url}" if url is not None else ""
+        super().__init__(f"cannot download module {module_id!r}{source}: {reason}")
+
+
 class CrosswalkError(ResolverError):
     """Raised at apply time when a crosswalk maps values to unknown entity-ids.
 
@@ -397,6 +424,8 @@ class ResolutionError(ResolverError):
     Also raised by ``iso2``, ``iso3``, ``name`` and ``flag`` of a resolved result
     whose entity cannot be read. ``status`` is then ``resolved``.
 
+    ``__cause__`` is the original exception when the data could not be read.
+
     Attributes:
         status: The resolution status that triggered the error
         candidates: Candidate summaries (if available)
@@ -419,6 +448,15 @@ class ResolutionError(ResolverError):
             "use resolver.resolve() for full result with candidates and refinement hints"
         )
         super().__init__(msg, hint=hint)
+
+
+class ResolutionTimeoutError(ResolutionError, TimeoutError):
+    """A call ran out of the time that ``timeout`` or ``default_timeout`` gives it."""
+
+    code = "resolution_timeout"
+
+    def __init__(self, message: str, *, hint: str | None = None) -> None:
+        super().__init__(status=ResolutionStatus.ERROR, message=message, hint=hint)
 
 
 def _single_candidate_type(
@@ -696,7 +734,7 @@ class GroupCoverageError(ValueError, ResolverError):
         ResolverError.__init__(self, message, hint=hint)
 
 
-class GroupTermsWarning(UserWarning):
+class GroupTermsWarning(ResolvekitWarning):
     """A call used a group list whose source does not allow every use.
 
     The message names each list and its terms. ``Group.reuse`` has them too.
@@ -905,14 +943,19 @@ class OutputMissingError(ResolverError):
 
 
 def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
-    """Build a ResolutionError for a non-resolved, non-ambiguous result."""
-    return ResolutionError(
+    """Build the error for a result that is neither resolved nor ambiguous."""
+    if ReasonCode.TIMEOUT in result.reasons:
+        return ResolutionTimeoutError(f"the lookup of {text!r} ran out of time")
+    error = ResolutionError(
         status=result.status,
         candidates=list(result.candidates),
         message=f"Resolution error for {text!r}: "
         f"reasons={[r.value for r in result.reasons]}",
         hint=_matcher_hint(result),
     )
+    if result._cause is not None:
+        error.__cause__ = result._cause.error
+    return error
 
 
 def _ambiguous_error(result: ResolutionResult) -> AmbiguousResolutionError:

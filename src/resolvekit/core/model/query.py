@@ -8,6 +8,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from resolvekit.core.renamed import reject_renamed_types
+
 AttributeValue = str | int | float | bool
 
 
@@ -125,6 +127,14 @@ class ResolutionContext(BaseModel):
             raise ValueError(
                 "entity_types must be a collection of strings, not a single string"
             )
+        return value
+
+    @field_validator("entity_types")
+    @classmethod
+    def _reject_renamed_entity_types(
+        cls, value: frozenset[str] | None
+    ) -> frozenset[str] | None:
+        reject_renamed_types(value or (), argument="entity_types")
         return value
 
     @field_validator("attributes", mode="before")

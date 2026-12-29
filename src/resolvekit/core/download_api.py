@@ -35,6 +35,10 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 
     Returns:
         Dict of module_id -> cache_path for downloaded modules
+
+    Raises:
+        DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
+        DownloadError: If the download fails for any reason.
     """
     return _download_modules(_resolve_download_targets(target), force=force)
 

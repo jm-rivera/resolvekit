@@ -25,6 +25,7 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
+from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -32,7 +33,7 @@ AMBIGUOUS = ResolutionStatus.AMBIGUOUS
 NO_MATCH = ResolutionStatus.NO_MATCH
 
 KENYA = "country/KEN"
-WORLD_BANK = "dc/s/WorldBank"
+WORLD_BANK = "undata-geo/G00700300"
 # Two agencies with the type that detection gives "FK", which no lookup links.
 USAID = "org/oecd:agency:USA:1"
 AFD = "org/oecd:agency:FRA:3"
@@ -533,7 +534,7 @@ def test_a_failed_exact_matcher_drops_its_mentions_and_warns_once(base):
     matcher = exact(fails_on=["Kenya"], batch_size=1)
     selection = [*base.capabilities, matcher]
     with base.variant(capabilities=selection) as resolver:
-        with pytest.warns(UserWarning, match="2 mention") as caught:
+        with pytest.warns(ResolvekitWarning, match="2 mention") as caught:
             parsed = resolver.parse_bulk(
                 values=["Kenya and France", "France", "to Kenya"]
             )
