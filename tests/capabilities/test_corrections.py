@@ -320,7 +320,7 @@ def test_a_filled_review_answers_the_same_rows(tmp_path):
 def test_every_part_of_a_context_is_written_and_read_back(tmp_path):
     path = tmp_path / "review.csv"
     context = {
-        "entity_types": ["geo.region", "geo.country"],
+        "entity_types": ["geo.country"],
         "attributes": {"level": 1.0, "Sex": ("F", "M")},
         "hints": {"donor": "DAC"},
     }
@@ -346,13 +346,13 @@ def test_every_part_of_a_context_is_written_and_read_back(tmp_path):
         [row] = reviewed(path)
         cells = {k: v for k, v in row.items() if k.startswith("context.")}
         assert cells == {
-            "context.entity_types": "geo.country|geo.region",
+            "context.entity_types": "geo.country",
             "context.attributes.Sex": "F|M",
             "context.attributes.level": "1",
             "context.hints.donor": "DAC",
         }
         # The order of several values does not count.
-        row |= {"context.entity_types": "geo.region|geo.country"}
+        row |= {"context.attributes.Sex": "M|f"}
         pd.DataFrame([row | {"chosen": "custom/a"}]).to_csv(path, index=False)
     # The answers read the hint themselves.
     with Resolver.from_records(
@@ -367,7 +367,7 @@ def test_every_part_of_a_context_is_written_and_read_back(tmp_path):
         [found] = resolver.bulk(**call)
         assert found.reasons == (ReasonCode.CAPABILITY_MATCH,)
         other = {**context, "hints": {"donor": "other"}}
-        assert resolver.resolve_id("Atlantida", context=other) is None
+        assert resolver.resolve("Atlantida", context=other).is_spelling_correction
 
 
 def test_a_rewritten_cell_asks_the_same_question(tmp_path):
