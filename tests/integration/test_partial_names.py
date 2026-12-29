@@ -189,7 +189,6 @@ def test_a_misspelt_word_close_to_another_entity_is_ambiguous(
     resolvers: dict[str, Resolver],
 ) -> None:
     """A misspelt "thousand", which names Finland, is closer to a name of Rwanda."""
-    # DEL is closer to a name of Rwanda, and "thousand" names Finland."""
     for name in ("geo", "both"):
         assert resolvers[name].resolve_id("thousand") == "country/FIN"
         result = resolvers[name].resolve("Thusand")
