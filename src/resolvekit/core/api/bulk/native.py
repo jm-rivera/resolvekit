@@ -25,13 +25,13 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
     Returns a ``(kind, values)`` pair.  Raises ``TypeError`` for unsupported
     types (generators, arbitrary iterables, etc.).
     """
-    # Exact builtins cannot also be third-party containers. Keep subclasses
-    # on the existing optional-type checks below.
+    # Exact builtins cannot also be third-party containers. Subclasses go through
+    # the optional-type checks below.
     for builtin_type, builtin_kind in _BUILTIN_KINDS:
         if type(values) is builtin_type:
             return builtin_kind, values
 
-    # Check pandas first (before numpy — pd.Series IS array-like).
+    # pandas comes before NumPy, because a Series is also array-like.
     try:
         import pandas as pd
 
@@ -60,7 +60,6 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
         if isinstance(values, builtin_type):
             return builtin_kind, values
 
-    # Generators and other iterables: refuse with a hint.
     if hasattr(values, "__iter__") and not hasattr(values, "__len__"):
         err = TypeError(
             f"generators and arbitrary iterables are not accepted "
@@ -70,7 +69,6 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
         setattr(err, "hint", "materialize first: list(values)")  # noqa: B010
         raise err
 
-    # Check if a DataFrame was passed — give a column-extraction hint.
     _df_hint: str | None = None
     try:
         import pandas as pd

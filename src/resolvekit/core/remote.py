@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Sidecar filename suffix for hash + stat records.
+# Suffix of the files that record a verified hash and the file's stat.
 _SIDECAR_SUFFIX = ".sha256"
 
 _STAGE_PREFIX = ".stage-"
@@ -43,7 +43,7 @@ _ABANDONED_STAGE_SECONDS = 24 * 60 * 60
 
 
 def _chunked_sha256(path: Path) -> str:
-    """Compute SHA-256 of a file using chunked reads (1 MB) to avoid loading large files into RAM."""
+    """Return the SHA-256 of a file, reading 1 MB at a time."""
     h = hashlib.sha256()
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -52,16 +52,14 @@ def _chunked_sha256(path: Path) -> str:
 
 
 def _sidecar_path(asset_path: Path) -> Path:
-    """Return the sidecar path for *asset_path* (``<asset>.sha256``)."""
+    """Return ``<asset>.sha256``."""
     return asset_path.with_suffix(asset_path.suffix + _SIDECAR_SUFFIX)
 
 
 def _write_sidecar(asset_path: Path, verified_hash: str) -> None:
-    """Write a sidecar file recording the verified hash, size, and mtime of *asset_path*.
+    """Atomically record the verified hash, size and mtime of *asset_path*.
 
-    Written atomically via a temp-file rename so a partial write is never
-    visible to a concurrent reader. Silently skips if the cache directory is
-    read-only — callers then fall back to a full rehash.
+    Does nothing if the cache directory is read-only, so later checks rehash.
     """
     stat = asset_path.stat()
     record = {
@@ -76,8 +74,6 @@ def _write_sidecar(asset_path: Path, verified_hash: str) -> None:
         tmp.write_text(json.dumps(record), encoding="utf-8")
         os.replace(tmp, sidecar)
     except OSError:
-        # Read-only cache dir or other filesystem restriction — degrade
-        # gracefully; is_cached will fall back to a full rehash.
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
 
@@ -85,23 +81,16 @@ def _write_sidecar(asset_path: Path, verified_hash: str) -> None:
 def _fast_hash_check(asset_path: Path, expected_hash: str) -> bool:
     """Return True if the sidecar confirms *asset_path* still has *expected_hash*.
 
-    Fast path: if the sidecar exists and its recorded size + mtime match the
-    current stat, we can trust the recorded hash without re-reading the file.
-    This is safe because any in-place modification of a file advances its mtime
-    on all major filesystems; a size change is a second independent signal.
-    Together, size + mtime uniquely identify the file state for our purposes —
-    if both still match the sidecar, the bytes are unchanged.
-
-    Returns False (triggering a full rehash) when the sidecar is absent or
-    stale, so corruption or replacement is always caught.
+    Matching size and mtime are taken to mean unchanged bytes, so the file is not
+    read. False, which leads to a rehash, when the sidecar is absent or stale.
     """
     sidecar = _sidecar_path(asset_path)
     if not sidecar.exists():
         return False
     try:
         record = json.loads(sidecar.read_text(encoding="utf-8"))
-        # Earlier releases recorded the expected digest without checking
-        # the decompressed bytes. Rehash those files once on upgrade.
+        # A sidecar of another version may hold a digest that was never checked
+        # against the decompressed bytes.
         if not isinstance(record, dict) or record.get("version") != 2:
             return False
         stat = asset_path.stat()

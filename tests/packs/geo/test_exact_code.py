@@ -1,6 +1,6 @@
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import AmbiguousResolutionError, Resolver
 from resolvekit.core.model import ResolutionStatus
 from resolvekit.packs.geo.sources import GeoExactCodeSource
 
@@ -48,17 +48,39 @@ class TestSharedCodes:
             == expected
         )
 
-    def test_repr_names_the_system_that_settles_it(self, countries):
+    @pytest.mark.parametrize("candidates", [["Brazil", "Norway"], ["Norway"]])
+    def test_snap_picks_only_a_sole_owner(self, countries, candidates):
+        expected = "country/NOR" if len(candidates) == 1 else None
+        assert countries.snap(query="76", candidates=candidates) == expected
+
+    def test_hints_name_the_system_that_settles_it(self, countries):
         assert "from_system='iso_numeric'" in repr(countries.resolve("76"))
+        with pytest.raises(AmbiguousResolutionError) as error:
+            countries.resolve_id("76")
+        assert "'iso_numeric'" in error.value.hint
+
+    def test_no_system_is_named_when_both_owners_share_it(self, countries):
+        assert "from_system" not in repr(countries.resolve("61"))
+
+
+def test_no_system_is_named_for_a_rival_found_by_name():
+    records = [
+        {"id": "a", "name": "Alpha", "erp": "KX7", "crm": "KX7", "al": None},
+        {"id": "b", "name": "Beta", "erp": None, "crm": None, "al": "KX7"},
+    ]
+    with Resolver.from_records(
+        records, name="name", id="id", codes=["erp", "crm"], aliases="al"
+    ) as resolver:
+        result = resolver.resolve("KX7")
+        assert result.is_ambiguous
+        assert "from_system" not in repr(result)
 
 
 class TestGeoExactCodeSourceName:
     def test_source_name_endswith_exact_code(self):
-        """decision.py and extractor.py rely on endswith('exact_code')."""
         source = GeoExactCodeSource()
         assert source.name.endswith("exact_code")
 
     def test_source_name_contains_exact_code(self):
-        """runner.py uses 'exact_code' in source_name."""
         source = GeoExactCodeSource()
         assert "exact_code" in source.name

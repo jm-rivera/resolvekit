@@ -1,9 +1,8 @@
 """Core value objects for the benchmark pipeline.
 
-Query — a single benchmark row (``text`` is the query string).
-Response — a tool's resolved answer.
-Observation — a (query, response, latency_ms) triple.
-Status — the four possible response statuses.
+Query is one benchmark row (``text`` is the query string). Response is a tool's
+answer. Observation is a (query, response, latency_ms) triple. Status lists the
+response statuses.
 """
 
 from __future__ import annotations
@@ -20,9 +19,9 @@ class Query:
 
     `text` is the human-readable query string (column name in Parquet stays `query`).
     `expected_ids` is the authoritative answer set:
-      - Empty tuple      → the tool SHOULD abstain (no_match).
-      - Single element   → unambiguous match.
-      - Multiple elements → ambiguous; any intersection with match_ids counts.
+      - Empty tuple: the tool SHOULD abstain (no_match).
+      - Single element: unambiguous match.
+      - Multiple elements: ambiguous, and any overlap with match_ids counts.
     """
 
     query_id: str

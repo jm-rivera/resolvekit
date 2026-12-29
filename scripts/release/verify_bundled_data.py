@@ -5,8 +5,8 @@ Checks that every bundled module in src/resolvekit/_data/manifest.json has:
 - A SHA-256 checksum matching checksums["sqlite"] in the manifest.
 
 Remote modules are checked for the presence of metadata.json and a populated
-``remote_artifacts['sqlite']`` spec — no local SQLite or symspell is expected,
-those ship from the GitHub Release and are fetched on first use.
+``remote_artifacts['sqlite']`` spec. No local SQLite or symspell is expected,
+as those ship from the GitHub Release and are fetched on first use.
 
 Recompiles the group snapshots and compares the result with
 ``_data/groups/groups.json``.
@@ -67,10 +67,7 @@ def _verify_yaml_freshness(
     """Return staleness messages for one curated YAML (empty list = fresh).
 
     Reads ``generated_from[date_key]`` and compares it against ``today``
-    (defaults to ``date.today()``).  Accepts both ``str`` (ISO YYYY-MM-DD,
-    as in oecd_dac.yaml) and ``datetime.date`` (as PyYAML parses bare dates
-    like groups.yaml).  A missing YAML or missing key produces a message
-    rather than raising.
+    (defaults to ``date.today()``). A missing YAML or key produces a message.
     """
     today = today or date.today()
     if not yaml_path.exists():
@@ -86,8 +83,7 @@ def _verify_yaml_freshness(
     if raw is None:
         return [f"{yaml_path.name}: 'generated_from.{date_key}' not found"]
 
-    # PyYAML parses bare dates (groups.yaml) as datetime.date; quoted dates
-    # (oecd_dac.yaml) as str — accept both.
+    # PyYAML parses a bare date as datetime.date and a quoted date as str.
     if isinstance(raw, date):
         query_date = raw
     else:
@@ -214,7 +210,6 @@ def run(*, settings: VerifySettings) -> None:
 
     all_errors: list[str] = []
 
-    # Curated-data freshness checks — warn by default, hard-fail under strict.
     freshness_checks = [
         (BUILDER_DATA / "oecd_dac.yaml", "oecd_query_date", 1095),
     ]

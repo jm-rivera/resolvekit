@@ -1,21 +1,14 @@
 #!/usr/bin/env python3
 """Measure the peak-RAM cost of building the LARGE geo SymSpell index.
 
-The LARGE tier (admin2-5 / cities, ~764k terms) SymSpell index is designed to
-be lazy: built only on first use for workloads that need it. However, when the
-background warm thread (enabled by ``Resolver(warm=True)``) starts, it
-unconditionally builds the LARGE index even for country/admin1-only workloads
-that would return ``[]`` immediately from the LARGE ``generate()`` guard.
+Compares the LARGE tier (admin2-5 / cities, ~764k terms) with the SMALL baseline
+(countries, admin1, regions, continents, continental unions). The script reads
+the dict files under ``_data`` directly. Each build runs in its own subprocess,
+because ``ru_maxrss`` only ever rises, and reports peak RSS and the tracemalloc
+heap peak.
 
-This script measures the memory cost of that eager construction against the
-SMALL baseline (countries, admin1, regions, continents, continental unions).
-The LARGE modules are ``distribution: "remote"`` so this script builds directly
-from bundled ``_data`` dict files, bypassing the remote-download gate. SMALL vs
-LARGE are built in isolated subprocesses (``ru_maxrss`` is a monotonic
-high-water mark, so per-index deltas are only trustworthy across process
-boundaries). Each index is built from text on a FRESH compiled-cache dir (the
-cold path the warm thread takes on first construction), reporting peak RSS and
-the tracemalloc Python-heap peak.
+``GeoSymSpellSource.warm()`` returns early for the LARGE tier, so the LARGE
+scenarios build no index and their figures do not measure one.
 
 Usage:
     uv run python -m scripts.benchmark.measure_warm_memory
@@ -39,9 +32,7 @@ _DATA_ROOT = (
     Path(__file__).resolve().parents[2] / "src" / "resolvekit" / "_data" / "geo"
 )
 
-# SMALL tier: countries, admin1, regions, continents, continental unions.
 _SMALL_MODULES = ["countries", "admin1", "regions", "continents", "continental_unions"]
-# LARGE tier: admin2-5 / cities (the lazily-built, ~764k-term index).
 _LARGE_MODULES = ["admin2", "admin3", "admin4", "admin5", "cities"]
 
 _SCENARIO_ENV = "RESOLVEKIT_MEASURE_SCENARIO"
@@ -119,7 +110,7 @@ def _run_scenario_child(scenario: Scenario) -> dict[str, object]:
     )
     for extra in paths[1:]:
         source.load_additional_dictionary(extra)
-    source.warm()  # build the index synchronously (what the warm thread does)
+    source.warm()  # what the background warm thread calls
 
     build_s = time.perf_counter() - t0
     gc.collect()
@@ -218,9 +209,7 @@ def main() -> None:
     small["label"] = "small (text build)"
     rows.append(small)
 
-    # Build LARGE twice in a shared cache dir: first run text-builds and writes
-    # the compiled index; second run loads that index (the steady-state
-    # production path after the first construction).
+    # Run LARGE twice in one cache dir.
     shared = tempfile.mkdtemp(prefix="rk-mem-large-shared-")
     large_text = _spawn_scenario(large_s, cache_dir=shared)
     large_text["label"] = "large (text build)"

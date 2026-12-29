@@ -1,8 +1,4 @@
-"""Tests for run() in scripts/release/verify_bundled_data.py.
-
-Pins: strict + checksum mismatch → SystemExit(1); non-strict missing manifest
-→ sys.exit(0); a group file that differs from its snapshots → SystemExit(1).
-"""
+"""Tests for run() in scripts/release/verify_bundled_data.py."""
 
 from __future__ import annotations
 
@@ -16,22 +12,18 @@ from scripts.release.verify_bundled_data import VerifySettings, run
 
 
 def _make_sqlite(path: Path) -> None:
-    """Write a minimal SQLite database at *path*."""
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.close()
 
 
 def test_run_strict_checksum_mismatch_exits_1(tmp_path: Path, monkeypatch) -> None:
-    """strict=True + SHA-256 mismatch in bundled module → SystemExit with code 1."""
     import scripts.release.verify_bundled_data as mod
 
-    # Build a minimal SQLite file.
     # module_id_to_suffix("geo.countries") → "countries", so the dir is geo/countries/
     sqlite_path = tmp_path / "geo" / "countries" / "store.sqlite"
     _make_sqlite(sqlite_path)
 
-    # Manifest references the file with a wrong checksum.
     manifest = {
         "modules": [
             {
@@ -48,7 +40,7 @@ def test_run_strict_checksum_mismatch_exits_1(tmp_path: Path, monkeypatch) -> No
 
     monkeypatch.setattr(mod, "MANIFEST_PATH", manifest_path)
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
-    # Disable freshness checks by pointing BUILDER_DATA at a dir with no YAMLs.
+    # A BUILDER_DATA with no YAMLs disables the freshness checks.
     monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path / "no_yamls")
 
     with pytest.raises(SystemExit) as exc_info:
@@ -58,7 +50,7 @@ def test_run_strict_checksum_mismatch_exits_1(tmp_path: Path, monkeypatch) -> No
 
 
 def test_run_non_strict_missing_manifest_exits_0(tmp_path: Path, monkeypatch) -> None:
-    """strict=False + no manifest → sys.exit(0) (warning printed, not failure)."""
+    """Without strict, a missing manifest only warns."""
     import scripts.release.verify_bundled_data as mod
 
     monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "nonexistent.json")
@@ -70,7 +62,6 @@ def test_run_non_strict_missing_manifest_exits_0(tmp_path: Path, monkeypatch) ->
 
 
 def test_run_strict_missing_manifest_exits_1(tmp_path: Path, monkeypatch) -> None:
-    """strict=True + no manifest → sys.exit(1)."""
     import scripts.release.verify_bundled_data as mod
 
     monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "nonexistent.json")
@@ -82,7 +73,6 @@ def test_run_strict_missing_manifest_exits_1(tmp_path: Path, monkeypatch) -> Non
 
 
 def test_run_checksum_match_exits_0(tmp_path: Path, monkeypatch) -> None:
-    """Correct SHA-256 in manifest → no SystemExit (returns normally)."""
     import scripts.release.verify_bundled_data as mod
     from resolvekit.builder.utils import sha256_file
 
@@ -109,7 +99,6 @@ def test_run_checksum_match_exits_0(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
     monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path / "no_yamls")
 
-    # Should return normally without raising SystemExit.
     run(settings=VerifySettings(strict=False))
 
     # The same run fails when the group file differs from its snapshots.

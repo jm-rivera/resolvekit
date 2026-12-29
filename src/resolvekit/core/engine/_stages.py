@@ -191,7 +191,9 @@ def run_reranker_sources(
 
 def _scope_candidate(entity_id: str) -> Candidate:
     # Only constraints that explicitly depend on entity IDs use these placeholders.
-    return Candidate.model_construct(entity_id=entity_id, constraint_outcomes=[])
+    return Candidate.model_construct(
+        entity_id=entity_id, sources=[], constraint_outcomes=[]
+    )
 
 
 def retrieval_scope(constraint: Constraint, context: ResolutionContext) -> bool | None:

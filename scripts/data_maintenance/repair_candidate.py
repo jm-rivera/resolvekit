@@ -15,7 +15,7 @@ from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.util.normalization import TextNormalizer
 
 SNAPSHOTS = Path(__file__).with_name("snapshots")
-# Only the old search keys. The corrected French spelling stays in the pack.
+# Search keys only. The corrected French spelling is in the pack.
 ALIASES = {
     "country/CCK": [("Keeling Islands", "en")],
     "country/FRO": [("Foroyar", "en"), ("Færøerne", "da"), ("Føroyar", "fo")],

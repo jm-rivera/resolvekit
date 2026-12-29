@@ -1,4 +1,4 @@
-"""Bulk regressions: array-like context cells and ERROR rows in crosswalks."""
+"""Bulk tests for array-like context cells and ERROR rows in crosswalks."""
 
 from __future__ import annotations
 

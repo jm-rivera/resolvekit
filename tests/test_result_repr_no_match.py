@@ -27,11 +27,6 @@ def _no_match(
     )
 
 
-# ---------------------------------------------------------------------------
-# Test 1 — COUNTRY hint with inferrable ISO2
-# ---------------------------------------------------------------------------
-
-
 def test_no_match_with_country_hint_renders_runnable_line() -> None:
     result = _no_match(
         refinement_hints=[RefinementHint.COUNTRY],
@@ -48,11 +43,6 @@ def test_no_match_with_country_hint_renders_runnable_line() -> None:
     assert r.startswith("NO_MATCH — try:")
     assert "resolvekit.resolve(text='Paris'," in r
     assert "context={'country':" in r
-
-
-# ---------------------------------------------------------------------------
-# Test 2 — ENTITY_TYPES hint
-# ---------------------------------------------------------------------------
 
 
 def test_no_match_with_entity_types_hint_renders_runnable_line() -> None:
@@ -72,11 +62,6 @@ def test_no_match_with_entity_types_hint_renders_runnable_line() -> None:
     assert "geo.country" in r
 
 
-# ---------------------------------------------------------------------------
-# Test 3 — DID_YOU_MEAN hint renders canonical names
-# ---------------------------------------------------------------------------
-
-
 def test_no_match_with_did_you_mean_hint_renders_canonical_resolves() -> None:
     result = _no_match(
         refinement_hints=[RefinementHint.DID_YOU_MEAN],
@@ -91,21 +76,11 @@ def test_no_match_with_did_you_mean_hint_renders_canonical_resolves() -> None:
     assert "resolvekit.resolve(text='Paris, TX')" in r
 
 
-# ---------------------------------------------------------------------------
-# Test 4 — no refinement_hints → terse form unchanged
-# ---------------------------------------------------------------------------
-
-
 def test_no_match_without_refinement_hints_renders_terse_form() -> None:
     result = _no_match(refinement_hints=[], reasons=[ReasonCode.NO_CANDIDATES])
     assert (
         repr(result) == "ResolutionResult(status='no_match', reasons=['no_candidates'])"
     )
-
-
-# ---------------------------------------------------------------------------
-# Test 5 — query_text=None → terse form (helper returns None)
-# ---------------------------------------------------------------------------
 
 
 def test_no_match_without_query_text_renders_terse_form() -> None:
@@ -117,11 +92,6 @@ def test_no_match_without_query_text_renders_terse_form() -> None:
     assert "NO_MATCH — try:" not in repr(result)
 
 
-# ---------------------------------------------------------------------------
-# Test 6 — DID_YOU_MEAN with no candidates → terse fallback
-# ---------------------------------------------------------------------------
-
-
 def test_no_match_with_unactionable_did_you_mean_falls_back_to_terse() -> None:
     result = _no_match(
         refinement_hints=[RefinementHint.DID_YOU_MEAN],
@@ -129,11 +99,6 @@ def test_no_match_with_unactionable_did_you_mean_falls_back_to_terse() -> None:
     )
     assert repr(result).startswith("ResolutionResult(status='no_match'")
     assert "NO_MATCH — try:" not in repr(result)
-
-
-# ---------------------------------------------------------------------------
-# Test 7 — RESOLVED repr unchanged
-# ---------------------------------------------------------------------------
 
 
 def test_resolved_repr_unchanged() -> None:
@@ -150,11 +115,6 @@ def test_resolved_repr_unchanged() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Test 8 — AMBIGUOUS repr unchanged (regression guard)
-# ---------------------------------------------------------------------------
-
-
 def test_ambiguous_repr_lists_candidates() -> None:
     result = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
@@ -165,9 +125,7 @@ def test_ambiguous_repr_lists_candidates() -> None:
         ],
     )
     r = repr(result)
-    # Must use the AMBIGUOUS branch, not the NO_MATCH branch
     assert r.startswith("AMBIGUOUS — candidates:")
     assert "Paris, France" in r
     assert "Paris, TX" in r
-    # Must NOT contain "NO_MATCH"
     assert "NO_MATCH" not in r

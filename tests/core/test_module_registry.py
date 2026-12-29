@@ -240,7 +240,7 @@ class TestManifestDiscovery:
         restore_real_manifest_iterators: None,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A missing manifest file must not raise; registered modules still win."""
+        """A missing manifest does not raise, and registered modules still win."""
         # Point the manifest locator at a directory with no manifest.json.
         empty_root = tmp_path / "no_such_dir"
         empty_root.mkdir()
@@ -263,7 +263,6 @@ class TestManifestDiscovery:
         monkeypatch: pytest.MonkeyPatch,
         restore_real_manifest_iterators: None,
     ) -> None:
-        """Parser logs and skips bad entries, yields the good one."""
         data_root = tmp_path / "data_root"
         data_root.mkdir()
         good_dir = _make_module_dir(
@@ -273,9 +272,9 @@ class TestManifestDiscovery:
         manifest = {
             "schema_version": 1,
             "modules": [
-                {"module_id": "bad_no_domain"},  # missing domain -> skipped
-                {"domain": "geo"},  # missing module_id -> skipped
-                {"module_id": "no_dot", "domain": "geo"},  # no '.' -> skipped
+                {"module_id": "bad_no_domain"},  # missing domain, skipped
+                {"domain": "geo"},  # missing module_id, skipped
+                {"module_id": "no_dot", "domain": "geo"},  # no '.', skipped
                 {"module_id": "geo.countries", "domain": "geo"},
             ],
         }
@@ -294,7 +293,6 @@ class TestManifestDiscovery:
         monkeypatch: pytest.MonkeyPatch,
         restore_real_manifest_iterators: None,
     ) -> None:
-        """``_iter_manifest_modules`` tolerates an absent manifest.json."""
         empty_root = tmp_path / "empty"
         empty_root.mkdir()
         monkeypatch.setattr(
@@ -302,7 +300,7 @@ class TestManifestDiscovery:
             lambda: empty_root,
         )
 
-        # No manifest file in empty_root => no modules discovered, no error.
+        # No manifest file in empty_root, so no modules and no error.
         assert list_available_modules() == {}
 
 
@@ -315,7 +313,6 @@ class TestIsModuleRemote:
         monkeypatch: pytest.MonkeyPatch,
         restore_real_manifest_iterators: None,
     ) -> None:
-        """Manifest ``"remote"`` takes precedence over on-disk ``"bundled"``."""
         from resolvekit.core.module_registry import is_module_remote
 
         data_root = tmp_path / "data_root"
@@ -324,7 +321,6 @@ class TestIsModuleRemote:
             data_root / "geo" / "cities",
             module_id="geo.cities",
         )
-        # On-disk metadata says bundled
         (module_dir / "metadata.json").write_text(
             json.dumps(
                 {
@@ -338,7 +334,6 @@ class TestIsModuleRemote:
                 }
             )
         )
-        # Manifest says remote
         (data_root / "manifest.json").write_text(
             json.dumps(
                 {

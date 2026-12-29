@@ -16,10 +16,10 @@ class Severity(StrEnum):
 
 
 class ConstraintRole(StrEnum):
-    """Semantic role of a constraint outcome — replaces constraint_name string checks.
+    """Semantic role of a constraint outcome.
 
-    Engine reads outcome.role instead of outcome.constraint_name so domain knowledge
-    stays in the packs, not the engine.
+    The engine reads ``outcome.role``, never constraint names, so domain
+    knowledge stays in the packs.
     """
 
     PARENT_SCOPE = "parent_scope"  # Org parent / geo containment constraint
@@ -31,10 +31,7 @@ class ConstraintRole(StrEnum):
 
 
 class CandidateEvidence(BaseModel):
-    """Evidence from a single candidate source.
-
-    Each source that produces a candidate adds one evidence entry.
-    This allows tracking how each source contributed to finding the candidate.
+    """Evidence from a single candidate source, one entry per source.
 
     Attributes:
         entity_id: Entity this evidence belongs to
@@ -60,9 +57,7 @@ class CandidateEvidence(BaseModel):
 
 
 class RetrievalSummary(BaseModel):
-    """Merged retrieval information across all sources.
-
-    Summarizes the best evidence from all sources that produced this candidate.
+    """The best evidence across the sources that produced a candidate.
 
     Attributes:
         best_source: Source with strongest evidence
@@ -123,12 +118,9 @@ class ScoreSummary(BaseModel):
 class FeatureVector(Protocol):
     """Protocol for typed feature vectors.
 
-    Domain packs implement concrete feature schemas (e.g., GeoFeaturesV1).
-    This is a structural protocol - classes don't need to inherit from it.
-    Any class with matching methods automatically satisfies this protocol.
-
-    Note: @runtime_checkable is required because Pydantic uses isinstance()
-    checks for field validation when FeatureVector is used as a type hint.
+    Domain packs implement concrete schemas, such as GeoFeaturesV1.
+    ``@runtime_checkable`` is required because Pydantic validates fields of this
+    type with ``isinstance()``.
     """
 
     @property
@@ -142,24 +134,11 @@ class FeatureVector(Protocol):
 
 
 class Candidate(BaseModel):
-    """A resolution candidate with all associated data.
+    """A resolution candidate, the unit of work after retrieval.
 
-    Candidates are the unit of work after retrieval. They accumulate
-    evidence, features, scores, and constraint outcomes as they flow
-    through the pipeline.
-
-    IMPORTANT: Unlike other models, Candidate is MUTABLE (frozen=False).
-    This is intentional because candidates are incrementally enriched as
-    they flow through the pipeline:
-    - sources: New evidence may be added by reranker sources
-    - retrieval: Updated when better evidence is found
-    - features: Set during feature extraction step
-    - scores: Set during scoring step
-    - constraint_outcomes: Appended by each constraint
-
-    This mutation pattern is more efficient than creating new immutable
-    objects at each step. The runner owns the candidate lifecycle and
-    ensures thread-safe access.
+    Unlike other models it is mutable, because pipeline steps add evidence,
+    features, scores and constraint outcomes in place. The runner owns it and
+    keeps access thread-safe.
 
     Attributes:
         entity_id: The entity this candidate represents

@@ -9,8 +9,8 @@ imported at module import time.
 
 Public exports:
 
-    GazetteerAdapter   — exact-match lookup; no heavy deps.
-    SpacyNerAdapter    — spaCy NER → resolvekit; requires ``resolvekit[baselines]``.
+    GazetteerAdapter   exact-match lookup, no heavy dependencies.
+    SpacyNerAdapter    spaCy NER then resolvekit, needs ``resolvekit[baselines]``.
 """
 
 from __future__ import annotations

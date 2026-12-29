@@ -205,11 +205,11 @@ def _build_metrics(
         benchmark_queries=total_queries,
         resolver_init_seconds=round(outcome.init_seconds, 6),
         elapsed_seconds=round(elapsed_seconds, 6),
-        # latencies_ms excluded from JSON output (write_metrics_json strips it).
+        # write_metrics_json leaves latencies_ms out.
         latencies_ms=aggregated.latencies_ms,
         statuses=aggregated.status_counts,
         exceptions=aggregated.error_count,
-        # Paths relative to cwd ensure JSON artifacts are portable, not machine-specific.
+        # Relative paths keep the JSON portable between machines.
         dataset_path=relative_to_cwd(path=inputs.csv),
         datapacks=[relative_to_cwd(path=p) for p in datapacks],
         throughput_qps=throughput_qps,

@@ -19,14 +19,12 @@ class CustomFeaturesV1(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # Retrieval signals
     exact_code_hit: bool = Field(default=False)
     exact_name_hit: bool = Field(default=False)
     fts_bm25_norm: float | None = Field(default=None)
     fuzzy_edit_sim: float | None = Field(default=None)
     fuzzy_token_sim: float | None = Field(default=None)
 
-    # Query features
     query_len: int = Field(default=0)
 
     @property

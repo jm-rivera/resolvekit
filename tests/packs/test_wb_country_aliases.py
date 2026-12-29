@@ -1,21 +1,8 @@
-"""Regression tests for WB short-name + Kingdom-of-the-Netherlands aliases,
-Taiwan two-part fix, EU-Institutions suppression, World seed, and DAC / Euro
-aggregate aliases.
+"""Aliases for World Bank short names, the Kingdom of the Netherlands, Taiwan,
+EU Institutions, World, DAC and Euro aggregates.
 
-Two test groups:
-
-1. ENRICHER-LEVEL. These tests call builder functions on a minimal tmp SQLite
-   and assert the produced rows or deletion sets — no geo pack required.
-
-2. PACK-LEVEL. These resolve against the bundled geo packs and assert the
-   curated aliases, the Taiwan/EU-Institutions/World fixes, and the DAC / Non-DAC
-   aggregates land as expected.
-
-Note on ``_load_formal_overrides`` cache: the function is ``@cache``'d.  In a
-fresh subprocess the cache is empty and the real on-disk YAML is read.  If you
-call ``_load_formal_overrides`` multiple times in the same process you will get
-the cached result — call ``_load_formal_overrides.cache_clear()`` between tests
-if you need to reload the YAML (not needed here since we read the real file).
+The enricher tests call builder functions on a minimal SQLite database. The pack
+tests resolve against the bundled geo packs.
 """
 
 from __future__ import annotations
@@ -36,9 +23,6 @@ REGIONS_PACK_PATH = _GEO_DATA / "regions"
 CONTINENTS_PACK_PATH = _GEO_DATA / "continents"
 CONTINENTAL_UNIONS_PACK_PATH = _GEO_DATA / "continental_unions"
 
-# ---------------------------------------------------------------------------
-# Shared SQLite schema for enricher-level tests
-# ---------------------------------------------------------------------------
 
 _ENTITIES_DDL = """
     CREATE TABLE entities (
@@ -73,17 +57,9 @@ def _seed_countries(conn, iso3_list: list[str]) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# ENRICHER-LEVEL: formal-name contribution (D1 + D3 aliases)
-# ---------------------------------------------------------------------------
-
-
 @_requires_builder_deps
 def test_formal_name_contribution_wb_country_aliases(tmp_path: Path) -> None:
-    """``build_formal_name_contribution`` emits the new WB comma-style aliases.
-
-    Covers: COG, KOR, IRN, YEM, FSM, ABW, CUW, SXM, TWN.
-    """
+    """``build_formal_name_contribution`` emits the World Bank comma-style aliases."""
     import sqlite3
 
     from resolvekit.builder.formal_names import build_formal_name_contribution
@@ -104,67 +80,52 @@ def test_formal_name_contribution_wb_country_aliases(tmp_path: Path) -> None:
     for row in contribution.names:
         alias_map.setdefault(row["entity_id"], []).append(row["value"])
 
-    # D1: COG — Congo, Rep. / Congo, Republic of / Congo, Republic of the
     cog_names = alias_map.get("country/COG", [])
     assert "Congo, Rep." in cog_names, f"country/COG names: {cog_names}"
     assert "Congo, Republic of" in cog_names, f"country/COG names: {cog_names}"
     assert "Congo, Republic of the" in cog_names, f"country/COG names: {cog_names}"
 
-    # D1: KOR — Korea, South
     kor_names = alias_map.get("country/KOR", [])
     assert "Korea, South" in kor_names, f"country/KOR names: {kor_names}"
 
-    # D1: IRN — Iran, Islamic Rep.
     irn_names = alias_map.get("country/IRN", [])
     assert "Iran, Islamic Rep." in irn_names, f"country/IRN names: {irn_names}"
 
-    # D1: YEM — Yemen, Rep.
     yem_names = alias_map.get("country/YEM", [])
     assert "Yemen, Rep." in yem_names, f"country/YEM names: {yem_names}"
 
-    # D1: FSM — Micronesia, Fed. Sts. / Micronesia, Federated States of
     fsm_names = alias_map.get("country/FSM", [])
     assert "Micronesia, Fed. Sts." in fsm_names, f"country/FSM names: {fsm_names}"
     assert "Micronesia, Federated States of" in fsm_names, (
         f"country/FSM names: {fsm_names}"
     )
 
-    # D1: ABW — Aruba, Kingdom of the Netherlands
     abw_names = alias_map.get("country/ABW", [])
     assert "Aruba, Kingdom of the Netherlands" in abw_names, (
         f"country/ABW names: {abw_names}"
     )
 
-    # D1: CUW — Curaçao, Kingdom of the Netherlands
     cuw_names = alias_map.get("country/CUW", [])
     assert "Curaçao, Kingdom of the Netherlands" in cuw_names, (
         f"country/CUW names: {cuw_names}"
     )
 
-    # D1: SXM — Sint Maarten (Dutch part), Kingdom of the Netherlands
     sxm_names = alias_map.get("country/SXM", [])
     assert "Sint Maarten (Dutch part), Kingdom of the Netherlands" in sxm_names, (
         f"country/SXM names: {sxm_names}"
     )
 
-    # D3: TWN — Taiwan Province of China
     twn_names = alias_map.get("country/TWN", [])
     assert "Taiwan Province of China" in twn_names, f"country/TWN names: {twn_names}"
-
-
-# ---------------------------------------------------------------------------
-# ENRICHER-LEVEL: region-filter contribution deletes G00003070 (D3)
-# ---------------------------------------------------------------------------
 
 
 @_requires_builder_deps
 def test_region_filter_contribution_deletes_g00003070(tmp_path: Path) -> None:
     """``_build_region_filter_contribution`` marks ``undata-geo/G00003070`` for deletion.
 
-    G00003070 ("Taiwan province of China") owned the exact_name claim on the
-    UN long-form label and pre-empted country/TWN.  The fix adds an explicit-id
-    clause (``_REGION_NOISE_EXPLICIT_IDS``) independent of the entity_type filter
-    so it is deleted even if its type changes in a future data rebuild.
+    G00003070 ("Taiwan province of China") would claim the UN long-form label as
+    an exact name ahead of country/TWN. ``_REGION_NOISE_EXPLICIT_IDS`` lists it
+    by ID, so a change of entity_type in a data rebuild cannot keep it.
     """
     import sqlite3
 
@@ -189,10 +150,6 @@ def test_region_filter_contribution_deletes_g00003070(tmp_path: Path) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# PACK-LEVEL: country aliases (D1 + D3) — post-rebuild
-# ---------------------------------------------------------------------------
-
 _COUNTRY_ALIAS_CASES = [
     # (query_string, expected_entity_id)
     ("Congo, Rep.", "country/COG"),
@@ -206,7 +163,6 @@ _COUNTRY_ALIAS_CASES = [
     ("Aruba, Kingdom of the Netherlands", "country/ABW"),
     ("Curaçao, Kingdom of the Netherlands", "country/CUW"),
     ("Sint Maarten (Dutch part), Kingdom of the Netherlands", "country/SXM"),
-    # D3: Taiwan exact-name — single candidate after G00003070 deletion
     ("Taiwan Province of China", "country/TWN"),
 ]
 
@@ -264,16 +220,11 @@ def test_country_alias_resolves_to_expected_entity(
     )
 
 
-# ---------------------------------------------------------------------------
-# PACK-LEVEL: Taiwan single-candidate check (D3) — post-rebuild
-# ---------------------------------------------------------------------------
-
-
 def test_taiwan_province_of_china_single_candidate(countries_resolver) -> None:
     """``Taiwan Province of China`` resolves to country/TWN with a single candidate.
 
-    After G00003070 is deleted, no competing entity claims the UN long-form
-    label — so the single-candidate early-accept fires at EXACT_NAME tier.
+    G00003070 is deleted from the pack, so the single-candidate early accept
+    applies at EXACT_NAME tier.
     """
     from resolvekit.core.model import MatchTier
 
@@ -290,17 +241,11 @@ def test_taiwan_province_of_china_single_candidate(countries_resolver) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# PACK-LEVEL: EU Institutions / European Union (D5) — post-rebuild
-# ---------------------------------------------------------------------------
-
-
 def test_eu_institutions_resolves_to_dac_entity(lite_resolver) -> None:
     """``EU Institutions`` resolves to DAC/EUInstitutions at EXACT_NAME tier.
 
-    The oecd_dac.py fix suppresses the EU-Institutions alias injection onto
-    EuropeanUnion.  After rebuild DAC/EUInstitutions is the sole exact-name
-    match — verified at tier level to catch an FTS masking an incomplete fix.
+    oecd_dac.py does not add the alias to EuropeanUnion. The test checks the
+    tier because an FTS match could hide a second owner.
     """
     from resolvekit.core.model import MatchTier
 
@@ -319,20 +264,13 @@ def test_eu_institutions_resolves_to_dac_entity(lite_resolver) -> None:
 
 
 def test_european_union_resolves_unchanged(lite_resolver) -> None:
-    """``European Union`` still resolves to EuropeanUnion (suppressing EU Institutions
-    alias does not affect the canonical name resolution of the geo entity)."""
+    """Suppressing the EU Institutions alias leaves ``European Union`` unaffected."""
     result = lite_resolver.resolve("European Union")
     assert result.is_resolved, f"Expected RESOLVED, got status={result.status}"
     assert result.entity_id == "EuropeanUnion"
 
 
-# ---------------------------------------------------------------------------
-# PACK-LEVEL: World entity (D6) — post-rebuild
-# ---------------------------------------------------------------------------
-
-
 def test_world_resolves_to_m49_001(lite_resolver) -> None:
-    """``World`` resolves to m49/001 after the World seed entry lands."""
     result = lite_resolver.resolve("World")
     assert result.is_resolved, (
         f"Expected RESOLVED, got status={result.status} "
@@ -341,13 +279,8 @@ def test_world_resolves_to_m49_001(lite_resolver) -> None:
     assert result.entity_id == "m49/001", f"Expected m49/001, got {result.entity_id!r}"
 
 
-# ---------------------------------------------------------------------------
-# PACK-LEVEL: DAC aggregate aliases (D2) — post-rebuild
-# ---------------------------------------------------------------------------
-
-
 def test_dac_countries_resolves(lite_resolver) -> None:
-    """``DAC countries`` still resolves to DAC/DacCountries (bilateral, no EUI)."""
+    """``DAC countries`` resolves to DAC/DacCountries (bilateral, no EU Institutions)."""
     result = lite_resolver.resolve("DAC countries")
     assert result.is_resolved
     assert result.entity_id == "DAC/DacCountries"
@@ -359,7 +292,7 @@ def test_dac_countries_resolves(lite_resolver) -> None:
     ids=["Total DAC", "DAC Countries, Total"],
 )
 def test_total_dac_aliases_resolve_to_dac_members(lite_resolver, text: str) -> None:
-    """``Total DAC`` / ``DAC Countries, Total`` resolve to DAC/DacMembers (incl. EUI)."""
+    """``Total DAC`` / ``DAC Countries, Total`` resolve to DAC/DacMembers (with EU Institutions)."""
     result = lite_resolver.resolve(text)
     assert result.is_resolved, (
         f"{text!r}: expected RESOLVED, got status={result.status}"
@@ -370,15 +303,9 @@ def test_total_dac_aliases_resolve_to_dac_members(lite_resolver, text: str) -> N
 
 
 def test_euro_area_ea_resolves_to_eurozone(lite_resolver) -> None:
-    """``Euro Area (EA)`` resolves to groups/Eurozone."""
     result = lite_resolver.resolve("Euro Area (EA)")
     assert result.is_resolved, f"Expected RESOLVED, got status={result.status}"
     assert result.entity_id == "groups/Eurozone"
-
-
-# ---------------------------------------------------------------------------
-# PACK-LEVEL: Non-DAC group (D4) — post-rebuild
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -387,7 +314,6 @@ def test_euro_area_ea_resolves_to_eurozone(lite_resolver) -> None:
     ids=["Non-DAC countries", "Non-DAC"],
 )
 def test_nondac_aliases_resolve_to_oecd_nondac(lite_resolver, text: str) -> None:
-    """``Non-DAC countries`` / ``Non-DAC`` resolve to groups/OECD.NonDAC."""
     result = lite_resolver.resolve(text)
     assert result.is_resolved, (
         f"{text!r}: expected RESOLVED, got status={result.status}"

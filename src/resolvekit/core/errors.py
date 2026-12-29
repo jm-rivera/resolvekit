@@ -383,6 +383,9 @@ class CrosswalkError(ResolverError):
 class ResolutionError(ResolverError):
     """A resolution attempt did not produce a unique entity.
 
+    Also raised by ``iso2``, ``iso3``, ``name`` and ``flag`` of a resolved result
+    whose entity cannot be read. ``status`` is then ``resolved``.
+
     Attributes:
         status: The resolution status that triggered the error
         candidates: Candidate summaries (if available)
@@ -426,6 +429,30 @@ def _single_candidate_type(
     return next((t for t, n in type_counts.items() if n == 1), None)
 
 
+def separating_code_systems(
+    candidates: Sequence[CandidateSummary] | None,
+) -> list[str]:
+    """Return one code system for each candidate that only it owns the text in.
+
+    The list is empty unless there are several candidates and each has a system.
+    """
+    owned = [
+        {
+            evidence.matched_field.removeprefix("code.")
+            for evidence in candidate.top_evidence
+            if evidence.matched_field and evidence.matched_field.startswith("code.")
+        }
+        for candidate in candidates or ()
+    ]
+    systems: list[str] = []
+    for index, own in enumerate(owned):
+        sole = own.difference(*owned[:index], *owned[index + 1 :])
+        if not sole:
+            return []
+        systems.append(min(sole))
+    return systems if len(systems) > 1 else []
+
+
 def entity_types_would_disambiguate(
     candidates: Sequence[CandidateSummary] | None,
 ) -> bool:
@@ -456,8 +483,14 @@ def _ambiguous_resolution_hint(
     Suggests ``entity_types`` only when a single-type filter would actually
     reduce the candidate set (see :func:`entity_types_would_disambiguate`).
     For same-type ambiguity it points callers at the candidate set itself
-    instead of steering them to a filter that cannot help.
+    instead of steering them to a filter that cannot help. A code that belongs to
+    several entities needs its code system.
     """
+    if systems := separating_code_systems(candidates):
+        return (
+            f"the text is a code in several systems; pass from_system= with one of "
+            f"{', '.join(map(repr, systems))}"
+        )
     if entity_types_would_disambiguate(candidates):
         return (
             "use context={'entity_types': {...}} to keep the matching type, "

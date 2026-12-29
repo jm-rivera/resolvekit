@@ -19,8 +19,8 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 
-# Hand-authored tier → reason mapping.  Non-injective REASON_TO_MATCH_TIER in tier_utils
-# makes the inverse unreliable; this table is authoritative for _resolved_reason.
+# Written by hand because REASON_TO_MATCH_TIER in tier_utils is many-to-one and
+# cannot be inverted.
 TIER_TO_REASON: dict[MatchTier, ReasonCode] = {
     MatchTier.EXACT_CODE: ReasonCode.EXACT_CODE_MATCH,
     MatchTier.EXACT_NAME: ReasonCode.EXACT_NAME_MATCH,
@@ -62,10 +62,6 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         self._gap_inclusive = gap_inclusive
         self._max_candidates = max_candidates
 
-    # ------------------------------------------------------------------
-    # Public interface
-    # ------------------------------------------------------------------
-
     def decide(
         self,
         query: Query,
@@ -76,14 +72,17 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         """Make the final resolution decision.
 
         Decision flow:
-        1. Empty candidates → NO_MATCH / NO_CANDIDATES.
-        2. Sort by calibrated score (descending).
-        3. ``_early_accept`` hook — if it returns a reason, RESOLVED immediately.
-        4. Top score < threshold → NO_MATCH / BELOW_CONFIDENCE_THRESHOLD.
-        5. Gap check (``>= min_gap`` when gap_inclusive else ``> min_gap``).
-           Single-candidate case treated as clear winner when score ≥ threshold.
-        6. ``_tiebreak`` hook — if it returns a winner and reason, RESOLVED.
-        7. RESOLVED via ``_resolved_reason`` hook.
+
+        1. No candidates gives NO_MATCH with NO_CANDIDATES.
+        2. Candidates are sorted by calibrated score, highest first.
+        3. A reason from ``_early_accept`` gives RESOLVED.
+        4. A top score below the threshold gives NO_MATCH with
+           BELOW_CONFIDENCE_THRESHOLD.
+        5. A single candidate, or a clear gap over the second, gives RESOLVED with
+           the reason from ``_resolved_reason``. A clear gap is at least the
+           effective gap when ``gap_inclusive``, and larger than it otherwise.
+        6. Otherwise a winner from ``_tiebreak`` gives RESOLVED, and no winner
+           gives AMBIGUOUS.
         """
         if not candidates:
             return ResolutionResult(
@@ -103,9 +102,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
             emit_decision(trace, result.status, reason=early_reason)
             return result
 
-        # Attach calibrated score on near-miss so callers can distinguish
-        # a near-miss ("NO_MATCH, confidence=0.66") from a true no-candidate
-        # ("NO_MATCH, confidence=None").
+        # The score tells a near miss apart from a query with no candidates.
         if top_score < self._confidence_threshold:
             result = ResolutionResult(
                 status=ResolutionStatus.NO_MATCH,
@@ -134,7 +131,6 @@ class ThresholdDecisionPolicy(DecisionPolicy):
                 emit_decision(trace, result.status)
                 return result
 
-            # Ambiguous
             result = ResolutionResult(
                 status=ResolutionStatus.AMBIGUOUS,
                 candidates=self._make_summaries(candidates),
@@ -146,10 +142,6 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         result = self._make_resolved(top, candidates, self._resolved_reason(top))
         emit_decision(trace, result.status)
         return result
-
-    # ------------------------------------------------------------------
-    # Public threshold access
-    # ------------------------------------------------------------------
 
     @property
     def early_accept_description(self) -> str | None:
@@ -174,25 +166,19 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         """
         self._confidence_threshold = value
 
-    # ------------------------------------------------------------------
-    # Override hooks
-    # ------------------------------------------------------------------
-
     def _early_accept(
         self, top: Candidate, all_candidates: list[Candidate]
     ) -> ReasonCode | None:
         """Return a ReasonCode for an immediate RESOLVED, or None to continue.
 
-        Override in subclasses to implement domain-specific early-accept rules
-        (e.g., exact-code match for geo).
+        Override for domain rules, such as an exact code match in geo.
         """
         return None
 
     def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
         """Return the effective gap threshold for this query.
 
-        Override in subclasses that apply gap adjustments based on the query
-        or the candidates.
+        Override to adjust the gap for the query or the candidates.
         """
         return self._min_gap
 
@@ -204,21 +190,13 @@ class ThresholdDecisionPolicy(DecisionPolicy):
     ) -> tuple[Candidate, ReasonCode] | None:
         """Return the winner and its reason when a tie can be broken.
 
-        Override in subclasses that have context-aware tiebreak logic
-        (e.g., parent-org context in org resolution).
+        Override to break ties with context, such as a parent organization.
         """
         return None
 
     def _resolved_reason(self, top: Candidate) -> ReasonCode:
-        """Return the ReasonCode to attach when the decision is RESOLVED.
-
-        It is the reason for the tier that the winner reports.
-        """
+        """Return the reason for the tier that the winner reports."""
         return TIER_TO_REASON[candidate_reported_tier(top)]
-
-    # ------------------------------------------------------------------
-    # Helpers shared by all subclasses
-    # ------------------------------------------------------------------
 
     def _make_resolved(
         self,

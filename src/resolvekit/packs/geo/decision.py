@@ -14,6 +14,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.util.name_words import identifies_owner
 from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
 from resolvekit.packs.geo.scoring import is_acronym_shaped
 from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
@@ -58,6 +59,13 @@ _ADMIN2_RANK = 0.60
 # Setting this to 0.03 allows such dominant cities to resolve while equal-prominence
 # pairs (gap≈0) and near-equal cities (gap≈0.004) stay AMBIGUOUS.
 CITY_ADMIN_MIN_GAP = 0.03
+
+
+# Groups and statistical aggregates, whose names consist of ordinary words such as
+# "Total" and "Developing".
+_WHOLE_NAME_TYPES = frozenset(
+    {"geo.organization", "geo.continental_union", "geo.region"}
+)
 
 
 def _exact_code_hit(candidate: Candidate) -> bool:
@@ -125,9 +133,11 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         a canonical name (see ``_local_name_collision``). The candidates are
         listed with canonical-name hits first.
 
-        A code collides when code systems give it to different entities, such as
-        "76", which is Brazil in ISO 3166 and Norway in the railway codes. The
-        source reads ISO codes in their standard form first, so "076" is Brazil.
+        A code collides when it belongs to several entities, such as "76", which
+        is Brazil in ISO 3166 and Norway in the railway codes. The source reads
+        ISO codes in their standard form first, so "076" is Brazil. An owner that
+        ranks above the others in the hierarchy wins, so "ALA" is the country and
+        not the Finnish region with the same code.
         """
         refused = self._refused_place(query, candidates)
         if refused is not None:
@@ -155,6 +165,15 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         if self._all_city_admin(candidates):
             return self._city_admin_min_gap
         return super()._effective_gap(query, candidates)
+
+    @override
+    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+        """Refuse part of a group's name, but not of a country's or place's.
+
+        A bracket is part of the name, because the group "Middle East (DAC)" has
+        other members than the region "Middle East".
+        """
+        return entity_type not in _WHOLE_NAME_TYPES or identifies_owner(text, name)
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
         result = ResolutionResult(

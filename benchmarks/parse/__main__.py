@@ -1,9 +1,8 @@
-"""`python -m benchmarks.parse` — run the parse evaluation and write results.
+"""`python -m benchmarks.parse` runs the parse evaluation and writes results.
 
 Edit ``RunConfig`` below to adjust dataset name, output path, or whether to
-run the latency/RSS benchmark (slow; adds ~10-30 s).  No argparse -- this
-module is configured by editing the frozen ``RunConfig`` dataclass and the
-``if __name__ == "__main__"`` block.
+run the latency/RSS benchmark (slow, adds ~10-30 s). There is no argparse.
+Configure it by editing ``RunConfig`` and the ``__main__`` block.
 """
 
 from __future__ import annotations

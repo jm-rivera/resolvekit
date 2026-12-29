@@ -114,7 +114,7 @@ def world(request):
             other="dc/s/WorldBank",
             third="AfricanDevelopmentBank",
             shared=("European Union", {"EuropeanUnion", "European_Union"}),
-            unclear="Development Bank",
+            unclear="Central American Bank",
             code=("iso3", "FRA"),
             only={"entity_types": frozenset({"geo.country"})},
             tie=(
@@ -594,7 +594,11 @@ def test_a_shared_name_follows_the_type_preference(world):
                 result = resolver.resolve(typed, prefer_types=kind)
                 assert (result.status, result.entity_id) == (RESOLVED, owner)
                 assert result.reasons == (ReasonCode.MATCHER_EXACT,)
-                assert result.explain().entity_id == owner
+                card = result.explain()
+                assert card.entity_id == owner
+                [rule] = card.applied_rules
+                assert f'prefer_types="{kind}"' in rule
+                assert all(entity_id in rule for entity_id in owners.values())
                 rows = resolver.bulk(values=[typed], prefer_types=kind)
                 assert [row.entity_id for row in rows] == [owner]
             assert resolver.resolve(typed).status is AMBIGUOUS
@@ -604,6 +608,8 @@ def test_a_shared_name_follows_the_type_preference(world):
         preferred = [*plain, PreferTypes(kinds[1])]
         with world.base.variant(capabilities=preferred) as resolver:
             assert resolver.resolve_id(typed) == owners[kinds[1]]
+            [rule] = resolver.resolve(typed).explain().applied_rules
+            assert f'PreferTypes("{kinds[1]}")' in rule
             assert resolver.resolve(typed, prefer_types=None).status is AMBIGUOUS
             [mention] = resolver.parse(f"Paid to {text}")
             assert mention.entity_id == owners[kinds[1]]
@@ -628,7 +634,8 @@ def test_a_shared_name_follows_the_type_preference(world):
         )
         assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
         assert ids(result) == [own, rival]
-        assert result.explain().status is AMBIGUOUS
+        card = result.explain()
+        assert (card.status, card.applied_rules) == (AMBIGUOUS, [])
 
     # Two answers differ, whatever the preference says.
     apart = exact(*(Match(id=owner) for owner in owners.values()))
@@ -651,9 +658,13 @@ def test_a_country_comes_before_an_agency_named_after_it(routing_mode):
         assert ask(base, UNKNOWN, exact(Match(name="Cyprus"))).entity_id == (
             "country/CYP"
         )
-        # The agency does not stand in for a country that the context rules out.
         result = ask(
             base, UNKNOWN, exact(Match(name="Cyprus")), context={"country": "CYP"}
+        )
+        assert result.entity_id == "country/CYP"
+        # The agency does not stand in for a country that the context rules out.
+        result = ask(
+            base, UNKNOWN, exact(Match(name="Cyprus")), context={"country": "GRC"}
         )
         assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
         # The agency owns the name too, so naming it by ID settles the text.

@@ -148,7 +148,7 @@ def test_calibration_dataset_filters_unlabeled():
             expected_entity_id="country/DEU",
             source_adapter="cldr",
             domain="geo",
-            # No raw_score or label — should be filtered out
+            # No raw_score or label, so it is filtered out
         ),
         LabeledExample(
             query_text="Spain",
@@ -215,6 +215,5 @@ def test_label_examples_no_result():
 
     assert len(labeled) == 1
     ex = labeled[0]
-    # When NO_MATCH: top_entity_id=None, raw_score=None, label=0
     assert ex.top_entity_id is None
-    assert ex.label == 0  # None entity_id != expected → label=0
+    assert ex.label == 0

@@ -21,7 +21,7 @@ from resolvekit.core.model import (
 
 
 def _cand(entity_id: str, score: float) -> Candidate:
-    """Minimal Candidate with calibrated_score == raw_score == *score*."""
+    """Minimal Candidate whose calibrated_score and raw_score are *score*."""
     return Candidate(
         entity_id=entity_id,
         sources=[
@@ -38,7 +38,7 @@ def _cand(entity_id: str, score: float) -> Candidate:
 
 
 def _policy() -> ThresholdDecisionPolicy:
-    """Return the policy that reproduces _default_decide semantics."""
+    """Return a policy with the boundaries these tests pin."""
     return ThresholdDecisionPolicy(
         confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
     )
@@ -52,7 +52,6 @@ class TestDefaultDecide:
         self._trace = NullTraceSink()
 
     def test_at_threshold_single_candidate_resolves(self) -> None:
-        """Calibrated score 0.8 (== DEFAULT_CONFIDENCE_THRESHOLD) → RESOLVED."""
         candidates = [_cand("entity/A", 0.8)]
         result = self._policy.decide(
             query=None,  # type: ignore[arg-type]
@@ -67,7 +66,6 @@ class TestDefaultDecide:
         assert ReasonCode.FTS_MATCH in result.reasons
 
     def test_below_threshold_single_candidate_no_match(self) -> None:
-        """Calibrated score 0.79 (< 0.8 threshold) → NO_MATCH."""
         candidates = [_cand("entity/A", 0.79)]
         result = self._policy.decide(
             query=None,  # type: ignore[arg-type]
@@ -80,13 +78,10 @@ class TestDefaultDecide:
         assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
 
     def test_gap_at_boundary_resolves(self) -> None:
-        """Gap >= 0.10 (>= DEFAULT_AMBIGUITY_GAP) → RESOLVED.
+        """A gap equal to the minimum resolves.
 
-        Top=0.80, second=0.70 → float gap = 0.10000000000000009, which satisfies
-        ``>= DEFAULT_AMBIGUITY_GAP``.  The code comment reads "Include equality -
-        gap at threshold is enough separation" confirming >= is intentional.
-        Note: 0.85 - 0.75 = 0.09999... (float rounding), so that pair falls below
-        the boundary; 0.80/0.70 is the canonical floating-point-safe boundary case.
+        0.80 - 0.70 is 0.10000000000000009 in float. 0.85 - 0.75 is 0.09999...,
+        so that pair falls below the boundary.
         """
         candidates = [_cand("entity/A", 0.80), _cand("entity/B", 0.70)]
         result = self._policy.decide(
@@ -101,10 +96,7 @@ class TestDefaultDecide:
         assert ReasonCode.FTS_MATCH in result.reasons
 
     def test_gap_below_boundary_ambiguous(self) -> None:
-        """Gap < 0.10 (< DEFAULT_AMBIGUITY_GAP) → AMBIGUOUS.
-
-        0.85 - 0.76 = 0.08999... in float, clearly below the boundary.
-        """
+        """0.85 - 0.76 is 0.08999... in float, below the minimum gap."""
         candidates = [_cand("entity/A", 0.85), _cand("entity/B", 0.76)]
         result = self._policy.decide(
             query=None,  # type: ignore[arg-type]
@@ -117,7 +109,6 @@ class TestDefaultDecide:
         assert ReasonCode.AMBIGUOUS_LOW_GAP in result.reasons
 
     def test_no_candidates_no_match(self) -> None:
-        """Empty candidate list → NO_MATCH with NO_CANDIDATES reason."""
         result = self._policy.decide(
             query=None,  # type: ignore[arg-type]
             context=None,  # type: ignore[arg-type]
@@ -133,5 +124,5 @@ class TestTierToReasonCoverage:
     """Structural guard: TIER_TO_REASON must cover every MatchTier member."""
 
     def test_tier_to_reason_covers_all_match_tiers(self) -> None:
-        """TIER_TO_REASON maps every MatchTier; fails loudly if a new enum member is added without a mapping."""
+        """A MatchTier member added without a mapping fails here."""
         assert set(TIER_TO_REASON) == set(MatchTier)

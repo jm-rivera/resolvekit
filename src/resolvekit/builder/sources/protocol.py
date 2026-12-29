@@ -1,7 +1,7 @@
-"""Build-time source adapter protocol for extraction variability points.
+"""Protocols for build-time source adapters.
 
-Stateful multi-domain extraction contract (discover → fetch → normalize → write)
-instantiated once per build run, holding per-domain connection state or caches.
+An adapter is instantiated once per build run and holds connections and caches.
+It covers discover, fetch and normalize for its domains.
 """
 
 from __future__ import annotations
@@ -38,8 +38,8 @@ class SourceAdapter(Protocol):
 class FilteredDiscoveryAdapter(Protocol):
     """Explicit capability for type-aware discovery optimizations.
 
-    Not ``@runtime_checkable``; use ``adapter_supports_filtered_discovery(adapter)``
-    to check capability — ``isinstance`` against this protocol raises ``TypeError``.
+    Not ``@runtime_checkable``, so ``isinstance`` raises ``TypeError``. Use
+    ``adapter_supports_filtered_discovery(adapter)``.
     """
 
     def discover_entities_filtered(
@@ -83,8 +83,8 @@ class IncrementalFilteredDiscoveryAdapter(Protocol):
 class InspectableSourceAdapter(Protocol):
     """Explicit capability for coverage inspection.
 
-    Not ``@runtime_checkable``; use ``adapter_supports_inspection(adapter)``
-    to check capability — ``isinstance`` against this protocol raises ``TypeError``.
+    Not ``@runtime_checkable``, so ``isinstance`` raises ``TypeError``. Use
+    ``adapter_supports_inspection(adapter)``.
     """
 
     def inspect_domain(
@@ -106,24 +106,22 @@ class RetryFn(Protocol):
 def adapter_supports_filtered_discovery(adapter: object) -> bool:
     """True if the adapter advertises type-aware filtered discovery.
 
-    Prefers the explicit ``supports_filtered_discovery()`` predicate; falls
-    back to a structural ``hasattr`` probe for v0.x non-DC adapters that
-    implement the method directly without the predicate.
+    Uses ``supports_filtered_discovery()`` if present, else ``hasattr``, for
+    non-DC adapters that implement the method without the predicate.
     """
     probe = getattr(adapter, "supports_filtered_discovery", None)
     if callable(probe):
         return bool(probe())
-    return hasattr(adapter, "discover_entities_filtered")  # structural fallback (v0.x)
+    return hasattr(adapter, "discover_entities_filtered")
 
 
 def adapter_supports_inspection(adapter: object) -> bool:
     """True if the adapter advertises coverage inspection.
 
-    Prefers the explicit ``supports_inspection()`` predicate; falls back to a
-    structural ``hasattr`` probe for v0.x non-DC adapters that implement the
-    method directly without the predicate.
+    Uses ``supports_inspection()`` if present, else ``hasattr``, for non-DC
+    adapters that implement the method without the predicate.
     """
     probe = getattr(adapter, "supports_inspection", None)
     if callable(probe):
         return bool(probe())
-    return hasattr(adapter, "inspect_domain")  # structural fallback (v0.x)
+    return hasattr(adapter, "inspect_domain")

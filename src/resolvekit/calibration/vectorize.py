@@ -41,25 +41,20 @@ QUERY_LEN_SCALE = 20.0
 def vectorize_geo_features(features: GeoFeaturesV1) -> list[float]:
     """Convert a GeoFeaturesV1 instance to a flat float vector.
 
-    Encoding rules by field type:
-    - ``bool``       → 1.0 / 0.0
-    - ``float | None`` → value or 0.0 when None
-    - ``bool | None``  → 1.0 / 0.0 / 0.0 (None = no signal, treated as 0.0)
-    - ``query_len``  → min(val, 20) / 20.0  (normalised to [0, 1])
+    Encoding by field:
+
+    - ``bool`` and ``bool | None``: 1.0 or 0.0, with None (no signal) as 0.0.
+    - ``float | None``: the value, with None as 0.0.
+    - ``query_len``: ``min(val, 20) / 20.0``.
     """
     d = features.to_dict()
     return features_dict_to_vector(GEO_FEATURE_NAMES, d)
 
 
 def features_dict_to_vector(feature_names: list[str], d: dict[str, Any]) -> list[float]:
-    """Generic version: convert a feature dict to a float vector.
+    """Convert a feature dict to a float vector in ``feature_names`` order.
 
-    Uses ``feature_names`` to determine the ordering and applies the same
-    encoding rules as ``vectorize_geo_features``:
-    - bool  → 1.0 / 0.0
-    - float → as-is (None → 0.0)
-    - None  → 0.0
-    - ``query_len`` → min(val, QUERY_LEN_SCALE) / QUERY_LEN_SCALE
+    The encoding is that of ``vectorize_geo_features``.
     """
     vec: list[float] = []
     for name in feature_names:
@@ -72,6 +67,5 @@ def features_dict_to_vector(feature_names: list[str], d: dict[str, Any]) -> list
         elif val is None:
             vec.append(0.0)
         else:
-            # float or int (other than query_len)
             vec.append(float(val))
     return vec

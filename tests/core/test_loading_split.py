@@ -71,8 +71,6 @@ class TestModuleImports:
 
 
 class TestNormalizeDomain:
-    """Tests for _normalize_domain behaviour."""
-
     def test_none_returns_none(self):
         from resolvekit.core.api.query.context import _normalize_domain
 
@@ -105,8 +103,6 @@ class TestNormalizeDomain:
 
 
 class TestResolveDatapackPath:
-    """_resolve_datapack_path raises on missing directory."""
-
     def test_missing_path_raises(self, tmp_path):
         from resolvekit.core.api.loading.module_catalog import _resolve_datapack_path
 

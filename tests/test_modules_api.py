@@ -59,7 +59,6 @@ def test_modules_no_network_call(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(remote_mod, "download_module_data", _sentinel)
 
-    # Should complete without raising
     result = modules()
     assert isinstance(result, list)
 

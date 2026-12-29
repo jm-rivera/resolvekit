@@ -51,7 +51,7 @@ from resolvekit.core.util.normalization import TextNormalizer
 
 logger = logging.getLogger(__name__)
 
-# Shared code normalizer — write-side partner to the query-side normalizer.
+# Codes are written with the normalizer that queries use.
 _CODE_NORMALIZER = BaseNormalizer()
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -85,7 +85,6 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
         for entry in CONTINENTS:
             name_norm = normalizer.normalize(entry.canonical_name)
 
-            # entities row
             conn.execute(
                 "INSERT OR IGNORE INTO entities"
                 "(entity_id, entity_type, canonical_name, canonical_name_norm,"
@@ -100,7 +99,6 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                 ),
             )
 
-            # codes: wikidata + dcid
             conn.execute(
                 "INSERT OR IGNORE INTO codes(entity_id, system, value, value_norm)"
                 " VALUES (?, ?, ?, ?)",
@@ -128,7 +126,6 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                     (entry.entity_id, "undata:counterpart", WORLD_COUNTERPART, WORLD_COUNTERPART.casefold()),
                 )
 
-            # canonical name row (lang='en', is_preferred=1)
             conn.execute(
                 "INSERT OR IGNORE INTO names"
                 "(entity_id, name_kind, value, value_norm, lang, script, is_preferred)"
@@ -144,10 +141,8 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                 ),
             )
 
-            # additional names
             for value, lang, name_kind in entry.names:
                 value_norm = normalizer.normalize(value)
-                # skip if identical to the canonical row already inserted
                 if (
                     value == entry.canonical_name
                     and lang == "en"
@@ -169,11 +164,9 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                     ),
                 )
 
-        # Two continent-sourced containment reuse edges.
-        # Q18 (South America) → m49/419 (Latin America & the Caribbean) and
-        # Q49 (Northern America) → Q828 (Americas).
-        # validate_domain_db(..., allow_external_relation_targets=True) in main()
-        # accepts the external target m49/419 (lives in geo.regions).
+        # Containment edges: Q18 (South America) to m49/419 (Latin America and the
+        # Caribbean), and Q49 (Northern America) to Q828 (Americas). m49/419 lives
+        # in geo.regions, so validation in main() allows external targets.
         for source_id, target_id in CONTINENT_REUSE_EDGES:
             conn.execute(
                 "INSERT OR IGNORE INTO relations"

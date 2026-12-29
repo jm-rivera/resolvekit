@@ -1,8 +1,7 @@
-"""Hardcoded seed data for the seven continents and Americas (Q828).
+"""Hardcoded seed data for the seven continents, Americas (Q828) and World.
 
-Continents are a closed, well-known set whose Wikidata Q-IDs are stable
-constants. A network fetch is unnecessary and would add build complexity
-for zero gain. This module provides the canonical seed rows used by
+Continents are a closed set with stable Wikidata Q-IDs, so nothing is fetched.
+This module provides the seed rows used by
 ``scripts/build/build_continents.py`` to produce the bundled
 ``geo.continents`` datapack.
 
@@ -46,11 +45,9 @@ class ContinentSeedEntry:
     names: tuple[tuple[str, str, str], ...] = field(default_factory=tuple)
 
 
-# Nine entities: the seven geographic continents + Americas (pan-American
-# supercontinent, Q828) + World (m49/001).
-# The World entry uses an m49 entity_id rather than wikidataId/ because it serves as
-# the canonical aggregate target. An m49 code-system row is intentionally not added;
-# to="m49" pivot on World is a known scope gap.
+# Nine entities: the seven continents, the Americas (Q828) and World (m49/001).
+# World has an m49 entity_id because aggregates target it. It has no m49 code row,
+# so to="m49" does not work for World.
 #
 # name tuples: (value, lang, name_kind)
 # name_kind values: "canonical" (primary per language), "alias" (alternate)

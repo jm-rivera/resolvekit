@@ -21,10 +21,6 @@ from resolvekit.core.model import (
 from resolvekit.core.model.entity import EntityRecord
 from tests.conftest import MockEntityStore, make_query
 
-# ---------------------------------------------------------------------------
-# Local stubs (re-declared; not re-exported from test_did_you_mean.py)
-# ---------------------------------------------------------------------------
-
 
 class _SpellingSuggestion:
     """Minimal stand-in for symspellpy's SuggestItem."""
@@ -35,8 +31,9 @@ class _SpellingSuggestion:
 
 
 class _MockSpellSource(CandidateSource):
-    """A CandidateSource that returns no retrieval candidates but exposes
-    spelling_suggestions, allowing the test to control whether DID_YOU_MEAN fires.
+    """Returns no candidates but exposes spelling_suggestions.
+
+    This lets a test control whether DID_YOU_MEAN fires.
     """
 
     tier = MatchTier.FUZZY
@@ -81,11 +78,6 @@ def _runner(store: MockEntityStore, source: CandidateSource) -> PipelineRunner:
             confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
         ),
     )
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 class TestFinalizeRefinementHints:

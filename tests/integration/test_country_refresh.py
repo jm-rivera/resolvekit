@@ -281,20 +281,23 @@ def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "country", "expected"),
+    ("text", "context", "expected"),
     [
-        ("France", "FR", None),
-        ("United States", "US", None),
-        ("Guyana", "FR", "country/GUF"),
+        ("France", {"country": "FR"}, "country/FRA"),
+        ("United States", {"country": "US"}, "country/USA"),
+        ("Frnace", {"country": "FR"}, "country/FRA"),
+        ("Guyana", {"country": "FR"}, "country/GUF"),
+        # Parents are outside their own scope.
+        ("France", {"parent_ids": ["country/FRA"]}, None),
+        ("United States", {"parent_ids": ["country/USA"]}, None),
+        ("Guyana", {"parent_ids": ["country/FRA"]}, "country/GUF"),
     ],
 )
 def test_naming_the_scope_itself_does_not_resolve_to_one_of_its_parts(
-    text, country, expected
+    text, context, expected
 ):
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
-        result = resolver.resolve(
-            text, context=ResolutionContext(country=country), as_result=True
-        )
+        result = resolver.resolve(text, context=context, as_result=True)
         assert result.entity_id == expected
 
 

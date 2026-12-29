@@ -47,7 +47,7 @@ Engineering surface:
 - Calibrated confidence on every result (Platt/isotonic calibrators).
 - pandas Series accessor and polars Expr namespace (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
-- `extensions.py` custom-pack author surface under a v1 stability guarantee.
+- `Matcher` in `resolvekit.capabilities` is the supported way to add your own matching. The lower-level names in `resolvekit.extensions` have no stability guarantee and may change in any release.
 - Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~9.5 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
 
 ## Next (0.2.x)

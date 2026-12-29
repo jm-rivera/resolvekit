@@ -68,9 +68,8 @@ class BuildOptions(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     build_root: Path = Path("data/build")
-    # Canonical datapacks live under ``src/resolvekit/_data/`` in the v1
-    # manifest-first layout. Writer emits to ``datapacks_root/<domain>/<subpath>/``
-    # where ``subpath = module_id.split('.', 1)[1].replace('.', '_')``.
+    # Packs are written to ``<datapacks_root>/<domain>/<subpath>/`` where
+    # ``subpath = module_id.split('.', 1)[1].replace('.', '_')``.
     datapacks_root: Path = Path("src/resolvekit/_data")
     reports_root: Path = Path("data/reports")
     datacommons_instance: str = "datacommons.org"
@@ -88,11 +87,10 @@ class BuildOptions(BaseModel):
     reconcile_max_entities: int = Field(default=250000, ge=1)
     reconcile_batch_size: int = Field(default=500, ge=1)
     discovery_parent_batch_size: int = Field(default=500, ge=1, le=5000)
-    # CalVer data vintage stamp (e.g. "2026.04"). Persisted to DataPackMetadata.data_version
-    # and exposed as resolver.info.data_version. Distinct from a module's release version
-    # (the datapack_id "-v<...>" suffix). Keep byte-identical to avoid churn in
-    # already-bundled datapacks. Bump via scripts/release/release_data.py, which sets
-    # data_version and the datapack_id together — change it there, not by hand.
+    # CalVer data vintage, saved to DataPackMetadata.data_version and exposed as
+    # resolver.info.data_version. It differs from a module's release version (the
+    # datapack_id "-v<...>" suffix). Bump it with scripts/release/release_data.py,
+    # which also sets the datapack_id. Editing by hand churns bundled packs.
     data_version: str = Field(default="2026.04")
 
     @property

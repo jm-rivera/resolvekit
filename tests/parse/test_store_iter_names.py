@@ -1,8 +1,4 @@
-"""Tests for EntityStore.iter_names() — the name-enumeration seam for the parser.
-
-These tests use a hand-built SQLiteEntityStore fixture (no loaded packs, no
-network) so they are fast and offline-safe.
-"""
+"""Tests for EntityStore.iter_names(), which the parser uses to list names."""
 
 from __future__ import annotations
 
@@ -22,15 +18,15 @@ def _build_store(tmp_path: Path) -> SQLiteEntityStore:
 
     Entities:
       country/KEN  geo.country  Kenya
-      country/GEO  geo.country  Georgia  ← same surface as admin1/GEO-TB
-      admin1/GEO-TB  geo.admin1  Georgia  ← real collision (Georgia the region)
+      country/GEO  geo.country  Georgia  (same name as admin1/GEO-TB)
+      admin1/GEO-TB  geo.admin1  Georgia
       admin1/KEN-001  geo.admin1  Nairobi County
 
     Names:
-      "kenya"       → country/KEN
-      "georgia"     → country/GEO  (collision)
-      "georgia"     → admin1/GEO-TB  (collision)
-      "nairobi county" → admin1/KEN-001
+      "kenya"           country/KEN
+      "georgia"         country/GEO
+      "georgia"         admin1/GEO-TB
+      "nairobi county"  admin1/KEN-001
     """
     db_path = tmp_path / "entities.sqlite"
     conn = sqlite3.connect(db_path)
@@ -93,9 +89,9 @@ def _build_store_with_aliases(tmp_path: Path) -> SQLiteEntityStore:
       country/KEN  geo.country  Kenya
 
     Names:
-      "andorra"  canonical  → country/AND
-      "and"      alias (value='AND', cased code)  → country/AND
-      "kenya"    canonical  → country/KEN
+      "andorra"  canonical                        country/AND
+      "and"      alias (value='AND', cased code)  country/AND
+      "kenya"    canonical                        country/KEN
     """
     db_path = tmp_path / "aliases.sqlite"
     conn = sqlite3.connect(db_path)
@@ -161,24 +157,12 @@ def small_store(tmp_path: Path) -> Generator[SQLiteEntityStore, None, None]:
     store.close()
 
 
-# ---------------------------------------------------------------------------
-# yields known pairs
-# ---------------------------------------------------------------------------
-
-
 def test_iter_names_yields_known_pair(small_store: SQLiteEntityStore) -> None:
-    """iter_names() must yield the (value_norm, entity_id) pair for Kenya."""
     pairs = list(small_store.iter_names())
     assert ("kenya", "country/KEN") in pairs
 
 
-# ---------------------------------------------------------------------------
-# many-to-one: same value_norm maps to multiple entity_ids
-# ---------------------------------------------------------------------------
-
-
 def test_iter_names_many_to_one_collision(small_store: SQLiteEntityStore) -> None:
-    """One surface form ("georgia") appears with ≥2 distinct entity_ids."""
     pairs = list(small_store.iter_names())
     georgia_ids = {
         entity_id for value_norm, entity_id in pairs if value_norm == "georgia"
@@ -190,29 +174,20 @@ def test_iter_names_many_to_one_collision(small_store: SQLiteEntityStore) -> Non
     assert "admin1/GEO-TB" in georgia_ids
 
 
-# ---------------------------------------------------------------------------
-# prefix gating
-# ---------------------------------------------------------------------------
-
-
 def test_iter_names_prefix_gating_country_only(small_store: SQLiteEntityStore) -> None:
-    """Filtering to geo.country must exclude admin1 names."""
     pairs = list(
         small_store.iter_names(entity_type_prefixes=frozenset({"geo.country"}))
     )
     entity_ids = {entity_id for _, entity_id in pairs}
 
-    # Countries are present.
     assert "country/KEN" in entity_ids
     assert "country/GEO" in entity_ids
 
-    # Admin1 entities are absent.
     assert "admin1/GEO-TB" not in entity_ids
     assert "admin1/KEN-001" not in entity_ids
 
 
 def test_iter_names_prefix_gating_admin1_only(small_store: SQLiteEntityStore) -> None:
-    """Filtering to geo.admin1 must exclude country names."""
     pairs = list(small_store.iter_names(entity_type_prefixes=frozenset({"geo.admin1"})))
     entity_ids = {entity_id for _, entity_id in pairs}
 
@@ -224,7 +199,6 @@ def test_iter_names_prefix_gating_admin1_only(small_store: SQLiteEntityStore) ->
 
 
 def test_iter_names_prefix_gating_both(small_store: SQLiteEntityStore) -> None:
-    """Passing both prefixes returns the full set."""
     all_pairs = set(small_store.iter_names())
     filtered_pairs = set(
         small_store.iter_names(
@@ -234,27 +208,14 @@ def test_iter_names_prefix_gating_both(small_store: SQLiteEntityStore) -> None:
     assert all_pairs == filtered_pairs
 
 
-# ---------------------------------------------------------------------------
-# streaming / laziness
-# ---------------------------------------------------------------------------
-
-
 def test_iter_names_returns_iterator_not_list(small_store: SQLiteEntityStore) -> None:
-    """iter_names() must return an iterator, not a materialised list."""
     result = small_store.iter_names()
-    # Either a generator or any other iterator (iter(x) is x).
     assert inspect.isgenerator(result) or iter(result) is result, (
         "iter_names() must return an iterator, not a list"
     )
 
 
-# ---------------------------------------------------------------------------
-# default base class raises NotImplementedError
-# ---------------------------------------------------------------------------
-
-
 def test_entity_store_default_raises_not_implemented() -> None:
-    """A bare EntityStore subclass that doesn't override raises NotImplementedError."""
 
     class _MinimalStore(EntityStore):
         def get_entity(self, entity_id):  # type: ignore[override]
@@ -278,24 +239,13 @@ def test_entity_store_default_raises_not_implemented() -> None:
         next(iter(store.iter_names()))
 
 
-# ---------------------------------------------------------------------------
-# with_name_meta=False — 2-tuple contract unchanged
-# ---------------------------------------------------------------------------
-
-
 def test_iter_names_default_yields_2_tuples(alias_store: SQLiteEntityStore) -> None:
-    """Default (with_name_meta=False) still yields 2-tuples — contract unchanged."""
     rows = list(alias_store.iter_names())
     assert all(len(row) == 2 for row in rows), (
         "Default iter_names() must yield 2-tuples only"
     )
     assert ("andorra", "country/AND") in rows
     assert ("kenya", "country/KEN") in rows
-
-
-# ---------------------------------------------------------------------------
-# with_name_meta=True — 4-tuple with original casing
-# ---------------------------------------------------------------------------
 
 
 def test_iter_names_meta_yields_4_tuples(alias_store: SQLiteEntityStore) -> None:
@@ -309,9 +259,7 @@ def test_iter_names_meta_yields_4_tuples(alias_store: SQLiteEntityStore) -> None
 def test_iter_names_meta_preserves_original_casing(
     alias_store: SQLiteEntityStore,
 ) -> None:
-    """The alias row for Andorra must carry value='AND' (uppercase original casing)."""
     rows = list(alias_store.iter_names(with_name_meta=True))
-    # Find the alias row for country/AND whose value_norm is 'and'.
     alias_rows = [
         row
         for row in rows
@@ -328,7 +276,6 @@ def test_iter_names_meta_preserves_original_casing(
 
 
 def test_iter_names_meta_canonical_row(alias_store: SQLiteEntityStore) -> None:
-    """Canonical name rows are also yielded with correct kind and original casing."""
     rows = list(alias_store.iter_names(with_name_meta=True))
     canonical_rows = [
         row
@@ -340,13 +287,7 @@ def test_iter_names_meta_canonical_row(alias_store: SQLiteEntityStore) -> None:
     assert value == "Andorra"
 
 
-# ---------------------------------------------------------------------------
-# with_name_meta=True composes with entity_type_prefixes
-# ---------------------------------------------------------------------------
-
-
 def test_iter_names_meta_with_prefix_filter(alias_store: SQLiteEntityStore) -> None:
-    """with_name_meta=True composes correctly with entity_type_prefixes filtering."""
     rows = list(
         alias_store.iter_names(
             with_name_meta=True,
@@ -354,8 +295,6 @@ def test_iter_names_meta_with_prefix_filter(alias_store: SQLiteEntityStore) -> N
         )
     )
     entity_ids = {row[1] for row in rows}
-    # Both countries are present.
     assert "country/AND" in entity_ids
     assert "country/KEN" in entity_ids
-    # All rows are 4-tuples.
     assert all(len(row) == 4 for row in rows)

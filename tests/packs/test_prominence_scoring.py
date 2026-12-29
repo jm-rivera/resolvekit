@@ -52,15 +52,12 @@ def _city_candidate(
 
 
 class TestProminenceFactor:
-    """Scoring-level assertions for the new PROMINENCE_TIEBREAK_FACTOR=0.12."""
-
     def test_factor_value(self):
         from resolvekit.packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR
 
         assert PROMINENCE_TIEBREAK_FACTOR == 0.12
 
     def test_dominant_city_outscores_obscure_peer_by_full_factor(self):
-        """Dominant city (prom=1.0) outscores obscure peer (prom=0.0) by exactly the factor."""
         from resolvekit.packs.geo.features import GeoFeaturesV1
         from resolvekit.packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR, GeoScorer
 
@@ -74,7 +71,6 @@ class TestProminenceFactor:
         assert abs(gap - PROMINENCE_TIEBREAK_FACTOR) < 1e-9
 
     def test_equal_prominence_produces_zero_gap(self):
-        """Two cities with equal prominence produce no score separation."""
         from resolvekit.packs.geo.features import GeoFeaturesV1
         from resolvekit.packs.geo.scoring import GeoScorer
 
@@ -87,7 +83,6 @@ class TestProminenceFactor:
         )
 
     def test_exact_code_with_max_prominence_beats_exact_name_with_max_prominence(self):
-        """Prominence cannot flip exact_code rank below exact_name."""
         from resolvekit.packs.geo.features import GeoFeaturesV1
         from resolvekit.packs.geo.scoring import GeoScorer
 
@@ -101,8 +96,6 @@ class TestProminenceFactor:
 
 
 class TestCityAdminDecision:
-    """Decision-policy assertions for city/admin2 per-tier min_gap."""
-
     def test_city_admin_min_gap_is_below_default(self):
         from resolvekit.packs.geo.decision import CITY_ADMIN_MIN_GAP, DEFAULT_MIN_GAP
 
@@ -110,10 +103,7 @@ class TestCityAdminDecision:
         assert CITY_ADMIN_MIN_GAP == 0.03
 
     def test_dominant_city_resolves_over_obscure_peer(self):
-        """Dominant city (prom=1.0) resolves over obscure same-named peer (prom=0.0).
-
-        Score gap ≈ PROMINENCE_TIEBREAK_FACTOR = 0.12, which clears CITY_ADMIN_MIN_GAP=0.03.
-        """
+        """The score gap is about PROMINENCE_TIEBREAK_FACTOR, above CITY_ADMIN_MIN_GAP."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -157,7 +147,6 @@ class TestCityAdminDecision:
         assert result.entity_id == "city/Paris_FR"
 
     def test_equal_prominence_cities_stay_ambiguous(self):
-        """Two same-named equal-prominence cities remain AMBIGUOUS (coin-flip preserved)."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -196,10 +185,10 @@ class TestCityAdminDecision:
         assert result.status == ResolutionStatus.AMBIGUOUS
 
     def test_country_tier_uses_default_min_gap(self):
-        """Country-tier candidates are not subject to city_admin_min_gap.
+        """Country-tier candidates do not use city_admin_min_gap.
 
-        A gap of 0.05 (between CITY_ADMIN_MIN_GAP=0.03 and DEFAULT_MIN_GAP=0.07)
-        stays AMBIGUOUS for country-tier entities — city-tier leniency does not apply.
+        A gap of 0.05 is between CITY_ADMIN_MIN_GAP=0.03 and DEFAULT_MIN_GAP=0.07,
+        so it stays AMBIGUOUS.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -253,7 +242,7 @@ class TestCityAdminDecision:
                 scores=ScoreSummary(raw_score=0.80, calibrated_score=0.80),
             ),
         ]
-        # Gap = 0.05, above CITY_ADMIN_MIN_GAP (0.03) but below DEFAULT_MIN_GAP (0.07) → AMBIGUOUS
+        # Gap = 0.05, above CITY_ADMIN_MIN_GAP (0.03) but below DEFAULT_MIN_GAP (0.07).
         result = policy.decide(query, ResolutionContext(), candidates, NullTraceSink())
 
         assert result.status == ResolutionStatus.AMBIGUOUS

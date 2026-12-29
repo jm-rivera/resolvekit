@@ -8,15 +8,6 @@ The functions below are the primary entry point for most use cases. Lookups use 
 import resolvekit as rk
 ```
 
-!!! warning "Heads up"
-    These module-level functions run on a shared `Resolver` built with the default
-    `AUTO` routing mode, where the per-call `domain=` argument raises `ValueError`.
-    To restrict resolution to one domain, build a resolver with only the modules you
-    need — `Resolver.from_modules(module_ids=["geo.countries"])` or
-    `Resolver.auto(domains=["geo"])` — or construct one with
-    `routing_mode=RoutingMode.EXPLICIT` to enable per-call `domain=`. See the
-    [`Resolver` reference](resolver.md).
-
 !!! note
     **`within()` and `related()`** are not module-level functions. Call them on a `Resolver` instance: `rk.default().within(...)`, or build one with `Resolver.auto()`. See the [`Resolver` reference](resolver.md).
 
@@ -54,7 +45,7 @@ Resolve a text string or code against all loaded modules.
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
-| `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. |
+| `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
 | `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
 | `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
@@ -148,12 +139,14 @@ rk.bulk(
     context: ResolutionContext | dict | None = None,
     output: Literal["series", "record", "frame"] = "series",
     from_system: str | None = None,
-    not_found: str = "null",
+    not_found: Literal["null", "raise"] = "null",
+    fill_value: str | None = None,
     on_error: Literal["raise", "null", "keep"] = "raise",
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
     prefer_types: str | Collection[str] | None = UNSET,
+    timeout: float | None = None,
 ) -> Any
 ```
 
@@ -172,12 +165,14 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
 | `from_system` | Treat every value as a code in this system. |
-| `not_found` | What fills unresolved rows in the output. `"null"` (default) → `None`; `"raise"` → raises; any other string → used as a literal sentinel value. |
+| `not_found` | What happens to a row without a match. `"null"` (default) → `None`; `"raise"` → raises [`ResolutionError`](#resolutionerror). Any other value raises `ValueError`. |
+| `fill_value` | String to write in rows without a match, such as `"UNKNOWN"`. Cannot be combined with `not_found="raise"`. |
 | `on_error` | `"raise"` (default), `"null"`, or `"keep"` (pass the original value through). |
 | `on_ambiguous` | `"null"` (default), `"raise"`, or `"best"`. |
-| `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, and `not_found`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
-| `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found`. Entries in `crosswalk` are not checked. |
+| `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, `not_found`, and `fill_value`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
+| `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked. |
 | `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
+| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionError`](#resolutionerror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
 
 **Returns**
 
@@ -201,10 +196,10 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 dtype: object
 ```
 
-**Example — list with custom not-found sentinel**
+**Example — list with a fill value**
 
 ```python
->>> rk.bulk(values=["Germany", "zzz"], to="iso3", not_found="UNKNOWN")
+>>> rk.bulk(values=["Germany", "zzz"], to="iso3", fill_value="UNKNOWN")
 ['DEU', 'UNKNOWN']
 ```
 
@@ -239,6 +234,7 @@ rk.snap(
     to: Any = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
+    timeout: float | None = None,
 ) -> Any
 ```
 
@@ -256,10 +252,11 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | `to` | Pivot the matched entity (same semantics as `resolve`, for one name). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
+| `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
 **Returns** The best matching candidate (entity ID or pivot value), or `None` when below threshold.
 
-**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`.
+**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, and [`ResolutionError`](#resolutionerror) when `timeout` runs out or the lookup of a candidate label fails.
 
 **Example**
 
@@ -848,7 +845,9 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |
 | `query_text` | `str | None` | The original input text as seen by the resolver. |
 
-**Convenience properties** (delegate to `entity`; return `None` when `entity` is not populated)
+**Convenience properties**
+
+`.iso2`, `.iso3`, `.name` and `.flag` use `entity`. When it is not populated, the first of them that you use reads the entity from the resolver, once per result, and `entity` stays `None`. They return `None` when there is no match, or when the entity has no such code. On a resolved result they raise [`ResolutionError`](#resolutionerror) if the entity cannot be read: the resolver is closed or no longer referenced, or the result was loaded from JSON or a pickle.
 
 | Property | Returns |
 |---|---|
@@ -895,10 +894,21 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 93.3%
+Confidence: 95.5%
 Reasons: exact_name_match
 Pack: geo
 Match Tier: exact_name
+```
+
+When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". The list is empty when no rule changed the status or the entity.
+
+```python
+>>> r = rk.resolve("Frnace", as_result=True, min_tier="exact")
+>>> r.explain().applied_rules
+['min_tier="exact" refused country/FRA. It matched at tier fuzzy, by correcting the spelling. The result is no match.']
+>>> r = rk.resolve("UNAIDS", as_result=True, prefer_types="org.development_finance_provider")
+>>> r.explain().applied_rules
+['prefer_types="org.development_finance_provider" chose org/oecd:provider:971 over org/oecd:agency:971:1.']
 ```
 
 ---
@@ -1052,8 +1062,8 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 |---|---|---|
 | `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
 | `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET)` | native shape or `BulkResult` | Applies the bound spec to every row. |
-| `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
+| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", fill_value=None, on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
+| `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None, timeout=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
 
@@ -1073,12 +1083,12 @@ from resolvekit import ResolutionContext
 |---|---|---|
 | `as_of` | `date | None` | Resolve against entities valid at this date. |
 | `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
-| `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
-| `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). |
+| `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
+| `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it. |
 | `languages` | `list[str] | None` | Preferred language codes for name matching. |
 | `attributes` | `dict` | Escape hatch for domain-specific hints. |
 
-An entity type or parent ID that nothing loaded can match raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
+An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
 
 **Methods**
 
@@ -1151,7 +1161,7 @@ See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-
 >>> import pandas as pd
 >>> br = rk.bulk(values=pd.Series(["Germany", "France", "zzznotacountry"]), to=None)
 >>> br
-BulkResult(total=3, resolved=2, no_match=1, ambiguous=0, error=0, kind='pandas')
+<BulkResult total=3 resolved=2 no_match=1 ambiguous=0 error=0 kind='pandas'>
 >>> br.summary()
 ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
 >>> br.unnest()[["status", "entity_id", "confidence"]]
@@ -1181,7 +1191,7 @@ from resolvekit import Crosswalk, IGNORE
 
 **Parameters**
 
-- **`strict`** (`bool`, default `True`) — carried on the instance and applied when the crosswalk is used. With `strict=True`, an entity ID that no loaded pack carries raises [`CrosswalkError`](#crosswalkerror) at `bulk` time. With `strict=False`, such a value becomes a per-value miss (follows `not_found`).
+- **`strict`** (`bool`, default `True`) — carried on the instance and applied when the crosswalk is used. With `strict=True`, an entity ID that no loaded pack carries raises [`CrosswalkError`](#crosswalkerror) at `bulk` time. With `strict=False`, such a value becomes a per-value miss (follows `not_found` and `fill_value`).
 
 **Methods**
 
@@ -1458,6 +1468,23 @@ Describes one custom matcher of a domain. `resolver.profile.for_domain(domain).m
 
 ---
 
+### `ResolverSettings` { #resolversettings }
+
+The options a resolver was opened with that apply to all its domains. `resolver.profile.settings` is one of these.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `routing_mode` | `RoutingMode` | How queries are dispatched across domains. |
+| `max_query_length` | `int` | Length at which a query is truncated. |
+| `default_timeout` | `float \| None` | Time budget of a call without `timeout=`, in seconds. |
+| `default_to` | `str \| tuple[str, ...] \| None` | Output of a call without `to=`. A tuple is a fallback chain. |
+| `on_missing` | `"raise" \| "null" \| "auto"` | Miss policy of `default_to`. |
+| `normalizer` | `NormalizationProfile \| str` | Normalization profile of a `TextNormalizer`, or the class name of a custom normalizer. Each domain also applies its own normalization. |
+| `blocklist_size` | `int \| None` | Number of blocked forms. `0` means the blocklist is off, and `None` that a custom blocklist class decides what is blocked. `parse()` always applies the default blocklist. |
+| `default_blocklist` | `bool` | Whether the blocked forms are the default ones. |
+
+---
+
 ### `SentinelBlocklist` { #sentinelblocklist }
 
 ```python
@@ -1597,7 +1624,7 @@ A subclass that does not set its own `code` has its parent's.
 
 ### `ResolutionError(ResolverError)` { #resolutionerror }
 
-A resolution attempt did not produce a usable result.
+A resolution attempt did not produce a usable result. `.iso2`, `.iso3`, `.name` and `.flag` of a [`ResolutionResult`](#resolutionresult) also raise it when they cannot read the entity of a resolved result. `.status` is then `RESOLVED`.
 
 | Attribute | Type | Meaning |
 |---|---|---|

@@ -40,8 +40,7 @@ def apply_name_rows(
 ) -> int:
     """INSERT OR IGNORE the 7-column names rows and return the net delta.
 
-    The caller owns the transaction — this function does the count+executemany
-    only and does not open or commit. ``rows`` items must be
+    The caller owns the transaction. ``rows`` items must be
     ``(entity_id, name_kind, value, value_norm, lang, script, is_preferred)``.
     """
     before = int(conn.execute("SELECT COUNT(*) FROM names").fetchone()[0])

@@ -112,7 +112,7 @@ def test_ifu_is_never_the_international_finance_corporation(mode: RoutingMode) -
         {"entity_types": ["org.development_finance_provider"]},
         {"as_of": "2030-01-01"},
     ]
-    domains = [None, "org", ["geo", "org"]] if mode is RoutingMode.EXPLICIT else [None]
+    domains = [None, "org", ["geo", "org"]]
     with Resolver.auto(routing_mode=mode, warm=False) as resolver:
         for text, context, domain in product(
             ["IFU", "ifu", "Ifu", "I.F.U.", "(IFU)", "IFU Denmark"], contexts, domains
@@ -128,9 +128,12 @@ def test_ifc_still_resolves(auto: Resolver) -> None:
     assert auto.resolve_id("IFC") == IFC
 
 
-def test_three_letters_find_the_named_donors_agency(auto: Resolver) -> None:
+def test_three_letters_of_a_longer_name_do_not_match(auto: Resolver) -> None:
+    """EAU, for the Emirates, is in the French name of their Red Crescent."""
     for context in ({"country": "ARE"}, {"parent_ids": ["country/ARE"]}):
-        assert auto.resolve_id("EAU", context=context) == "org/oecd:agency:ARE:22"
+        result = auto.resolve("EAU", context=context, as_result=True)
+        assert result.entity_id is None
+        assert result.candidates[0].entity_id == "org/oecd:agency:ARE:22"
 
 
 def test_another_donors_abbreviation_does_not_win(auto: Resolver) -> None:

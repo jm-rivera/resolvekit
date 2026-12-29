@@ -19,6 +19,12 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.util.name_words import (
+    identifies_owner,
+    is_whole_name,
+    starts_name,
+    without_end_bracket,
+)
 from resolvekit.packs.org._acronym import is_acronym_like
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
@@ -66,6 +72,20 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         if self._is_acronym_like(query.normalized.original):
             return self._acronym_gap
         return super()._effective_gap(query, candidates)
+
+    @override
+    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+        """Refuse "Aviation" for an aviation agency, and accept "Samsung".
+
+        A company is known by the first words of its name, and a record of the
+        general type "org" may be a company. A bracket at the end of a name holds an
+        acronym or a remark, and may be left out.
+        """
+        return (
+            identifies_owner(text, name)
+            or is_whole_name(text, without_end_bracket(name))
+            or (entity_type in {"org", "org.company"} and starts_name(text, name))
+        )
 
     @override
     def _tiebreak(

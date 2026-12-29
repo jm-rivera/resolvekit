@@ -1,17 +1,11 @@
-"""Integration tests for continental_union alias coverage.
+"""Aliases of continental_union entities resolve to them.
 
-Verifies that the v4 eval rows and canonical-name query forms all resolve
-correctly after the alias-coverage fix.  These tests require the
-geo.continental_unions data pack to be present locally.
+These tests need the geo.continental_unions data pack.
 """
 
 from __future__ import annotations
 
 import pytest
-
-# ---------------------------------------------------------------------------
-# Module-level guard
-# ---------------------------------------------------------------------------
 
 
 def _pack_available() -> bool:
@@ -32,11 +26,6 @@ pytestmark = pytest.mark.skipif(
     not _PACK_AVAILABLE,
     reason="geo.continental_unions pack not available locally",
 )
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -63,10 +52,7 @@ def full_resolver():  # type: ignore[no-untyped-def]
         pytest.skip("geo.countries or geo.regions not available")
 
 
-# ---------------------------------------------------------------------------
-# V4 eval rows — continental_union category (12 rows)
-# Comma-separated expected = ANY one of those IDs counts as correct.
-# ---------------------------------------------------------------------------
+# Any one of the IDs in a case counts as correct.
 
 _V4_CONTINENTAL_UNION_CASES = [
     # (query_text, acceptable_entity_ids)
@@ -95,7 +81,6 @@ def test_v4_eval_continental_union_cu_only(
     query: str,
     expected_ids: set[str],
 ) -> None:
-    """V4 eval continental_union rows resolve correctly (continental_unions only)."""
     result = cu_resolver.resolve(query)
     assert result.is_resolved, (
         f"{query!r}: expected RESOLVED but got {result.status.value!r}"
@@ -104,10 +89,6 @@ def test_v4_eval_continental_union_cu_only(
         f"{query!r}: got {result.entity_id!r}, expected one of {expected_ids}"
     )
 
-
-# ---------------------------------------------------------------------------
-# World-region rows that target continental_union entities (3 rows)
-# ---------------------------------------------------------------------------
 
 _V4_WORLD_REGION_CU_CASES = [
     ("LDCs", "groups/UN.LDC"),
@@ -127,7 +108,6 @@ def test_v4_world_region_cu_entities(
     query: str,
     expected_id: str,
 ) -> None:
-    """World-region rows that target continental_union entities resolve correctly."""
     result = cu_resolver.resolve(query)
     assert result.is_resolved, (
         f"{query!r}: expected RESOLVED but got {result.status.value!r}"
@@ -136,10 +116,6 @@ def test_v4_world_region_cu_entities(
         f"{query!r}: got {result.entity_id!r}, expected {expected_id!r}"
     )
 
-
-# ---------------------------------------------------------------------------
-# Canonical full-name queries
-# ---------------------------------------------------------------------------
 
 _CANONICAL_NAME_CASES = [
     ("North Atlantic Treaty Organization", "groups/NATO"),
@@ -168,7 +144,6 @@ def test_canonical_name_resolves(
     query: str,
     expected_id: str,
 ) -> None:
-    """Canonical full names (now added as aliases) resolve correctly."""
     result = cu_resolver.resolve(query)
     assert result.is_resolved, (
         f"{query!r}: expected RESOLVED but got {result.status.value!r}"
@@ -177,10 +152,6 @@ def test_canonical_name_resolves(
         f"{query!r}: got {result.entity_id!r}, expected {expected_id!r}"
     )
 
-
-# ---------------------------------------------------------------------------
-# Alternate spelling variants
-# ---------------------------------------------------------------------------
 
 _ALT_SPELLING_CASES = [
     # OECD alternate with American 'z' spelling
@@ -191,9 +162,8 @@ _ALT_SPELLING_CASES = [
     ("EU27_2020", "groups/EU27_2020"),
     ("EU28", "groups/EU28"),
     ("EU27", "groups/EU27_2020"),
-    # Dot-separated NATO (already worked before)
+    # Dotted abbreviations
     ("N.A.T.O.", "groups/NATO"),
-    # A.S.E.A.N.
     ("A.S.E.A.N.", "groups/ASEAN"),
 ]
 
@@ -209,7 +179,6 @@ def test_alt_spelling_resolves(
     query: str,
     expected_id: str,
 ) -> None:
-    """Alternative spelling forms resolve correctly."""
     result = cu_resolver.resolve(query)
     assert result.is_resolved, (
         f"{query!r}: expected RESOLVED but got {result.status.value!r}"
@@ -219,15 +188,12 @@ def test_alt_spelling_resolves(
     )
 
 
-# ---------------------------------------------------------------------------
-# AU resolves correctly in continental_unions-only context
-# (full-stack collision with Australia/ISO2 is a separate known issue)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.integration
 def test_au_resolves_in_cu_only_context(cu_resolver) -> None:  # type: ignore[no-untyped-def]
-    """'AU' resolves to groups/AU when only the continental_unions pack is loaded."""
+    """'AU' resolves to groups/AU with only the continental_unions pack loaded.
+
+    With countries loaded, it collides with Australia's ISO2 code.
+    """
     result = cu_resolver.resolve("AU")
     assert result.is_resolved, f"expected RESOLVED but got {result.status.value!r}"
     assert result.entity_id == "groups/AU", (

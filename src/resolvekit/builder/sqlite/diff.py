@@ -72,8 +72,7 @@ def compute_table_diff(
     """Compute added/removed/changed counts and sampled keys for one table."""
     safe_table = quote_identifier(table)
     safe_pk_cols = [quote_identifier(column) for column in pk_cols]
-    # Validate (and quote) every compare identifier eagerly — a SQL-injection
-    # guard that must run regardless of which branch executes below.
+    # SQL-injection guard. Validate every identifier before either branch below.
     safe_compare_by_name = {column: quote_identifier(column) for column in compare_cols}
 
     if previous_db is None or not previous_db.exists():
@@ -97,11 +96,8 @@ def compute_table_diff(
         connect_sqlite(current_db, row_factory=sqlite3.Row) as conn,
         attached_db(conn, alias="prev", db_path=previous_db),
     ):
-        # Compare only columns present in BOTH tables. A previous pack built
-        # under an older schema may lack a column the current build added
-        # (e.g. relations.valid_from); diffing it would reference a non-existent
-        # ``p.<col>``. Schema additions are not row changes, so dropping such
-        # columns from the comparison is the correct changelog behaviour.
+        # Compare only columns in both tables. The previous pack may lack a column
+        # (e.g. relations.valid_from), and a new column is not a row change.
         shared_cols = _table_columns(conn, table=table) & _table_columns(
             conn, table=table, schema="prev"
         )

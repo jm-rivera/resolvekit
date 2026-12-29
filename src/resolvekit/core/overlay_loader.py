@@ -58,7 +58,7 @@ class LoadedOverlayPack(LoadedDataPack):
 
     @property
     def base_modules(self) -> dict[str, LoadedDataPack]:
-        """Return the base module mapping for overlays."""
+        """Base modules by module ID."""
         return dict(self._base_modules)
 
 
@@ -261,9 +261,9 @@ class OverlayLoader:
 
 
 def is_legacy_byod(metadata: DataPackMetadata) -> bool:
-    """Identify overlays from the original BYOD writer by its metadata convention."""
-    # Old builds used the namespace as their only source and repeated the
-    # generated artifact ID as the module ID.
+    """Identify a BYOD overlay without a ``byod`` record, by its metadata shape."""
+    # Such builds have the namespace as the only source and the generated
+    # artifact ID as the module ID.
     if (
         metadata.pack_type != "overlay"
         or metadata.module_id != metadata.datapack_id

@@ -1,13 +1,4 @@
-"""Three-call-site consistency: dispatch_pivot is the single source of truth.
-
-Verifies that the ``to=`` pivot produces the same result when called
-via:
-1. ``resolve(text, to="iso3")``
-2. ``entity.to("iso3")``
-3. ``bulk(values=[text], to="iso3")``
-
-All three must delegate to ``entity_attributes.dispatch_pivot``.
-"""
+"""The ``to=`` pivot gives one value from resolve(), entity.to(), and bulk()."""
 
 from __future__ import annotations
 
@@ -20,10 +11,6 @@ from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.entity_attributes import dispatch_pivot
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_entity(iso3: str = "USA", iso2: str = "US") -> EntityRecord:
@@ -48,24 +35,13 @@ def _resolved(entity: EntityRecord) -> ResolutionResult:
     )
 
 
-# ---------------------------------------------------------------------------
-# dispatch_pivot is the single source of truth
-# ---------------------------------------------------------------------------
-
-
 def test_dispatch_pivot_unique_call_site() -> None:
-    """``entity_attributes.dispatch_pivot`` handles all pivot routing.
-
-    Verify that calling ``dispatch_pivot(entity, "iso3")`` returns the
-    ISO-3 code and is the same path used by ``resolve(..., to="iso3")``.
-    """
     entity = _make_entity()
     result = dispatch_pivot(entity, "iso3")
     assert result == "USA"
 
 
 def test_entity_to_method_uses_dispatch_pivot() -> None:
-    """``entity.to("iso3")`` delegates to ``dispatch_pivot``."""
     entity = _make_entity()
     with patch(
         "resolvekit.core.model.entity_attributes.dispatch_pivot",
@@ -76,13 +52,7 @@ def test_entity_to_method_uses_dispatch_pivot() -> None:
     assert value == "USA"
 
 
-# ---------------------------------------------------------------------------
-# Consistency: resolve(to=) vs entity.to()
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_to_iso3_equals_entity_to_iso3() -> None:
-    """``resolve(text, to="iso3")`` == ``entity.to("iso3")`` for same entity."""
     entity = _make_entity()
     resolved_result = _resolved(entity)
 
@@ -97,13 +67,7 @@ def test_resolve_to_iso3_equals_entity_to_iso3() -> None:
     assert via_resolve == via_entity == "USA"
 
 
-# ---------------------------------------------------------------------------
-# bulk consistency
-# ---------------------------------------------------------------------------
-
-
 def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
-    """``bulk(values=[text], to="iso3")`` returns the same value as ``resolve``."""
     entity = _make_entity()
     resolved_result = _resolved(entity)
 
@@ -112,10 +76,8 @@ def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
     resolver = Resolver(runner=runner, cache_size=0)
     resolver._resolve_inner = MagicMock(return_value=resolved_result)
 
-    # Scalar resolve path.
     via_resolve = resolver.resolve("United States", to="iso3")
 
-    # Bulk uses the same decision stub as scalar resolution.
     bulk_result = _bulk_dispatch(
         resolver=resolver,
         values=["United States"],
@@ -128,28 +90,20 @@ def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
         on_error="raise",
         on_ambiguous="null",
     )
-    # bulk returns a list when input is a Python list.
     assert isinstance(bulk_result, list)
     assert bulk_result[0] == via_resolve == "USA"
 
 
-# ---------------------------------------------------------------------------
-# Pivot ordering contract (all three targets route consistently)
-# ---------------------------------------------------------------------------
-
-
 def test_dispatch_pivot_known_pivots_all_route() -> None:
-    """All ``KNOWN_PIVOTS`` dispatch without error for a well-formed entity."""
     from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
 
     entity = _make_entity()
     for target in KNOWN_PIVOTS:
-        # Must not raise (may return None if the attr isn't populated).
+        # May return None if the attribute is not set, but must not raise
         dispatch_pivot(entity, target)
 
 
 def test_dispatch_pivot_unknown_target_raises() -> None:
-    """``dispatch_pivot(entity, "nonexistent_system")`` raises ``UnknownCodeSystemError``."""
     from resolvekit.core.errors import UnknownCodeSystemError
 
     entity = _make_entity()

@@ -123,11 +123,60 @@ def test_every_canonical_name_matches_exactly(bundled, module):
 
 
 @pytest.mark.parametrize(
-    ("text", "country"), [("Russia", "RU"), ("Thailand", "TH"), ("Bulgaria", "BGR")]
+    ("text", "context", "expected"),
+    [
+        ("Russia", {"country": "RU"}, "country/RUS"),
+        ("Thailand", {"country": "TH"}, "country/THA"),
+        ("Bulgaria", {"country": "BGR"}, "country/BGR"),
+        ("RU", {"country": "RU"}, "country/RUS"),
+        # The agency does not stand in for a country that the context rules out.
+        ("Russia", {"country": "FR"}, None),
+        # A parent does not contain itself, so its agency is meant.
+        ("Russia", {"parent_ids": ["country/RUS"]}, "org/oecd:agency:RUS:1"),
+        ("Russia", {"parent_ids": ["country/RUS"], "country": "RU"}, "country/RUS"),
+        # A stored name of other countries only does not mean the country asked for.
+        ("Guinea", {"country": "GW"}, None),
+        ("Sudan", {"country": "SS"}, None),
+        ("Ireland", {"country": "GB"}, None),
+        ("Republic of the Congo", {"country": "CD"}, None),
+        ("Republic of Guinea", {"country": "GW"}, None),
+        # Both Congos have this name.
+        ("Congo", {"country": "CD"}, "country/COD"),
+        ("Guinea-Bisau", {"country": "GW"}, "country/GNB"),
+        ("Republic of Slovakia", {"country": "SK"}, "country/SVK"),
+        # The text is a misspelt name of another country and part of this one's.
+        ("Uited States", {"country": "MX"}, None),
+        ("Espana", {"country": "MX"}, None),
+        ("Pakitan", {"country": "BD"}, None),
+        # Iran's Olympic code is also a name of Eritrea.
+        ("IRI", {"country": "IR"}, "country/IRN"),
+        # The store holds these codes as "36" and "q142".
+        ("036", {"country": "AU"}, "country/AUS"),
+        ("wikidata:Q142", {"country": "FR"}, "country/FRA"),
+    ],
 )
-def test_country_name_within_itself_is_not_its_agency(bundled, text, country):
-    result = bundled.resolve(text, context={"country": country}, as_result=True)
-    assert result.status is ResolutionStatus.NO_MATCH
+def test_country_name_within_itself_is_not_its_agency(bundled, text, context, expected):
+    assert bundled.resolve_id(text, context=context) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "answers"),
+    [
+        ("Russia", {None}),
+        # Automatic routing searches both domains for a name this short.
+        ("Malta", {"org/oecd:agency:MLT:1"}),
+    ],
+)
+def test_naming_both_domains_keeps_the_country_rule_for_exact_names(
+    bundled, text, answers
+):
+    france = {"country": "FR"}
+    assert {
+        bundled.resolve_id(text, context=france, domain=domain)
+        for domain in (None, ["geo", "org"])
+    } == answers
+    agency = bundled.resolve_id(text, context=france, domain="org")
+    assert agency is not None and agency.startswith("org/oecd:agency:")
 
 
 def test_user_alias_of_a_national_agency_still_ties_with_the_code():

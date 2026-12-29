@@ -1,10 +1,8 @@
-"""Regression tests for AmbiguousResolutionError hint/message.
+"""Tests for the AmbiguousResolutionError hint and message.
 
-Covers:
-- the hint must be candidate-aware — suggesting ``entity_types`` only
-  when the near-tied finalists span more than one entity type, never when they
-  share a type (e.g. ``country/COD`` vs ``country/COG`` for "Congo").
-- ``str(e)`` must preview the top candidates and reference ``.candidates``.
+The hint suggests ``entity_types`` only when the near-tied finalists differ in
+type, which ``country/COD`` and ``country/COG`` for "Congo" do not.
+``str(e)`` previews the top candidates and refers to ``.candidates``.
 """
 
 from __future__ import annotations
@@ -24,7 +22,6 @@ def _cand(entity_id: str, entity_type: str, confidence: float) -> CandidateSumma
 
 class TestEntityTypesWouldDisambiguate:
     def test_same_type_finalists_returns_false(self) -> None:
-        """Congo-shape: both near-tied finalists are geo.country."""
         candidates = [
             _cand("country/COD", "geo.country", 0.922),
             _cand("country/COG", "geo.country", 0.918),
@@ -33,7 +30,6 @@ class TestEntityTypesWouldDisambiguate:
         assert entity_types_would_disambiguate(candidates) is False
 
     def test_distinct_top_two_types_returns_true(self) -> None:
-        """A genuine cross-type ambiguity: top two carry different types."""
         candidates = [
             _cand("city/X", "geo.city", 0.90),
             _cand("admin1/Y", "geo.admin1", 0.89),
@@ -72,8 +68,6 @@ class TestAmbiguousResolutionErrorHint:
         ]
         err = AmbiguousResolutionError(candidates=candidates)
         assert err.hint is not None
-        # Hint now uses dict form (context={'entity_types': ...}) rather than
-        # the old ResolutionContext(entity_types=...) constructor form.
         assert "entity_types" in err.hint
         assert "context=" in err.hint
 

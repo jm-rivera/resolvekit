@@ -1,6 +1,6 @@
 """Unit tests for StoreView.
 
-Verifies the union/dedup/pack_filter semantics of the 9 store-read accessors
+Verifies the union/dedup/pack_filter semantics of the store-read accessors
 using two small MockEntityStore instances.
 """
 
@@ -42,10 +42,9 @@ class _RelationStore(MockEntityStore):
         as_of_relations=None,
     ) -> None:
         super().__init__(entities=entities, codes=codes, names=names)
-        # relations: dict[tuple[target_id, rel_type], list[str]]
         self._relations: dict[tuple[str, str], list[str]] = relations or {}
-        # as_of_relations: dict[tuple[entity_id, rel_type], list[str]]
-        # validity filtering is the store's concern; StoreView owns the union.
+        # as_of_relations is keyed (entity_id, rel_type). Validity filtering is
+        # the store's concern.
         self._as_of_relations: dict[tuple[str, str], list[str]] = as_of_relations or {}
 
     def relation_types(self) -> frozenset[str]:
@@ -83,15 +82,10 @@ class _BackendView(StoreView):
 
 
 class _EmptyRelTypeStore(_RelationStore):
-    """Reports frozenset() for relation_types() — characterized as holding no relations."""
+    """Reports frozenset() for relation_types(), so it holds no relations."""
 
     def relation_types(self) -> frozenset[str]:
         return frozenset()
-
-
-# ---------------------------------------------------------------------------
-# Basic construction
-# ---------------------------------------------------------------------------
 
 
 class TestEmptyView:
@@ -128,11 +122,6 @@ class TestEmptyView:
 
     def test_available_code_systems_returns_empty(self) -> None:
         assert self.view.available_code_systems() == frozenset()
-
-
-# ---------------------------------------------------------------------------
-# Single-pair view
-# ---------------------------------------------------------------------------
 
 
 class TestSinglePairView:
@@ -172,11 +161,6 @@ class TestSinglePairView:
         assert result == ["country/USA"]
 
 
-# ---------------------------------------------------------------------------
-# Two-pair view — union + dedup
-# ---------------------------------------------------------------------------
-
-
 class TestTwoPairView:
     """Two-pair view unions results and dedups by entity_id, preserving first-seen attribution."""
 
@@ -198,18 +182,16 @@ class TestTwoPairView:
         self.view = StoreView([("geo", self.geo_store), ("org", self.org_store)])
 
     def test_get_entity_first_store_wins(self) -> None:
-        # USA is in geo first; result should be non-None
         assert self.view.get_entity("country/USA") is not None
 
     def test_lookup_code_unions_across_stores(self) -> None:
-        # geo has US, org has DE
         us_ids = self.view.lookup_code("iso2", "us")
         de_ids = self.view.lookup_code("iso2", "de")
         assert "country/USA" in us_ids
         assert "country/DEU" in de_ids
 
     def test_lookup_code_deduplicates(self) -> None:
-        # Both stores have ("iso2", "us") → ["country/USA"] (add to org_store)
+        # Give org_store the same ("iso2", "us") code as geo.
         self.org_store._codes[("iso2", "us")] = ["country/USA"]
         result = self.view.lookup_code("iso2", "us")
         assert result.count("country/USA") == 1
@@ -229,7 +211,6 @@ class TestTwoPairView:
         assert entity_ids.count("country/USA") == 1
 
     def test_get_reverse_relations_deduplicates(self) -> None:
-        # Both stores return USA; view should dedup
         result = self.view.get_reverse_relations(
             entity_id="geo.group/G7", relation_type="member_of"
         )
@@ -250,13 +231,7 @@ class TestTwoPairView:
     def test_available_code_systems_unions(self) -> None:
         systems = self.view.available_code_systems()
         assert isinstance(systems, frozenset)
-        # Each store returns frozenset() by default from base MockEntityStore;
-        # subclass overrides would add more — no assertion on content needed here
-
-
-# ---------------------------------------------------------------------------
-# pack_filter
-# ---------------------------------------------------------------------------
+        # MockEntityStore returns frozenset(), so only the type is checked.
 
 
 class TestPackFilter:
@@ -303,11 +278,6 @@ class TestPackFilter:
         assert result[0] == ("geo", "country/USA")
 
 
-# ---------------------------------------------------------------------------
-# get_relations_as_of — union across stores (characterization)
-# ---------------------------------------------------------------------------
-
-
 class TestGetRelationsAsOfUnion:
     """StoreView.get_relations_as_of unions targets from all stores and dedups."""
 
@@ -347,24 +317,20 @@ class TestGetRelationsAsOfUnion:
         assert result == frozenset()
 
 
-# ---------------------------------------------------------------------------
-# ContainmentAPI + StoreView — multi-pack within() (characterization)
-# ---------------------------------------------------------------------------
-#
 # Chain layout for test_two_pack_chain_byte_identical:
 #
 #   store A ("geo"): region R, intermediate M (contained_in R)
-#                    reverse edges: (R, contained_in) -> [M]
+#                    reverse edges: (R, contained_in) gives [M]
 #   store B ("org"): leaf C (country, contained_in M)
-#                    reverse edges: (M, contained_in) -> [C]
+#                    reverse edges: (M, contained_in) gives [C]
 #
 # BFS from R: hop1 finds M (store A edges), hop2 finds C (store B edges).
 # The type of M comes from store A, that of C from store B. Output is sorted by ID.
 
 
 class TestWithinMultiPackHydration:
-    """ContainmentAPI driven by a two-store StoreView produces byte-identical output
-    to the same chain loaded into a single store (multi-pack == single-pack baseline)."""
+    """A two-store StoreView gives ContainmentAPI the same output as one store
+    holding the same chain."""
 
     def setup_method(self) -> None:
         self.region_r = _make_entity("region/R", entity_type="geo.region")
@@ -390,12 +356,11 @@ class TestWithinMultiPackHydration:
         )
 
     def test_two_pack_chain_byte_identical(self) -> None:
-        # Multi-pack view
         view_multi = _BackendView([("geo", self.store_a), ("org", self.store_b)])
         api_multi = ContainmentAPI(runner=view_multi)
         multi_ids = api_multi.contained_ids([_REGION])
 
-        # Single-pack baseline — same entities and edges in one store
+        # Single-pack baseline with the same entities and edges.
         single_store = _RelationStore(
             entities={
                 "region/R": self.region_r,
@@ -411,15 +376,9 @@ class TestWithinMultiPackHydration:
         api_single = ContainmentAPI(runner=view_single)
         single_ids = api_single.contained_ids([_REGION])
 
-        # Both paths must return the same sorted entity_id list (non-empty)
         assert multi_ids, "multi-pack result must be non-empty"
         assert multi_ids == sorted(["region/M", "country/C"])
         assert multi_ids == single_ids
-
-
-# ---------------------------------------------------------------------------
-# ContainmentAPI + StoreView — first store wins (characterization)
-# ---------------------------------------------------------------------------
 
 
 class TestWithinMultiPackFirstWins:
@@ -499,13 +458,8 @@ class TestWithinMultiPackFirstWins:
         assert walk(exclude=True) == ["admin1/A"]
 
 
-# ---------------------------------------------------------------------------
-# StoreView.bulk_get_entities — first-wins dedup (unit tests)
-# ---------------------------------------------------------------------------
-
-
 class TestBulkGetEntitiesFirstWins:
-    """StoreView.bulk_get_entities returns first-store-wins per ID; missing IDs omitted."""
+    """StoreView.bulk_get_entities returns first-store-wins per ID and omits missing IDs."""
 
     def setup_method(self) -> None:
         self.record_a = EntityRecord(
@@ -528,7 +482,6 @@ class TestBulkGetEntitiesFirstWins:
         )
 
     def test_first_store_wins_object_identity(self) -> None:
-        # Both stores hold country/X; the first store's object must be returned.
         store_a = _RelationStore(entities={"country/X": self.record_a})
         store_b = _RelationStore(entities={"country/X": self.record_b})
         view = StoreView([("geo", store_a), ("org", store_b)])
@@ -536,7 +489,6 @@ class TestBulkGetEntitiesFirstWins:
         assert result["country/X"] is self.record_a
 
     def test_union_across_stores(self) -> None:
-        # country/X in store A only; country/Y in store B only — both appear.
         store_a = _RelationStore(entities={"country/X": self.record_a})
         store_b = _RelationStore(entities={"country/Y": self.record_y})
         view = StoreView([("geo", store_a), ("org", store_b)])
@@ -546,7 +498,6 @@ class TestBulkGetEntitiesFirstWins:
         assert len(result) == 2
 
     def test_missing_ids_absent_from_dict(self) -> None:
-        # Requesting an ID not in any store must leave it out (no None value).
         store_a = _RelationStore(entities={"country/X": self.record_a})
         view = StoreView([("geo", store_a)])
         result = view.bulk_get_entities(["country/X", "no/such"])
@@ -565,21 +516,12 @@ class TestBulkGetEntitiesFirstWins:
         assert result == {}
 
 
-# ---------------------------------------------------------------------------
-# StoreView pack-skip — relation-type index and guard semantics
-# ---------------------------------------------------------------------------
-
-
 class TestPackSkipRelationIndex:
-    """_relation_type_index is built once at construction; guards skip known-empty stores."""
-
-    # ------------------------------------------------------------------
-    # Index shape
-    # ------------------------------------------------------------------
+    """_relation_type_index is built once at construction, and guards skip known-empty stores."""
 
     def test_index_length_matches_store_count(self) -> None:
         store_a = _RelationStore(relations={("T", "contained_in"): ["X"]})
-        store_b = _RelationStore()  # empty → relation_types() returns frozenset()
+        store_b = _RelationStore()  # empty, so relation_types() returns frozenset()
         view = StoreView([("a", store_a), ("b", store_b)])
         assert len(view._relation_type_index) == 2
 
@@ -593,16 +535,12 @@ class TestPackSkipRelationIndex:
         assert view._relation_type_index[1] == frozenset({"member_of"})
 
     def test_index_none_for_uncharacterized_store(self) -> None:
-        # MockEntityStore inherits EntityStore.relation_types() → None
+        # MockEntityStore inherits EntityStore.relation_types(), which returns None.
         uncharacterized = MockEntityStore()
         characterized = _RelationStore(relations={("T", "contained_in"): ["X"]})
         view = StoreView([("a", uncharacterized), ("b", characterized)])
         assert view._relation_type_index[0] is None
         assert view._relation_type_index[1] == frozenset({"contained_in"})
-
-    # ------------------------------------------------------------------
-    # Skip: store B reports frozenset() → must not be consulted
-    # ------------------------------------------------------------------
 
     def test_skip_get_reverse_relations_excludes_empty_store(self) -> None:
         # store_a holds contained_in; store_b reports frozenset() so the guard
@@ -635,12 +573,8 @@ class TestPackSkipRelationIndex:
         assert "POISON" not in result
         assert result == frozenset({"country/A"})
 
-    # ------------------------------------------------------------------
-    # No over-prune: a store that DOES hold the relation type is queried
-    # ------------------------------------------------------------------
-
     def test_no_over_prune_get_reverse_relations(self) -> None:
-        # Both stores hold contained_in; both should contribute their edges.
+        # Both stores hold contained_in, so both contribute edges.
         store_a = _RelationStore(
             relations={("region/R", "contained_in"): ["country/A"]},
         )
@@ -667,20 +601,12 @@ class TestPackSkipRelationIndex:
         )
         assert result == frozenset({"country/A", "country/B"})
 
-    # ------------------------------------------------------------------
-    # C1: None-sentinel — uncharacterized store is ALWAYS queried
-    # ------------------------------------------------------------------
-
     def test_none_store_always_queried_get_reverse_relations(self) -> None:
-        """A store whose relation_types() returns None is never skipped,
-        even when another store reports frozenset() for the same type.
+        """A store whose relation_types() returns None is queried even when
+        another store reports frozenset() for the same type."""
 
-        This would fail under a hypothetical frozenset() default because
-        MockEntityStore would return frozenset() and be skipped.
-        """
-
-        # uncharacterized: MockEntityStore → relation_types() returns None
-        # We subclass MockEntityStore to add reverse-relation support.
+        # MockEntityStore returns None from relation_types(). The subclass adds
+        # reverse-relation support.
         class _NoneTypedStore(MockEntityStore):
             def get_reverse_relations(
                 self,
@@ -704,7 +630,7 @@ class TestPackSkipRelationIndex:
         assert "country/FROM_NONE" in result
 
     def test_none_store_always_queried_get_relations_as_of(self) -> None:
-        """Same C1 invariant for get_relations_as_of."""
+        """A store returning None is queried by get_relations_as_of too."""
 
         class _NoneTypedStore(MockEntityStore):
             def get_relations_as_of(

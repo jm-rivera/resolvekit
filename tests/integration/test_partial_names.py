@@ -1,0 +1,188 @@
+"""Text that is only part of a name does not match the organization or group."""
+
+from collections.abc import Iterator
+
+import polars as pl
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.types import ReasonCode, ResolutionStatus
+from scripts.benchmark.record_answers import MODULES, ROOT
+
+# Labels that no rule or word list was tuned on. They are not in
+# benchmarks/data/no_match.parquet. Three labels of the same list are left out,
+# because they are names in the catalogue: "Justice" (ministries of justice),
+# "Transition countries" (a UN group) and "Waste management" (Waste Management, Inc.).
+HELD_OUT = """
+Drinking water; Basic health; Debt service; Government spending; Rural areas;
+Economic infrastructure; Social services; Business support; Capital markets;
+Construction policy; Consumer protection; Cultural heritage; Data collection;
+Digital economy; Drug control; Early childhood; Electric power; Employment creation;
+Export promotion; External debt; Financial inclusion; Fishing; Food crops; Forestry;
+Gas distribution; Geothermal energy; Health education; Household income;
+Human development; Hydropower; Immigration; Industry; Innovation; Insurance;
+International trade; Irrigation; Labour rights; Land management; Legal reform;
+Livestock; Manufacturing; Media freedom; Mining; Multisector aid; Nutrition;
+Ocean health; Policy research; Poverty reduction; Rail transport;
+Regional integration; Reproductive health; Science and technology;
+Secondary education; Security sector; Southern countries; Telecommunications;
+Tuberculosis control
+"""
+
+
+@pytest.fixture(scope="module")
+def resolvers() -> Iterator[dict[str, Resolver]]:
+    with (
+        Resolver.from_modules(module_ids=MODULES["geo"], warm=False) as geo,
+        Resolver.from_modules(module_ids=MODULES["org"], warm=False) as org,
+        Resolver.from_modules(module_ids=MODULES["both"], warm=False) as both,
+    ):
+        yield {"geo": geo, "org": org, "both": both}
+
+
+def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
+    rows = pl.read_parquet(ROOT / "benchmarks" / "data" / "no_match.parquet")
+    labels = rows.filter(pl.col("notes") == "table label")["query"].to_list()
+    assert labels
+    labels += [label.strip() for label in HELD_OUT.split(";")]
+    results = {t: resolvers["both"].resolve(t, as_result=True) for t in labels}
+    assert {t: r.entity_id for t, r in results.items() if r.is_resolved} == {}
+
+
+@pytest.mark.parametrize(
+    ("domains", "text", "entity_id"),
+    [
+        ("org", "Aviation", "org/oecd:agency:HRV:29"),
+        ("geo", "Developing countries", "groups/UN.LLDC"),
+        # Half of the four identifying words, but only two.
+        ("org", "Civil aviation", "org/oecd:agency:HRV:29"),
+        ("geo", "Total", "DAC/DacMembers"),
+        # A company matches on its first words, and these come later in the name.
+        ("org", "Manufacturing", "figi/BBG001S6FRV3"),
+        # Only a company matches on its first words.
+        ("org", "Alaskan", "politicalParty/AlaskanIndependenceParty"),
+    ],
+)
+def test_a_partial_name_is_listed_and_does_not_match(
+    resolvers: dict[str, Resolver], domains: str, text: str, entity_id: str
+) -> None:
+    for name in (domains, "both"):
+        result = resolvers[name].resolve(text, as_result=True)
+        assert result.status is ResolutionStatus.NO_MATCH
+        assert result.reasons == (ReasonCode.PARTIAL_NAME,)
+        assert result.candidates[0].entity_id == entity_id
+
+
+@pytest.mark.parametrize(
+    ("domains", "text", "entity_id"),
+    [
+        # Only a legal form, "countries" or a function word is left out.
+        ("org", "Canon", "figi/BBG001S5YD27"),
+        ("geo", "Landlocked Developing", "groups/UN.LLDC"),
+        ("org", "World Organisation Animal Health", "org/oecd:provider:1054"),
+        # Three identifying words, and at least half of them.
+        ("org", "Croatian Civil Aviation", "org/oecd:agency:HRV:29"),
+        # Initials typed with spaces.
+        ("org", "U S Census Bureau", "dc/s/UsCensusBureau"),
+        ("org", "U. S. Census Bureau", "dc/s/UsCensusBureau"),
+        ("org", "Icahn Enterprises L P", "figi/BBG001S5NBT4"),
+        # Every word of the name is a common word.
+        ("org", "E ON SE", "figi/BBG001S69RM0"),
+        # The first words of a company's name, with or without its "The".
+        ("org", "Samsung", "figi/BBG001S6K037"),
+        ("org", "Goldman", "figi/BBG001SC07Z6"),
+        # A name without the bracket at its end.
+        ("org", "Resources for the Future", "dc/s/ResourcesForTheFutureRff"),
+        ("org", "Fond souverain", "org/oecd:agency:KAZ:4"),
+        # "mbH" is a legal form.
+        (
+            "org",
+            "German Investment and Development Company",
+            "org/oecd:agency:DEU:4",
+        ),
+        # A country needs only part of its name.
+        ("geo", "Czech", "country/CZE"),
+    ],
+)
+def test_text_that_identifies_the_entity_still_matches(
+    resolvers: dict[str, Resolver], domains: str, text: str, entity_id: str
+) -> None:
+    for name in (domains, "both"):
+        assert resolvers[name].resolve_id(text) == entity_id
+
+
+def test_spaced_initials_match_a_group(resolvers: dict[str, Resolver]) -> None:
+    """The org search drops single letters, so only the geo resolver finds these."""
+    assert resolvers["geo"].resolve_id("N A T O") == "groups/NATO"
+    assert resolvers["geo"].resolve_id("O P E C") == "groups/OPEC"
+
+
+def test_first_word_of_several_companies_is_ambiguous(
+    resolvers: dict[str, Resolver],
+) -> None:
+    result = resolvers["org"].resolve("Toyota", as_result=True)
+    assert result.is_ambiguous
+    assert all("TOYOTA" in c.canonical_name for c in result.candidates)
+
+
+def test_a_whole_name_comes_before_a_partial_one(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """The DAC group is called "Eastern Africa, Total", and the M49 region is not."""
+    result = resolvers["geo"].resolve("Eastern Africa,", as_result=True)
+    assert result.entity_id == "m49/014"
+    assert "groups/OECD.DAC.Region.EasternAfrica" in {
+        c.entity_id for c in result.candidates
+    }
+
+
+def test_a_partial_name_keeps_a_rival_from_matching(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """The Congo has "Belgian" in a former name, and so has a Belgian agency."""
+    assert resolvers["geo"].resolve_id("Belgian") == "country/COD"
+    assert resolvers["both"].resolve("Belgian", as_result=True).is_ambiguous
+
+
+def test_a_company_keeps_a_corrected_country_from_matching(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """The first word of "Canara Bank" is not a misspelt Canada."""
+    assert resolvers["geo"].resolve_id("Canara") == "country/CAN"
+    assert resolvers["both"].resolve("Canara", as_result=True).is_ambiguous
+
+
+def test_a_group_does_not_win_a_tie_on_part_of_its_name(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """ "Middle East" is the whole name of two regions and part of a DAC group's."""
+    result = resolvers["geo"].resolve("Middle East", as_result=True)
+    assert result.is_ambiguous
+    assert result.candidates[0].entity_id == "m49/145"
+
+
+def test_the_best_match_is_never_a_partial_name(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """Many names contain "Energy", and one company's name starts with it."""
+    result = resolvers["org"].resolve("Energy", as_result=True)
+    assert result.is_ambiguous
+    assert result.candidates[0].canonical_name.lower().startswith("energy")
+    best = resolvers["both"].resolve_id("Energy", on_ambiguous="best")
+    assert best == result.candidates[0].entity_id
+    # Only a corrected country ties with this one, and the tier drops the country.
+    farmer = resolvers["both"].resolve("Farmer", as_result=True)
+    assert farmer.is_ambiguous
+    strict = resolvers["both"].resolve("Farmer", as_result=True, min_tier="fts")
+    assert strict.status is ResolutionStatus.NO_MATCH
+    assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
+
+
+def test_records_of_your_own_match_on_the_first_words() -> None:
+    names = ["Danone SAS", "Müller GmbH & Co. KG", "Ministry of Health (Kenya)"]
+    data = [{"name": name} for name in names]
+    with Resolver.from_records(data, name="name", domain="org") as resolver:
+        found = [resolver.resolve_id(q) for q in ("Danone", "Müller")]
+        assert None not in found
+        assert resolver.resolve_id("Ministry of Health") is not None
+        assert resolver.resolve_id("Health") is None

@@ -13,10 +13,6 @@ from resolvekit.builder.sources.datacommons.geo.prominence import (
 )
 from resolvekit.builder.sources.wikidata.sitelinks import fetch_sitelinks_by_qid
 
-# ---------------------------------------------------------------------------
-# compute_prominence unit tests (no DC client needed)
-# ---------------------------------------------------------------------------
-
 
 def test_sitelinks_only_normalization() -> None:
     result = compute_prominence(sitelinks={"a": 100, "b": 25}, populations={})
@@ -31,7 +27,6 @@ def test_population_only_normalization() -> None:
     assert set(result) == {"a", "b", "c"}
     assert result["a"] == pytest.approx(1.0)
     assert result["c"] == pytest.approx(0.0)
-    # b should be strictly between 0 and 1
     assert 0.0 < result["b"] < 1.0
     # log10 values: a=6, b≈2, c=log10(2)≈0.301
     log_a = math.log10(1_000_000 + 1)
@@ -46,12 +41,10 @@ def test_sitelinks_beats_population_on_collision() -> None:
         sitelinks={"a": 50},
         populations={"a": 100, "b": 10},
     )
-    # Both a and b should be present
     assert "a" in result
     assert "b" in result
-    # a's value from single-entity sitelinks bucket → 0.5
+    # A single-entity bucket gives 0.5.
     assert result["a"] == pytest.approx(0.5)
-    # b is in population-only single-entity bucket → 0.5
     assert result["b"] == pytest.approx(0.5)
 
 
@@ -61,11 +54,9 @@ def test_sitelinks_beats_population_two_sitelink_entities() -> None:
         populations={"a": 999, "b": 50},
     )
     assert set(result) == {"a", "b", "c"}
-    # a derived from sitelinks bucket (max → 1.0), not population
+    # a and c come from the sitelinks bucket, not population.
     assert result["a"] == pytest.approx(1.0)
-    # c derived from sitelinks bucket (min → 0.0)
     assert result["c"] == pytest.approx(0.0)
-    # b from population single-entity bucket → 0.5
     assert result["b"] == pytest.approx(0.5)
 
 
@@ -92,10 +83,6 @@ def test_output_clipped_to_unit_interval() -> None:
         assert 0.0 <= v <= 1.0
 
 
-# ---------------------------------------------------------------------------
-# fetch_sitelinks_by_qid tests (stubbed Wikidata SPARQL)
-# ---------------------------------------------------------------------------
-
 _SPARQL_TARGET = "resolvekit.builder.sources.wikidata.sitelinks.sparql_request"
 
 
@@ -121,7 +108,6 @@ def test_fetch_sitelinks_by_qid_normalizes_case_and_dedups() -> None:
         result = fetch_sitelinks_by_qid(qids=["q30", "Q30", "Q30"], request_delay=0)
 
     assert result == {"Q30": 5}
-    # The VALUES clause should contain "Q30" exactly once.
     sent_query: str = mock_sparql.call_args.kwargs["query"]
     assert sent_query.count("wd:Q30") == 1
 
@@ -136,7 +122,6 @@ def test_fetch_sitelinks_by_qid_skips_malformed_qids() -> None:
     assert result == {}
     sent_query: str = mock_sparql.call_args.kwargs["query"]
     assert "wd:Q12" in sent_query
-    # Only Q12 should make it through QID validation.
     assert "wd:Q0" not in sent_query
     assert "wd:P31" not in sent_query
 
@@ -174,11 +159,6 @@ def test_fetch_sitelinks_by_qid_empty_input_short_circuits() -> None:
 
     assert result == {}
     mock_sparql.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# fetch_population tests (stubbed DC)
-# ---------------------------------------------------------------------------
 
 
 def test_fetch_population_delegates_to_fetch_observations() -> None:

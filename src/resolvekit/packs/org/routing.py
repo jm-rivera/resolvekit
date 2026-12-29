@@ -1,9 +1,7 @@
-"""Org pack routing heuristics.
+"""Org routing heuristics.
 
-Exposes ``org_scoring_fn``, declared as ``RoutingHints.scoring_fn`` in
-``OrgPack``.  ``AutoRouter`` reads each pack's ``scoring_fn`` and runs it to
-score the org domain — the engine carries no hardcoded ``pack_id == "org"``
-branch, so all org-specific routing heuristics live here.
+``OrgPack`` declares ``org_scoring_fn`` as its ``RoutingHints.scoring_fn``, and
+``AutoRouter`` calls it, so the engine has no org-specific branch.
 """
 
 from __future__ import annotations

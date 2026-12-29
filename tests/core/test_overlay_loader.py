@@ -10,10 +10,7 @@ from resolvekit.core.datapack import NORMALIZER_VERSION
 
 
 class TestOverlayLoader:
-    """Tests for OverlayLoader."""
-
     def _create_base_module(self, tmp_path: Path, module_id: str = "geo.base") -> Path:
-        """Create a minimal base module for testing."""
         pack_dir = tmp_path / module_id
         pack_dir.mkdir()
 
@@ -45,7 +42,6 @@ class TestOverlayLoader:
         base_module_id: str = "geo.base",
         entity_schema_version: str = "1.0.0",
     ) -> Path:
-        """Create a minimal overlay pack for testing."""
         pack_dir = tmp_path / module_id
         pack_dir.mkdir()
 
@@ -73,7 +69,6 @@ class TestOverlayLoader:
         return pack_dir
 
     def test_load_base_module(self, tmp_path):
-        """OverlayLoader loads a base pack."""
         from resolvekit.core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
@@ -85,7 +80,6 @@ class TestOverlayLoader:
         assert loaded.metadata.module_id == "geo.base"
 
     def test_load_overlay_validates_base_exists(self, tmp_path):
-        """OverlayLoader raises if overlay's base pack not found."""
         from resolvekit.core import MissingModuleDependencyError
         from resolvekit.core.overlay_loader import OverlayLoader
 

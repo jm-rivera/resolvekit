@@ -159,7 +159,7 @@ def evaluate_calibration(
 
 
 def find_f1_threshold(predicted: list[float], actual: list[int | None]) -> float:
-    """Return the threshold in (0, 1) that maximises F1 over a 1..99 sweep.
+    """Return the threshold in (0, 1) that maximizes F1 over a 1..99 sweep.
 
     Defaults to 0.5 when no threshold improves on F1=0.
     """

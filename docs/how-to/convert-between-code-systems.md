@@ -135,8 +135,8 @@ rk.bulk(values=iso2_codes, from_system="iso2", to="iso3")
 
 ### Handling unresolved rows
 
-By default, unresolved rows produce `None`. Use `not_found` to replace them
-with a sentinel string instead:
+By default, unresolved rows produce `None`. Use `fill_value` to write a string in
+the rows without a match. Ambiguous and empty rows keep `None`:
 
 ```python
 rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
@@ -145,7 +145,7 @@ rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
 # 2     FRA
 # dtype: object
 
-rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3", not_found="UNKNOWN")
+rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3", fill_value="UNKNOWN")
 # 0        DEU
 # 1    UNKNOWN
 # 2        FRA
@@ -415,8 +415,8 @@ rk.resolve("China", to="name:zh")    # "中国"
 rk.resolve("Brazil", to="name:pt")   # "Brasil"
 ```
 
-Ten languages are present in the bundled data: `en`, `fr`, `es`, `de`, `ru`,
-`ja`, `it`, `pt`, `zh`, `ar`.
+The bundled data has country names in eleven languages: `en`, `fr`, `es`, `de`,
+`ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`.
 
 The grammar also accepts `name:<kind>` (`canonical`, `alias`, `endonym`,
 `exonym`, `acronym`) for packs that carry those name kinds; the bundled packs

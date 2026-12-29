@@ -121,7 +121,7 @@ def evidence_for_names(
 
         eligible = [eid for eid in eligible if not superseded(eid)]
 
-    # 3. Sort the id set BEFORE the budget cap. Type-specificity first:
+    # 3. Sort the id set before the budget cap. Type-specificity first:
     #    geo.country (rank 0) precedes admin/city (rank 99) regardless of
     #    name_kind or how many same-name owners collide. This ensures
     #    high-specificity entities survive the budget cutoff.
@@ -144,7 +144,7 @@ def evidence_for_names(
 
     ordered = sorted(eligible, key=sort_key)
 
-    # 4. Cap AFTER ranking, then build evidence with post-cap rank. The cut
+    # 4. Cap after ranking, then build evidence with post-cap rank. The cut
     #    hides a possible winner only when it falls among owners that tie
     #    the leader on everything but the ID.
     if (

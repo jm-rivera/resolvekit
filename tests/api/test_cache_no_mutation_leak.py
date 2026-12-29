@@ -1,9 +1,7 @@
-"""Regression tests for query-cache mutation leakage.
+"""Callers cannot change a cached result.
 
-``ResolutionResult.reasons``, ``.candidates``, and ``.refinement_hints`` are
-now tuple-typed (immutable), so in-place mutation raises ``AttributeError``.
-The cache-integrity invariant is preserved as a structural property rather than
-a defensive-copy concern.
+``ResolutionResult.reasons``, ``.candidates`` and ``.refinement_hints`` are
+tuples, so in-place mutation raises ``AttributeError``.
 """
 
 from __future__ import annotations
@@ -80,7 +78,6 @@ class TestQueryCacheNoLeak:
         first = cache.get_or_call(
             raw_text="France", context=None, domains=None, inner=lambda: result
         )
-        # Tuple fields are immutable — mutation is impossible, cache is safe by type.
         with pytest.raises(AttributeError):
             first.reasons.append(ReasonCode.INTERNAL_ERROR)  # type: ignore[attr-defined]
 

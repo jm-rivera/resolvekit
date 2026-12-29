@@ -109,9 +109,9 @@
     "no_match": {
       "dataset": "no_match",
       "notes": null,
-      "row_count": 43,
+      "row_count": 193,
       "seed": 42,
-      "sha256": "58405a1893e1a77b52693a681b1e747259663dd5ae0bbb96e86d4e7135d65037",
+      "sha256": "bcb6094906fd60ed682ab035b0738d9fba1740ec4bc6b1636f7cd152784a62c1",
       "sources": [
         {
           "notes": "hand-authored no-match",

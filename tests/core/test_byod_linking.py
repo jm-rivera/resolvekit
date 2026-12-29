@@ -15,10 +15,6 @@ import pytest
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
-# ---------------------------------------------------------------------------
-# Fixture helpers
-# ---------------------------------------------------------------------------
-
 
 def _write_metadata(
     path: Path,
@@ -88,7 +84,6 @@ def _make_geo_base(base_dir: Path) -> None:
 
 
 def _make_geo_base_two_entities(base_dir: Path) -> None:
-    """Base with two entities sharing the same name (ambiguity test)."""
     base_dir.mkdir(parents=True, exist_ok=True)
 
     db_path = base_dir / "entities.sqlite"
@@ -122,11 +117,6 @@ def _make_geo_base_two_entities(base_dir: Path) -> None:
     _write_metadata(base_dir, domain_pack_id="geo", module_id="geo.base.ambig.test")
 
 
-# ---------------------------------------------------------------------------
-# Helper: read entity count from a built pack
-# ---------------------------------------------------------------------------
-
-
 def _entity_count(pack_dir: Path) -> int:
     conn = sqlite3.connect(pack_dir / "entities.sqlite")
     count = conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
@@ -141,14 +131,8 @@ def _entity_ids(pack_dir: Path) -> set[str]:
     return {r[0] for r in rows}
 
 
-# ---------------------------------------------------------------------------
-# Tests: code linking (open key — wikidata)
-# ---------------------------------------------------------------------------
-
-
 class TestCodeLinking:
     def test_open_key_wikidata_links(self, tmp_path: Path) -> None:
-        """An open key (wikidata) not in a subclass frozenset links correctly."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -181,19 +165,11 @@ class TestCodeLinking:
         assert "geo/FRA" in _entity_ids(outcome.pack_dir)
 
     def test_code_link_is_case_insensitive(self, tmp_path: Path) -> None:
-        """An overlay code value links even when its case differs from the
-        base's stored (casefolded) code value.
-
-        The builder casefolds code values at build time; bundled geo packs
-        store iso3 codes lowercased ("ken"). An overlay row with "KEN" must
-        still link because GeoNormalizer casefolds the overlay value to "ken"
-        before the lookup.
-        """
+        """An overlay "KEN" links to a base code stored casefolded as "ken"."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
-        # Base where iso3 is stored with a casefolded value_norm ("ken"),
-        # matching what the builder writes for real bundled geo packs.
+        # The builder stores iso3 codes casefolded.
         base_dir = tmp_path / "base"
         base_dir.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(base_dir / "entities.sqlite")
@@ -213,7 +189,6 @@ class TestCodeLinking:
         conn.close()
         _write_metadata(base_dir, domain_pack_id="geo", module_id="geo.base.test")
 
-        # uppercase iso3 input vs lowercase index
         rows = [{"iso3": "KEN", "label": "Kenya extra", "pop_m": "55"}]
         schema = RecordSchema.resolve(
             rows, name="label", codes=["iso3"], attrs=["pop_m"]
@@ -238,7 +213,6 @@ class TestCodeLinking:
         assert outcome.skipped == 0
 
     def test_iso3_lowercase_links_via_geo_normalizer(self, tmp_path: Path) -> None:
-        """Lowercase iso3='fra' links because the builder casefolds at build time."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -270,11 +244,9 @@ class TestCodeLinking:
         assert "geo/FRA" in _entity_ids(outcome.pack_dir)
 
     def test_colon_system_links(self, tmp_path: Path) -> None:
-        """Colon-namespaced code system (oecd:provider) can be a link key."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
-        # Build a base with a colon-system code.
         base_dir = tmp_path / "base"
         base_dir.mkdir()
         db_path = base_dir / "entities.sqlite"
@@ -324,14 +296,8 @@ class TestCodeLinking:
         assert "custom/acme" in _entity_ids(outcome.pack_dir)
 
 
-# ---------------------------------------------------------------------------
-# Tests: "name" linking strategy
-# ---------------------------------------------------------------------------
-
-
 class TestNameLinking:
     def test_name_key_links_by_exact_normalised_name(self, tmp_path: Path) -> None:
-        """link_on=['name'] matches geo/FRA via normalised name 'france'."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -358,18 +324,11 @@ class TestNameLinking:
         assert "geo/FRA" in _entity_ids(outcome.pack_dir)
 
 
-# ---------------------------------------------------------------------------
-# Tests: ordered link_on fallback
-# ---------------------------------------------------------------------------
-
-
 class TestLinkOnOrder:
     def test_link_on_order_preserved_name_first(self, tmp_path: Path) -> None:
-        """link_on=['name','iso3'] tries name first; iso3 is fallback.
+        """link_on=['name','iso3'] tries name first and uses iso3 as fallback.
 
-        When name matches, the result is linked — iso3 is never tried.
-        We verify by supplying a non-matching iso3 value; if order were reversed
-        the result would be not_found.
+        The iso3 value matches nothing, so iso3-first order would give not_found.
         """
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
@@ -377,7 +336,7 @@ class TestLinkOnOrder:
         base_dir = tmp_path / "base"
         _make_geo_base(base_dir)
 
-        # name="France" matches, iso3="BOGUS" does not — if name tried first, linked.
+        # name="France" matches, iso3="BOGUS" does not.
         rows = [{"label": "France", "iso3": "BOGUS"}]
         schema = RecordSchema.resolve(rows, name="label", codes=["iso3"])
 
@@ -389,7 +348,7 @@ class TestLinkOnOrder:
             pack_type="overlay",
             base_paths=[base_dir],
             base_module_ids=["geo.base.test"],
-            link_on=["name", "iso3"],  # name first
+            link_on=["name", "iso3"],
             on_miss="skip",
             cache=False,
         )
@@ -397,7 +356,6 @@ class TestLinkOnOrder:
         assert outcome.linked == 1, "name tried first should have linked"
 
     def test_link_on_order_code_before_name(self, tmp_path: Path) -> None:
-        """link_on=['iso3','name'] — iso3 matches first; name not reached."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -415,7 +373,7 @@ class TestLinkOnOrder:
             pack_type="overlay",
             base_paths=[base_dir],
             base_module_ids=["geo.base.test"],
-            link_on=["iso3", "name"],  # code first
+            link_on=["iso3", "name"],
             on_miss="skip",
             cache=False,
         )
@@ -423,7 +381,6 @@ class TestLinkOnOrder:
         assert outcome.linked == 1
 
     def test_link_on_key_missing_from_record_is_skipped(self, tmp_path: Path) -> None:
-        """A key in link_on that is absent from the record row is skipped silently."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -447,18 +404,12 @@ class TestLinkOnOrder:
             cache=False,
         )
 
-        # "iso3" absent from record → skipped; "name" tried and links "france".
+        # The record has no "iso3", so "name" links "france".
         assert outcome.linked == 1
-
-
-# ---------------------------------------------------------------------------
-# Tests: on_miss modes
-# ---------------------------------------------------------------------------
 
 
 class TestOnMiss:
     def test_on_miss_skip_drops_unlinked_row(self, tmp_path: Path) -> None:
-        """Unlinked row with on_miss='skip' is counted and not written."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -486,7 +437,6 @@ class TestOnMiss:
         assert _entity_count(outcome.pack_dir) == 0
 
     def test_on_miss_error_raises(self, tmp_path: Path) -> None:
-        """Unlinked row with on_miss='error' raises ValueError."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -511,7 +461,6 @@ class TestOnMiss:
             )
 
     def test_on_miss_mint_creates_new_entity(self, tmp_path: Path) -> None:
-        """Unlinked row with on_miss='mint' becomes a new entity."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -540,7 +489,6 @@ class TestOnMiss:
         assert any(eid.startswith("my_extra/") for eid in ids)
 
     def test_pure_mint_from_records_all_rows_minted(self, tmp_path: Path) -> None:
-        """No base, link_on=[], every row mints."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -569,14 +517,8 @@ class TestOnMiss:
         assert "my_items/w2" in ids
 
 
-# ---------------------------------------------------------------------------
-# Tests: ambiguous rows
-# ---------------------------------------------------------------------------
-
-
 class TestAmbiguous:
     def test_ambiguous_link_is_counted_and_skipped(self, tmp_path: Path) -> None:
-        """Two base entities with the same name → ambiguous, counted, not written."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -604,14 +546,8 @@ class TestAmbiguous:
         assert _entity_count(outcome.pack_dir) == 0
 
 
-# ---------------------------------------------------------------------------
-# Tests: minted entities in namespace + name collision
-# ---------------------------------------------------------------------------
-
-
 class TestMintedEntities:
     def test_minted_entities_use_namespace_prefix(self, tmp_path: Path) -> None:
-        """Minted entities have entity_id = f'{namespace}/{seed}'."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -639,7 +575,6 @@ class TestMintedEntities:
     def test_two_minted_rows_same_name_are_distinct_entities(
         self, tmp_path: Path
     ) -> None:
-        """Two rows with the same canonical name mint as separate entities."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -666,16 +601,10 @@ class TestMintedEntities:
         assert "ns/b" in ids
 
 
-# ---------------------------------------------------------------------------
-# Tests: overlay metadata flags
-# ---------------------------------------------------------------------------
-
-
 class TestOverlayMetadata:
     def test_overlay_metadata_allow_new_entities_true_for_mint(
         self, tmp_path: Path
     ) -> None:
-        """Overlay metadata has allow_new_entities=True regardless of on_miss."""
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
 
@@ -707,17 +636,11 @@ class TestOverlayMetadata:
             )
 
 
-# ---------------------------------------------------------------------------
-# Tests: multi-row-per-entity
-# ---------------------------------------------------------------------------
-
-
 class TestMultiRowPerEntity:
     def test_two_rows_same_base_entity_no_crash(self, tmp_path: Path) -> None:
-        """Two overlay rows linking to the same base entity must not IntegrityError.
+        """Two overlay rows may link to one base entity.
 
-        Both rows should be counted as linked and both aliases should be present
-        in the overlay pack (codes/names accumulate onto the entity).
+        Both count as linked and both aliases accumulate on the entity.
         """
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
@@ -725,7 +648,7 @@ class TestMultiRowPerEntity:
         base_dir = tmp_path / "base"
         _make_geo_base(base_dir)
 
-        # Two rows keyed to the same entity (iso3=FRA → geo/FRA), each adding
+        # Two rows keyed to the same entity (iso3=FRA is geo/FRA), each adding
         # a different alias.
         rows = [
             {"iso3": "FRA", "local": "République française"},
@@ -754,7 +677,6 @@ class TestMultiRowPerEntity:
         assert outcome.linked == 2, f"expected 2 linked rows, got {outcome.linked}"
         assert outcome.skipped == 0
 
-        # Both aliases should be stored in the pack's names table.
         conn = sqlite3.connect(outcome.pack_dir / "entities.sqlite")
         alias_rows = conn.execute(
             "SELECT value FROM names WHERE entity_id = ? AND name_kind = 'alias'",
@@ -770,11 +692,10 @@ class TestMultiRowPerEntity:
         )
 
     def test_pure_mint_two_rows_same_id_no_crash(self, tmp_path: Path) -> None:
-        """Two rows with the same id mint without crashing.
+        """The first row's canonical_name wins and both rows count as minted.
 
-        First occurrence's canonical_name wins; both rows are tallied as minted.
-        For same-system codes, INSERT OR REPLACE means the last value wins
-        (schema constraint: one value per (entity_id, system)).
+        A later code for the same system replaces the earlier one, because the
+        schema allows one value per (entity_id, system).
         """
         from resolvekit.core.byod.build import build_byod_pack
         from resolvekit.core.byod.intake import RecordSchema
@@ -800,7 +721,6 @@ class TestMultiRowPerEntity:
             f"expected 2 minted tallies (one per input row), got {outcome.minted}"
         )
 
-        # Only one entity row in the DB (same id).
         conn = sqlite3.connect(outcome.pack_dir / "entities.sqlite")
         entity_rows = conn.execute(
             "SELECT canonical_name FROM entities WHERE entity_id = ?", ("ns/x",)
@@ -808,7 +728,7 @@ class TestMultiRowPerEntity:
         conn.close()
 
         assert len(entity_rows) == 1, "duplicate entity_id must be written once"
-        # First row's name wins (add_entity skipped for repeat id).
+        # add_entity is skipped for a repeated id.
         assert entity_rows[0][0] == "Alpha", (
             f"expected first name 'Alpha', got {entity_rows[0][0]!r}"
         )

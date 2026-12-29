@@ -87,7 +87,6 @@ class TestFitScoringModel:
         assert model.fit_n_samples == len(examples)
 
     def test_fit_separable_data_good_brier(self):
-        """On clearly separable data, Brier score should be low."""
         from resolvekit.calibration.fitting import fit_scoring_model
 
         examples = _separable_examples()
@@ -125,7 +124,6 @@ class TestFitScoringModel:
     def test_fit_requires_features_dict(self):
         from resolvekit.calibration.fitting import fit_scoring_model
 
-        # Examples without features_dict should be filtered out
         examples = [
             _make_example(1, None),
             _make_example(0, None),
@@ -134,17 +132,14 @@ class TestFitScoringModel:
             fit_scoring_model(examples, domain="geo")
 
     def test_fit_skips_examples_without_features(self):
-        """Only examples with features_dict are used; others are ignored."""
         from resolvekit.calibration.fitting import fit_scoring_model
 
         examples = _separable_examples()
-        # Add some examples without features_dict — they should be silently skipped
         examples.append(_make_example(1, None))
         examples.append(_make_example(0, None))
 
         model = fit_scoring_model(examples, domain="geo")
 
-        # fit_n_samples should exclude the examples without features
         assert model.fit_n_samples == len(examples) - 2
 
     def test_fit_separable_positive_predicts_higher(self):
@@ -170,14 +165,13 @@ class TestFitScoringModel:
         assert pos_score > neg_score
 
     def test_fit_regularization_parameter(self):
-        """Different regularization values should produce different models."""
         from resolvekit.calibration.fitting import fit_scoring_model
 
         examples = _separable_examples()
         model_high_reg = fit_scoring_model(examples, domain="geo", regularization=0.01)
         model_low_reg = fit_scoring_model(examples, domain="geo", regularization=100.0)
 
-        # Lower regularization -> larger weights in magnitude
+        # Weaker regularization gives weights of larger magnitude
         max_high = max(abs(w) for w in model_high_reg.weights)
         max_low = max(abs(w) for w in model_low_reg.weights)
         assert max_low > max_high

@@ -50,7 +50,7 @@ def _message(caught: pytest.WarningsRecorder) -> str:
     return str(warning.message)
 
 
-# --- What a value stands for -------------------------------------------------
+# What a value stands for
 
 
 @pytest.mark.parametrize("value", ["France", "FR", "FRA", "country/FRA", "Frankreich"])
@@ -249,7 +249,7 @@ def test_a_number_needs_a_code_system(geo, value):
             call(value)
 
 
-# --- Shapes ------------------------------------------------------------------
+# Shapes
 
 ROWS = ["Kenya", None, "France", "Kenya"]
 INSIDE = [True, False, False, True]
@@ -356,7 +356,7 @@ def test_what_is_no_column_is_refused(geo):
             geo.group("EU").contains(values)
 
 
-# --- Rows that need a look ---------------------------------------------------
+# Rows that need a look
 
 
 def test_one_warning_counts_rows_by_reason(geo):
@@ -537,7 +537,7 @@ def test_a_former_member_is_no_line_of_another_list(small):
         assert small.group("Bloc").contains("East African Community") is False
 
 
-# --- Reading the same column again --------------------------------------------
+# Reading the same column again
 
 
 @pytest.fixture
@@ -646,7 +646,7 @@ def test_a_text_is_matched_again_after_a_search_failed(monkeypatch, matched):
     assert matched == [["Zzyzx"]] * 2
 
 
-# --- group_of ----------------------------------------------------------------
+# group_of
 
 
 def test_one_date(geo):
@@ -1062,7 +1062,7 @@ def test_module_level(geo):
         resolver.group_of("France", source=INCOME)
 
 
-# --- A small catalogue -------------------------------------------------------
+# A small catalogue
 
 
 @pytest.fixture

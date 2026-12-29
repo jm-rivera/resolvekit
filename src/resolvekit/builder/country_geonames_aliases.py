@@ -8,14 +8,12 @@ staging entity graph.
 GeoNames alternate names cover four categories:
 - Canonical preferred names per language (``isPreferredName=1``)
 - Short-form names (``isShortName=1``)
-- Historical names (``isHistoric=1``) — former state names, colonial names
-- Colloquial names (``isColloquial=1``) — common-use aliases
+- Historical names (``isHistoric=1``), such as former state and colonial names
+- Colloquial names (``isColloquial=1``)
 
-This enricher focuses on languages already covered by the CLDR enricher
-(en, de, es, fr) and fills the gap between the Data Commons baseline
-and what the benchmark alias capability expects. Historical and colloquial
-names are the primary target; canonical alternates that CLDR already
-covers are naturally deduped via INSERT OR IGNORE.
+Only en, de, es and fr are read. The main targets are historical and colloquial
+names that Data Commons lacks. INSERT OR IGNORE drops names that CLDR already
+added.
 
 The ``countryInfo.txt`` file maps GeoNames country IDs to ISO 3166-1
 alpha-2 codes, which resolve against the entity store's ``iso2`` code
@@ -43,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 COUNTRY_ENTITY_TYPE = "geo.country"
 
-# Languages to ingest — consistent with the CLDR and multilingual_names enrichers.
+# Keep consistent with the CLDR and multilingual_names enrichers.
 _TARGET_LANGUAGES: frozenset[str] = frozenset({"en", "de", "fr", "es"})
 
 # GeoNames isolanguage codes to skip (non-name identifiers).
@@ -75,7 +73,7 @@ def _download(url: str, known_hash: str | None, cache_dir: Path | None) -> Path:
 
 
 def _load_geoname_to_iso2(cache_dir: Path | None) -> dict[str, str]:
-    """Build geonameId → iso2 mapping from GeoNames countryInfo.txt."""
+    """Build a geonameId to iso2 mapping from GeoNames countryInfo.txt."""
     from resolvekit.calibration.adapters.geonames import (
         _KNOWN_HASHES,
         COUNTRY_INFO_URL,
@@ -107,7 +105,7 @@ def _load_geoname_to_iso2(cache_dir: Path | None) -> dict[str, str]:
 
 
 def _build_iso2_to_entity(db_path: Path) -> dict[str, str]:
-    """Read iso2 code → entity_id mapping from the staging database."""
+    """Read the iso2 code to entity_id mapping from the staging database."""
     with connect_sqlite(db_path) as conn:
         rows = conn.execute(
             "SELECT c.entity_id, c.value FROM codes c"
@@ -119,7 +117,7 @@ def _build_iso2_to_entity(db_path: Path) -> dict[str, str]:
 
 
 def _current_names(db_path: Path) -> dict[tuple[str, str], set[str]]:
-    """Return existing (entity_id, lang) → set[normalised name] from the staging DB."""
+    """Return the normalized names in the staging DB, by (entity_id, lang)."""
     from collections import defaultdict
 
     names: dict[tuple[str, str], set[str]] = defaultdict(set)

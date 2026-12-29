@@ -105,6 +105,7 @@ def _entity_dispatch(
         )
 
     pack_filter = _normalize_domain(domain)
+    resolver._query_preparer.validate_domains(pack_filter)
 
     if named_codes:
         system, value = next(iter(named_codes.items()))
@@ -129,11 +130,11 @@ def _entity_dispatch(
 
     # Entity-ID direct lookup: contains "/" like "country/USA"
     if "/" in text_or_id:
-        owners, failure = entity_owners(text_or_id, runner=resolver._runner)
+        owners, failure = entity_owners(
+            text_or_id, runner=resolver._runner, domains=pack_filter
+        )
         if not owners and failure is not None:
             raise failure
-        if len(owners) > 1 and pack_filter is not None:
-            owners = [owner for owner in owners if owner.pack_id in pack_filter]
         if len(owners) > 1:
             raise ambiguous_owners_error(owners)
         return owners[0].record if owners else None

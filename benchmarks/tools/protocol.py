@@ -1,8 +1,8 @@
 """Common adapter interface for the competitive benchmark.
 
 Every competitor tool (pycountry, countryguess, resolvekit itself, etc.)
-is wrapped in a small adapter that returns a Response. The runner
-never inspects tool internals; it only sees this shape.
+is wrapped in a small adapter that returns a Response. The runner sees only
+this shape.
 """
 
 from __future__ import annotations

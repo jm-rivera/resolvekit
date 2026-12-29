@@ -1,4 +1,4 @@
-"""Tests for suggest-mode store methods: iter_suggest_names, search_token_infix, and prefix search."""
+"""Tests for the store methods iter_suggest_names, search_token_infix and prefix search."""
 
 from __future__ import annotations
 
@@ -6,10 +6,6 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 def _make_fts_db(db_path: Path) -> None:
@@ -93,7 +89,7 @@ def _make_fts_db(db_path: Path) -> None:
 
 
 def _make_no_fts_db(db_path: Path) -> None:
-    """Non-FTS DB for testing _search_prefix_like diacritic fix."""
+    """DB without FTS, for _search_prefix_like."""
     conn = sqlite3.connect(db_path)
     conn.executescript(
         """
@@ -153,11 +149,6 @@ def no_fts_db(tmp_path: Path) -> Path:
     p = tmp_path / "no_fts.db"
     _make_no_fts_db(p)
     return p
-
-
-# ---------------------------------------------------------------------------
-# iter_suggest_names
-# ---------------------------------------------------------------------------
 
 
 class TestIterSuggestNames:
@@ -231,11 +222,6 @@ class TestIterSuggestNames:
         assert "city/SaoPaulo" in entity_ids
 
 
-# ---------------------------------------------------------------------------
-# search_token_infix (FTS path)
-# ---------------------------------------------------------------------------
-
-
 class TestSearchTokenInfixFts:
     def test_york_finds_new_york(self, fts_db: Path) -> None:
         from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -281,7 +267,7 @@ class TestSearchTokenInfixFts:
 
         store = SQLiteEntityStore(fts_db)
         try:
-            # "new" matches both "new york", but filtered to country type only.
+            # "new" matches "new york", which the country filter excludes.
             results = store.search_token_infix(
                 "new",
                 entity_type_prefixes=frozenset({"geo.country"}),
@@ -290,7 +276,7 @@ class TestSearchTokenInfixFts:
             store.close()
 
         entity_ids = [r[0] for r in results]
-        # New York is geo.admin1, not geo.country — should be excluded.
+        # New York is geo.admin1, so the filter excludes it.
         assert "region/NewYork" not in entity_ids
 
     def test_limit_respected(self, fts_db: Path) -> None:
@@ -303,11 +289,6 @@ class TestSearchTokenInfixFts:
             store.close()
 
         assert len(results) <= 1
-
-
-# ---------------------------------------------------------------------------
-# search_token_infix (non-FTS LIKE fallback)
-# ---------------------------------------------------------------------------
 
 
 class TestSearchTokenInfixLike:
@@ -335,11 +316,6 @@ class TestSearchTokenInfixLike:
             store.close()
 
         assert results == []
-
-
-# ---------------------------------------------------------------------------
-# _search_prefix_like — diacritic-fold fix
-# ---------------------------------------------------------------------------
 
 
 class TestSearchPrefixLikeDiacriticFold:
@@ -385,11 +361,6 @@ class TestSearchPrefixLikeDiacriticFold:
         assert results == []
 
 
-# ---------------------------------------------------------------------------
-# Existing search_prefix (FTS path) stays green
-# ---------------------------------------------------------------------------
-
-
 class TestSearchPrefixFtsUnchanged:
     def test_prefix_match_returns_results(self, fts_db: Path) -> None:
         from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -415,25 +386,16 @@ class TestSearchPrefixFtsUnchanged:
         assert results == []
 
 
-# ---------------------------------------------------------------------------
-# CompositeStore — iter_suggest_names and search_token_infix
-# ---------------------------------------------------------------------------
-
-
 class TestCompositeStoreSuggest:
     def test_iter_suggest_names_deduped_by_entity_id(self, fts_db: Path) -> None:
-        """First-store rows win: all name rows from the home store are yielded;
-        later stores skip that entity entirely.
+        """The first store's rows win and later stores skip that entity.
 
-        When two identical stores are composed, each entity should appear the
-        same number of times as it has name rows in the single store (not
-        doubled), because store_b is skipped for any entity already seen in
-        store_a.
+        Two identical stores give each entity as many rows as one store does.
         """
         from resolvekit.core.store.composite import CompositeStore
         from resolvekit.core.store.sqlite import SQLiteEntityStore
 
-        # Baseline: collect entity_id → row_count from a single store.
+        # Row count per entity in a single store.
         single = SQLiteEntityStore(fts_db)
         try:
             single_rows = list(single.iter_suggest_names())
@@ -443,9 +405,6 @@ class TestCompositeStoreSuggest:
 
         single_counts: dict[str, int] = collections.Counter(r[1] for r in single_rows)
 
-        # Composite with two identical stores: each entity must appear exactly
-        # as many times as in the single store (home store yields all its rows;
-        # duplicate store contributes nothing for already-seen entities).
         store_a = SQLiteEntityStore(fts_db)
         store_b = SQLiteEntityStore(fts_db)
         composite = CompositeStore([store_a, store_b])
@@ -481,7 +440,6 @@ class TestCompositeStoreSuggest:
         assert entity_ids.count("region/NewYork") == 1
 
     def test_search_token_infix_default_empty(self) -> None:
-        """Default EntityStore.search_token_infix returns []."""
         from resolvekit.core.model import EntityRecord
         from resolvekit.core.store.interface import EntityStore
 

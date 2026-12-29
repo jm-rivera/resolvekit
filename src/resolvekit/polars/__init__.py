@@ -8,9 +8,8 @@ Polars, enabling::
         pl.col("country").resolvekit.resolve(to="iso3").alias("iso3")
     )
 
-The namespace is registered lazily and only once (idempotent).  It is
-**never** auto-registered by the core ``resolvekit`` package — you must
-import this module explicitly.
+The namespace is registered once. The core ``resolvekit`` package does not
+register it, so import this module to use it.
 """
 
 from resolvekit._polars_integration import register

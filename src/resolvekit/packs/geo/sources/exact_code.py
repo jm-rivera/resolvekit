@@ -13,6 +13,7 @@ from resolvekit.core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import wikidata_lookup_values
 from resolvekit.shared.sources import evidence_from_code_hits
@@ -80,13 +81,10 @@ CODE_SYSTEMS: list[CodeSystemSpec] = [
 # identifiers (ISO / FIPS / IOC / ITU / UN M49 / GS1 / UIC / WIPO / dcid /
 # wikidata) whose values never collide with ordinary name queries.
 #
-# The exclusion is the point: the geo store also carries dozens of catalog
-# cross-reference identifiers (library, encyclopedia, and wiki authority IDs
-# such as viafId, gndId, whosOnFirstId, quoraTopicId,
-# swedishNationalEncyclopediaId). Those hold word-like slugs — e.g.
-# swedishNationalEncyclopediaId "georgia" on the US state geoId/13 — that
-# otherwise produce a spurious EXACT_CODE-tier hit, short-circuiting the
-# pipeline before exact-name runs and shadowing the real match (country/GEO).
+# The geo store also carries catalogue cross-reference IDs (viafId, gndId,
+# whosOnFirstId, quoraTopicId, swedishNationalEncyclopediaId) with word-like
+# values. swedishNationalEncyclopediaId "georgia" is on the US state geoId/13, and
+# matching it would stop the pipeline before exact-name finds country/GEO.
 # Keep this set in sync with the resolution-worthy systems in
 # builder/sources/datacommons/geo/mappings.py.
 _MATCHABLE_CATCHALL_SYSTEMS: frozenset[str] = frozenset(
@@ -112,6 +110,30 @@ _MATCHABLE_CATCHALL_SYSTEMS: frozenset[str] = frozenset(
 )
 
 
+def find_code_owners(
+    raw: str, norm: str, store: EntityStore
+) -> tuple[CodeSystemSpec | None, list[tuple[str, str]]]:
+    """Return the entities that have the text as a code, with the code system.
+
+    The first prioritized system that owns the code decides, and is returned too.
+    A scope that rejects its owners must not let another system reassign the code.
+    When no such system owns it, the other structured code systems are searched.
+    Catalogue identifiers are left out, because their word-like values can shadow
+    a real name match.
+    """
+    for spec in CODE_SYSTEMS:
+        if not spec.matches(raw, norm):
+            continue
+        for value in spec.lookup_values(raw, norm):
+            if owners := store.lookup_code(spec.name, value):
+                return spec, [(entity_id, spec.name) for entity_id in owners]
+    return None, [
+        (entity_id, system)
+        for entity_id, system in store.lookup_code_any(norm)
+        if system in _MATCHABLE_CATCHALL_SYSTEMS
+    ]
+
+
 class GeoExactCodeSource(CandidateSource):
     """Exact code lookup for geo entities."""
 
@@ -132,9 +154,6 @@ class GeoExactCodeSource(CandidateSource):
         norm_text = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        # See packs/geo/sources/_short_input.py — blocks single letters,
-        # lowercase short alpha, and punctuation-noise tokens unless the
-        # caller passed a geo entity_type hint.
         if short_input_blocked(raw_text, norm_text, ctx.context):
             emit_candidate_evidence(
                 ctx.trace,
@@ -144,48 +163,25 @@ class GeoExactCodeSource(CandidateSource):
             )
             return evidence
 
-        # Try each code system in priority order. The first one that owns the
-        # code decides: the caller's scope filters its owners, and a scope that
-        # rejects them all must not let another system reassign the code.
-        owned = False
-        for spec in CODE_SYSTEMS:
-            if not spec.matches(raw_text, norm_text):
-                continue
-
-            for lookup_val in spec.lookup_values(raw_text, norm_text):
-                owners = ctx.store.lookup_code(spec.name, lookup_val)
-                if not owners:
-                    continue
-                owned = True
-                evidence = [
-                    CandidateEvidence(
-                        entity_id=eid,
-                        source_name=self.name,
-                        raw_score=1.0,
-                        rank=i + 1,
-                        matched_field=f"code.{spec.name}",
-                        matched_value=spec.display_value(raw_text, norm_text),
-                        match_tier=self.tier,
-                    )
-                    for i, eid in enumerate(
-                        ctx.limit_exact(ctx.retain_eligible(owners))
-                    )
-                ]
-                break
-            if owned:
-                if not evidence:
-                    ctx._mark_code_out_of_scope()
-                break
-
-        # Catch-all fallback when no prioritized system owns the code. Restricted
-        # to structured code systems — catalog cross-reference identifiers are
-        # dropped so their word-like values can't shadow a real name match.
-        if not owned:
-            hits = [
-                (entity_id, system)
-                for entity_id, system in ctx.store.lookup_code_any(norm_text)
-                if system in _MATCHABLE_CATCHALL_SYSTEMS
+        spec, hits = find_code_owners(raw_text, norm_text, ctx.store)
+        if spec is not None:
+            evidence = [
+                CandidateEvidence(
+                    entity_id=eid,
+                    source_name=self.name,
+                    raw_score=1.0,
+                    rank=i + 1,
+                    matched_field=f"code.{spec.name}",
+                    matched_value=spec.display_value(raw_text, norm_text),
+                    match_tier=self.tier,
+                )
+                for i, eid in enumerate(
+                    ctx.limit_exact(ctx.retain_eligible([eid for eid, _ in hits]))
+                )
             ]
+            if not evidence:
+                ctx._mark_code_out_of_scope()
+        else:
             evidence = evidence_from_code_hits(
                 hits,
                 source_name=self.name,

@@ -123,9 +123,7 @@ def facts(parsed):
     ], parsed.dropped_spans
 
 
-# ---------------------------------------------------------------------------
 # Which mentions are sent
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -262,9 +260,7 @@ def test_an_ambiguity_between_other_names_is_sent_and_stays_ambiguous():
     assert "custom/3" in {c.entity_id for c in mention.resolution.candidates}
 
 
-# ---------------------------------------------------------------------------
 # How answers combine
-# ---------------------------------------------------------------------------
 
 
 def test_exact_answer_for_an_owner_settles_the_name(base):
@@ -406,9 +402,7 @@ def test_a_matcher_in_one_domain_answers_only_there(base):
         assert links(resolver.parse("Sent by FK", domain="org")) == {"FK": USAID}
 
 
-# ---------------------------------------------------------------------------
 # Corrected spellings
-# ---------------------------------------------------------------------------
 
 BANGLADESH = "country/BGD"
 RUSSIA = "country/RUS"
@@ -464,9 +458,7 @@ def test_a_suggestion_can_contest_an_unaccented_name(base, answer):
     assert RUSSIA in {c.entity_id for c in mention.resolution.candidates}
 
 
-# ---------------------------------------------------------------------------
 # Failure and time
-# ---------------------------------------------------------------------------
 
 
 def test_a_failed_exact_matcher_drops_its_mentions_and_warns_once(base):
@@ -557,9 +549,12 @@ def test_matcher_time_counts_towards_the_timeout(base):
     assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
     assert dropped(parsed, "FK") == {"lookup_failed"}
     # A corrected spelling is a link already.
-    late = inexact({"Bangladseh": suggest(KENYA)}, delay=1.2)
-    base.parse(MISSPELT, correct_spelling=True)
-    parsed = parse(base, MISSPELT, late, correct_spelling=True, timeout=1)
+    slow = {"delay": 1.2, "slow_on": "Bangladseh"}
+    late = inexact({"Bangladseh": suggest(KENYA)}, **slow)
+    with base.variant(capabilities=[*base.capabilities, late]) as resolver:
+        # Load the spelling index before the clock starts.
+        resolver.parse("Trade with Kenyaa today", correct_spelling=True)
+        parsed = resolver.parse(MISSPELT, correct_spelling=True, timeout=1)
     assert (links(parsed), parsed.timed_out) == ({"Bangladseh": BANGLADESH}, True)
     # A late reply without a suggestion is late too.
     parsed = parse(base, text, inexact(delay=1.2), domain="org", timeout=1)
@@ -602,9 +597,7 @@ def test_replies_received_in_time_are_used(base):
     assert guess.function.asked == ["FK", "AG"]
 
 
-# ---------------------------------------------------------------------------
 # Results
-# ---------------------------------------------------------------------------
 
 
 def test_an_explanation_reaches_the_same_decision_without_asking(base):

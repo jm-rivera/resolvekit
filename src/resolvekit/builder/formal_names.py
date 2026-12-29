@@ -1,12 +1,7 @@
 """Inject formal country names (e.g. "Republic of X", "Kingdom of X") as aliases.
 
-Most country resolution datasets contain only the short canonical name
-("Albania", "Belgium") plus a few language translations. The benchmark's
-"alias" capability is dominated by formal designations like "Republic of
-Albania" or "Kingdom of Belgium", so packaged country sqlite files miss
-almost all of those.
-
-This module pulls formal designations from two sources:
+Source datasets mostly carry only short country names, while queries often use
+the formal designation. This module takes those from two sources:
 
 1. ``pycountry.country.official_name`` (covers ~173 of 249 countries with
    the modern formal designation, e.g. "Hashemite Kingdom of Jordan").
@@ -21,11 +16,8 @@ For every formal name we add, we also emit a "the X" prefixed variant
 All injected names use ``name_kind='alias'`` and ``is_preferred=0`` so the
 existing canonical short name (and its preferred flag) is untouched.
 
-This data layer is invoked from the ``enrich`` pipeline stage
-(``builder.pipeline.enrich``) so it sits in the canonical staging DB and
-flows through validate / package / QA like any other ingested name. It can
-also be invoked directly for ad-hoc augmentation of an already-packaged
-sqlite file.
+The ``enrich`` pipeline stage (``builder.pipeline.enrich``) runs this on the
+staging DB. It can also be run directly on a packaged sqlite file.
 """
 
 from __future__ import annotations
@@ -73,7 +65,7 @@ def _load_formal_overrides() -> dict[str, list[str]]:
 def _load_multilingual_overrides() -> dict[str, dict[str, list[str]]]:
     """Load multilingual formal-name overrides from YAML, cached for the process.
 
-    Returns a mapping of iso3 → lang → list[str].
+    Returns names keyed by iso3, then by lang.
     """
     if _yaml is None:
         raise ImportError(
@@ -98,7 +90,7 @@ _BLOCKLIST_NORMALIZED: frozenset[str] = frozenset()
 
 
 def _format_with_the_prefix(name: str) -> str:
-    """Return the formal name with leading ``the`` (matching OCHA style)."""
+    """Prefix ``the``, matching OCHA style."""
     return f"the {name}"
 
 
@@ -151,8 +143,8 @@ def build_formal_name_contribution(
 ) -> GraphContribution:
     """Compute formal-name alias rows for every country/XXX entity (pure read).
 
-    Returns a ``GraphContribution`` with the alias name rows to insert. The caller
-    (pipeline) writes them via ``apply_contribution``. Idempotent on re-run because
+    Returns a ``GraphContribution`` with the alias name rows to insert. The
+    pipeline writes them with ``apply_contribution``. Idempotent on re-run because
     INSERT OR IGNORE collides on the ``names`` primary key.
     """
     normalizer = TextNormalizer()
@@ -191,9 +183,8 @@ def build_formal_name_contribution(
                     }
                 )
 
-        # Multilingual path: emit alias rows for non-English formal names.
-        # add_the_prefix=False because French/Spanish prefixes (la, le, etc.)
-        # are handled explicitly in the YAML rather than via the English "the" rule.
+        # French and Spanish articles (la, le) are written out in the YAML, so
+        # the English "the" rule is off.
         multilingual = _load_multilingual_overrides()
         for ml_lang, ml_names in multilingual.get(iso3, {}).items():
             for name in ml_names:
@@ -217,7 +208,7 @@ def build_formal_name_contribution(
 
 
 def _expand_variants(name: str, *, add_the_prefix: bool) -> list[str]:
-    """Yield variants of a formal name, currently the bare form and ``the X``."""
+    """Return the bare name and, if asked, ``the X``."""
     variants = [name]
     if add_the_prefix:
         first_word = name.split(" ", 1)[0].lower()

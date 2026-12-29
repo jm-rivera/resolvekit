@@ -103,19 +103,17 @@ def _wikidata_generate_pairs(
             )
 
             for binding in bindings:
-                # "http://www.wikidata.org/entity/Q123" → "Q123"
+                # The item URI ends in the QID.
                 item_uri = binding.get("item", {}).get("value", "")
                 qid = item_uri.rsplit("/", 1)[-1]
                 if not qid.startswith("Q"):
                     continue
 
-                # Map QID → DCID
                 entity_ids = store.lookup_code("wikidata", qid.lower())
                 if not entity_ids:
                     continue
                 dcid = entity_ids[0]
 
-                # Collect label and altLabel
                 names: list[str] = []
                 label = binding.get("itemLabel", {}).get("value", "")
                 if label and not label.startswith("Q"):  # skip QID fallbacks

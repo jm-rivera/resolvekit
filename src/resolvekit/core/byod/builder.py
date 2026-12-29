@@ -1,4 +1,4 @@
-"""GenericDataPackBuilder — BaseDataPackBuilder subclass for domain="custom"."""
+"""Build DataPacks for the ``custom`` domain."""
 
 from __future__ import annotations
 
@@ -13,11 +13,10 @@ from resolvekit.shared.build.base_builder import BaseDataPackBuilder
 class _CustomBuildNormalizer:
     """Build-time normalizer for the custom domain.
 
-    Applies NFC + casefold + whitespace collapse — matching the query-time
-    ``CUSTOM_NORMALIZATION_PROFILE`` in ``packs/custom/pack.py`` exactly.
-    Using NFKC here would decompose compatibility characters (™ → TM, ² → 2,
-    ℠ → SM, etc.) at build time while the query side preserves them, making
-    labels with those characters unreachable by their stored form.
+    Applies NFC, casefold and whitespace collapse, exactly as the query-time
+    ``CUSTOM_NORMALIZATION_PROFILE`` in ``packs/custom/pack.py`` does. NFKC would
+    change characters such as ™ and ² that queries keep, so labels holding them
+    could not be found.
     """
 
     _WHITESPACE = re.compile(r"\s+")
@@ -32,17 +31,7 @@ class _CustomBuildNormalizer:
 
 
 class GenericDataPackBuilder(BaseDataPackBuilder):
-    """Builds custom-domain DataPack artifacts.
-
-    Extends ``BaseDataPackBuilder`` for the ``"custom"`` domain:
-
-    - ``DOMAIN_PACK_ID = "custom"``
-    - ``FEATURE_SCHEMA_VERSION = "custom.features.v1"``
-
-    ``set_base_modules`` wires ``BaseLinker`` + ``_CustomBuildNormalizer`` so
-    that build-time and query-time normalization agree for custom packs (both
-    use NFC + casefold, not NFKC).
-    """
+    """Builds custom-domain DataPack artifacts."""
 
     DOMAIN_PACK_ID = "custom"
     FEATURE_SCHEMA_VERSION = "custom.features.v1"

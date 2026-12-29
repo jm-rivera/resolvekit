@@ -86,7 +86,7 @@ def _inspect_geo_from_cache(
     if not geo_shared.manifest_path.exists():
         return None
 
-    # Only the manifest read is treated as a cache miss; bugs below propagate.
+    # Only a failed manifest read is a cache miss. Other errors propagate.
     try:
         manifest = geo_shared.read_manifest()
     except (OSError, json.JSONDecodeError, pydantic.ValidationError):

@@ -303,7 +303,7 @@ class ResolverBackend(Protocol):
         ...
 
     def store_for_domain(self, domain: str) -> EntityStore:
-        """Return the EntityStore for the given domain.
+        """Return the EntityStore whose domain pack ID equals *domain*.
 
         Raises:
             ValueError: If no store is found for the given domain.
@@ -670,3 +670,12 @@ class DecisionPolicy(ABC):
             Final ResolutionResult
         """
         ...
+
+    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+        """Whether full-text search may match an entity by *text*.
+
+        *text* consists of words of *name*, a stored name of the entity. Text that
+        identifies the entity by none of its names is no match for it. The default
+        accepts any part of a name.
+        """
+        return True

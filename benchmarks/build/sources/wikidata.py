@@ -1,4 +1,4 @@
-"""Wikidata builder — canonical + alias labels for country entities."""
+"""Wikidata builder for canonical and alias labels of country entities."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from benchmarks.core.kernel import Query
 from resolvekit.calibration.adapters._wikidata_client import (
     GEO_ENTITY_TYPES,
-    WIKIDATA_SPARQL_URL,  # noqa: F401 — re-exported; benchmarks/build/__init__.py reads wikidata.WIKIDATA_SPARQL_URL
+    WIKIDATA_SPARQL_URL,  # noqa: F401 (re-exported: benchmarks/build/__init__.py reads wikidata.WIKIDATA_SPARQL_URL)
     sparql_query,
 )
 
@@ -81,7 +81,7 @@ def build(
                     if not is_latin_recoverable(name):
                         continue
                     if is_alias and len(name) <= 3 and name.isalpha():
-                        continue  # ISO-2 / IOC / FIFA code aliases — code-lookups, not name queries
+                        continue  # ISO-2 / IOC / FIFA codes are code lookups
                     key = (lang, name.lower(), dcid)
                     if key in seen:
                         continue

@@ -1,5 +1,5 @@
-"""Verify resolve_detailed() returns PipelineResult and resolve() returns
-ResolutionResult, and that timeout→deadline conversion works correctly.
+"""Tests for the return types of resolve() and resolve_detailed(), and for
+turning a timeout into a deadline.
 """
 
 from __future__ import annotations
@@ -20,10 +20,6 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-
-# ---------------------------------------------------------------------------
-# Minimal fake backend
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -123,11 +119,6 @@ def _make_resolver() -> tuple[Resolver, _FakeBackend]:
     return resolver, backend
 
 
-# ---------------------------------------------------------------------------
-# resolve() returns ResolutionResult
-# ---------------------------------------------------------------------------
-
-
 class TestResolveReturnType:
     def test_resolve_returns_resolution_result(self) -> None:
         resolver, _ = _make_resolver()
@@ -151,11 +142,6 @@ class TestResolveReturnType:
         result = resolver.resolve("")
         assert isinstance(result, ResolutionResult)
         assert result.status == ResolutionStatus.NO_MATCH
-
-
-# ---------------------------------------------------------------------------
-# resolve_detailed() returns PipelineResult
-# ---------------------------------------------------------------------------
 
 
 class TestResolveDetailed:
@@ -201,16 +187,10 @@ class TestResolveDetailed:
             resolver.resolve_detailed("US", timeout=-1.0)
 
     def test_resolve_and_resolve_detailed_agree_on_entity(self) -> None:
-        """resolve() and resolve_detailed().result should both report country/USA."""
         resolver, _ = _make_resolver()
         simple = resolver.resolve("United States")
         detailed = resolver.resolve_detailed("United States")
         assert simple.entity_id == detailed.result.entity_id
-
-
-# ---------------------------------------------------------------------------
-# Deadline (timeout → absolute monotonic timestamp)
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -235,7 +215,7 @@ class _DeadlineCapturingBackend(_FakeBackend):
 
 class TestResolveDetailedDeadline:
     def test_positive_timeout_produces_future_deadline(self) -> None:
-        """A timeout of 5 s must produce deadline > now, not an instant-timeout."""
+        """The deadline is a monotonic timestamp, so it is later than now."""
         backend = _DeadlineCapturingBackend()
         resolver = Resolver(backend, cache_size=0)
         before = time.monotonic()
@@ -244,28 +224,20 @@ class TestResolveDetailedDeadline:
         assert backend.captured_deadline > before
 
     def test_tiny_timeout_produces_near_deadline(self) -> None:
-        """A very small timeout should produce a deadline that is very close to now."""
         backend = _DeadlineCapturingBackend()
         resolver = Resolver(backend, cache_size=0)
         before = time.monotonic()
         resolver.resolve_detailed("United States", timeout=0.001)
         after = time.monotonic()
         assert backend.captured_deadline is not None
-        # Deadline must be between (before + 0.001) and (after + 0.001)
         assert backend.captured_deadline >= before + 0.001
         assert backend.captured_deadline <= after + 0.001
 
     def test_no_timeout_passes_none_deadline(self) -> None:
-        """When no timeout is set, deadline passed to the runner must be None."""
         backend = _DeadlineCapturingBackend()
         resolver = Resolver(backend, cache_size=0)
         resolver.resolve_detailed("United States")
         assert backend.captured_deadline is None
-
-
-# ---------------------------------------------------------------------------
-# Explainer reference (resolve_explained._explainer)
-# ---------------------------------------------------------------------------
 
 
 class TestResolveExplainedExplainerRef:
@@ -276,17 +248,11 @@ class TestResolveExplainedExplainerRef:
         assert explained.result._explainer is not None
 
     def test_resolve_explained_result_explainer_refs_resolver(self) -> None:
-        """The _explainer weakref must point to the resolver (the Explainer)."""
         resolver, _ = _make_resolver()
         explained = resolver.resolve_explained("United States")
         ref = explained.result._explainer
         assert ref is not None
         assert ref() is resolver
-
-
-# ---------------------------------------------------------------------------
-# resolve_detailed() applies the same finalization as resolve()
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -344,9 +310,7 @@ class _AmbiguousGroupBackend(_FakeBackend):
 
 class TestResolveDetailedFinalization:
     def test_resolve_detailed_applies_group_preference_tiebreak(self) -> None:
-        """resolve_detailed().result must reflect the group tiebreak that
-        resolve() applies — both promote the unique group candidate to RESOLVED.
-        """
+        """resolve() and resolve_detailed().result both promote the group candidate."""
         with Resolver(_AmbiguousGroupBackend(), cache_size=8) as resolver:
             simple = resolver.resolve("EU", as_result=True)
             cached = resolver.resolve("EU", as_result=True)

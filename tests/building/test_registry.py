@@ -1,4 +1,4 @@
-"""Unit tests for build release registry behavior."""
+"""Unit tests for build release registry behaviour."""
 
 from __future__ import annotations
 

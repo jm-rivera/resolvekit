@@ -6,9 +6,8 @@ DATACOMMONS_SOURCE = "datacommons"
 PUBLIC_DC_INSTANCE = "datacommons.org"
 DEFAULT_DC_INSTANCE = PUBLIC_DC_INSTANCE
 DEFAULT_CHUNK_SIZE = 1000
-# Concurrent in-flight HTTP requests against a single instance. Kept low because
-# the public Data Commons instances are fronted by a WAF that returns HTTP 429
-# to bursty clients; pair with the 429-aware backoff in client._call_limited.
+# Concurrent HTTP requests per instance. Low because the WAF of the public Data
+# Commons instances returns 429 to bursts.
 DEFAULT_MAX_CONCURRENT_REQUESTS = 4
 DEFAULT_LANGUAGE = "en"
 DEFAULT_ADAPTER_LANGUAGES: tuple[str, ...] = ("es", "fr", "de")

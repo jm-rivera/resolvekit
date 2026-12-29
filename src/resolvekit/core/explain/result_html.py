@@ -1,8 +1,7 @@
 """HTML and repr rendering for ResolutionResult and ResolutionResultList.
 
-All presentation helpers from ``model/result.py`` live here as free functions.
-``result.py`` imports this module lazily (function-local) to avoid a cycle:
-``explain`` already imports ``model``, so a module-level import would be circular.
+``model/result.py`` imports this module inside functions, because ``explain``
+imports ``model``.
 """
 
 from __future__ import annotations
@@ -31,7 +30,7 @@ _STATUS_COLORS: dict[str, str] = {
 
 
 def status_badge_html(status: ResolutionStatus) -> str:
-    """Render a colored status badge as an HTML span."""
+    """Render a coloured status badge as an HTML span."""
     color = _STATUS_COLORS.get(status.value, "#6b7280")
     return (
         f'<span style="background:{color};color:white;padding:2px 8px;'
@@ -78,8 +77,8 @@ def render_refinement_hint(  # noqa: PLR0911
         return f"{prefix}context={{'entity_types': {{{entity_type!r}}}}})"
 
     if hint == RefinementHint.COUNTRY:
-        # Prefer parent_country from candidate summaries (populated for AMBIGUOUS);
-        # fall back to inferring ISO-2 from candidate entity_id / pack_id.
+        # parent_country is filled for AMBIGUOUS results. Otherwise read an ISO-2
+        # code out of a candidate's pack_id or entity_id.
         country = next(
             (c.parent_country for c in result.candidates if c.parent_country), None
         )
@@ -114,10 +113,9 @@ def render_refinement_hint(  # noqa: PLR0911
 def refinement_hint(result: ResolutionResult) -> str | None:
     """Return a runnable resolve() line based on refinement_hints.
 
-    Considers ``result.refinement_hints`` in priority order (ENTITY_TYPES →
-    COUNTRY → PARENT_IDS → LANGUAGES → DID_YOU_MEAN); returns the first
-    hint that maps to a non-trivial, runnable line.  Returns None when no
-    hint is actionable, or when query_text / refinement_hints are absent.
+    Takes the first hint, in the order of ``_REFINEMENT_HINT_PRIORITY``, that
+    gives a runnable line. Returns None if none does, or if query_text or
+    refinement_hints is absent.
     """
     from resolvekit.core.model.result import _REFINEMENT_HINT_PRIORITY
 
@@ -137,34 +135,25 @@ def refinement_hint(result: ResolutionResult) -> str | None:
 
 
 def _code_system_lines(result: ResolutionResult) -> str | None:
-    """Return one ``from_system=`` call for each code system that owns the text."""
-    systems = list(
-        dict.fromkeys(
-            evidence.matched_field.removeprefix("code.")
-            for candidate in result.candidates
-            for evidence in candidate.top_evidence
-            if evidence.matched_field and evidence.matched_field.startswith("code.")
+    """Return one ``from_system=`` call for each candidate that owns the text."""
+    from resolvekit.core.errors import separating_code_systems
+
+    return (
+        "\n    ".join(
+            f"resolvekit.resolve(text={result.query_text!r}, from_system={system!r})"
+            for system in separating_code_systems(result.candidates)
         )
-    )
-    if len(systems) < 2:
-        return None
-    return "\n    ".join(
-        f"resolvekit.resolve(text={result.query_text!r}, from_system={system!r})"
-        for system in systems
+        or None
     )
 
 
 def disambiguate_hint(result: ResolutionResult) -> str | None:
     """Return a runnable disambiguation hint when query_text is available.
 
-    A code that several systems give to different entities needs the system.
-
-    Prefer exact-name selectors (one ``resolve()`` call per candidate
-    canonical name) — they're the most precise proven fix and avoid
-    accidentally narrowing to a single outlier type. Only fall back to a
-    type narrowing when no canonical names are available, and even then,
-    only suggest it if filtering by a single type would actually reduce
-    the candidate set to one.
+    A code that belongs to several entities needs its code system. Otherwise, one
+    ``resolve()`` call for each candidate canonical name comes first, because a type
+    filter can narrow to an outlier. A type filter is offered only if it leaves one
+    candidate.
     """
     from resolvekit.core.errors import _single_candidate_type
 
@@ -179,9 +168,7 @@ def disambiguate_hint(result: ResolutionResult) -> str | None:
             f"resolvekit.resolve(text={result.query_text!r}, "
             f"context={{'entity_types': {{{disambiguating_type!r}}}}})"
         )
-    # Same-name / same-type candidates: emit a country hint only when candidates
-    # span ≥2 distinct countries — if they all share the same country, the hint
-    # cannot disambiguate and would be useless/misleading.
+    # A country hint can only tell candidates apart if they span two or more.
     countries = [
         c.parent_country for c in result.candidates if c.parent_country is not None
     ]

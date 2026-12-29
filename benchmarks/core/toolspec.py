@@ -1,6 +1,6 @@
 """Tool specification and registry.
 
-``ToolSpec`` is the single source of truth for a tool's identity — name,
+``ToolSpec`` is the single source of truth for a tool's identity: name,
 distribution package, and entity-type coverage. Each adapter class carries
 ``spec: ClassVar[ToolSpec]``. ``tool_registry()`` returns an explicit list of
 all known adapter classes; add new adapters to that list.
@@ -17,20 +17,19 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ToolSpec:
-    """Identity + coverage declaration for one benchmark adapter."""
+    """Identity and coverage of one benchmark adapter."""
 
     name: str
     distribution: str
     offline: bool
     entity_types: frozenset[str]
-    # When True, calibration metrics (ECE, Brier score) are computed for this
-    # tool. Only meaningful for tools that emit a confidence score; set False
-    # for tools that return a fixed or absent confidence.
+    # Compute ECE and Brier score. Leave False for a tool whose confidence is
+    # fixed or absent.
     supports_calibration: bool = False
 
 
 def tool_registry() -> dict[str, type[ResolverAdapter]]:
-    """Return a mapping of tool name → adapter class, keyed by ``cls.spec.name``."""
+    """Return a mapping of tool name to adapter class, keyed by ``cls.spec.name``."""
     from benchmarks.tools.country_converter import CountryConverterAdapter
     from benchmarks.tools.countryguess import CountryguessAdapter
     from benchmarks.tools.data_commons import DataCommonsAdapter
@@ -40,10 +39,8 @@ def tool_registry() -> dict[str, type[ResolverAdapter]]:
     from benchmarks.tools.rapidfuzz_dict import RapidfuzzDictAdapter
     from benchmarks.tools.resolvekit import ResolvekitAdapter, ResolvekitTypedAdapter
 
-    # ror_affiliation is excluded from the active comparative set: its output uses
-    # the ror/ ID namespace which is not present in any committed dataset's expected_ids,
-    # so it structurally cannot score correct answers. The module (benchmarks/tools/ror.py)
-    # is kept in place; re-add the import below when a ror/-prefixed dataset ships.
+    # The adapter in benchmarks/tools/ror.py is left out because no committed
+    # dataset has ror/ IDs in expected_ids, so it cannot score. Add it when one does.
     classes: list[type[ResolverAdapter]] = [
         ResolvekitAdapter,
         ResolvekitTypedAdapter,

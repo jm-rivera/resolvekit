@@ -1,8 +1,7 @@
 """Typed metric result dataclasses.
 
-Field declaration order matches the dict insertion order in
-``benchmarks.core.metrics`` so that ``dataclasses.asdict`` reproduces
-byte-identical JSON for all existing keys.
+Field declaration order sets the key order of the JSON that
+``dataclasses.asdict`` produces, so do not reorder fields.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from dataclasses import dataclass
 class AccuracyResult:
     """Return type of ``accuracy_metrics``."""
 
-    # Field order mirrors accuracy_metrics() dict insertion order.
     overall: float
     by_capability: dict[str, float]
     by_language: dict[str, float]
@@ -26,7 +24,7 @@ class AccuracyResult:
     abstention_recall: float
     error_rate: float
     row_count: int
-    # Disjoint contributions to overall accuracy, unavailable in older reports.
+    # Disjoint counts of row outcomes. None when a report does not record them.
     correct_single: int | None = None
     correct_abstention: int | None = None
     credited_ambiguous: int | None = None
@@ -35,11 +33,9 @@ class AccuracyResult:
     # Wilson 95% CI on overall accuracy; None when row_count == 0.
     accuracy_ci_low: float | None = None
     accuracy_ci_high: float | None = None
-    # Row count per entity_type stratum (total rows, not just correct).
-    # Empty dict in older JSON payloads that pre-date this field.
+    # Total rows per entity_type. Empty when a report does not record them.
     by_entity_type_n: dict[str, int] = dataclasses.field(default_factory=dict)
-    # Wrong-match rate per entity_type (wrong matches / total rows in type).
-    # Empty dict in older JSON payloads that pre-date this field.
+    # Wrong matches / total rows, per entity_type. Empty when not recorded.
     by_entity_type_wrong_match: dict[str, float] = dataclasses.field(
         default_factory=dict
     )
@@ -49,7 +45,6 @@ class AccuracyResult:
 class LatencyResult:
     """Return type of ``latency_metrics``."""
 
-    # Field order mirrors latency_metrics() dict insertion order.
     p50: float
     p95: float | None
     p99: float | None
@@ -64,7 +59,6 @@ class LatencyResult:
 class ReliabilityBin:
     """One calibration bin in the reliability diagram."""
 
-    # Field order mirrors the bin dict in calibration_metrics().
     lower: float
     upper: float
     count: int
@@ -76,7 +70,6 @@ class ReliabilityBin:
 class CalibrationResult:
     """Return type of ``calibration_metrics``."""
 
-    # Field order mirrors calibration_metrics() dict insertion order.
     n_with_confidence: int
     ece: float | None
     brier: float | None

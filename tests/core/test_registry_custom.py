@@ -23,7 +23,7 @@ def _clean_registry():
 
 
 class TestCustomFactoryRegistration:
-    """_ensure_builtin_factories registers ``custom`` → GenericPack."""
+    """_ensure_builtin_factories registers ``custom`` as GenericPack."""
 
     def test_get_pack_factory_returns_generic_pack_after_ensure(self):
         from resolvekit.core.registry import _ensure_builtin_factories, get_pack_factory
@@ -34,7 +34,6 @@ class TestCustomFactoryRegistration:
         assert get_pack_factory("custom") is GenericPack
 
     def test_pre_registered_custom_factory_not_overwritten(self):
-        """A manually registered custom factory survives _ensure_builtin_factories."""
         from resolvekit.core.registry import (
             _ensure_builtin_factories,
             get_pack_factory,
@@ -50,7 +49,6 @@ class TestCustomFactoryRegistration:
         assert get_pack_factory("custom") is MyCustomPack
 
     def test_geo_and_org_also_registered(self):
-        """_ensure_builtin_factories registers all three built-in packs."""
         from resolvekit.core.registry import _ensure_builtin_factories, get_pack_factory
         from resolvekit.packs.custom import GenericPack
 
@@ -61,7 +59,6 @@ class TestCustomFactoryRegistration:
         assert get_pack_factory("custom") is GenericPack
 
     def test_default_registry_includes_custom_pack(self):
-        """default_registry() includes a custom pack after lazy initialisation."""
         from resolvekit.core.registry import default_registry
 
         registry = default_registry()

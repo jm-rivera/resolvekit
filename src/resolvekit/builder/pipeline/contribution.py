@@ -1,9 +1,8 @@
-"""Typed enricher→pipeline contract and the single SQLite writer for it.
+"""Typed contract between enrichers and pipeline, and its single SQLite writer.
 
-Enrichers are pure ``(db_path) -> GraphContribution`` functions: they read inputs
-and compute rows to add and rows to remove, but never touch the DB. ``apply_contribution`` is the only sink — it performs every INSERT/DELETE
-inside one transaction, so the deferred-FTS-rebuild invariant is structural: no
-enricher can rebuild FTS because no enricher writes.
+Enrichers are ``(db_path) -> GraphContribution`` functions. They compute rows to
+add and remove but do not write the DB. ``apply_contribution`` performs every
+INSERT and DELETE, so no enricher can rebuild FTS before the deferred rebuild.
 """
 
 from __future__ import annotations
@@ -21,12 +20,11 @@ from resolvekit.builder.sqlite.write import apply_name_rows
 class GraphContribution:
     """Rows an enricher contributes to the staging entity graph.
 
-    Table rows are flat dicts matching the SQLite columns (the same shape
-    ``insert_normalized_payload`` consumes). ``relations_to_delete`` removes single
-    edges, so an enricher can drop one or re-emit it with other dates. ``entity_ids_to_delete`` carries the entity-level filter/DELETE
-    path; ``names_to_delete`` removes individual alias rows without dropping the
-    entity (e.g. an upstream-injected label an enricher must un-claim). Constructed
-    kwargs-only at call sites.
+    Table rows are flat dicts matching the SQLite columns, the shape that
+    ``insert_normalized_payload`` consumes. ``relations_to_delete`` removes single
+    edges, so an enricher can drop one or re-emit it with other dates.
+    ``entity_ids_to_delete`` removes whole entities. ``names_to_delete`` removes
+    single alias rows and keeps the entity.
     """
 
     entities: list[dict[str, Any]] = field(default_factory=list)
@@ -37,9 +35,9 @@ class GraphContribution:
     # Applied before the relation inserts, so an insert always wins.
     relations_to_delete: list[dict[str, Any]] = field(default_factory=list)
     entity_ids_to_delete: list[str] = field(default_factory=list)
-    # Each entry is ``{"entity_id": ..., "value_norm": ...}`` — the normalized
-    # name rows to remove. Keyed on value_norm so it deletes regardless of
-    # surface form/language; applied after inserts so a delete always wins.
+    # Each entry is ``{"entity_id": ..., "value_norm": ...}``. All surface forms
+    # and languages of that normalized name go. Applied after the inserts, so a
+    # delete always wins.
     names_to_delete: list[dict[str, Any]] = field(default_factory=list)
     entity_attrs: list[dict[str, Any]] = field(default_factory=list)
     entity_validity_updates: list[dict[str, Any]] = field(default_factory=list)
@@ -50,18 +48,16 @@ def apply_contribution(
 ) -> dict[str, int]:
     """Write a contribution to ``conn`` and return per-table net row deltas.
 
-    Kwargs-only. INSERT OR IGNORE is the default insertion behavior for every table;
-    ``relations_to_delete`` removes its rows immediately before relations are inserted.
-    Entity removals cascade across
-    names/codes/relations (by entity_id and by target_id) then entities, mirroring
-    ``_build_region_filter_contribution``.
+    Inserts use INSERT OR IGNORE. ``relations_to_delete`` removes its rows just
+    before relations are inserted. Entity removals cascade across names, codes and
+    relations (by entity_id and target_id), then entities.
 
     The caller owns the transaction: open ``connect_sqlite(db, busy_timeout_ms=30000)``
     and wrap in ``transaction(conn)`` before calling.
     """
     before = _count_tables(conn)
 
-    # INSERT OR IGNORE — not OR REPLACE — for all tables.
+    # OR IGNORE keeps existing rows. OR REPLACE would overwrite them.
     conn.executemany(
         insert_prefix("entities", conflict="IGNORE") + " VALUES (?, ?, ?, ?, ?, ?, ?)",
         [
@@ -138,9 +134,7 @@ def apply_contribution(
         )
 
     if contribution.names_to_delete:
-        # Drop specific alias rows (entity stays). Runs after the name inserts so a
-        # delete always wins, and like entity_ids_to_delete it leaves FTS to the
-        # deferred downstream rebuild rather than touching it here.
+        # After the name inserts, so a delete wins. FTS is rebuilt later.
         conn.executemany(
             "DELETE FROM names WHERE entity_id = ? AND value_norm = ?",
             [

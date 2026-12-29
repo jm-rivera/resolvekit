@@ -7,8 +7,6 @@ from pydantic import ValidationError
 
 
 class TestNormalizedText:
-    """Tests for NormalizedText value object."""
-
     def test_create_normalized_text(self):
         from resolvekit.core.model.query import NormalizedText
 
@@ -25,8 +23,6 @@ class TestNormalizedText:
 
 
 class TestQuery:
-    """Tests for Query model."""
-
     def test_create_query_minimal(self):
         from resolvekit.core.model.query import NormalizedText, Query
 
@@ -64,8 +60,6 @@ class TestQuery:
 
 
 class TestContext:
-    """Tests for ResolutionContext model."""
-
     def test_create_context_empty(self):
         from resolvekit.core.model.query import ResolutionContext
 
@@ -98,7 +92,6 @@ class TestContext:
     def test_context_attributes_type_restricted(self):
         from resolvekit.core.model.query import ResolutionContext
 
-        # Valid attribute types
         ctx = ResolutionContext(
             attributes={
                 "str_val": "hello",

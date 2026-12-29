@@ -3,8 +3,17 @@ import json
 import pytest
 
 from resolvekit import ResolverSpec
-from resolvekit.capabilities import DefaultMatching, Matcher
-from resolvekit.evals import Case, Dataset, NoMatch, Report
+from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching, Matcher
+from resolvekit.evals import (
+    Case,
+    Dataset,
+    NoMatch,
+    ParseCase,
+    Report,
+    Resolved,
+    Span,
+    SuggestCase,
+)
 from resolvekit.evals._cli import main
 from resolvekit.specs import Overlay, RecordSource
 from tests.evals.conftest import companies
@@ -22,7 +31,10 @@ def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path):
     baseline, candidate, summary = [
         tmp_path / f"{name}.json" for name in ("before", "after", "summary")
     ]
-    with companies() as before, companies(confidence_threshold=0.90) as after:
+    with (
+        companies() as before,
+        companies(capabilities=[ConfidenceThreshold(0.90)]) as after,
+    ):
         first = dataset.evaluate(before)
         second = dataset.evaluate(after)
     baseline.write_text(first.to_json(full=True))
@@ -187,8 +199,6 @@ def test_cli_rejects_an_edited_pass_claim(tmp_path):
 
 
 def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
-    from resolvekit.evals import ParseCase, Span, SuggestCase
-
     labels = tmp_path / "labels.json"
     output = tmp_path / "run.json"
     bundle = tmp_path / "bundle"
@@ -267,9 +277,7 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
     assert "min_tier" in report.rows[1].request_evidence
 
 
-def test_invalid_nested_labels_cannot_weaken_a_cli_gate():
-    from resolvekit.evals._cli import _DatasetSource
-
+def test_invalid_nested_labels_cannot_weaken_a_gate():
     item = {"pack_id": "custom", "entity_id": "company/A17"}
     for operation, label in [
         ("resolve", {"kind": "ambiguous", "includes": [item, item]}),
@@ -278,6 +286,106 @@ def test_invalid_nested_labels_cannot_weaken_a_cli_gate():
         ("suggest", [{**item, "extra": True}]),
     ]:
         row = {"operation": operation, "input": "Aster Boats", "expected": label}
-        data = _DatasetSource.model_validate_json(json.dumps({"cases": [row]}))
         with pytest.raises(ValueError):
-            data.build()
+            Dataset.from_json(json.dumps({"cases": [row]}))
+
+
+def test_from_json_builds_the_same_dataset_as_the_constructors():
+    item = {"pack_id": "custom", "entity_id": "company/A17"}
+    identity = Resolved(**item)
+    shared = {
+        "domain": ["custom"],
+        "context": {"country": "FRA"},
+        "timeout": 5,
+        "tags": {"slice": "boats"},
+    }
+    document = {
+        "pack_id": "custom",
+        "cases": [
+            {
+                **shared,
+                "input": "Aster Boats",
+                "expected": "company/A17",
+                "id": "scalar",
+                "from_system": "reg",
+                "to": "name",
+                "expected_projection": "Aster Boats",
+                "min_tier": "exact",
+                "prefer_types": ["custom.company"],
+            },
+            {
+                **shared,
+                "operation": "parse",
+                "input": "Aster Boats",
+                "expected": [{"start": 0, "end": 11, "identity": item}],
+                "confidence_threshold": 0.5,
+                "nil": "ignore",
+            },
+            {
+                **shared,
+                "operation": "suggest",
+                "input": "Aster",
+                "expected": [item],
+                "k": 2,
+                "top_k": 3,
+                "entity_type": "custom.company",
+                "fuzzy": "never",
+            },
+        ],
+    }
+    expected = Dataset(
+        pack_id="custom",
+        cases=[
+            Case(
+                "Aster Boats",
+                expected="company/A17",
+                id="scalar",
+                from_system="reg",
+                to="name",
+                expected_projection="Aster Boats",
+                min_tier="exact",
+                prefer_types=["custom.company"],
+                **shared,
+            ),
+            ParseCase(
+                "Aster Boats",
+                expected=[Span(start=0, end=11, identity=identity)],
+                confidence_threshold=0.5,
+                nil="ignore",
+                **shared,
+            ),
+            SuggestCase(
+                "Aster",
+                expected=[identity],
+                k=2,
+                top_k=3,
+                entity_type="custom.company",
+                fuzzy="never",
+                **shared,
+            ),
+        ],
+    )
+    assert Dataset.from_json(json.dumps(document)) == expected
+    assert Dataset.from_json(b'{"cases": []}') == Dataset(cases=[])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not json",
+        "{}",
+        '{"cases": [], "version": 2}',
+        '{"cases": [{"input": "x"}]}',
+        '{"cases": [{"input": "x", "expected": "a", "colour": "red"}]}',
+        '{"cases": [{"operation": "snap", "input": "x", "expected": "a"}]}',
+    ],
+)
+def test_from_json_rejects_a_document_it_does_not_understand(text):
+    with pytest.raises(ValueError):
+        Dataset.from_json(text)
+
+
+def test_from_json_names_the_row_that_is_wrong():
+    rows = '{"input": "x", "expected": "a"}, {"input": "y"}'
+    with pytest.raises(ValueError, match="case 1:"):
+        Dataset.from_json(f'{{"cases": [{rows}]}}')

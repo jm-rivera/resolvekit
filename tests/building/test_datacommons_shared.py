@@ -64,8 +64,8 @@ def test_normalize_bundle_to_rows_builds_canonical_tables() -> None:
     assert any(row["name_kind"] == "canonical" for row in payload["names"])
     assert any(row["name_kind"] == "short" for row in payload["names"])
     assert any(row["system"] == "wikidata" for row in payload["codes"])
-    # This test exercises normalization only; canonicalization (target_id rewriting
-    # and unmodeled-prefix drops) is covered in tests/building/test_datacommons_canonicalize.py.
+    # Target IDs are not canonicalized here.
+    # test_datacommons_canonicalize.py covers that.
     assert payload["relations"] == [
         {
             "entity_id": "demo/1",
@@ -80,9 +80,8 @@ def test_normalize_bundle_to_rows_builds_canonical_tables() -> None:
 def test_normalize_bundle_to_rows_uses_injected_code_normalizer() -> None:
     """The write-side value_norm must match the query-side code normalizer.
 
-    OrgNormalizer strips DUNS dashes; the DataCommons adapter injects it via
-    ``code_normalize`` so a dashed DUNS round-trips through ``entity(duns=...)``.
-    The default (base, casefold-only) normalizer would store the dashes and miss.
+    The DataCommons adapter passes OrgNormalizer, which strips DUNS dashes, as
+    ``code_normalize``, so ``entity(duns=...)`` finds a dashed DUNS.
     """
     from resolvekit.core.linking.base_normalizer import BaseNormalizer
     from resolvekit.packs.org.normalizer import OrgNormalizer
@@ -115,8 +114,7 @@ def test_normalize_bundle_to_rows_uses_injected_code_normalizer() -> None:
         return next(row["value_norm"] for row in codes if row["system"] == "duns")
 
     assert duns_value_norm(OrgNormalizer().normalize_code) == "061007705"
-    # Default normalizer keeps the dashes — which is exactly the read/write
-    # divergence the adapter's injection prevents.
+    # The default normalizer keeps the dashes, so reads would miss.
     assert duns_value_norm(BaseNormalizer().normalize_code) == "06-100-7705"
 
 

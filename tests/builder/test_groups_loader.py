@@ -1,8 +1,4 @@
-"""Unit tests for the groups enricher (builder/groups.py).
-
-Tests that enrich_groups correctly creates entities and aliases, removes the
-country links to published groups, and handles idempotency.
-"""
+"""Tests for the groups enricher (builder/groups.py)."""
 
 import sqlite3
 from pathlib import Path
@@ -10,10 +6,6 @@ from typing import Any
 
 import pytest
 import yaml
-
-# ---------------------------------------------------------------------------
-# Helpers: minimal staging DB
-# ---------------------------------------------------------------------------
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -61,7 +53,6 @@ _SEED_COUNTRIES = [
 
 
 def _build_staging_db(tmp_path: Path) -> Path:
-    """Create a minimal staging DB with a few country entities and iso3 codes."""
     db_path = tmp_path / "geo.sqlite"
     conn = sqlite3.connect(db_path)
     conn.executescript(_SCHEMA)
@@ -80,19 +71,13 @@ def _build_staging_db(tmp_path: Path) -> Path:
 
 
 def _minimal_groups_yaml(tmp_path: Path, groups_data: list[dict[str, Any]]) -> Path:
-    """Write a minimal groups.yaml and return its path."""
     path = tmp_path / "groups.yaml"
     path.write_text(yaml.dump({"version": 1, "groups": groups_data}))
     return path
 
 
-# ---------------------------------------------------------------------------
-# Fixtures and helpers for patching the groups YAML path
-# ---------------------------------------------------------------------------
-
-
 def _run_enrich_groups(db_path: Path, groups_yaml_path: Path) -> None:
-    """Run build_group_contribution + apply_contribution with a patched YAML path."""
+    """Build and apply the group contribution with the YAML path patched."""
     from resolvekit.builder import groups as groups_module
     from resolvekit.builder.pipeline.contribution import apply_contribution
     from resolvekit.builder.sqlite.context import connect_sqlite, transaction
@@ -107,14 +92,8 @@ def _run_enrich_groups(db_path: Path, groups_yaml_path: Path) -> None:
         groups_module._GROUPS_YAML_PATH = original
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_enrich_groups_inserts_entities(tmp_path: Path) -> None:
-    """Group entity appears in entities table after enrichment."""
     db_path = _build_staging_db(tmp_path)
     yaml_path = _minimal_groups_yaml(
         tmp_path,
@@ -144,7 +123,6 @@ def test_enrich_groups_inserts_entities(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_enrich_groups_inserts_aliases(tmp_path: Path) -> None:
-    """Alias rows appear in names table for each declared alias."""
     db_path = _build_staging_db(tmp_path)
     yaml_path = _minimal_groups_yaml(
         tmp_path,
@@ -174,7 +152,6 @@ def test_enrich_groups_inserts_aliases(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_enrich_groups_idempotent(tmp_path: Path) -> None:
-    """Calling enrich_groups twice produces the same row counts."""
     db_path = _build_staging_db(tmp_path)
     yaml_path = _minimal_groups_yaml(
         tmp_path,
@@ -265,7 +242,6 @@ def test_enrich_groups_removes_country_links_to_published_groups(
 
 @pytest.mark.unit
 def test_enrich_groups_snapshot_entity_attrs_json(tmp_path: Path) -> None:
-    """Snapshot entity has attrs_json containing snapshot=true."""
     db_path = _build_staging_db(tmp_path)
     yaml_path = _minimal_groups_yaml(
         tmp_path,

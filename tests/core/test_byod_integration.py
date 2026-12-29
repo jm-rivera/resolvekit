@@ -401,6 +401,27 @@ class TestAugmentColumnsRename:
             f"expected 1 linked row after columns= rename, got {report.linked}"
         )
 
+    @pytest.mark.parametrize(
+        "options",
+        [
+            {"columns": {"id": "gone"}},
+            {"add_aliases": "gone"},
+            {"add_aliases": ["short"], "columns": {"short": "gone"}},
+            {"add_attrs": ["gone"]},
+        ],
+    )
+    def test_missing_column_raises(self, tmp_path: Path, options) -> None:
+        pack_dir = _write_geo_base(tmp_path)
+        with Resolver.from_datapacks(
+            datapack_paths=[pack_dir], domains=["geo"]
+        ) as base:
+            with pytest.raises(ValueError, match="'gone' not found"):
+                base.augment(
+                    [{"name": "France", "iso3": "FRA"}], link_on=["iso3"], **options
+                )
+            # An empty table has no columns to compare with.
+            base.augment([], link_on=["iso3"], **options).close()
+
 
 # ---------------------------------------------------------------------------
 # 9. from_records — geo and org domain smoke tests

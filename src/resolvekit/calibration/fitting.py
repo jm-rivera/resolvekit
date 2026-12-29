@@ -1,12 +1,7 @@
-"""Fitting routines for calibration models.
+"""Platt and isotonic fitting with scikit-learn, an optional dependency.
 
-Uses scikit-learn for battle-tested implementations of Platt scaling
-and isotonic regression. sklearn is an optional dependency:
-    pip install resolvekit[calibration]
-
-The fitted parameters are extracted into lightweight Pydantic models
-(PlattCalibrator, IsotonicCalibrator) for runtime prediction — no
-sklearn needed at predict time.
+Install it with ``pip install resolvekit[calibration]``. The fitted parameters
+go into Pydantic models, which predict without scikit-learn.
 """
 
 from __future__ import annotations
@@ -44,7 +39,6 @@ def _validate_inputs(
             f"{len(scores)} != {len(labels)}"
         )
 
-    # Filter NaN/inf
     clean_scores = []
     clean_labels = []
     for s, lbl in zip(scores, labels, strict=False):
@@ -85,7 +79,7 @@ def fit_platt(scores: list[float], labels: list[int], domain: str) -> PlattCalib
     X = np.array(scores).reshape(-1, 1)  # noqa: N806 (sklearn convention)
     y = np.array(labels)
 
-    # High C = minimal regularization (let the sigmoid fit the data)
+    # A high C means almost no regularization.
     lr = LogisticRegression(C=1e10, solver="lbfgs", max_iter=1000)
     lr.fit(X, y)
 
@@ -119,7 +113,6 @@ def fit_isotonic(
     ir = IsotonicRegression(out_of_bounds="clip", increasing=True)
     ir.fit(scores, labels)
 
-    # Extract the fitted breakpoints
     xs = [float(x) for x in ir.X_thresholds_]
     ys = [float(y) for y in ir.y_thresholds_]
 
@@ -169,7 +162,6 @@ def fit_stratified(
 
     fit_fn = fit_platt if sub_method == "platt" else fit_isotonic
 
-    # Fit each group; fall back to full dataset if group is too small
     if len(set(short_labels)) >= 2 and len(short_scores) >= 10:
         short_cal = fit_fn(short_scores, short_labels, domain=domain)
     else:
@@ -195,7 +187,7 @@ def fit_scoring_model(
     *,
     regularization: float = 1.0,
 ) -> LogisticScoringModel:
-    """Fit a logistic scoring model from labeled examples with features.
+    """Fit a logistic scoring model from labelled examples with features.
 
     Args:
         examples: List of LabeledExample instances with ``features_dict``
@@ -215,7 +207,6 @@ def fit_scoring_model(
     except ImportError:
         raise ImportError(_SKLEARN_INSTALL_MSG) from None
 
-    # Filter to examples that have both feature dict and label
     valid = [e for e in examples if e.features_dict is not None and e.label is not None]
 
     if len(valid) < 2:

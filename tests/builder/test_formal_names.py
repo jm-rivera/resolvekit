@@ -1,9 +1,3 @@
-"""Tests for the formal_names enricher.
-
-Verifies that FYROM is added as an alias for country/MKD after running
-enrich_formal_names.
-"""
-
 import sqlite3
 from pathlib import Path
 
@@ -49,7 +43,6 @@ CREATE VIRTUAL TABLE IF NOT EXISTS names_fts USING fts5(entity_id, value_norm);
 
 
 def _build_mkd_db(tmp_path: Path) -> Path:
-    """Create a minimal DB with only country/MKD."""
     db_path = tmp_path / "mkd_test.sqlite"
     conn = sqlite3.connect(db_path)
     conn.executescript(_SCHEMA)
@@ -68,8 +61,6 @@ def _build_mkd_db(tmp_path: Path) -> Path:
 
 @pytest.mark.unit
 def test_fyrom_alias_added_for_mkd(tmp_path: Path) -> None:
-    """After build_formal_name_contribution + apply_contribution, FYROM appears as
-    an alias for country/MKD."""
     from resolvekit.builder.formal_names import build_formal_name_contribution
     from resolvekit.builder.pipeline.contribution import apply_contribution
     from resolvekit.builder.sqlite.context import connect_sqlite, transaction
@@ -93,7 +84,6 @@ def test_fyrom_alias_added_for_mkd(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_enrich_formal_names_registered_in_enrichers() -> None:
-    """build_formal_name_contribution is registered in the COUNTRY_ENTITY_TYPE enricher list."""
     from resolvekit.builder.formal_names import (
         COUNTRY_ENTITY_TYPE,
         build_formal_name_contribution,

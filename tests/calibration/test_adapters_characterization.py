@@ -1,12 +1,6 @@
-"""Characterization tests for calibration adapters.
+"""Offline characterization tests for the calibration adapters.
 
-Pin current observable behavior at the stable ``urllib.request.urlopen`` seam.
-All tests run offline and deterministically.
-
-Mock targets:
-  - Wikidata urlopen: ``resolvekit.calibration.adapters._wikidata_client.urllib.request.urlopen``
-  - Wikidata sleep:   ``resolvekit.calibration.adapters.wikidata.time.sleep``
-  - GeoNames full flow: ``patch("resolvekit.calibration.adapters.geonames._download", ...)``
+The mocks replace ``urlopen``, ``time.sleep`` and the GeoNames ``_download``.
 """
 
 from __future__ import annotations
@@ -28,10 +22,6 @@ from resolvekit.calibration.adapters.wikidata import (
 )
 from resolvekit.core.model.entity import EntityRecord
 from tests.conftest import MockEntityStore
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 _WIKIDATA_URLOPEN = (
     "resolvekit.calibration.adapters._wikidata_client.urllib.request.urlopen"
@@ -74,7 +64,7 @@ def _build_geonames_zip(tmp_path: Path, tsv_rows: list[list[str]]) -> Path:
 
 
 def _build_country_info(tmp_path: Path, rows: list[tuple[str, str]]) -> Path:
-    """Write a minimal countryInfo.txt mapping iso2 → geonameId."""
+    """Write a minimal countryInfo.txt mapping iso2 to geonameId."""
     # cols[0]=iso2, cols[16]=geonameId; pad the rest with tabs.
     path = tmp_path / "countryInfo.txt"
     lines = ["# comment\n"]
@@ -102,18 +92,11 @@ def _make_geonames_store(
     return MockEntityStore(entities=records, codes=codes)
 
 
-# ---------------------------------------------------------------------------
-# test_wikidata_org_adapter_generate_pairs
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.integration
 def test_wikidata_org_adapter_generate_pairs() -> None:
     """wikidata_generate_org_pairs: name, domain, entity types, and output LabeledExamples."""
-    # Pin identity fields (ORG_ENTITY_TYPES is the same set the class used)
-    assert (
-        ORG_ENTITY_TYPES
-    )  # non-empty; specific values pinned by _wikidata_client unit tests
+    # The values are pinned by the _wikidata_client unit tests.
+    assert ORG_ENTITY_TYPES
 
     bindings = [
         {
@@ -136,11 +119,6 @@ def test_wikidata_org_adapter_generate_pairs() -> None:
     assert ex.domain == "org"
 
 
-# ---------------------------------------------------------------------------
-# test_wikidata_geo_fetch_caches
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.integration
 def test_wikidata_geo_fetch_caches(tmp_path: Path) -> None:
     """wikidata_generate_geo_pairs: first call writes cache; second hits cache."""
@@ -152,7 +130,6 @@ def test_wikidata_geo_fetch_caches(tmp_path: Path) -> None:
     ]
     store = _make_mock_store({("wikidata", "q30"): ["country/USA"]})
 
-    # First call — network allowed.
     with (
         patch(_WIKIDATA_SLEEP),
         patch(_WIKIDATA_URLOPEN, return_value=_sparql_response_cm(bindings)),
@@ -161,11 +138,11 @@ def test_wikidata_geo_fetch_caches(tmp_path: Path) -> None:
             store=store, languages=["en"], cache_dir=tmp_path
         )
 
-    # Cache files should exist (one per entity_type per lang).
+    # One cache file per entity type and language.
     cache_files = list(tmp_path.glob("wikidata_wikidata_geo_*.json"))
     assert len(cache_files) > 0
 
-    # Second call — network raises; must still return results from cache.
+    # The second call must be served from the cache.
     with (
         patch(_WIKIDATA_SLEEP),
         patch(_WIKIDATA_URLOPEN, side_effect=OSError("network disabled")),
@@ -177,12 +154,7 @@ def test_wikidata_geo_fetch_caches(tmp_path: Path) -> None:
     texts_first = {e.query_text for e in examples_first}
     texts_second = {e.query_text for e in examples_second}
     assert "United States of America" in texts_first
-    assert texts_first == texts_second  # cache round-trip is lossless
-
-
-# ---------------------------------------------------------------------------
-# test_wikidata_label_qid_fallback_skipped
-# ---------------------------------------------------------------------------
+    assert texts_first == texts_second
 
 
 @pytest.mark.integration
@@ -190,7 +162,7 @@ def test_wikidata_label_qid_fallback_skipped() -> None:
     """Canonical label starting 'Q' is dropped; altLabel starting 'Q' is kept."""
     bindings = [
         {
-            # itemLabel is a QID fallback — should be dropped
+            # Wikidata returns the QID as itemLabel when an entity has no label
             "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q999"},
             "itemLabel": {"type": "literal", "value": "Q999"},
             "altLabel": {"type": "literal", "value": "Q999-alias"},
@@ -205,15 +177,9 @@ def test_wikidata_label_qid_fallback_skipped() -> None:
         examples = wikidata_generate_geo_pairs(store=store, languages=["en"])
 
     query_texts = {e.query_text for e in examples}
-    # itemLabel "Q999" must be absent (drops QID-fallback labels)
     assert "Q999" not in query_texts
-    # altLabel "Q999-alias" must be present (only canonical is filtered)
+    # Only the canonical label is filtered
     assert "Q999-alias" in query_texts
-
-
-# ---------------------------------------------------------------------------
-# test_geonames_adapter_full_flow
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.integration
@@ -263,10 +229,9 @@ def test_geonames_adapter_full_flow(tmp_path: Path) -> None:
         examples = geonames_generate_geo_pairs(store=store, languages=["en"])
 
     query_texts = {e.query_text for e in examples}
-    # English names should be present
     assert "United Kingdom" in query_texts
     assert "Britain" in query_texts
-    # isolanguage rows must be excluded
+    # The link and iata rows are excluded
     assert "https://en.wikipedia.org/wiki/UK" not in query_texts
     assert "LHR" not in query_texts
 
@@ -276,28 +241,17 @@ def test_geonames_adapter_full_flow(tmp_path: Path) -> None:
         assert ex.expected_entity_id == "country/GBR"
 
 
-# ---------------------------------------------------------------------------
-# test_geonames_direct_geonames_code_lookup
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.integration
 def test_geonames_direct_geonames_code_lookup(tmp_path: Path) -> None:
-    """geonames_generate_geo_pairs resolves via direct geonames code when store has it.
-
-    The calibration adapter tries store.lookup_code("geonames", geoname_id)
-    before falling back to the iso2 bridge.  The benchmark builder lacks this
-    direct-lookup path — pinning this divergence so the refactor preserves it.
-    """
-    # One TSV row: geoname_id "9999999" maps directly in the store (no iso2 needed).
+    """geonames_generate_geo_pairs tries the ``geonames`` code before iso2."""
+    # geonameId "9999999" maps directly in the store
     tsv_rows = [
         ["1", "9999999", "en", "Testlandia", "1", "", "", "", "", ""],
     ]
     zip_path = _build_geonames_zip(tmp_path, tsv_rows)
-    # countryInfo has no entry for 9999999 → iso2 bridge would fail if tried
+    # countryInfo has no entry for 9999999, so an iso2 lookup would fail
     country_info_path = _build_country_info(tmp_path, [])
 
-    # Store maps geonames code directly (not via iso2)
     store = _make_geonames_store(
         entities={"country/TST": "Testlandia"},
         codes={("geonames", "9999999"): ["country/TST"]},

@@ -1,19 +1,11 @@
-"""An explicit module selection is authoritative and independent of cache or
-on-disk state: ``from_modules(module_ids=[...])`` loads exactly the named set.
-Declared ``module_dependencies`` are advisory cross-references — never
-auto-loaded — so naming one module never transitively queues (or downloads) its
-siblings, even ones already sitting in the local cache. ``auto()`` separately
-loads whatever is locally available.
+"""An explicit module selection loads exactly the named set.
 
-This guards two failures:
-
-* The 0.1.0 failure where ``download("geo.admin1")`` followed by
-  ``Resolver.auto()`` raised ``MissingModuleDependencyError`` demanding
-  geo.admin2/geo.admin3/geo.cities.
-* The "locally right, deployed wrong" failure where a remote sibling cached on
-  a dev box (e.g. geo.admin2) silently joined an explicit selection that didn't
-  name it, changing resolution versus a lean deployment that bakes only the
-  named modules.
+``from_modules(module_ids=[...])`` does not depend on cache or on-disk state.
+Declared ``module_dependencies`` are advisory and never auto-loaded, so naming
+one module does not queue or download its siblings, even cached ones. Otherwise
+a dev box with a cached remote sibling would resolve differently from a
+deployment that holds only the named modules. ``auto()`` separately loads
+whatever is locally available, including a single downloaded remote tier.
 """
 
 from __future__ import annotations
@@ -172,10 +164,8 @@ class TestValidateModuleDependencies:
         fake_registry("geo.admin2", distribution="remote", is_cached=True)
 
         base_packs = {"geo.admin1": _loaded_pack(meta, tmp_path / "geo_admin1")}
-        # geo.admin2 is remote: it is never silently auto-loaded, so its
-        # absence is soft regardless of cache state. Whether or not admin2
-        # happens to be cached must not change the load set — otherwise
-        # resolution diverges between a dev box and a lean deployment.
+        # geo.admin2 is remote and never auto-loaded, so its absence is soft
+        # whether or not it is cached.
         module_catalog._validate_module_dependencies(base_packs, {}, set())
 
     def test_bundled_dependency_not_loaded_is_soft(self, fake_registry, tmp_path):
@@ -188,10 +178,8 @@ class TestValidateModuleDependencies:
         base_packs = {
             "org.governments": _loaded_pack(meta, tmp_path / "org_governments")
         }
-        # module_dependencies are advisory: an authoritative selection that names
-        # org.governments but not its declared org.providers is honored, not
-        # rejected. (org.providers exists in the registry — it simply wasn't
-        # requested.)
+        # module_dependencies are advisory, so a selection without the declared
+        # org.providers is accepted although the registry has that module.
         module_catalog._validate_module_dependencies(base_packs, {}, set())
 
     def test_uninstalled_dependency_is_soft(self, fake_registry, tmp_path):
@@ -202,20 +190,15 @@ class TestValidateModuleDependencies:
             is_cached=True,
         )
         base_packs = {"geo.admin1": _loaded_pack(meta, tmp_path / "geo_admin1")}
-        # A declared dependency that isn't installed at all is advisory like any
-        # other: an uninstalled real dependency and a typo are indistinguishable
-        # from the registry's view, and partial installs are first-class, so
-        # neither blocks loading the named module. (Build-time pack integrity is
-        # checked in the release pipeline, not at every resolver construction.)
+        # The registry cannot tell an uninstalled dependency from a typo, and
+        # partial installs are supported, so neither blocks loading. The release
+        # pipeline checks pack integrity.
         module_catalog._validate_module_dependencies(base_packs, {}, set())
 
 
 class TestResolveRequestedModulePaths:
     def test_explicit_request_is_exactly_the_named_set(self, fake_registry):
-        # Authoritative selection: naming geo.admin1 loads exactly geo.admin1.
-        # Declared module_dependencies are advisory and never auto-expanded —
-        # not the remote siblings (admin2, cities) and not even the bundled
-        # geo.countries. The load set is a pure function of the argument.
+        # Declared dependencies are never expanded, whether remote or bundled.
         fake_registry(
             "geo.admin1",
             distribution="remote",
@@ -230,11 +213,7 @@ class TestResolveRequestedModulePaths:
         assert set(resolved) == {"geo.admin1"}
 
     def test_explicit_request_excludes_cached_remote_deps(self, fake_registry):
-        # The "locally right, deployed wrong" bug: a remote sibling sitting in
-        # the dev box's cache must NOT join an explicit selection that didn't
-        # name it. Naming geo.admin2 loads exactly geo.admin2, even though its
-        # declared dependency geo.admin1 is a cached remote pack — so a lean
-        # deployment (admin1 absent) resolves identically.
+        # geo.admin1 is a cached remote pack and still stays out of the selection.
         fake_registry(
             "geo.admin2",
             distribution="remote",
@@ -247,7 +226,7 @@ class TestResolveRequestedModulePaths:
         assert set(resolved) == {"geo.admin2"}
 
     def test_explicit_request_of_multiple_loads_exactly_those(self, fake_registry):
-        # Naming several modules loads exactly that set — the caller opts in to
+        # Naming several modules loads exactly that set. The caller opts in to
         # each one explicitly (e.g. cities + countries for city resolution
         # backed by country context).
         fake_registry(
@@ -299,9 +278,7 @@ class TestResolveRequestedModulePaths:
 def test_auto_resolver_with_only_admin1_downloaded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """End-to-end repro of the 0.1.0 bug: download exactly one remote tier
-    into a fresh cache, then Resolver.auto() must work and resolve through it.
-    """
+    """Download one remote tier into a fresh cache, then resolve through Resolver.auto()."""
     import resolvekit
     from resolvekit.core.config import _reset_config
 

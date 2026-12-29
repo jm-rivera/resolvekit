@@ -8,7 +8,7 @@
 
 **Changed behaviour.** `resolve()`, `bulk()`, `suggest()`, `parse()`, `snap()` and the other calls that take `context=` raise a `UserWarning` when `entity_types` or `parent_ids` names something that nothing loaded can match. With organization data, any ISO 3166-1 country is a valid parent, because it limits national agencies to that donor. `entity_types` needs full types, so `{"geo"}` warns. For an unknown type, the warning names the module that holds it, or the nearest loaded type. Results do not change.
 
-**Changed behaviour.** A code that several countries own in different code systems is now ambiguous when `from_system=` is not given. `resolve("76")` used to return Norway, whose railway code is 76, and now lists Norway and Brazil, whose ISO numeric code is 076. Of the 31 ISO numeric codes below 100, 20 gave another country without their leading zeros, as in a column of integers. Pass `from_system="iso_numeric"` for such a column. The printed result gives the call for each system. ISO codes in their standard form, such as "076", "GB" and "BRA", keep their answers, and so does a code with one owner. Of the 4,003 codes in the bundled geographic data, 35 no longer resolve on their own, such as "61" and "NIG".
+**Changed behaviour.** A code that several places own is now ambiguous when `from_system=` is not given. `resolve("76")` used to return Norway, whose railway code is 76, and now lists Norway and Brazil, whose ISO numeric code is 076. Of the 31 ISO numeric codes below 100, 20 gave another country without their leading zeros, as in a column of integers. Pass `from_system="iso_numeric"` for such a column. The printed result and `AmbiguousResolutionError` name the systems that settle it, unless both owners have the code in the same system, as with "61". A country still wins over a region inside a country. `snap()` returns `None` when two of its candidates own the code. ISO codes in their standard form, such as "076", "GB" and "BRA", keep their answers, and so does a code with one owner. Of the 4,003 codes in the bundled geographic data, 35 no longer resolve on their own, such as "61" and "NIG".
 
 **Changed behaviour.** `Resolver.within()` with no `as_of` now returns the edges valid today. `within("Europe", entity_type="geo.country")` no longer lists Czechoslovakia, East Germany or Yugoslavia. Pass a past date such as `as_of="1980-01-01"` to include them. Continent and subregion walks load each record once.
 
@@ -69,6 +69,8 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Changed behaviour.** `entity()` and `rk.entity()` raise `UnknownCodeSystemError` for a code system that no loaded pack has, such as `entity(is03="DEU")`, as `from_system=` does. They used to return `None`. They raise `ValueError` when given both a name or ID and a code, such as `entity("X", iso3="FRA")`, where the name used to be ignored. A code that matches nothing still returns `None`.
 
+**Fixed.** `domain=` works with the default routing. `resolve("United States", domain="geo")` used to raise `ValueError` unless the resolver was opened with `routing_mode="explicit"`. `resolve()`, `resolve_id()`, `bulk()`, `entity()`, `snap()`, `to()` views, the module-level functions and the dataframe accessors now search exactly the domains you name, in every routing mode. `domain=` takes precedence over the domains that `entity_types` implies. A domain that is not loaded still raises `UnknownDomainError`. `entity()` now applies both rules to entity IDs and codes as well as names. `entity("country/USA", domain="org")` returns `None`, where it used to return the United States, and `entity(iso3="USA", domain="typo")` raises, where it used to return `None`.
+
 **Entity IDs and stored names** are accepted by the graph methods. `related()`, `within()` and `diagnostics.unresolved_relations()` take IDs without a slash, such as `"AfricanDevelopmentBank"`, and find any stored name, such as `"Weißrussland"`. An exact ID wins over a name with the same text. A name stored by several records raises `AmbiguousResolutionError`, including when they store it with different punctuation, so `related("Joint United Nations Programme on HIV/AIDS")` no longer follows one of them. An ID that two domains both hold raises the same error in these methods and in `entity()`, where `domain=` selects one record. `within()` still prefers a continent or subregion. In `Resolver.auto()`, `"UNWomen"` now gives the record with that ID instead of `org/oecd:agency:1022:5`.
 
 **Added.** `is_spelling_correction` on `ResolutionResult` and `CandidateSummary` is true when a match was reached only by correcting the query's spelling. `match_tier` is `fuzzy` for these. Across domains, a correction ranks below a code, name or acronym match and level with a full-text match. Of a correction and a full-text match, the more confident one comes first, and the result is ambiguous when they are close.
@@ -76,6 +78,10 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 **Changed behaviour.** A match found by correcting the spelling now reports the tier `fuzzy` and the reason `fuzzy_match`. "Germny" used to report `exact_name` and `exact_name_match`, and some names with two wrong letters reported `fts`. Its confidence is below that of the same name typed correctly, and usually falls with each wrong letter: "Germany" scores 0.952 and "Germny" 0.947. `min_tier="fts"` now also rejects names with two wrong letters, such as "Mozambqeu". Organization corrections set `is_spelling_correction` too. A few weak corrections, such as "Heard & Islands", now fall below the threshold and return no match. "Internatonal Finance Corporation" is now ambiguous, as the correct spelling is. Names that full-text search finds as typed, such as "Guinea Bissau" and "Burkina-Faso", are not corrections, and their reason is `fts_match`. Misspelt names in custom data are labelled as corrections too. A name that only lacks its accents, such as "Turkiye", also reports `fuzzy`, and keeps the confidence of the accented name.
 
 **Changed behaviour.** A spelling correction is accepted only when the typed text is long enough. One wrong letter needs five letters and two need nine. Swapping two neighbouring letters counts as one, and a missing or extra accent as none. Text that only lacks letters, such as "Taiw" and "Swed", is accepted at any length. A rejected correction is never the answer. If it would have won, the result is no match with the reason `weak_spelling_correction`, and it stays first in `candidates`. If it ties with an acceptable match, in the same domain or another, the result is ambiguous and lists both. "Portland" no longer resolves to Poland, nor "Juba" to Cuba. "Belatrsu" and "Preu" no longer resolve either, and list Belarus and Peru first. In the 2,101 recorded queries of the test suite, correct matches fell from 1,289 to 1,252, and matches for names that are missing from the data from 8 to 5. `snap()` and `suggest()` are unchanged.
+
+**Changed behaviour.** Text that is only part of the name of an organization, group or statistical region no longer matches it. "Total" used to resolve to the DAC members, "Aviation" to the Croatian Civil Aviation Agency and "Developing countries" to the Landlocked Developing Countries. They now give no match with the reason `partial_name`, and `candidates` lists the names that contain the text. Full-text search still matches when the words left out are only function words, legal forms such as "Inc" and "Group", or "countries", and when the text holds at least three identifying words of the name and at least half of them. A bracket at the end of an organization's name can also be left out, as in "Resources for the Future". "Canon" and "Croatian Civil Aviation" still resolve. A company, or a record of your own with the default type `org`, also matches on the first words of its name: "Samsung" and "Abbott" still resolve, "Toyota" is still ambiguous between several companies, and "Manufacturing" no longer gives Taiwan Semiconductor Manufacturing. Other short forms that used to resolve, such as "Telekom AG" for Deutsche Telekom AG, now need the full name or an alias of your own, which `Resolver.augment()` adds.
+
+Text that is part of several names, such as "Development Bank", used to be ambiguous and is now also no match. `on_ambiguous="best"` used to pick one of those names and now gives no answer, `on_ambiguous="raise"` no longer raises `AmbiguousResolutionError`, and `require_id()` raises `ResolutionError` with the status `no_match` instead of `AmbiguousResolutionError`. "Middle East" is ambiguous between two regions, where it used to give the DAC group, also in `parse()`. Part of a country's or place's name, other `parse()` results, `snap()` and `suggest()` are unchanged.
 
 **Fixed.** When no domain matches a name, the result keeps the most confident near miss from any domain, with that domain's reason. It used to come from the first domain in alphabetical order.
 
@@ -89,9 +95,15 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Fixed.** `primary_source` on the scorecard from `explain()` names the source that decided the match. It used to name the source with the highest score, which was often the fuzzy comparison that every candidate gets, even for a stored alias such as "Gates Foundation".
 
+**Fixed.** `diagnostics.inspect()` lists code matches in the order of their code systems' names. The order used to change between runs, and so did the system shown for an entity that several systems match. `Resolver.store_for_domain()` accepts only the exact name of a loaded domain. `store_for_domain("g")` returned the `geo` store and now raises `ValueError`.
+
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.development_finance_provider"` resolves a donor name shared by a provider, its reporting agency and a lender to the provider. It applies only when exactly one entity of that type carries the text as a code or name.
 
+**Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
+
 **Changed behaviour.** A country in the `parent_ids` context, such as `"country/KEN"`, now excludes the national aid agencies of other donors, so "Ministry of Industry and Trade" no longer matches the Czech agency under it. The `country` context is still only a hint. Leave the country out of `parent_ids` to search every donor's agencies.
+
+**Changed behaviour.** The `country` context now accepts the country itself. `resolve("Russia", context={"country": "RU"})` returns `country/RUS`, where it used to return no match, and "Cyprus" with `CY` used to return an aid agency. Codes match too, and names with one wrong letter, in `resolve()`, `bulk()`, `parse()` and `snap()`. A stored name of other entities and a part of a name do not match the country, so "Guinea" with `GW` still returns no match. A name shared by a country and a place inside it, such as "Luxembourg" with `LU`, now gives the country. Add `entity_types` to get the place. `parent_ids` still leaves out the parent. A country code that no loaded country has, such as `"ZZ"`, raises a `UserWarning` when country data is loaded. The warning does not change the result. A country name whose country has no alpha-2 code, such as `{"country": "Kosovo"}`, now restricts the results to that country. It used to have no effect.
 
 **Changed behaviour.** 102 more organizations listed twice, as a Data Commons record and as an OECD provider, are now merged. When both match a name equally well, only the OECD provider is returned. "Climate Investment Funds" resolves to `org/oecd:provider:1011` instead of being ambiguous, and `"UNAIDS"` lists two records instead of three. The kept record also has the duplicate's names, so `"CIF"` and "Climate Investment Funds" give the same ID. The kept record carries the DCID too, and `to="dcid"` returns `"ClimateInvestmentFunds"` for it. A Data Commons ID with `from_system="dcid"` still resolves to its own record.
 
@@ -131,6 +143,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Added.** `Matcher` and `Match` in `resolvekit.capabilities` connect your own matching to a resolver. A matcher asks your function which entities a list of texts means, and the function names each one by ID, code or stored name. The answer of an exact matcher is the result, unless the text is a stored name or code of another entity, which makes the result ambiguous. An inexact matcher is asked about text that has no exact match. Its suggestions need a score of at least `accept_from`, report the tier `suggested`, and always go to review before a crosswalk. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them use matchers.
 
+**Changed behaviour.** `resolvekit.extensions` no longer has a v1 stability guarantee. `Matcher` is the supported way to add your own matching. The pipeline names in `resolvekit.extensions`, such as `CandidateSource`, `Constraint` and `Scorer`, may change or be removed in any release. The built-in domains also use parts that the module does not export.
+
 **Matchers and call options.** If a matcher returns a `name` that several entities share, `PreferTypes` and `prefer_types` choose between them as they do for typed text. A call with `min_tier` does not ask inexact matchers, because no tier accepts a suggestion. If an exact answer agrees with the built-in match, the result keeps the higher of the two confidences.
 
 **Matcher answers in explanations and errors.** `result.explain()` lists what each matcher answered, also in the new field `Scorecard.matcher_answers`. The hint of an error that a matcher caused names the matcher, and the ID, code or name it gave. The log entry for an invalid reply gives the kind of fault and a count, without the texts.
@@ -145,9 +159,13 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `entity()` raises `ResolutionError` when the lookup of a free text fails, for example because a custom matcher raised an error. It used to return `None`, as it does for a text without a match.
 
+**Fixed.** `iso2`, `iso3`, `name` and `flag` on a `ResolutionResult` read the entity from the open resolver when `include_entity` is false, so `resolver.resolve("Germany").iso3` is `"DEU"`. The same holds for the rows of `bulk()`. They used to return `None`, as for an entity without the code. The entity is read once, when you first use one of them, and `result.entity` stays `None`. They raise `ResolutionError` when a result is resolved but its entity cannot be read, because the resolver is closed or the result was loaded from JSON or a pickle. `getattr(result, "iso3", None)` and `hasattr()` raise it too. A result without a match still gives `None`.
+
 **Added.** `Resolver.names()` lists the stored names with their entity IDs, for example to build an index for a matcher.
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
+
+**Added.** `bulk()` and `snap()` accept `timeout=`, also as module functions and `Resolver.to()` views, and so do the pandas and polars accessors. It is one budget for the whole call. In `bulk()`, rows not reached in time are errors with the reason `timeout` and follow `on_error`. `snap()` raises `ResolutionError`. Without `timeout=`, the resolver's `default_timeout` still applies to each row or candidate label. The accessors also accept `crosswalk=`.
 
 **Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above `2**53` next to nulls or fractions stay in an `object` column, where they used to be rounded.
 
@@ -164,6 +182,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 **Fixed.** A lookup that searches several domains returns the status `error` when one of them fails, with the reasons of the failed domain. It used to return the answer of the other domains as if nothing had failed. `resolve_id()` and `resolve(to=...)` now raise `ResolutionError`, and `bulk()` follows `on_error=`, as they do with a single domain. `entity()`, `groups(member=...)` and `Group.contains()` raise it too when they are given a name. If a domain still answers after one of its searches fails, its answer counts as before.
 
 **Changed behaviour.** `rk.configure()` no longer takes `default_to` or `on_missing`, and passing either raises `TypeError`. It changed the return type of `rk.resolve()` for the whole process, and `rk.reset()` did not undo it. Use `rk.to("iso3")`, which returns a view with that output and also takes `on_missing=`. `Resolver` constructors keep both arguments.
+
+**Changed behaviour.** `not_found=` on `bulk()`, `Resolver.to()` views and the pandas and polars accessors accepts only `"null"` and `"raise"`, and any other value raises `ValueError`. It used to write any other string in the rows without a match, so a misspelt `"raise"` filled the column. The new `fill_value=` writes a string in those rows: change `not_found="UNKNOWN"` to `fill_value="UNKNOWN"`.
 
 **Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
 
@@ -183,7 +203,11 @@ Pass `strict=True` to raise `BundleError` instead.
 
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
 
+**Fixed.** `Resolver.augment()` raises `ValueError` when the table lacks a column named in `add_aliases` or `add_attrs`, or the ID column set with `columns={"id": ...}`. It ignored the column, so aliases or attributes were left out and new entities took generated IDs.
+
 **Added.** `PreferTypes` in `resolvekit.capabilities` sets the type preference for a whole resolver. `capabilities=[PreferTypes("org.development_finance_provider")]` breaks a tie between exact matches as `prefer_types` does on a call, and also applies to `parse()` and `parse_bulk()`. `prefer_types` on a call replaces it, and `prefer_types=None` turns it off for that call. It is saved in recipes and bundles, shown in `resolver.profile` and included in `fingerprint()`.
+
+**Added.** `resolver.profile.settings` shows `default_to`, `on_missing`, `default_timeout`, `routing_mode`, `max_query_length`, the normalizer and the size of the sentinel blocklist. `fingerprint()` is unchanged.
 
 **Changed behaviour.** `Crosswalk.to_csv()` writes an `action` column, `map` or `ignore`, and `from_csv()` then reads entity IDs exactly as written. An entity with the ID `IGNORE` used to become an ignored value, and spaces around an ID were lost. Files without the column load as before.
 
@@ -196,6 +220,10 @@ compare and check saved evidence with `python -m resolvekit.evals`. An expected
 entity that the catalogue lacks counts as a miss. `Case` accepts `min_tier` and
 `prefer_types`.
 
+**Added.** `Dataset.from_json()` loads the dataset JSON that
+`python -m resolvekit.evals run` reads. A case with a missing or unknown field
+now raises `ValueError`.
+
 **Changed.** Locally compiled spelling dictionaries are authenticated on reuse.
 Existing unsigned caches rebuild once. Set `RESOLVEKIT_KEY_DIR` where the home
 directory cannot hold the signing key. Missing declared record IDs or alias
@@ -206,10 +234,16 @@ declared ID disqualifies a catalogue from verified evaluation.
 Inspect `resolver.profile` and compare independent `resolver.variant()` instances
 on the same catalogue. `ResolverSpec` accepts typed selections and versioned recipes.
 
+**Added.** `ForDomain` in `resolvekit.capabilities` overrides the matching methods, `ConfidenceThreshold` or `PreferTypes` declared outside it, for one domain. `capabilities=[ExactMatching(), ForDomain("org", [DefaultMatching()])]` matches exactly in every domain except organizations. The matching methods in the scope replace all the outside ones, also in recipes and bundles that an earlier development version saved. A `Matcher` in `ForDomain` is added to those outside it.
+
+**Changed behaviour.** The `confidence_threshold=` argument of `Resolver()`, `auto()`, `lite()`, `from_modules()`, `from_datapacks()` and `from_records()` is removed, and passing it raises `TypeError`. Use `capabilities=[ConfidenceThreshold(0.85)]`. Matches are the same with the built-in packs. A registered pack whose decision policy takes no threshold now raises `ValueError`, where the argument logged a warning. For a resolver built from your own runner, set the threshold on its decision policy. `parse()` and `parse_bulk()` keep their `confidence_threshold=` argument. Bundles that an earlier development version saved with the argument still open.
+
 **Added.** Evaluate labelled cases and compare paired decisions with
 `resolvekit.evals`. Use `resolver.fingerprint()` to verify the effective inputs
 and `resolver.snapshot()` to retain them for independent offline runs.
-Unverifiable inputs raise `resolvekit.errors.FingerprintError`.
+Unverifiable inputs raise `resolvekit.errors.FingerprintError`. For a normalizer,
+blocklist, trace sink, domain pack or resolver class of your own, its hint names
+a form that can be verified.
 
 **Added.** `ResolverSpec` and `Resolver.from_spec()` for validating, saving, and
 opening resolver configuration from dictionaries or JSON. Construction uses the

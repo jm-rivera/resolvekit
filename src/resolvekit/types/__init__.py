@@ -1,4 +1,4 @@
-"""resolvekit.types — stable public type exports.
+"""Stable public type exports.
 
 Enumerations and named types that users need to annotate their own code or
 pass as arguments.  Import from here rather than from internal paths.

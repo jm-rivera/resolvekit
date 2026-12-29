@@ -193,10 +193,8 @@ class TestResolverFromModules:
     def test_from_modules_does_not_auto_load_declared_dependencies(
         self, tmp_path: Path
     ):
-        # Authoritative selection: naming geo.admin1 loads exactly geo.admin1.
-        # geo.countries is a declared dependency but was not named, so it is NOT
-        # auto-loaded — the load set is a pure function of module_ids, never of
-        # which sibling packs happen to be present.
+        # geo.countries is a declared dependency that module_ids does not name,
+        # so it is not loaded.
         from resolvekit import Resolver
 
         countries_dir = _make_full_datapack(
@@ -219,9 +217,7 @@ class TestResolverFromModules:
             assert resolver.resolve("United States").entity_id is None
 
     def test_from_modules_loads_exactly_the_named_modules(self, tmp_path: Path):
-        # Naming both modules opts in to both — the caller controls the load set
-        # explicitly. (Contrast with the test above, where the unnamed dependency
-        # stays out.)
+        # Naming both modules loads both.
         from resolvekit import Resolver
 
         regions_dir = _make_full_datapack(
@@ -252,9 +248,8 @@ class TestResolverFromModules:
             assert resolver.resolve("North America").entity_id == "region/NAM"
 
     def test_unnamed_dependency_does_not_raise_module_not_found(self, tmp_path: Path):
-        # A declared dependency that is not installed at all is fine when it was
-        # not requested: the dependency is advisory, so the named module loads
-        # alone rather than raising DataModuleNotFoundError.
+        # A declared dependency that is not installed and not requested is
+        # advisory, so the named module loads without DataModuleNotFoundError.
         from resolvekit import Resolver
 
         admin1_dir = _make_full_datapack(
@@ -269,9 +264,8 @@ class TestResolverFromModules:
             assert resolver.resolve("California").entity_id == "admin1/US-CA"
 
     def test_requesting_unknown_module_raises_module_not_found(self, tmp_path: Path):
-        # Authoritative selection is literal about what it CAN'T provide too:
-        # naming a module the registry doesn't know is a hard error (distinct
-        # from an unnamed advisory dependency, which is silently honored).
+        # Naming a module the registry does not know is an error, unlike an
+        # unnamed advisory dependency.
         from resolvekit import Resolver
 
         admin1_dir = _make_full_datapack(
@@ -375,13 +369,10 @@ class TestResolverAuto:
         assert exc_info.value.available == ["geo"]
 
     def test_auto_domains_skips_uncached_remote_modules(self, tmp_path: Path):
-        """auto(domains=["geo"]) must silently skip geo modules whose data is
-        not locally available (mirrors bare auto() behaviour) instead of raising
-        DataPackNotAvailableError.
+        """auto(domains=["geo"]) skips geo modules with no local data, as auto() does.
 
-        The "uncached" module is simulated by creating a datapack directory with
-        only metadata.json — no entities.sqlite — so that
-        _module_data_locally_available returns False for it.
+        A datapack directory with metadata.json and no entities.sqlite stands in
+        for an uncached module.
         """
         from resolvekit import Resolver
 
@@ -417,8 +408,7 @@ class TestResolverAuto:
         register_module("geo.countries", available_dir)
         register_module("geo.cities", uncached_dir)
 
-        # Must not raise DataPackNotAvailableError — the uncached module is
-        # silently skipped, mirroring bare Resolver.auto() behaviour.
+        # The uncached module is skipped without DataPackNotAvailableError.
         with Resolver.auto(domains=["geo"]) as resolver:
             assert resolver.domains == ["geo"]
 

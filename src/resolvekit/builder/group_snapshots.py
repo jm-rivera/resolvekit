@@ -240,7 +240,7 @@ class PackIndex:
     iso3: Mapping[str, str] = field(repr=False)
 
 
-# -- Files -----------------------------------------------------------------
+# Files
 
 
 class _Dumper(yaml.SafeDumper):
@@ -494,7 +494,7 @@ def read_matchable_names(
     }
 
 
-# -- Rules -----------------------------------------------------------------
+# Rules
 
 
 def _member_problems(
@@ -617,7 +617,7 @@ def _name_problems(
                 defaults[name] = group_id
 
 
-# -- Compiler --------------------------------------------------------------
+# Compiler
 
 
 def _group_names(
@@ -769,7 +769,7 @@ def compile_catalogue(directory: Path = SNAPSHOTS_DIR) -> bytes:
     )
 
 
-# -- Reference page ----------------------------------------------------------
+# Reference page
 
 
 def _sources(

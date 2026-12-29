@@ -123,10 +123,10 @@ def _apply_seed_frontier_prepass(
     discovered_admins: set[str] | None = None,
     transitive: bool = False,
 ) -> tuple[list[str], int, set[int]]:
-    """Apply seed_frontier cache-hit emits and the country→city scan.
+    """Emit the levels cached in seed_frontier and scan countries for cities.
 
-    Always runs the country→city scan (when include_cities) to catch cities
-    parented directly under a country (Singapore, Vatican, Monaco style).
+    Always runs the country-to-city scan (when include_cities) to catch cities
+    parented directly under a country (Singapore, Vatican, Monaco).
     Then walks the contiguous cached admin chain in seed_frontier, emitting
     only cached-level progress (no entity batch) and city scans per level.
 
@@ -138,8 +138,8 @@ def _apply_seed_frontier_prepass(
     ``discovered_admins`` is mutated in place when provided (generic-type
     callers pass their admin dedup set so cached IDs are registered).
 
-    With ``transitive`` typed queries the country→city scan already returns
-    every descendant city, so cached admin levels get no city scan.
+    With ``transitive`` typed queries the country-to-city scan returns every
+    descendant city, so cached admin levels get no city scan.
     """
     city_scanned_levels: set[int] = set()
     if include_cities and countries:
@@ -277,7 +277,7 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
                 continue
             break
         frontier = next_frontier
-        # The country→city prepass already fetched every transitive city.
+        # With transitive queries the prepass fetched every city.
         if include_cities and not transitive and (level + 1) not in city_scanned_levels:
             stream_parent_children(
                 dc_api=dc_api,

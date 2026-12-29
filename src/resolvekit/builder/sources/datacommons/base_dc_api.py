@@ -27,10 +27,10 @@ class BaseDcApi(ABC):
     """Shared Data Commons fetch logic parameterized by domain-specific constants.
 
     Subclasses set:
-      _alias_properties  — property-to-alias-kind mapping (used by get_aliases)
-      _code_properties   — list of DC property names for get_codes
-      _attr_properties   — property-to-attr-key mapping (used by get_descriptions)
-      _codes_chunk_size  — chunk size for get_codes; None falls back to DEFAULT_CHUNK_SIZE
+      _alias_properties: property to alias kind, for get_aliases
+      _code_properties: DC property names, for get_codes
+      _attr_properties: property to attr key, for get_descriptions
+      _codes_chunk_size: chunk size for get_codes, DEFAULT_CHUNK_SIZE if None
     """
 
     _alias_properties: dict[str, str]

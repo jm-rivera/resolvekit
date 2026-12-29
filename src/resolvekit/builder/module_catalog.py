@@ -23,7 +23,7 @@ class DistributionStrategy(Enum):
     REMOTE = "remote"
 
 
-# Manually curated — update when a module's built sqlite reliably exceeds 15 MB.
+# Curated by hand. Add a module when its built sqlite reliably exceeds 15 MB.
 REMOTE_MODULE_IDS: frozenset[str] = frozenset(
     {
         "geo.admin1",
@@ -50,9 +50,8 @@ class ModuleCatalogEntry:
     include_calibrator: bool = False
     source_datasets: tuple[str, ...] = ("datacommons",)
     description: str | None = None
-    # Specific entity IDs to drop at packaging — a curated dedup list for
-    # discovered entities that duplicate ones already owned elsewhere in the
-    # graph (or are source noise).
+    # Entity IDs to drop at packaging: source noise, or duplicates of entities
+    # that another module owns.
     exclude_entity_ids: tuple[str, ...] = ()
 
     @property
@@ -113,16 +112,16 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
             ModuleCatalogEntry(
                 module_id="geo.continental_unions",
                 domain="geo",
-                # geo.organization covers intergovernmental bodies (NATO, OECD, etc.)
-                # that are not DC coverage units; bundled alongside continental unions.
+                # geo.organization (NATO, OECD, etc.) is not a DC coverage unit,
+                # so it ships with the continental unions.
                 include_entity_types=("geo.continental_union", "geo.organization"),
                 include_in_geo=True,
             ),
             ModuleCatalogEntry(
                 module_id="geo.continents",
                 domain="geo",
-                # Hardcoded constants (scripts/build/build_continents.py).
-                # Eight entities: the seven geographic continents + Americas (Q828).
+                # Hardcoded in builder/sources/seed/continents.py: the seven
+                # continents, the Americas (Q828) and World (m49/001).
                 include_entity_types=("geo.continent",),
                 include_in_geo=True,
             ),
@@ -166,15 +165,14 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
             include_entity_types=("org.igo",),
             include_in_org=True,
         ),
-        # Sourced from Data Commons `Source` nodes (national statistics offices,
-        # research institutes, etc.). The exclude list drops source noise and the
-        # handful of publishers already represented elsewhere in the graph, so the
-        # module stays purely additive (no cross-pack duplicates):
-        #   c/s/default                          → "Custom Data Commons" placeholder
-        #   dc/s/StatisticsSweden                → already an OECD-DAC org.government_organization
-        #   c/s/1 + dc/s/WorldHealthOrganization → WHO (two Source rows; WHO is a geo entity)
-        #   .../Oecd, .../BankFor...Bis          → OECD/BIS already exist as geo entities
-        #   dc/s/UnitedNationsUn, c/s/2          → groups/UN and groups/OECD.DAC in geo
+        # Data Commons `Source` nodes (national statistics offices, research
+        # institutes, etc.). The exclude list drops noise and publishers that
+        # other packs already hold:
+        #   c/s/default                             "Custom Data Commons" placeholder
+        #   dc/s/StatisticsSweden                   an OECD-DAC org.government_organization
+        #   c/s/1, dc/s/WorldHealthOrganizationWho  WHO, a geo entity
+        #   .../Oecd, .../BankFor...Bis             OECD and BIS, geo entities
+        #   dc/s/UnitedNationsUn, c/s/2             groups/UN and groups/OECD.DAC in geo
         ModuleCatalogEntry(
             module_id="org.data_sources",
             domain="org",

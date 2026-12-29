@@ -2,8 +2,6 @@
 
 
 class TestCountryRelevanceConstraint:
-    """Tests for CountryRelevanceConstraint soft constraint."""
-
     def test_boosts_matching_country(self):
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -89,7 +87,6 @@ class TestCountryRelevanceConstraint:
         # Both should remain (soft constraint)
         assert len(result) == 2
 
-        # US org should have passed=True, DE should have passed=False
         us_outcomes = result[0].constraint_outcomes
         de_outcomes = result[1].constraint_outcomes
 

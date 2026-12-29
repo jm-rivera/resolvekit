@@ -154,7 +154,7 @@ class FTSSource(CandidateSource):
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate FTS candidates for the query.
 
-        Deadline checks are cooperative — they occur before the store call, not
+        Deadline checks are cooperative and occur before the store call, not
         within it. A blocking C-level FTS lookup cannot be preempted mid-call.
         """
         deadline = ctx.deadline

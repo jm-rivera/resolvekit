@@ -79,7 +79,6 @@ class FuzzyRetrievalSource(SymSpellSource):
         if deadline is not None and time.monotonic() >= deadline:
             return []
 
-        # Trigger the lazy build on first use.
         self._ensure_built()
 
         if self._sym_spell is None:
@@ -121,7 +120,7 @@ class FuzzyRetrievalSource(SymSpellSource):
     ) -> list[CandidateEvidence]:
         """Correct each word individually and look up the resulting phrase.
 
-        Deadline checks are cooperative — they occur between word iterations,
+        Deadline checks are cooperative and occur between word iterations,
         not within a single SymSpell lookup call. A blocking C-level lookup
         cannot be preempted mid-call.
         """
@@ -132,7 +131,6 @@ class FuzzyRetrievalSource(SymSpellSource):
         text_norm = ctx.text_norm
         words = text_norm.split()
 
-        # Correct each word individually
         corrected_words: list[str] = []
         for word in words:
             if deadline is not None and time.monotonic() >= deadline:
@@ -160,7 +158,7 @@ class FuzzyRetrievalSource(SymSpellSource):
 
         corrected_phrase = " ".join(corrected_words)
 
-        # No correction was made — other sources handle exact queries
+        # Nothing was corrected. Other sources handle the text as typed.
         if corrected_phrase == text_norm:
             return []
 
@@ -170,7 +168,6 @@ class FuzzyRetrievalSource(SymSpellSource):
             SPELLING_EDITS_SIGNAL: float(OSA.distance(text_norm, corrected_phrase))
         }
 
-        # Try exact name lookup first
         entity_ids = ctx.retain_eligible(
             self._owners(text_norm, corrected_phrase, ctx.store, scoped=is_scoped(ctx))
         )
@@ -191,7 +188,6 @@ class FuzzyRetrievalSource(SymSpellSource):
                     )
                 )
 
-        # Fall back to full-text search if no exact match
         if not entity_ids and not corrects_to_abbreviation(text_norm, corrected_phrase):
             fts_results = retrieve_fulltext(ctx, corrected_phrase)
             found = [entity_id for entity_id, *_ in fts_results]

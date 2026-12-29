@@ -124,7 +124,6 @@ def test_qualified_dac_region_aliases_resolve_with_canonical_membership(
     expected_id: str,
     expected_members: set[str],
 ) -> None:
-    """Qualified conjunction variants resolve to their snapshot DAC regions."""
     result = dac_regions_resolver.resolve(query)
 
     assert result.is_resolved, f"{query!r}: got {result.status.value!r}"

@@ -184,7 +184,7 @@ def _packed_relations(target_db: Path) -> set[tuple[str, str]]:
 def test_copy_subset_keeps_all_edges_without_allowed_targets(tmp_path: Path) -> None:
     source_db = build_source_db(tmp_path)
     target_db = tmp_path / "pack.sqlite"
-    # Countries pack: edges point at region/NAM, which is not in the pack.
+    # region/NAM is not in this pack.
     copy_subset_to_datapack(source_db, target_db, {"country/USA", "country/CAN"})
     assert _packed_relations(target_db) == {
         ("country/USA", "region/NAM"),
@@ -195,7 +195,7 @@ def test_copy_subset_keeps_all_edges_without_allowed_targets(tmp_path: Path) -> 
 def test_copy_subset_drops_edges_to_unshipped_targets(tmp_path: Path) -> None:
     source_db = build_source_db(tmp_path)
     target_db = tmp_path / "pack.sqlite"
-    # region/NAM ships nowhere → its inbound contained_in edges are dropped.
+    # region/NAM ships nowhere, so edges to it are dropped.
     copy_subset_to_datapack(
         source_db,
         target_db,
@@ -208,7 +208,7 @@ def test_copy_subset_drops_edges_to_unshipped_targets(tmp_path: Path) -> None:
 def test_copy_subset_keeps_cross_pack_edges_in_allowed_targets(tmp_path: Path) -> None:
     source_db = build_source_db(tmp_path)
     target_db = tmp_path / "pack.sqlite"
-    # region/NAM ships in another pack → cross-pack edges survive.
+    # region/NAM ships in another pack, so the edges stay.
     copy_subset_to_datapack(
         source_db,
         target_db,

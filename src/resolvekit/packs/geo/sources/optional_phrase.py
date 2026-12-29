@@ -111,7 +111,7 @@ class GeoOptionalPhraseSource(CandidateSource):
 
     def _country_evidence(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text = ctx.text_norm
-        # Country -> its stored name and the query with that name's own spelling.
+        # Each country's stored name and the query with that name's spelling.
         countries: dict[str, tuple[str, str]] = {}
         for phrase, remainder in _split_phrases(text):
             if _fold(remainder) in _load_phrases().exceptions:

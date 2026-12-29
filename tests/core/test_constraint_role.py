@@ -12,8 +12,6 @@ from pydantic import ValidationError
 
 
 class TestConstraintRole:
-    """ConstraintRole enum members and StrEnum semantics."""
-
     def test_all_members_present(self):
         from resolvekit.core.model.candidate import ConstraintRole
 
@@ -34,12 +32,10 @@ class TestConstraintRole:
         assert ConstraintRole.COUNTRY_SCOPE == "country_scope"
 
     def test_exported_from_model_init(self):
-        from resolvekit.core.model import ConstraintRole  # noqa: F401 — import check
+        from resolvekit.core.model import ConstraintRole  # noqa: F401 (import check)
 
 
 class TestConstraintOutcomeRole:
-    """ConstraintOutcome.role field — additive, default None, frozen."""
-
     def _make_outcome(self, **kwargs):
         from resolvekit.core.model.candidate import ConstraintOutcome
 
@@ -89,8 +85,6 @@ class TestConstraintOutcomeRole:
 
 
 class TestCandidateEvidenceMatchTier:
-    """CandidateEvidence.match_tier field — required and frozen."""
-
     def _make_evidence(self, **kwargs):
         from resolvekit.core.model.candidate import CandidateEvidence
 

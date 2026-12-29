@@ -26,10 +26,9 @@ _CANONICAL_NAME_KIND = "canonical"
 _DCID_CODE_SYSTEM = "dcid"
 _ALIAS_FALLBACK_KIND = "alias"
 
-# Default code normalizer for callers that don't inject a domain-specific one.
-# The DataCommons adapter passes the owning domain's normalizer so the write-side
-# value_norm matches the query-side normalizer by construction (e.g. OrgNormalizer
-# strips DUNS dashes); a bare BaseNormalizer here would diverge from that read path.
+# For callers that pass no normalizer. The DataCommons adapter passes the domain's
+# own, so value_norm matches what queries compute (e.g. OrgNormalizer strips DUNS
+# dashes).
 _CODE_NORMALIZER = BaseNormalizer()
 
 
@@ -103,8 +102,7 @@ def _normalize_entities(
     dedup: _DedupState,
 ) -> None:
     for entity_id, payload in raw_entities.items():
-        # Keep entity rows closed even when Data Commons omits names.
-        # We use the dcid as a deterministic fallback canonical name.
+        # Data Commons can omit names. Fall back to the dcid.
         canonical_name = payload.canonical_name.strip() or entity_id
 
         rows.entities.append(
@@ -214,7 +212,7 @@ def _normalize_relations(
             if relation_key in dedup.relations:
                 continue
             dedup.relations.add(relation_key)
-            # DC parent relations are atemporal today; fields reserved for future use.
+            # DC parent relations carry no dates.
             rows.relations.append(
                 NormalizedRelation(
                     entity_id=entity_id,

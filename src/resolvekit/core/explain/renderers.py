@@ -60,6 +60,7 @@ class TextRenderer(ScorecardRenderer):
             lines.append(f"Reasons: {', '.join(str(r) for r in scorecard.reasons)}")
         if scorecard.matcher_answers:
             lines.append(f"Matcher Answers: {', '.join(scorecard.matcher_answers)}")
+        lines += [f"Rule Applied: {rule}" for rule in scorecard.applied_rules]
         if scorecard.primary_source and not (
             scorecard.winner and scorecard.winner.sources
         ):
@@ -236,6 +237,7 @@ class MarkdownRenderer(ScorecardRenderer):
         if scorecard.matcher_answers:
             answers = ", ".join(f"`{line}`" for line in scorecard.matcher_answers)
             lines.append(f"**Matcher Answers:** {answers}")
+        lines += [f"**Rule Applied:** {rule}" for rule in scorecard.applied_rules]
         if scorecard.primary_source and not (
             scorecard.winner and scorecard.winner.sources
         ):

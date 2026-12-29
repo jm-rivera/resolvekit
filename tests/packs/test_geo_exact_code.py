@@ -1,4 +1,4 @@
-"""Tests for GeoExactCodeSource — catch-all code-system allowlist."""
+"""Tests for the code-system allowlist of the GeoExactCodeSource catch-all."""
 
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
@@ -57,11 +57,10 @@ class _CodeOnlyStore(EntityStore):
 
 class TestGeoExactCodeCatchAll:
     def test_catalog_cross_reference_system_is_not_matchable(self):
-        """A word-like value in a catalog identifier system must not match.
+        """A word-like value in a catalogue identifier system must not match.
 
-        Regression: the US state geoId/13 carries
-        swedishNationalEncyclopediaId="georgia"; matching it at the exact-code
-        tier short-circuited the pipeline and shadowed country/GEO.
+        The US state geoId/13 has swedishNationalEncyclopediaId="georgia". An
+        exact-code match there would hide country/GEO.
         """
         store = _CodeOnlyStore([("geoId/13", "swedishnationalencyclopediaid")])
         evidence = GeoExactCodeSource().generate(_make_ctx("Georgia", "georgia", store))

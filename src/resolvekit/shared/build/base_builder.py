@@ -63,7 +63,7 @@ class BaseDataPackBuilder:
         self._byod_write_mode: ByodWriteMode | None = None
         # Track entity_ids written in this build: when a row links to an
         # entity already seen (e.g. two input rows for one base entity), skip
-        # add_entity — the canonical name and type from the first occurrence
+        # add_entity. The canonical name and type from the first occurrence
         # win. Codes and names still accumulate onto the entity.
         self._written_entity_ids: set[str] = set()
         self._written_aliases: set[tuple[str, str, str, str]] = set()
@@ -104,7 +104,6 @@ class BaseDataPackBuilder:
         """Create SQLite database with schema."""
         self._db_path = self._output_dir / db_name
         self._conn = sqlite3.connect(self._db_path)
-        # Enable foreign key enforcement
         self._conn.execute("PRAGMA foreign_keys=ON")
         # Write-optimized pragmas for bulk inserts
         self._conn.execute("PRAGMA journal_mode=WAL")
@@ -248,7 +247,6 @@ class BaseDataPackBuilder:
         if not self._conn:
             raise RuntimeError("Database not created. Call create_database first.")
 
-        # Rebuild FTS index from names table
         self._conn.execute(
             """
             INSERT INTO names_fts(names_fts) VALUES('rebuild')
@@ -523,7 +521,7 @@ class BaseDataPackBuilder:
     ) -> LinkResult:
         """Resolve codes to a base entity_id via linker, then add overlay data.
 
-        Requires ``_normalizer`` to always be set (for code/name normalisation).
+        Requires ``_normalizer`` to always be set (for code/name normalization).
         ``_base_store`` and ``_linker`` may be ``None`` only when minting
         without linking: ``on_miss="mint"`` and ``link_keys`` empty or ``None``.
         Any call with non-empty ``link_keys`` but missing base storage raises.
@@ -534,8 +532,8 @@ class BaseDataPackBuilder:
             canonical_name: Override canonical name (fetched from base if None
                 and a base store is available; required when minting without a
                 base).
-            canonical_name_norm: Normalised canonical name.  Computed from
-                ``canonical_name`` when ``None`` and a normaliser is available.
+            canonical_name_norm: Normalized canonical name.  Computed from
+                ``canonical_name`` when ``None`` and a normalizer is available.
             entity_type: Override entity type (fetched from base if None and a
                 base store is available).
             valid_from: Temporal validity start (ISO date string).
@@ -546,24 +544,23 @@ class BaseDataPackBuilder:
             link_keys: Ordered list of systems to try for resolution.  If
                 ``None`` or empty and ``on_miss="mint"``, the row is minted
                 without linking.  If ``None`` or empty with any other
-                ``on_miss``, behaves like the old single-key-free path (tries
-                all codes keys).
-            name_value_norm: Normalised canonical name used when ``"name"`` is
+                ``on_miss``, all ``codes`` keys are tried.
+            name_value_norm: Normalized canonical name used when ``"name"`` is
                 in ``link_keys`` (the ``"name"`` strategy performs an exact
-                normalised-name lookup on the base store). A ``NameLinkKey``
+                normalized-name lookup on the base store). A ``NameLinkKey``
                 carries the current key, legacy key and original display text.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 passed through to ``resolve_link`` (avoids a per-row
                 ``SELECT DISTINCT``).
             on_miss: Behaviour when resolution fails.
-                ``"skip"`` — return the failure ``LinkResult`` unchanged.
-                ``"error"`` — raise ``ValueError``.
-                ``"mint"`` — create a new entity using ``mint_entity_id``.
+                ``"skip"``: return the failure ``LinkResult`` unchanged.
+                ``"error"``: raise ``ValueError``.
+                ``"mint"``: create a new entity using ``mint_entity_id``.
             mint_entity_id: Entity ID or allocator used when a row mints.
             mint_canonical_name: Canonical name for a minted entity when
                 ``canonical_name`` is ``None``.  A linked row ignores it and
                 keeps the base entity's name.
-            mint_canonical_name_norm: Normalised form of ``mint_canonical_name``.
+            mint_canonical_name_norm: Normalized form of ``mint_canonical_name``.
             mint_entity_type: Entity type for a minted entity when
                 ``entity_type`` is ``None``.  A linked row ignores it.
             borrowed_store: Live read-only store. Linked rows preserve its
@@ -572,8 +569,8 @@ class BaseDataPackBuilder:
                 On a mint they become codes unless overridden by ``codes``.
 
         Returns:
-            LinkResult with the write action and lookup status. A mint keeps
-            the historical success status and carries action ``"mint"``.
+            LinkResult with the write action and lookup status. A mint has
+            status ``"linked"`` and action ``"mint"``.
 
         Raises:
             RuntimeError: If ``_normalizer`` is not set, or if ``_base_store``
@@ -659,7 +656,6 @@ class BaseDataPackBuilder:
         if pure_mint:
             result: LinkResult = LinkResult.not_found("Pure-mint path: no link keys")
         else:
-            # Normalise code values before passing to linker
             link_codes = lookup_codes if lookup_codes is not None else codes
             # Keep the independent builder's linker convention.
             lookup_kwargs = {}
@@ -723,7 +719,6 @@ class BaseDataPackBuilder:
                 codes, canonical_name, canonical_name_norm, entity_type, not verified
             )
 
-        # Resolution failed — apply on_miss policy
         if on_miss == "error":
             raise ValueError(
                 f"Entity linking failed ({result.status}): {result.message}"

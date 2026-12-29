@@ -1,4 +1,4 @@
-"""Integration tests for calibration + scorer/pack wiring."""
+"""Integration tests for calibration with scorers and packs."""
 
 from __future__ import annotations
 
@@ -37,12 +37,12 @@ def _make_test_model() -> LogisticScoringModel:
 
 class TestGeoScorerCalibration:
     def test_geo_scorer_with_platt(self):
-        # A=-2, B=0.5: sigmoid(-2*0.7 + 0.5) = sigmoid(-0.9) != 0.7
+        # predict(0.7) = 1 / (1 + exp(-0.9)), about 0.711
         cal = PlattCalibrator(a=-2.0, b=0.5, domain="geo", fit_n_samples=100)
         scorer = GeoScorer(calibrator=cal)
 
         raw_score = 0.7
-        # calibrate() ignores query/candidate args, pass None as existing tests do
+        # calibrate() ignores the query and candidate arguments
         calibrated = scorer.calibrate(raw_score, None, None)  # type: ignore[arg-type]
 
         assert abs(calibrated - raw_score) > 0.01
@@ -147,9 +147,7 @@ class TestStratifiedCalibrationIntegration:
         short_result = scorer.calibrate(raw_score, short_query, None)  # type: ignore[arg-type]
         long_result = scorer.calibrate(raw_score, long_query, None)  # type: ignore[arg-type]
 
-        # Different lengths should produce different calibrated scores
         assert short_result != long_result
-        # Short should use short_cal, long should use long_cal
         assert abs(short_result - short_cal.predict(0.7)) < 1e-9
         assert abs(long_result - long_cal.predict(0.7)) < 1e-9
 
@@ -243,14 +241,12 @@ class TestGeoPackWithScoringModel:
         assert scorer.confidence_band is not None
 
     def test_geo_scorer_model_takes_precedence_in_score(self):
-        """When model is set, score() uses model, not heuristic."""
         from resolvekit.packs.geo.features import GeoFeaturesV1
 
-        # Model with strong positive bias toward 1.0
         model = LogisticScoringModel(
             feature_names=GEO_FEATURE_NAMES,
             weights=[0.0] * len(GEO_FEATURE_NAMES),
-            bias=10.0,  # very high -> predict ~1.0
+            bias=10.0,
             domain="geo",
             fit_n_samples=10,
         )
