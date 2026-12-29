@@ -5,7 +5,7 @@ Coverage:
 - resolve(to="name:es") → localized name string
 - bulk(to="name:fr") → series of localized names
 - EntityRecord.to("name:fr") → localized name string
-- Per-entity miss: valid grammar, entity lacks that lang → None (not raise)
+- Per-entity miss: resolve raises, bulk and EntityRecord.to() give None
 - Malformed grammar via resolve: resolve(to="name:") → UnknownOutputError
 - Malformed grammar via entity.to(): entity.to("name:") → UnknownOutputError
 - Per-call list: resolve/bulk(to=["iso3","name"]) → fallback chain
@@ -96,11 +96,11 @@ class TestResolveNameGrammarPerCall:
         result = r_geo.resolve("zzz_not_a_place_xyzzy", to="name:fr")
         assert result is None
 
-    def test_entity_lacks_lang_returns_none(self, r_geo: Resolver) -> None:
-        """Per-entity miss: entity lacks the requested lang → None, not raise."""
+    def test_entity_lacks_lang_raises(self, r_geo: Resolver) -> None:
+        """An entity without a name in the language raises, as a list does."""
         # Use an unlikely lang code that the data won't have.
-        result = r_geo.resolve("Germany", to="name:tlh")
-        assert result is None
+        with pytest.raises(OutputMissingError):
+            r_geo.resolve("Germany", to="name:tlh")
 
 
 # ---------------------------------------------------------------------------

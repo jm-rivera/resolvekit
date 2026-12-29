@@ -54,6 +54,56 @@ def test_rebuild_uses_ordered_overlays_and_bound_data() -> None:
         assert rebuilt.resolve_id("Moonlight") == "company/0028"
 
 
+def test_recipe_maps_code_columns_as_the_methods_do() -> None:
+    spec = ResolverSpec(
+        records=_company_source(codes={"reg": "registry_no"}),
+        overlays=[
+            Overlay(
+                "updates",
+                link_on=["reg"],
+                columns={"reg": "old_no", "nickname": "known_as"},
+                add_codes={"sku": "new_sku"},
+                add_aliases="nickname",
+                cache=False,
+            )
+        ],
+        warm=False,
+    )
+    spec = ResolverSpec.model_validate_json(spec.model_dump_json())
+    companies = [{"key": "0017", "name": "Lunar Supply", "registry_no": "R17"}]
+    update = {"old_no": "R17", "new_sku": "S17", "known_as": "Bluebird"}
+
+    with Resolver.from_spec(
+        spec, inputs={"companies": companies, "updates": [update]}
+    ) as resolver:
+        assert resolver.resolve("Bluebird", to="reg") == "R17"
+        assert resolver.resolve("Bluebird", to="sku") == "S17"
+
+    for column in update:
+        partial = {key: value for key, value in update.items() if key != column}
+        with pytest.raises(ValueError, match=f"missing column '{column}'"):
+            Resolver.from_spec(
+                spec, inputs={"companies": companies, "updates": [partial]}
+            )
+
+
+@pytest.mark.parametrize(
+    ("declaration", "options", "field", "key"),
+    [
+        (RecordSource, {"name": "name", "codes": {"reg": " "}}, "codes", "reg"),
+        (Overlay, {"link_on": ["reg"], "add_codes": {"sku": 1}}, "add_codes", "sku"),
+        (Overlay, {"link_on": ["reg"], "columns": {"reg": ""}}, "columns", "reg"),
+    ],
+)
+def test_recipe_mapping_errors_name_the_bad_entry(
+    declaration: type, options: dict, field: str, key: str
+) -> None:
+    with pytest.raises(ValidationError) as caught:
+        declaration("table", **options)
+    locations = [error["loc"] for error in caught.value.errors()]
+    assert any(loc[0] == field and loc[-1] == key for loc in locations)
+
+
 def test_invalid_bindings_precede_any_base_open_or_rows() -> None:
     spec = ResolverSpec(
         records=_company_source(), overlays=[Overlay("other", link_on=["name"])]

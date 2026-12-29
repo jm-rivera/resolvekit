@@ -71,7 +71,7 @@ The pipeline runs several sources in order and merges the results before scoring
 
 Only names that your context allows count, and in `snap()` only those of the candidates. `"GEORGIA"` with `country="US"` is the state, because the country is out of scope. A place keeps its name against an organization or custom entity in two cases: you gave the place that name as an alias, or `min_tier` or `prefer_types` does not accept the other match. `prefer_types="geo.city"` reads `"IRENA"` as the town.
 
-An acronym that is missing from the loaded data can therefore match a town: with city data, `"SWIFT"` resolves to the town of Swift. When a column holds one kind of name, say so. Pass `entity_types` with organization types, or `domain="org"` on a resolver with explicit routing, to leave places out. Pass `entity_types` with place types to accept a name at every level you list, including admin3 to admin5, and names typed without their accents.
+An acronym that is missing from the loaded data can therefore match a town: with city data, `"SWIFT"` resolves to the town of Swift. When a column holds one kind of name, say so. Pass `entity_types` with organization types, or `domain="org"`, to leave places out. Pass `entity_types` with place types to accept a name at every level you list, including admin3 to admin5, and names typed without their accents.
 
 **Unaccented names** — for places, when no stored name equals the input, compares it with the accented names after removing accents from both. `"Turkiye"` finds `"Türkiye"` and `"Lodz"` finds `"Łódź"`. The match tier is `fuzzy`, and the result has `is_spelling_correction=True`, as for a corrected typo. A missing accent does not count as a wrong letter, so names of any length above three letters are accepted. All forms of an apostrophe count as the same character, and so do all forms of a dash. A name that differs from the input only in these is not marked as a correction. Inputs of three letters or fewer are left out, because they read as codes. `warm()` reads the accented names from the data. Otherwise the first query that is not an exact match does, which takes a few seconds with every admin and city pack loaded and can overrun `timeout=`. This source is part of `FuzzyMatching()`.
 
@@ -130,16 +130,16 @@ Each candidate gets a feature vector, then a confidence score in `[0, 1]`.
 
 Features include: whether there was an exact code or name hit, edit-distance similarity, query length, candidate prominence (a pre-computed relevance weight in the data), retrieval rank, and others. The scorer combines these into a raw score and then applies calibration to produce the final confidence.
 
-Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). You'll see approximately:
+Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). For country names you'll see approximately:
 
 | Match tier | Typical confidence |
 |---|---|
 | `exact_code` | ~0.96 |
-| `exact_name` | ~0.93 |
-| `fts` (accent-stripped or partial) | ~0.84 |
-| `fuzzy` | varies; often 0.70–0.88 |
+| `exact_name` | ~0.94 |
+| `fts` (partial or reordered) | varies; often 0.76–0.93 |
+| `fuzzy` (one wrong letter) | varies; often 0.87–0.95 |
 
-These aren't guarantees — the scorer weights multiple features — but the ordering is stable: code matches score higher than name matches, which score higher than fuzzy matches.
+The scorer weights several features, so these values are not guaranteed. For one entity, a code usually scores above the correct name, and the correct name above a misspelling. A misspelling of one name can score above another name typed correctly.
 
 !!! info "Why"
     We calibrate confidence rather than leaving it as raw similarity so that scores for different query types can be compared. A raw rapidfuzz score of `0.90` for a three-character query is much weaker evidence than `0.90` for a fifteen-character query; calibration accounts for this.
@@ -193,7 +193,7 @@ result.candidates[0].entity_id     # country/BLR
 
 When two candidates have similar feature scores, a prominence difference in the data can tip the decision toward resolved. "Paris" without context would otherwise tie or produce ambiguity between Paris, France and Paris, Texas; with the remote geo data loaded (admin1 through cities), the city-level prominence score — derived from Data Commons population counts — gives Paris, France a gap wide enough to resolve cleanly.
 
-This only affects cases where one candidate is substantially more prominent than the rest. Genuinely evenly-matched names — "Congo" (two countries of similar size), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
+This only affects cases where one candidate is substantially more prominent than the rest. Names whose candidates still score close together — "Congo" (two countries, at 0.941 and 0.934), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
 
 - **Dominant entity beats obscure peers** — bare "Paris" resolves to Paris, France with remote geo data; bare "Sudan" resolves to the country, not Sudan, Texas (even with bundled data).
 - **Genuinely ambiguous names stay `AMBIGUOUS`** — prominence doesn't force a wrong answer; it only resolves when the gap is real.
@@ -220,7 +220,7 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 93.3%
+Confidence: 95.5%
 Reasons: exact_name_match
 Pack: geo
 Match Tier: exact_name
@@ -243,7 +243,9 @@ Match Details:
     - very close edit-distance match
 ```
 
-`"United States"` resolves at 93.3% via `exact_name` rather than ~96% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+
+If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
 
 Verbosity levels are `"minimal"` (status + entity_id + confidence), `"standard"` (adds sources, features, and alternatives), and `"full"` (adds trace events and timing).
 
@@ -260,7 +262,7 @@ This makes resolvekit suitable for reproducible pipelines: the same CSV processe
 ??? abstract "Under the hood"
     The pipeline is implemented in `resolvekit.core.engine`. `PipelineRunner` orchestrates candidate generation, constraint application, feature extraction, and scoring. `ThresholdDecisionPolicy` implements the threshold + gap decision. The scorer gives each pack's candidates a score. For geographic data, coefficients fitted on labelled resolution outcomes put it on its final scale.
 
-    The multi-pack `Resolver` (returned by `Resolver.auto()`) runs each domain pack's pipeline independently and merges results before returning. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins.
+    The multi-pack `Resolver` (returned by `Resolver.auto()`) runs each domain pack's pipeline independently and merges results before returning. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins. If the pipeline of any pack that ran fails, the merged result has the status `error` and the reasons of the failed pack, because that pack could have held a better match.
 
 ## parse() and the same pipeline
 

@@ -150,7 +150,7 @@ rk.bulk(values={"hq": "France", "branch": "France", "other": "Germany"}, to="iso
 # {'hq': 'FRA', 'branch': 'FRA', 'other': 'DEU'}
 ```
 
-`crosswalk=` works here too.
+`crosswalk=` works here too, and in the pandas and polars accessors.
 
 ## Verify it worked
 

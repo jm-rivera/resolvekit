@@ -309,7 +309,6 @@ class TestAugmentedResolverSurfaces:
     def test_parse_finds_base_names_and_overlay_aliases(
         self, augmented: Resolver, entity_types: frozenset[str] | None
     ) -> None:
-        pytest.importorskip("ahocorasick_rs")
         context = ResolutionContext(entity_types=entity_types) if entity_types else None
         result = augmented.parse("Ujerumani and Brazil", context=context)
         assert [e.entity_id for e in result.entities] == ["geo/DEU", "geo/BRA"]

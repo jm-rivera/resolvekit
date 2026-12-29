@@ -203,6 +203,14 @@ class ResolverBackend(Protocol):
         """Return all code systems available across loaded stores."""
         ...
 
+    @property
+    def available_attributes(self) -> frozenset[str]:
+        """Return all attribute names in the loaded stores.
+
+        The first read may scan every entity. Implementations keep the answer.
+        """
+        ...
+
     def get_reverse_relations(
         self,
         *,
@@ -295,7 +303,7 @@ class ResolverBackend(Protocol):
         ...
 
     def store_for_domain(self, domain: str) -> EntityStore:
-        """Return the EntityStore for the given domain.
+        """Return the EntityStore whose domain pack ID equals *domain*.
 
         Raises:
             ValueError: If no store is found for the given domain.

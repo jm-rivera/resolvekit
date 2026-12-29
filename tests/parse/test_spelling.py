@@ -25,8 +25,6 @@ from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.core.parse.result import ParseResult
 from resolvekit.core.registry.parsing import parse_policy_for
 
-pytest.importorskip("ahocorasick_rs")
-
 NEAR_MISS_WORDS = ("chifre", "australe", "malaria", "standards", "vienna")
 
 

@@ -249,19 +249,6 @@ def _domain_availability(
     return facts
 
 
-def _apply_threshold(domain: str, pack: DomainPack, threshold: float) -> None:
-    """Set the declared floor on a pack that owns its other matching rules."""
-    from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-
-    policy = pack.decision_policy
-    if not isinstance(policy, ThresholdDecisionPolicy):
-        raise ValueError(
-            f"Domain {domain!r} has no decision policy that accepts a "
-            "ConfidenceThreshold"
-        )
-    policy.confidence_threshold = threshold
-
-
 def _factories(domains: dict[str, _DomainStores]) -> dict[str, type]:
     return {
         key: factory
@@ -275,7 +262,6 @@ def _create_pack_instances(
     *,
     factories: dict[str, type] | None = None,
     compiled: CompiledCapabilities | None = None,
-    apply_threshold: bool = True,
     artifacts: list[ArtifactUse] | None = None,
 ) -> tuple[
     dict[str, DomainPack], dict[str, NormalizationProfile], dict[str, Normalizer]
@@ -300,8 +286,6 @@ def _create_pack_instances(
                 artifacts.extend(used)
         else:
             pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
-            if apply_threshold and plan is not None and plan.threshold is not None:
-                _apply_threshold(pack_id, pack, plan.threshold)
         _validate_feature_schema(pack, loaded)
         available_packs[pack_id] = pack
 

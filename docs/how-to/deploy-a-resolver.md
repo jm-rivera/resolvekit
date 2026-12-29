@@ -83,7 +83,20 @@ Set `RESOLVEKIT_KEY_DIR` if the service cannot write a private file to its home 
 | Keep the verified selection for later opens | `resolver.snapshot()` and `snapshot.open()` |
 | Transfer that selection to another machine | `snapshot.export(path)` and `Resolver.from_bundle(path)` |
 
-Fingerprinting and snapshot capture can read the catalogue files. A resolver whose data changed after opening or whose effective implementation cannot be verified raises `FingerprintError`. A fingerprint identifies an effective resolver. Query context, dates, and benchmark conditions belong with the evaluation results for each run.
+Fingerprinting and snapshot capture can read the catalogue files. A resolver whose data changed after opening or whose effective implementation cannot be verified raises `FingerprintError`.
+
+A function or class of your own cannot be inspected, so these resolvers have no fingerprint and no snapshot:
+
+| Resolver with | Use instead |
+| --- | --- |
+| A `Matcher` without a `version` | `Matcher(..., version=...)` |
+| A domain pack of your own | `Resolver.from_records()` for the data, and a `Matcher` with a version for the rules |
+| A normalizer class of your own | Text changed before the call |
+| A `SentinelBlocklist` subclass | `SentinelBlocklist(extra=...)` or `SentinelBlocklist(replace=...)` |
+| A trace sink passed as `trace=` | `trace=True` |
+| A `Resolver` subclass that replaces a method | A class that holds a resolver |
+
+A fingerprint identifies an effective resolver. Query context, dates, and benchmark conditions belong with the evaluation results for each run.
 
 
 ## Local dictionary cache

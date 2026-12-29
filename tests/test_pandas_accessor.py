@@ -147,6 +147,16 @@ def test_resolve_on_error_null_returns_none_rows():
         s.resolvekit.resolve(to="iso3", from_system="bad_sys", on_error="null")
 
 
+def test_accessor_passes_the_crosswalk():
+    import resolvekit.pandas  # noqa: F401
+    from resolvekit import Crosswalk
+
+    column = pd.Series(["Reviewed", "France"])
+    crosswalk = Crosswalk.from_dict({"Reviewed": "country/PER"})
+    for call in (column.resolvekit.resolve, column.resolvekit.bulk):
+        assert call(to="iso3", crosswalk=crosswalk).tolist() == ["PER", "FRA"]
+
+
 def test_bulk_on_error_default_is_raise():
     """bulk() must default on_error='raise', not 'null'."""
     import resolvekit.pandas  # noqa: F401

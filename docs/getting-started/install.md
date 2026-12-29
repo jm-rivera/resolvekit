@@ -26,21 +26,22 @@ Install an integration extra when you need it:
 |---|---|
 | `resolvekit[pandas]` | `pandas` — enables `rk.bulk()` with a `Series` input |
 | `resolvekit[polars]` | `polars` — enables `rk.bulk()` with a Polars `Series` input |
-| `resolvekit[parsing]` | `ahocorasick_rs` — required for `rk.parse()` and `rk.parse_bulk()` |
 
 === "uv"
 
     ```bash
-    uv add 'resolvekit[parsing]'
+    uv add 'resolvekit[pandas]'
     ```
 
 === "pip"
 
     ```bash
-    pip install 'resolvekit[parsing]'
+    pip install 'resolvekit[pandas]'
     ```
 
 You can combine extras: `uv add "resolvekit[pandas,polars]"` (or `pip install "resolvekit[pandas,polars]"`).
+
+`rk.parse()` and `rk.parse_bulk()` need no extra. `resolvekit[parsing]` is still accepted and installs nothing.
 
 ## What's bundled vs what's remote
 

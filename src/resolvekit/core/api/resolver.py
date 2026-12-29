@@ -12,7 +12,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
 from datetime import date
-from functools import cached_property, partial
+from functools import cached_property, partial, wraps
 from inspect import getattr_static
 from pathlib import Path
 from types import EllipsisType
@@ -41,10 +41,10 @@ if TYPE_CHECKING:
 
 from resolvekit.capabilities import (
     Capability,
-    ConfidenceThreshold,
     DefaultMatching,
     Matcher,
     ResolverProfile,
+    ResolverSettings,
 )
 from resolvekit.capabilities._compiler import (
     BoundMatcher,
@@ -70,9 +70,11 @@ from resolvekit.core.api.loading import (
 )
 from resolvekit.core.api.output_spec import (
     OutputSpec,
-    apply_resolved_output,
+    apply_output,
+    apply_target,
     check_on_missing,
     compile_output_spec,
+    resolved_entity,
 )
 from resolvekit.core.api.query.codes import (
     CodeLookup,
@@ -102,6 +104,7 @@ from resolvekit.core.api.resolver_spec import (
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.catalogue.options import (
+    THRESHOLD_REPLACEMENT,
     MatchingOptions,
     OpenOptions,
     check_timeout,
@@ -254,21 +257,33 @@ if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_reset_resolvers_after_fork)
 
 
-def _matching_options(
-    capabilities: Sequence[Capability] | _Unset,
-    threshold: float | None | _Unset,
-) -> MatchingOptions:
-    """Freeze caller-owned sequences before discovery, row iteration or callbacks."""
-    if not isinstance(capabilities, _Unset):
-        if not isinstance(threshold, _Unset):
-            raise ValueError(
-                "Use ConfidenceThreshold in capabilities instead of confidence_threshold"
-            )
-        return {"capabilities": freeze_capabilities(capabilities)}
-    if not isinstance(threshold, _Unset) and threshold is not None:
-        _validate_confidence_threshold(threshold)
-        return {"confidence_threshold": threshold}
-    return {"confidence_threshold": None}
+def _matching_options(capabilities: Sequence[Capability] | _Unset) -> MatchingOptions:
+    """Freeze caller-owned sequences before discovery, row iteration or callbacks.
+
+    Omitted capabilities stay omitted, so a subclass constructor's default applies.
+    """
+    if isinstance(capabilities, _Unset):
+        return {}
+    return {"capabilities": freeze_capabilities(capabilities)}
+
+
+def _refuse_confidence_threshold[**P, T](
+    replacement: str,
+) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Name the replacement for the removed ``confidence_threshold`` argument."""
+
+    def decorate(constructor: Callable[P, T]) -> Callable[P, T]:
+        @wraps(constructor)
+        def checked(*args: P.args, **kwargs: P.kwargs) -> T:
+            if "confidence_threshold" in kwargs:
+                raise TypeError(
+                    f"there is no confidence_threshold argument; {replacement}"
+                )
+            return constructor(*args, **kwargs)
+
+        return checked
+
+    return decorate
 
 
 class Resolver:
@@ -297,6 +312,7 @@ class Resolver:
         result = resolver.resolve("US")
     """
 
+    @_refuse_confidence_threshold("set it on the decision policy of the runner")
     def __init__(
         self,
         runner: ResolverBackend,
@@ -310,7 +326,6 @@ class Resolver:
         cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
-        confidence_threshold: float | None = None,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -352,20 +367,6 @@ class Resolver:
                 ``timeout=`` overrides this value.  ``None`` means no limit.
                 Any other value must be positive and finite.
                 ``parse()`` and ``parse_bulk()`` do not use it.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query.  The default (``None``) uses each pack's
-                built-in threshold (0.70 with calibration, higher for heuristic
-                packs).  Set a lower value (e.g. ``0.55``) to accept more
-                results; set a higher value (e.g. ``0.85``) to be stricter.
-
-                A NO_MATCH result caused by a score below this threshold carries
-                ``result.confidence`` equal to the top candidate's calibrated
-                score, letting callers distinguish a near-miss (e.g.
-                ``confidence=0.66``) from a true no-candidate (``confidence=None``).
-
-                Applies at construction time to all loaded packs.  Use the
-                ``from_modules``/``from_datapacks``/``auto`` class methods to
-                pass this option via their matching keyword argument.
             sentinel_blocklist: Set of normalized forms that are treated as
                 placeholder / junk input and returned as NO_MATCH without
                 consulting the pipeline.  Defaults to
@@ -436,12 +437,8 @@ class Resolver:
             else default_to,
             on_missing=on_missing,
             warm=warm,
-            confidence_threshold=confidence_threshold,
         )
         self._default_timeout = self._options.default_timeout
-        # Apply confidence_threshold override to all loaded pack decision policies.
-        if confidence_threshold is not None:
-            self._apply_confidence_threshold_override(confidence_threshold)
         self._call_lock = threading.Lock()
         self._warm_lock = threading.RLock()
         self._active_calls = 0
@@ -465,7 +462,6 @@ class Resolver:
             normalizer=self._normalizer,
             pack_normalizers=self._pack_normalizers,
             max_query_length=max_query_length,
-            routing_mode=routing_mode,
             default_context=_DEFAULT_CONTEXT,
         )
         self._code_lookup = CodeLookup(runner=runner)
@@ -480,13 +476,11 @@ class Resolver:
             max_query_length=max_query_length,
         )
 
-        # Compile only after the loaded code systems are available.
+        # Compile only after the loaded names are available.
         target = self._options.default_to
         self._output_spec: OutputSpec | None = (
-            compile_output_spec(
-                list(target) if isinstance(target, tuple) else target,
-                on_missing,
-                known_systems=self.code_systems(),
+            self._compile_output(
+                list(target) if isinstance(target, tuple) else target, on_missing
             )
             if target is not None
             else None
@@ -602,27 +596,6 @@ class Resolver:
         threading.Thread(
             target=_warm_runner, name="resolvekit-warm", daemon=True
         ).start()
-
-    def _apply_confidence_threshold_override(self, value: float) -> None:
-        """Set confidence_threshold on every pack's decision policy.
-
-        Applies to single-pack (``PipelineRunner``) and multi-pack
-        (``MultiPackRunner``) backends via the runner's own method.
-        Decision policies that are ``ThresholdDecisionPolicy`` instances are
-        updated; others are silently skipped.
-
-        Emits a warning when zero policies are found — this means the caller's
-        ``confidence_threshold`` argument was silently ignored, which is almost
-        always a misconfiguration (wrong runner type or no loaded packs).
-        """
-        _apply = getattr(self._runner, "apply_confidence_threshold", None)
-        if not callable(_apply) or not _apply(threshold=value):
-            logger.warning(
-                "confidence_threshold=%.4f was passed but no ThresholdDecisionPolicy "
-                "was found on any runner — the override had no effect. "
-                "Check that the resolver was built with a compatible runner type.",
-                value,
-            )
 
     def close(self) -> None:
         """Release resources held by the resolver.
@@ -740,6 +713,7 @@ class Resolver:
         context: ResolutionContext | None = None,
         allowed_identities: frozenset[tuple[str | None, str]] | None = None,
         with_records: bool = True,
+        deadline: float | None = None,
     ) -> list[CandidateSummary]:
         """Search for ``diagnostics.search`` and ``snap``."""
         from resolvekit.core.api.search.ranked import ranked_search
@@ -753,6 +727,7 @@ class Resolver:
             context=context,
             allowed_identities=allowed_identities,
             with_records=with_records,
+            deadline=deadline,
         )
 
     def _resolve_label(
@@ -762,6 +737,7 @@ class Resolver:
         context: ResolutionContext | None = None,
         timeout: float | None = None,
         normalized_domain: frozenset[str] | None = None,
+        deadline: float | None = None,
     ) -> ResolutionResult:
         """Resolve a nested label using the outer operation's admission.
 
@@ -778,8 +754,11 @@ class Resolver:
             normalized_domain=normalized_domain,
             context=context,
             include_entity=False,
-            # An infinite budget overrides the default timeout.
-            timeout=None if timeout == math.inf else self._lookup_timeout(timeout),
+            # A deadline or an infinite budget overrides the default timeout.
+            timeout=None
+            if deadline is not None or timeout == math.inf
+            else self._lookup_timeout(timeout),
+            deadline=deadline,
             **options,
         )
 
@@ -1112,6 +1091,23 @@ class Resolver:
         """Return all code system names known to loaded packs."""
         return self._runner.available_code_systems
 
+    def _attribute_names(self) -> frozenset[str]:
+        """Return all attribute names in the loaded data.
+
+        The first call reads every entity's attributes, so callers ask only
+        about a name that they have not found elsewhere.
+        """
+        return self._runner.available_attributes
+
+    def _compile_output(self, output: str | list[str], on_missing: str) -> OutputSpec:
+        """Compile an output chain against the names in the loaded data."""
+        return compile_output_spec(
+            output,
+            on_missing,
+            known_systems=self.code_systems(),
+            known_attributes=self._attribute_names,
+        )
+
     def names(
         self, *, domain: str | list[str] | None = None
     ) -> Iterator[tuple[str, str]]:
@@ -1405,17 +1401,37 @@ class Resolver:
         """Frozen declarations, suitable for extending a selection on a variant."""
         if self._compiled is None:
             raise ValueError("An injected runner has no declared capabilities")
-        declarations = self._options.capabilities or (DefaultMatching(),)
-        if self._options.confidence_threshold is not None:
-            return (
-                *declarations,
-                ConfidenceThreshold(self._options.confidence_threshold),
-            )
-        return declarations
+        return self._options.capabilities or (DefaultMatching(),)
+
+    def _profile_settings(self) -> ResolverSettings:
+        """Describe the open options. The loader calls this once, on opening."""
+        options = self._options
+        normalizer = self._normalizer
+        blocklist = options.sentinel_blocklist
+        # A subclass can block by any rule, so only the built-in class is counted.
+        if blocklist is None:
+            size, default = 0, False
+        elif type(blocklist) is SentinelBlocklist:
+            size = len(blocklist._blocked)
+            default = blocklist._blocked == DEFAULT_BLOCKLIST._blocked
+        else:
+            size, default = None, False
+        return ResolverSettings(
+            routing_mode=options.routing_mode,
+            max_query_length=options.max_query_length,
+            default_timeout=options.default_timeout,
+            default_to=options.default_to,
+            on_missing=options.on_missing,
+            normalizer=normalizer._profile
+            if type(normalizer) is TextNormalizer
+            else type(normalizer).__name__,
+            blocklist_size=size,
+            default_blocklist=default,
+        )
 
     @property
     def profile(self) -> ResolverProfile:
-        """Show effective matching behaviour without loading additional indexes."""
+        """Show matching behaviour and settings without loading more indexes."""
         if self._profile is None:
             raise ValueError("An injected runner has no compiled profile")
         return self._profile
@@ -1447,25 +1463,15 @@ class Resolver:
 
         The sequence replaces the current selection. Use
         ``[*resolver.capabilities, extra]`` to keep the current declarations.
-        Passing back an unchanged legacy threshold selection also preserves
-        its compatibility with packs that only support default matching.
         Close the returned resolver explicitly or use it as a context manager.
         """
         with Operation(self), self._reserve_files():
             if not self._selection.bases or self._compiled is None:
                 raise ValueError("A variant requires a resolver loaded from data")
-            declarations = freeze_capabilities(capabilities)
-            options = self._open_options()
-            # A confidence_threshold= selection can also contain opaque packs.
-            # Reuse its permissive threshold when reopening that selection.
-            if not (
-                options.confidence_threshold is not None
-                and declarations == self.capabilities
-                and any(plan.opaque_default for plan in self._compiled.plans.values())
-            ):
-                options = replace(
-                    options, capabilities=declarations, confidence_threshold=None
-                )
+            options = replace(
+                self._open_options(),
+                capabilities=freeze_capabilities(capabilities),
+            )
             return self._reopen(self._selection, options)
 
     @classmethod
@@ -1507,7 +1513,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: Literal[False] = False,
     ) -> "Resolver": ...
 
@@ -1522,7 +1528,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: Literal[True],
     ) -> "dict[str, AugmentResult]": ...
 
@@ -1536,7 +1542,7 @@ class Resolver:
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
-        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        sentinel_blocklist: SentinelBlocklist | None | _Unset = UNSET,
         return_report: bool = False,
     ) -> "Resolver | dict[str, AugmentResult]":
         """Open a resolver from validated configuration or a mapping.
@@ -1544,9 +1550,9 @@ class Resolver:
         ``inputs`` supplies named tables for a record source or ordered overlays.
         ``matchers`` supplies the custom matchers that the recipe names, because a
         recipe does not hold their functions.
-        ``trace`` overrides the spec's trace setting when supplied. Pass a
-        custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
-        here and use ``sentinel_blocklist=None`` to disable the default blocklist.
+        ``trace`` and ``sentinel_blocklist`` override the spec's settings when
+        supplied. ``sentinel_blocklist=None`` disables the blocklist. Pass a custom
+        ``normalizer`` or ``sqlite_tuning`` here, because a recipe holds neither.
         The returned resolver owns its stores and supports context management.
 
         ``return_report=True`` returns an :class:`AugmentResult` for each overlay,
@@ -1576,7 +1582,9 @@ class Resolver:
             cache_size=spec.cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=spec.default_timeout,
-            sentinel_blocklist=sentinel_blocklist,
+            sentinel_blocklist=spec.sentinel_blocklist
+            if isinstance(sentinel_blocklist, _Unset)
+            else sentinel_blocklist,
             default_to=spec.default_to,
             on_missing=spec.on_missing,
             warm=spec.warm,
@@ -1621,6 +1629,7 @@ class Resolver:
         }
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_datapacks(
         cls,
         *,
@@ -1634,7 +1643,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1657,8 +1665,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1682,7 +1688,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            **_matching_options(capabilities, confidence_threshold),
+            **_matching_options(capabilities),
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to,
             on_missing=on_missing,
@@ -1690,6 +1696,7 @@ class Resolver:
         )
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_modules(
         cls,
         *,
@@ -1703,7 +1710,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1737,8 +1743,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1751,7 +1755,7 @@ class Resolver:
         Returns:
             Configured Resolver instance
         """
-        matching = _matching_options(capabilities, confidence_threshold)
+        matching = _matching_options(capabilities)
         if isinstance(default_to, list):
             default_to = default_to.copy()
         module_paths = _resolve_requested_module_paths(module_ids)
@@ -1774,6 +1778,7 @@ class Resolver:
         )
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def auto(
         cls,
         *,
@@ -1786,7 +1791,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1813,8 +1817,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1835,7 +1837,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            **_matching_options(capabilities, confidence_threshold),
+            **_matching_options(capabilities),
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to.copy()
             if isinstance(default_to, list)
@@ -1865,6 +1867,7 @@ class Resolver:
     )
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def lite(
         cls,
         *,
@@ -1877,7 +1880,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1921,8 +1923,6 @@ class Resolver:
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
             capabilities: Complete matching and decision selection. Omit for pack defaults.
-            confidence_threshold: Override the minimum calibrated score required
-                to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
             default_to: Default output code system or name variant (see
@@ -1935,7 +1935,7 @@ class Resolver:
         Returns:
             Configured Resolver instance
         """
-        matching = _matching_options(capabilities, confidence_threshold)
+        matching = _matching_options(capabilities)
         if isinstance(default_to, list):
             default_to = default_to.copy()
         ids = (
@@ -1974,6 +1974,8 @@ class Resolver:
     ) -> EntityRecord | None:
         """Look up a fully hydrated entity by text, ID, or code.
 
+        Pass ``text_or_id`` or one code-system kwarg, not both.
+
         Resolution order:
         1. If any code-system kwarg is set (``alpha_2``, ``iso2``, etc.),
            look up via that code system.
@@ -1996,8 +1998,8 @@ class Resolver:
             iso2: ISO 3166-1 alpha-2 code (alias for ``alpha_2``).
             iso3: ISO 3166-1 alpha-3 code (alias for ``alpha_3``).
             dcid: Data Commons ID.
-            domain: Optional domain filter. For an entity ID, it selects one
-                record when several domains hold the ID.
+            domain: Optional domain filter. A record from another domain is not
+                returned.
             **code_kwargs: Any other code system by name (e.g.
                 ``wikidata="Q30"``).
 
@@ -2005,7 +2007,11 @@ class Resolver:
             EntityRecord if found, None otherwise.
 
         Raises:
-            ValueError: If more than one code-system kwarg is provided.
+            ValueError: If more than one code-system kwarg is provided, or
+                both ``text_or_id`` and a code-system kwarg.
+            UnknownCodeSystemError: If no loaded pack has the code system of
+                the kwarg. A code that matches nothing returns ``None``.
+            UnknownDomainError: If ``domain`` names a domain that is not loaded.
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a free text failed, for example
                 because a custom matcher raised an error.
@@ -2305,9 +2311,7 @@ class Resolver:
         if domain is None and from_system is None:
             return None
         domains = _normalize_domain(domain)
-        self._query_preparer.validate_domains(
-            domains, explicit_system=from_system is not None
-        )
+        self._query_preparer.validate_domains(domains)
         self._code_lookup.validate_system(from_system)
         return domains
 
@@ -2550,6 +2554,11 @@ class Resolver:
             source=source,
         )
 
+    def _read_entity(self, pack_id: str | None, entity_id: str) -> EntityRecord | None:
+        """Read the record of a result whose caller did not ask for the entity."""
+        with Operation(self):
+            return self._code_lookup.get_entity(pack_id, entity_id)
+
     def _hydrate(
         self,
         result: ResolutionResult,
@@ -2748,6 +2757,7 @@ class Resolver:
                 Raises ``ValueError`` when combined with an explicit non-None
                 ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+                Only these are searched, whichever routing mode the resolver uses.
             context: Optional resolution context (as_of date, entity_types, etc.).
             from_system: Match only this exact code system. When omitted,
                 use the normal pack rules for the query, independent of output.
@@ -2755,7 +2765,9 @@ class Resolver:
                 :class:`EntityRecord`.  Defaults to ``False`` for
                 ``Resolver.resolve()`` to avoid per-call overhead.  When ``to``
                 is set (or a default spec is active), ``include_entity`` is forced
-                to ``True`` internally.
+                to ``True`` internally.  Without it, ``iso2``, ``iso3``,
+                ``name`` and ``flag`` of the result read the entity when used,
+                and raise ``ResolutionError`` once the resolver is closed.
             timeout: Maximum seconds to wait.  Falls back to
                 ``Resolver._default_timeout`` when ``None``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
@@ -2795,9 +2807,13 @@ class Resolver:
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
             ResolutionError: When pivoting and the lookup failed, for example by
                 timing out.
-            OutputMissingError: When a spec is active and the entity lacks the
-                requested output and ``on_missing="raise"`` (or ``"auto"`` scalar),
-                or when the entity has none of the names in a ``to=`` list.
+            OutputMissingError: When the match has no value for ``to=``, or none
+                for any name in a ``to=`` list. When ``to`` is omitted, the
+                resolver's ``on_missing`` policy decides.
+            UnknownCodeSystemError: When the match lacks ``to=`` and nothing
+                loaded has a code system or attribute of that name.
+            UnknownOutputError: When a ``to=`` list has such a name, or a
+                ``name:`` token is malformed.
             RuntimeError: If the resolver has been closed.
         """
         if to is ...:
@@ -2809,38 +2825,57 @@ class Resolver:
             to = None
         chain: OutputSpec | None = None
         if isinstance(to, list):
-            chain = compile_output_spec(
-                cast("list[str]", to), "auto", known_systems=self.code_systems()
-            )
+            chain = self._compile_output(cast("list[str]", to), "auto")
             to = UNSET
         pivoting = to is not None and (
             to is not UNSET or chain is not None or self._output_spec is not None
         )
         if to is not UNSET and to is not None:
             validate_pivot_target(to)
-        result = self._resolve_input(
-            text,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            include_entity=include_entity or pivoting,
-            timeout=timeout,
-            **self._match_rules(min_tier, prefer_types),
-        )
-        if from_system is not None and result._explicit_candidates:
-            raise code_collision_error(result._explicit_candidates)
-        if chain is not None and text is not None:
-            return cast(_ResolveValue, apply_resolved_output(result, spec=chain))
-        return self._resolve_output(result, text=text, to=to)
+        # An output that the match lacks is checked against the open stores.
+        with Operation(self):
+            result = self._resolve_input(
+                text,
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                include_entity=include_entity or pivoting,
+                timeout=timeout,
+                **self._match_rules(min_tier, prefer_types),
+            )
+            if from_system is not None and result._explicit_candidates:
+                raise code_collision_error(result._explicit_candidates)
+            if chain is not None and text is not None:
+                return self._apply_chain(result, chain)
+            return self._resolve_output(result, text=text, to=to)
+
+    @staticmethod
+    def _apply_chain(result: ResolutionResult, spec: OutputSpec) -> str | None:
+        """Return the output of a single lookup, or raise the lookup's error."""
+        entity = resolved_entity(result)
+        return None if entity is None else apply_output(entity, spec, scalar=True)
 
     def _resolve_output(
         self, result: ResolutionResult, *, text: object, to: _ResolveTarget
     ) -> _ResolveValue:
         """Finish a scalar decision after callers have captured any literal tie."""
-        if text is None or to is None or (to is UNSET and self._output_spec is None):
+        if text is None or to is None:
             return result
+        if to is UNSET:
+            spec = self._output_spec
+            return result if spec is None else self._apply_chain(result, spec)
+        entity = resolved_entity(result)
+        if entity is None:
+            return None
         return cast(
-            _ResolveValue, apply_resolved_output(result, to=to, spec=self._output_spec)
+            _ResolveValue,
+            apply_target(
+                entity,
+                cast("str | type[EntityRecord]", to),
+                scalar=True,
+                known_systems=self.code_systems(),
+                known_attributes=self._attribute_names,
+            ),
         )
 
     def resolve_id(
@@ -3132,6 +3167,7 @@ class Resolver:
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
     ) -> Any:
         """Resolve a collection of values in bulk using this resolver.
 
@@ -3141,8 +3177,9 @@ class Resolver:
         :func:`resolvekit.bulk` uses.
 
         Custom matchers are asked about all distinct texts first, in groups of
-        their ``batch_size``, and that time is not charged to a row. When one
-        fails, the rows of that group are errors and follow ``on_error``.
+        their ``batch_size``. That time counts towards ``timeout``, and not
+        towards the ``default_timeout`` of a row. When one fails, the rows of that
+        group are errors and follow ``on_error``.
 
         Args:
             values: Input collection — ``pd.Series``, ``pl.Series``,
@@ -3191,6 +3228,13 @@ class Resolver:
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
                 leaves ties unbroken.
                 Neither rule applies to values in the crosswalk.
+            timeout: Soft time budget in seconds, shared by all rows. Rows not
+                reached in time are errors with the reason ``timeout`` and follow
+                ``on_error``, so the default raises ``ResolutionError``. Rows
+                finished in time, repeats of them and crosswalk entries are kept.
+                Custom matchers are asked about all rows first, so if the budget
+                ends during those calls no row is matched. ``None`` gives each row the
+                resolver's ``default_timeout``, if it has one.
 
         Returns:
             Native shape when ``to`` is given or a default spec is active with
@@ -3212,6 +3256,7 @@ class Resolver:
             crosswalk=crosswalk,
             min_tier=min_tier,
             prefer_types=prefer_types,
+            timeout=timeout,
         )
 
     def parse(
@@ -3280,8 +3325,6 @@ class Resolver:
 
         Raises:
             RuntimeError: If the resolver has been closed.
-            ImportError: If ``ahocorasick_rs`` is not installed; install with
-                ``pip install 'resolvekit[parsing]'``.
             ValueError: If ``confidence_threshold`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -3467,8 +3510,6 @@ class Resolver:
         Raises:
             RuntimeError: If the resolver has been closed.
             TypeError: If ``values`` is an unsupported type.
-            ImportError: If ``ahocorasick_rs`` is not installed; install with
-                ``pip install 'resolvekit[parsing]'``.
             ValueError: If ``confidence_threshold`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -3495,6 +3536,7 @@ class Resolver:
         to: Any = UNSET,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> Any:
         """Return the closest match among *candidates*.
 
@@ -3514,7 +3556,8 @@ class Resolver:
                 *candidates*. A larger value accepts looser matches.
             to: Explicit pivot target.  ``UNSET`` (default) activates the
                 resolver's configured ``default_to`` spec when set.  ``None``
-                (explicit) forces entity_id (pre-spec behavior).
+                (explicit) forces entity_id (pre-spec behavior).  An output that
+                the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                 Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
@@ -3522,10 +3565,19 @@ class Resolver:
                 ``languages``, ``attributes`` (pack-specific escape hatch), and
                 ``as_of``. An empty dict is treated as no context. Unknown keys raise
                 ``UnknownContextKeyError`` listing the valid keys.
+            timeout: Time budget in seconds for the whole call, including the
+                candidate labels and the context. ``ResolutionError`` is raised when
+                it runs out. ``None`` gives each label and the country name in the
+                context the resolver's ``default_timeout``, if it has one, and does
+                not limit the search.
 
         Returns:
             The closest matching candidate, pivoted per the active output path,
             or ``None`` when no candidate is accepted.
+
+        Raises:
+            ResolutionError: If ``timeout`` runs out, or the lookup of a
+                candidate label fails.
         """
         with Operation(self):
             return self._snap_with_spec(
@@ -3536,6 +3588,7 @@ class Resolver:
                 to=to,
                 domain=domain,
                 context=context,
+                timeout=timeout,
             )
 
     # ------------------------------------------------------------------
@@ -3577,10 +3630,7 @@ class Resolver:
             raise code_collision_error(result._explicit_candidates)
         if as_result:
             return result
-        return cast(
-            "ResolutionResult | str | None",
-            apply_resolved_output(result, spec=spec),
-        )
+        return self._apply_chain(result, spec)
 
     def _bulk_with_spec(
         self,
@@ -3600,6 +3650,7 @@ class Resolver:
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
     ) -> Any:
         """Internal bulk dispatch wiring spec + on_missing inherit/override.
 
@@ -3611,10 +3662,8 @@ class Resolver:
             from resolvekit.core.api.bulk import _bulk_dispatch
 
             if isinstance(to, list):
-                spec = compile_output_spec(
-                    to,
-                    "auto" if on_missing is UNSET else on_missing,
-                    known_systems=self.code_systems(),
+                spec = self._compile_output(
+                    to, "auto" if on_missing is UNSET else on_missing
                 )
                 to = UNSET
 
@@ -3645,6 +3694,7 @@ class Resolver:
                 ask_matchers=partial(self._ask_matchers, suggestions=min_tier is None)
                 if from_system is None and self._resolve_flow.matchers is not None
                 else None,
+                timeout=timeout,
                 **self._match_rules(min_tier, prefer_types),
             )
 
@@ -3658,33 +3708,43 @@ class Resolver:
         to: Any = UNSET,
         domain: str | list[str] | None = None,
         context: "ResolutionContext | dict[str, Any] | None" = None,
+        timeout: float | None = None,
     ) -> Any:
         """Internal snap dispatch threading output_spec."""
         from resolvekit.core.api.search.snap import _snap_dispatch
 
-        context = coerce_context(context, resolver=self)
-        candidates = list(candidates)
-        if (
-            candidates
-            and isinstance(query, str)
-            and self._warn_unmatchable_context(
-                context, query, deadline=self._deadline(None)
-            )
-            and context
-            and context.parent_ids
-        ):
-            self._warn_parent_terms(context.parent_ids)
+        deadline = self._deadline(timeout) if timeout is not None else None
+        try:
+            context = coerce_context(context, resolver=self, deadline=deadline)
+            candidates = list(candidates)
+            if (
+                candidates
+                and isinstance(query, str)
+                and self._warn_unmatchable_context(
+                    context,
+                    query,
+                    deadline=self._deadline(None) if deadline is None else deadline,
+                )
+                and context
+                and context.parent_ids
+            ):
+                self._warn_parent_terms(context.parent_ids)
 
-        return _snap_dispatch(
-            resolver=self,
-            query=query,
-            candidates=candidates,
-            max_distance=max_distance,
-            to=to,
-            domain=domain,
-            context=context,
-            output_spec=spec,
-        )
+            return _snap_dispatch(
+                resolver=self,
+                query=query,
+                candidates=candidates,
+                max_distance=max_distance,
+                to=to,
+                domain=domain,
+                context=context,
+                output_spec=spec,
+                deadline=deadline,
+            )
+        except TimeoutError:
+            if deadline is None:
+                raise
+            raise _resolution_error(query, _TIMEOUT_RESULT) from None
 
     def to(
         self,
@@ -3698,8 +3758,9 @@ class Resolver:
         output spec; ``resolve_id`` always returns entity_id (unaffected).
 
         Args:
-            output: Code system or name variant, or a fallback chain list
-                (e.g. ``"iso3"`` or ``["iso3", "name"]``).
+            output: Code system, attribute or name variant, or a fallback chain
+                list (e.g. ``"iso3"`` or ``["iso3", "name"]``). The view returns
+                every value as text.
             on_missing: Miss policy — ``"auto"`` (default), ``"raise"``, or
                 ``"null"``.  See ``Resolver.__init__`` for semantics.
 
@@ -3712,9 +3773,7 @@ class Resolver:
 
         return OutputView(
             _resolver=self,
-            _spec=compile_output_spec(
-                output, on_missing, known_systems=self.code_systems()
-            ),
+            _spec=self._compile_output(output, on_missing),
         )
 
     def _describe_lookup(
@@ -3836,11 +3895,8 @@ class Resolver:
     def store_for_domain(self, domain: str) -> "EntityStore":
         """Return the EntityStore backing this resolver for the given domain.
 
-        Looks up the store by exact domain key first, then by prefix match
-        (e.g. ``"geo"`` matches a pack registered as ``"geo_v2"``).
-
         Args:
-            domain: Domain pack ID (e.g. ``"geo"`` or ``"org"``).
+            domain: Exact domain pack ID (e.g. ``"geo"`` or ``"org"``).
 
         Returns:
             The :class:`~resolvekit.core.store.EntityStore` for that domain.
@@ -3855,6 +3911,7 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
+    @_refuse_confidence_threshold(f"use {THRESHOLD_REPLACEMENT}")
     def from_records(
         cls,
         data: Any,
@@ -3870,7 +3927,6 @@ class Resolver:
         cache: bool = True,
         warm: bool = True,
         capabilities: Sequence[Capability] | _Unset = UNSET,
-        confidence_threshold: float | None | _Unset = UNSET,
         **resolver_kwargs: Any,
     ) -> "Resolver":
         """Stand up a standalone resolver from user-supplied records.
@@ -3914,7 +3970,7 @@ class Resolver:
                 ``Resolver.__init__`` for full docs).
             **resolver_kwargs: Forwarded verbatim to
                 :meth:`from_datapacks` (e.g. ``routing_mode``,
-                ``confidence_threshold``).
+                ``default_timeout``).
 
         Note:
             ``from_records`` does not accept a ``columns=`` shorthand (unlike
@@ -3940,13 +3996,7 @@ class Resolver:
         target = resolver_kwargs.get("default_to")
         if isinstance(target, list):
             resolver_kwargs["default_to"] = target.copy()
-        matching: MatchingOptions = _matching_options(
-            capabilities, confidence_threshold
-        )
-        if isinstance(confidence_threshold, _Unset) and isinstance(
-            capabilities, _Unset
-        ):
-            matching = {}  # Preserve subclass defaults on legacy from_records calls.
+        matching = _matching_options(capabilities)
         outcome = prepare_standalone_pack(
             data=data,
             domain=domain,
@@ -4075,6 +4125,9 @@ class Resolver:
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
+            ValueError: If the table lacks a column named in *add_codes*,
+                *add_aliases* or *add_attrs*, or one that *columns* maps to.
+                *columns* does not apply to *add_attrs*.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.
