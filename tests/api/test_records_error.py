@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from resolvekit import Resolver
 from resolvekit.errors import RecordsError
+from resolvekit.specs import RecordSource
 
 
 def _found(error: RecordsError) -> list[tuple[int, str | None, str]]:
@@ -80,6 +83,35 @@ def test_the_records_that_are_not_reported_make_a_table() -> None:
     kept = [row for index, row in enumerate(rows) if index not in reported]
     with Resolver.from_records(kept, **options) as own:
         assert own.resolve("Aster", to="name") == "Aster"
+
+
+def test_a_csv_row_with_more_cells_than_the_header_is_reported(
+    base: Resolver, tmp_path: Path
+) -> None:
+    path = tmp_path / "firms.csv"
+    path.write_text("label,city\nAster,Bonn,\nBirch, Ltd,Lyon\nCedar\nElm,Kyiv,,x\n")
+    recipe = {"sources": [RecordSource("firms", name="label", cache=False)]}
+    for load in (
+        lambda: base.augment(
+            path, link_on=["name"], columns={"name": "label"}, cache=False
+        ),
+        lambda: Resolver.from_records(path, name="label", attrs="rest", cache=False),
+        lambda: Resolver.from_records(path, name="label", attrs=["city"], cache=False),
+        lambda: Resolver.from_spec(recipe, inputs={"firms": path}),
+    ):
+        with pytest.raises(RecordsError) as caught:
+            load()
+        assert _found(caught.value) == [
+            (1, None, "invalid_value"),
+            (3, None, "invalid_value"),
+        ]
+    assert caught.value.table == "firms"
+    path.write_text('label,city\nAster,Bonn,\n"Birch, Ltd",Lyon\nCedar\n')
+    with Resolver.from_records(path, name="label", attrs="rest", cache=False) as own:
+        assert own.bulk(values=["Aster", "Birch, Ltd"], to="city") == ["Bonn", "Lyon"]
+    path.write_text("")
+    with Resolver.from_records(path, name="label", cache=False) as empty:
+        assert empty.resolve("Aster", to="name") is None
 
 
 def test_an_unreadable_id_keeps_its_row() -> None:

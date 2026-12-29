@@ -3669,7 +3669,8 @@ class Resolver:
 
         Raises:
             RecordsError: If records have no name, a repeated ID, or a value
-                that cannot be stored. It lists all of them.
+                that cannot be stored. It lists all of them. Also if a CSV row
+                has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
@@ -3804,7 +3805,8 @@ class Resolver:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
                 ID of a loaded one, or give one new entity names, codes or
-                attributes that would be lost. It lists all of them.
+                attributes that would be lost. It lists all of them. Also if a
+                CSV row has more filled cells than the header.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
