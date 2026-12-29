@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import math
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
@@ -16,28 +15,26 @@ from pydantic import (
     ConfigDict,
     Field,
     GetCoreSchemaHandler,
+    PlainSerializer,
     PydanticUserError,
     TypeAdapter,
     ValidatorFunctionWrapHandler,
     WrapValidator,
 )
-from pydantic_core import CoreSchema
+from pydantic_core import CoreSchema, PydanticSerializationError
 
 # typing.get_type_hints(Question) reads this name.
 from resolvekit.core.model.entity import EntityRecord
 from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import CandidateSummary
 from resolvekit.core.renamed import reject_renamed_types
-
-_logger = logging.getLogger(__name__)
 
 
 class Capability:
     """Something a resolver does when it matches a text.
 
     The built-in capabilities are declarations that the resolver compiles. To write
-    your own, subclass this class and override :meth:`match`, :meth:`search`,
-    :meth:`rerank`, or several of them. Make a subclass with settings a frozen
+    your own, subclass this class and override :meth:`match`, :meth:`search`
+    or both. Make a subclass with settings a frozen
     dataclass. Its fields are the settings, which a recipe saves and
     ``Resolver.profile`` shows.
 
@@ -104,7 +101,7 @@ class Capability:
 
         The resolver asks about every text. An answer beats an inexact built-in
         match. If the text is also a stored name or code of another entity, the
-        result is ambiguous, unless the answer ``overrides``.
+        result is ambiguous, unless the class sets ``overrides_stored``.
         """
         return None
 
@@ -113,18 +110,6 @@ class Capability:
 
         The resolver asks about the texts that are no stored name or code and that
         no :meth:`match` settled.
-        """
-        return None
-
-    def rerank(
-        self, question: Question, /
-    ) -> Sequence[Candidate] | Reject | Fail | None:
-        """Judge the candidates that the matching found.
-
-        The resolver asks about the texts that have candidates and that no stored
-        name, code or :meth:`match` settles. ``question.candidates`` holds them. An
-        accepted candidate replaces the result so far. ``Reject()`` says that none
-        of the candidates is right.
         """
         return None
 
@@ -139,12 +124,6 @@ class Capability:
     ) -> Mapping[Question, Sequence[Candidate] | Fail | None]:
         """Answer many questions at once. The default calls :meth:`search` for each."""
         return _each(self.search, questions)
-
-    def rerank_bulk(
-        self, questions: Sequence[Question], /
-    ) -> Mapping[Question, Sequence[Candidate] | Reject | Fail | None]:
-        """Answer many questions at once. The default calls :meth:`rerank` for each."""
-        return _each(self.rerank, questions)
 
     @classmethod
     def __get_pydantic_core_schema__(
@@ -170,8 +149,7 @@ def _each[T](
         try:
             answers[question] = method(question)
         except Exception as error:  # The method is the user's code.
-            _logger.warning("A capability failed on one text", exc_info=True)
-            answers[question] = Fail(type(error).__name__)
+            answers[question] = Raised(type(error).__name__, error)
     return answers
 
 
@@ -215,7 +193,7 @@ class DefaultMatching(Capability):
     )
 
 
-def _unit_interval(value: float | None, name: str) -> float:
+def _unit_interval(value: float, name: str) -> float:
     """Return a number from 0 to 1 as a plain float, or raise ``ValueError``."""
     if (
         isinstance(value, bool)
@@ -301,54 +279,22 @@ def _is_text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def _check_matcher(matcher: Matcher | SavedMatcher) -> None:
-    """Check the fields that a matcher and its saved form share."""
-    if not _is_text(matcher.name):
-        raise ValueError(f"Matcher requires a nonempty name, got {matcher.name!r}")
-    if matcher.evidence not in ("exact", "inexact"):
-        raise ValueError(
-            f"Matcher {matcher.name!r} requires evidence 'exact' or 'inexact', "
-            f"got {matcher.evidence!r}"
-        )
-    if matcher.evidence == "exact":
-        if matcher.accept_from is not None:
-            raise ValueError(
-                f"Matcher {matcher.name!r} is exact, so it takes no accept_from"
-            )
-    else:
-        accept_from = _unit_interval(
-            matcher.accept_from, f"accept_from of matcher {matcher.name!r}"
-        )
-        object.__setattr__(matcher, "accept_from", accept_from)
-    if type(matcher.batch_size) is not int or matcher.batch_size < 1:
-        raise ValueError(
-            f"Matcher {matcher.name!r} requires a positive integer batch_size, "
-            f"got {matcher.batch_size!r}"
-        )
-    if matcher.version is not None and not _is_text(matcher.version):
-        raise ValueError(f"Matcher {matcher.name!r} requires a nonempty version")
-
-
 @dataclass(frozen=True, slots=True)
 class Question:
     """One text that a capability is asked about.
 
     Attributes:
-        text: The text, as typed.
+        text: The text to match.
         context: The filters and hints of the row, or of the call. Do not change it.
         domains: The domains in which the answer counts.
-        candidates: What the matching found, best first. Empty outside
-            :meth:`Capability.rerank`.
     """
 
     text: str
     context: ResolutionContext = field(default_factory=ResolutionContext)
     domains: frozenset[str] = frozenset()
-    candidates: tuple[CandidateSummary, ...] = field(default=(), compare=False)
 
     def __hash__(self) -> int:
-        # The context has no hash of its own. One text in many contexts must not
-        # give one hash, because answers are dictionaries of questions.
+        # The context has no hash of its own.
         return hash((self.text, self.context._cache_key(), self.domains))
 
 
@@ -381,6 +327,17 @@ class Fail:
     reason: str
 
 
+@dataclass(frozen=True, slots=True)
+class Raised(Fail):
+    """What the default ``_bulk`` methods return for a question that raised.
+
+    Attributes:
+        error: What the author's method raised, for the log.
+    """
+
+    error: Exception
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Match:
     """One entity that a text certainly names.
@@ -392,9 +349,6 @@ class Match:
         id: The full entity ID, such as ``"country/KEN"``.
         code: A code system and a value, such as ``("iso3", "KEN")``.
         name: A stored name of the entity.
-        overrides: Whether the answer wins when the text is a stored name or code of
-            another entity. Use it for reviewed answers.
-        score: Internal to the prototype. ``Matcher`` still uses it.
 
     Raises:
         ValueError: If not exactly one reference is set, or a value is not valid.
@@ -403,9 +357,6 @@ class Match:
     id: str | None = None
     code: tuple[str, str] | None = None
     name: str | None = None
-    score: float | None = None
-    overrides: bool = False
-    _accept: bool | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         given = [
@@ -430,9 +381,6 @@ class Match:
                 "Match requires code to be a pair of nonempty strings, such as "
                 f"('iso3', 'KEN'); got {self.code!r}"
             )
-        if self.score is not None:
-            score = _unit_interval(self.score, "Match score")
-            object.__setattr__(self, "score", score)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -459,9 +407,7 @@ class Candidate:
     accept: bool = False
 
     def __post_init__(self) -> None:
-        # The checks are those of a match, plus a score that must be there.
-        checked = Match(id=self.id, code=self.code, name=self.name)
-        object.__setattr__(self, "code", checked.code)
+        Match(id=self.id, code=self.code, name=self.name)  # The same checks.
         score = _unit_interval(self.score, "Candidate score")
         object.__setattr__(self, "score", score)
 
@@ -516,108 +462,35 @@ class Catalogue(Protocol):
         ...
 
 
-@dataclass(frozen=True, slots=True)
-class Matcher(Capability):
-    """Ask a function which entities a text means.
-
-    The function receives a list of distinct :class:`Question` objects and returns
-    a list with one entry for each, in the same order. An entry is a list of
-    :class:`Match` objects, which is empty when the function has no opinion, or
-    ``Reject()`` from an exact matcher when the text names no entity. The caller
-    opens and closes any client the function uses, and sets its timeout.
-
-    An exact matcher is asked about every text. Its answer is the result, unless
-    the text is a stored name or code of other entities only, or another exact
-    answer differs. The result is then ambiguous. A rejection gives no match, or an
-    ambiguous result if another exact matcher names an entity. An inexact matcher
-    is asked about texts that exact matching did not find and for which no exact
-    matcher named an entity, in the domains where none rejected the text, and only
-    in calls without ``min_tier``.
-
-    ``bulk()`` asks about all distinct rows first, in batches. ``parse()`` and
-    ``parse_bulk()`` ask only about the mentions they find from stored names, and
-    ask inexact matchers about those that are still unlinked.
-
-    Attributes:
-        name: Identifies the matcher in profiles, results and explanations.
-        function: The function to ask. Async functions are not supported.
-        evidence: ``"exact"`` when an answer is certain, or ``"inexact"`` when it
-            is a suggestion with a score.
-        accept_from: The lowest score at which a suggestion can become the
-            result. Required for an inexact matcher, and only valid there.
-        batch_size: The most questions to send in one call.
-        version: Identifies the model, rules or data behind the function.
-
-    Raises:
-        TypeError: If ``function`` cannot be called.
-        ValueError: If another argument is not valid.
-    """
-
-    type: Literal["matcher"] = field(default="matcher", init=False, repr=False)
-    name: str
-    function: Callable[[list[Question]], Sequence[Sequence[Match] | Reject]]
-    evidence: Literal["exact", "inexact"] = field(kw_only=True)
-    accept_from: float | None = field(default=None, kw_only=True)
-    batch_size: int = field(default=256, kw_only=True)
-    version: str | None = field(default=None, kw_only=True)
-
-    def __post_init__(self) -> None:
-        _check_matcher(self)
-        if not callable(self.function):
-            raise TypeError(f"Matcher {self.name!r} requires a function")
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Ask:
-    """One method of an open capability, in the shape of a ``Matcher``. Internal."""
-
-    name: str
-    function: Callable[[list[Question]], Sequence[Sequence[Match] | Reject | Fail]]
-    evidence: Literal["exact", "inexact", "rerank"]
-    batch_size: int
-    version: str | None
-    accept_from: float | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SavedMatcher(Capability):
-    """A :class:`Matcher` as a recipe or bundle stores it, without its function."""
-
-    __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(
-        extra="forbid",
-        revalidate_instances="always",
-        # Only an inexact matcher has a threshold.
-        json_schema_extra={
-            "if": {"properties": {"evidence": {"const": "exact"}}},
-            "then": {"properties": {"accept_from": {"type": "null"}}},
-            "else": {
-                "properties": {"accept_from": {"type": "number"}},
-                "required": ["accept_from"],
-            },
-        },
-    )
-
-    type: Literal["matcher"] = field(default="matcher", init=False, repr=False)
-    name: Annotated[str, Field(strict=True, pattern=r"\S")]
-    evidence: Literal["exact", "inexact"]
-    accept_from: (
-        Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)] | None
-    ) = None
-    batch_size: Annotated[int, Field(strict=True, ge=1)] = 256
-    version: Annotated[str, Field(strict=True, pattern=r"\S")] | None = None
-
-    def __post_init__(self) -> None:
-        _check_matcher(self)
+_HintKey = Annotated[str, Field(strict=True, pattern=r"\S")]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SavedCapability(Capability):
-    """A custom capability as a recipe or bundle stores it, without its class."""
+    """A custom capability as a recipe or bundle stores it, without its class.
+
+    Attributes:
+        name: The name of the class. An object that sets its own name has that one
+            in its settings.
+        settings: The fields of the dataclass, as JSON values.
+    """
 
     type: Literal["custom"] = field(default="custom", init=False, repr=False)
     name: Annotated[str, Field(strict=True, pattern=r"\S")]
     version: Annotated[str, Field(strict=True, pattern=r"\S")] | None = None
+    batch_size: Annotated[int, Field(strict=True, ge=1)] = 256
+    # Sorted, so that equal selections have equal files.
+    hint_keys: Annotated[
+        frozenset[_HintKey], PlainSerializer(sorted, return_type=list[_HintKey])
+    ] = frozenset()
+    overrides_stored: Annotated[bool, Field(strict=True)] = False
     settings: dict[str, Any] = field(default_factory=dict)
+
+
+def class_name(kind: type[Capability]) -> str:
+    """Return the name by which a saved selection finds a class."""
+    # A class whose objects each set a name may have no name of its own.
+    return getattr(kind, "name", kind.__name__)
 
 
 def is_custom(value: object) -> bool:
@@ -639,12 +512,11 @@ def settings_of(capability: Capability) -> dict[str, Any]:
         )
     if not fields:
         return {}
-    settings = {name: getattr(capability, name) for name in fields if name != "version"}
     try:
         return TypeAdapter(type(capability)).dump_python(
-            capability, mode="json", include=set(settings), warnings="error"
+            capability, mode="json", warnings="error"
         )
-    except PydanticUserError as error:
+    except (PydanticUserError, PydanticSerializationError) as error:
         raise ValueError(
             f"Capability {capability.name!r} cannot be saved, because a field holds a "
             "live object. Give it settings, and create the object in open()"
@@ -656,17 +528,14 @@ def _saved_form(value: object) -> object:
         raise ValueError("Capability is a base class. Pass an object of a subclass")
     if isinstance(value, Capability) and is_custom(value):
         return SavedCapability(
-            name=value.name, version=value.version, settings=settings_of(value)
+            name=class_name(type(value)),
+            version=value.version,
+            batch_size=value.batch_size,
+            hint_keys=frozenset(value.hint_keys),
+            overrides_stored=value.overrides_stored,
+            settings=settings_of(value),
         )
-    if type(value) is not Matcher:
-        return value
-    return SavedMatcher(
-        name=value.name,
-        evidence=value.evidence,
-        accept_from=value.accept_from,
-        batch_size=value.batch_size,
-        version=value.version,
-    )
+    return value
 
 
 # The last validator listed runs first.
@@ -682,7 +551,6 @@ _Unscoped = (
     | FuzzyMatching
     | DefaultMatching
     | PreferTypes
-    | SavedMatcher
     | SavedCapability
 )
 
@@ -692,8 +560,8 @@ class ForDomain(Capability):
     """Declare capabilities for a single active domain.
 
     For that domain, matching methods declared here replace all unscoped ones. A
-    ``PreferTypes`` replaces the unscoped one. A ``Matcher`` is added to the
-    unscoped ones. The position of ``ForDomain`` in the selection has no effect on
+    ``PreferTypes`` replaces the unscoped one. A capability of your own is added to
+    the unscoped ones. The position of ``ForDomain`` in the selection has no effect on
     this.
 
     Attributes:
@@ -728,8 +596,6 @@ BUILT_IN: frozenset[type] = frozenset(
         FuzzyMatching,
         DefaultMatching,
         PreferTypes,
-        Matcher,
-        SavedMatcher,
         SavedCapability,
         ForDomain,
     }

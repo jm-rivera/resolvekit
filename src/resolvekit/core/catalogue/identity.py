@@ -263,34 +263,32 @@ def _store_identity(resolver: Resolver) -> list[str]:
     return digests
 
 
-def _matcher_identity(compiled: CompiledCapabilities) -> list[dict[str, object]]:
-    """Describe the custom matchers, whose functions only a version identifies.
+def _capability_identity(compiled: CompiledCapabilities) -> list[dict[str, object]]:
+    """Describe the custom capabilities, whose code only a version identifies.
 
     The order of the selection counts, because it orders equal candidates. The
     batch size is left out, because it changes no answer.
     """
-    unversioned = [b.matcher.name for b in compiled.matchers if not b.matcher.version]
-    if unversioned:
+    if unversioned := [b.label for b in compiled.custom if not b.capability.version]:
         names = ", ".join(map(repr, unversioned))
         raise FingerprintError(
-            f"Cannot identify the function of a matcher without a version: {names}. "
-            "Set Matcher(..., version=...)"
+            f"Cannot identify the code of a capability without a version: {names}. "
+            "Set version in its class"
         )
+    try:
+        settings = [settings_of(bound.capability) for bound in compiled.custom]
+    except ValueError as error:
+        raise FingerprintError(f"Cannot identify the resolver: {error}") from error
     return [
         {
-            "name": bound.matcher.name,
-            "evidence": bound.matcher.evidence,
-            "accept_from": bound.matcher.accept_from,
-            "version": bound.matcher.version,
+            "name": bound.label,
+            "version": bound.capability.version,
+            "hint_keys": sorted(bound.capability.hint_keys),
+            "overrides_stored": bound.capability.overrides_stored,
             "domains": sorted(bound.domains),
-            # A live object in a setting raises, because nothing identifies it.
-            **(
-                {"settings": settings_of(bound.capability)}
-                if bound.capability is not None
-                else {}
-            ),
+            "settings": {k: v for k, v in values.items() if k != "batch_size"},
         }
-        for bound in compiled.matchers
+        for bound, values in zip(compiled.custom, settings, strict=True)
     ]
 
 
@@ -304,7 +302,7 @@ def fingerprint(resolver: Resolver) -> str:
         raise FingerprintError(
             "Cannot identify a resolver opened from an injected runner"
         )
-    matchers = _matcher_identity(compiled)
+    capabilities = _capability_identity(compiled)
     try:
         _verify_resolver_type(resolver)
         for pack in selection.packs:
@@ -325,7 +323,7 @@ def fingerprint(resolver: Resolver) -> str:
             "artifacts": artifacts,
             "plan": compiled.identity,
             # Present only when used, as for the preferences in the plan.
-            **({"matchers": matchers} if matchers else {}),
+            **({"capabilities": capabilities} if capabilities else {}),
             "decisions": {
                 domain: (_number(profile.threshold), profile.score_basis)
                 for domain, profile in resolver.profile.domains.items()

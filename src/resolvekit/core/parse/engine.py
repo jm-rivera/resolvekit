@@ -454,40 +454,6 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
             )
     if call.matchers is not None:
         _suggest([m for doc in documents for m in _open_mentions(doc)], call)
-        _rank(documents, call)
-
-
-def _rank(documents: Sequence[Document], call: ParseCall) -> None:
-    """Ask rerank() about the detected mentions that nothing settled."""
-    from resolvekit.core.engine.settle import is_open
-    from resolvekit.core.parse.result import DroppedSpan
-
-    if call.matchers is None or not call.matchers.reranks:
-        return
-    mentions = [
-        mention
-        for document in documents
-        for mention in document.mentions
-        if mention.result is not None
-        and is_open(mention.result)
-        and not isinstance(mention.outcome, DroppedSpan)
-        and mention.corrected_to is None
-    ]
-    try:
-        replies = call.matchers.rank(
-            [
-                (m.hit.surface, _open_scope(m), m.result)
-                for m in mentions
-                if m.result is not None
-            ]
-        )
-        for mention, answers in zip(mentions, replies, strict=True):
-            if answers.failed is not None or (
-                answers.ranking is not None and answers.ranking.answered
-            ):
-                _combine(mention, answers, call, keep_link=True)
-    except TimeoutError:
-        call.timed_out()
 
 
 def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
@@ -668,7 +634,7 @@ def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
                 break
             # Ignore suggestions below the caller's threshold.
             floor = mention.scope.min_score or 0.0
-            kept = tuple(a for a in answers.answers if (a.match.score or 0.0) >= floor)
+            kept = tuple(a for a in answers.answers if (a.score or 0.0) >= floor)
             if kept or answers.failed is not None:
                 _combine(mention, replace(answers, answers=kept), call, keep_link=True)
             done += 1
@@ -769,7 +735,12 @@ def _decide(
         include_nil=call.include_nil and mention.corrected_to is None,
         failures=call.failures if record else None,
     )
-    if mention.corrected_to is not None and not isinstance(outcome, DroppedSpan):
+    overridden = mention.answers is not None and mention.answers.overriding
+    if (
+        mention.corrected_to is not None
+        and not overridden
+        and not isinstance(outcome, DroppedSpan)
+    ):
         reason = _unconfirmed(mention, outcome, call)
         outcome = (
             outcome._replace(is_spelling_correction=True)

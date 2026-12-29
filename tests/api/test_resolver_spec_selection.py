@@ -18,10 +18,6 @@ from resolvekit.capabilities import (
 )
 
 
-class _CustomMatching(ExactMatching):
-    pass
-
-
 def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
     modules = ["geo.countries", "geo.continents"]
     capabilities = [DefaultMatching(), PreferTypes("geo.country")]
@@ -68,8 +64,7 @@ def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
         {"source": "auto", "capabilities": [Capability()]},
         {"source": "auto", "capabilities": {ExactMatching()}},
         {"source": "auto", "capabilities": iter([ExactMatching()])},
-        {"source": "auto", "capabilities": [_CustomMatching()]},
-        {"source": "auto", "capabilities": [ForDomain("geo", [_CustomMatching()])]},
+        {"source": "auto", "capabilities": [ForDomain("geo", [Capability()])]},
         {"source": "auto", "capabilities": [ForDomain("geo", [])]},
         {
             "source": "auto",
@@ -135,7 +130,6 @@ def test_every_dump_records_the_version_and_types(options: dict[str, bool]) -> N
         '{"version":1,"module_ids":["geo.countries"]}',
         '{"version":2,"source":"auto"}',
         '{"version":1,"source":"auto","capabilities":[{"type":"unknown"}]}',
-        '{"version":1,"source":"auto","capabilities":[{"type":"matcher","name":"m","evidence":"inexact","accept_from":NaN}]}',
         '{"version":1,"source":"auto","capabilities":null}',
         '{"version":1,"source":"auto","capabilities":[]}',
     ],

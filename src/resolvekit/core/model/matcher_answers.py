@@ -5,36 +5,40 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from resolvekit.capabilities._declarations import Match
+from resolvekit.capabilities._declarations import Candidate, Match
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
-    from resolvekit.core.model.result import Cause, ResolutionResult
+    from resolvekit.core.model.result import Cause
 
 
 @dataclass(frozen=True, slots=True)
 class Answer:
-    """One match from one matcher, before it is looked up in the loaded data.
+    """One entity that a capability named, before it is looked up in the loaded data.
 
     Attributes:
-        matcher: The name of the matcher.
-        domains: The domains in which the match is looked up.
-        accept_from: The matcher's threshold, or None for an exact matcher.
-        match: What the function returned.
+        matcher: The name of the capability.
+        domains: The domains in which the entity is looked up.
+        named: What the capability returned.
+        accepted: Whether the entity can become the result. A match always can.
+        score: The score of a candidate, or None for a match.
+        overrides: Whether the match wins over stored names.
     """
 
     matcher: str
     domains: frozenset[str]
-    accept_from: float | None
-    match: Match
+    named: Match | Candidate
+    accepted: bool = True
+    score: float | None = None
+    overrides: bool = False
 
     @property
     def reference(self) -> tuple[str, str]:
-        """How the match names its entity, and the ID, code or name it gives."""
-        match = self.match
-        if match.code is not None:
-            return f"code.{match.code[0]}", match.code[1]
-        return ("id", match.id) if match.id is not None else ("name", match.name or "")
+        """How the answer names its entity, and the ID, code or name it gives."""
+        named = self.named
+        if named.code is not None:
+            return f"code.{named.code[0]}", named.code[1]
+        return ("id", named.id) if named.id is not None else ("name", named.name or "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,11 +49,13 @@ class Rejection:
         matcher: The name of the matcher.
         domains: The domains in which the rejection counts.
         reason: What the author of the matcher said about it.
+        overrides: Whether it wins over the answers of ordinary capabilities.
     """
 
     matcher: str
     domains: frozenset[str]
     reason: str = ""
+    overrides: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,20 +105,11 @@ class RowAnswers:
     unreadable: Cause | None = None
     mention: MentionScope | None = None
     preferred: frozenset[tuple[str | None, str]] = frozenset()
-    # What rerank() said, and the result that it was asked about.
-    ranking: RowAnswers | None = None
-    settled: ResolutionResult | None = None
 
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
-        return (
-            not self.answered
-            and self.failed is None
-            and self.unreadable is None
-            and self.settled is None
-            and self.ranking is None
-        )
+        return not self.answered and self.failed is None and self.unreadable is None
 
     @property
     def answered(self) -> bool:
@@ -123,6 +120,16 @@ class RowAnswers:
     def rejected_domains(self) -> frozenset[str]:
         """The domains in which the text names no entity, by a matcher's answer."""
         return frozenset().union(*(reply.domains for reply in self.rejections))
+
+    @property
+    def overriding(self) -> bool:
+        """Whether a match wins over stored names, so that nothing else counts."""
+        return any(answer.overrides for answer in self.answers)
+
+    @property
+    def overruled(self) -> frozenset[str]:
+        """The domains in which a rejection wins over everything but its equals."""
+        return frozenset().union(*(r.domains for r in self.rejections if r.overrides))
 
     def open_domains(self, domains: frozenset[str]) -> frozenset[str]:
         """Return the *domains* in which no matcher rejects the text."""
@@ -141,20 +148,18 @@ class RowAnswers:
         lines = []
         for answer in self.answers:
             field, value = answer.reference
-            score = answer.match.score
-            suffix = "" if score is None else f" ({score:.2f})"
+            suffix = "" if answer.score is None else f" ({answer.score:.2f})"
             lines.append(f"{answer.matcher}: {field} {value!r}{suffix}")
         lines += [
             _said(f"{reply.matcher}: rejected", reply.reason)
             for reply in self.rejections
         ]
-        return lines if self.ranking is None else [*lines, *self.ranking.describe()]
+        return lines
 
     @property
     def rejection_reasons(self) -> tuple[str, ...]:
         """The reasons that came with the rejections, in the order of asking."""
-        ranked = self.ranking.rejections if self.ranking is not None else ()
-        return tuple(r.reason for r in (*self.rejections, *ranked) if r.reason)
+        return tuple(reply.reason for reply in self.rejections if reply.reason)
 
 
 def _said(what: str, why: str) -> str:

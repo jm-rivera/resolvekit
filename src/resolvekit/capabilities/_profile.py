@@ -27,21 +27,6 @@ class Feature:
 
 
 @dataclass(frozen=True, slots=True)
-class MatcherProfile:
-    """One custom matcher whose answers are looked up in a domain.
-
-    ``accept_from`` is the only threshold for its suggestions. The domain's
-    ``threshold`` does not apply to them.
-    """
-
-    name: str
-    evidence: Literal["exact", "inexact"]
-    accept_from: float | None
-    version: str | None
-    declaration: str
-
-
-@dataclass(frozen=True, slots=True)
 class CapabilityProfile:
     """One custom capability whose answers count in a domain.
 
@@ -49,14 +34,16 @@ class CapabilityProfile:
         name: The name of the capability. A second one with the same name gets
             ``#2``. Results and explanations use this name.
         version: What identifies the code or model behind it.
-        methods: Which of ``match``, ``search`` and ``rerank`` the resolver asks.
-        settings: The fields of the dataclass, without those with ``repr=False``.
+        methods: Which of ``match`` and ``search`` the resolver asks.
+        overrides_stored: Whether its answers win over stored names.
+        settings: The fields of the dataclass, with their values.
         declaration: Where the selection declares it.
     """
 
     name: str
     version: str | None
     methods: tuple[str, ...]
+    overrides_stored: bool
     settings: Mapping[str, object]
     declaration: str
 
@@ -77,7 +64,6 @@ class DomainProfile:
     early_accept: str | None = None
     preferred_types: tuple[str, ...] = ()
     preference_declaration: str | None = None
-    matchers: tuple[MatcherProfile, ...] = ()
     custom: tuple[CapabilityProfile, ...] = ()
 
 

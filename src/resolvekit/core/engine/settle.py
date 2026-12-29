@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final, NamedTuple
+from typing import Final, NamedTuple
 
 from resolvekit.core.engine.enrichment import (
     DESCRIBED_CANDIDATES,
@@ -30,9 +30,6 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.model.min_tier import winning_candidate
 from resolvekit.core.model.result import CandidateEvidenceSummary
-
-if TYPE_CHECKING:
-    from resolvekit.core.model.matcher_answers import RowAnswers
 
 # The score of an answer that an exact matcher declares certain.
 EXACT_ANSWER_SCORE: Final[float] = 0.95
@@ -82,7 +79,7 @@ class MatcherHit:
         field: How the matcher named it, such as ``"id"`` or ``"code.iso3"``.
         value: The ID, code or name it gave.
         score: The score it gave, or None for an exact matcher.
-        accept_from: The matcher's threshold, or None for an exact matcher.
+        accepted: Whether the hit can become the result.
         outside: Whether the entity lies outside the domain or the types that
             detection gave a mention, so that it cannot be the link by itself.
     """
@@ -93,16 +90,8 @@ class MatcherHit:
     field: str
     value: str
     score: float | None = None
-    accept_from: float | None = None
+    accepted: bool = True
     outside: bool = False
-    overrides: bool = False
-
-    @property
-    def accepted(self) -> bool:
-        """Whether the matcher's own threshold lets this hit become the result."""
-        if self.score is None or self.accept_from is None:
-            return True
-        return self.score >= self.accept_from
 
     @property
     def reported_score(self) -> float:
@@ -125,8 +114,8 @@ class MatcherEvidence:
         exact: Whether the answers come from exact matchers.
         stored: The owners of the text, read for exact answers only.
         hits: Every entity that passes the row's filters.
-        unknown: Whether an exact answer, or a suggestion that reached its
-            threshold, names an entity that no loaded domain holds.
+        unknown: Whether an exact answer, or an accepted suggestion, names an entity
+            that no loaded domain holds.
         filtered: Whether the row's filters exclude an entity that such an answer
             names.
         rejected_domains: The domains in which an exact matcher rejected the text.
@@ -185,73 +174,6 @@ def settle(
     return settled
 
 
-def is_open(result: ResolutionResult) -> bool:
-    """Whether rerank() is asked: there are candidates, and no exact one won."""
-    if not result.candidates or result.status is ResolutionStatus.ERROR:
-        return False
-    return not result.is_resolved or (
-        result.is_spelling_correction
-        or result.match_tier not in (MatchTier.EXACT_CODE, MatchTier.EXACT_NAME)
-    )
-
-
-def settle_ranking(
-    settled: PipelineResult, ranking: RowAnswers, *, get_entity: GetEntity
-) -> PipelineResult:
-    """Apply what rerank() said about the candidates of *settled*."""
-    result = settled.result
-    listed = {c.entity_id: c for c in result.candidates}
-    hits = _best_hits(
-        MatcherHit(
-            matcher=answer.matcher,
-            pack_id=listed[answer.match.id].pack_id or "",
-            entity_id=answer.match.id,
-            field="id",
-            value=answer.match.id,
-            score=answer.match.score,
-            accept_from=answer.accept_from,
-        )
-        for answer in ranking.answers
-        if answer.match.id in listed
-    )
-    accepted = [hit for hit in hits if hit.accepted]
-    if ranking.rejections and not accepted:
-        decided = _no_match(result, ReasonCode.MATCHER_REJECTED)
-    elif len(accepted) > 1 or (accepted and ranking.rejections):
-        decided = _conflict(result, [], accepted, get_entity)
-    elif accepted:
-        if result.is_resolved and result.entity_id == accepted[0].entity_id:
-            return settled
-        decided = _resolved(
-            _NOTHING.model_copy(update={"candidates": result.candidates}),
-            accepted[0],
-            ReasonCode.MATCHER_SUGGESTION,
-            get_entity,
-        )
-    elif hits:
-        order = {hit.entity_id: rank for rank, hit in enumerate(hits)}
-        decided = result.model_copy(
-            update={
-                "candidates": tuple(
-                    sorted(
-                        result.candidates,
-                        key=lambda c: order.get(c.entity_id, len(order)),
-                    )
-                )
-            }
-        )
-    else:
-        return settled
-    ranked = replace(
-        settled,
-        result=decided,
-        candidates=_with_evidence(settled.candidates, hits, decided),
-        pack_id=decided.pack_id if decided.is_resolved else settled.pack_id,
-    )
-    ranked._set_pack_normalizations(settled._pack_normalizations)
-    return ranked
-
-
 def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineResult:
     """List what built-in matching finds for a text that has no match.
 
@@ -279,8 +201,8 @@ def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineRe
 def _best_hits(hits: Iterable[MatcherHit]) -> list[MatcherHit]:
     """Keep the strongest hit of each entity, best first.
 
-    A score counts only against its own matcher's threshold, so a hit that
-    reaches it comes before a higher score that does not.
+    Each matcher has its own scale, so an accepted hit comes before a higher score
+    that is not.
     """
     ranked = sorted(
         hits,
@@ -302,10 +224,6 @@ def _settle_exact(
     hits: list[MatcherHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
-    if reviewed := [hit for hit in hits if hit.overrides]:
-        # A reviewed answer needs no agreement, except from other reviewed answers.
-        hits = reviewed
-        evidence = MatcherEvidence(exact=True)
     owners = {
         owner.entity_id
         for owner in evidence.stored.owners

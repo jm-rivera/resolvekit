@@ -88,7 +88,7 @@ class BundleError(ResolverError):
 
 
 class MatcherBindingError(ResolverError, ValueError):
-    """The ``matchers=`` differ from those that a recipe or bundle declares."""
+    """The ``capability_types=`` differ from those that a recipe or bundle used."""
 
     code = "matcher_binding"
 

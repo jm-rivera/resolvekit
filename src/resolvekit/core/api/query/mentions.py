@@ -53,23 +53,6 @@ class ResolverMentionMatchers:
         for (_, scope), answers in zip(mentions, replies, strict=True):
             yield replace(answers, mention=scope)
 
-    @property
-    def reranks(self) -> bool:
-        step = self._resolver._resolve_flow.matchers
-        return step is not None and step.reranks
-
-    def rank(
-        self, mentions: Sequence[tuple[str, MentionScope, ResolutionResult]]
-    ) -> Iterator[RowAnswers]:
-        """Ask rerank() about the candidates of each mention, in batches."""
-        limit = self._resolver._max_query_length
-        questions = [
-            Question(text[:limit], scope.context, scope.domains, result.candidates)
-            for text, scope, result in mentions
-        ]
-        for reply in self._call.rank(questions, deadline=self._deadline):
-            yield (reply if reply.failed is not None else RowAnswers(ranking=reply))
-
     def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
         """Return the built-in match, without asking the matchers."""
         return self._resolver._resolve_one(

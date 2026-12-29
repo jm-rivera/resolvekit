@@ -30,7 +30,6 @@ from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
     Match,
-    Matcher,
     Question,
     Reject,
 )
@@ -38,6 +37,7 @@ from resolvekit.core.api import group_columns, group_values, groups
 from resolvekit.core.groups import catalogue, lookup
 from resolvekit.core.module_registry import get_module_path
 from resolvekit.core.store import sqlite as sqlite_store
+from tests.capabilities.helpers import Exact
 
 GEO = ["geo.countries", "geo.regions", "geo.continents", "geo.continental_unions"]
 INCOME = "World Bank income groups"
@@ -619,12 +619,12 @@ def test_few_entity_types_are_remembered(monkeypatch):
 
 
 def test_what_can_change_is_matched_again(matched):
-    """A custom matcher may answer differently, and a time limit cuts matching short."""
+    """A capability of your own may answer differently, and a time limit cuts matching short."""
 
-    def answer(questions: list[Question]) -> list[list[Match]]:
-        return [[Match(id="country/FRA")] for _ in questions]
+    def answer(questions: list[Question]) -> list[Match]:
+        return [Match(id="country/FRA") for _ in questions]
 
-    matcher = Matcher("teams", answer, evidence="exact")
+    matcher = Exact("teams", answer)
     options: list[dict[str, Any]] = [
         {"cache_size": 0},
         {"default_timeout": 60},
@@ -638,22 +638,22 @@ def test_what_can_change_is_matched_again(matched):
         assert matched == [["Frankreich"]] * 2, option
 
 
-def test_exact_matchers_come_before_the_names_of_members():
+def test_certain_answers_come_before_the_names_of_members():
     """A column of a group is read as ``bulk()`` reads it."""
     said = {
         "France": Reject(),
         "country/ESP": Reject(),
         "Africa, regional": Reject(),
-        "Italy": [Match(id="country/KEN")],
-        "zzqx": [Match(id="country/DEU")],
+        "Italy": Match(id="country/KEN"),
+        "zzqx": Match(id="country/DEU"),
     }
     asked = []
 
-    def answer(questions: list[Question]) -> list[list[Match] | Reject]:
+    def answer(questions: list[Question]) -> list[Match | Reject | None]:
         asked.extend(question.text for question in questions)
-        return [said.get(question.text, []) for question in questions]
+        return [said.get(question.text) for question in questions]
 
-    register = Matcher("register", answer, evidence="exact")
+    register = Exact("register", answer)
     values = [*said, "Austria"]
     inside = [False, False, False, False, True, True]
     for scoped in (register, ForDomain("geo", [register])):
@@ -668,7 +668,7 @@ def test_exact_matchers_come_before_the_names_of_members():
                 groups = resolver.group_of(values, source=INCOME)
             assert groups[:4] == [None] * 4
             assert groups[4:] == [HIGH] * 2
-            # A lookup in a code system asks no matcher.
+            # A lookup in a code system asks no capability.
             asked.clear()
             assert resolver.group("EU").contains(["FRA"], from_system="iso3") == [True]
             assert asked == []

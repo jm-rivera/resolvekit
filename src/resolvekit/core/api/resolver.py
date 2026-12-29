@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.groups import Group, GroupFinder, GroupList
     from resolvekit.core.api.info import ResolverInfo
+    from resolvekit.core.api.loading.capabilities import OpenCapabilities
     from resolvekit.core.api.output_view import OutputView
     from resolvekit.core.api.query.matchers import MatcherCall
     from resolvekit.core.api.query.mentions import ResolverMentionMatchers
@@ -42,19 +43,17 @@ if TYPE_CHECKING:
 from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
-    Matcher,
     ResolverProfile,
     ResolverSettings,
 )
 from resolvekit.capabilities._compiler import (
-    BoundMatcher,
+    BoundCapability,
     CompiledCapabilities,
     freeze_capabilities,
 )
 from resolvekit.capabilities._saved import (
-    matchers_by_name,
+    capability_classes,
     restore_capabilities,
-    restore_matchers,
 )
 from resolvekit.core._retrieval_health import retrieval_failures
 from resolvekit.core._warmup import background_warmup
@@ -389,7 +388,7 @@ class Resolver:
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
         # What the open() methods of custom capabilities returned.
-        self._entered = ExitStack()
+        self._open_capabilities: OpenCapabilities | None = None
         self._readers: tuple[SQLiteEntityStore, ...] = ()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
@@ -465,19 +464,22 @@ class Resolver:
         if warm:
             self._start_background_warmup()
 
-    def _use_matchers(
-        self, matchers: tuple[BoundMatcher, ...], runner: MultiPackRunner
-    ) -> None:
-        """Ask *matchers* in resolve(). The loader calls this once, on opening."""
+    def _use_capabilities(
+        self, declared: tuple[BoundCapability, ...], runner: MultiPackRunner
+    ) -> "OpenCapabilities":
+        """Ask the *declared* capabilities in resolve(). The loader calls this once."""
+        from resolvekit.core.api.loading.capabilities import OpenCapabilities
         from resolvekit.core.api.query.matchers import MatcherStep
 
+        self._open_capabilities = OpenCapabilities(self, declared)
         self._resolve_flow.matchers = MatcherStep(
-            matchers,
+            self._open_capabilities.methods,
             runner=runner,
             code_lookup=self._code_lookup,
             query_preparer=self._query_preparer,
             prefer_group=self._group_api.apply_group_preference_tiebreak,
         )
+        return self._open_capabilities
 
     def _ask_matchers(
         self,
@@ -539,6 +541,8 @@ class Resolver:
         self._active_calls = 0
         if self._query_cache is not None:
             self._query_cache.reset_after_fork()
+        if self._open_capabilities is not None:
+            self._open_capabilities.reset_after_fork()
 
     def _start_background_warmup(self) -> None:
         """Start lazy index builds once the resolver is ready for use."""
@@ -614,8 +618,10 @@ class Resolver:
                         module.invalidate(store)
         finally:
             # A capability can read the stores while it closes.
-            with self._leases, self._runner_closing(), self._entered:
-                pass
+            opened = self._open_capabilities
+            with self._leases, self._runner_closing():
+                if opened is not None:
+                    opened.close()
 
     @contextmanager
     def _runner_closing(self) -> "Iterator[None]":
@@ -1519,7 +1525,6 @@ class Resolver:
         path: str | Path,
         *,
         strict: bool = False,
-        matchers: Sequence[Matcher] = (),
         capability_types: Sequence[type[Capability]] = (),
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
@@ -1529,12 +1534,13 @@ class Resolver:
             strict: Refuse a bundle exported from a different runtime. By
                 default, a ``ResolvekitWarning`` lists what differs: Python, SQLite,
                 dependency or package versions, or code the bundle uses.
-            matchers: The custom matchers of the exported resolver, because a
-                bundle does not hold their functions.
+            capability_types: The classes of the exported resolver's own
+                capabilities, because a bundle holds their settings but not their
+                code.
 
         Raises:
-            ValueError: If ``matchers`` does not name the bundle's matchers, or
-                one differs from the exported one in a field.
+            CapabilityBindingError: If a class is missing, or it differs from the
+                exported one, for example in its version.
             BundleError: If the data files differ from those exported, the bundle
                 is otherwise invalid, or ``strict`` is set and the runtime differs.
         """
@@ -1544,7 +1550,6 @@ class Resolver:
             cls,
             path,
             strict=strict,
-            matchers=matchers,
             capability_types=capability_types,
         )
 
@@ -1555,7 +1560,6 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
-        matchers: Sequence[Matcher] = (),
         capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
@@ -1571,7 +1575,6 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
-        matchers: Sequence[Matcher] = (),
         capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
@@ -1587,7 +1590,6 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
-        matchers: Sequence[Matcher] = (),
         capability_types: Sequence[type[Capability]] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
@@ -1598,8 +1600,8 @@ class Resolver:
         """Open a resolver from validated configuration or a mapping.
 
         ``inputs`` supplies named tables for a record source or ordered overlays.
-        ``matchers`` supplies the custom matchers that the recipe names, because a
-        recipe does not hold their functions.
+        ``capability_types`` supplies the classes of your own capabilities that the
+        recipe names, because a recipe holds their settings but not their code.
         ``trace`` and ``sentinel_blocklist`` override the spec's settings when
         supplied. ``sentinel_blocklist=None`` disables the blocklist. Pass a custom
         ``normalizer`` or ``sqlite_tuning`` here, because a recipe holds neither.
@@ -1614,8 +1616,8 @@ class Resolver:
 
         Raises:
             ValueError: If ``return_report`` is set and the recipe has no overlays.
-            ValueError: If ``matchers`` does not name the recipe's matchers, or one
-                differs from the saved one in a field.
+            CapabilityBindingError: If the class of a capability is missing, or it
+                differs from the saved one, for example in its version.
             ValueError: If the recipe has overlays and this class overrides the
                 base constructor, ``from_modules``, ``from_datapacks``,
                 ``augment`` or ``store_for_domain``. Open the base and call
@@ -1635,9 +1637,8 @@ class Resolver:
             if isinstance(sentinel_blocklist, _Unset)
             else sentinel_blocklist,
             warm=spec.warm,
-            capabilities=restore_matchers(
-                restore_capabilities(spec.capabilities, capability_types),
-                matchers_by_name(matchers),
+            capabilities=restore_capabilities(
+                spec.capabilities, capability_classes(capability_types)
             ),
         )
 

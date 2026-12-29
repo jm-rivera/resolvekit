@@ -101,17 +101,6 @@ class MentionMatchers(Protocol):
         """
         ...
 
-    @property
-    def reranks(self) -> bool:
-        """Whether a capability judges candidates."""
-        ...
-
-    def rank(
-        self, mentions: Sequence[tuple[str, MentionScope, ResolutionResult]]
-    ) -> Iterator[RowAnswers]:
-        """Yield what rerank() says about the candidates of each mention."""
-        ...
-
     def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
         """Return the built-in match, without asking the matchers."""
         ...

@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable, Hashable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from itertools import groupby
 from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.capabilities._compiler import BoundMatcher
+from resolvekit.capabilities import Fail
+from resolvekit.core.api.loading.capabilities import data_identity
 from resolvekit.core.api.query.context import _normalize_domain, coerce_context
 from resolvekit.core.api.query.matchers import (
+    BoundMethod,
     MatcherCall,
     Reply,
-    _checked,
     question_key,
 )
 from resolvekit.core.api.query.mentions import ResolverMentionMatchers
@@ -34,58 +37,65 @@ from resolvekit.evals._results.report import MatcherUse
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
-    from resolvekit.capabilities import Matcher, Question
-    from resolvekit.capabilities._declarations import Ask
+    from resolvekit.capabilities import Capability, Question
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.evals._execution.custom import EvaluationCase
 
-# The replies of a function to each batch that it was sent.
+# The replies of a method to each batch that it was sent.
 type _Batches = dict[tuple[Hashable, ...], list[Reply]]
+# What an answer depends on besides the question: the declared object, the method and
+# the data that open() saw.
+type _Asked = tuple[int, str, str]
 
 
 class SharedReplies:
-    """What each ``Matcher`` object replied, kept for both arms of a comparison.
+    """What each capability replied, kept for both arms of a comparison.
 
-    A reply serves the other arm only for the same batch, because a function may
-    answer a question differently beside others. A failed call leaves nothing
-    here, so the other arm asks again.
+    A reply serves the other arm only if that has the same object in its selection
+    and the same data, and only for the same batch, because a method may answer a
+    question differently beside others. A failure leaves nothing here, so the other
+    arm asks again.
     """
 
     def __init__(self) -> None:
-        # Holding the matcher keeps its id() from being reused.
-        self._replies: dict[int, tuple[Matcher | Ask, _Batches]] = {}
+        # Holding the capability keeps its id() from being reused.
+        self._replies: dict[_Asked, tuple[Capability, _Batches]] = {}
 
-    def of(self, matcher: Matcher | Ask) -> _Batches:
-        return self._replies.setdefault(id(matcher), (matcher, {}))[1]
+    def of(self, resolver: Resolver, method: BoundMethod) -> _Batches:
+        declared = method.declared
+        data = json.dumps(data_identity(resolver, declared.domains), sort_keys=True)
+        key = (id(declared.capability), method.kind, data)
+        return self._replies.setdefault(key, (declared.capability, {}))[1]
 
 
 @dataclass(slots=True)
 class _Meter:
-    """Stand in for a matcher's function, to count, time and reuse its calls."""
+    """Stand in for a method, to count, time and reuse its calls."""
 
-    matcher: Matcher | Ask
+    method: BoundMethod
     batches: _Batches
     calls: int = 0
     texts: int = 0
     reused: int = 0
     seconds: float = 0.0
 
-    def ask(self, questions: list[Question]) -> list[Reply]:
+    def ask(self, questions: Sequence[Question]) -> list[Reply]:
         batch = tuple(map(question_key, questions))
         if (known := self.batches.get(batch)) is not None:
             self.reused += len(batch)
             return known
-        self.batches[batch] = reply = self.ask_again(questions)
+        reply = self.ask_again(questions)
+        if not any(isinstance(answer, Fail) for answer in reply):
+            self.batches[batch] = reply
         return reply
 
-    def ask_again(self, questions: list[Question]) -> list[Reply]:
-        """Call the function, even for a batch that has a reply."""
+    def ask_again(self, questions: Sequence[Question]) -> list[Reply]:
+        """Call the method, even for a batch that has a reply."""
         self.calls += 1
         self.texts += len(questions)
         started = perf_counter()
         try:
-            reply = self.matcher.function(list(questions))
-            return _checked(self.matcher, len(questions), reply)
+            return self.method.ask(questions)
         finally:
             self.seconds += perf_counter() - started
 
@@ -120,14 +130,8 @@ class AskedMatchers:
 
     def uses(self) -> tuple[MatcherUse, ...]:
         return tuple(
-            MatcherUse(
-                name=meter.matcher.name,
-                calls=meter.calls,
-                texts=meter.texts,
-                reused=meter.reused,
-                seconds=meter.seconds,
-            )
-            for meter in self._meters
+            _use(name, list(meters))
+            for name, meters in groupby(self._meters, key=lambda m: m.method.name)
         )
 
     def _mark(self, case_id: CaseId, answers: RowAnswers) -> None:
@@ -137,29 +141,35 @@ class AskedMatchers:
         self.used.setdefault(case_id, {}).update(dict.fromkeys(names))
 
 
+def _use(name: str, meters: list[_Meter]) -> MatcherUse:
+    return MatcherUse(
+        name=name,
+        calls=sum(meter.calls for meter in meters),
+        texts=sum(meter.texts for meter in meters),
+        reused=sum(meter.reused for meter in meters),
+        seconds=sum(meter.seconds for meter in meters),
+    )
+
+
 def ask_matchers(
     resolver: Resolver, cases: Sequence[EvaluationCase], shared: SharedReplies
 ) -> AskedMatchers:
     """Ask the matchers about all lookup and parse cases without a timeout."""
-    compiled = resolver._compiled
     # A closed resolver raises for each case, whose row then reports it.
-    if compiled is None or not compiled.matchers or resolver._closed:
+    step = resolver._resolve_flow.matchers
+    if step is None or resolver._closed:
         return AskedMatchers()
-    meters = tuple(
-        _Meter(bound.matcher, shared.of(bound.matcher)) for bound in compiled.matchers
-    )
+    methods = step.methods
+    meters = tuple(_Meter(method, shared.of(resolver, method)) for method in methods)
 
     def start(
-        functions: Sequence[Callable[[list[Question]], list[Reply]]],
+        asks: Sequence[Callable[[Sequence[Question]], list[Reply]]],
     ) -> MatcherCall:
-        metered = [
-            BoundMatcher(replace(bound.matcher, function=function), bound.domains)
-            for bound, function in zip(compiled.matchers, functions, strict=True)
-        ]
         return MatcherCall(
-            [bound for bound in metered if bound.matcher.evidence == "exact"],
-            [bound for bound in metered if bound.matcher.evidence == "inexact"],
-            [bound for bound in metered if bound.matcher.evidence == "rerank"],
+            [
+                replace(method, ask=ask)
+                for method, ask in zip(methods, asks, strict=True)
+            ]
         )
 
     call = start([meter.ask for meter in meters])

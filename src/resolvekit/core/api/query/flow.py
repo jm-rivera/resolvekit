@@ -11,7 +11,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
-from resolvekit.core.engine.settle import settle_ranking
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.explain.helpers import emit_pipeline_error
 from resolvekit.core.linking.exact_code import check_deadline
@@ -110,6 +109,8 @@ class ResolveFlow:
             result._matcher_answers = matcher_answers
             return result
         matchers = self.matchers if use_matchers and from_system is None else None
+        if matchers is not None:
+            matchers.prepare()
         # No tier admits a suggestion, so a call with min_tier asks for none.
         suggestions = policy is None or policy.weakest is None
         preferred = policy.preferred if policy is not None else None
@@ -215,9 +216,7 @@ class ResolveFlow:
             elif answers.unreadable is not None:
                 result = ResolutionResult._from_error(answers.unreadable.error)
             else:
-                if answers.settled is not None and on_detailed is None:
-                    details = PipelineResult(result=answers.settled)
-                elif built is not None:
+                if built is not None:
                     details = PipelineResult(result=built)
                 else:
                     details = self._runner.resolve_detailed(
@@ -227,16 +226,9 @@ class ResolveFlow:
                         trace_sink=trace_sink,
                     )
                     details.result = self._prefer_group(details.result)
-                if answers.settled is None or on_detailed is not None:
-                    details = matchers.settle(
-                        row, answers, details, trace=trace, deadline=deadline
-                    )
-                if answers.ranking is not None:
-                    details = settle_ranking(
-                        details,
-                        answers.ranking,
-                        get_entity=self._code_lookup.get_entity,
-                    )
+                details = matchers.settle(
+                    row, answers, details, trace=trace, deadline=deadline
+                )
                 check_deadline(deadline)
                 if on_detailed is not None:
                     on_detailed(query, details)

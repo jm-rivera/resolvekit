@@ -1,6 +1,7 @@
-"""Evaluation of resolvers with custom matchers."""
+"""Evaluation of resolvers with capabilities of your own."""
 
 import time
+from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
@@ -10,7 +11,6 @@ from resolvekit.capabilities import (
     DefaultMatching,
     ExactMatching,
     Match,
-    Matcher,
     PreferTypes,
     Question,
 )
@@ -29,6 +29,7 @@ from resolvekit.evals import (
     Status,
     SuggestCase,
 )
+from tests.capabilities.helpers import Exact, Inexact, near
 from tests.evals.conftest import companies
 
 A17 = Resolved(pack_id="custom", entity_id="company/A17")
@@ -43,12 +44,12 @@ class Register:
         self.answer = A17.entity_id
         self.error: Exception | None = None
 
-    def __call__(self, questions: list[Question]) -> list[list[Match]]:
+    def __call__(self, questions: list[Question]) -> Sequence[Match | None]:
         texts = [question.text for question in questions]
         self.calls.append(texts)
         if self.error is not None:
             raise self.error
-        return [[Match(id=self.answer)] if t.startswith("KX") else [] for t in texts]
+        return [Match(id=self.answer) if t.startswith("KX") else None for t in texts]
 
 
 @pytest.fixture
@@ -58,10 +59,10 @@ def register():
 
 @pytest.fixture
 def matcher(register):
-    return Matcher("register", register, evidence="exact", version="1")
+    return Exact("register", register, version="1")
 
 
-def opened(matcher: Matcher, *matching):
+def opened(matcher: Exact | Inexact, *matching):
     return companies(capabilities=[*(matching or [DefaultMatching()]), matcher])
 
 
@@ -130,9 +131,9 @@ def test_an_arm_with_another_batch_sends_all_of_it(register):
         register.calls.append([question.text for question in questions])
         # The answer to a text depends on what else is asked.
         score = 0.8 if len(questions) == 1 else 0.6
-        return [[Match(id=A17.entity_id, score=score)] for _ in questions]
+        return [[near(score, id=A17.entity_id)] for _ in questions]
 
-    matcher = Matcher("model", similar, evidence="inexact", accept_from=0.7)
+    matcher = Inexact("model", similar)
     records = [
         {"key": "A17", "name": "Aster Marine", "alias": "Aster Boats", "reg": "777"}
     ]
@@ -186,7 +187,7 @@ def test_a_failed_call_does_not_spoil_the_other_arm(register, matcher):
 
 
 def test_a_store_failure_is_reported_by_each_row(register, monkeypatch):
-    matcher = Matcher("model", register, evidence="inexact", accept_from=0.7)
+    matcher = Inexact("model", register)
 
     stored_text = MultiPackRunner.stored_text
     reads = []
@@ -211,7 +212,7 @@ def test_a_timed_case_pays_for_its_matchers(register):
         time.sleep(0.6)
         return register(questions)
 
-    matcher = Matcher("register", slow, evidence="exact")
+    matcher = Exact("register", slow)
     with opened(matcher) as resolver:
         # Build the indexes first, so that the budget covers one lookup.
         resolver.resolve("Aster Marine")
@@ -235,13 +236,7 @@ def test_a_timed_case_pays_for_its_matchers(register):
 @pytest.mark.parametrize("method", ["stored_text", "_run"])
 def test_built_in_lookups_are_charged_to_the_case(method, monkeypatch):
     """A case runs out of time when the public call does."""
-    matcher = Matcher(
-        "model",
-        lambda asked: [[] for _ in asked],
-        evidence="inexact",
-        accept_from=0.7,
-        version="1",
-    )
+    matcher = Inexact("model", lambda asked: [None for _ in asked], version="1")
     if method == "stored_text":
         case = Case("weather balloon", expected=NoMatch(), timeout=0.5)
     else:
@@ -276,9 +271,9 @@ def test_mentions_of_all_parse_cases_share_batches():
 
     def confirm(questions):
         calls.append(questions)
-        return [[Match(name=question.text)] for question in questions]
+        return [Match(name=question.text) for question in questions]
 
-    matcher = Matcher("register", confirm, evidence="exact", batch_size=128)
+    matcher = Exact("register", confirm, batch_size=128)
     records = [{"key": f"{n}", "name": f"Quilpen {n} Holdings"} for n in range(300)]
     options = [
         {},
@@ -336,10 +331,10 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
 
     def similar(questions):
         calls.append([question.text for question in questions])
-        known = [Match(id=agency.entity_id, score=0.85)]
+        known = [near(0.85, id=agency.entity_id)]
         return [known if question.text == "FK" else [] for question in questions]
 
-    guess = Matcher("model", similar, evidence="inexact", accept_from=0.7)
+    guess = Inexact("model", similar)
     # Detection finds both short names, and built-in matching links neither.
     dataset = Dataset(
         cases=[
@@ -373,10 +368,10 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
         if "Tern Tools" in texts:
             raise ConnectionError("down")
         # No loaded domain has this code system, so the parse itself raises.
-        unknown = [Match(code=("nope", "1"))]
-        return [unknown if text == "Aster Boats" else [] for text in texts]
+        unknown = Match(code=("nope", "1"))
+        return [unknown if text == "Aster Boats" else None for text in texts]
 
-    matcher = Matcher("register", fail_on_tern, evidence="exact", batch_size=1)
+    matcher = Exact("register", fail_on_tern, batch_size=1)
     dataset = Dataset(
         cases=[
             mention("Paid by Aster Boats", "Aster Boats", A17, id="faulty"),
