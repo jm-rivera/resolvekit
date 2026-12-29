@@ -122,7 +122,8 @@ def escape_fts5_query(text: str, *, prefix: bool = False) -> str:
 
     FTS5 uses special syntax for boolean operators, phrases, and wildcards.
     This function escapes input by wrapping in quotes and doubling any
-    internal quotes to treat the text as a literal phrase.
+    internal quotes to treat the text as a literal phrase. A NUL character would end
+    the expression, so it separates words, as other control characters do.
 
     Args:
         text: Raw query text
@@ -131,7 +132,7 @@ def escape_fts5_query(text: str, *, prefix: bool = False) -> str:
     Returns:
         Escaped query safe for FTS5 MATCH
     """
-    escaped = text.replace('"', '""')
+    escaped = text.replace('"', '""').replace("\0", " ")
     suffix = "*" if prefix else ""
     return f'"{escaped}"{suffix}'
 
@@ -152,5 +153,5 @@ def escape_fts5_query_tokens(text: str, *, mode: str = "AND") -> str:
     tokens = text.split()
     if not tokens:
         return ""
-    quoted = [f'"{t.replace(chr(34), chr(34) + chr(34))}"' for t in tokens]
+    quoted = [escape_fts5_query(token) for token in tokens]
     return f" {mode} ".join(quoted)

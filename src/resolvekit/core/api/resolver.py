@@ -52,7 +52,7 @@ from resolvekit.capabilities._compiler import (
     freeze_capabilities,
 )
 from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
-from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
@@ -679,6 +679,7 @@ class Resolver:
         allowed_identities: frozenset[tuple[str | None, str]] | None = None,
         with_records: bool = True,
         deadline: float | None = None,
+        failed: list[ResolutionResult] | None = None,
     ) -> list[CandidateSummary]:
         """Search for ``diagnostics.search`` and ``snap``."""
         from resolvekit.core.api.search.ranked import ranked_search
@@ -693,6 +694,7 @@ class Resolver:
             allowed_identities=allowed_identities,
             with_records=with_records,
             deadline=deadline,
+            failed=failed,
         )
 
     def _resolve_label(
@@ -2482,6 +2484,9 @@ class Resolver:
         except TimeoutError:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
             changed = False
+        settled = result
+        result = settled._unless_undecided()
+        changed |= result is not settled
         source = None
         if result.query_text is None:
             result = result.model_copy(update={"query_text": text})
@@ -2987,7 +2992,7 @@ class Resolver:
         with Operation(self):
             # A nested public suggestion owns its failures, even if its caller
             # is collecting evidence for a different query.
-            token = retrieval_failures.set(())
+            token = retrieval_failures.set(NO_FAILURES)
             try:
                 # A typeahead passes 0 once its own budget is spent.
                 spent = timeout == 0 and not isinstance(timeout, bool)
@@ -3001,7 +3006,8 @@ class Resolver:
                     fuzzy=fuzzy,
                     deadline=deadline,
                 )
-                return hits, retrieval_failures.get() or ()
+                failures = retrieval_failures.get() or NO_FAILURES
+                return hits, failures.reasons
             finally:
                 retrieval_failures.reset(token)
 
@@ -3456,7 +3462,8 @@ class Resolver:
 
         Raises:
             ResolutionTimeoutError: If ``timeout`` runs out.
-            ResolutionError: If the lookup of a candidate label fails.
+            ResolutionError: If the lookup of a candidate label fails, or if no
+                candidate is accepted and part of the search failed.
             TypeError: If *to* is of an unsupported type.
         """
         if to is not None:
