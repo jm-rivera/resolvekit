@@ -485,7 +485,7 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) a code in the system that `from_system=` names, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one. With `from_system=`, the entity is the one that [`resolve()`](api.md#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
+Resolution order: (1) a code in the system that `from_system=` names, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. If the text is ambiguous and is the ID of one candidate, current or retired, that candidate is the answer. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one. With `from_system=`, the entity is the one that [`resolve()`](api.md#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
 
 **Returns** — `EntityRecord | None`. `None` and blank text match nothing.
 
