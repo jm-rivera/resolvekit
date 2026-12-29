@@ -151,7 +151,8 @@ class _CaseInput:
         for pack in (domains,) if isinstance(domains, str) else domains or ():
             validate_pack_id(pack)
         supplied_context = (
-            context.model_dump()
+            # A context field added later then leaves saved reports comparable.
+            context.model_dump(exclude_defaults=True)
             if isinstance(context, ResolutionContext)
             else context or None
         )
