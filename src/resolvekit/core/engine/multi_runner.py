@@ -667,7 +667,7 @@ class MultiPackRunner:
             ValueError: If ``query.domains`` names a pack that is not loaded.
         """
         if isinstance(context, _SpanContext):
-            return [context.detected_pack], "Detected mention"
+            return sorted(context.detected_packs), "Detected mention"
         if query.domains:
             if unknown := sorted(query.domains - self._runners.keys()):
                 raise ValueError(
@@ -778,7 +778,7 @@ class MultiPackRunner:
         """
         available = frozenset(self._runners)
         if isinstance(context, _SpanContext):
-            return available & {context.detected_pack}
+            return available & context.detected_packs
         return available & query.domains if query.domains else available
 
     def stored_text(
@@ -1220,7 +1220,8 @@ class MultiPackRunner:
         A place named by text in capitals gives way to an organization with that
         name or acronym: "IRENA" is the agency before it is a town.
 
-        "Russia" names the country before the agency reported as "Russia". When
+        "Russia" names the country before the agency reported as "Russia", and
+        "Hessen" the region before the agency reported as "Hessen". When
         the text is no exact name of the other entity, the text that found it must
         name the match too: "Thailande" does, and "DANIDA" read as Denmark does
         not.
@@ -1234,7 +1235,11 @@ class MultiPackRunner:
             matches = (*result.candidates, *result._unlisted_exact)
             return _is_literal(other) and self._may_yield(pack_id, matches)
         other_id = _matched_id(other)
-        if result._named_after is None or other_id != result._named_after:
+        if result._named_after is None:
+            return False
+        if other_id != result._named_after and not (
+            other._is_governed and _is_exact(other) and not other._place_in_capitals
+        ):
             return False
         named = [
             s for s in result.candidates if _is_exact(s) or s.is_spelling_correction
