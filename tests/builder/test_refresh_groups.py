@@ -880,6 +880,31 @@ _TEN = ["FRA", "DEU", "ITA", "ESP", "PRT", "GRC", "IRL", "NLD", "BEL", "LUX"]
             id="former-members",
         ),
         pytest.param(
+            _snapshot(
+                [
+                    ("AUT", None, date(2025, 4, 1)),
+                    *((one, date(2025, 4, 1)) for one in _TEN),
+                ]
+            ),
+            _read_again(
+                [(one, date(2025, 4, 1)) for one in _TEN], history_from=date(2025, 3, 1)
+            ),
+            True,
+            id="one-former-member-of-eleven",
+        ),
+        pytest.param(
+            _snapshot([(one, date(2025, 4, 1)) for one in _TEN]),
+            _read_again(
+                [
+                    (_TEN[0], date(2025, 4, 1), date(2025, 5, 1)),
+                    *((one, date(2025, 4, 1)) for one in _TEN[1:]),
+                ],
+                history_from=date(2025, 3, 1),
+            ),
+            True,
+            id="one-member-of-ten-ends",
+        ),
+        pytest.param(
             _snapshot([(one, date(2025, 4, 1)) for one in _TEN]),
             _read_again(
                 [

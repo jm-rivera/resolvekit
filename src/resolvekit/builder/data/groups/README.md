@@ -13,7 +13,7 @@ uv run python -m scripts.data_maintenance.refresh_groups
 - `--allow-losses` accepts a list that loses groups, members or history. Use it with `--list`, after checking that the publisher made the change.
 - `--baseline DIR` counts losses and changes from the lists in another folder.
 
-A refresh refuses a list in which a country leaves every group, or a group loses more than a tenth of its members. A publisher can make such a change, so check its page and accept the change with `--allow-losses`.
+A refresh refuses a list in which a country leaves every group, a former member is missing from the history that a source gives, or a group loses more than a tenth of its members. A publisher can make such a change, so check its page and accept the change with `--allow-losses`.
 
 A refresh replaces the members of the lists that it reads. If a member is wrong, correct the parser. If a date is wrong, correct it in the list file. Later runs keep a day that is earlier than the one they wrote, unless the parser gives the dates itself.
 

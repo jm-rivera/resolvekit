@@ -1089,6 +1089,17 @@ def test_parent_groups_and_a_column_of_dates(geo, order, on_error):
     assert "2 rows" in str(warning.message)
     assert "1958-01-01" in str(warning.message)
 
+    # Each row can still be explained, those before the first date too.
+    with pytest.warns(UserWarning, match="2 rows"):
+        batch = geo.bulk(
+            values=list(values),
+            output="record",
+            on_error=on_error,
+            context={"parent_ids": parents, "as_of": list(days)},
+        )
+    explained = [(card.status, card.entity_id) for card in batch.explain()]
+    assert explained == [(row.status, row.entity_id) for row in batch.source]
+
     # One date for the call is an error of the call, whatever the rows hold.
     for context in (
         rk.ResolutionContext(parent_ids=["EuropeanUnion"], as_of="1950-01-01"),

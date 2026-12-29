@@ -93,7 +93,8 @@ def losses(
 ) -> list[str]:
     """Return the reasons not to replace *old* with *new* without a person's approval.
 
-    A country that is in no group any more is always a reason. Each group may lose a
+    A country that is in no group any more is always a reason. If the source gives
+    dates, so is a former member that the history no longer has. Each group may lose a
     small share of its members, today and on each later date on which either list
     changes. If the source gives dates, the earlier ones are compared as well.
 
@@ -143,17 +144,23 @@ def losses(
                     + ", ".join(sorted(lost))
                 )
                 break
-    gone = _placed(old, today).keys() - _placed(new, today).keys()
-    if gone & _placed(accepted, today).keys():
-        reasons.append(f"in no group any more: {', '.join(sorted(gone))}")
+    # A source that gives dates replaces the history, so former members count too.
+    for day in (today, None) if dated else (today,):
+        gone = _placed(old, day).keys() - _placed(new, day).keys()
+        if gone & _placed(accepted, day).keys():
+            when = "any more" if day else "on any date"
+            reasons.append(f"in no group {when}: {', '.join(sorted(gone))}")
     return reasons
 
 
-def _placed(snapshot: ListSnapshot, day: date) -> dict[str, MemberSnapshot]:
+def _placed(snapshot: ListSnapshot, day: date | None) -> dict[str, MemberSnapshot]:
+    """Return the members of any group on a day. None means on any day."""
     return {
         key: member
         for group in snapshot.groups
-        for key, member in held_on(group, day).items()
+        for key, member in (
+            _ever_held(group) if day is None else held_on(group, day)
+        ).items()
     }
 
 

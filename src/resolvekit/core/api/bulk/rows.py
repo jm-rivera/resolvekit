@@ -470,7 +470,12 @@ def _resolve_rows(
                     query_text=text,
                     reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
                 )._bind_explanation(
-                    ref, domain=domains, context=row_context, timeout=timeout
+                    ref,
+                    domain=domains,
+                    context=row_context,
+                    timeout=timeout,
+                    # Resolving the row again would raise the coverage error.
+                    source="group_coverage",
                 )
             elif review_result is not None:
                 result = review_result._bind_explanation(
