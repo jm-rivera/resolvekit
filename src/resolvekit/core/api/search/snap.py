@@ -362,11 +362,13 @@ def _snap_dispatch(
             context=context,
             deadline=deadline,
         )
-        if decision is None or decision.is_ambiguous:
+        if (
+            decision is None
+            or decision.is_ambiguous
+            or (decision.is_resolved and (decision.score or 0.0) < min_score)
+        ):
             return None
         if decision.entity_id is not None:
-            if (decision.score or 0.0) < min_score:
-                return None
             entity_id, pack_id = decision.entity_id, decision.pack_id
 
     if output_spec is None:
