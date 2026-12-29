@@ -85,10 +85,10 @@ print(round(r.confidence, 2))
 ```
 
 ```
-0.93
+0.95
 ```
 
-That's a score of about 0.93. It reflects how the match was found: exact code matches score near 1.0; alias hits like "Brasil" score a bit lower. A score below ~0.70 is abstained by default — you won't see it come back as a resolved result.
+That's a score of about 0.95. It reflects how the match was found: exact code matches score near 1.0; alias hits like "Brasil" score a bit lower. A score below ~0.70 is abstained by default — you won't see it come back as a resolved result.
 
 For a full breakdown, call `.explain()`:
 
@@ -106,7 +106,7 @@ Query: "Brasil"
 Normalized: "brasil"
 Status: RESOLVED
 Entity: country/BRA
-Confidence: 92.8%
+Confidence: 95.0%
 Reasons: exact_name_match
 Pack: geo
 Match Tier: exact_name
@@ -125,14 +125,14 @@ Match Details:
     fuzzy_edit_sim: 1.000
     fuzzy_token_sim: 1.000
     retrieval_rank_inv: 1.000
+    candidate_prominence: 0.891
     hierarchy_rank: 0.850
     exact_code_hit: No
-    query_has_digits: No
   Why this match:
     - matched canonical name exactly
     - very close edit-distance match
 
-Trace Events (14):
+Trace Events (16):
 ----------------------------------------
 ...
 

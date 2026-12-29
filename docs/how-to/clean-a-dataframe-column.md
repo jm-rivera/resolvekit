@@ -29,7 +29,7 @@ Given this input:
 | 3 | Germany        | DEU  |
 | 4 | n/a            | None |
 
-`n/a` hits the sentinel blocklist and returns `None` without touching the resolution pipeline. Typo variants like `Brasil` and diacritic-stripped forms like `Cote dIvoire` resolve through fuzzy matching.
+`n/a` hits the sentinel blocklist and returns `None` without touching the resolution pipeline. `Brasil` is a stored Portuguese name, so it matches exactly. `Cote dIvoire` lacks its accent and apostrophe, and resolves through fuzzy matching.
 
 ## The recipe
 
@@ -75,7 +75,7 @@ Any string works. `not_found="raise"` raises `ResolutionError` on the first miss
 
 ## Handle ambiguous names
 
-Some names match multiple entities. `Congo` resolves to both the Democratic Republic and the Republic of Congo. The default `on_ambiguous="null"` returns `None` for these rows. Use `"best"` to take the top-ranked candidate:
+Some names match multiple entities. `Congo` is a name of both the Democratic Republic of the Congo and the Republic of the Congo. The default `on_ambiguous="null"` returns `None` for these rows. Use `"best"` to take the top-ranked candidate:
 
 ```python
 df["iso3"] = rk.bulk(values=df["country"], to="iso3", on_ambiguous="best")
@@ -108,7 +108,7 @@ A national agency's abbreviation of up to three letters, such as `"KFW"`, matche
 
 ```python
 result = rk.bulk(values=df["country"], to=None)
-# BulkResult(total=5, resolved=4, no_match=1, ambiguous=0, error=0, kind='pandas')
+# <BulkResult total=5 resolved=4 no_match=1 ambiguous=0 error=0 kind='pandas'>
 
 summary = result.summary()
 # ResolutionSummary(total=5, resolved=4, ambiguous=0, no_match=1, error=0)
@@ -177,7 +177,7 @@ df["city_id"] = rk.bulk(
     values=df["city"],
     context={"country": df["country"]},   # per-row country constraint
     to=None,
-).values
+).unnest()["entity_id"]
 ```
 
 !!! warning "Heads up"
@@ -191,7 +191,7 @@ import resolvekit.pandas  # registers accessor
 df["city_id"] = df["city"].resolvekit.bulk(
     context={"country": df["country"]},
     to=None,
-).values
+).unnest()["entity_id"]
 ```
 
 For polars, pass the Series directly to `rk.bulk()` — the Expr namespace exposes `resolve` but not `bulk`:
@@ -204,7 +204,7 @@ city_ids = rk.bulk(
     values=df["city"],                         # polars Series
     context={"country": df["country"]},        # per-row country constraint
     to=None,
-).values
+).unnest()["entity_id"]
 ```
 
 Any column-like value works for a context value: a pandas `Series`, a polars `Series` or `Expr`, or a plain Python `list`. The column must be the same length as the input values.

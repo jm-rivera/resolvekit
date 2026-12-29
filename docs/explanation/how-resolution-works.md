@@ -130,16 +130,16 @@ Each candidate gets a feature vector, then a confidence score in `[0, 1]`.
 
 Features include: whether there was an exact code or name hit, edit-distance similarity, query length, candidate prominence (a pre-computed relevance weight in the data), retrieval rank, and others. The scorer combines these into a raw score and then applies calibration to produce the final confidence.
 
-Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). You'll see approximately:
+Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). For country names you'll see approximately:
 
 | Match tier | Typical confidence |
 |---|---|
 | `exact_code` | ~0.96 |
-| `exact_name` | ~0.93 |
-| `fts` (accent-stripped or partial) | ~0.84 |
-| `fuzzy` | varies; often 0.70–0.88 |
+| `exact_name` | ~0.94 |
+| `fts` (partial or reordered) | varies; often 0.76–0.93 |
+| `fuzzy` (one wrong letter) | varies; often 0.87–0.95 |
 
-These aren't guarantees — the scorer weights multiple features — but the ordering is stable: code matches score higher than name matches, which score higher than fuzzy matches.
+The scorer weights several features, so these values are not guaranteed. For one entity, a code usually scores above the correct name, and the correct name above a misspelling. A misspelling of one name can score above another name typed correctly.
 
 !!! info "Why"
     We calibrate confidence rather than leaving it as raw similarity so that scores for different query types can be compared. A raw rapidfuzz score of `0.90` for a three-character query is much weaker evidence than `0.90` for a fifteen-character query; calibration accounts for this.
@@ -193,7 +193,7 @@ result.candidates[0].entity_id     # country/BLR
 
 When two candidates have similar feature scores, a prominence difference in the data can tip the decision toward resolved. "Paris" without context would otherwise tie or produce ambiguity between Paris, France and Paris, Texas; with the remote geo data loaded (admin1 through cities), the city-level prominence score — derived from Data Commons population counts — gives Paris, France a gap wide enough to resolve cleanly.
 
-This only affects cases where one candidate is substantially more prominent than the rest. Genuinely evenly-matched names — "Congo" (two countries of similar size), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
+This only affects cases where one candidate is substantially more prominent than the rest. Names whose candidates still score close together — "Congo" (two countries, at 0.941 and 0.934), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
 
 - **Dominant entity beats obscure peers** — bare "Paris" resolves to Paris, France with remote geo data; bare "Sudan" resolves to the country, not Sudan, Texas (even with bundled data).
 - **Genuinely ambiguous names stay `AMBIGUOUS`** — prominence doesn't force a wrong answer; it only resolves when the gap is real.
@@ -220,7 +220,7 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 93.3%
+Confidence: 95.5%
 Reasons: exact_name_match
 Pack: geo
 Match Tier: exact_name
@@ -243,7 +243,7 @@ Match Details:
     - very close edit-distance match
 ```
 
-`"United States"` resolves at 93.3% via `exact_name` rather than ~96% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
 
 Verbosity levels are `"minimal"` (status + entity_id + confidence), `"standard"` (adds sources, features, and alternatives), and `"full"` (adds trace events and timing).
 

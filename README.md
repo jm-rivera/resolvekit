@@ -68,7 +68,7 @@ df["iso3"] = rk.bulk(values=df["country"], to="iso3")
 ```python
 r = rk.resolve("US")
 r.entity_id     # "country/USA"
-r.confidence    # 0.951
+r.confidence    # 0.974
 r.match_tier    # "exact_code"
 ```
 
@@ -82,7 +82,7 @@ When two candidates score too close to separate, the result is ambiguous — `co
 r = rk.resolve("Congo")
 r.is_ambiguous                          # True
 [(c.entity_id, round(c.confidence, 3)) for c in r.candidates[:2]]
-# [("country/COD", 0.908), ("country/COG", 0.908)]
+# [("country/COD", 0.941), ("country/COG", 0.934)]
 ```
 
 `resolve_id()` raises `AmbiguousResolutionError` by default; pass `on_ambiguous="null"` for `None` or `"best"` to take the top candidate. Placeholder inputs like `"n/a"` or `"unknown"` short-circuit to no-match before scoring.
@@ -117,9 +117,9 @@ import resolvekit as rk
 for e in rk.parse("Leaders from Kenya, Uganda and the United States met to discuss trade."):
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.confidence:.2f})")
-# 'Kenya' [13:18] -> country/KEN (0.91)
-# 'Uganda' [20:26] -> country/UGA (0.91)
-# 'the United States' [31:48] -> country/USA (0.91)
+# 'Kenya' [13:18] -> country/KEN (0.94)
+# 'Uganda' [20:26] -> country/UGA (0.94)
+# 'the United States' [31:48] -> country/USA (0.96)
 ```
 
 `parse_bulk()` runs over a list or Series and tags each span with its source row index.
@@ -143,7 +143,7 @@ rk.resolve("undata/GEOGRAPHY_COUNTERPART-G00001060",
            from_system="undata:counterpart", to="iso3")  # "FRA"
 ```
 
-Use a code when the source provides one. The name “World Bank” can refer to both IBRD and IDA. Country-of-origin and counterpart identifiers are separate dimensions. A place can have one without the other.
+Use a code when the source provides one. In this catalogue, “World Bank” is a name of both IBRD and IDA, so the result is ambiguous. `rk.resolve("World Bank")` searches the default data and returns a separate record, `dc/s/WorldBank`. Country-of-origin and counterpart identifiers are separate dimensions. A place can have one without the other.
 
 ### Look up registry identifiers and statistical areas
 
@@ -161,7 +161,7 @@ with rk.catalogues.china_statistical_areas_2023() as areas:
 ```
 
 This offline catalogue contains 1,326 statistical areas cross-checked against the Chinese NBS register as of 30 June 2023. It is separate from the default geography packs. Use the date and parent code when comparing vintages.
-### Open a resolver from configuration
+
 ### Choose matching and save a recipe
 
 Select the modules and matching behavior a script or service should use.
