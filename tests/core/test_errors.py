@@ -1,5 +1,14 @@
 """Tests for ResolveKit module and datapack error types."""
 
+import copy
+import importlib
+import importlib.util
+import pickle
+from collections.abc import Callable
+from datetime import date
+
+import pytest
+
 from resolvekit.core import (
     AmbiguousLinkError,
     AmbiguousResolutionError,
@@ -16,7 +25,105 @@ from resolvekit.core import (
     UnknownDomainError,
     UnsupportedStoreError,
 )
+from resolvekit.core.errors_base import ResolverError
 from resolvekit.core.model import CandidateSummary, ResolutionStatus
+
+_ERROR_MODULES = ["resolvekit.errors", "resolvekit.evals"]
+if all(importlib.util.find_spec(name) for name in ("numpy", "pandas")):
+    _ERROR_MODULES.append("resolvekit.builder.pipeline")
+
+_PUBLIC_ERRORS: list[type[ResolverError]] = [
+    value
+    for module in map(importlib.import_module, _ERROR_MODULES)
+    for name in module.__all__
+    if isinstance(value := getattr(module, name), type)
+    and issubclass(value, Exception)
+    and not issubclass(value, Warning)
+]
+
+
+class _CustomError(ResolverError, KeyError):
+    """An error that a user of the package defines."""
+
+    code = "custom"
+
+    def __init__(self, *, key: str) -> None:
+        self.key = key
+        super().__init__(f"no entry for {key}", hint="add the entry")
+
+
+_CANDIDATES = [CandidateSummary(entity_id="country/USA", confidence=0.9)]
+
+# Classes that are not listed take a message and a hint.
+_EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
+    "AmbiguousGroupError": lambda cls: cls(
+        "EU", choices=[("groups/EU", "EU", "Members")], calls=["group('groups/EU')"]
+    ),
+    "GroupCoverageError": lambda cls: cls(
+        "LDC", publisher="UN", as_of=date(1950, 1, 1), history_from=date(1971, 11, 18)
+    ),
+    "UnknownGroupSourceError": lambda cls: cls("UNN", available=["UN"]),
+    "AmbiguousLinkError": lambda cls: cls({"iso3": "USA"}, ("a/1", "a/2"), "iso3"),
+    "AmbiguousResolutionError": lambda cls: cls(_CANDIDATES),
+    "CrosswalkError": lambda cls: cls(["country/XXX"]),
+    "DataModuleNotFoundError": lambda cls: cls("geo.cities", ["geo.countries"]),
+    "DataPackNormalizerVersionError": lambda cls: cls(
+        expected="2", found="1", module_id="geo.countries"
+    ),
+    "DataPackNotAvailableError": lambda cls: cls(["geo.cities"], 12.0),
+    "DataPackRuntimeVersionError": lambda cls: cls(
+        required_version="2.0", installed_version="1.0", module_id="geo.countries"
+    ),
+    "ExplainNotAvailableError": lambda cls: cls(hint="try this"),
+    "IncompatibleFeatureSchemaError": lambda cls: cls(
+        pack_id="geo", datapack_version="1", extractor_version="2"
+    ),
+    "IncompatibleVersionError": lambda cls: cls("1.0.0", "2.0.0", "schema"),
+    "InvalidKeyError": lambda cls: cls("iso3", "?", "bad key"),
+    "MissingModuleDependencyError": lambda cls: cls("geo.cities", ["geo.admin1"]),
+    "ModuleConflictError": lambda cls: cls(
+        domain="geo",
+        left_module_id="a",
+        right_module_id="b",
+        overlapping_entity_ids=["country/FRA"],
+    ),
+    "NoModulesInstalledError": lambda cls: cls(),
+    "OutputMissingError": lambda cls: cls(
+        entity_id="country/USA", requested="dac", available_codes=["iso3"]
+    ),
+    "ResolutionError": lambda cls: cls(
+        ResolutionStatus.NO_MATCH, _CANDIDATES, "no match", hint="try this"
+    ),
+    "UnknownCodeSystemError": lambda cls: cls("ISO3", ["iso3"]),
+    "UnknownContextKeyError": lambda cls: cls(["region"], ["country"]),
+    "UnknownDomainError": lambda cls: cls(["goe"], ["geo"]),
+    "UnknownOutputError": lambda cls: cls("ISO3", ["iso3"]),
+    "UnsupportedStoreError": lambda cls: cls("postgres"),
+    "_CustomError": lambda cls: cls(key="iso3"),
+}
+
+
+@pytest.mark.parametrize("error_type", [*_PUBLIC_ERRORS, _CustomError])
+def test_error_contract(error_type: type[ResolverError]) -> None:
+    """Every public error is a ResolverError with its own code and can be copied."""
+    assert issubclass(error_type, ResolverError)
+    others = [cls for cls in _PUBLIC_ERRORS if cls is not error_type]
+    assert error_type.code not in [cls.code for cls in others]
+
+    example = _EXAMPLES.get(
+        error_type.__name__, lambda cls: cls("message", hint="try this")
+    )
+    error = example(error_type)
+    notes = getattr(error, "__notes__", [])
+    assert notes == ([f"Hint: {error.hint}"] if error.hint else [])
+    for copied in (
+        pickle.loads(pickle.dumps(error)),
+        copy.copy(error),
+        copy.deepcopy(error),
+    ):
+        assert type(copied) is error_type
+        assert str(copied) == str(error)
+        assert vars(copied) == vars(error)
 
 
 def test_base_error_is_exception() -> None:

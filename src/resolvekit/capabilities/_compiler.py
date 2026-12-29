@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from importlib.util import find_spec
 from inspect import isasyncgenfunction, iscoroutinefunction
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
@@ -298,20 +297,15 @@ def compile_capabilities(
         plans[domain] = plan
         profiles[domain] = profile
 
-    parsing_available = find_spec("ahocorasick_rs") is not None
     return CompiledCapabilities(
         MappingProxyType(plans),
         ResolverProfile(
             domains=profiles,
             parsing=Feature(
                 True,
-                "available" if parsing_available else "unavailable",
-                parsing_available,
-                (
-                    "Span detection uses pack rules and linking uses this matching plan"
-                    if parsing_available
-                    else "Install the parsing extra to detect and link spans"
-                ),
+                "available",
+                True,
+                "Span detection uses pack rules and linking uses this matching plan",
             ),
             explicit_code_lookup=Feature(
                 True,

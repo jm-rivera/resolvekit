@@ -1,4 +1,4 @@
-"""Tests for PackAutomaton - Aho-Corasick entity detector.
+"""Tests for PackAutomaton, the entity detector of parse().
 
 All tests use bundled SMALL geo data (countries only) or hand-built
 SQLite fixtures. LARGE/city data is remote — tests must remain CI-safe
@@ -8,6 +8,7 @@ and offline-safe.
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
@@ -18,6 +19,7 @@ import pytest
 
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.parse.automaton import PackAutomaton
+from resolvekit.core.parse.offsets import normalize_aligned
 from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.core.util.normalization import NormalizationProfile
@@ -283,6 +285,65 @@ def test_owners_keep_their_order_and_duplicates() -> None:
         ["geo/2", "geo/1", "geo/1", "geo/2"],
         ["geo/\u00e9"],
     ]
+
+
+# ---------------------------------------------------------------------------
+# Every name between two word boundaries
+# ---------------------------------------------------------------------------
+
+
+def _is_boundary(raw: str, index: int) -> bool:
+    """Whether the character at *index* is missing or not part of a word."""
+    if not 0 <= index < len(raw):
+        return True
+    category = unicodedata.category(raw[index])
+    return category[0] not in "LN" and category != "Pc"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Korea, South Korea and South Korean food",
+        "South  Korea-South (Korea) 's-Gravenhage",
+        "ß ßs sß **s**s Weiß",
+        "a\u0301 a_s a\u203fs s's s",
+        "**Sou**th Korea &amp; S&amp;S",
+        "\U0001f1e9\U0001f1ea \ufb01 \ufb01s fi",
+        "南 南韓 Ⅳ ½",
+        "...",
+    ],
+)
+def test_find_returns_every_name_between_word_boundaries(raw: str) -> None:
+    """The hits equal those of a test of every span of the text, in order."""
+    names = [
+        *("s", "ss", "sss", "s's", "s&s", "a", "\u00e1", "fi", "fis", "-s", "'s"),
+        *("weis", "weiss", "kore", "korea", "south", "south korea", "korea-south"),
+        *("korea south", "south korean food", "'s-gravenhage", "s-gravenhage"),
+        *("\U0001f1e9\U0001f1ea", "\U0001f1e9", "南", "南韓", "(korea)", ""),
+    ]
+    rows = [(name, f"id/{name}", "canonical", name) for name in names]
+    automaton = PackAutomaton(
+        store=cast(EntityStore, SimpleNamespace(iter_names=lambda **_: iter(rows))),
+        profile=GEO_NORMALIZATION_PROFILE,
+        pack_id="geo",
+        small_prefixes=None,
+    )
+    # An empty name matches nothing, so it is not a pattern.
+    assert automaton.pattern_count == len(names) - 1
+
+    text, starts, ends = normalize_aligned(raw, GEO_NORMALIZATION_PROFILE)
+    spans = sorted(
+        (starts[ns], -ends[ne - 1], ne, ns)
+        for ns in range(len(text))
+        for ne in range(ns + 1, len(text) + 1)
+        if text[ns:ne] in names
+        and _is_boundary(raw, starts[ns] - 1)
+        and _is_boundary(raw, ends[ne - 1])
+    )
+    assert [
+        (hit.start, hit.end, hit.entity_ids)
+        for hit in automaton.find(raw, overlapping=True)
+    ] == [(start, -end, [f"id/{text[ns:ne]}"]) for start, end, ne, ns in spans]
 
 
 # ---------------------------------------------------------------------------
@@ -611,16 +672,6 @@ def test_code_shaped_true_for_org_alias(tmp_path: Path) -> None:
         )
     finally:
         store.close()
-
-
-def test_module_import_succeeds_without_ahocorasick_rs() -> None:
-    """Importing resolvekit.core.parse.automaton never requires ahocorasick_rs."""
-    # If this test runs, the import already succeeded.  Just assert the module
-    # attribute exists and that the class is importable.
-    import resolvekit.core.parse.automaton as am
-
-    assert hasattr(am, "PackAutomaton")
-    assert hasattr(am, "_load_ac")
 
 
 # ---------------------------------------------------------------------------
