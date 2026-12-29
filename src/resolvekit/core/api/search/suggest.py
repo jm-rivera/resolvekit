@@ -48,7 +48,7 @@ class SuggestFlow:
         top_k: int,
         domain: str | list[str] | None,
         entity_type: str | list[str] | None,
-        to: str | list[str] | None,
+        spec: OutputSpec | None,
         fuzzy: Literal["auto", "always", "never"],
         deadline: float | None,
     ) -> list[SuggestionResult]:
@@ -62,7 +62,7 @@ class SuggestFlow:
             top_k: Maximum results to return, clamped to [1, 100].
             domain: Pack filter (same validation as ``resolve()``).
             entity_type: Entity-type filter (e.g. ``"geo.country"``).
-            to: Output for ``display``. ``None`` gives the canonical name.
+            spec: Compiled output for ``display``. ``None`` gives the canonical name.
             fuzzy: Fuzzy policy propagated to the runner.
             deadline: Absolute monotonic deadline. ``None`` means no limit.
 
@@ -106,16 +106,6 @@ class SuggestFlow:
             deadline=deadline,
             pack_filter=pack_filter,
         )
-
-        spec = None
-        if to is not None:
-            from resolvekit.core.api.output_spec import compile_output_spec
-
-            spec = compile_output_spec(
-                to,
-                "null",
-                known_systems=self._runner.available_code_systems,
-            )
 
         from resolvekit.core.engine.suggest_rank import ranking_quality
 

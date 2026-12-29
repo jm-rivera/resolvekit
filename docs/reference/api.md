@@ -56,7 +56,7 @@ Resolve a text string or code against all loaded modules.
 **Raises**
 
 - [`OutputMissingError`](#outputmissingerror) when the entity has no value for the requested output.
-- [`UnknownCodeSystemError`](#unknowncodesystemerror) when the entity lacks `to` and nothing loaded has a code system or attribute of that name. A list with such a name raises [`UnknownOutputError`](#unknownoutputerror).
+- [`UnknownOutputError`](#unknownoutputerror) when nothing loaded has a code system or attribute named in `to`. The name is checked before the lookup, so the text need not match.
 - [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed. Exceeding `timeout` raises its subclass [`ResolutionTimeoutError`](#resolutiontimeouterror).
 
 **Example — full result**
@@ -257,7 +257,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
 | `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
-| `to` | Pivot the matched entity (same semantics as `resolve`, for one name). |
+| `to` | Pivot the matched entity (same semantics as `resolve`). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
@@ -707,7 +707,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `top_k` | Maximum suggestions to return. Clamped to `[1, 100]`. Default `10`. |
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
 | `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
-| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). Attribute names from the loaded data are not accepted and raise [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
+| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
@@ -749,7 +749,7 @@ Extract and link every pack-known entity mention in free text, returning charact
 | Name | Meaning |
 |---|---|
 | `text` | Free-text input to scan. |
-| `to` | Pivot each resolved entity to a code system or name variant (e.g. `"iso3"`, `"name:fr"`). Attribute names from the loaded data are not accepted and raise [`UnknownOutputError`](#unknownoutputerror). The pivot value is stored in `ParsedEntity.output`. |
+| `to` | Pivot each resolved entity to a code system, name variant or attribute (e.g. `"iso3"`, `"name:fr"`). An unknown name raises [`UnknownOutputError`](#unknownoutputerror). The pivot value is stored in `ParsedEntity.output`. |
 | `include_nil` | When `True`, below-threshold detected spans are included in the result with `status="no_match"` instead of going to `dropped_spans`. Default `False`. |
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
@@ -1798,7 +1798,7 @@ Values are checked before anything is linked, so `augment()` reports `invalid_va
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 
-Raised when `rk.to()`, `Resolver.to()` or a list in `to=` has a malformed token or names a code system or attribute that nothing loaded has. A malformed `name:` token in a single `to=` raises it too. A single unknown name in `resolve()`, `bulk()` or `snap()` raises [`UnknownCodeSystemError`](#unknowncodesystemerror) instead. `parse()`, `parse_bulk()` and `suggest()` raise `UnknownOutputError` for any name in `to=` that is not a code system or name variant, including an attribute from the loaded data.
+Raised when `to=`, `rk.to()` or `Resolver.to()` names a code system or attribute that nothing loaded has, or has a malformed `name:` token. Every call checks the name before it looks anything up, against all the loaded data, whatever its `domain=`. A column that your records declare is known even when all its cells are empty. `related()`, `within()` and [`Group`](#group-class) methods also raise it for `"aliases"`, which is a list.
 
 ```python
 from resolvekit import UnknownOutputError  # or: from resolvekit.errors import UnknownOutputError
@@ -1807,13 +1807,13 @@ from resolvekit import UnknownOutputError  # or: from resolvekit.errors import U
 | Attribute | Type | Meaning |
 |---|---|---|
 | `.token` | `str` | The unrecognised token. |
-| `.available` | `list[str]` | Code and pivot names available in the relevant scope. |
+| `.available` | `list[str]` | All the names that `to=` accepts, or an empty list when the name is known but does not fit. |
 
-Carries `.hint` with difflib did-you-mean suggestions, which ignore letter case: `"ISO3"` suggests `iso3`.
+Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. The hint lists every name when none is near.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when a single per-call `to=` names a code system or attribute that nothing loaded has, when `EntityRecord.to(system)` names one that the entity lacks, and when `from_system=` or an `entity()` code kwarg names a code system that no loaded pack carries. The `to=` of [`Group`](#group-class) methods, `related()` and `within()` takes code systems and names only, so an attribute raises this error there too.
+Raised when `from_system=` or an `entity()` code kwarg names a code system that no loaded pack carries, and when `EntityRecord.to(system)` names a code system or attribute that the entity lacks. An unknown name in `to=` raises [`UnknownOutputError`](#unknownoutputerror).
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError

@@ -418,14 +418,19 @@ class RecordSchema:
                 f"name column {mapped_name!r} not found in records. "
                 f"Available columns: {sorted(avail)}"
             )
+        attr_cols: list[str] = []
+        if attrs is not None and attrs != "rest":
+            attrs = attr_cols = list(attrs)
+        missing_attr = next((c for c in attr_cols if avail and c not in avail), None)
+        if missing_attr is not None:
+            raise ValueError(
+                f"attribute column {missing_attr!r} not found in records. "
+                f"Available columns: {sorted(avail)}"
+            )
         if link_on is not None:
-            attr_cols: list[str] = []
-            if attrs is not None and attrs != "rest":
-                attrs = attr_cols = list(attrs)
             for role, cols in (
                 ("id", [] if id is None else [id]),
                 ("alias", alias_cols),
-                ("attribute", attr_cols),
             ):
                 missing = next((c for c in cols if avail and c not in avail), None)
                 if missing is not None:
@@ -584,6 +589,13 @@ class RecordSchema:
         if self.entity_type is not None and not self.entity_type_is_literal:
             assigned.add(self.entity_type)
         return frozenset(assigned)
+
+    def output_names(self, rows: Iterable[dict[str, Any]]) -> tuple[str, ...]:
+        """Return the codes and attributes that *rows* add, with or without values."""
+        names = {*self.codes, *self._listed_attrs}
+        if self.attrs == "rest":
+            names.update(set().union(*rows) - self._assigned_columns)
+        return tuple(sorted(name for name in names if isinstance(name, str)))
 
     @cached_property
     def _listed_attrs(self) -> tuple[str, ...]:

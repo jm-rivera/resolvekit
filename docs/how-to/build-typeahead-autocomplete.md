@@ -146,8 +146,8 @@ for s in r.suggest("germ", top_k=2, entity_type="geo.country", to="name:fr"):
 ```
 
 When an entity has no value for the requested output, `display` is `None`.
-An unknown code system in `to=` raises `ValueError`
-(`UnknownOutputError`) up front.
+An unknown name in `to=` raises `UnknownOutputError`, a `ValueError`, whatever
+the prefix.
 
 ## Read match_class and ranking_quality
 

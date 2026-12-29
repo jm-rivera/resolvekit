@@ -5,7 +5,7 @@ Covers:
   to name resolution
 - result.explain() keeps the context and domain of the original call
 - code-lookup results carry query_text and _resolver, so explain() works
-- bulk propagates UnknownCodeSystemError for an unknown to= target
+- bulk propagates UnknownOutputError for an unknown to= target
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pytest
 
 from resolvekit.core.api import Resolver
 from resolvekit.core.api.query.context import _normalize_domain
-from resolvekit.core.errors import UnknownCodeSystemError
+from resolvekit.core.errors import UnknownCodeSystemError, UnknownOutputError
 from resolvekit.core.model import ResolutionContext, ResolutionStatus
 
 
@@ -94,7 +94,7 @@ class TestBulkPivotErrorPropagation:
     ):
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
-        with pytest.raises(UnknownCodeSystemError):
+        with pytest.raises(UnknownOutputError):
             resolver.bulk(
                 values=["United States", "United Kingdom"], to="not_a_real_system"
             )

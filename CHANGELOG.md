@@ -6,6 +6,12 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** An unknown name in `to=` raises `UnknownOutputError` before any lookup, in every call that takes `to=`. `resolve()`, `bulk()` and `snap()` used to raise `UnknownCodeSystemError`, and only when something matched, so `resolve("Atlantis", to="is03")` returned `None`. `related()`, `within()` and the methods of `Group` raise the new type too. `from_system=` and the code keywords of `entity()` still raise `UnknownCodeSystemError`. Both are `ValueError`. The hint lists the nearest names only, and `available` has all of them.
+
+**Added.** `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods accept attributes in `to=`, as `resolve()` does, and `snap()` accepts a fallback list. In `related()` and `within()`, an entity without the code or attribute gives `None`. It used to raise `UnknownCodeSystemError`.
+
+**Changed behaviour.** `Resolver.from_records()` raises `ValueError` for a column in `attrs` that is not in the data. It used to ignore it. A column that is listed but empty in every row is saved with the data, and `to=` accepts its name.
+
 **Changed behaviour.** `Resolver.from_records()` and recipes with records refuse a table in which two records have the same ID. They used to become one entity with the first name and a mix of the attributes, so the second name was not found. To give an entity several aliases, put a list in the alias column of one record. `augment()` still accepts several rows for one entity.
 
 **Added.** `RecordsError` lists every record that `from_records()`, `augment()` or a recipe cannot use, and not only the first. Each entry of `problems` has the row, column, code and message. `augment()` reports values that cannot be stored before rows that it cannot link, and a recipe reports missing IDs first. It is a `ValueError`, as before. Rows are counted from 0 everywhere. Messages about missing IDs counted from 1.

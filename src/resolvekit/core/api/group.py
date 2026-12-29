@@ -9,7 +9,6 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, NamedTuple, overload, override
 
-from resolvekit.core.api._pivot import validate_scalar_pivot
 from resolvekit.core.api.entities.containment import output_values
 from resolvekit.core.api.groups import terms_of
 from resolvekit.core.api.query.match_policy import warn_caller
@@ -135,7 +134,7 @@ class Group:
                 warning.
 
         Raises:
-            UnknownCodeSystemError: If no loaded pack has the code system.
+            UnknownOutputError: If nothing loaded has an output named in *to*.
             ResolverError: If the resolver holds no countries.
         """
         if self._countries is None:
@@ -165,7 +164,7 @@ class Group:
 
         Raises:
             OutputMissingError: If a member does not have the code.
-            UnknownCodeSystemError: If no loaded pack has the code system.
+            UnknownOutputError: If nothing loaded has an output named in *to*.
         """
         return self._outputs(
             (*(self._countries or ()), *self._lines),
@@ -188,7 +187,7 @@ class Group:
 
         Raises:
             OutputMissingError: If a member does not have the code.
-            UnknownCodeSystemError: If no loaded pack has the code system.
+            UnknownOutputError: If nothing loaded has an output named in *to*.
         """
         periods = self._definition.members
         members = {member.key: member for member in periods}
@@ -333,9 +332,7 @@ class Group:
         resolver = self._resolver()
         with Operation(resolver):
             runner = resolver._runner
-            validate_scalar_pivot(
-                to, available_code_systems=runner.available_code_systems
-            )
+            resolver._check_scalar_output(to)
             ids = {member.entity_id for member in members if member.entity_id}
             held = sorted(runner.entity_types_by_id(ids))
             found: Mapping[str, str | None]

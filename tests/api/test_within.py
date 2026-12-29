@@ -27,7 +27,7 @@ from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
     GroupCoverageError,
-    UnknownCodeSystemError,
+    UnknownOutputError,
 )
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
@@ -602,8 +602,7 @@ class TestWithinToPivot:
         assert resolver.within("wikidataId/Q15", to="sku") == ["S-1", "S-2"]
 
         del described.attributes["sku"]
-        with pytest.raises(UnknownCodeSystemError):
-            resolver.within("wikidataId/Q15", to="sku")
+        assert resolver.within("wikidataId/Q15", to="sku") == ["S-1", None]
 
 
 # Errors and ambiguous names
@@ -617,7 +616,7 @@ class TestWithinErrorCases:
             names={"africa": ["wikidataId/Q15"]},
         )
 
-        with pytest.raises(UnknownCodeSystemError):
+        with pytest.raises(UnknownOutputError):
             resolver.within("Africa", to="no_such_system_xyz")
 
     def test_non_scalar_to_raises_unknown_code_system_error(self) -> None:
@@ -627,7 +626,7 @@ class TestWithinErrorCases:
             names={"africa": ["wikidataId/Q15"]},
         )
 
-        with pytest.raises(UnknownCodeSystemError):
+        with pytest.raises(UnknownOutputError):
             resolver.within("Africa", to="aliases")
 
     def test_unknown_container_raises_entity_not_found_error(self) -> None:

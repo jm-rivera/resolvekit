@@ -771,8 +771,8 @@ def suggest(
         domain: Domain pack filter (e.g. ``"geo"``).
         entity_type: Sub-type filter within a domain (e.g. ``"geo.country"``).
             Accepts a single string or list.
-        to: Output code system or name variant for ``display`` (e.g. ``"iso3"``),
-            or a fallback list. ``None`` (default) gives ``canonical_name``.
+        to: Output code system, attribute or name variant for ``display`` (e.g.
+            ``"iso3"``), or a fallback list. ``None`` (default) gives ``canonical_name``.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
             or ``"never"``.
         timeout: Per-call time budget in seconds. ``0`` returns ``[]``. ``None``

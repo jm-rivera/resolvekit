@@ -144,7 +144,7 @@ class TestCompileOutputSpec:
     def test_single_str_normalizes_to_one_chain(self) -> None:
         # "wikidata" is not in KNOWN_PIVOTS, so it is a code.
         spec = compile_output_spec(
-            "wikidata", "auto", known_systems=frozenset({"wikidata"})
+            "wikidata", "auto", known_names=frozenset({"wikidata"})
         )
         assert len(spec.chain) == 1
         assert spec.chain[0].raw == "wikidata"
@@ -153,26 +153,26 @@ class TestCompileOutputSpec:
     def test_list_two_chain(self) -> None:
         # "wikidata" is a code and bare "name" is computed.
         spec = compile_output_spec(
-            ["wikidata", "name"], "auto", known_systems=frozenset({"wikidata"})
+            ["wikidata", "name"], "auto", known_names=frozenset({"wikidata"})
         )
         assert len(spec.chain) == 2
         assert spec.chain[0].kind == "code"
         assert spec.chain[1].kind == "computed"  # bare "name"
 
     def test_known_pivot_classified_computed(self) -> None:
-        spec = compile_output_spec("flag", "auto", known_systems=frozenset())
+        spec = compile_output_spec("flag", "auto", known_names=frozenset())
         assert spec.chain[0].kind == "computed"
 
     def test_unknown_code_raises(self) -> None:
         with pytest.raises(UnknownOutputError):
             compile_output_spec(
-                "iso33", "auto", known_systems=frozenset({"iso3", "iso2"})
+                "iso33", "auto", known_names=frozenset({"iso3", "iso2"})
             )
 
     def test_unknown_code_hint_contains_close_match(self) -> None:
         with pytest.raises(UnknownOutputError) as exc_info:
             compile_output_spec(
-                "iso33", "auto", known_systems=frozenset({"iso3", "iso2"})
+                "iso33", "auto", known_names=frozenset({"iso3", "iso2"})
             )
         err = exc_info.value
         assert err.hint is not None
@@ -181,15 +181,15 @@ class TestCompileOutputSpec:
     def test_grammar_typo_raises_regardless_of_known_systems(self) -> None:
         with pytest.raises(UnknownOutputError):
             compile_output_spec(
-                "naem:en", "auto", known_systems=frozenset({"iso3", "naem"})
+                "naem:en", "auto", known_names=frozenset({"iso3", "naem"})
             )
 
     def test_on_no_value_stored(self) -> None:
-        spec = compile_output_spec("iso3", "raise", known_systems=frozenset({"iso3"}))
+        spec = compile_output_spec("iso3", "raise", known_names=frozenset({"iso3"}))
         assert spec.on_no_value == "raise"
 
     def test_name_grammar_token_classified_name(self) -> None:
-        spec = compile_output_spec("name:fr", "auto", known_systems=frozenset())
+        spec = compile_output_spec("name:fr", "auto", known_names=frozenset())
         assert spec.chain[0].kind == "name"
         assert spec.chain[0].name_lang == "fr"
 

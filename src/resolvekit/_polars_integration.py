@@ -162,16 +162,13 @@ def register() -> None:
                 Polars ``Expr`` of pivot values.
             """
             from resolvekit._convenience import _get_default
-            from resolvekit.core.api._pivot import (
-                _NON_SCALAR_PIVOTS,
-                validate_scalar_pivot,
-            )
             from resolvekit.core.api.bulk.native import (
                 _is_per_row_value,
                 _RowValues,
                 _to_plain_list,
             )
             from resolvekit.core.api.bulk.rows import check_bulk_context
+            from resolvekit.core.api.output_spec import list_output_error
             from resolvekit.core.api.policies import check_row_policies
             from resolvekit.core.api.query.match_policy import (
                 CallSite,
@@ -179,14 +176,6 @@ def register() -> None:
                 warnings_at,
             )
             from resolvekit.core.catalogue.options import check_timeout
-            from resolvekit.core.errors import (
-                UnknownCodeSystemError,
-                UnknownOutputError,
-            )
-            from resolvekit.core.model.entity_attributes import (
-                is_fixed_output,
-                validate_pivot_target,
-            )
 
             # Raise configuration errors directly, before Polars can wrap them.
             check_row_policies(
@@ -201,20 +190,8 @@ def register() -> None:
             resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
-                resolver._compile_output(to, "auto")
-            else:
-                validate_pivot_target(to)
-                if to in _NON_SCALAR_PIVOTS:
-                    validate_scalar_pivot(
-                        to, available_code_systems=resolver.code_systems()
-                    )
-                try:
-                    resolver._compile_output(to, "auto")
-                except UnknownOutputError as exc:
-                    if is_fixed_output(to):  # a malformed name token
-                        raise
-                    # bulk() raises this type for one unknown name.
-                    raise UnknownCodeSystemError(to, exc.available) from None
+            if resolver._output_target(to) == "aliases":
+                raise list_output_error(to)
             domains = list(domain) if isinstance(domain, list) else domain
             searched = resolver._validate_lookup_options(domains, from_system)
 

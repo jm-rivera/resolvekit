@@ -263,6 +263,7 @@ class BaseDataPackBuilder:
         allow_new_entities: bool = False,
         byod: ByodOverlayMetadata | None = None,
         byod_missing_declared_id: bool = False,
+        declared_outputs: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Construct, write, and return the DataPackMetadata dict for either pack type."""
         pack_id = domain_pack_id or self.DOMAIN_PACK_ID
@@ -300,6 +301,7 @@ class BaseDataPackBuilder:
             store_type="sqlite",
             store_file="entities.sqlite",
             byod_missing_declared_id=byod_missing_declared_id,
+            declared_outputs=declared_outputs,
             **overlay_kwargs,
         )
         metadata.to_file(self._output_dir / "metadata.json")
@@ -315,6 +317,7 @@ class BaseDataPackBuilder:
         module_dependencies: list[str] | None = None,
         *,
         byod_missing_declared_id: bool = False,
+        declared_outputs: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Build metadata for the datapack."""
         return self._build_metadata(
@@ -326,6 +329,7 @@ class BaseDataPackBuilder:
             module_id=module_id,
             module_dependencies=module_dependencies,
             byod_missing_declared_id=byod_missing_declared_id,
+            declared_outputs=declared_outputs,
         )
 
     def build_overlay_metadata(
@@ -341,6 +345,7 @@ class BaseDataPackBuilder:
         module_dependencies: list[str] | None = None,
         *,
         byod: ByodOverlayMetadata | None = None,
+        declared_outputs: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Build metadata for an overlay datapack.
 
@@ -377,6 +382,7 @@ class BaseDataPackBuilder:
             base_module_ids=resolved_base_module_ids,
             allow_new_entities=allow_new_entities,
             byod=byod,
+            declared_outputs=declared_outputs,
         )
 
     def _open_base_stores(

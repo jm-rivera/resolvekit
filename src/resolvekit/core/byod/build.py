@@ -140,6 +140,9 @@ def build_byod_pack(
         "base_module_ids": base_module_ids or [],
     }
 
+    declared_outputs = schema.output_names(records)
+    # A column without values leaves the normalized records unchanged.
+    key_options["declared_outputs"] = declared_outputs
     if byod_missing_declared_id:
         key_options["byod_missing_declared_id"] = True
 
@@ -228,6 +231,7 @@ def build_byod_pack(
             parents=parents,
             borrowed_store=borrowed_store,
             byod_missing_declared_id=byod_missing_declared_id,
+            declared_outputs=declared_outputs,
         )
         verified_pack = validate_output(build_dir)
         if final_dir is None:
@@ -273,6 +277,7 @@ def _run_build(
     parents: Sequence[LoadedDataPack],
     borrowed_store: EntityStore | None,
     byod_missing_declared_id: bool,
+    declared_outputs: tuple[str, ...],
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
     verified = mode == "verified"
@@ -463,6 +468,7 @@ def _run_build(
                 base_module_ids=base_module_ids or [],
                 allow_new_entities=True,
                 byod=byod,
+                declared_outputs=declared_outputs,
             )
         else:
             datapack_id = f"{namespace}-byod"
@@ -472,6 +478,7 @@ def _run_build(
                 domain_pack_id=domain,
                 module_id=namespace,
                 byod_missing_declared_id=byod_missing_declared_id,
+                declared_outputs=declared_outputs,
             )
 
     return BuildTally(
