@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.builder.geo_shared import (
     COVERAGE_UNITS,
@@ -169,22 +169,16 @@ def _staging_db_candidates(context: BuildContext, domain: str) -> _StagingDbCand
 def canonical_staging_db(
     context: BuildContext,
     domain: str,
-    *,
-    phase: Literal["canonicalize", "reconcile", "validate", "enrich", "package"],
 ) -> Path | None:
     """Resolve the one staging DB a stage reads/writes for a domain.
 
     Geo returns the shared store once the plan's required coverage is ready
-    there; non-geo returns the run-local staging DB if it exists. All phases
-    resolve identically so reconcile/validate/enrich/package never disagree.
+    there; non-geo returns the run-local staging DB if it exists.
 
     Returns ``None`` for a domain with no staging data. Raises
     ``BuildExecutionError`` for geo when required coverage is incomplete but a
     run-local slice exists, to avoid building a datapack from a partial geo set.
-
-    ``phase`` documents the call site and does not change the result.
     """
-    _ = phase
     cand = _staging_db_candidates(context, domain)
     if cand.shared_db is None:
         # Non-geo: run-local if it exists, else None.
