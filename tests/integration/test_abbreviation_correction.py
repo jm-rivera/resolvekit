@@ -27,12 +27,12 @@ def resolver() -> Iterator[Resolver]:
     ],
 )
 def test_usaid_resolves_to_the_agency(resolver: Resolver, query: str) -> None:
-    assert resolver.resolve(query, as_result=True).entity_id == USAID
+    assert resolver.resolve(query).entity_id == USAID
 
 
 @pytest.mark.parametrize("query", ["USAID", "usaid"])
 def test_usaid_is_an_exact_name(resolver: Resolver, query: str) -> None:
-    result = resolver.resolve(query, as_result=True, min_tier="exact")
+    result = resolver.resolve(query, min_tier="exact")
     assert result.match_tier == MatchTier.EXACT_NAME
 
 
@@ -58,20 +58,20 @@ def test_usaid_is_an_exact_name(resolver: Resolver, query: str) -> None:
 def test_an_acronym_is_not_a_misspelt_abbreviation(
     resolver: Resolver, query: str
 ) -> None:
-    assert resolver.resolve(query, as_result=True).entity_id is None
+    assert resolver.resolve(query).entity_id is None
 
 
 @pytest.mark.parametrize("query", ["Munich", "Tokyo", "Miami"])
 def test_a_short_word_is_not_two_edits_from_a_country(
     resolver: Resolver, query: str
 ) -> None:
-    result = resolver.resolve(query, as_result=True)
+    result = resolver.resolve(query)
     assert not (result.entity_id or "").startswith("country/")
 
 
 def test_usaid_is_not_a_country_without_organizations() -> None:
     with Resolver.auto(domains=["geo"]) as geo:
-        assert geo.resolve("USAID", as_result=True).entity_id is None
+        assert geo.resolve("USAID").entity_id is None
 
 
 @pytest.mark.parametrize(
@@ -94,7 +94,7 @@ def test_usaid_is_not_a_country_without_organizations() -> None:
 def test_misspelt_names_still_resolve(
     resolver: Resolver, query: str, expected: str
 ) -> None:
-    assert resolver.resolve(query, as_result=True).entity_id == expected
+    assert resolver.resolve(query).entity_id == expected
 
 
 @pytest.mark.parametrize(
@@ -105,18 +105,14 @@ def test_one_edit_in_four_letters_is_accepted_only_by_snap(
 ) -> None:
     candidates = ["country/USA", "country/ARE", "country/FRA"]
     assert resolver.snap(query=query, candidates=candidates) == expected
-    result = resolver.resolve(
-        query, as_result=True, context={"entity_types": ["geo.country"]}
-    )
+    result = resolver.resolve(query, context={"entity_types": ["geo.country"]})
     assert result.entity_id is None
     assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
     assert result.candidates[0].entity_id == expected
 
 
 def test_usaid_is_not_a_country_among_given_countries(resolver: Resolver) -> None:
-    result = resolver.resolve(
-        "USAID", as_result=True, context={"entity_types": ["geo.country"]}
-    )
+    result = resolver.resolve("USAID", context={"entity_types": ["geo.country"]})
     assert result.entity_id is None
 
 

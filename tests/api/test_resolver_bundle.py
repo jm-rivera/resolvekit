@@ -16,7 +16,6 @@ from resolvekit.capabilities import (
     ForDomain,
     PreferTypes,
 )
-from resolvekit.core.catalogue.identity import canonical_json
 from resolvekit.errors import BundleError
 from resolvekit.specs import Overlay, RecordSource
 
@@ -27,7 +26,6 @@ def _export(tmp_path):
             [{"name": "Copper Finch", "sku": "C17"}],
             name="name",
             codes=["sku"],
-            default_to="sku",
             sentinel_blocklist=SentinelBlocklist(extra={"mystery"}),
             capabilities=[ExactMatching(), ConfidenceThreshold(0)],
             cache=False,
@@ -55,8 +53,8 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
     ):
         shutil.rmtree(relocated)
         assert replay.fingerprint() == expected
-        assert replay.resolve("Sunbird") == "C17"
-        assert replay.resolve("mystery", as_result=True).entity_id is None
+        assert replay.resolve("Sunbird", to="sku") == "C17"
+        assert replay.resolve("mystery").entity_id is None
 
 
 def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
@@ -71,7 +69,6 @@ def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
             ForDomain("custom", [ConfidenceThreshold(0.8)]),
             PreferTypes(["fund", "company"]),
         ],
-        default_to="reg",
         sentinel_blocklist=SentinelBlocklist(extra={"Bluebird"}),
         warm=False,
     )
@@ -86,7 +83,7 @@ def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
     restored = ResolverSpec.model_validate_json(spec.model_dump_json())
     with Resolver.from_spec(restored, inputs=inputs) as resolver:
         assert resolver.capabilities == spec.capabilities
-        assert resolver.resolve("Sunbird") == "007"
+        assert resolver.resolve("Sunbird", to="reg") == "007"
         assert resolver.resolve_id("Bluebird") is None
         with resolver.snapshot() as snapshot:
             path = snapshot.export(tmp_path / "bundle")
@@ -101,7 +98,7 @@ def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
         assert replay.resolve_id("Bluebird") is None
         assert replay.capabilities == spec.capabilities
         assert replay.fingerprint() == expected
-        assert replay.resolve("Sunbird") == "007"
+        assert replay.resolve("Sunbird", to="reg") == "007"
         assert replay.resolve_id("007") == "custom/17"
 
 
@@ -158,7 +155,7 @@ def test_different_runtime_warns_once_and_strict_refuses(tmp_path, part, name):
         pytest.warns(UserWarning, match=name) as caught,
         Resolver.from_bundle(source) as replay,
     ):
-        assert replay.resolve("Sunbird") == "C17"
+        assert replay.resolve("Sunbird", to="sku") == "C17"
         assert replay.fingerprint() == expected
     assert [warning.filename for warning in caught] == [__file__]
     with pytest.raises(BundleError, match=name):
@@ -222,70 +219,6 @@ def test_a_deeply_nested_manifest_is_invalid(tmp_path):
         Resolver.from_bundle(source)
 
 
-def _as_first_format(manifest):
-    """Rewrite a manifest as version 1, the format before the options digest."""
-    versions = dict(manifest["implementation"]["versions"])
-    name, number = versions.pop("python").split()
-    del manifest["options_digest"]
-    manifest["version"] = 1
-    manifest["implementation"] = {
-        "source": "0" * 64,
-        "python": [name, *map(int, number.split("."))],
-        "sqlite": versions.pop("sqlite"),
-        "unicode": versions.pop("unicode"),
-        "packages": versions,
-        "parse_denylist": "1" * 64,
-        "parse_spelling_exclusions": "2" * 64,
-    }
-    for entry in manifest["options"]["capabilities"]:
-        entry["version"] = 1
-
-
-def test_first_bundle_format_still_opens(tmp_path):
-    source, _ = _export(tmp_path)
-    path = source / "manifest.json"
-    manifest = json.loads(path.read_bytes())
-    _as_first_format(manifest)
-    path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.warns(UserWarning, match="different runtime") as caught:
-        replay = Resolver.from_bundle(source)
-    assert len(caught) == 1
-    with replay:
-        assert replay.resolve("Sunbird") == "C17"
-        assert replay.capabilities == (ExactMatching(), ConfidenceThreshold(0))
-    with pytest.raises(BundleError, match="different runtime"):
-        Resolver.from_bundle(source, strict=True)
-
-    manifest["options"]["capabilities"] = [{"type": "source", "version": 1, "id": "x"}]
-    path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(BundleError, match="SourceCapability"):
-        Resolver.from_bundle(source)
-
-
-def test_bundle_with_a_threshold_field_still_opens(tmp_path):
-    with (
-        Resolver.from_records(
-            [{"name": "Copper Finch"}],
-            name="name",
-            capabilities=[DefaultMatching(), ConfidenceThreshold(0.25)],
-            cache=False,
-            warm=False,
-        ) as original,
-        original.snapshot() as snapshot,
-    ):
-        source = snapshot.export(tmp_path / "exported")
-    path = source / "manifest.json"
-    manifest = json.loads(path.read_bytes())
-    # A development-version manifest keeps the threshold outside the capabilities.
-    manifest["options"].update(capabilities=None, confidence_threshold=0.25)
-    manifest["options_digest"] = hashlib.sha256(
-        canonical_json(manifest["options"])
-    ).hexdigest()
-    path.write_text(json.dumps(manifest), encoding="utf-8")
-    with Resolver.from_bundle(source) as replay:
-        assert replay.capabilities == (DefaultMatching(), ConfidenceThreshold(0.25))
-
-
 def test_import_hashes_each_private_database_once(tmp_path, monkeypatch):
     from pathlib import Path
 
@@ -309,7 +242,7 @@ def test_import_hashes_each_private_database_once(tmp_path, monkeypatch):
     monkeypatch.setattr(hashlib, "file_digest", counted)
     with Resolver.from_bundle(source) as replay:
         assert replay.fingerprint() == expected
-        assert replay.resolve("Sunbird") == "C17"
+        assert replay.resolve("Sunbird", to="sku") == "C17"
         assert len(reads) == len(set(reads)) == 2
 
 

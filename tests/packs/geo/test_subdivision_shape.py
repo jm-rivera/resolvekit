@@ -39,10 +39,8 @@ def resolver() -> Iterator[Resolver]:
 def test_hyphenated_name_resolves_like_spaced_name(
     resolver: Resolver, query: str, entity_id: str
 ) -> None:
-    assert resolver.resolve(query.replace("-", " "), as_result=True).entity_id == (
-        entity_id
-    )
-    assert resolver.resolve(query, as_result=True).entity_id == entity_id
+    assert resolver.resolve(query.replace("-", " ")).entity_id == (entity_id)
+    assert resolver.resolve(query).entity_id == entity_id
 
 
 @pytest.mark.parametrize(
@@ -52,7 +50,7 @@ def test_hyphenated_name_resolves_like_spaced_name(
 def test_subdivision_code_resolves_as_code(
     resolver: Resolver, query: str, entity_id: str
 ) -> None:
-    result = resolver.resolve(query, as_result=True)
+    result = resolver.resolve(query)
     assert result.entity_id == entity_id
     assert result.match_tier is not None
     assert result.match_tier.value == "exact_code"
@@ -61,4 +59,4 @@ def test_subdivision_code_resolves_as_code(
 @pytest.mark.parametrize("query", ["us-ca", "US-CA"])
 def test_unknown_subdivision_code_matches_no_country(query: str) -> None:
     with Resolver.from_modules(module_ids=["geo.countries"]) as countries:
-        assert countries.resolve(query, as_result=True).entity_id is None
+        assert countries.resolve(query).entity_id is None

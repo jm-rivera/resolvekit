@@ -68,8 +68,6 @@ class ResolverSettings:
     Attributes:
         max_query_length: Length at which a query is truncated.
         default_timeout: Time budget of a call without ``timeout=``, in seconds.
-        default_to: Output of a call without ``to=``. A tuple is a fallback chain.
-        on_missing: Miss policy of ``default_to``.
         normalizer: Normalization profile of a ``TextNormalizer``, or the class
             name of a custom normalizer. Each domain also applies its own
             normalization.
@@ -81,8 +79,6 @@ class ResolverSettings:
 
     max_query_length: int
     default_timeout: float | None
-    default_to: str | tuple[str, ...] | None
-    on_missing: Literal["raise", "null", "auto"]
     normalizer: NormalizationProfile | str
     blocklist_size: int | None
     default_blocklist: bool

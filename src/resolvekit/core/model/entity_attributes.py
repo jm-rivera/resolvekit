@@ -3,7 +3,7 @@
 ``read_output`` reads one output: a code, an attribute, a computed property or a
 name (``name:<lang|kind>[:<script>]``). ``dispatch_pivot`` adds the rule of
 ``EntityRecord.to()`` for a missing value. ``core.api.output_spec`` adds fallback
-chains and the ``on_missing`` policy of a resolver.
+chains and the ``on_missing`` policy of an output.
 """
 
 from __future__ import annotations
@@ -186,9 +186,9 @@ def _invalid_pivot_type(target: object) -> TypeError:
         err = TypeError(
             "to= takes a single target string; "
             "for a fallback chain like ['iso3', 'name'] "
-            "use rk.to([...]) or default_to=[...]"
+            "use rk.to([...])"
         )
-        setattr(err, "hint", "use rk.to([...]) or default_to=[...] for chains")  # noqa: B010
+        setattr(err, "hint", "use rk.to([...]) for chains")  # noqa: B010
         return err
 
     return TypeError(

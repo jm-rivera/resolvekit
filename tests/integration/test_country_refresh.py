@@ -201,8 +201,8 @@ def test_uppercase_subdivision_uses_geographic_routing() -> None:
         module_ids=["geo.countries", "org.governments"]
     ) as resolver:
         for query in ("US-GU", "us-gu"):
-            assert resolver.resolve(query, as_result=True).entity_id == "country/GUM"
-        assert resolver.resolve("US-CA", as_result=True).entity_id != "country/USA"
+            assert resolver.resolve(query).entity_id == "country/GUM"
+        assert resolver.resolve("US-CA").entity_id != "country/USA"
 
 
 def test_punctuation_in_legacy_government_aliases() -> None:
@@ -210,9 +210,7 @@ def test_punctuation_in_legacy_government_aliases() -> None:
         module_ids=["geo.countries", "org.governments"]
     ) as resolver:
         for spelling in ("Refugés", "Refugiés"):
-            result = resolver.resolve(
-                f"Immigration, {spelling} et Citoyenneté Canada", as_result=True
-            )
+            result = resolver.resolve(f"Immigration, {spelling} et Citoyenneté Canada")
             assert result.entity_id == "org/oecd:agency:CAN:10"
             assert result.match_tier is not None
             assert result.match_tier.value == "exact_name"
@@ -297,7 +295,7 @@ def test_naming_the_scope_itself_does_not_resolve_to_one_of_its_parts(
     text, context, expected
 ):
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
-        result = resolver.resolve(text, context=context, as_result=True)
+        result = resolver.resolve(text, context=context)
         assert result.entity_id == expected
 
 
@@ -324,7 +322,7 @@ def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None
         for code, ids in owners.items():
             for name, parent in scopes.items():
                 result = geo.resolve(
-                    code, context=ResolutionContext(parent_ids=[parent]), as_result=True
+                    code, context=ResolutionContext(parent_ids=[parent])
                 )
                 if result.entity_id is not None and result.entity_id not in ids:
                     reassigned.add((code, name, result.entity_id))

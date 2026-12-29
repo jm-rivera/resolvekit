@@ -46,10 +46,7 @@ def test_result_explain_overhead() -> None:
             SAMPLE_TEXTS[i % len(SAMPLE_TEXTS)]
             for i in range(WARMUP_RUNS + MEASURED_RUNS)
         ]
-        results = [
-            resolver.resolve(text, as_result=True, include_entity=False)
-            for text in texts
-        ]
+        results = [resolver.resolve(text, include_entity=False) for text in texts]
         explain_times: list[float] = []
         fresh_times: list[float] = []
         for i, (text, result) in enumerate(zip(texts, results, strict=True)):
@@ -59,10 +56,10 @@ def test_result_explain_overhead() -> None:
             if i % 2:
                 scorecard = result.explain()
                 middle = time.perf_counter()
-                fresh = resolver.resolve(text, as_result=True, include_entity=False)
+                fresh = resolver.resolve(text, include_entity=False)
                 explain, resolve = middle - start, time.perf_counter() - middle
             else:
-                fresh = resolver.resolve(text, as_result=True, include_entity=False)
+                fresh = resolver.resolve(text, include_entity=False)
                 middle = time.perf_counter()
                 scorecard = result.explain()
                 resolve, explain = middle - start, time.perf_counter() - middle

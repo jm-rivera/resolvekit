@@ -20,14 +20,12 @@ def test_augmented_resolver_preserves_settings_with_independent_handles(
                 name="title",
                 codes=["sku"],
                 cache_size=11,
-                default_to="sku",
-                on_missing="raise",
                 warm=False,
                 trace=True,
                 sentinel_blocklist=SentinelBlocklist(extra={"Sunbird"}),
             )
         )
-        assert parent.resolve("Copper Finch") == "CF17"
+        assert parent.resolve("Copper Finch", to="sku") == "CF17"
         child = stack.enter_context(
             parent.augment(
                 [{"sku": "CF17", "alias": "Sunbird"}],
@@ -39,15 +37,15 @@ def test_augmented_resolver_preserves_settings_with_independent_handles(
         assert child.info.cache.currsize == 0
         assert child._runner.trace_sink is not parent._runner.trace_sink
         assert type(child._runner.trace_sink) is type(parent._runner.trace_sink)
-        assert child.resolve("Sunbird", as_result=True).entity_id is None
-        assert child.resolve("Copper Finch") == "CF17"
+        assert child.resolve("Sunbird").entity_id is None
+        assert child.resolve("Copper Finch", to="sku") == "CF17"
         assert child.entity("custom/A").canonical_name == "Copper Finch"
         assert "Sunbird" in child.entity("custom/A").aliases
         assert "Sunbird" not in parent.entity("custom/A").aliases
         if close_parent_first:
             parent.close()
             assert child.entity("custom/A").iso3 is None
-            assert child.resolve("CF17", from_system="sku") == "CF17"
+            assert child.resolve("CF17", from_system="sku", to="sku") == "CF17"
         else:
             child.close()
             assert parent.entity("custom/A").canonical_name == "Copper Finch"
@@ -61,7 +59,6 @@ def test_reopen_chained_augmentation_without_runtime_defaults(tmp_path, monkeypa
             id="key",
             name="title",
             codes=["sku"],
-            default_to="sku",
             cache_size=0,
             warm=False,
         ) as parent,
@@ -77,7 +74,7 @@ def test_reopen_chained_augmentation_without_runtime_defaults(tmp_path, monkeypa
         ) as second,
     ):
         assert second.info.cache is None
-        assert second.resolve("Sunbird") == "CF17"
+        assert second.resolve("Sunbird", to="sku") == "CF17"
         paths = [
             p.base_path
             for p in [*second._loaded_modules["custom"], *second._loaded_overlays]
@@ -217,15 +214,13 @@ def test_legacy_overlay_migration_requires_original_rows(tmp_path, monkeypatch, 
 def test_failed_standalone_open_discards_private_pack(tmp_path, monkeypatch):
     import tempfile
 
-    from resolvekit.core.errors import UnknownOutputError
-
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    with pytest.raises(UnknownOutputError):
+    with pytest.raises(ValueError, match="default_timeout"):
         Resolver.from_records(
             [{"name": "Finch"}],
             name="name",
             cache=False,
-            default_to="no_such_code_system",
+            default_timeout=0,
             warm=False,
         )
     assert not list(tmp_path.glob("resolvekit-byod-*"))

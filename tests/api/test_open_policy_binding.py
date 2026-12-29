@@ -21,49 +21,6 @@ from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.org import OrgPack
 
 
-def test_datapack_factory_captures_output_before_opening_sources(monkeypatch):
-    from resolvekit.core.api.loading import module_catalog
-
-    choices = ["iso3"]
-    original = module_catalog._ensure_remote_data_available
-
-    def change_choice(*args):
-        choices[0] = "iso2"
-        return original(*args)
-
-    monkeypatch.setattr(module_catalog, "_ensure_remote_data_available", change_choice)
-    with rk.Resolver.from_modules(
-        module_ids=["geo.countries"], default_to=choices, warm=False
-    ) as resolver:
-        assert choices == ["iso2"]
-        assert resolver.resolve("France") == "FRA"
-        with resolver.variant(capabilities=resolver.capabilities) as peer:
-            assert peer.resolve("France") == "FRA"
-
-
-def test_record_factory_captures_output_before_building_data(monkeypatch):
-    from resolvekit.core.byod import prepare
-
-    choices = ["reg"]
-    original = prepare.prepare_standalone_pack
-
-    def change_choice(**kwargs):
-        choices[0] = "sku"
-        return original(**kwargs)
-
-    monkeypatch.setattr(prepare, "prepare_standalone_pack", change_choice)
-    with rk.Resolver.from_records(
-        [{"name": "Aster Boats", "reg": "R17", "sku": "S29"}],
-        name="name",
-        codes=["reg", "sku"],
-        default_to=choices,
-        warm=False,
-        cache=False,
-    ) as resolver:
-        assert choices == ["sku"]
-        assert resolver.resolve("Aster Boats") == "R17"
-
-
 def test_reopening_opaque_catalogue_preserves_its_threshold(monkeypatch):
     class OwnedGeo(GeoPack):
         pass
@@ -104,10 +61,8 @@ def test_threshold_updates_the_bound_opaque_policy(monkeypatch):
 
 
 def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
-    choices = ["iso3", "name"]
     spec = rk.ResolverSpec(
         module_ids=["geo.countries"],
-        default_to=["iso3", "name"],
         capabilities=[DefaultMatching(), ConfidenceThreshold(0.0)],
         warm=False,
     )
@@ -116,13 +71,11 @@ def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
         rk.Resolver.from_spec(spec) as from_spec,
         rk.Resolver.from_modules(
             module_ids=["geo.countries"],
-            default_to=choices,
             capabilities=[ConfidenceThreshold(0.0)],
             warm=False,
         ) as from_factory,
         from_factory.snapshot() as snapshot,
     ):
-        choices[0] = "iso2"
         bundle = tmp_path / "bundle"
         snapshot.export(bundle)
         with (
@@ -131,7 +84,7 @@ def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
             from_factory.variant(capabilities=from_factory.capabilities) as variant,
         ):
             for resolver in (from_spec, from_factory, retained, imported, variant):
-                assert resolver.resolve("France") == "FRA"
+                assert resolver.resolve("France").entity_id == "country/FRA"
                 assert resolver.fingerprint() == snapshot.id
                 assert resolver.profile.domains["geo"].confidence_threshold == 0.0
 

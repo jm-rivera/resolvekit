@@ -171,7 +171,6 @@ def test_spec_warn_fires_when_all_resolved_values_are_none():
     import warnings
 
     pd = pytest.importorskip("pandas")
-    from resolvekit.core.api.output_spec import UNSET as _UNSET
     from resolvekit.core.api.output_spec import compile_output_spec
     from resolvekit.core.model.entity import EntityRecord
 
@@ -203,7 +202,6 @@ def test_spec_warn_fires_when_all_resolved_values_are_none():
         _bulk_dispatch(
             resolver=resolver,
             values=pd.Series(["Testland"]),
-            to=_UNSET,  # activates spec_active path
             output="series",
             domain=None,
             context=None,
