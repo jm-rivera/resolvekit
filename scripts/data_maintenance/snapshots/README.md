@@ -170,23 +170,12 @@ python -m scripts.data_maintenance.drop_group_links src/resolvekit/_data/geo/cou
 python -m scripts.release.sync_manifest
 ```
 
-## Entities that no pack ships
-
-`drop_excluded_entities` removes the IDs in `exclude_entity_ids` of
-`builder/module_catalog.py` from a packaged pack, as a build does. It removed the
-political parties "None", "Other" and "Unknown", which the FEC code list uses when
-the party is missing. A second run removes nothing.
-
-```bash
-python -m scripts.data_maintenance.drop_excluded_entities src/resolvekit/_data/org/political_parties
-python -m scripts.release.sync_manifest
-```
-
 ## Organization records
 
 `scripts.build.build_organizations` applies the OECD lists, `oecd_curation.yaml`,
 `institutions.yaml` and `core/linking/data/retired_ids.json` to the packaged
-organizations and regions. The sources are in the comments of the YAML files. It
+organizations and regions, and removes the IDs in `exclude_entity_ids` of
+`builder/module_catalog.py`. The sources are in the comments of the YAML files. It
 writes only the packs whose rows change, and a second run changes nothing.
 
 ```bash

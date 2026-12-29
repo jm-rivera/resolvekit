@@ -10,7 +10,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-29T22:39:18.750509+00:00",
+  "build_timestamp": "2026-12-29T23:00:46.614627+00:00",
   "source_datasets": [
     "datacommons",
     "fec"
@@ -20,7 +20,7 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "a4efa7ecff9d2e29b57051e1e9b54e71dabd82b10289e6c7023a6fa7b447ba08",
+    "sqlite": "f686e5887e82ad2fc7dfaf81abdc472efad469d5261d0ec169d26853fb4d15f0",
     "symspell": "55cef2e189ec08779b0e1488d5f7065ddbb5d25b522f3ae8cf4551fec0acf949"
   },
   "distribution": "bundled",

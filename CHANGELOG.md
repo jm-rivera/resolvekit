@@ -26,7 +26,7 @@
 
 **Fixed.** `BulkResult.to_review()` keeps the rows that a person filled in when the review file exists. It used to replace the file and lose every choice. New values are added below the filled rows, and columns that a person added stay. The old file is replaced only when the new one is complete. A CSV without the columns `value` and `chosen` is no longer overwritten, and raises `ValueError`.
 
-**Removed.** The political parties "None", "Other" and "Unknown", which are values for a missing party in the FEC code list. `suggest()` listed them, and `resolve("Unknow")` found one. The codes `NNE`, `OTH` and `UNK` of `fec:party` have no match now. Declared affiliations such as "Independent" and "No Party Preference" stay.
+**Removed.** The political parties "None", "Other" and "Unknown" (`politicalParty/None` and so on), which are values for a missing party in the FEC code list. `suggest()` listed them, and `resolve("Unknow")` found one. The codes `NNE`, `OTH` and `UNK` of `fec:party` have no match now. Declared affiliations such as "Independent" and "No Party Preference" stay.
 
 **Fixed.** The name of a column in your own data no longer changes matching. Columns called `prominence` and `country_code` used to change scores, the order of suggestions and the country of a candidate, and `snapshot` made a group ignore `as_of`. They are now attributes like any other.
 

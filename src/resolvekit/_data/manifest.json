@@ -208,9 +208,9 @@
       "entity_types": [
         "org.political_party"
       ],
-      "size_mb": 0.15,
+      "size_mb": 0.14,
       "checksums": {
-        "sqlite": "a4efa7ecff9d2e29b57051e1e9b54e71dabd82b10289e6c7023a6fa7b447ba08"
+        "sqlite": "f686e5887e82ad2fc7dfaf81abdc472efad469d5261d0ec169d26853fb4d15f0"
       }
     },
     {
