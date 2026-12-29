@@ -10,7 +10,7 @@ import pytest
 
 import resolvekit
 from resolvekit import Resolver
-from resolvekit.capabilities import Capability, Corrections, Match, Question
+from resolvekit.capabilities import Capability, Corrections, Match, Question, Reject
 from resolvekit.core.errors import DataModuleNotFoundError, GroupNotFoundError
 from resolvekit.core.linking.retired import retired_ids
 from resolvekit.core.module_registry import get_module_path
@@ -59,12 +59,19 @@ def test_an_old_id_finds_the_record_that_replaced_it(
     assert auto.resolve_id(old_id, from_system="dcid") == entity_id
 
 
-def test_an_old_id_wins_over_a_name_with_the_same_text(auto: Resolver) -> None:
+def test_an_old_id_settles_a_name_with_the_same_text(auto: Resolver) -> None:
     assert auto.resolve("OSCE").is_ambiguous  # An agency in Peru has the name.
     for domain in (None, "org"):
         entity = auto.entity("OSCE", domain=domain)
         assert entity is not None
         assert entity.entity_id == "org/oecd:provider:978"
+    peru = "org/oecd:agency:PER:10"
+    answers = Corrections({"OSCE": peru, "UNDP": Reject("not used")})
+    with Resolver.auto(capabilities=[answers], warm=False) as corrected:
+        entity = corrected.entity("OSCE")
+        assert entity is not None
+        assert entity.entity_id == peru
+        assert corrected.entity("UNDP") is None
 
 
 def test_the_code_of_an_old_record_finds_its_replacement(auto: Resolver) -> None:
