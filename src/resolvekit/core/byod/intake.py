@@ -684,6 +684,18 @@ class RecordSchema:
                 break
         return seed, canonical_name
 
+    def gives_name(self, row: dict[str, Any]) -> bool:
+        """Return whether *row*, which links to an entity, has a name of its own.
+
+        The columns after the name column hold aliases and codes that stand in for
+        an absent name.
+        """
+        return any(
+            not is_missing_record_value(value)
+            for column in {self.names[0], "name"}
+            for value in _cell_values(row.get(column))
+        )
+
     def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
         """Convert one raw row dict into a ``ByodRecord``.
 
@@ -810,6 +822,7 @@ def normalize_records(
     problems: list[RecordProblem] = []
     first_rows: dict[str, int] = {}
     for index, row in enumerate(rows):
+        usable = True
         try:
             record = schema.row_to_record(row)
         except ValueError as exc:
@@ -821,7 +834,12 @@ def normalize_records(
                 RecordProblem(index, column, "invalid_value", message)
                 for column, message in faults
             )
-            seed, name = schema.identity(row)
+            usable = False
+            try:
+                seed, name = schema.identity(row)
+            except ValueError as error:
+                problems.append(RecordProblem(index, None, "invalid_value", str(error)))
+                continue
         else:
             records.append(record)
             seed, name = record.entity_id_seed, record.canonical_name
@@ -829,15 +847,22 @@ def normalize_records(
             continue
         if name is None:
             problems.append(_empty_name(index, schema.names))
-        if seed is not None and (first := first_rows.setdefault(seed, index)) != index:
+            usable = False
+        if seed is None:
+            continue
+        if (first := first_rows.get(seed)) is not None:
             problems.append(
                 RecordProblem(
                     index,
                     schema.id,
                     "repeated_id",
                     f"ID {seed!r} is already used by record {first}",
+                    same_as=first,
                 )
             )
+        elif usable:
+            # Without the reported records, the others make a table that loads.
+            first_rows[seed] = index
     if problems:
         raise RecordsError(problems)
     return records

@@ -1773,7 +1773,7 @@ except EntityNotFoundError as e:
 
 ### `RecordsError(ValueError, ResolverError)` { #recordserror }
 
-Raised by `Resolver.from_records()`, `Resolver.augment()` and recipes with records when a table has records that cannot be used. The message lists the first ten problems.
+Raised by `Resolver.from_records()`, `Resolver.augment()` and recipes with records when a table has records that cannot be used. The message counts the problems of each kind and gives the first records.
 
 ```python
 from resolvekit.errors import RecordsError
@@ -1784,12 +1784,12 @@ from resolvekit.errors import RecordsError
 | `.problems` | `tuple[RecordProblem, ...]` | Every problem found, in record order. |
 | `.table` | `str | None` | Name of the recipe input, or `None` outside a recipe. |
 
-A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`:
+A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`. For `repeated_id`, `same_as` is the row that holds the ID already:
 
 | `code` | Meaning |
 |---|---|
 | `missing_id` | The ID column has no value. Only recipes require one. |
-| `repeated_id` | An earlier record of `from_records()` has the same ID. |
+| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name that would be lost. |
 | `empty_name` | No name column has a value. |
 | `invalid_value` | An attribute is not a finite scalar. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |

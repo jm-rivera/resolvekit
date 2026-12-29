@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import itertools
 import shutil
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -55,6 +55,47 @@ def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Normali
     )
 
     return GenericDataPackBuilder, _CustomBuildNormalizer()
+
+
+class _CreatingRow(NamedTuple):
+    """A row of ``augment()`` for an entity that the loaded data does not have.
+
+    Attributes:
+        row: Position of the row.
+        record: The row.
+        forms: The normalized forms of its name.
+        aliases: The normalized aliases of the row.
+        named: The row gives a name, and not only an alias or a code.
+    """
+
+    row: int
+    record: ByodRecord
+    forms: tuple[str, ...]
+    aliases: frozenset[str]
+    named: bool
+
+
+def _lost_names(
+    rows: Sequence[_CreatingRow], id_column: str | None
+) -> Iterator[RecordProblem]:
+    """Report the rows of one new entity whose name would not be stored.
+
+    An entity has the name of its first row and the aliases of all.
+    """
+    first = rows[0]
+    stored = set(first.forms).union(*(row.aliases for row in rows))
+    for row in rows[1:]:
+        if row.named and row.forms and stored.isdisjoint(row.forms):
+            yield RecordProblem(
+                row.row,
+                id_column,
+                "repeated_id",
+                f"the name {row.record.canonical_name!r} would be lost, because "
+                f"record {first.row} gives "
+                f"ID {row.record.entity_id_seed!r} the name "
+                f"{first.record.canonical_name!r}. Put it in an alias column",
+                same_as=first.row,
+            )
 
 
 class _IdInUseError(ValueError):
@@ -201,6 +242,8 @@ def build_byod_pack(
     try:
         tally = _run_build(
             records=normalized,
+            rows=records,
+            schema=schema,
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
@@ -246,6 +289,8 @@ def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
 def _run_build(
     *,
     records: list[ByodRecord],
+    rows: Sequence[dict[str, Any]],
+    schema: RecordSchema,
     domain: str,
     namespace: str,
     pack_type: str,
@@ -277,7 +322,7 @@ def _run_build(
         ambiguous = 0
         errors: list[str] = []
         problems: list[RecordProblem] = []
-        created_ids: dict[str, None] = {}
+        created: dict[str, list[_CreatingRow]] = {}
 
         reserved_seeds = {
             seed for record in records if (seed := record.entity_id_seed) is not None
@@ -387,8 +432,17 @@ def _run_build(
                 linked += 1
             elif result.action == "mint":
                 minted += 1
-                if result.entity_id is not None:
-                    created_ids[result.entity_id] = None
+                assert result.entity_id is not None
+                if pack_type == "overlay":
+                    created.setdefault(result.entity_id, []).append(
+                        _CreatingRow(
+                            row_index,
+                            record,
+                            forms,
+                            frozenset(name["value_norm"] for name in names),
+                            schema.gives_name(rows[row_index]),
+                        )
+                    )
             elif on_miss == "error":
                 assert result.status != "linked"
                 problems.append(
@@ -407,8 +461,10 @@ def _run_build(
                 if result.status == "invalid_key":
                     errors.append(f"record {row_index}: {result.message}")
 
+        for creating in created.values():
+            problems += _lost_names(creating, schema.id)
         if problems:
-            raise RecordsError(problems)
+            raise RecordsError(sorted(problems, key=lambda problem: problem.row))
         builder.finalize()
 
         if pack_type == "overlay":
@@ -416,7 +472,7 @@ def _run_build(
                 version=1,
                 base=tuple(pack.content for pack in base_packs),
                 parents=tuple(pack.content for pack in parents),
-                created_ids=tuple(created_ids),
+                created_ids=tuple(created),
             )
             builder.build_overlay_metadata(
                 datapack_id=f"{namespace}-byod-{identity[:24]}",

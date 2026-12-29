@@ -16,6 +16,7 @@ from resolvekit.core.byod.intake import (
     missing_declared_ids,
     normalize_records,
 )
+from resolvekit.core.errors import RecordsError
 
 
 class _Level(IntEnum):
@@ -135,8 +136,9 @@ def test_rest_attributes_follow_each_row() -> None:
 
 def test_infinite_attribute_reports_first_bad_row_and_column() -> None:
     rows = [{"a": 1.0, "b": 2.0}, {"b": float("inf"), "a": float("-inf")}]
-    with pytest.raises(ValueError, match=r"^record 1: attribute column 'a' must"):
+    with pytest.raises(RecordsError, match="finite scalar") as caught:
         normalize_records(rows, _schema(attrs=["b", "a"]))
+    assert [(p.row, p.column) for p in caught.value.problems] == [(1, "a"), (1, "b")]
 
 
 @pytest.mark.parametrize("lookup_codes", [None, {}])

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -865,6 +866,7 @@ class RecordProblem:
             ``"not_found"``, ``"ambiguous"``, ``"invalid_key"`` and
             ``"id_in_use"`` concern a record that ``augment()`` cannot add.
         message: Description for a person. Its wording can change.
+        same_as: For ``"repeated_id"``, the row that holds the ID already.
     """
 
     row: int
@@ -880,15 +882,31 @@ class RecordProblem:
         "id_in_use",
     ]
     message: str
+    same_as: int | None = None
 
 
-_LISTED_PROBLEMS = 10
+# What the message calls several problems of one kind.
+_PROBLEM_NOUNS = {
+    "missing_id": "missing IDs",
+    "repeated_id": "repeated IDs",
+    "empty_name": "empty names",
+    "invalid_value": "values that cannot be stored",
+    "not_found": "records that match no entity",
+    "ambiguous": "records that match several entities",
+    "invalid_key": "records without a usable link key",
+    "id_in_use": "records with the ID of a loaded entity",
+}
+# The message of one such problem says no more than its kind.
+_TOLD_BY_KIND = frozenset({"missing_id", "empty_name"})
+_LISTED_KINDS = 10
+_LISTED_ROWS = 5
 
 
 class RecordsError(ValueError, ResolverError):
     """A table has records that ``from_records()`` or ``augment()`` cannot use.
 
-    The message lists the first ten problems, and ``problems`` holds them all.
+    The message counts the problems of each kind and gives the first records.
+    ``problems`` holds them all.
 
     Attributes:
         problems: Every problem found, in record order. A check that needs valid
@@ -904,19 +922,57 @@ class RecordsError(ValueError, ResolverError):
         problems: Sequence[RecordProblem],
         *,
         table: str | None = None,
-        hint: str | None = None,
     ) -> None:
         self.problems = tuple(problems)
         self.table = table
-        lines = [
-            f"record {problem.row}: {problem.message}"
-            for problem in self.problems[:_LISTED_PROBLEMS]
-        ]
-        if (left := len(self.problems) - _LISTED_PROBLEMS) > 0:
-            lines.append(f"and {left} more in .problems")
+        kinds: dict[tuple[str, str | None], list[RecordProblem]] = {}
+        for problem in self.problems:
+            kinds.setdefault((problem.code, problem.column), []).append(problem)
+        largest = sorted(kinds.values(), key=len, reverse=True)
+        lines = [_describe_kind(kind) for kind in largest[:_LISTED_KINDS]]
+        if (left := len(largest) - _LISTED_KINDS) > 0:
+            hidden = Counter(
+                problem.code for kind in largest[-left:] for problem in kind
+            )
+            others = [f"{_PROBLEM_NOUNS[code]} ({n})" for code, n in hidden.items()]
+            lines.append(f"and {hidden.total()} more: {', '.join(others)}")
+        count = len(self.problems)
+        header = f"{count} {'problem' if count == 1 else 'problems'} in the records"
         if table is not None:
-            lines.insert(0, f"Input {table!r} has records that cannot be used:")
-        ResolverError.__init__(self, "\n".join(lines), hint=hint)
+            header += f" of input {table!r}"
+        hint = (
+            "records are counted from 0, as in df.iloc, without the header of a file. "
+            "All problems are in .problems."
+        )
+        if any(problem.code == "repeated_id" for problem in self.problems):
+            hint += (
+                " To give one entity several names, use one record with a list in "
+                "its alias column."
+            )
+        ResolverError.__init__(
+            self, "\n".join([f"{header}:", *(f"  {line}" for line in lines)]), hint=hint
+        )
+
+
+def _describe_kind(problems: Sequence[RecordProblem]) -> str:
+    """Describe the problems that share a code and a column."""
+    first = problems[0]
+    if len(problems) == 1:
+        return f"record {first.row}: {first.message}"
+    text = f"{len(problems)} {_PROBLEM_NOUNS[first.code]}"
+    if first.column is not None:
+        text += f" in {first.column!r}"
+    rows = [
+        str(problem.row)
+        if problem.same_as is None
+        else f"{problem.row} (same as {problem.same_as})"
+        for problem in problems[:_LISTED_ROWS]
+    ]
+    more = ", ..." if len(problems) > _LISTED_ROWS else ""
+    text += f": records {', '.join(rows)}{more}"
+    if first.code in _TOLD_BY_KIND:
+        return text
+    return f"{text}{' ' if more else '. '}Record {first.row}: {first.message}"
 
 
 class OutputMissingError(ResolverError):

@@ -31,19 +31,71 @@ def test_from_records_reports_every_problem() -> None:
         (2, "tags", "invalid_value"),
         (3, "id", "repeated_id"),
         (4, "label", "empty_name"),
-        (4, "id", "repeated_id"),
         *((row, "label", "empty_name") for row in range(5, 25)),
     ]
 
 
+def test_the_message_counts_each_kind_of_problem() -> None:
+    rows = [
+        *({"id": 1, "label": "Aster"} for _ in range(12)),
+        {"id": 2, "label": None},
+        *({"id": n, "label": "Birch", "size": [n]} for n in range(3, 6)),
+    ]
+    with pytest.raises(RecordsError) as caught:
+        Resolver.from_records(rows, name="label", id="id", attrs=["size"], cache=False)
+    header, *kinds = str(caught.value).splitlines()
+    assert "15 problems" in header
+    assert [kind.split()[0] for kind in kinds] == ["11", "3", "record"]
+    assert "1 (same as 0), 2 (same as 0)" in kinds[0]
+    assert "'size': records 13, 14, 15" in kinds[1]
+    assert "got list" in kinds[1]
+    assert "record 12" in kinds[2]
+
+
+def test_the_message_names_every_kind_of_problem() -> None:
+    wide = {f"c{n}": [n] for n in range(12)}
+    rows = [{"id": 1, "label": "Aster", **wide}, {"id": 2, "label": None}]
+    with pytest.raises(RecordsError) as caught:
+        Resolver.from_records(rows, name="label", id="id", attrs="rest", cache=False)
+    assert "empty name" in str(caught.value)
+
+
+def test_the_records_that_are_not_reported_make_a_table() -> None:
+    rows = [
+        {"id": 1, "label": None},
+        {"id": 1, "label": "Aster"},
+        {"id": 1, "label": "Birch"},
+        {"id": 2, "label": "Cedar", "size": [1]},
+        {"id": 2, "label": "Cedar", "size": 1},
+    ]
+    options = {"name": "label", "id": "id", "attrs": ["size"], "cache": False}
+    with pytest.raises(RecordsError) as caught:
+        Resolver.from_records(rows, **options)
+    assert [(p.row, p.code, p.same_as) for p in caught.value.problems] == [
+        (0, "empty_name", None),
+        (2, "repeated_id", 1),
+        (3, "invalid_value", None),
+    ]
+    reported = {p.row for p in caught.value.problems}
+    kept = [row for index, row in enumerate(rows) if index not in reported]
+    with Resolver.from_records(kept, **options) as own:
+        assert own.resolve("Aster", to="name") == "Aster"
+
+
 def test_an_unreadable_id_keeps_its_row() -> None:
     # Python does not turn an integer this long into text.
-    rows = [{"id": 10**5000, "label": "Aster"}, {"id": 2, "label": ""}]
+    rows = [
+        {"id": 10**5000, "label": "Aster"},
+        {"id": 2, "label": ""},
+        {"id": 10**5000, "label": "Birch", "size": [1]},
+    ]
     with pytest.raises(RecordsError) as caught:
-        Resolver.from_records(rows, name="label", id="id", cache=False)
+        Resolver.from_records(rows, name="label", id="id", attrs=["size"], cache=False)
     assert _found(caught.value) == [
         (0, None, "invalid_value"),
         (1, "label", "empty_name"),
+        (2, "size", "invalid_value"),
+        (2, None, "invalid_value"),
     ]
 
 
@@ -84,3 +136,43 @@ def test_augment_reports_every_new_record_with_the_id_of_another(
             rows, link_on=["sku"], columns={"id": "key"}, on_miss="mint", cache=False
         )
     assert _found(caught.value) == [(0, None, "id_in_use"), (2, None, "id_in_use")]
+
+
+def test_augment_reports_a_new_entity_with_two_names(base: Resolver) -> None:
+    rows = [
+        {"sku": "S9", "name": "Cedar Marine", "key": "k", "other": "Cedar"},
+        {"sku": "S9", "name": "CEDAR marine", "key": "k", "other": "Kedar"},
+        {"sku": "S9", "name": "Kedar", "key": "k", "other": None},
+        {"sku": "S9", "name": "Hazel", "key": "k", "other": ["Hazel"]},
+        {"sku": "S9", "name": "Elm", "key": "k", "other": None},
+        {"sku": "S9", "name": None, "key": "k", "other": "Elm"},
+    ]
+    options = {
+        "link_on": ["sku"],
+        "columns": {"id": "key"},
+        "add_aliases": "other",
+        "on_miss": "mint",
+        "cache": False,
+    }
+    with base.augment(rows, **options) as own:
+        created = own.resolve_id("Cedar Marine")
+        for text in ("Cedar", "Kedar", "Hazel", "Elm"):
+            assert own.resolve_id(text) == created
+    # A code stands in for an absent name. pandas reads this one as a float.
+    nameless = [rows[0] | {"sku": 101.0}, {"sku": 102.0, "name": "", "key": "k"}]
+    with base.augment(nameless, **options | {"add_aliases": None}) as own:
+        assert own.resolve_id("102", from_system="sku") == created
+    # Only the last code of a system is stored, so a code does not keep a name.
+    coded = [
+        {"sku": "S9", "name": "Cedar", "key": "k"},
+        {"sku": "Birch Freight", "name": "Birch Freight", "key": "k"},
+        {"sku": "S8", "name": "Cedar", "key": "k"},
+    ]
+    with pytest.raises(RecordsError) as caught:
+        base.augment(coded, **options | {"add_aliases": None})
+    assert [(p.row, p.code) for p in caught.value.problems] == [(1, "repeated_id")]
+    rows.append({"sku": "S9", "name": "Dogwood", "key": "k", "other": None})
+    with pytest.raises(RecordsError) as caught:
+        base.augment(rows, **options)
+    [problem] = caught.value.problems
+    assert (problem.row, problem.code, problem.same_as) == (6, "repeated_id", 0)
