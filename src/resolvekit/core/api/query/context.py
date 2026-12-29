@@ -132,11 +132,16 @@ def check_context_keys(
     hints = context.hints if isinstance(context, ResolutionContext) else None
     if isinstance(context, dict):
         hints = context.get("hints")
-    if isinstance(hints, Mapping) and hints:
+    given = (
+        {key for key, value in hints.items() if value is not None}
+        if isinstance(hints, Mapping)
+        else set()
+    )
+    if given:
         compiled = resolver._compiled
         searched = domains or resolver._runner.available_packs
         read = compiled.hint_keys(searched) if compiled is not None else frozenset()
-        if unread := sorted(hints.keys() - read):
+        if unread := sorted(given - read):
             raise UnknownContextKeyError(
                 [f"hints.{key}" for key in unread],
                 [f"hints.{key}" for key in sorted(read)],

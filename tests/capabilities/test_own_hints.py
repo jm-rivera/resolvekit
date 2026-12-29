@@ -158,6 +158,15 @@ def test_an_undeclared_hint_is_refused(resolver):
         assert raised.value.domains == ["custom"]
 
 
+def test_an_undeclared_hint_without_a_value_is_not_given(resolver):
+    context = {"hints": {"sectr": None}}
+    name, found = "Ministry of Health", "custom/health"
+    assert resolver.resolve_id(name, context=context) == found
+    [row] = resolver.bulk(values=[name], context=context, to=None)
+    assert row.entity_id == found
+    assert resolver.parse(name, context=context).entities[0].entity_id == found
+
+
 def test_only_capabilities_of_the_searched_domains_declare_hints():
     with Resolver.auto(
         domains=["geo", "org"],
