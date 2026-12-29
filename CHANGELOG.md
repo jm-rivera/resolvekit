@@ -199,7 +199,7 @@ Pass `strict=True` to raise `BundleError` instead.
 
 **Added.** `RecordSource(codes=...)` and `Overlay(add_codes=...)` accept a `{"system": "column"}` mapping, and `Overlay` accepts `columns=`, as `Resolver.from_records()` and `Resolver.augment()` do.
 
-**Added.** `Resolver.from_records(rows, name="title", id="code", domain="currency")` and `RecordSource(..., domain="currency")` accept any domain name made of letters, digits, `-` and `_`. Results, `domain=`, `ForDomain`, entity types, snapshots and bundles use that name. Names other than `geo`, `org` and `custom` used to raise an error. They get the matching rules of `custom`.
+**Added.** `Resolver.from_records(rows, name="title", id="code", domain="currency")` and `RecordSource(..., domain="currency")` accept any domain name made of letters, digits, `-` and `_` that starts with a letter or digit. Results, `domain=`, `ForDomain`, entity types, snapshots and bundles use that name. Names other than `geo`, `org` and `custom` used to raise an error. They get the matching rules of `custom`.
 
 **Changed behaviour.** `from_datapacks()`, `from_modules()` and `auto()` load data of a domain that has no registered pack, with the matching rules of `custom`. Such data used to be left out, or raised `ValueError` when there was no other. Pass `domains=[...]` to leave it out. `from_records()` now checks `domain=` when `namespace=` is given too.
 

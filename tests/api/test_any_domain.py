@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import resolvekit as rk
 from resolvekit import ResolutionStatus, Resolver, ResolverSpec
 from resolvekit.capabilities import (
     ConfidenceThreshold,
@@ -137,6 +138,38 @@ def test_snapshot_and_bundle_reopen_the_domain(
         check_answers(deployed)
 
 
+def test_the_domain_works_beside_geo() -> None:
+    geo = Path(rk.__file__).parent / "_data" / "geo" / "countries"
+    with open_records(cache=False) as built:
+        path = built._selection.bases[0].load_path
+        with Resolver.from_datapacks(datapack_paths=[geo, path]) as resolver:
+            assert resolver.domains == ["currency", "geo"]
+            for options in (
+                {},
+                {"domain": "currency"},
+                {"domain": ["currency", "geo"]},
+            ):
+                assert resolver.resolve_id("Novarian crown", **options) == (
+                    "currency/NVC"
+                )
+                assert resolver.suggest("Novar", **options)[0].entity_id == (
+                    "currency/NVC"
+                )
+            assert resolver.resolve_id("Kenya") == "country/KEN"
+            assert resolver.resolve_id("Kenya", domain="currency") is None
+            assert resolver.resolve_id("Novarian crown", domain="geo") is None
+            typed = {"entity_types": ["currency"]}
+            assert resolver.resolve_id("Kenya", context=typed) is None
+            assert resolver.resolve_id("Novarian crown", context=typed) == (
+                "currency/NVC"
+            )
+            found = resolver.parse("Kenya pays in Novarian crown")
+            assert [mention.entity_id for mention in found.entities] == [
+                "country/KEN",
+                "currency/NVC",
+            ]
+
+
 @pytest.mark.parametrize("schema", ["custom.features.v1", "currency.features.v1"])
 def test_datapack_of_an_unregistered_domain_opens(schema: str) -> None:
     with open_records(cache=False) as built:
@@ -155,7 +188,9 @@ def test_datapack_of_an_unregistered_domain_opens(schema: str) -> None:
                 assert child.resolve_id("Novak") == "currency/NVC"
 
 
-@pytest.mark.parametrize("domain", ["my/currency", "geo.countries", "-currency"])
+@pytest.mark.parametrize(
+    "domain", ["my/currency", "geo.countries", "-currency", "currency\n"]
+)
 def test_an_invalid_domain_is_rejected_with_a_valid_namespace(domain: str) -> None:
     with pytest.raises(ValueError, match="domain"):
         Resolver.from_records(ROWS, name="title", domain=domain, namespace="money")
