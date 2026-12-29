@@ -102,8 +102,7 @@ codes={"flag_code": "flag"}   # r.resolve("Aster Marine", to="flag_code")
 ```
 
 Codes can be called `iso2` and `iso3`, and an attribute can be called `continent`,
-because the built-in outputs read them. Later 1.x versions add no other built-in
-outputs with a plain name.
+because the built-in outputs read them.
 
 ### Accepted data forms
 

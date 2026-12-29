@@ -535,21 +535,35 @@ class RecordSchema:
         """Raise ``ValueError`` for a stored name that ``to=`` could not return."""
         if hidden := hidden_outputs(codes=self.codes):
             system = hidden[0]
+            remedy = (
+                f"Give the system another name, such as "
+                f"{{'my_{system}': {self.codes[system]!r}}}"
+                if hidden_outputs(attributes=[system])
+                else "Declare the column as an attribute"
+            )
             raise ValueError(
                 f"code system {system!r} has the name of a built-in output, so "
-                f"to={system!r} would not return it. Give the system another name, "
-                f"such as {{'my_{system}': {self.codes[system]!r}}}"
+                f"to={system!r} would not return it. {remedy}"
             )
         attributes = (
             available - self._assigned_columns
             if self.attrs == "rest"
-            else self._listed_attrs
+            else set(self._listed_attrs)
         )
-        if hidden := hidden_outputs(attributes=attributes):
+        # An attribute that repeats a code column has the value that to= returns.
+        codes = (self.lookup_codes or {}) | self.codes
+        repeated = {system for system, column in codes.items() if system == column}
+        repeated.difference_update(hidden_outputs(codes=repeated))
+        if hidden := hidden_outputs(attributes=attributes - repeated):
+            column = hidden[0]
+            remedy = (
+                "Rename the column in the data, or leave it out of the attributes"
+                if hidden_outputs(codes=[column])
+                else "Declare the column as a code"
+            )
             raise ValueError(
-                f"attribute column {hidden[0]!r} has the name of a built-in output, "
-                f"so to={hidden[0]!r} would not return it. Rename the column in the "
-                "data, or leave it out of the attributes"
+                f"attribute column {column!r} has the name of a built-in output, "
+                f"so to={column!r} would not return it. {remedy}"
             )
 
     @cached_property

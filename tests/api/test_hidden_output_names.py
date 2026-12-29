@@ -5,9 +5,23 @@ from __future__ import annotations
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
+from resolvekit.core.model.entity import CodeRecord, EntityRecord
+from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, read_output
 
-_READ_FROM_DATA = {("codes", "iso2"), ("codes", "iso3"), ("attrs", "continent")}
+
+def _to_reads_the_stored_value(role: str, column: str) -> bool:
+    stored = {
+        "codes": {"codes": [CodeRecord(system=column, value="x", value_norm="x")]},
+        "attrs": {"attributes": {column: "x"}},
+    }[role]
+    entity = EntityRecord(
+        entity_id="custom/0",
+        entity_type="custom",
+        canonical_name="Aster Marine",
+        canonical_name_norm="aster marine",
+        **stored,
+    )
+    return read_output(entity, column) == "x"
 
 
 @pytest.mark.parametrize("role", ["codes", "attrs"])
@@ -15,7 +29,7 @@ _READ_FROM_DATA = {("codes", "iso2"), ("codes", "iso3"), ("attrs", "continent")}
 def test_a_built_in_output_name_is_readable_or_refused(role: str, column: str) -> None:
     rows = [{"label": "Aster Marine", column: "stored"}]
     options = {role: [column]}
-    if (role, column) in _READ_FROM_DATA:
+    if _to_reads_the_stored_value(role, column):
         with Resolver.from_records(rows, name="label", cache=False, **options) as own:
             assert own.resolve("Aster Marine", to=column) == "stored"
         return
@@ -49,3 +63,13 @@ def test_augment_refuses_a_hidden_column(option: str) -> None:
         pytest.raises(ValueError, match="flag"),
     ):
         base.augment(rows, link_on=["iso3"], cache=False, **{option: ["flag"]})
+
+
+def test_an_attribute_may_repeat_a_column_that_an_output_reads() -> None:
+    with (
+        Resolver.lite() as base,
+        base.augment(
+            [{"iso3": "KEN"}], link_on=["iso3"], add_attrs=["iso3"], cache=False
+        ) as own,
+    ):
+        assert own.resolve("Kenya", to="iso3") == "KEN"
