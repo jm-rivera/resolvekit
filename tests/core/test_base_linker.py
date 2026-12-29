@@ -162,7 +162,8 @@ class TestNameStrategy:
         linker = BaseLinker()
 
         result = linker.resolve_link(
-            overlay_row={"__name__": "france"},
+            overlay_row={},
+            name_value_norm="france",
             link_keys=["name"],
             base_store=store,
         )
@@ -179,7 +180,8 @@ class TestNameStrategy:
         linker = BaseLinker()
 
         result = linker.resolve_link(
-            overlay_row={"__name__": "springfield"},
+            overlay_row={},
+            name_value_norm="springfield",
             link_keys=["name"],
             base_store=store,
         )
@@ -188,7 +190,7 @@ class TestNameStrategy:
         assert set(result.candidates) == {"geo/SPF-IL", "geo/SPF-MO"}
 
     def test_name_key_missing_name_falls_through(self):
-        """If ``__name__`` is absent, the "name" key is skipped (continues loop)."""
+        """Without ``name_value_norm``, the "name" key is skipped (continues loop)."""
         store = _store_with(
             iso3={"DEU": "geo/DEU"},
             names={"germany": "geo/DEU"},
@@ -210,7 +212,8 @@ class TestNameStrategy:
         linker = BaseLinker()
 
         result = linker.resolve_link(
-            overlay_row={"__name__": "atlantis"},
+            overlay_row={},
+            name_value_norm="atlantis",
             link_keys=["name"],
             base_store=store,
         )
@@ -268,7 +271,8 @@ class TestOrderedFallback:
         linker = BaseLinker()
 
         result = linker.resolve_link(
-            overlay_row={"__name__": "españa", "iso3": "ESP"},
+            overlay_row={"iso3": "ESP"},
+            name_value_norm="españa",
             link_keys=["name", "iso3"],
             base_store=store,
         )

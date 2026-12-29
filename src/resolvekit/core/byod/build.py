@@ -274,11 +274,9 @@ def _run_build(
         problems: list[RecordProblem] = []
         created_ids: dict[str, None] = {}
 
-        reserved_seeds = (
-            {seed for record in records if (seed := record.entity_id_seed) is not None}
-            if pack_type == "base" or verified
-            else set()
-        )
+        reserved_seeds = {
+            seed for record in records if (seed := record.entity_id_seed) is not None
+        }
         counter = itertools.count()
         scope = f"{identity[:24]}-" if verified else ""
 
@@ -409,24 +407,18 @@ def _run_build(
         builder.finalize()
 
         if pack_type == "overlay":
-            byod = None
-            suffix = identity[:12]
-            if verified:
-                suffix = identity[:24]
-                byod = ByodOverlayMetadata(
-                    version=1,
-                    base=tuple(pack.content for pack in base_packs),
-                    parents=tuple(pack.content for pack in parents),
-                    created_ids=tuple(created_ids),
-                )
+            byod = ByodOverlayMetadata(
+                version=1,
+                base=tuple(pack.content for pack in base_packs),
+                parents=tuple(pack.content for pack in parents),
+                created_ids=tuple(created_ids),
+            )
             builder.build_overlay_metadata(
-                datapack_id=f"{namespace}-byod-{suffix}",
+                datapack_id=f"{namespace}-byod-{identity[:24]}",
                 source_datasets=[namespace],
                 domain_pack_id=domain,
                 # An overlay must declare the feature schema of its base.
-                feature_schema_version=base_packs[0].metadata.feature_schema_version
-                if base_packs
-                else None,
+                feature_schema_version=base_packs[0].metadata.feature_schema_version,
                 link_keys=resolved_link_on,
                 base_module_ids=[pack.module_id for pack in base_packs],
                 allow_new_entities=True,

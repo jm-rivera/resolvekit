@@ -468,10 +468,9 @@ class BaseDataPackBuilder:
     ) -> LinkResult:
         """Link a row to a base entity or mint one, then add its data.
 
-        Requires ``_normalizer`` to always be set (for code/name normalization).
-        Linking needs ``configure_byod("verified")`` and ``borrowed_store``.
-        Without them, only ``on_miss="mint"`` with ``link_keys`` empty or
-        ``None`` works.
+        Call ``configure_byod()`` first. Linking needs its ``"verified"`` mode and
+        ``borrowed_store``. In ``"standalone"`` mode, only ``on_miss="mint"`` with
+        ``link_keys`` empty or ``None`` works.
 
         Args:
             codes: Values to write. They are also the lookup inputs when
@@ -519,21 +518,16 @@ class BaseDataPackBuilder:
             status ``"linked"`` and action ``"mint"``.
 
         Raises:
-            RuntimeError: If no normalizer is set, or if the row needs linking
-                and the builder or call cannot link.
+            RuntimeError: If the builder is not configured, or if the row needs
+                linking and the builder or call cannot link.
             ValueError: If ``on_miss="error"`` and resolution fails.
         """
-        if self._normalizer is None:
-            raise RuntimeError(
-                "Base modules not set. Call configure_byod() before link_and_add()."
-            )
+        mode = self._byod_write_mode
+        if mode is None:
+            raise RuntimeError("Call configure_byod() before link_and_add().")
         if not self._conn:
             raise RuntimeError("Database not created. Call create_database first.")
 
-        mode = self._byod_write_mode
-        if mode is None:
-            # A caller that did not configure the builder chooses by passing a store.
-            mode = "verified" if borrowed_store is not None else "standalone"
         base_store = borrowed_store if mode == "verified" else None
         result, write = self._plan_row(
             mode=mode,
@@ -594,7 +588,7 @@ class BaseDataPackBuilder:
 
         if not pure_mint and (base_store is None or self._linker is None):
             raise RuntimeError(
-                "Base modules not set. Call configure_byod() before link_and_add()."
+                "Linking needs configure_byod('verified', ...) and borrowed_store=."
             )
 
         from resolvekit.core.linking.linker import LinkResult
@@ -610,7 +604,7 @@ class BaseDataPackBuilder:
                     list(link_keys) if link_keys else list(link_codes),
                     base_store,
                     valid_systems=valid_systems,
-                    name_value_norm=name_value_norm or (),
+                    name_value_norm=name_value_norm,
                     normalize_code=self._normalizer.normalize_code,
                 ),
             )

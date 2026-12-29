@@ -106,22 +106,16 @@ class BaseLinker:
         Tries each key in link_keys order.  Returns as soon as one produces
         a definitive result (linked or ambiguous).
 
-        Supply name forms in ``name_value_norm`` so that a real code system
-        called ``__name__`` remains usable. Without it, the normalized name is
-        read from ``overlay_row["__name__"]``.
-
         Args:
-            overlay_row: Lookup values keyed by code system. ``"__name__"``
-                may hold the normalized name as a string, a tuple of forms, or a
-                ``NameLinkKey``.
+            overlay_row: Lookup values keyed by code system.
             link_keys: Ordered list of keys to try.
             base_store: Store to search for matching entities.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 (avoids a per-call ``SELECT DISTINCT``).  When ``None``,
                 falls back to ``base_store.code_systems()``.
-            name_value_norm: One or more normalized names, or a
-                ``NameLinkKey`` that tries the current key before the legacy
-                key. An empty tuple disables the legacy name fallback.
+            name_value_norm: One or more normalized names for the key ``"name"``,
+                or a ``NameLinkKey`` that tries the current key before the legacy
+                key. Without a name, the key is skipped.
             normalize_code: Pack normalizer for raw input values. It can be
                 omitted when the values are normalized strings.
 
@@ -137,14 +131,7 @@ class BaseLinker:
             is_name_key = key == "name"
 
             # Read the value first. A key that this row lacks is skipped without error.
-            if is_name_key:
-                lookup_value = (
-                    name_value_norm
-                    if name_value_norm is not None
-                    else overlay_row.get("__name__")
-                )
-            else:
-                lookup_value = overlay_row.get(key)
+            lookup_value = name_value_norm if is_name_key else overlay_row.get(key)
 
             if lookup_value is None or (
                 (is_name_key or isinstance(lookup_value, str)) and not lookup_value

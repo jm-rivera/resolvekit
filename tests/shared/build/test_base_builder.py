@@ -593,7 +593,7 @@ class TestLinkAndAdd:
         builder = GeoDataPackBuilder(output_dir=tmp_path / "overlay")
         builder.create_database()
 
-        with pytest.raises(RuntimeError, match="Base modules not set"):
+        with pytest.raises(RuntimeError, match="configure_byod"):
             builder.link_and_add(codes={"iso3": "FRA"})
 
         builder.close()
@@ -882,15 +882,6 @@ class _MinimalNormalizer:
         return value.lower()
 
 
-class _MinimalLinker:
-    """Linker stub that always returns not_found (used in error/skip tests)."""
-
-    def resolve_link(self, overlay_row, link_keys, base_store, **options):
-        from resolvekit.core.linking.linker import LinkResult
-
-        return LinkResult.not_found("stub: no match")
-
-
 class TestLinkAndAddMintOnMiss:
     def test_pure_mint_no_base_does_not_raise(self, tmp_path):
         """on_miss='mint' + empty link_keys mints without base modules."""
@@ -899,7 +890,7 @@ class TestLinkAndAddMintOnMiss:
         builder = BaseDataPackBuilder(output_dir=tmp_path / "pack")
         builder.create_database()
 
-        builder._normalizer = _MinimalNormalizer()
+        builder.configure_byod("standalone", normalizer=_MinimalNormalizer())
 
         result = builder.link_and_add(
             codes={"sku": "ABC"},
@@ -921,7 +912,7 @@ class TestLinkAndAddMintOnMiss:
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
-        builder._normalizer = _MinimalNormalizer()
+        builder.configure_byod("standalone", normalizer=_MinimalNormalizer())
 
         builder.link_and_add(
             codes={"sku": "XYZ"},
@@ -958,7 +949,7 @@ class TestLinkAndAddMintOnMiss:
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
-        builder._normalizer = _MinimalNormalizer()
+        builder.configure_byod("standalone", normalizer=_MinimalNormalizer())
 
         builder.link_and_add(
             codes={},
@@ -990,8 +981,7 @@ class TestLinkAndAddMintOnMiss:
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
-        builder._normalizer = _MinimalNormalizer()
-        builder._linker = _MinimalLinker()
+        builder.configure_byod("verified", normalizer=_MinimalNormalizer())
 
         # A real base store, so the guard passes.
         store = SQLiteEntityStore(base_dir / "entities.sqlite")
@@ -1019,8 +1009,7 @@ class TestLinkAndAddMintOnMiss:
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
-        builder._normalizer = _MinimalNormalizer()
-        builder._linker = _MinimalLinker()
+        builder.configure_byod("verified", normalizer=_MinimalNormalizer())
         store = SQLiteEntityStore(base_dir / "entities.sqlite")
 
         result = builder.link_and_add(
@@ -1049,8 +1038,7 @@ class TestLinkAndAddMintOnMiss:
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
-        builder._normalizer = _MinimalNormalizer()
-        builder._linker = _MinimalLinker()
+        builder.configure_byod("verified", normalizer=_MinimalNormalizer())
         store = SQLiteEntityStore(base_dir / "entities.sqlite")
 
         builder.link_and_add(
@@ -1076,10 +1064,9 @@ class TestLinkAndAddMintOnMiss:
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
-        builder._normalizer = _MinimalNormalizer()
-        # _linker stays None and no store is passed.
+        builder.configure_byod("verified", normalizer=_MinimalNormalizer())
 
-        with pytest.raises(RuntimeError, match="Base modules not set"):
+        with pytest.raises(RuntimeError, match="borrowed_store"):
             builder.link_and_add(
                 codes={"iso3": "FRA"},
                 canonical_name="France",
@@ -1102,8 +1089,7 @@ class TestLinkAndAddMintOnMiss:
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
         builder.create_database()
-        builder._normalizer = _MinimalNormalizer()
-        builder._linker = _MinimalLinker()
+        builder.configure_byod("verified", normalizer=_MinimalNormalizer())
         store = SQLiteEntityStore(base_dir / "entities.sqlite")
 
         result = builder.link_and_add(
