@@ -20,10 +20,6 @@ from resolvekit.core.store import SQLiteEntityStore
 from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
 from resolvekit.shared import BaseDataPackBuilder
 
-# ---------------------------------------------------------------------------
-# Fixture helpers
-# ---------------------------------------------------------------------------
-
 
 def _write_geo_base(path: Path) -> Path:
     """Build a minimal geo base pack (FRA + DEU + BRA) and return the pack dir."""
@@ -68,14 +64,8 @@ def _write_geo_base(path: Path) -> Path:
     return pack_dir
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestAugmentComposesTwoOverlays:
     def test_r2_resolves_alias_from_overlay_a(self, tmp_path: Path) -> None:
-        """r2 = r1.augment(B): an alias added only in overlay A still resolves on r2."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
@@ -99,7 +89,6 @@ class TestAugmentComposesTwoOverlays:
         )
 
     def test_r2_resolves_alias_from_overlay_b(self, tmp_path: Path) -> None:
-        """r2 = r1.augment(B): an alias added only in overlay B resolves on r2."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
@@ -123,7 +112,6 @@ class TestAugmentComposesTwoOverlays:
         )
 
     def test_base_entity_still_resolves_on_r2(self, tmp_path: Path) -> None:
-        """The base entity's canonical name still resolves on r2."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
@@ -146,7 +134,6 @@ class TestAugmentComposesTwoOverlays:
 
 class TestAugmentComposeThreeDeep:
     def test_three_deep_chaining_preserves_all_aliases(self, tmp_path: Path) -> None:
-        """Three-deep chaining (.augment().augment().augment()) preserves all three overlays."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
@@ -182,7 +169,6 @@ class TestAugmentComposeThreeDeep:
 
 class TestAugmentPriorResolverImmutability:
     def test_r1_unchanged_after_r2_built(self, tmp_path: Path) -> None:
-        """r1 is unchanged after r2 = r1.augment(B) — B does not leak back into r1."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
@@ -199,21 +185,18 @@ class TestAugmentPriorResolverImmutability:
             cache=False,
         )
 
-        # Overlay-B alias must NOT resolve on r1 (augment returns a NEW resolver).
         r1_deu = r1.resolve("Allemagne")
         assert not r1_deu.is_resolved, (
             f"Overlay-B alias 'Allemagne' should not resolve on r1 (B was added to r2); "
             f"got entity_id={r1_deu.entity_id!r} status={r1_deu.status}"
         )
 
-        # r0 also untouched.
         r0_fra = r0.resolve("Frankreich")
         assert not r0_fra.is_resolved, (
             "Overlay-A alias 'Frankreich' should not resolve on r0"
         )
 
     def test_r1_r2_unchanged_after_r3_built(self, tmp_path: Path) -> None:
-        """r1 and r2 are unchanged after r3 = r2.augment(C)."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
@@ -236,12 +219,10 @@ class TestAugmentPriorResolverImmutability:
             cache=False,
         )
 
-        # r1 still only has overlay-A.
         assert not r1.resolve("Allemagne").is_resolved
         assert not r1.resolve("Brésil").is_resolved
         assert r1.resolve("Frankreich").entity_id == "geo/FRA"
 
-        # r2 has overlays A+B but not C.
         assert r2.resolve("Frankreich").entity_id == "geo/FRA"
         assert r2.resolve("Allemagne").entity_id == "geo/DEU"
         assert not r2.resolve("Brésil").is_resolved
@@ -282,7 +263,6 @@ class TestAugmentComposeReturnReport:
         assert report.minted == 0
         assert report.ambiguous == 0
 
-        # And both overlays are present on the returned resolver.
         assert report.resolver.resolve("Frankreich").entity_id == "geo/FRA"
         assert report.resolver.resolve("Allemagne").entity_id == "geo/DEU"
 

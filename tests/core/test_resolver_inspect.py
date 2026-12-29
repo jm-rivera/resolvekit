@@ -17,10 +17,6 @@ from resolvekit.core.model.inspection import InspectionReport, InspectMatch
 from resolvekit.core.util import TextNormalizer
 from tests.conftest import MockEntityStore
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 class MockEntityStoreWithSystems(MockEntityStore):
     """MockEntityStore that also reports code systems, enabling inspect() code-match tests."""
@@ -62,7 +58,6 @@ class FuzzyFTSSource(CandidateSource):
 
 
 def _make_geo_store() -> MockEntityStoreWithSystems:
-    """Minimal geo store with USA + GBR."""
     usa = EntityRecord(
         entity_id="country/USA",
         entity_type="geo.country",
@@ -110,11 +105,6 @@ def _make_resolver(store: MockEntityStoreWithSystems | None = None) -> Resolver:
         ),
     )
     return Resolver(runner=runner, normalizer=TextNormalizer())
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_inspect_returns_report_for_known_query():
@@ -197,8 +187,7 @@ def test_inspect_unfiltered_fuzzy_candidates():
     resolver = _make_resolver()
     report = resolver.diagnostics.inspect("Unted Stats")
 
-    # FuzzyFTSSource always returns candidates, so we must see them here
-    # even though the pipeline would normally reject them below threshold.
+    # FuzzyFTSSource always returns candidates, even ones below threshold.
     assert len(report.fuzzy_candidates) > 0
 
 
@@ -209,7 +198,6 @@ def test_inspect_str_renders_human_text():
     text = str(report)
     assert text
     assert "\n" not in text, "summary must be a single line"
-    # Should mention that a match was found
     assert "inspect:" in text
 
 
@@ -219,7 +207,6 @@ def test_inspect_str_non_empty_for_known_query():
 
     text = str(report)
     assert len(text) > 0
-    # as_text() and summary both delegate to the same implementation
     assert report.as_text() == text
     assert report.summary == text
 
@@ -259,7 +246,6 @@ def test_inspect_report_is_frozen_pydantic_model():
 
 
 def test_inspect_fuzzy_candidates_capped_at_five():
-    """fuzzy_candidates field has max_length=5."""
     resolver = _make_resolver()
     report = resolver.diagnostics.inspect("US")
 

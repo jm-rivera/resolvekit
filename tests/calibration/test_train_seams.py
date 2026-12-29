@@ -1,9 +1,4 @@
-"""Tests for the public calibration/resolver seams.
-
-Covers:
-- query_stratified_split importable as a public, kwargs-only function
-- Resolver.store_for_domain returns the correct EntityStore
-"""
+"""Tests for the public calibration and resolver functions."""
 
 from __future__ import annotations
 
@@ -19,13 +14,8 @@ from resolvekit.calibration.train import query_stratified_split
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.store import EntityStore
 
-# ---------------------------------------------------------------------------
-# query_stratified_split is public and kwargs-only
-# ---------------------------------------------------------------------------
-
 
 def _make_examples(n_pos: int, n_neg: int) -> list[LabeledExample]:
-    """Build a minimal list of labeled examples for split tests."""
     examples: list[LabeledExample] = []
     for i in range(n_pos):
         examples.append(
@@ -54,12 +44,11 @@ def _make_examples(n_pos: int, n_neg: int) -> list[LabeledExample]:
 
 def test_query_stratified_split_is_public() -> None:
     """query_stratified_split is importable without the leading underscore."""
-    # import already at module top — verifies the name is public
+    # The import at module top is the check.
     assert callable(query_stratified_split)
 
 
 def test_query_stratified_split_kwargs_only() -> None:
-    """Calling with positional args raises TypeError (kwargs-only contract)."""
     examples = _make_examples(10, 10)
     rng = random.Random(0)
     with pytest.raises(TypeError):
@@ -78,18 +67,12 @@ def test_query_stratified_split_basic() -> None:
 
 
 def test_query_stratified_split_zero_eval() -> None:
-    """eval_split=0 puts everything in train, nothing in eval."""
     examples = _make_examples(5, 5)
     rng = random.Random(0)
     train, eval_ = query_stratified_split(examples=examples, eval_split=0.0, rng=rng)
 
     assert len(train) == len(examples)
     assert eval_ == []
-
-
-# ---------------------------------------------------------------------------
-# Resolver.store_for_domain — store identity preserved
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -169,7 +152,6 @@ def geo_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_resolver_store_for_domain_returns_entitystore(geo_datapack: Path) -> None:
-    """store_for_domain("geo") returns an EntityStore."""
     from resolvekit.core.api.resolver import Resolver
 
     with Resolver.from_datapacks(datapack_paths=[geo_datapack]) as resolver:
@@ -178,13 +160,12 @@ def test_resolver_store_for_domain_returns_entitystore(geo_datapack: Path) -> No
 
 
 def test_resolver_store_for_domain_same_instance_as_runner(geo_datapack: Path) -> None:
-    """store_for_domain returns the identical object the runner holds (engine-behavior fence)."""
+    """store_for_domain returns the identical object that the runner holds."""
     from resolvekit.core.api.resolver import Resolver
 
     with Resolver.from_datapacks(datapack_paths=[geo_datapack]) as resolver:
         store = resolver.store_for_domain("geo")
 
-        # Reach into the runner to verify store identity
         runner = resolver._runner
         stores: dict = getattr(runner, "_stores", {})
         expected = stores.get("geo")

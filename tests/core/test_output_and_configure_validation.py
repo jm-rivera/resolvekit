@@ -1,10 +1,4 @@
-"""Regression tests for output-grammar, configure(), and ResolutionContext validation.
-
-#9  ResolutionContext.country validates ISO alpha-2 shape with actionable errors.
-#10 parse_name_grammar rejects invalid lang shapes (whitespace, locale tags).
-#16 dispatch_pivot lets UnknownCodeSystemError's built-in did-you-mean run.
-#35 configure(cache_dir=None) resets to platform default.
-"""
+"""Tests for output-grammar, configure() and ResolutionContext validation."""
 
 from __future__ import annotations
 
@@ -17,10 +11,6 @@ from resolvekit.core.config import _reset_config
 from resolvekit.core.errors import UnknownCodeSystemError, UnknownOutputError
 from resolvekit.core.model.name_grammar import parse_name_grammar
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture(autouse=True)
 def _reset_after_each() -> None:  # type: ignore[return]
@@ -28,11 +18,6 @@ def _reset_after_each() -> None:  # type: ignore[return]
     yield
     _reset_config()
     resolvekit.reset()
-
-
-# ---------------------------------------------------------------------------
-# #9 — ResolutionContext.country validation
-# ---------------------------------------------------------------------------
 
 
 class TestResolutionContextCountry:
@@ -98,11 +83,6 @@ class TestResolutionContextCountry:
         assert ResolutionContext(country="us").country == "US"
 
 
-# ---------------------------------------------------------------------------
-# #10 — parse_name_grammar lang shape validation
-# ---------------------------------------------------------------------------
-
-
 class TestParseNameGrammarLangShape:
     def test_valid_two_letter_lang_accepted(self) -> None:
         target = parse_name_grammar("name:en")
@@ -115,24 +95,24 @@ class TestParseNameGrammarLangShape:
         assert target.kind == "name"
 
     def test_whitespace_lang_raises(self) -> None:
-        # 'name: en' has a leading space — must raise, not silently return None.
+        # 'name: en' has a space, which must raise.
         with pytest.raises(UnknownOutputError) as exc_info:
             parse_name_grammar("name: en")
         err = exc_info.value
         assert "en" in err.hint or " en" in err.hint
 
     def test_locale_tag_raises(self) -> None:
-        # 'name:en-US' is a BCP-47 locale tag, not ISO 639-1 — must raise.
+        # 'name:en-US' is a BCP-47 locale tag and the grammar takes ISO 639 codes.
         with pytest.raises(UnknownOutputError):
             parse_name_grammar("name:en-US")
 
     def test_long_invalid_lang_raises(self) -> None:
-        # 'name:invalidkind' is not a kind and not a 2-3 letter code - must raise.
+        # Neither a kind nor a 2 or 3 letter code.
         with pytest.raises(UnknownOutputError):
             parse_name_grammar("name:invalidkind")
 
     def test_uppercase_lang_raises(self) -> None:
-        # 'name:EN' — uppercase, should raise since _LANG_RE requires lowercase.
+        # _LANG_RE requires lowercase.
         with pytest.raises(UnknownOutputError):
             parse_name_grammar("name:EN")
 
@@ -150,15 +130,10 @@ class TestParseNameGrammarLangShape:
         assert target.name_script == "Hant"
 
     def test_known_kind_with_invalid_lang_shape_not_triggered(self) -> None:
-        # 'name:canonical' is a valid kind — lang validation must not fire.
+        # 'canonical' is a kind, so language validation does not apply.
         target = parse_name_grammar("name:canonical")
         assert target.name_kind == "canonical"
         assert target.name_lang is None
-
-
-# ---------------------------------------------------------------------------
-# #16 — dispatch_pivot lets UnknownCodeSystemError's did-you-mean run
-# ---------------------------------------------------------------------------
 
 
 class TestDispatchPivotDidYouMean:
@@ -212,11 +187,6 @@ class TestDispatchPivotDidYouMean:
             dispatch_pivot(entity, "iso99")
         err = exc_info.value
         assert len(err.available) == len(set(err.available))
-
-
-# ---------------------------------------------------------------------------
-# #35 — configure(cache_dir=None) resets to platform default
-# ---------------------------------------------------------------------------
 
 
 class TestConfigureCacheDirReset:

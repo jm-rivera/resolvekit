@@ -22,14 +22,10 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.util.normalization import TextNormalizer
 
-# ---------------------------------------------------------------------------
-# Minimal stub ResolverBackend — no Resolver dependency
-# ---------------------------------------------------------------------------
-
 
 @dataclass
 class _StubRunner:
-    """Minimal ResolverBackend stub — all protocol methods are present."""
+    """Stub with every ResolverBackend method."""
 
     _available_packs: frozenset[str] = field(default_factory=frozenset)
     _code_systems: frozenset[str] = field(
@@ -132,11 +128,6 @@ class _StubRunner:
         self, *, value: str, pack_filter: frozenset[str] | None = None
     ) -> list[tuple[str, str]]:
         return []
-
-
-# ---------------------------------------------------------------------------
-# QueryPreparer
-# ---------------------------------------------------------------------------
 
 
 class TestQueryPreparer:
