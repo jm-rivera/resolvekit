@@ -185,6 +185,27 @@ def test_a_misspelt_part_of_a_name_matches_only_if_the_part_does(
                 assert all(c.is_spelling_correction for c in result.candidates)
 
 
+def test_a_misspelt_word_close_to_another_entity_is_ambiguous(
+    resolvers: dict[str, Resolver],
+) -> None:
+    """A misspelt "thousand", which names Finland, is closer to a name of Rwanda."""
+    # DEL is closer to a name of Rwanda, and "thousand" names Finland."""
+    for name in ("geo", "both"):
+        assert resolvers[name].resolve_id("thousand") == "country/FIN"
+        result = resolvers[name].resolve("Thusand")
+        assert result.is_ambiguous
+        listed = [c.entity_id for c in result.candidates]
+        assert listed[0] == "country/FIN"
+        assert "country/RWA" in listed
+
+
+def test_a_word_that_is_corrected_to_itself_matches(
+    resolvers: dict[str, Resolver],
+) -> None:
+    for name in ("geo", "both"):
+        assert resolvers[name].resolve_id("RESPUBLIKASI") == "country/AZE"
+
+
 def test_a_misspelt_word_does_not_hide_the_others(
     resolvers: dict[str, Resolver],
 ) -> None:

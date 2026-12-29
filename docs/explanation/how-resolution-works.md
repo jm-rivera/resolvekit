@@ -160,7 +160,7 @@ A partial name that fails the fourth check is never the answer. If it would have
 
 A correction that fails the third check is never the answer, but it still competes. If it would have won, the result is `no_match` with the reason `weak_spelling_correction`, and it stays first in `result.candidates`. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first. This holds within a pack and across packs. An exact match in another pack still wins.
 
-A misspelt word that is only part of a name matches only if the word matches when it is spelled correctly. `"Atlantis"` is corrected to "atlantic", which is part of names of Bermuda and of the Faroe Islands and identifies neither, so it does not match. `"Anabia"` matches Saudi Arabia, as `"Arabia"` does. The result lists the candidates of the correct spelling first. This applies to a text of one word.
+A misspelt word that is only part of a name matches only if the word matches when it is spelled correctly. `"Atlantis"` is corrected to "atlantic", which is part of names of Bermuda and of the Faroe Islands and identifies neither, so it does not match. `"Anabia"` matches Saudi Arabia, as `"Arabia"` does. A refused match lists the candidates of the correct spelling first. If the word names another entity than the misspelt text is closest to, the result is ambiguous. This applies to a text of one word.
 
 The first three checks apply to every pack, including custom data, and the fourth to the geo and org domains. `snap()` and `suggest()` do not apply the third and fourth, and `parse(correct_spelling=True)` has stricter limits of its own.
 

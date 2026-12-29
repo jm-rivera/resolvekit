@@ -698,8 +698,12 @@ class MultiPackRunner:
         if found.status is ResolutionStatus.ERROR:
             return found
         if found.entity_id == result.entity_id:
+            if found._pack_failures:
+                result = result.model_copy()
+                result._pack_failures = found._pack_failures
+                result._cause = found._cause
             return result
-        if found.is_resolved:
+        if found.is_resolved and result.entity_id is not None:
             # The word names one entity, and the misspelt text is closer to another.
             found = found.model_copy(
                 update={
@@ -709,6 +713,7 @@ class MultiPackRunner:
                     "reasons": (ReasonCode.AMBIGUOUS_LOW_GAP,),
                 }
             )
+            found._rejected_ids |= {result.entity_id}
         typed = {(c.pack_id, c.entity_id): c for c in result.candidates}
         corrected = {
             (c.pack_id, c.entity_id): c.model_copy(
