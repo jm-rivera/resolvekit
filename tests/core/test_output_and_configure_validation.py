@@ -3,8 +3,6 @@
 #9  ResolutionContext.country validates ISO alpha-2 shape with actionable errors.
 #10 parse_name_grammar rejects invalid lang shapes (whitespace, locale tags).
 #16 dispatch_pivot lets UnknownCodeSystemError's built-in did-you-mean run.
-#17 configure() omitting default_to leaves previous value unchanged.
-#31 configure() rejects non-str/list/None default_to with a clear ValueError.
 #35 configure(cache_dir=None) resets to platform default.
 """
 
@@ -15,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import resolvekit
-from resolvekit.core.config import _reset_config, get_default_to
+from resolvekit.core.config import _reset_config
 from resolvekit.core.errors import UnknownCodeSystemError, UnknownOutputError
 from resolvekit.core.model.name_grammar import parse_name_grammar
 
@@ -217,89 +215,6 @@ class TestDispatchPivotDidYouMean:
 
 
 # ---------------------------------------------------------------------------
-# #17 — configure() incremental update: omitting default_to leaves it unchanged
-# ---------------------------------------------------------------------------
-
-
-class TestConfigureIncremental:
-    def test_omitting_default_to_preserves_previous_value(self) -> None:
-        """configure(on_missing='null') must not wipe a previously set default_to."""
-        resolvekit.configure(default_to="iso3")
-        assert get_default_to() == "iso3"
-        resolvekit.configure(on_missing="null")
-        assert get_default_to() == "iso3"
-
-    def test_omitting_on_missing_preserves_previous_value(self) -> None:
-        """configure(default_to=None) must not wipe a previously set on_missing."""
-        from resolvekit.core.config import get_on_missing
-
-        resolvekit.configure(on_missing="raise")
-        assert get_on_missing() == "raise"
-        resolvekit.configure(default_to=None)
-        assert get_on_missing() == "raise"
-
-    def test_configure_chain_preserves_all_settings(self) -> None:
-        """Multiple incremental configure() calls leave all settings intact."""
-        from resolvekit.core.config import get_cache_dir, get_on_missing
-
-        resolvekit.configure(default_to="iso3")
-        resolvekit.configure(on_missing="null")
-        resolvekit.configure(cache_dir="/tmp/test-rk-cache")
-        assert get_default_to() == "iso3"
-        assert get_on_missing() == "null"
-        assert get_cache_dir() == Path("/tmp/test-rk-cache")
-
-    def test_explicit_none_clears_default_to(self) -> None:
-        """configure(default_to=None) explicitly clears the default output."""
-        resolvekit.configure(default_to="iso3")
-        assert get_default_to() == "iso3"
-        resolvekit.configure(default_to=None)
-        assert get_default_to() is None
-
-
-# ---------------------------------------------------------------------------
-# #31 — configure() type validation on default_to
-# ---------------------------------------------------------------------------
-
-
-class TestConfigureDefaultToTypeValidation:
-    def test_str_accepted(self) -> None:
-        resolvekit.configure(default_to="iso3")  # must not raise
-
-    def test_list_of_str_accepted(self) -> None:
-        resolvekit.configure(default_to=["iso3", "name"])  # must not raise
-
-    def test_none_accepted(self) -> None:
-        resolvekit.configure(default_to=None)  # must not raise
-
-    def test_ellipsis_raises_clear_value_error(self) -> None:
-        with pytest.raises(ValueError, match="default_to"):
-            resolvekit.configure(default_to=...)
-
-    def test_int_raises_clear_value_error(self) -> None:
-        with pytest.raises(ValueError, match="default_to"):
-            resolvekit.configure(default_to=42)  # type: ignore[arg-type]
-
-    def test_bytes_raises_clear_value_error(self) -> None:
-        with pytest.raises(ValueError, match="default_to"):
-            resolvekit.configure(default_to=b"iso3")  # type: ignore[arg-type]
-
-    def test_dict_raises_clear_value_error(self) -> None:
-        with pytest.raises(ValueError, match="default_to"):
-            resolvekit.configure(default_to={"a": 1})  # type: ignore[arg-type]
-
-    def test_list_of_non_str_raises_clear_value_error(self) -> None:
-        with pytest.raises(ValueError, match="default_to"):
-            resolvekit.configure(default_to=[1, 2])  # type: ignore[arg-type]
-
-    def test_error_message_names_parameter(self) -> None:
-        """ValueError message must name the parameter."""
-        with pytest.raises(ValueError) as exc_info:
-            resolvekit.configure(default_to=42)  # type: ignore[arg-type]
-        assert "default_to" in str(exc_info.value)
-
-
-# ---------------------------------------------------------------------------
 # #35 — configure(cache_dir=None) resets to platform default
 # ---------------------------------------------------------------------------
 
@@ -320,5 +235,5 @@ class TestConfigureCacheDirReset:
         resolvekit.configure(cache_dir="/tmp/rk-test-preserve")
         assert get_cache_dir() == Path("/tmp/rk-test-preserve")
 
-        resolvekit.configure(on_missing="null")  # omit cache_dir
+        resolvekit.configure(auto_download=False)  # omit cache_dir
         assert get_cache_dir() == Path("/tmp/rk-test-preserve")

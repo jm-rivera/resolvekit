@@ -302,7 +302,8 @@ class ResolutionResult(BaseModel):
     _calibrated_scores: tuple[tuple[str, str, float], ...] = PrivateAttr(default=())
     _candidate_preview_complete: bool = PrivateAttr(default=False)
 
-    # Preserve errors hidden by a successful cross-pack decision for evaluation.
+    # The packs that failed, and the packs that answered although a retrieval
+    # source failed. Evaluation reports both.
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = PrivateAttr(
         default=()
     )
