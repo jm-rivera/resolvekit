@@ -108,12 +108,12 @@ Status: RESOLVED
 Entity: country/BRA
 Score: 95.0%
 Reasons: exact_name_match
+Primary Source: geo_exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
-  Primary Source: geo_exact_name
   Sources:
     - geo_exact_name on name.alias (score: 0.950)
       matched "brasil"
@@ -129,7 +129,7 @@ Match Details:
     hierarchy_rank: 0.850
     exact_code_hit: No
   Why this match:
-    - matched canonical name exactly
+    - matched name "brasil" exactly
     - very close edit-distance match
 
 Trace Events (16):

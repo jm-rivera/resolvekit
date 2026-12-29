@@ -231,12 +231,12 @@ Status: RESOLVED
 Entity: country/USA
 Score: 95.5%
 Reasons: exact_name_match
+Primary Source: geo_exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
-  Primary Source: geo_exact_name
   Sources:
     - geo_exact_name on name.canonical (score: 1.000)
       matched "united states"
@@ -248,15 +248,15 @@ Match Details:
     fuzzy_edit_sim: 1.000
     ...
   Why this match:
-    - matched canonical name exactly
+    - matched name "united states" exactly
     - very close edit-distance match
 ```
 
-`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input was matched against the canonical name index, not a code. The score is high but not as high as submitting `"USA"` directly.
+`"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input matched a name, not a code. The score is high but not as high as submitting `"USA"` directly.
 
 If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
 
-Verbosity levels are `"minimal"` (status + entity_id + score), `"standard"` (adds sources, features, and alternatives), and `"full"` (adds trace events and timing).
+Verbosity levels are `"minimal"` (the decision: status, entity ID, score, and the other lines above "Match Details"), `"standard"` (adds sources, constraints, features, evidence, and alternatives), and `"full"` (adds trace events and timing).
 
 ## Why results are deterministic
 
