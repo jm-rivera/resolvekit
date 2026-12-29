@@ -155,7 +155,7 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `resolve()` with an output, from `to=`, `default_to` or a `Resolver.to()` view, raises `ResolutionError` when the lookup fails or times out. It used to return `None`. An `on_missing=` value other than `"raise"`, `"null"` or `"auto"` raises `ValueError`, as does an empty output list.
 
-**Fixed.** A lookup that searches several domains returns the status `error` when one of them fails, with the reasons of the failed domain. It used to return the answer of the other domains as if nothing had failed. `resolve_id()` and `resolve(to=...)` now raise `ResolutionError`, and `bulk()` follows `on_error=`, as they do with a single domain. `entity()`, `members_of()` and `is_member()` raise it too when they are given a name. If a domain still answers after one of its searches fails, its answer counts as before.
+**Fixed.** A lookup that searches several domains returns the status `error` when one of them fails, with the reasons of the failed domain. It used to return the answer of the other domains as if nothing had failed. `resolve_id()` and `resolve(to=...)` now raise `ResolutionError`, and `bulk()` follows `on_error=`, as they do with a single domain. `entity()`, `groups(member=...)` and `Group.contains()` raise it too when they are given a name. If a domain still answers after one of its searches fails, its answer counts as before.
 
 **Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
 

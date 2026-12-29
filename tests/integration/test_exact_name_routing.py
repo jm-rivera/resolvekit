@@ -18,6 +18,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.errors import ResolutionError
+from resolvekit.specs import EntityType
 
 _COUNTRIES = Path(str(files("resolvekit"))) / "_data" / "geo" / "countries"
 
@@ -597,3 +598,31 @@ def test_failing_domain_matters_only_if_it_can_hold_the_type(broken, monkeypatch
         else:
             with pytest.raises(ResolutionError):
                 resolver.resolve("Paris", context={"country": "France"})
+
+
+def test_failing_custom_domain_can_hold_any_type(monkeypatch):
+    def fail(*args, **kwargs):
+        raise OSError("disk")
+
+    with (
+        Resolver.from_records(
+            [{"id": "x1", "name": "Franceville"}],
+            name="name",
+            id="id",
+            entity_type=EntityType("geo.country"),
+            cache=False,
+            warm=False,
+        ) as records,
+        Resolver.from_datapacks(
+            datapack_paths=[_COUNTRIES, records._selection.bases[0].load_path],
+            routing_mode=RoutingMode.HYBRID,
+            warm=False,
+        ) as resolver,
+    ):
+        monkeypatch.setattr(
+            resolver._runner._stores["custom"], "lookup_name_exact", fail
+        )
+        result = resolver.resolve(
+            "Franceville", context={"entity_types": ["geo.country"]}
+        )
+        assert result.status is ResolutionStatus.ERROR

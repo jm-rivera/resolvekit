@@ -1136,11 +1136,16 @@ class MultiPackRunner:
     def _may_hold_types(self, pack_id: str, context: ResolutionContext) -> bool:
         """Whether a pack can hold the requested entity types.
 
-        A type that no pack declares could be in any pack, and a pack that
-        declares no types could hold any type.
+        A type that no pack declares could be in any pack. A pack that declares no
+        types, or that it holds others, could hold any type.
         """
         hints = self._packs[pack_id].routing_hints
-        if not context.entity_types or hints is None or not hints.type_prefixes:
+        if (
+            not context.entity_types
+            or hints is None
+            or hints.holds_other_types
+            or not hints.type_prefixes
+        ):
             return True
         prefixes = {name.split(".")[0] for name in context.entity_types}
         return not prefixes <= self.available_entity_types or not prefixes.isdisjoint(
