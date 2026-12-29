@@ -13,6 +13,7 @@ import pytest
 
 import resolvekit
 from resolvekit import AmbiguousResolutionError, Resolver
+from resolvekit.core import module_registry
 from resolvekit.core.byod.build import build_byod_pack
 from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.module_registry import get_module_path
@@ -179,3 +180,19 @@ def test_only_unchanged_copies_of_shipped_modules_get_their_rules(
     (pack / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
     with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as resolver:
         assert resolver.resolve("DEM").entity_id == expected
+
+
+def test_the_manifest_digest_can_be_missing_or_in_capitals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entries = []
+    for module_id, path, entry in module_registry.iter_manifest_entries():
+        kept = {key: entry[key] for key in entry if key != "checksums"}
+        if module_id == "org.political_parties":
+            kept["checksums"] = {"sqlite": entry["checksums"]["sqlite"].upper()}
+        entries.append((module_id, path, kept))
+    monkeypatch.setattr(module_registry, "iter_manifest_entries", lambda: iter(entries))
+    ids = ["org.political_parties", "geo.countries"]
+    with Resolver.from_modules(module_ids=ids, warm=False) as resolver:
+        assert resolver.resolve("DEM").entity_id is None
+        assert resolver.resolve_id("Kenya") == "country/KEN"

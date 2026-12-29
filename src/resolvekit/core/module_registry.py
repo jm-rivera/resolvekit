@@ -304,13 +304,20 @@ def get_canonical_manifest_paths() -> dict[str, Path]:
 
 
 def get_pinned_digests() -> dict[str, str]:
-    """Return ``{module_id: SHA-256}`` of the SQLite file of each manifest entry."""
-    return {
-        module_id: entry["remote_artifacts"]["sqlite"]["sha256"]
-        if entry.get("distribution") == "remote"
-        else entry["checksums"]["sqlite"]
-        for module_id, _path, entry in iter_manifest_entries()
-    }
+    """Return ``{module_id: SHA-256}`` of the SQLite file of each manifest entry.
+
+    An entry without a digest is left out.
+    """
+    digests: dict[str, str] = {}
+    for module_id, _path, entry in iter_manifest_entries():
+        if entry.get("distribution") == "remote":
+            artifact = (entry.get("remote_artifacts") or {}).get("sqlite") or {}
+            digest = artifact.get("sha256")
+        else:
+            digest = (entry.get("checksums") or {}).get("sqlite")
+        if digest:
+            digests[module_id] = digest.lower()
+    return digests
 
 
 def _locate_data_root() -> Path | None:
