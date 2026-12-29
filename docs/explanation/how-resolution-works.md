@@ -19,7 +19,7 @@ input string
 
 No network calls happen at resolution time. The pipeline runs entirely against bundled SQLite data.
 
-If you add a [custom matcher](../how-to/match-with-your-own-function.md), ResolveKit calls your function before this pipeline and combines its answers with the decision. The function may use the network, and results then also depend on what it returns.
+If you add a [capability of your own](../how-to/write-your-own-capability.md), ResolveKit combines its answers with the decision of this pipeline. The built-in methods are part of the pipeline and do not use that interface. Your code may use the network, and results then also depend on what it returns.
 
 ## Sentinel check
 

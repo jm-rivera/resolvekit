@@ -41,11 +41,11 @@ Resolve a text string or code against all loaded modules.
 | `text` | The string to resolve. Can be a name, spelling variant, or code. `None` is a text without a match. |
 | `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_missing="null")`](#to). |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `attributes`, `as_of`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
-| `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
+| `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#capability) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
 | `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.institution"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. A type that no loaded module has does nothing and raises a `ResolvekitWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
 
 **Returns**
@@ -160,7 +160,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `to` | Pivot each resolved entity. `None` (default) returns a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
 | `on_missing` | Miss policy of `to=`. Omitted or `"auto"` = null per row, with a `ResolvekitWarning` when `to` is a list and no resolved row has a value; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. |
 | `domain` | Domain filter, broadcast to every row. |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `ResolvekitWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `ResolvekitWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
 | `from_system` | Treat every value as a code in this system. |
 | `not_found` | What happens to a row without a match. `"null"` (default) → `None`; `"raise"` → raises [`ResolutionError`](#resolutionerror). Any other value raises `ValueError`. |
@@ -170,7 +170,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, `not_found`, and `fill_value`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
 | `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked. |
 | `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
-| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionTimeoutError`](#resolutiontimeouterror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
+| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionTimeoutError`](#resolutiontimeouterror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
 
 **Returns**
 
@@ -836,10 +836,10 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `score` | `float | None` | Score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
-| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a suggestion from an inexact [`Matcher`](#matcher)), or `"fallback"`. |
+| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a candidate that a [`Capability`](#capability) accepted), or `"fallback"`. |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
-| `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. [`Matcher`](#matcher) lists the codes that custom matchers add. |
+| `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. [`Capability`](#capability) lists the codes that your own capabilities add. |
 | `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |
 | `query_text` | `str | None` | The original input text as seen by the resolver. |
 
@@ -1086,6 +1086,7 @@ from resolvekit import ResolutionContext
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |
+| `hints` | `dict` | Values for your own [capabilities](#capability). They restrict nothing by themselves. A key that no capability declares in `hint_keys` raises [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 
 An entity type, attribute name or parent ID that nothing loaded has, or a country code that no loaded country has, raises a `ResolvekitWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
 
@@ -1146,7 +1147,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ['FRA', 'COG', None]
 ```
 
-`min_tier` has the same meaning in both methods as in [`resolve`](#resolve), so pass both the same value. `"exact"` (default) stores rows that matched a code or name as typed. `"acronym"` also stores acronym matches, and `"fts"` also stores full-text matches. Fuzzy matches and spelling corrections always go to review. `None` stores every resolved row except suggestions from a custom [`Matcher`](#matcher), which always go to review. A row decided by a crosswalk is stored at every `min_tier`.
+`min_tier` has the same meaning in both methods as in [`resolve`](#resolve), so pass both the same value. `"exact"` (default) stores rows that matched a code or name as typed. `"acronym"` also stores acronym matches, and `"fts"` also stores full-text matches. Fuzzy matches and spelling corrections always go to review. `None` stores every resolved row except suggestions from a [`Capability`](#capability), which always go to review. A row decided by a crosswalk is stored at every `min_tier`.
 
 A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
 
@@ -1248,7 +1249,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `matcher_failed` when a custom [`Matcher`](#matcher) failed, `matcher_rejected` when one rejected the text, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
+| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `capability_failed` when a [`Capability`](#capability) failed, `capability_rejected` when one rejected the text, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
 | `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
 **Methods**
@@ -1293,7 +1294,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `RESOLVED` | `"resolved"` | A single entity matched above the threshold. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
-| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. |
+| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed capability. A lookup that searches several domains fails when any of them fails, even if another found a match. |
 
 ---
 
@@ -1407,82 +1408,121 @@ report.resolver.entity("Kenya").attributes["pop_m"]              # 55
 
 ---
 
-### `Matcher` { #matcher }
+### `Capability` { #capability }
 
 ```python
-from resolvekit.capabilities import Matcher
-
-Matcher(name, function, *, evidence, accept_from=None, batch_size=256, version=None)
+from resolvekit.capabilities import Capability
 ```
 
-A capability that asks your function which entities a text means. Pass it in `capabilities` beside a built-in matcher. [Match with your own function](../how-to/match-with-your-own-function.md) has examples and the rules for combining answers.
+The base class of matching that you add to a resolver. Write one or more of the methods below in a class of your own, and pass an instance in `capabilities`. [Write your own capability](../how-to/write-your-own-capability.md) has examples and the rules for combining answers.
 
-| Argument | Type | Meaning |
+| Method | Returns | Meaning |
 |---|---|---|
-| `name` | `str` | Identifies the matcher in profiles, results and explanations. Unique within a resolver. |
-| `function` | `Callable[[list[Question]], Sequence[Sequence[Match] \| Reject]]` | Receives distinct [questions](#question) and returns a list with one entry for each, in the same order: a list of [matches](#match), empty for no opinion, or [`Reject()`](#reject). |
-| `evidence` | `"exact" \| "inexact"` | Whether an answer is certain or a suggestion with a score. A call with `min_tier` does not ask an inexact matcher. |
-| `accept_from` | `float \| None` | Lowest score at which a suggestion can become the result, from 0 to 1. Required for an inexact matcher and refused for an exact one. |
-| `batch_size` | `int` | Most questions to send in one call. |
-| `version` | `str \| None` | Identifies the model, rules or data behind the function. `fingerprint()` and `snapshot()` need it. |
+| `match(question)` | [`Match`](#match), [`Reject`](#reject), [`Fail`](#fail) or `None` | Which entity the text names, for certain. |
+| `search(question)` | A sequence of [`Candidate`](#candidate), `Fail` or `None` | Which entities the text may mean. Not asked in a call with `min_tier`. |
+| `rerank(question)` | A sequence of `Candidate`, `Reject`, `Fail` or `None` | Which of `question.candidates` are right. Not asked in a call with `min_tier`. |
+| `match_bulk(questions)`, `search_bulk(questions)`, `rerank_bulk(questions)` | A dictionary from questions to answers | The same for at most `batch_size` questions. A question left out counts as `None`. The default asks the single form about each question. |
+| `open(catalogue)` | A context manager that yields a `Capability` | Entered once before the resolver is returned, and left when it closes. The object it yields answers the questions. Receives a [`Catalogue`](#catalogue). The default yields the object itself. |
 
-**Raises** `ValueError` for an invalid argument and `TypeError` if `function` cannot be called. Opening a resolver raises `TypeError` for an async function and `ValueError` if two matchers share a name.
+| Class attribute | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | `str` | The class name | Identifies the capability in results, profiles and saved files. |
+| `version` | `str \| None` | `None` | Identifies the rules, model or data. `fingerprint()` and `snapshot()` need it. |
+| `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
+| `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
+| `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. |
+
+The fields of a dataclass are its settings. A recipe or a bundle stores them, so they must hold values that JSON can store.
+
+**Raises** Opening a resolver raises `TypeError` for a class without any of the methods and for an async method, and `ValueError` if the same capability is declared twice.
 
 These codes appear in `ResolutionResult.reasons`:
 
 | Reason | Status | Meaning |
 |---|---|---|
-| `matcher_exact` | `resolved` | An exact matcher named the entity. |
-| `matcher_suggestion` | `resolved` | An inexact matcher suggested the entity. |
-| `matcher_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer, or one exact matcher rejects a text for which another names an entity. |
-| `matcher_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
-| `matcher_rejected` | `no_match` | An exact matcher returned `Reject()`. |
-| `matcher_failed` | `error` | The function raised an error or returned something invalid. |
+| `capability_match` | `resolved` | `match()` named the entity. |
+| `capability_suggestion` | `resolved` | `search()` or `rerank()` accepted the entity. |
+| `capability_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
+| `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
+| `capability_rejected` | `no_match` | `match()` or `rerank()` returned `Reject`. |
+| `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid. |
 
 ---
 
 ### `Question` { #question }
 
-One text that a [`Matcher`](#matcher) function is asked about. Import it from `resolvekit.capabilities`.
+One text that a [`Capability`](#capability) is asked about. Import it from `resolvekit.capabilities`.
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `text` | `str` | The text, as typed. |
+| `text` | `str` | The text to match. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
-
----
-
-### `Reject` { #reject }
-
-The answer of an exact [`Matcher`](#matcher) that a text names no entity. Import it from `resolvekit.capabilities`. `Reject()` takes no arguments. The result is `no_match` with the reason `matcher_rejected`, also for a stored name or code. From an inexact matcher it is an invalid reply.
+| `candidates` | `tuple[CandidateSummary, ...]` | What matching found, best first. Empty except in `rerank()`. |
 
 ---
 
 ### `Match` { #match }
 
-One entity that a [`Matcher`](#matcher) function names for a text. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one of `id`, `code` and `name`, or `ValueError` is raised.
+The entity that a text names, from `match()`. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one, or `ValueError` is raised.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str \| None` | Full entity ID, e.g. `"country/KEN"`. |
 | `code` | `tuple[str, str] \| None` | Code system and value, e.g. `("iso3", "KEN")`. |
 | `name` | `str \| None` | A stored name of the entity. `PreferTypes` and `prefer_types` settle a name that several entities share. |
-| `score` | `float \| None` | How well the entity fits, from 0 to 1. Required from an inexact matcher and refused from an exact one. A value outside 0 to 1 raises `ValueError`, so clip scores such as cosine similarity. |
 
 ---
 
-### `MatcherProfile` { #matcherprofile }
+### `Candidate` { #candidate }
 
-Describes one custom matcher of a domain. `resolver.profile.for_domain(domain).matchers` is a tuple of these.
+An entity that a text may mean, from `search()` or `rerank()`. Import it from `resolvekit.capabilities`. It takes `id`, `code` or `name` as [`Match`](#match) does. From `rerank()` it needs an `id`.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `name` | `str` | Name of the [`Matcher`](#matcher). |
-| `evidence` | `"exact" \| "inexact"` | Its kind of evidence. |
-| `accept_from` | `float \| None` | Its threshold, which is the only one for its suggestions. |
+| `score` | `float` | How well the entity fits, from 0 to 1. A value outside that range raises `ValueError`, so clip scores such as cosine similarity. A result shows at most 0.89. |
+| `accept` | `bool` | Whether the entity can become the result. `False` (default) only lists it. |
+
+---
+
+### `Reject` { #reject }
+
+`Reject(reason="")` says that a text names no entity, from `match()` or `rerank()`. Import it from `resolvekit.capabilities`. The result is `no_match` with the reason `capability_rejected`, also for a stored name or code. `result.explain()` shows the reason.
+
+---
+
+### `Fail` { #fail }
+
+`Fail(reason)` says that one text could not be answered, for example because a model refused it. Import it from `resolvekit.capabilities`. The result is an `error` with the reason `capability_failed`.
+
+---
+
+### `Catalogue` { #catalogue }
+
+The loaded records, as [`Capability.open()`](#capability) receives them. It covers the domains in which the capability counts, and can be used until the resolver closes. Import it from `resolvekit.capabilities` for type hints.
+
+| Member | Returns | Meaning |
+|---|---|---|
+| `domains` | `frozenset[str]` | The domains in which the answers count. |
+| `names()` | `Iterator[tuple[str, str]]` | Every stored name with its entity ID. |
+| `entities()` | `Iterator[EntityRecord]` | Every record, with its types, codes and attributes. |
+| `get(entity_ids)` | `Mapping[str, EntityRecord]` | The records with these IDs. An unknown ID is left out. |
+| `allowed(question)` | `frozenset[str] \| None` | The IDs that pass the filters of the question, or `None` if it has no filter. |
+| `cache_dir(*depends_on)` | `Path` | A folder that keeps files between opens. It differs for each capability name and version, for each value in `depends_on`, and when the loaded data changes. |
+
+---
+
+### `CapabilityProfile` { #capabilityprofile }
+
+Describes one capability of your own in a domain. `resolver.profile.for_domain(domain).custom` is a tuple of these.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | `str` | Its name. |
 | `version` | `str \| None` | Its version. |
-| `declaration` | `str` | Where the matcher stands in `capabilities`. |
+| `methods` | `tuple[str, ...]` | Which of `match`, `search` and `rerank` it has. |
+| `settings` | `Mapping[str, object]` | Its fields. |
+| `declaration` | `str` | Where it stands in `capabilities`. |
 
 ---
 
@@ -1619,7 +1659,7 @@ A subclass that does not set its own `code` has its parent's.
 | `IncompatibleVersionError` | `incompatible_version` |
 | `InvalidKeyError` | `invalid_key` |
 | `LinkError` | `link_error` |
-| `MatcherBindingError` | `matcher_binding` |
+| `CapabilityBindingError` | `capability_binding` |
 | `MissingModuleDependencyError` | `missing_module_dependency` |
 | `ModuleConflictError` | `module_conflict` |
 | `ModuleRegistryError` | `module_registry_error` |
