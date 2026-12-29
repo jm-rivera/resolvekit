@@ -662,3 +662,11 @@ class DecisionPolicy(ABC):
             Final ResolutionResult
         """
         ...
+
+    def _needs_whole_name(self, entity_type: str) -> bool:
+        """Whether full-text search must find a whole name of such an entity.
+
+        Text that is only part of the name is then no match for the entity, unless
+        it identifies it. The default accepts any part of a name.
+        """
+        return False

@@ -36,6 +36,7 @@ from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
     EXACT_TIERS,
     build_candidate_summary,
+    candidate_reported_tier,
     derive_candidate_match_tier,
     is_literal_exact,
     is_weak_correction,
@@ -66,6 +67,7 @@ from resolvekit.core.model import (
 from resolvekit.core.model.query import NormalizedText, _SpanContext
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
+from resolvekit.core.util.name_words import identifies_owner
 from resolvekit.core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
@@ -1215,12 +1217,13 @@ class PipelineRunner:
         *,
         truncated: MatchTier | None,
     ) -> ResolutionResult:
-        """Decide on scored candidates, without accepting a weak correction.
+        """Decide on scored candidates, without accepting one that must be refused.
 
-        A weak correction still counts as a rival. The result is no match when it
-        wins, or when it ties only with other weak ones, and it stays the first
-        candidate. The result is ambiguous when it ties with another candidate,
-        which is then listed before it.
+        A weak spelling correction and a name of which the text is only a part are
+        refused. They still count as rivals. The result is no match when one wins,
+        or when it ties only with others like it, and it stays the first candidate.
+        The result is ambiguous when it ties with an acceptable candidate, which is
+        then listed before it.
 
         Args:
             query: The query, normalized for this pack.
@@ -1243,38 +1246,88 @@ class PipelineRunner:
             if is_weak_correction(typed, c)
             and not self._starts_a_name(typed, c.entity_id)
         }
-        if not weak or (result.is_resolved and result.entity_id not in weak):
+        partial = self._partial_names(typed, candidates, result)
+        refused = weak | partial
+        if not refused or (result.is_resolved and result.entity_id not in refused):
             return result
 
+        others = [c for c in candidates if c.entity_id not in refused]
+        if result.entity_id in partial and others:
+            found = self._verdict(
+                query, context, others, NullTraceSink(), truncated=truncated
+            )
+            if found.is_resolved or found.is_ambiguous:
+                ahead = {c.entity_id for c in found.candidates}
+                parts = [c for c in result.candidates if c.entity_id not in ahead]
+                found = found.model_copy(
+                    update={"candidates": (*found.candidates, *parts)}
+                )
+                found._rejected_ids = frozenset(refused)
+                return found
+
         if result.is_ambiguous:
-            # Leave out the other weak corrections to see what the leader ties with.
+            # Leave out the other refused candidates to see what the leader ties with.
             leader = candidates[0]
-            rivals = [c for c in candidates if c is leader or c.entity_id not in weak]
+            rivals = [
+                c for c in candidates if c is leader or c.entity_id not in refused
+            ]
             tie = self._verdict(
                 query, context, rivals, NullTraceSink(), truncated=truncated
             )
-            if tie.entity_id not in weak:
-                listed = sorted(result.candidates, key=lambda c: c.entity_id in weak)
+            if tie.entity_id not in refused:
+                listed = sorted(result.candidates, key=lambda c: c.entity_id in refused)
                 result = result.model_copy(update={"candidates": tuple(listed)})
-                result._rejected_ids = frozenset(weak)
+                result._rejected_ids = frozenset(refused)
                 return result
 
-        emit_decision(
-            trace,
-            ResolutionStatus.NO_MATCH,
-            reason=ReasonCode.WEAK_SPELLING_CORRECTION,
+        leader_id = result.entity_id or candidates[0].entity_id
+        reason = (
+            ReasonCode.PARTIAL_NAME
+            if leader_id in partial
+            else ReasonCode.WEAK_SPELLING_CORRECTION
         )
+        emit_decision(trace, ResolutionStatus.NO_MATCH, reason=reason)
         rejected = result.model_copy(
             update={
                 "status": ResolutionStatus.NO_MATCH,
                 "entity_id": None,
                 "confidence": candidates[0].scores.calibrated_score,
-                "reasons": (ReasonCode.WEAK_SPELLING_CORRECTION,),
+                "reasons": (reason,),
                 "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
             }
         )
-        rejected._rejected_ids = frozenset(weak)
+        rejected._rejected_ids = frozenset(refused)
+        rejected._part_of_several = result.is_ambiguous and leader_id in partial
         return rejected
+
+    def _partial_names(
+        self, typed: str, candidates: list[Candidate], result: ResolutionResult
+    ) -> set[str]:
+        """Return the text-search matches that *typed* does not identify.
+
+        Entities are read only when such a match won or tied.
+        """
+        found = [
+            c.entity_id
+            for c in candidates
+            if candidate_reported_tier(c) is MatchTier.FTS
+        ]
+        if not found or (result.is_resolved and result.entity_id not in found):
+            return set()
+        entities = self._require_store().bulk_get_entities(found)
+        return {
+            entity_id
+            for entity_id, entity in entities.items()
+            if self._decision_policy._needs_whole_name(entity.entity_type)
+            and not any(
+                identifies_owner(typed, stored)
+                for stored in (
+                    entity.canonical_name_norm,
+                    *(name.value_norm for name in entity.names),
+                    *(code.value_norm for code in entity.codes),
+                )
+            )
+        }
 
     def _starts_a_name(self, typed: str, entity_id: str) -> bool:
         """Tell whether *typed* is the start of a name of the entity.

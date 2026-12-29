@@ -146,7 +146,7 @@ _ORGS = [
     ("orsk", "ORSK"),
     ("relief", "World Relief Office"),
     ("trees", "World Forest Office"),
-    ("friends", "Republic of France Friends"),
+    ("friends", "Republic of France Group"),
 ]
 # An acronym matches at a weaker tier than a name.
 _ACRONYMS = {"relief": "OSTRA", "trees": "PINE"}

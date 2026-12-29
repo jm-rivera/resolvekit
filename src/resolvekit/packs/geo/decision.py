@@ -60,6 +60,13 @@ _ADMIN2_RANK = 0.60
 CITY_ADMIN_MIN_GAP = 0.03
 
 
+# Groups and statistical aggregates, whose names consist of ordinary words such as
+# "Total" and "Developing".
+_WHOLE_NAME_TYPES = frozenset(
+    {"geo.organization", "geo.continental_union", "geo.region"}
+)
+
+
 class GeoDecisionPolicy(ThresholdDecisionPolicy):
     """Decision policy for geographic entity resolution.
 
@@ -142,6 +149,11 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         if self._all_city_admin(candidates):
             return self._city_admin_min_gap
         return super()._effective_gap(query, candidates)
+
+    @override
+    def _needs_whole_name(self, entity_type: str) -> bool:
+        """A group, but not a country or place: "Bolivarian" may name Venezuela."""
+        return entity_type in _WHOLE_NAME_TYPES
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
         result = ResolutionResult(

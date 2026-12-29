@@ -70,14 +70,24 @@ MAX_AMBIGUOUS_CANDIDATES: Final[int] = 5
 _LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
 
 
+# Reasons for refusing the best match
+_REJECTIONS: Final = frozenset(
+    {ReasonCode.WEAK_SPELLING_CORRECTION, ReasonCode.PARTIAL_NAME}
+)
+
+
 def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
     """Whether the query as typed is a code or name of the match."""
     return match.match_tier in EXACT_TIERS and not match.is_spelling_correction
 
 
 def _is_rejected(result: ResolutionResult) -> bool:
-    """Whether the best match is a spelling correction of text that is too short."""
-    return ReasonCode.WEAK_SPELLING_CORRECTION in result.reasons
+    """Whether the best match cannot be the answer, though it competes.
+
+    It corrects the spelling of text that is too short, or the text is only part of
+    its name.
+    """
+    return not _REJECTIONS.isdisjoint(result.reasons)
 
 
 def _matched_id(result: ResolutionResult) -> str | None:
@@ -1151,7 +1161,7 @@ class MultiPackRunner:
     ) -> tuple[ResolutionResult, str | None]:
         """Merge results when multiple packs succeeded.
 
-        A pack that rejected a weak correction still competes, so its rejection
+        A pack that rejected its best match still competes, so its rejection
         does not make another pack's entity the match.
 
         Args:
@@ -1333,7 +1343,9 @@ class MultiPackRunner:
             # Negative when the other pack is the more confident one.
             gap = other_neg_confidence - neg_confidence
             both_exact = _is_exact(result) and _is_exact(other)
-            if not result.is_ambiguous and other.is_ambiguous:
+            if not result.is_ambiguous and (
+                other.is_ambiguous or other._part_of_several
+            ):
                 # Only an ambiguity at least as strong can unsettle a match.
                 competes = gap <= 0
             elif tier == other_tier:
@@ -1441,7 +1453,7 @@ class MultiPackRunner:
 
         Packs take turns in order of match strength. Exact matches come first,
         so weaker hits cannot push out an entity that owns the name. A pack that
-        rejected a weak correction comes last. Up to
+        rejected its best match comes last. Up to
         MAX_CANDIDATES_PER_PACK candidates from each pack fill what is left.
 
         Args:

@@ -248,8 +248,8 @@ def test_full_text_match_needs_the_fts_tier(resolver):
     assert resolver.resolve_id(FULL_TEXT, min_tier="exact") is None
 
 
-def test_developing_countries_is_not_an_exact_match(resolver):
-    text = "Developing Countries"
+def test_a_group_name_without_countries_is_not_an_exact_match(resolver):
+    text = "Landlocked Developing"
     assert resolver.resolve_id(text) is not None
     assert resolver.resolve_id(text, min_tier="exact") is None
 

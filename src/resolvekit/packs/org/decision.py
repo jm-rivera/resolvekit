@@ -68,6 +68,11 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         return super()._effective_gap(query, candidates)
 
     @override
+    def _needs_whole_name(self, entity_type: str) -> bool:
+        """Any organization: "Aviation" is a word of many names."""
+        return True
+
+    @override
     def _tiebreak(
         self,
         candidates: list[Candidate],

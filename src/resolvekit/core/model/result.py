@@ -133,6 +133,8 @@ class ReasonCode(StrEnum):
     BELOW_CONFIDENCE_THRESHOLD = "below_confidence_threshold"
     # The best match corrects more letters than a text of this length allows.
     WEAK_SPELLING_CORRECTION = "weak_spelling_correction"
+    # The text is only part of the best match's name, and does not identify it.
+    PARTIAL_NAME = "partial_name"
     # The best match was weaker than the caller's ``min_tier``.
     BELOW_MIN_TIER = "below_min_tier"
     # A custom matcher named an entity that no loaded domain holds.
@@ -317,9 +319,14 @@ class ResolutionResult(BaseModel):
     # reports for. The match yields when another pack resolves the query to it.
     _named_after: str | None = PrivateAttr(default=None)
 
-    # Candidates that are spelling corrections of text that is too short. They
-    # compete, but no tie-break may pick one.
+    # Candidates that cannot be the answer: spelling corrections of text that is
+    # too short, and names of which the text is only a part. They compete, but no
+    # tie-break may pick one.
     _rejected_ids: frozenset[str] = PrivateAttr(default=frozenset())
+
+    # True when the text is part of the names of several entities, none of which it
+    # identifies. Another pack's match then competes as it does with an ambiguity.
+    _part_of_several: bool = PrivateAttr(default=False)
 
     # What the custom matchers answered, so that explain() does not ask again.
     _matcher_answers: RowAnswers | None = PrivateAttr(default=None)
