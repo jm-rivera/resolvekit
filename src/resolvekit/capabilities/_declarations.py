@@ -115,6 +115,18 @@ class Capability:
         """
         return None
 
+    def rerank(
+        self, question: Question, /
+    ) -> Sequence[Candidate] | Reject | Fail | None:
+        """Judge the candidates that the matching found.
+
+        The resolver asks about the texts that have candidates and that no stored
+        name, code or :meth:`match` settles. ``question.candidates`` holds them. An
+        accepted candidate replaces the result so far. ``Reject()`` says that none
+        of the candidates is right.
+        """
+        return None
+
     def match_bulk(
         self, questions: Sequence[Question], /
     ) -> Mapping[Question, Match | Reject | Fail | None]:
@@ -126,6 +138,12 @@ class Capability:
     ) -> Mapping[Question, Sequence[Candidate] | Fail | None]:
         """Answer many questions at once. The default calls :meth:`search` for each."""
         return _each(self.search, questions)
+
+    def rerank_bulk(
+        self, questions: Sequence[Question], /
+    ) -> Mapping[Question, Sequence[Candidate] | Reject | Fail | None]:
+        """Answer many questions at once. The default calls :meth:`rerank` for each."""
+        return _each(self.rerank, questions)
 
     @classmethod
     def __get_pydantic_core_schema__(

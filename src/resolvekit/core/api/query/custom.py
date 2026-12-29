@@ -144,11 +144,13 @@ def _methods(opened: Capability, path: str) -> list[tuple[_Evidence, _Method]]:
             (kind.match_bulk, base.match_bulk),
             (kind.search, base.search),
             (kind.search_bulk, base.search_bulk),
+            (kind.rerank, base.rerank),
+            (kind.rerank_bulk, base.rerank_bulk),
         )
         if method is not default
     ]
     if not written:
-        raise TypeError(f"{path} overrides neither match() nor search()")
+        raise TypeError(f"{path} overrides none of match(), search() and rerank()")
     if any(iscoroutinefunction(m) or isasyncgenfunction(m) for m in written):
         raise TypeError(f"{path} has an async method, which is not supported")
     found: list[tuple[_Evidence, _Method]] = []
@@ -156,6 +158,8 @@ def _methods(opened: Capability, path: str) -> list[tuple[_Evidence, _Method]]:
         found.append(("exact", opened.match_bulk))
     if kind.search in written or kind.search_bulk in written:
         found.append(("inexact", opened.search_bulk))
+    if kind.rerank in written or kind.rerank_bulk in written:
+        found.append(("rerank", opened.rerank_bulk))
     return found
 
 
