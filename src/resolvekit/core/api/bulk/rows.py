@@ -624,7 +624,7 @@ def _bulk_dispatch(
         to: Output of each row, or the compiled output of a view. ``None`` gives a
             :class:`BulkResult`.
         ask_capabilities: Asks the resolver's custom capabilities about many rows. ``None``
-            when it has none.
+            when no capability can answer for them.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
     """

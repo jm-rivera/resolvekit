@@ -130,6 +130,18 @@ def test_open_must_yield_a_capability_that_answers(kind):
     assert log == ["open first", "close first"]
 
 
+def test_an_overriding_class_needs_a_match():
+    @dataclass(frozen=True, eq=False)
+    class OnlySearches(Capability):
+        overrides_stored = True
+
+        def search(self, question):
+            return []
+
+    with pytest.raises(TypeError, match="overrides_stored"):
+        companies(OnlySearches())
+
+
 def test_the_declared_object_describes_the_capability():
     @dataclass(frozen=True, eq=False)
     class Inner(Capability):

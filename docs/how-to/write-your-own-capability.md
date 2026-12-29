@@ -4,7 +4,7 @@ A capability adds your own matching to a resolver. Write a class that inherits f
 
 | Method | Answers | Asked about |
 | --- | --- | --- |
-| `match(question)` | Which entity the text names, for certain | Every text |
+| `match(question)` | Which entity the text names, for certain | Every text that is not blocklisted or a code given with `from_system=` |
 | `search(question)` | Which entities the text may mean, with scores | Texts that are not a stored name or code, and that no `match()` answered |
 
 ResolveKit looks each answer up in the loaded data, applies the filters of the row and combines it with its own matching. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them ask capabilities. `suggest()` and `snap()` do not. Only a class with [`overrides_stored`](#add-settings) is asked about a code given with `from_system=`, or about a blocklisted text such as "unknown".
