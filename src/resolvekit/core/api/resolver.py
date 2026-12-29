@@ -2651,10 +2651,9 @@ class Resolver:
             text: The text or code to resolve.  ``str`` is used as-is.
                 ``int`` and ``float`` are coerced to string (``840`` →
                 ``"840"``; ``840.0`` → ``"840"``), matching the behaviour of
-                :meth:`bulk` on numeric columns.  ``None`` is
-                a text without a match, so it gives a NO_MATCH result, or
-                ``None`` with ``to``.  ``bool`` and all other types raise
-                ``TypeError``.
+                :meth:`bulk` on numeric columns.  ``None`` is a text without
+                a match, so it gives a NO_MATCH result, or ``None`` with
+                ``to``.  ``bool`` and all other types raise ``TypeError``.
             to: Target representation.  ``None`` (default) returns a
                 :class:`ResolutionResult`.
                 A code-system name (``"iso3"``, ``"dcid"``) returns the matching
@@ -2906,6 +2905,7 @@ class Resolver:
             raise _ambiguous_error(result)
         raise _resolution_error(text, result)
 
+    @refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
     def suggest(
         self,
         prefix: str,
@@ -2913,7 +2913,6 @@ class Resolver:
         top_k: int = 10,
         domain: str | list[str] | None = None,
         entity_type: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
         to: str | list[str] | None = None,
         fuzzy: "Literal['auto', 'always', 'never']" = "auto",
         timeout: float | None = None,
@@ -2948,15 +2947,6 @@ class Resolver:
                 :meth:`resolve`.
             entity_type: Sub-type filter within a domain (e.g.
                 ``"geo.country"``).  Accepts a single string or list.
-            context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
-                Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
-                name like ``"France"``), ``entity_types``, ``parent_ids``,
-                ``languages``, ``attributes`` (pack-specific escape hatch), and
-                ``as_of``. An empty dict is treated as no context. Unknown keys raise
-                ``UnknownContextKeyError`` listing the valid keys.
-                context is validated for shape but does not yet affect suggest ranking,
-                so a parent that ``resolve()`` refuses, such as a name of several
-                groups, raises no error here.
             to: Output code system or name variant for ``display`` (e.g.
                 ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
                 ``canonical_name``.
@@ -2975,16 +2965,14 @@ class Resolver:
 
         Raises:
             RuntimeError: If the resolver has been closed.
-            UnknownContextKeyError: If *context* is a dict with unrecognised keys.
             ValueError: If *domain* contains dotted names (use *entity_type*
                 instead) or *to* references an unknown code system.
         """
-        hits, _, _ = self._suggest_with_evidence(
+        hits, _ = self._suggest_with_evidence(
             prefix,
             top_k=top_k,
             domain=domain,
             entity_type=entity_type,
-            context=context,
             to=to,
             fuzzy=fuzzy,
             timeout=timeout,
@@ -2998,13 +2986,10 @@ class Resolver:
         top_k: int,
         domain: str | list[str] | None,
         entity_type: str | list[str] | None,
-        context: ResolutionContext | dict[str, Any] | None,
         to: str | list[str] | None,
         fuzzy: Literal["auto", "always", "never"],
         timeout: float | None,
-    ) -> tuple[
-        list["SuggestionResult"], ResolutionContext | None, tuple[ReasonCode, ...]
-    ]:
+    ) -> tuple[list["SuggestionResult"], tuple[ReasonCode, ...]]:
         """Keep validation and retrieval inside one admitted suggestion call."""
         with Operation(self):
             # A nested public suggestion owns its failures, even if its caller
@@ -3014,29 +2999,16 @@ class Resolver:
                 # A typeahead passes 0 once its own budget is spent.
                 spent = timeout == 0 and not isinstance(timeout, bool)
                 deadline = time.monotonic() if spent else self._deadline(timeout)
-                try:
-                    prepared = coerce_context(context, resolver=self, deadline=deadline)
-                except TimeoutError:
-                    return [], None, (ReasonCode.TIMEOUT,)
-                if isinstance(prefix, str):
-                    # Suggestions are not filtered by context, so a parent that the
-                    # other calls refuse will do: a date before its list, a name of
-                    # several groups, or a group with a date that cannot be read.
-                    with suppress(ValueError):
-                        self._warn_unmatchable_context(
-                            prepared, prefix, deadline=deadline
-                        )
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
                     domain=domain,
                     entity_type=entity_type,
-                    context=prepared,
                     to=to,
                     fuzzy=fuzzy,
                     deadline=deadline,
                 )
-                return hits, prepared, retrieval_failures.get() or ()
+                return hits, retrieval_failures.get() or ()
             finally:
                 retrieval_failures.reset(token)
 

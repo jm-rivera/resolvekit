@@ -30,7 +30,8 @@ A case with an `expected_projection` needs `to`.
 `Resolver.resolve`, so that a case runs as your pipeline does. They are saved
 in reports, and two reports are comparable only if their cases set the same
 rules. When `prefer_types` is omitted, the resolver's `PreferTypes` applies, and
-`None` turns it off. `ParseCase` and `SuggestCase` do not accept them.
+`None` turns it off. `ParseCase` and `SuggestCase` do not accept them. `SuggestCase`
+also takes no `context`, as `Resolver.suggest` takes none.
 
 For eager pandas or Polars labels, use `Dataset.from_dataframe` with the names
 of the `id`, `input` and `expected` columns. An optional `status` column supports

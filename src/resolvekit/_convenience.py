@@ -728,13 +728,13 @@ def parse(
     )
 
 
+@refuse_arguments(context="narrow the suggestions with domain= or entity_type=")
 def suggest(
     prefix: str,
     *,
     top_k: int = 10,
     domain: str | list[str] | None = None,
     entity_type: str | list[str] | None = None,
-    context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
     fuzzy: Literal["auto", "always", "never"] = "auto",
     timeout: float | None = None,
@@ -750,13 +750,6 @@ def suggest(
         domain: Domain pack filter (e.g. ``"geo"``).
         entity_type: Sub-type filter within a domain (e.g. ``"geo.country"``).
             Accepts a single string or list.
-        context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
-            Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
-            name like ``"France"``), ``entity_types``, ``parent_ids``,
-            ``languages``, ``attributes`` (pack-specific escape hatch), and
-            ``as_of``. An empty dict is treated as no context. Unknown keys raise
-            ``UnknownContextKeyError`` listing the valid keys.
-            context is validated for shape but does not yet affect suggest ranking.
         to: Output code system or name variant for ``display`` (e.g. ``"iso3"``),
             or a fallback list. ``None`` (default) gives ``canonical_name``.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
@@ -773,7 +766,6 @@ def suggest(
         top_k=top_k,
         domain=domain,
         entity_type=entity_type,
-        context=context,
         to=to,
         fuzzy=fuzzy,
         timeout=timeout,

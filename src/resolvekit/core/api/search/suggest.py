@@ -47,7 +47,6 @@ class SuggestFlow:
         top_k: int,
         domain: str | list[str] | None,
         entity_type: str | list[str] | None,
-        context: object,
         to: str | list[str] | None,
         fuzzy: Literal["auto", "always", "never"],
         deadline: float | None,
@@ -62,7 +61,6 @@ class SuggestFlow:
             top_k: Maximum results to return, clamped to [1, 100].
             domain: Pack filter (same validation as ``resolve()``).
             entity_type: Entity-type filter (e.g. ``"geo.country"``).
-            context: Ignored.
             to: Output for ``display``. ``None`` gives the canonical name.
             fuzzy: Fuzzy policy propagated to the runner.
             deadline: Absolute monotonic deadline. ``None`` means no limit.
