@@ -911,7 +911,7 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 93.3%
+Confidence: 95.5%
 Reasons: exact_name_match
 Pack: geo
 Match Tier: exact_name
@@ -1167,7 +1167,7 @@ See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-
 >>> import pandas as pd
 >>> br = rk.bulk(values=pd.Series(["Germany", "France", "zzznotacountry"]), to=None)
 >>> br
-BulkResult(total=3, resolved=2, no_match=1, ambiguous=0, error=0, kind='pandas')
+<BulkResult total=3 resolved=2 no_match=1 ambiguous=0 error=0 kind='pandas'>
 >>> br.summary()
 ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
 >>> br.unnest()[["status", "entity_id", "confidence"]]
