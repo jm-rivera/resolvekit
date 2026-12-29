@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     )
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
-    from resolvekit.core.model.crosswalk import Crosswalk
 
 _REGISTERED: bool = False
 
@@ -117,7 +116,6 @@ def register() -> None:
             on_no_value: OnNoValue = "warn",
             on_error: OnError = "raise",
             fill_value: str | None = None,
-            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
             timeout: float | None = None,
@@ -150,8 +148,6 @@ def register() -> None:
                 on_error: Policy for a row whose lookup failed. ``"keep"`` gives the
                     input as text.
                 fill_value: Text for the rows without a value.
-                crosswalk: Reviewed mappings that bypass resolution. Not supported
-                    together with per-row context.
                 min_tier: Weakest kind of match to accept.
                 prefer_types: Entity types that break a tie.
                 timeout: Time budget in seconds for each batch that Polars passes
@@ -223,9 +219,7 @@ def register() -> None:
                         kept[key] = value
                 return kept
 
-            check_bulk_context(
-                context, resolver=resolver, domains=searched, crosswalk=crosswalk
-            )
+            check_bulk_context(context, resolver=resolver, domains=searched)
             if isinstance(context, dict):
                 context = capture(context)
                 if expressions:
@@ -262,7 +256,6 @@ def register() -> None:
                         on_no_value=on_no_value,
                         on_error=on_error,
                         fill_value=fill_value,
-                        crosswalk=crosswalk,
                         min_tier=min_tier,
                         prefer_types=prefer_types,
                         timeout=timeout,

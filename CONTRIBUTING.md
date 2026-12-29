@@ -74,7 +74,7 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 | `core/engine/` | the pipeline, merging across domains and the decision | import a pack or `core/api/` |
 | `core/groups/` | country groups as their publishers define them | import a pack or `core/api/` |
 | `core/store/` | reading entities from SQLite | score or decide |
-| `core/model/` | results, entities, evidence and crosswalks | query a store |
+| `core/model/` | results, entities, evidence and the cells of review files | query a store |
 | `calibration/` | fitting and applying the curves behind scores | import `core/api/` |
 | `builder/` | tools that build the data packs | be imported by any other part |
 

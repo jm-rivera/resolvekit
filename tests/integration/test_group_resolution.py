@@ -6,7 +6,7 @@ resolve to their expected entity IDs in the geo pack.
 
 import pytest
 
-from resolvekit import Crosswalk, CrosswalkError
+from resolvekit.capabilities import Corrections
 from resolvekit.core.api.resolver import ExplainedResolution
 from resolvekit.core.model.result import ReasonCode, ResolutionStatus
 
@@ -108,18 +108,9 @@ def test_g7_resolve_cached_returns_resolved_twice() -> None:
         assert (info.misses, info.hits) == (1, 1)
 
 
-def test_a_group_goes_through_a_crosswalk(group_resolver, tmp_path):
+def test_a_correction_can_name_a_group(group_resolver):
     """Group IDs such as "EuropeanUnion" have no slash."""
-    values = ["European Union", "France"]
-    result = group_resolver.bulk(values=values, to=None)
-    path = tmp_path / "crosswalk.csv"
-    result.to_crosswalk().to_csv(path)
-    again = group_resolver.bulk(
-        values=values, to=None, crosswalk=Crosswalk.from_csv(path)
-    )
-    assert [row.entity_id for row in again.source] == ["EuropeanUnion", "country/FRA"]
-
-    code = Crosswalk.from_dict({"Congo": "COG"})
-    with pytest.raises(CrosswalkError) as raised:
-        group_resolver.bulk(values=["Congo"], to=None, crosswalk=code)
-    assert raised.value.offenders == ["COG"]
+    corrections = Corrections({"Reviewed": "EuropeanUnion"})
+    selection = [*group_resolver.capabilities, corrections]
+    with group_resolver.variant(capabilities=selection) as resolver:
+        assert resolver.resolve_id("Reviewed") == "EuropeanUnion"

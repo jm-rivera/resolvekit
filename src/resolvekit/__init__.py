@@ -72,7 +72,7 @@ if TYPE_CHECKING:
     from resolvekit.core.errors import (
         AmbiguousGroupError,
         AmbiguousResolutionError,
-        CrosswalkError,
+        CorrectionsError,
         DataPackNotAvailableError,
         DownloadError,
         EntityNotFoundError,
@@ -102,7 +102,6 @@ if TYPE_CHECKING:
         ResolutionResult,
         ResolutionStatus,
     )
-    from resolvekit.core.model.crosswalk import IGNORE, Crosswalk
     from resolvekit.core.parse import DroppedSpan as DroppedSpan
     from resolvekit.core.parse import ParsedEntity as ParsedEntity
     from resolvekit.core.parse import ParseResult as ParseResult
@@ -126,7 +125,7 @@ else:
             "resolvekit.core.errors": [
                 "AmbiguousGroupError",
                 "AmbiguousResolutionError",
-                "CrosswalkError",
+                "CorrectionsError",
                 "DataPackNotAvailableError",
                 "DownloadError",
                 "EntityNotFoundError",
@@ -156,7 +155,6 @@ else:
                 "ResolutionResult",
                 "ResolutionStatus",
             ],
-            "resolvekit.core.model.crosswalk": ["IGNORE", "Crosswalk"],
             "resolvekit.core.parse.result": [
                 "DroppedSpan",
                 "ParseResult",
@@ -166,16 +164,19 @@ else:
         },
         submodules=["capabilities", "catalogues", "core", "shared", "specs"],
         before=_load_core,
+        removed={
+            "Crosswalk": "resolvekit.capabilities.Corrections",
+            "CrosswalkError": "resolvekit.CorrectionsError",
+            "IGNORE": "resolvekit.capabilities.Reject()",
+        },
     )
 
 __all__ = [
-    "IGNORE",
     "AmbiguousGroupError",
     "AmbiguousResolutionError",
     "AugmentResult",
     "BulkResult",
-    "Crosswalk",
-    "CrosswalkError",
+    "CorrectionsError",
     "DataPackNotAvailableError",
     "DownloadError",
     "DroppedSpan",

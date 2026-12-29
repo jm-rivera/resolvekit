@@ -6,11 +6,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from resolvekit import Crosswalk, ResolutionContext, Resolver
+from resolvekit import ResolutionContext, Resolver
+from resolvekit.capabilities import Corrections, Reject
 from resolvekit.core.errors_base import ExplainNotAvailableError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.util.sentinel import SentinelBlocklist
-from resolvekit.errors import ResolvekitWarning
 
 
 @pytest.fixture(scope="module")
@@ -63,28 +63,30 @@ def test_explicit_code_explanation_uses_the_recorded_namespace(resolver):
     assert _decision(resolver.resolve("NA")) != _decision(result)
 
 
-def test_crosswalk_and_missing_rows_explain_recorded_outcomes(resolver):
-    result = resolver.bulk(
-        values=["France", "Frnace", "Ignore this", None, "Missing target"],
-        to=None,
-        crosswalk=Crosswalk.from_dict(
-            {
-                "France": "country/ITA",
-                "Ignore this": None,
-                "Missing target": "country/ZZZ",
-            },
-            strict=False,
-        ),
+def test_corrected_and_missing_rows_explain_recorded_outcomes(resolver):
+    corrections = Corrections(
+        {
+            "France": "country/ITA",
+            "Ignore this": Reject("a heading"),
+            "Missing target": "country/ZZZ",
+        },
+        strict=False,
     )
-    assert result.source[0].entity_id == "country/ITA"
-    assert result.source[1].entity_id == "country/FRA"
-    refs = [row._explainer for row in result.source]
-    assert refs[0] is not None
-    assert all(ref is refs[0] for ref in refs)
+    with resolver.variant(
+        capabilities=[*resolver.capabilities, corrections]
+    ) as corrected:
+        result = corrected.bulk(
+            values=["France", "Frnace", "Ignore this", None, "Missing target"], to=None
+        )
+        assert result.source[0].entity_id == "country/ITA"
+        assert result.source[1].entity_id == "country/FRA"
+        refs = [row._explainer for row in result.source]
+        assert refs[0] is not None
+        assert all(ref is refs[0] for ref in refs)
 
-    cards = result.explain()
-    assert "crosswalk" in cards[0].as_text()
-    assert "crosswalk_ignore" in cards[2].as_markdown()
+        cards = result.explain()
+    assert "Corrections" in cards[0].as_text()
+    assert "a heading" in cards[2].as_markdown()
     assert all(card is not None for card in cards)
     assert [_decision(card) for card in cards] == [
         _decision(row) for row in result.source
@@ -203,18 +205,17 @@ def test_best_projection_stays_ambiguous_in_source_and_review(resolver, tmp_path
     review = tmp_path / "review.csv"
     result.to_review(review)
     assert "Congo" in review.read_text()
-    assert "Congo" not in result.to_crosswalk()
     assert _decision(result.explain()[0]) == _decision(result.source[0])
 
 
 def test_every_bulk_shape_sends_a_guess_to_review(resolver, tmp_path: Path):
     values = ["France", "Frnace", "Congo", "Known", "Skipped"]
-    known = Crosswalk.from_dict({"Known": "country/ITA", "Skipped": None})
-    options = {"values": values, "crosswalk": known}
-    results = [
-        resolver.bulk(to=None, **options),
-        resolver.bulk(to=None, on_ambiguous="best", **options),
-    ]
+    known = Corrections({"Known": "country/ITA", "Skipped": Reject()})
+    with resolver.variant(capabilities=[*resolver.capabilities, known]) as corrected:
+        results = [
+            corrected.bulk(values=values, to=None),
+            corrected.bulk(values=values, to=None, on_ambiguous="best"),
+        ]
     for number, result in enumerate(results):
         review = tmp_path / f"{number}.csv"
         result.to_review(review)
@@ -223,104 +224,24 @@ def test_every_bulk_shape_sends_a_guess_to_review(resolver, tmp_path: Path):
         assert set(rows) == {"Frnace", "Congo"}
         assert rows["Frnace"]["cand_1_id"] == "country/FRA"
         assert rows["Frnace"]["match_tier"] == "fuzzy"
-        with pytest.warns(UserWarning, match="2 distinct"):
-            crosswalk = result.to_crosswalk()
-        stored = {"France", "Known", "Skipped"}
-        assert {value for value in values if value in crosswalk} == stored
 
 
-def test_repeated_text_with_conflicting_contexts_is_not_exported(resolver):
-    result = resolver.bulk(
-        values=["France", "France"],
-        context={"entity_types": pd.Series([{"geo.country"}, {"geo.city"}])},
-        to=None,
-    )
-    assert [row.status for row in result.source] == [
-        ResolutionStatus.RESOLVED,
-        ResolutionStatus.NO_MATCH,
-    ]
-    assert "France" not in result.to_crosswalk()
-
-
-@pytest.mark.parametrize(
-    "context",
-    [
-        {"as_of": pd.Series(["2000-01-01", "2020-01-01"])},
-        {"country": pd.Series([None, "FR"])},
-        {"attributes": pd.Series([{}, {"centroid_lat": "46.227638"}])},
-    ],
-)
-def test_one_answer_under_different_contexts_is_exported(resolver, context):
-    result = resolver.bulk(values=["France", "France"], to=None, context=context)
-
-    assert [row.entity_id for row in result.source] == ["country/FRA"] * 2
-    assert result.to_crosswalk()._get("France") == "country/FRA"
-
-
-@pytest.mark.parametrize(
-    ("value", "context", "from_system"),
-    [
-        # One row has a match and the other has none.
-        ("Guinea", {"country": pd.Series(["PG", "GN"])}, None),
-        ("France", {"entity_types": pd.Series([{"geo.country"}, {"geo.city"}])}, None),
-    ],
-)
-def test_review_export_leaves_out_conflicted_values(
-    tmp_path, value, context, from_system
-):
-    with Resolver.lite(warm=False) as resolver:
-        result = resolver.bulk(
-            values=[value, value],
-            context=context,
-            to=None,
-            from_system=from_system,
-            on_error="null",
-        )
+def test_a_text_is_reviewed_in_the_context_that_left_it_open(resolver, tmp_path):
+    types = pd.Series([{"geo.country"}, {"geo.city"}])
     review = tmp_path / "review.csv"
-    with pytest.warns(ResolvekitWarning, match=f"1 value .*{value}") as caught:
-        result.to_review(review)
-
-    assert [warning.filename for warning in caught] == [__file__]
+    result = resolver.bulk(values=["France"] * 2, context={"entity_types": types})
+    result.to_review(review)
     with review.open(encoding="utf-8-sig", newline="") as fh:
-        assert list(csv.DictReader(fh)) == []
-
-
-@pytest.mark.parametrize("failure", ["raised", "returned"])
-def test_a_failed_row_does_not_block_the_answer_of_another_row(monkeypatch, failure):
-    with Resolver.lite(warm=False) as resolver:
-        resolve_inner = resolver._resolve_inner
-        calls = 0
-
-        def fail_first_row(*args, **kwargs):
-            nonlocal calls
-            calls += 1
-            if calls > 1:
-                return resolve_inner(*args, **kwargs)
-            if failure == "raised":
-                raise TimeoutError
-            # An expired deadline makes the resolver return a timeout row.
-            return resolve_inner(*args, **{**kwargs, "deadline": 0.0})
-
-        monkeypatch.setattr(resolver, "_resolve_inner", fail_first_row)
-        result = resolver.bulk(
-            values=["France", "France"],
-            context={"country": pd.Series(["US", "FR"])},
-            to=None,
-            on_error="null",
-        )
-    assert result.source[0].status is ResolutionStatus.ERROR
-    assert result.source[1].entity_id == "country/FRA"
-
-    assert result.to_crosswalk()._get("France") == "country/FRA"
+        [row] = csv.DictReader(fh)
+    assert (row["value"], row["context.entity_types"]) == ("France", "geo.city")
 
 
 @pytest.mark.parametrize(
     ("value", "context", "statuses"),
     [
-        # Blank and blocklisted inputs end before the context is used.
+        # A blocklisted text ends before the context is used.
         ("N/A", {"country": pd.Series(["US", "CA"])}, ["no_match", "no_match"]),
-        (" ", {"country": pd.Series(["US", "CA"])}, ["no_match", "no_match"]),
-        # A failed row neither blocks the value nor supplies a decision.
+        # A failed row asks no question.
         (
             "Congo",
             {"country": pd.Series([None, 17], dtype=object)},
@@ -342,48 +263,6 @@ def test_review_export_ignores_rows_that_never_used_their_context(
 
     with review.open(encoding="utf-8-sig", newline="") as fh:
         assert [row["value"] for row in csv.DictReader(fh)] == [value]
-
-
-@pytest.mark.parametrize(
-    ("chosen", "strict"), [("country/FRA", True), ("IGNORE", False)]
-)
-def test_review_import_refuses_conflicted_manual_decision(
-    resolver, tmp_path, chosen, strict
-):
-    result = resolver.bulk(
-        values=["France", "France"],
-        context={"entity_types": pd.Series([{"geo.country"}, {"geo.city"}])},
-        to=None,
-    )
-    review = tmp_path / "review.csv"
-    review.write_text(f"value,chosen\nFrance,{chosen}\n", encoding="utf-8")
-
-    with pytest.raises(
-        ValueError, match=r"Cannot apply review decision for 'France'.*conflicting"
-    ):
-        result.to_crosswalk(review=review, strict=strict)
-
-
-def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
-    resolver, tmp_path
-):
-    result = resolver.bulk(
-        values=["Congo", "Congo", "Frnace"],
-        context={"country": pd.Series(["CG", "CD", None])},
-        to=None,
-    )
-    assert [row.entity_id for row in result.source[:2]] == [
-        "country/COG",
-        "country/COD",
-    ]
-    review = tmp_path / "review.csv"
-    result.to_review(review)
-    assert "Frnace" in review.read_text(encoding="utf-8")
-
-    review.write_text("value,chosen\nCongo,\nFrnace,country/FRA\n", encoding="utf-8")
-    crosswalk = result.to_crosswalk(review=review)
-    assert "Congo" not in crosswalk
-    assert crosswalk._get("Frnace") == "country/FRA"
 
 
 @pytest.mark.parametrize("difference", [{"entity_id": "country/ITA"}, {"score": 0.51}])

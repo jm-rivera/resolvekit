@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
     from resolvekit.core.model import EntityRecord, ResolutionContext
-    from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.util.lookup_input import _LookupText
 
@@ -368,7 +367,6 @@ def bulk(
     on_no_value: OnNoValue = "warn",
     on_error: OnError = "raise",
     fill_value: str | None = None,
-    crosswalk: Crosswalk | None = None,
     min_tier: MinTier | None = None,
     prefer_types: TypePreference = UNSET,
     timeout: float | None = None,
@@ -395,7 +393,6 @@ def bulk(
         on_error: Policy for a row whose lookup failed: ``"raise"`` (default),
             ``"warn"``, ``"null"`` or ``"keep"``.
         fill_value: Text for the rows without a value.
-        crosswalk: Reviewed mappings that bypass resolution.
         min_tier: Weakest kind of match to accept: ``"exact"``, ``"acronym"`` or
             ``"fts"``.
         prefer_types: Entity types that break a tie, such as
@@ -418,7 +415,6 @@ def bulk(
         on_no_value=on_no_value,
         on_error=on_error,
         fill_value=fill_value,
-        crosswalk=crosswalk,
         min_tier=min_tier,
         prefer_types=prefer_types,
         timeout=timeout,

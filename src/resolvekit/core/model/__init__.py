@@ -15,7 +15,6 @@ from resolvekit.core.model.candidate import (
     ScoreSummary,
     Severity,
 )
-from resolvekit.core.model.crosswalk import IGNORE, Crosswalk
 from resolvekit.core.model.entity import (
     CodeRecord,
     EntityRecord,
@@ -51,7 +50,6 @@ __all__ = [
     "CodeRecord",
     "ConstraintOutcome",
     "ConstraintRole",
-    "Crosswalk",
     "EntityRecord",
     "FeatureVector",
     "FeaturesV1",

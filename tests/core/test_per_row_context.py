@@ -5,7 +5,6 @@ Covers:
 - Per-row context dict (Series values) disambiguates each row independently
 - Mixed scalar + per-row dict works
 - Per-row column length != values length raises ValueError
-- crosswalk= + per-row context raises ValueError
 - _cache_key equal for two structurally-equal ResolutionContext objects
 - Per-row context does not thrash: two rows, two contexts, both correct
 - Bulk deduplicates by value and typed context content
@@ -229,26 +228,6 @@ class TestBulkDispatchPerRowContext:
                 on_no_match="null",
                 on_error="null",
                 on_ambiguous="null",
-            )
-
-    def test_crosswalk_plus_per_row_context_raises(self) -> None:
-        from resolvekit.core.api.bulk import _bulk_dispatch
-        from resolvekit.core.model.crosswalk import Crosswalk
-
-        resolver = _make_mock_resolver()
-        cw = Crosswalk({"Paris": "city/PAR_FR"})
-        with pytest.raises(ValueError, match="crosswalk="):
-            _bulk_dispatch(
-                resolver=resolver,
-                values=["Paris"],
-                to=None,
-                domain=None,
-                context={"country": pd.Series(["FR"], dtype=object)},
-                from_system=None,
-                on_no_match="null",
-                on_error="null",
-                on_ambiguous="null",
-                crosswalk=cw,
             )
 
     def test_mixed_scalar_and_per_row_context(self) -> None:

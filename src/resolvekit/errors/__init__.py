@@ -11,11 +11,13 @@ Example::
     from resolvekit.errors import AmbiguousResolutionError, DataPackNotAvailableError
 """
 
+from typing import TYPE_CHECKING
+
 from resolvekit.core.errors import (
     AmbiguousGroupError,
     AmbiguousLinkError,
     AmbiguousResolutionError,
-    CrosswalkError,
+    CorrectionsError,
     DataModuleNotFoundError,
     DataPackError,
     DataPackNormalizerVersionError,
@@ -58,13 +60,24 @@ from resolvekit.core.errors_base import (
     ResolverError,
 )
 
+if not TYPE_CHECKING:
+    # Hidden from type checkers, which would accept every name because of it.
+    def __getattr__(name: str) -> object:
+        if name == "CrosswalkError":
+            # ``from resolvekit.errors import`` hides the text of an AttributeError.
+            raise ImportError(
+                "resolvekit.errors.CrosswalkError is removed; use CorrectionsError"
+            )
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "AmbiguousGroupError",
     "AmbiguousLinkError",
     "AmbiguousResolutionError",
     "BundleError",
     "CapabilityBindingError",
-    "CrosswalkError",
+    "CorrectionsError",
     "DataModuleNotFoundError",
     "DataPackError",
     "DataPackNormalizerVersionError",
