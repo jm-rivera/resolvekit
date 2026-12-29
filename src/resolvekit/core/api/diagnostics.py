@@ -90,7 +90,7 @@ class _DiagnosticsNamespace:
             than raising.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
             from resolvekit.core.api.search.inspect import _run_inspection
@@ -125,7 +125,7 @@ class _DiagnosticsNamespace:
             empty or non-string input.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
             # A dict is outside this signature and is not checked.
@@ -169,7 +169,7 @@ class _DiagnosticsNamespace:
         Raises:
             EntityNotFoundError: String *entity_or_id* matches no entity.
             AmbiguousResolutionError: String *entity_or_id* matches >1 entity.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
 
         with Operation(self._resolver):

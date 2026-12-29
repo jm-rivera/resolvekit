@@ -74,6 +74,7 @@ if TYPE_CHECKING:
         AmbiguousResolutionError,
         CrosswalkError,
         DataPackNotAvailableError,
+        DownloadError,
         EntityNotFoundError,
         GroupCoverageError,
         GroupNotFoundError,
@@ -81,13 +82,19 @@ if TYPE_CHECKING:
         NoModulesInstalledError,
         OutputMissingError,
         ResolutionError,
+        ResolutionTimeoutError,
         UnknownCodeSystemError,
         UnknownContextKeyError,
         UnknownDomainError,
         UnknownGroupSourceError,
         UnknownOutputError,
     )
-    from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
+    from resolvekit.core.errors_base import (
+        ExplainNotAvailableError,
+        ResolvekitWarning,
+        ResolverClosedError,
+        ResolverError,
+    )
     from resolvekit.core.model import (
         BulkResult,
         EntityRecord,
@@ -121,6 +128,7 @@ else:
                 "AmbiguousResolutionError",
                 "CrosswalkError",
                 "DataPackNotAvailableError",
+                "DownloadError",
                 "EntityNotFoundError",
                 "GroupCoverageError",
                 "GroupNotFoundError",
@@ -128,6 +136,7 @@ else:
                 "NoModulesInstalledError",
                 "OutputMissingError",
                 "ResolutionError",
+                "ResolutionTimeoutError",
                 "UnknownCodeSystemError",
                 "UnknownContextKeyError",
                 "UnknownDomainError",
@@ -136,7 +145,9 @@ else:
             ],
             "resolvekit.core.errors_base": [
                 "ExplainNotAvailableError",
+                "ResolverClosedError",
                 "ResolverError",
+                "ResolvekitWarning",
             ],
             "resolvekit.core.model": [
                 "BulkResult",
@@ -166,6 +177,7 @@ __all__ = [
     "Crosswalk",
     "CrosswalkError",
     "DataPackNotAvailableError",
+    "DownloadError",
     "DroppedSpan",
     "EntityNotFoundError",
     "EntityRecord",
@@ -184,7 +196,10 @@ __all__ = [
     "ResolutionError",
     "ResolutionResult",
     "ResolutionStatus",
+    "ResolutionTimeoutError",
+    "ResolvekitWarning",
     "Resolver",
+    "ResolverClosedError",
     "ResolverError",
     "ResolverSpec",
     "Snapshot",

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.model.result import MatchClass, SuggestionResult
+from resolvekit.core.renamed import reject_renamed_types
 
 # A shorter normalized prefix returns [] without reading the store.
 _MIN_PREFIX_LEN: int = 1
@@ -93,6 +94,7 @@ class SuggestFlow:
             entity_type_prefixes = frozenset(
                 {entity_type} if isinstance(entity_type, str) else entity_type
             )
+            reject_renamed_types(entity_type_prefixes, argument="entity_type")
 
         pack_filter = _normalize_domain(domain)
 

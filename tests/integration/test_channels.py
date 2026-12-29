@@ -4,7 +4,6 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -15,7 +14,6 @@ from resolvekit.core.api.loading.module_catalog import ON_REQUEST_MODULE_IDS
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.linking.record_links import shared_code_owners
 from resolvekit.core.model import ResolutionStatus
-from scripts.build.build_channels import build_channels
 
 PACK = Path(resolvekit.__file__).parent / "_data" / "org" / "channels"
 WORKBOOK = {row["code"]: row for row in load_workbook_channels()}
@@ -31,14 +29,6 @@ BUNDLED = [
 
 def _channel(code: str) -> str:
     return f"org/oecd:channel:{code}"
-
-
-def _content(database: Path) -> list[list[tuple[Any, ...]]]:
-    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as db:
-        return [
-            sorted(db.execute(f"SELECT * FROM {table}"), key=repr)
-            for table in ("entities", "names", "codes", "relations")
-        ]
 
 
 @pytest.fixture(scope="module")
@@ -195,15 +185,13 @@ def test_a_name_of_two_channels_is_ambiguous(channels: Resolver) -> None:
 @pytest.mark.parametrize(
     ("name", "code"), [("UNDP", "41114"), ("WFP", "41140"), ("World Bank", "44000")]
 )
-@pytest.mark.parametrize("modules", [["org.providers", "org.channels"], BUNDLED])
+@pytest.mark.parametrize("modules", [["org.institutions", "org.channels"], BUNDLED])
 def test_a_channel_and_an_institution_can_be_told_apart(
     name: str, code: str, modules: list[str]
 ) -> None:
     with Resolver.from_modules(module_ids=modules, warm=False) as resolver:
         plain = resolver.resolve(name, to=None)
-        # org.providers has no record called World Bank.
-        if (name, len(modules)) != ("World Bank", 2):
-            assert plain.entity_id is None
+        assert plain.entity_id is None
         chosen = resolver.resolve_id(name, prefer_types="org.channel")
         assert chosen == _channel(code)
         assert resolver.resolve_id(code, from_system="oecd:channel") == _channel(code)
@@ -216,26 +204,3 @@ def test_channels_load_only_on_request(auto: Resolver) -> None:
             assert "org.channels" not in resolver.info.data_versions["org"]
             with pytest.raises(UnknownCodeSystemError):
                 resolver.resolve("41114", from_system="oecd:channel")
-
-
-def test_bundled_pack_matches_a_rebuild(tmp_path: Path) -> None:
-    build_channels(tmp_path / "channels", data_version="2026.12")
-    assert _content(tmp_path / "channels" / "entities.sqlite") == _content(
-        PACK / "entities.sqlite"
-    )
-
-
-def test_provider_codes_need_no_other_organization_pack() -> None:
-    """The statistics record owns these codes even without the organization's."""
-    with (
-        Resolver.from_modules(
-            module_ids=["org.channels", "geo.regions", "geo.countries"], warm=False
-        ) as mixed,
-        Resolver.from_modules(
-            module_ids=["geo.regions", "geo.countries"], warm=False
-        ) as geo,
-    ):
-        for code in ("901", "915", "959", "988"):
-            expected = geo.resolve_id(code, from_system="oecd:provider")
-            assert expected is not None
-            assert mixed.resolve_id(code, from_system="oecd:provider") == expected

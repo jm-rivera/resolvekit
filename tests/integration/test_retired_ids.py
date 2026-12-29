@@ -1,0 +1,269 @@
+"""IDs of records that joined another record of the same organization."""
+
+import shutil
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+import resolvekit
+from resolvekit import Crosswalk, Resolver
+from resolvekit.capabilities import Match, Matcher, Question
+from resolvekit.core.errors import DataModuleNotFoundError, GroupNotFoundError
+from resolvekit.core.linking.retired import retired_ids
+from resolvekit.core.module_registry import get_module_path
+from resolvekit.evals import Case, Dataset
+
+DATA = Path(resolvekit.__file__).parent / "_data"
+UNICEF = "org/oecd:provider:963"
+
+
+@pytest.fixture(scope="module")
+def auto() -> Iterator[Resolver]:
+    with Resolver.auto(warm=False) as resolver:
+        yield resolver
+
+
+def test_every_replacement_ships_and_no_retired_id_does() -> None:
+    shipped = set()
+    for path in DATA.glob("*/*/entities.sqlite"):
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            shipped.update(
+                row[0] for row in db.execute("SELECT entity_id FROM entities")
+            )
+    assert {row.replacement for row in retired_ids().values()} <= shipped
+    assert not shipped & retired_ids().keys()
+
+
+@pytest.mark.parametrize(
+    ("old_id", "entity_id"),
+    [
+        ("UN_Children_Fund", UNICEF),
+        ("undata-geo/G00601300", UNICEF),
+        ("dc/s/WorldBank", "undata-geo/G00700300"),
+        ("c/s/2", "groups/OECD.DAC"),
+        ("East_African_Community", "EastAfricanCommunity"),
+        ("UNAGENCIES", "org/oecd:provider:992"),
+    ],
+)
+def test_an_old_id_finds_the_record_that_replaced_it(
+    auto: Resolver, old_id: str, entity_id: str
+) -> None:
+    entity = auto.entity(old_id)
+    assert entity is not None
+    assert entity.entity_id == entity_id
+    for text in (old_id, old_id.upper()):
+        assert auto.resolve_id(text) == entity_id
+    assert auto.resolve_id(old_id, from_system="dcid") == entity_id
+
+
+def test_the_code_of_an_old_record_finds_its_replacement(auto: Resolver) -> None:
+    # The provider record has the agency code 963:1 of UNICEF.
+    assert auto.resolve_id("1022:4", from_system="oecd:agency") == UNICEF
+    (match,) = auto.diagnostics.inspect("1022:4").exact_code_matches
+    assert match.entity_id == UNICEF
+
+
+def test_a_matcher_can_answer_with_an_old_id(auto: Resolver) -> None:
+    def answer(questions: Sequence[Question]) -> list[list[Match]]:
+        return [[Match(id="UN_Children_Fund")] for _ in questions]
+
+    matcher = Matcher("register", answer, evidence="exact")
+    with auto.variant(capabilities=[*auto.capabilities, matcher]) as resolver:
+        assert resolver.resolve_id("qqxzv") == UNICEF
+
+
+def test_a_crosswalk_can_name_an_old_id(auto: Resolver) -> None:
+    crosswalk = Crosswalk.from_dict({"Reviewed": "UN_Children_Fund"})
+    rows = auto.bulk(values=["Reviewed"], crosswalk=crosswalk, to=None)
+    assert [row.entity_id for row in rows.source] == [UNICEF]
+
+
+def test_a_parent_can_be_an_old_id(auto: Resolver) -> None:
+    for parent in ("org/oecd:provider:1016", "GreenClimateFund"):
+        result = auto.resolve_id(
+            "Private Sector Facility",
+            domain="org",
+            context={"parent_ids": [parent]},
+        )
+        assert result == "org/oecd:agency:1016:2"
+
+
+def test_a_candidate_can_be_an_old_id(auto: Resolver) -> None:
+    candidates = ["country/FRA", "undata-geo/G00601300"]
+    assert auto.snap(query="UNICEF", candidates=candidates) == UNICEF
+
+
+def test_a_group_can_be_an_old_id(auto: Resolver) -> None:
+    old = auto.group("undata-geo/G00500210")
+    assert old.members() == auto.group("EastAfricanCommunity").members()
+
+
+@pytest.mark.parametrize(
+    ("system", "value"), [("dcid", "UN_Children_Fund"), ("oecd:agency", "1022:4")]
+)
+def test_augment_links_to_the_replacement_of_an_old_record(
+    system: str, value: str
+) -> None:
+    with Resolver.auto(domains=["org"], warm=False) as org:
+        report = org.augment(
+            [{system: value, "mine": "m1"}],
+            link_on=[system],
+            add_codes=["mine"],
+            return_report=True,
+            cache=False,
+        )
+        with report.resolver as resolver:
+            assert resolver.resolve_id("m1", from_system="mine") == UNICEF
+
+
+def _with_pack(
+    path: Path,
+    *,
+    domain: str,
+    names: dict[str, str],
+    links: Sequence[tuple[str, str, str]] = (),
+    codes: Sequence[tuple[str, str]] = (),
+    beside: Sequence[Path] = (),
+    namespace: str = "mine",
+) -> Resolver:
+    """Open the bundled modules with a pack of the given entities and links.
+
+    ``beside`` has the paths of other packs to open.
+    """
+    records = [{"id": f"x{n}", "name": name} for n, name in enumerate(names.values())]
+    with Resolver.from_records(
+        records, domain=domain, namespace=namespace, id="id", name="name", cache=False
+    ) as built:
+        shutil.copytree(built._selection.bases[0].load_path, path)
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        for n, entity_id in enumerate(names):
+            for table in ("entities", "names", "codes"):
+                db.execute(
+                    f"UPDATE {table} SET entity_id = ? WHERE entity_id = ?",
+                    (entity_id, f"{namespace}/x{n}"),
+                )
+        db.executemany(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES (?, ?, ?)",
+            links,
+        )
+        db.executemany(
+            "INSERT INTO codes (entity_id, system, value, value_norm)"
+            " VALUES (?, 'dcid', ?, ?)",
+            [(entity_id, value, value.lower()) for entity_id, value in codes],
+        )
+    modules = ["geo.countries", "geo.regions", "geo.continental_unions"]
+    paths = [get_module_path(m) for m in (*modules, "org.institutions")]
+    return Resolver.from_datapacks(datapack_paths=[*paths, *beside, path], warm=False)
+
+
+def test_links_of_your_own_to_old_ids_mean_the_replacement(tmp_path: Path) -> None:
+    links = [
+        ("mine/a", "subsidiary_of", "UN_Children_Fund"),
+        ("mine/b", "subsidiary_of", "World_Bank_IBRD"),
+        ("mine/a", "contained_in", "undata-geo/G00500210"),
+        ("mine/b", "member_of", "undata-geo/G00500210"),
+        ("country/CHL", "member_of", "UN_Children_Fund"),
+        ("country/PER", "contained_in", "UN_Children_Fund"),
+        (UNICEF, "contained_in", "mine/a"),
+    ]
+    names = {"mine/a": "Field Office", "mine/b": "Field Office"}
+    with _with_pack(tmp_path / "p", domain="org", names=names, links=links) as own:
+        for parent in ("UN_Children_Fund", UNICEF):
+            context = {"parent_ids": [parent]}
+            assert own.resolve_id("Field Office", context=context) == "mine/a"
+        for container in ("undata-geo/G00500210", "EastAfricanCommunity"):
+            inside = {entity.entity_id for entity in own.within(container)}
+            assert {"mine/a", "country/KEN"} <= inside
+            assert "mine/b" in own.group(container).members()
+        assert own.group(UNICEF).members() == ["country/CHL"]
+        # Through UNICEF, to which only the old ID links Peru.
+        countries = own.within("mine/a", entity_type="geo.country")
+        assert [entity.entity_id for entity in countries] == ["country/PER"]
+
+
+def test_a_name_of_your_own_finds_what_links_to_the_old_id(tmp_path: Path) -> None:
+    links = [("country/PER", "contained_in", "UN_Children_Fund")]
+    path = tmp_path / "p"
+    with _with_pack(
+        path, domain="custom", names={UNICEF: "Zed Bloc"}, links=links
+    ) as own:
+        context = {"parent_ids": ["Zed Bloc"]}
+        assert own.resolve_id("Peru", context=context) == "country/PER"
+
+
+def test_a_link_to_an_old_id_counts_when_two_packs_hold_the_new_one(
+    tmp_path: Path,
+) -> None:
+    other = tmp_path / "other"
+    held = {"country/ANT": "Zed Fund"}
+    _with_pack(other, domain="custom", names=held, namespace="other").close()
+    names = {"mine/a": "Field Office"}
+    links = [("mine/a", "contained_in", "Neth_Antilles")]
+    path = tmp_path / "p"
+    with _with_pack(
+        path, domain="org", names=names, links=links, beside=[other]
+    ) as own:
+        inside = own.within("Netherlands Antilles")
+        assert "mine/a" in {entity.entity_id for entity in inside}
+
+
+@pytest.mark.parametrize("domain", ["custom", "org"])
+def test_a_record_of_your_own_keeps_a_retired_id(tmp_path: Path, domain: str) -> None:
+    for old_id in ("UN_Children_Fund", "dc/s/WorldBank"):
+        path = tmp_path / old_id.replace("/", "-")
+        with _with_pack(
+            path, domain=domain, names={old_id: "Zed Fund"}, codes=[(old_id, old_id)]
+        ) as own:
+            entity = own.entity(old_id)
+            assert entity is not None
+            assert entity.canonical_name == "Zed Fund"
+            assert own.resolve_id(old_id) == old_id
+            assert own.resolve_id(old_id, from_system="dcid") == old_id
+
+
+def test_a_link_to_a_record_of_your_own_does_not_mean_a_replacement(
+    tmp_path: Path,
+) -> None:
+    old_id, group_id = "undata-geo/G00500210", "EastAfricanCommunity"
+    names = {old_id: "Zed Fund", "mine/a": "Field Office"}
+    links = [("mine/a", "contained_in", old_id)]
+    with _with_pack(tmp_path / "p", domain="org", names=names, links=links) as own:
+        with pytest.raises(GroupNotFoundError):
+            own.group(old_id)
+        assert [entity.entity_id for entity in own.within(old_id)] == ["mine/a"]
+        assert "mine/a" not in {entity.entity_id for entity in own.within(group_id)}
+        in_own = {"parent_ids": [old_id]}
+        assert own.resolve_id("Kenya", context=in_own) is None
+
+
+def test_an_evaluation_names_the_replacement_of_an_expected_id(auto: Resolver) -> None:
+    case = Case("UNICEF", expected="UN_Children_Fund", id="old")
+    report = Dataset(cases=[case], pack_id="org").evaluate(auto)
+    assert report.rows[0].passed is False
+    assert UNICEF in report.rows[0].issues[0]
+
+
+@pytest.mark.parametrize("module", ["org.providers", "org.lenders"])
+def test_an_old_module_name_raises_an_error_with_the_new_name(module: str) -> None:
+    with pytest.raises(DataModuleNotFoundError, match=r"org\.institutions"):
+        Resolver.from_modules(module_ids=[module])
+
+
+@pytest.mark.parametrize(
+    "kind", ["org.development_finance_provider", "org.lending_entity"]
+)
+def test_an_old_type_raises_an_error_with_the_new_name(
+    auto: Resolver, kind: str
+) -> None:
+    for call in (
+        lambda: auto.resolve("UNICEF", prefer_types=kind),
+        lambda: auto.resolve("UNICEF", context={"entity_types": [kind]}),
+        lambda: auto.suggest("UNI", entity_type=kind),
+        lambda: auto.within("EU", entity_type=[kind]),
+    ):
+        with pytest.raises(ValueError, match=r"org\.institution\b"):
+            call()

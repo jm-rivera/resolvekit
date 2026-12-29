@@ -1,6 +1,7 @@
 """Tests for the groups enricher (builder/groups.py)."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -268,3 +269,19 @@ def test_enrich_groups_snapshot_entity_attrs_json(tmp_path: Path) -> None:
     assert row is not None
     attrs = json.loads(row[0])
     assert attrs.get("snapshot") is True
+
+
+@pytest.mark.unit
+def test_a_country_link_to_a_retired_group_id_is_removed(tmp_path: Path) -> None:
+    db_path = _build_staging_db(tmp_path)
+    country = _SEED_COUNTRIES[0][0]
+    with closing(sqlite3.connect(db_path)) as conn, conn:
+        conn.executemany(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES (?, 'member_of', ?)",
+            [(country, "World_Trade_Organization"), (country, "example/other")],
+        )
+    _run_enrich_groups(db_path, _minimal_groups_yaml(tmp_path, []))
+    with closing(sqlite3.connect(db_path)) as conn:
+        targets = conn.execute("SELECT target_id FROM relations").fetchall()
+    assert targets == [("example/other",)]

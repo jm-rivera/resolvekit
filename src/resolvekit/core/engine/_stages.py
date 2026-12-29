@@ -65,6 +65,7 @@ def run_primary_sources(
     eligible_ids: frozenset[str] | None = None,
     retain_eligible: Callable[[list[str]], list[str]] | None = None,
     defer_stops: bool = False,
+    after_retirement: Callable[[str, str], list[tuple[str, str]]] | None = None,
 ) -> tuple[MatchTier | None, bool]:
     """Run the retrieve-phase sources in order.
 
@@ -80,6 +81,7 @@ def run_primary_sources(
         store: EntityStore to pass to each source.
         budget: Maximum candidates budget passed to GenerationContext.
         deadline: Absolute monotonic deadline; source is skipped if exceeded.
+        after_retirement: Finds the replacement of the record that had a code.
 
     Returns:
         A pair. The first item is the strongest tier at which a source could
@@ -109,6 +111,7 @@ def run_primary_sources(
             deadline=deadline,
             allowed_entity_ids=eligible_ids,
             _retain_eligible=retain_eligible,
+            _after_retirement=after_retirement,
         )
         generated = evidence_list = source.generate(ctx)
 

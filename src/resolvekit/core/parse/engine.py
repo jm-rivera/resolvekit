@@ -22,6 +22,7 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 from __future__ import annotations
 
 import math
+import re
 import time
 import warnings
 from bisect import bisect_left, bisect_right
@@ -31,6 +32,8 @@ from functools import cached_property
 from itertools import repeat
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from resolvekit.core.errors_base import ResolvekitWarning
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -45,6 +48,7 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import ParsePolicy
 
 _PACKAGE = str(Path(__file__).parents[2])
+_ARTICLE = re.compile(r"the\s+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -309,9 +313,18 @@ def detect(
 
 
 def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
-    """Yield the stored names that do not overlap, longest first at each offset."""
+    """Yield the stored names that do not overlap, longest first at each offset.
+
+    A leading "the" does not count, so that "the Caribbean" gives way to the longer
+    "Caribbean Community" and not to "Caribbean".
+    """
+
+    def order(hit: _RawHit) -> tuple[int, int, int]:
+        article = _ARTICLE.match(hit.surface)
+        return hit.start + (article.end() if article else 0), -hit.end, hit.start
+
     end = 0
-    for hit in hits:
+    for hit in sorted(hits, key=order):
         if not hit.folded and hit.start >= end:
             yield hit
             end = hit.end
@@ -883,7 +896,7 @@ def _warn_lost(documents: Iterable[list[DroppedSpan]]) -> None:
         warnings.warn(
             f"{lost} mention(s) dropped because a custom matcher failed; "
             "see dropped_spans and the log",
-            UserWarning,
+            ResolvekitWarning,
             skip_file_prefixes=(_PACKAGE,),
         )
 

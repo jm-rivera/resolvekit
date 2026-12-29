@@ -28,8 +28,8 @@ def _agency_alias_in_scope(
     alias name the agency only within its donor. A bare "IN" or "DC" cannot
     identify Innovation Norway or Dubai Cares. These match only when the
     caller's country or parent context is the donor. Multilateral agencies
-    have numeric donor codes, so their short acronyms stay global. "CAF"
-    matches ``org/oecd:agency:1015:1``, the Development Bank of Latin America.
+    have numeric donor codes, so their short acronyms stay global. "CTF"
+    matches ``org/oecd:agency:1011:10``, the Clean Technology Fund.
     Every other alias is in scope.
     """
     donor = agency_donor(entity_id)

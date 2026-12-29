@@ -30,7 +30,7 @@ aid[africa.contains(aid["recipient"])]
 
 ```python
 rk.group("Africa").contains(aid["recipient"])
-# UserWarning: Africa (UN M.49) counts these as False:
+# ResolvekitWarning: Africa (UN M.49) counts these as False:
 #   1 row for no single country: 'Africa unspecified'. group("Africa", source="OECD") counts them.
 ```
 
@@ -75,7 +75,7 @@ panel["income"] = rk.group_of(
     source="World Bank income groups",
     as_of=panel["year"].astype(str) + "-12-31",
 )
-# UserWarning: World Bank Income groups has no group for these:
+# ResolvekitWarning: World Bank Income groups has no group for these:
 #   1 row before 1988-07-01, the first date of the list.
 panel
 ```
@@ -142,7 +142,7 @@ eu.countries(to="name")     # ['Austria', 'Belgium', 'Bulgaria', ...]
 
 `group()` takes a name, an abbreviation or an entity ID, so `"EU"`, `"European Union"` and `"EuropeanUnion"` open the same group. It ignores case and does not correct spelling. A name it does not know raises `GroupNotFoundError` with the nearest names.
 
-`to=` takes any code system or name that [`resolve()`](../reference/api.md#resolve) can return as one value. A country without the code is left out, and a `UserWarning` names it.
+`to=` takes any code system or name that [`resolve()`](../reference/api.md#resolve) can return as one value. A country without the code is left out, and a `ResolvekitWarning` names it.
 
 ## List the groups of a country
 
@@ -210,7 +210,7 @@ rk.group("EU").contains("United Kingdom")                        # False
 len(rk.group("EU", as_of="2018-01-01").countries())              # 28
 ```
 
-Each published list has a first date. An earlier `as_of` raises `GroupCoverageError`, which gives that date in `history_from`. When `groups()` finds some lists that go back far enough and some that do not, it leaves out the others and names them in a `UserWarning`.
+Each published list has a first date. An earlier `as_of` raises `GroupCoverageError`, which gives that date in `history_from`. When `groups()` finds some lists that go back far enough and some that do not, it leaves out the others and names them in a `ResolvekitWarning`.
 
 Most lists by region, such as UN M.49 and the World Bank's regions, are known only in their current edition. For a table with several years, use them without `as_of`:
 
@@ -219,7 +219,7 @@ rk.group_of(["Kenya", "France"], source="World Bank regions")
 # ['Sub-Saharan Africa', 'Europe & Central Asia']
 ```
 
-Some groups have fixed members, such as `"EU28"`, `"G8"` and `"BRIC"`. For these, `as_of` has no effect and raises a `UserWarning`.
+Some groups have fixed members, such as `"EU28"`, `"G8"` and `"BRIC"`. For these, `as_of` has no effect and raises a `ResolvekitWarning`.
 
 ```python
 len(rk.group("EU28").countries())    # 28
@@ -255,11 +255,11 @@ Each published list states in `reuse` what the terms of its source allow:
 
 ### Data for commercial use
 
-Pass `reuse="open"` to `groups()`. With a name or a `source=`, a `UserWarning` names the lists that are left out:
+Pass `reuse="open"` to `groups()`. With a name or a `source=`, a `ResolvekitWarning` names the lists that are left out:
 
 ```python
 rk.groups("South-East Asia", reuse="open")
-# UserWarning: reuse='open' leaves out 1 list: WHO Regions (restricted: WHO terms, no commercial use without permission)
+# ResolvekitWarning: reuse='open' leaves out 1 list: WHO Regions (restricted: WHO terms, no commercial use without permission)
 ```
 
 ```

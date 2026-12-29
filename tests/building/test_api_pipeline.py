@@ -453,14 +453,14 @@ def make_org_family_entities() -> dict[str, dict[str, Any]]:
     """Create synthetic provider and lender org entities."""
     return {
         "provider/BMGF": {
-            "entity_type": "org.development_finance_provider",
+            "entity_type": "org.institution",
             "name": "Bill & Melinda Gates Foundation",
             "codes": [("dac", "9PRIV1601"), ("dac_numeric", "1601.0")],
             "aliases": ["BMGF"],
             "parents": [],
         },
         "lender/World_Bank_IBRD": {
-            "entity_type": "org.lending_entity",
+            "entity_type": "org.institution",
             "name": "World Bank IBRD",
             "codes": [("wikidata", "Q49108")],
             "aliases": ["IBRD"],
@@ -487,7 +487,7 @@ def invalidate_all_geo_coverage(options: BuildOptions) -> None:
 def test_builtin_org_adapter_registry_supports_build_plans(tmp_path: Path) -> None:
     options = make_options(tmp_path)
     plan = BuildPlan(
-        recipes=[ModuleRecipe(module_id="org.providers", domain="org")],
+        recipes=[ModuleRecipe(module_id="org.institutions", domain="org")],
         options=options,
     )
 
@@ -1231,19 +1231,10 @@ def test_build_filtered_org_family_modules(monkeypatch, tmp_path: Path) -> None:
     plan = BuildPlan(
         recipes=[
             ModuleRecipe(
-                module_id="org.providers",
+                module_id="org.institutions",
                 domain="org",
                 entity_filter=EntityFilter(
-                    include_entity_types=["org.development_finance_provider"],
-                    include_relation_targets=False,
-                ),
-                include_symspell=False,
-            ),
-            ModuleRecipe(
-                module_id="org.lenders",
-                domain="org",
-                entity_filter=EntityFilter(
-                    include_entity_types=["org.lending_entity"],
+                    include_entity_types=["org.institution"],
                     include_relation_targets=False,
                 ),
                 include_symspell=False,
@@ -1256,8 +1247,8 @@ def test_build_filtered_org_family_modules(monkeypatch, tmp_path: Path) -> None:
     assert outcome.status.value == "success"
 
     outputs = {release.module_id: release.output_path for release in outcome.releases}
-    with sqlite3.connect(outputs["org.providers"] / "entities.sqlite") as conn:
-        provider_ids = {
+    with sqlite3.connect(outputs["org.institutions"] / "entities.sqlite") as conn:
+        institution_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
         provider_codes = {
@@ -1272,20 +1263,12 @@ def test_build_filtered_org_family_modules(monkeypatch, tmp_path: Path) -> None:
                 "SELECT name_kind, value FROM names WHERE entity_id = 'provider/BMGF'"
             ).fetchall()
         }
-    with sqlite3.connect(outputs["org.lenders"] / "entities.sqlite") as conn:
-        lender_ids = {
-            row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
-        }
 
-    # The OECD DAC enricher injects multilateral providers (typed
-    # org.development_finance_provider) into this module, so the only entities
-    # beyond the mock BMGF provider are those synthesized OECD providers.
-    assert "provider/BMGF" in provider_ids
-    assert all(
-        pid == "provider/BMGF" or pid.startswith("org/oecd:provider:")
-        for pid in provider_ids
-    )
-    assert lender_ids == {"lender/World_Bank_IBRD"}
+    # A provider and a lender of the source are of one type, beside the OECD's providers.
+    assert {i for i in institution_ids if not i.startswith("org/oecd:")} == {
+        "lender/World_Bank_IBRD",
+        "provider/BMGF",
+    }
     assert ("dac", "9PRIV1601") in provider_codes
     assert ("dac_numeric", "1601.0") in provider_codes
     assert ("alias", "BMGF") in provider_aliases
@@ -1304,13 +1287,10 @@ def test_org_preset_prunes_empty_modules_dynamically(
     # The OECD DAC enricher injects donor-country agencies as first-class
     # ``org.government_organization`` entities and channels of delivery as
     # ``org.channel``, so org.governments and org.channels are legitimately
-    # non-empty and get released alongside the source-backed provider/lender
-    # modules. (OECD multilateral providers ship in org.providers as
-    # ``org.development_finance_provider``. The remaining modules are empty and
-    # pruned.)
+    # non-empty and get released alongside the source-backed institutions.
+    # The remaining modules are empty and pruned.
     assert {release.module_id for release in outcome.releases} == {
-        "org.providers",
-        "org.lenders",
+        "org.institutions",
         "org.governments",
         "org.channels",
     }
@@ -1326,7 +1306,6 @@ def test_org_preset_prunes_empty_modules_dynamically(
     assert skipped == {
         ("org.political_parties", "no selected entities after filtering"),
         ("org.companies", "no selected entities after filtering"),
-        ("org.igos", "no selected entities after filtering"),
         ("org.data_sources", "no selected entities after filtering"),
     }
 
@@ -2028,7 +2007,9 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
             ModuleRecipe(
                 module_id="geo.countries", domain="geo", include_symspell=False
             ),
-            ModuleRecipe(module_id="org.igos", domain="org", include_symspell=False),
+            ModuleRecipe(
+                module_id="org.institutions", domain="org", include_symspell=False
+            ),
         ],
         options=options,
     )
@@ -2036,7 +2017,7 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     assert outcome.status.value == "success"
 
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
-    set_release_catalogue(monkeypatch, "geo.countries", "org.igos")
+    set_release_catalogue(monkeypatch, "geo.countries", "org.institutions")
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
 
@@ -2063,7 +2044,7 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     )
 
 
-@pytest.mark.parametrize("module_id", ["geo.admin1", "org.igos"])
+@pytest.mark.parametrize("module_id", ["geo.admin1", "org.institutions"])
 def test_release_data_writes_nothing_when_an_artifact_is_missing(
     monkeypatch, tmp_path: Path, module_id: str
 ) -> None:
@@ -2083,7 +2064,7 @@ def test_release_data_writes_nothing_when_an_artifact_is_missing(
             for each, domain in (
                 ("geo.countries", "geo"),
                 ("geo.admin1", "geo"),
-                ("org.igos", "org"),
+                ("org.institutions", "org"),
             )
         ],
         options=options,
@@ -2091,7 +2072,9 @@ def test_release_data_writes_nothing_when_an_artifact_is_missing(
     assert build(plan).status.value == "success"
 
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
-    set_release_catalogue(monkeypatch, "geo.countries", "geo.admin1", "org.igos")
+    set_release_catalogue(
+        monkeypatch, "geo.countries", "geo.admin1", "org.institutions"
+    )
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(release_data, "_release_tag_exists", lambda _tag: False)
