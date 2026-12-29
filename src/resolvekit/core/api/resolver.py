@@ -3786,9 +3786,9 @@ class Resolver:
         *,…)`` / ``parse`` / ``bulk`` where the *subject* is positional and
         *options* are keyword-only.
 
-        Each row needs an ``id`` of its own. Put several aliases of one
-        entity in one row, as a list.  The build is sized for up to ~1e5 rows; larger inputs
-        are accepted but will be slower.
+        Two rows cannot have the same ``id``. Put several aliases of one entity
+        in one row, as a list. The build is sized for up to ~1e5 rows. Larger
+        inputs are accepted but are slower.
 
         Args:
             data: Records in any supported form — ``list[dict]``, ``dict``

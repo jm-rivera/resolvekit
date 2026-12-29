@@ -781,7 +781,10 @@ def normalize_records(
         try:
             record = schema.row_to_record(row)
         except ValueError as exc:
-            faults = list(schema.attribute_faults(row)) or [(None, str(exc))]
+            faults = list(schema.attribute_faults(row))
+            if not faults:  # The ID, a name or a code cannot be read.
+                problems.append(RecordProblem(index, None, "invalid_value", str(exc)))
+                continue
             problems.extend(
                 RecordProblem(index, column, "invalid_value", message)
                 for column, message in faults

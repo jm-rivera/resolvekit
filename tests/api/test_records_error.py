@@ -36,6 +36,17 @@ def test_from_records_reports_every_problem() -> None:
     ]
 
 
+def test_an_unreadable_id_keeps_its_row() -> None:
+    # Python does not turn an integer this long into text.
+    rows = [{"id": 10**5000, "label": "Aster"}, {"id": 2, "label": ""}]
+    with pytest.raises(RecordsError) as caught:
+        Resolver.from_records(rows, name="label", id="id", cache=False)
+    assert _found(caught.value) == [
+        (0, None, "invalid_value"),
+        (1, "label", "empty_name"),
+    ]
+
+
 @pytest.fixture
 def base():
     rows = [
