@@ -492,6 +492,25 @@ class Constraint(ABC):
         """Whether this constraint can use a parent that no loaded module describes."""
         return False
 
+    def _admitted(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> set[str] | None:
+        """Return the entities that :meth:`apply` keeps for most texts.
+
+        This filters a whole catalogue, for which ``apply`` is too slow. None means
+        that there is no fast form, and ``apply`` decides.
+        """
+        return None
+
+    def _named(
+        self, query: Query, context: ResolutionContext, store: EntityStore
+    ) -> set[str] | None:
+        """Return the only entities that the text of *query* leaves of the admitted.
+
+        None means that the text excludes nothing.
+        """
+        return None
+
     @abstractmethod
     def apply(
         self,

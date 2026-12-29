@@ -10,11 +10,12 @@ They must NOT run ad-hoc SQL directly. This abstraction enables:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import date
 from typing import NamedTuple, Self
 
 from resolvekit.core.model import EntityRecord, RelationRecord
+from resolvekit.core.model.query import AttributeValue
 
 
 class SuggestEntity(NamedTuple):
@@ -244,6 +245,25 @@ class EntityStore(ABC):
             eid: entity.entity_type
             for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
         }
+
+    def _attributes_by_id(
+        self, entity_ids: set[str]
+    ) -> Iterable[tuple[str, Mapping[str, AttributeValue]]]:
+        """Return each known ID with the attributes of its record."""
+        return (
+            (eid, entity.attributes)
+            for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
+        )
+
+    def _validity_periods(self) -> Iterable[tuple[str, date | None, date | None]]:
+        """Return the first and the last date of each entity that has either."""
+        return (
+            (eid, entity.valid_from, entity.valid_until)
+            for eid, entity in self.bulk_get_entities(
+                list(self.all_entity_ids())
+            ).items()
+            if entity.valid_from or entity.valid_until
+        )
 
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         """Return the canonical names of known IDs."""

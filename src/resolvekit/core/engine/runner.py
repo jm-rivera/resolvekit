@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Hashable
 from datetime import date
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Literal
@@ -73,6 +74,9 @@ from resolvekit.core.store.store_view import StoreView
 from resolvekit.core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
+
+# Each entry can hold every ID of the pack.
+_ADMITTED_CACHE_MAX = 8
 
 
 def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
@@ -163,6 +167,9 @@ class PipelineRunner:
             _stages.retrieval_scope(constraint, empty_context) is None
             for constraint in self._constraints
         )
+        # The IDs that the filters of a context admit, with the filters still to apply.
+        self._admitted_ids: dict[Hashable, tuple[frozenset[str], list[Constraint]]] = {}
+        self._admitted_lock = threading.Lock()
         self._feature_extractor = feature_extractor
         self._scorer = scorer
         self._decision_policy = decision_policy
@@ -502,6 +509,43 @@ class PipelineRunner:
         # A filter that the deadline skipped would let excluded entities through.
         check_deadline(deadline)
         return [candidate.entity_id for candidate in kept]
+
+    def _admits_all(self, context: ResolutionContext) -> bool:
+        """Whether no filter can exclude an entity in *context*."""
+        return not self._hard_filters(context)
+
+    def _admitted(self, query: Query, context: ResolutionContext) -> frozenset[str]:
+        """Return every stored ID that ``_retain`` keeps."""
+        store = self._require_store()
+        filters = self._hard_filters(context)
+        # Without a date, the members of a group are those of today.
+        key = (
+            context.model_copy(update={"hints": {}})._cache_key(),
+            date.today() if context.parent_ids else None,
+        )
+        found = self._admitted_ids.get(key)
+        if found is None:
+            entity_ids, slow = store.all_entity_ids(), []
+            for constraint in filters:
+                kept = _stages.admitted(constraint, context, entity_ids, store)
+                if kept is None:
+                    slow.append(constraint)
+                else:
+                    entity_ids = kept
+            found = (frozenset(entity_ids), slow)
+            with self._admitted_lock:
+                while len(self._admitted_ids) >= _ADMITTED_CACHE_MAX:
+                    del self._admitted_ids[next(iter(self._admitted_ids))]
+                self._admitted_ids[key] = found
+        entity_ids, slow = found
+        for constraint in filters:
+            named = _stages.named(constraint, query, context, store)
+            if named is not None:
+                entity_ids &= named
+        if slow:
+            kept = self._retain(query, context, list(entity_ids), deadline=None)
+            return frozenset(kept)
+        return entity_ids
 
     def _require_store(self) -> EntityStore:
         """Return the configured store or raise if missing."""

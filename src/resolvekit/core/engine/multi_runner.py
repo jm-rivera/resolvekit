@@ -910,6 +910,24 @@ class MultiPackRunner:
                 kept.setdefault(entity_id, pack_id)
         return [(pack_id, entity_id) for entity_id, pack_id in kept.items()]
 
+    def admitted(
+        self, query: Query, context: ResolutionContext, packs: Iterable[str]
+    ) -> frozenset[str]:
+        """Return every ID of these packs that ``retain_in_scope`` keeps."""
+        found: frozenset[str] = frozenset()
+        for pack_id in sorted(packs):
+            try:
+                pack_query = self._query_for_pack(pack_id, query)
+            except NormalizationError:
+                pack_query = query
+            admitted = self._runners[pack_id]._admitted(pack_query, context)
+            found = found | admitted if found else admitted
+        return found
+
+    def admits_all(self, context: ResolutionContext, packs: Iterable[str]) -> bool:
+        """Whether no filter can exclude an entity of these packs in *context*."""
+        return all(self._runners[pack_id]._admits_all(context) for pack_id in packs)
+
     # ------------------------------------------------------------------
     # suggest_prefix — autocomplete path (bypasses resolution pipeline)
     # ------------------------------------------------------------------

@@ -82,18 +82,17 @@ class ResolverCatalogue:
             found |= self._resolver.store_for(domain).bulk_get_entities(ids)
         return found
 
-    def allowed(
-        self, question: Question, entity_ids: Iterable[str], /
-    ) -> frozenset[str]:
+    def allowed(self, question: Question, /) -> frozenset[str] | None:
         resolver = self._resolver
+        # A question of your own may leave the domains out.
+        domains = self.domains & (question.domains or self.domains)
         query, context = resolver._query_preparer.prepare_query(
-            question.text, question.context, question.domains or None
+            question.text, question.context, domains
         )
-        domains = sorted(question.domains or self.domains)
-        kept = cast("MultiPackRunner", resolver._runner).retain_in_scope(
-            query, context, [(d, e) for e in entity_ids for d in domains]
-        )
-        return frozenset(entity_id for _, entity_id in kept)
+        runner = cast("MultiPackRunner", resolver._runner)
+        if domains == self.domains and runner.admits_all(context, domains):
+            return None
+        return runner.admitted(query, context, domains)
 
 
 class OpenCapabilities:

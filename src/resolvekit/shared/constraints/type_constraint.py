@@ -4,6 +4,8 @@ Filters candidates by entity type matching context.entity_types.
 This is a hard constraint, so non-matching candidates are removed.
 """
 
+from typing import override
+
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.model import (
@@ -68,6 +70,16 @@ class TypeConstraint(Constraint):
         if type(self).apply is not TypeConstraint.apply:
             return None
         return bool(context.entity_types)
+
+    @override
+    def _admitted(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> set[str] | None:
+        if type(self).apply is not TypeConstraint.apply or context.entity_types is None:
+            return None
+        acceptable = self.acceptable_types(context.entity_types)
+        types = store.entity_types_by_id(entity_ids)
+        return {eid for eid, kind in types.items() if kind in acceptable}
 
     def apply(
         self,

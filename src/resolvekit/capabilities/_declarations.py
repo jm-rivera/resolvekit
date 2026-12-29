@@ -451,13 +451,12 @@ class Catalogue(Protocol):
         """Return the records with these IDs. An unknown ID is left out."""
         ...
 
-    def allowed(
-        self, question: Question, entity_ids: Iterable[str], /
-    ) -> frozenset[str]:
-        """Return the entities that pass the filters of the question.
+    def allowed(self, question: Question, /) -> frozenset[str] | None:
+        """Return the IDs that pass the filters of the question, or None without any.
 
         The resolver applies the filters to every answer in any case. Call this when
-        a search has to skip the others before it picks the best.
+        a search has to skip the other entities before it picks the best. Questions
+        with equal filters share the work.
         """
         ...
 

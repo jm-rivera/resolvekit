@@ -20,6 +20,11 @@ def _donor_countries(context: ResolutionContext) -> set[str]:
     }
 
 
+def _is_in_scope(entity_id: str, countries: set[str]) -> bool:
+    donor = agency_donor(entity_id)
+    return donor is None or not donor.isalpha() or donor in countries
+
+
 class DonorScopeConstraint(Constraint):
     """Drop national OECD agencies of donors outside ``parent_ids``.
 
@@ -47,6 +52,13 @@ class DonorScopeConstraint(Constraint):
         donors = _donor_countries(ResolutionContext(parent_ids=[parent_id]))
         return not donors.isdisjoint(ISO3_TO_ISO2)
 
+    @override
+    def _admitted(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> set[str] | None:
+        countries = _donor_countries(context)
+        return {eid for eid in entity_ids if _is_in_scope(eid, countries)}
+
     def apply(
         self,
         query: Query,
@@ -60,8 +72,7 @@ class DonorScopeConstraint(Constraint):
             return candidates
         remaining = []
         for candidate in candidates:
-            donor = agency_donor(candidate.entity_id)
-            if donor is None or not donor.isalpha() or donor in countries:
+            if _is_in_scope(candidate.entity_id, countries):
                 remaining.append(candidate)
         emit_constraint_applied(
             trace,

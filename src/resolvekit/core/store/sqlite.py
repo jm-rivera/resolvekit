@@ -10,7 +10,7 @@ import sqlite3
 import time
 import weakref
 from collections import defaultdict
-from collections.abc import Callable, Collection, Generator, Iterable, Iterator
+from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -21,6 +21,8 @@ from urllib.parse import quote
 from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.errors_base import ResolverClosedError
 from resolvekit.core.model import EntityRecord, ReasonCode, RelationRecord
+from resolvekit.core.model.entity import plain_attributes
+from resolvekit.core.model.query import AttributeValue
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store._sqlite_pool import SQLitePool
 from resolvekit.core.store.interface import (
@@ -39,6 +41,8 @@ logger = logging.getLogger(__name__)
 _BULK_CHUNK_SIZE = 500
 # For reads of one or two columns. SQLite before 3.32 binds at most 999 values.
 _NARROW_CHUNK_SIZE = 900
+# From this many IDs on, reading a column of the whole table takes less time.
+_SCAN_FROM_IDS = 50_000
 # Calls this small usually ask for one query's candidates, which later stages
 # read again, or for the countries of a region. Larger ones would only push those
 # out of the cache.
@@ -521,8 +525,11 @@ class SQLiteEntityStore(EntityStore):
     def all_entity_ids(self) -> set[str]:
         """Return all entity IDs in this store."""
         with self._connection() as conn:
-            rows = conn.execute("SELECT entity_id FROM entities").fetchall()
-            return {r["entity_id"] for r in rows}
+            cursor = conn.cursor()
+            # Tuples are read faster than rows with named columns.
+            cursor.row_factory = None
+            rows = cursor.execute("SELECT entity_id FROM entities")
+            return {entity_id for (entity_id,) in rows}
 
     def entity_types(self) -> frozenset[str]:
         """Return every entity type in this store."""
@@ -540,11 +547,43 @@ class SQLiteEntityStore(EntityStore):
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         return self._read_entity_column("canonical_name", entity_ids)
 
+    @override
+    def _attributes_by_id(
+        self, entity_ids: set[str]
+    ) -> Iterable[tuple[str, Mapping[str, AttributeValue]]]:
+        unread = []
+        texts = self._read_entity_column(self._attributes, entity_ids)
+        for entity_id, text in texts.items():
+            attributes = plain_attributes(text)
+            if attributes is None:
+                unread.append(entity_id)
+            else:
+                yield entity_id, attributes
+        for entity_id, entity in self.bulk_get_entities(unread).items():
+            yield entity_id, entity.attributes
+
+    @override
+    def _validity_periods(self) -> Iterable[tuple[str, date | None, date | None]]:
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT entity_id, valid_from, valid_until FROM entities"
+                " WHERE valid_from IS NOT NULL OR valid_until IS NOT NULL"
+            ).fetchall()
+        read = date.fromisoformat
+        return [
+            (eid, start and read(start), end and read(end)) for eid, start, end in rows
+        ]
+
     def _read_entity_column(self, column: str, entity_ids: set[str]) -> dict[str, str]:
         values: dict[str, str] = {}
         if not entity_ids:
             return values
         with self._connection() as conn:
+            if len(entity_ids) >= _SCAN_FROM_IDS:
+                cursor = conn.cursor()
+                cursor.row_factory = None
+                rows = cursor.execute(f"SELECT entity_id, {column} FROM entities")
+                return {eid: value for eid, value in rows if eid in entity_ids}
             # Sorted, so that neighbouring chunks read neighbouring pages.
             for chunk in _chunked(sorted(entity_ids), _NARROW_CHUNK_SIZE):
                 placeholders = ",".join("?" * len(chunk))

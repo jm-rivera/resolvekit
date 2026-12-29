@@ -7,6 +7,7 @@ This is a HARD constraint: when context.as_of is set, candidates outside their
 
 from collections.abc import Callable
 from datetime import date
+from typing import override
 
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
@@ -78,6 +79,20 @@ class TemporalConstraint(Constraint):
         if type(self).apply is not TemporalConstraint.apply:
             return None
         return context.as_of is not None
+
+    @override
+    def _admitted(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> set[str] | None:
+        as_of = context.as_of
+        if type(self).apply is not TemporalConstraint.apply or as_of is None:
+            return None
+        return entity_ids - {
+            entity_id
+            for entity_id, valid_from, valid_until in store._validity_periods()
+            if (valid_from and as_of < valid_from)
+            or (valid_until and as_of >= valid_until)
+        }
 
     def apply(
         self,
