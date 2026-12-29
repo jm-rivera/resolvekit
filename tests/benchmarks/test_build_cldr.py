@@ -12,7 +12,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from benchmarks.build.sources.cldr import CLDR_VERSION, build
+from benchmarks.build.sources.cldr import build
+from resolvekit.calibration.adapters._cldr_source import CLDR_VERSION
 
 
 def _make_mock_store(mapping: dict[tuple[str, str], list[str]]) -> MagicMock:
