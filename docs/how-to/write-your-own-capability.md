@@ -302,12 +302,11 @@ A hint that no capability names in `hint_keys` raises `UnknownContextKeyError`. 
 | A class with `overrides_stored` names an entity or rejects the text | Its answer, unless another such class disagrees |
 | `match()` names an entity that is not loaded, and the text is not stored | No match, reason `capability_unknown_entity` |
 | `search()` accepts one entity, and built-in matching finds nothing | That entity, tier `suggested` |
-| `search()` accepts one entity, and built-in matching finds another | Ambiguous |
 | `search()` accepts several entities | Ambiguous |
 | `rerank()` accepts one candidate | That entity |
 | `rerank()` rejects the text | No match, reason `capability_rejected` |
 
-The order of the capabilities in the list does not affect the result. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain()` lists what each capability answered.
+If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect the result. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain()` lists what each capability answered.
 
 If the filters of the row exclude the entity that `match()` names, the answer does not count. If nothing else matches, the reason is `filtered_by_constraint`.
 
