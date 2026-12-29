@@ -1,7 +1,7 @@
 """Tests for coerce_context, the context channel and its coercion.
 
 Covers:
-- dict accepted on resolve/suggest (surface-level smoke)
+- dict accepted on resolve (surface-level smoke)
 - an empty dict is treated as no context
 - typo'd key raises UnknownContextKeyError with valid-keys list and close-match hint
 - {"country": "France"} resolves to ISO code via the country tier
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -221,20 +222,23 @@ class TestSuggestExport:
         params = list(sig.parameters)
         assert params[0] == "prefix"
 
-    def test_suggest_key_validation_before_store_access(self) -> None:
-        """suggest() with a bad key raises UnknownContextKeyError without resolving."""
-        from resolvekit.core.api.query.context import coerce_context
-        from resolvekit.core.errors import UnknownContextKeyError
+    @pytest.mark.parametrize("where", ["module", "resolver"])
+    def test_suggest_refuses_context_and_names_replacements(
+        self, where: str, tmp_path: Path
+    ) -> None:
+        import resolvekit as rk
+        from resolvekit import Resolver
 
-        resolver = _StubResolver()  # type: ignore[arg-type]
-        with pytest.raises(UnknownContextKeyError):
-            coerce_context({"countyr": "FR"}, resolver=resolver)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        with Resolver.from_datapacks(
+            datapack_paths=[_build_country_datapack(tmp_path)], warm=False
+        ) as resolver:
+            suggest = rk.suggest if where == "module" else resolver.suggest
+            with pytest.raises(TypeError, match=r"domain=.*entity_type="):
+                suggest("Fra", context={"country": "FR"})
 
 
-def _build_country_datapack(tmp_path: Path) -> Path:  # noqa: F821
+def _build_country_datapack(tmp_path: Path) -> Path:
     """Build a minimal geo datapack with France, Georgia, and both Koreas."""
-    from pathlib import Path
-
     from resolvekit.core.datapack import NORMALIZER_VERSION
 
     pack_dir = Path(tmp_path) / "country_name_pack"

@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import ConfigDict, StrictInt, with_config
 
 from resolvekit.core.model import ResolutionContext
+from resolvekit.core.util.arguments import refuse_argument
 from resolvekit.evals._inputs.resolution import CaseId, Resolved, _CaseInput
 from resolvekit.evals._inputs.values import Scalar
 
@@ -111,6 +112,7 @@ class SuggestCase(_CaseInput):
     entity_type: str | tuple[str, ...] | None
     _projection = None
 
+    @refuse_argument("context", "narrow the suggestions with domain= or entity_type=")
     def __init__(
         self,
         prefix: str,
@@ -121,7 +123,6 @@ class SuggestCase(_CaseInput):
         top_k: int = 10,
         domain: str | Sequence[str] | None = None,
         entity_type: str | Sequence[str] | None = None,
-        context: ResolutionContext | Mapping[str, object] | None = None,
         fuzzy: Literal["auto", "always", "never"] = "auto",
         timeout: float | None = None,
         tags: Mapping[str, Scalar] | None = None,
@@ -150,7 +151,7 @@ class SuggestCase(_CaseInput):
             else tuple(entity_type)
         )
         self._init_input(
-            input=prefix, domain=domain, context=context, timeout=timeout, tags=tags
+            input=prefix, domain=domain, context=None, timeout=timeout, tags=tags
         )
         object.__setattr__(self, "expected", SuggestExpectation(relevant, k))
         object.__setattr__(self, "entity_type", types)
