@@ -16,7 +16,7 @@ from resolvekit import (
     AmbiguousResolutionError,
     ResolvekitWarning,
     Resolver,
-    UnknownCodeSystemError,
+    UnknownOutputError,
 )
 from resolvekit.core import module_registry
 from resolvekit.core.byod.build import build_byod_pack
@@ -258,7 +258,7 @@ def test_build_fields_are_not_outputs_or_hints() -> None:
             "centroid_lon",
         }
         for name in _BUILD_FIELDS:
-            with pytest.raises(UnknownCodeSystemError):
+            with pytest.raises(UnknownOutputError):
                 resolver.resolve("France", to=name)
             with pytest.warns(ResolvekitWarning, match=name):
                 resolver.resolve("France", context={"attributes": {name: "x"}})

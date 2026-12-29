@@ -294,16 +294,18 @@ class EntityStore(ABC):
     def code_systems(self) -> frozenset[str]:
         """Return the code system names known to this store.
 
-        Default returns an empty frozenset. Backends with a codes table should
-        override with an efficient ``SELECT DISTINCT`` (or equivalent) query.
+        Default returns an empty frozenset. Backends with a codes table must
+        override with an efficient ``SELECT DISTINCT`` (or equivalent) query,
+        because ``to=`` and ``from_system=`` refuse a name that is not in it.
         """
         return frozenset()
 
     def attribute_names(self) -> frozenset[str]:
         """Return the names of the attributes that entities in this store have.
 
-        Default returns an empty frozenset, so an output that an entity lacks is
-        reported as an unknown name.
+        Default returns an empty frozenset. A backend whose entities have attributes
+        must override it, because ``to=`` refuses a name that no store returns here
+        or in :meth:`code_systems`.
         """
         return frozenset()
 

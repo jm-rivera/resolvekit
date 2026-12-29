@@ -79,7 +79,7 @@ def insert_normalized_payload(
                     row["canonical_name_norm"],
                     row.get("valid_from"),
                     row.get("valid_until"),
-                    json.dumps(row.get("attrs_json", {})),
+                    json.dumps(row.get("attrs_json", {}), allow_nan=False),
                 )
                 for row in entities
             ],

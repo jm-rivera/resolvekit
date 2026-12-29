@@ -195,7 +195,7 @@ def apply_contribution(
         merged.update(patch)
         conn.execute(
             "UPDATE entities SET attrs_json = ? WHERE entity_id = ?",
-            (json.dumps(merged, sort_keys=True), entity_id),
+            (json.dumps(merged, sort_keys=True, allow_nan=False), entity_id),
         )
 
     for row in contribution.entity_validity_updates:
@@ -216,10 +216,15 @@ def _count_tables(conn: sqlite3.Connection) -> dict[str, int]:
 
 
 def _serialize_attrs(attrs: Any) -> str:
-    """Serialize attrs_json to a string; accepts str or dict."""
+    """Serialize attrs_json to a string; accepts str or dict.
+
+    Raises:
+        ValueError: If a value is NaN or infinite. SQLite could not read the row's
+            prominence and country code.
+    """
     if isinstance(attrs, str):
         return attrs
-    return json.dumps(attrs or {})
+    return json.dumps(attrs or {}, allow_nan=False)
 
 
 def _name_tuple(row: dict[str, Any]) -> tuple[str, str, str, str, str, str, int]:

@@ -9,7 +9,6 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, NamedTuple, overload, override
 
-from resolvekit.core.api._pivot import validate_scalar_pivot
 from resolvekit.core.api.entities.containment import output_values
 from resolvekit.core.api.groups import terms_of
 from resolvekit.core.api.query.match_policy import warn_caller
@@ -19,8 +18,6 @@ from resolvekit.core.model._repr import escape, scoped_table
 from resolvekit.core.util.row_notes import listed
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.groups import (
         GroupDefinition,
@@ -130,12 +127,12 @@ class Group:
         """Return the members that are countries or territories, sorted by ID.
 
         Args:
-            to: Code system or name to return, such as ``"iso3"`` or ``"name"``. None
-                returns entity IDs. A country without the code is left out, with a
-                warning.
+            to: Code system, attribute or name to return, such as ``"iso3"``. Values
+                are text. None returns entity IDs. A country without the value is
+                left out, with a warning.
 
         Raises:
-            UnknownCodeSystemError: If no loaded pack has the code system.
+            UnknownOutputError: If nothing loaded has an output named in *to*.
             ResolverError: If the resolver holds no countries.
         """
         if self._countries is None:
@@ -160,17 +157,18 @@ class Group:
         unspecified" in the aid statistics of the OECD.
 
         Args:
-            to: Code system or name to return, such as ``"iso3"`` or ``"name"``. None
-                returns entity IDs, and the publisher's code for a line that has none.
+            to: Code system, attribute or name to return, such as ``"iso3"``. Values
+                are text. None returns entity IDs, and the publisher's code for a
+                line that has none.
 
         Raises:
-            OutputMissingError: If a member does not have the code.
-            UnknownCodeSystemError: If no loaded pack has the code system.
+            OutputMissingError: If a member does not have the value.
+            UnknownOutputError: If nothing loaded has an output named in *to*.
         """
         return self._outputs(
             (*(self._countries or ()), *self._lines),
             to,
-            hint=f'countries(to="{to}") leaves out what has no code',
+            hint=f'countries(to="{to}") leaves out what has no value',
         )
 
     def history(self, *, to: str | None = None) -> list[Membership]:
@@ -187,15 +185,15 @@ class Group:
             The periods by first date, then member. Those without one come first.
 
         Raises:
-            OutputMissingError: If a member does not have the code.
-            UnknownCodeSystemError: If no loaded pack has the code system.
+            OutputMissingError: If a member does not have the value.
+            UnknownOutputError: If nothing loaded has an output named in *to*.
         """
         periods = self._definition.members
         members = {member.key: member for member in periods}
         values = self._outputs(
             tuple(members.values()),
             to,
-            hint='history(to="name") or history() works for a member without a code',
+            hint='history(to="name") or history() works for a member without a value',
         )
         names = dict(zip(members, values, strict=True))
         # Your own data can repeat a period that the published list has.
@@ -333,17 +331,10 @@ class Group:
         resolver = self._resolver()
         with Operation(resolver):
             runner = resolver._runner
-            validate_scalar_pivot(
-                to, available_code_systems=runner.available_code_systems
-            )
+            resolver._check_scalar_output(to)
             ids = {member.entity_id for member in members if member.entity_id}
             held = sorted(runner.entity_types_by_id(ids))
-            found: Mapping[str, str | None]
-            if to in runner.available_code_systems:
-                found = runner.codes_by_id(set(held), to)
-            else:
-                values_held = output_values(held, to, runner=runner)
-                found = dict(zip(held, values_held, strict=True))
+            found = dict(zip(held, output_values(held, to, runner=runner), strict=True))
         values: list[str] = []
         missing: list[Member] = []
         for member in members:
@@ -355,11 +346,11 @@ class Group:
             if value is None:
                 missing.append(member)
             else:
-                values.append(value)
+                values.append(str(value))
         return values, missing
 
     def _without(self, missing: list[Member], to: str, noun: str, *, count: int) -> str:
-        """Say how many members have no such code, and name the first ones."""
+        """Say how many members have no such value, and name the first ones."""
         with Operation(resolver := self._resolver()):
             names = resolver._runner.canonical_names_by_id(
                 {member.key for member in missing if member.label is None}
@@ -370,7 +361,7 @@ class Group:
         verb = "has" if len(missing) == 1 else "have"
         return (
             f"{len(missing)} of the {count} {noun} of {self.name} "
-            f"({self._source}) {verb} no {to!r} code: {names_shown}"
+            f"({self._source}) {verb} no value for {to!r}: {names_shown}"
         )
 
 

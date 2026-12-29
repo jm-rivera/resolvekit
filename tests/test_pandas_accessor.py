@@ -53,13 +53,13 @@ def test_accessor_bulk_method_exists():
     assert hasattr(acc, "bulk")
 
 
-def test_resolve_bad_to_raises_unknown_code_system():
-    """resolve(to='iso33') must raise UnknownCodeSystemError, not all-None."""
+def test_resolve_bad_to_raises_unknown_output():
+    """resolve(to='iso33') must raise UnknownOutputError, not all-None."""
     import resolvekit.pandas  # noqa: F401
-    from resolvekit.core.errors import UnknownCodeSystemError
+    from resolvekit.core.errors import UnknownOutputError
 
     s = pd.Series(["France"])
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         s.resolvekit.resolve(to="iso33")
 
 
@@ -121,10 +121,10 @@ def test_accessor_passes_the_crosswalk():
 def test_bulk_on_error_default_is_raise():
     """bulk() must default on_error='raise', not 'null'."""
     import resolvekit.pandas  # noqa: F401
-    from resolvekit.core.errors import UnknownCodeSystemError
+    from resolvekit.core.errors import UnknownOutputError
 
     s = pd.Series(["France"])
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         s.resolvekit.bulk(to="iso33")
 
 

@@ -13,7 +13,7 @@ import pytest
 from resolvekit import Resolver
 from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.api.output_spec import OutputSpec, compile_output_spec
-from resolvekit.core.errors import OutputMissingError, UnknownCodeSystemError
+from resolvekit.core.errors import OutputMissingError, UnknownOutputError
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.errors import ResolvekitWarning
 
@@ -60,7 +60,7 @@ def test_batch_raise_regression_code_system(r_geo: Resolver) -> None:
 
     ``European Union`` lacks ``wikidata``, and ``France`` has it (Q142).
     """
-    spec = compile_output_spec("wikidata", "auto", known_systems=r_geo.code_systems())
+    spec = compile_output_spec("wikidata", "auto", known_names=r_geo.code_systems())
     assert spec.chain[0].kind == "code", (
         "wikidata must be kind='code' to exercise the bug"
     )
@@ -70,12 +70,12 @@ def test_batch_raise_regression_code_system(r_geo: Resolver) -> None:
 
 
 def test_explicit_to_typo_raises(r_geo: Resolver) -> None:
-    with pytest.raises(UnknownCodeSystemError):
+    with pytest.raises(UnknownOutputError):
         _bulk(r_geo, ["France"], spec="iso33")
 
 
 def test_spec_path_returns_native_series(r_geo: Resolver) -> None:
-    spec = compile_output_spec("iso3", "auto", known_systems=r_geo.code_systems())
+    spec = compile_output_spec("iso3", "auto", known_names=r_geo.code_systems())
     result = _bulk(r_geo, ["France", "Germany"], spec=spec)
     assert not isinstance(result, BulkResult)
     assert result == ["FRA", "DEU"]
@@ -83,7 +83,7 @@ def test_spec_path_returns_native_series(r_geo: Resolver) -> None:
 
 def test_chain_fallthrough_iso3_to_name(r_geo: Resolver) -> None:
     spec = compile_output_spec(
-        ["iso3", "name"], "auto", known_systems=r_geo.code_systems()
+        ["iso3", "name"], "auto", known_names=r_geo.code_systems()
     )
     result = _bulk(r_geo, ["European Union", "France"], spec=spec)
     # European Union has no iso3, and "name" never misses.
@@ -92,7 +92,7 @@ def test_chain_fallthrough_iso3_to_name(r_geo: Resolver) -> None:
 
 
 def test_matches_without_the_output_are_counted(r_org: Resolver) -> None:
-    spec = compile_output_spec("iso3", "auto", known_systems=r_org.code_systems())
+    spec = compile_output_spec("iso3", "auto", known_names=r_org.code_systems())
 
     with pytest.warns(ResolvekitWarning, match="2 rows"):
         result = _bulk(r_org, ["Microsoft", "Apple"], spec=spec, on_no_value="warn")
@@ -102,7 +102,7 @@ def test_matches_without_the_output_are_counted(r_org: Resolver) -> None:
 
 def test_no_warning_when_name_link_hits(r_geo: Resolver) -> None:
     spec = compile_output_spec(
-        ["iso3", "name"], "auto", known_systems=r_geo.code_systems()
+        ["iso3", "name"], "auto", known_names=r_geo.code_systems()
     )
 
     with warnings.catch_warnings(record=True) as caught:
@@ -120,7 +120,7 @@ def test_no_warning_when_name_link_hits(r_geo: Resolver) -> None:
 
 def test_warning_message_uses_full_chain_repr(r_org: Resolver) -> None:
     spec = compile_output_spec(
-        ["iso3", "iso2"], "auto", known_systems=r_org.code_systems()
+        ["iso3", "iso2"], "auto", known_names=r_org.code_systems()
     )
 
     with pytest.warns(UserWarning, match=r"\['iso3', 'iso2'\]"):
@@ -128,7 +128,7 @@ def test_warning_message_uses_full_chain_repr(r_org: Resolver) -> None:
 
 
 def test_on_no_value_raise_aborts_batch(r_geo: Resolver) -> None:
-    spec = compile_output_spec("wikidata", "auto", known_systems=r_geo.code_systems())
+    spec = compile_output_spec("wikidata", "auto", known_names=r_geo.code_systems())
 
     # European Union lacks wikidata.
     with pytest.raises(OutputMissingError) as exc_info:
@@ -144,7 +144,7 @@ def test_on_no_value_raise_aborts_batch(r_geo: Resolver) -> None:
 
 def test_on_no_value_raise_with_no_match_rows_does_not_raise(r_geo: Resolver) -> None:
     """``on_no_value='raise'`` ignores NO_MATCH rows, which have no entity."""
-    spec = compile_output_spec("iso3", "auto", known_systems=r_geo.code_systems())
+    spec = compile_output_spec("iso3", "auto", known_names=r_geo.code_systems())
 
     result = _bulk(
         r_geo,
