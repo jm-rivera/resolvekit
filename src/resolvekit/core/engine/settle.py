@@ -43,9 +43,6 @@ MAX_SUGGESTION_SCORE: Final[float] = 0.89
 # Most candidates that suggestions can add to a result.
 _MAX_SUGGESTIONS: Final[int] = 5
 
-# The tiers of a built-in tie that one accepted suggestion settles.
-_WEAK_TIERS: Final = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
-
 _NOTHING: Final = ResolutionResult(
     status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.MATCHER_REJECTED,)
 )
@@ -347,16 +344,6 @@ def _settle_suggestions(
     get_entity: GetEntity,
 ) -> ResolutionResult:
     accepted = [hit for hit in hits if hit.accepted]
-    if (
-        result.status is ResolutionStatus.AMBIGUOUS
-        and result.match_tier in _WEAK_TIERS
-        and len(accepted) == 1
-        and not accepted[0].outside
-        and not evidence.unknown
-    ):
-        # Built-in matching found nothing exact and no winner, so nothing
-        # contradicts the one entity that search() accepts.
-        return _resolved(result, accepted[0], ReasonCode.MATCHER_SUGGESTION, get_entity)
     if result.is_resolved and result.entity_id is not None:
         rivals = [hit for hit in accepted if hit.entity_id != result.entity_id]
         if rivals or evidence.unknown:
