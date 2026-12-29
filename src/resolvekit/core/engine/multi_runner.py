@@ -1571,6 +1571,16 @@ class MultiPackRunner:
             *(runner.available_code_systems for runner in self._runners.values())
         )
 
+    def context_keys(self, domains: frozenset[str] | None = None) -> frozenset[str]:
+        """Return the fields of a context that *domains*, or any domain, can apply."""
+        return frozenset().union(
+            *(
+                runner.context_keys()
+                for pack_id, runner in self._runners.items()
+                if not domains or pack_id in domains
+            )
+        )
+
     @cached_property
     def available_attributes(self) -> frozenset[str]:
         """Return the names of all entity attributes in the loaded stores."""

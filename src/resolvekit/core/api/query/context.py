@@ -20,6 +20,8 @@ from resolvekit.core.model.result import ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.model import EntityRecord
 
@@ -107,12 +109,44 @@ def check_day_unit(values: Any) -> None:
     )
 
 
-def _validate_context_keys(value: dict[str, Any]) -> None:
+def check_context_keys(
+    context: ResolutionContext | dict[str, Any] | None,
+    *,
+    resolver: Resolver,
+    domains: frozenset[str] | None,
+    columns: Collection[str] = (),
+) -> None:
+    """Refuse the keys that do not exist or that no domain in *domains* can apply.
+
+    A key without a value is allowed, unless it is one of *columns*, the keys that
+    have a value for each row.
+
+    Raises:
+        UnknownContextKeyError: If there is such a key.
+    """
     from resolvekit.core.errors import UnknownContextKeyError
 
-    unknown = sorted(set(value) - _VALID_CONTEXT_KEYS)
-    if unknown:
-        raise UnknownContextKeyError(unknown, _VALID_CONTEXT_KEYS_SORTED)
+    keys = set(columns)
+    if isinstance(context, ResolutionContext):
+        keys |= context._keys_in_use()
+    elif isinstance(context, dict):
+        if unknown := sorted((keys | context.keys()) - _VALID_CONTEXT_KEYS):
+            raise UnknownContextKeyError(unknown, _VALID_CONTEXT_KEYS_SORTED)
+        keys |= {key for key, value in context.items() if not _is_empty(value)}
+    if not keys:
+        return
+    usable = resolver._runner.context_keys(domains)
+    if unusable := sorted(keys - usable):
+        raise UnknownContextKeyError(
+            unusable,
+            sorted(usable),
+            sorted(domains or resolver._runner.available_packs),
+        )
+
+
+def _is_empty(value: Any) -> bool:
+    collections = (str, dict, list, tuple, set, frozenset)
+    return value is None or (isinstance(value, collections) and not value)
 
 
 def _looks_like_iso_code(value: str) -> bool:
@@ -196,6 +230,7 @@ def coerce_context(
     value: ResolutionContext | dict[str, Any] | None,
     *,
     resolver: Resolver,
+    domains: frozenset[str] | None,
     deadline: float | None = None,
 ) -> ResolutionContext | None:
     """Coerce a dict | ResolutionContext into a validated ResolutionContext.
@@ -211,11 +246,10 @@ def coerce_context(
 
             Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
             name like ``"France"``), ``entity_types``, ``parent_ids``,
-            ``languages``, ``attributes`` (pack-specific values), and
-            ``as_of``. An empty dict is treated as no context. Unknown keys raise
-            ``UnknownContextKeyError`` listing the valid keys.
-        resolver: A live :class:`Resolver` instance used to resolve country
-            names to ISO codes. Key validation does not use it.
+            ``attributes`` and ``as_of``. An empty dict is treated as no context.
+        resolver: The resolver that the call uses. It resolves country names to
+            ISO codes, and its data decides which keys have an effect.
+        domains: The domains that the call searches, or ``None`` for all.
 
     Returns:
         A validated :class:`ResolutionContext`, or ``None`` when *value* is
@@ -223,11 +257,12 @@ def coerce_context(
 
     Raises:
         UnknownContextKeyError: When *value* contains keys not in
-            ``ResolutionContext.model_fields``.
+            ``ResolutionContext.model_fields``, or a key that no domain in
+            *domains* can apply.
         ValueError: When a dict-form ``country`` value cannot be resolved to
             an ISO code (unresolvable or ambiguous name).
     """
-    context, country_name = _prepare_context(value)
+    context, country_name = _prepare_context(value, resolver=resolver, domains=domains)
     if country_name is None:
         return context
     assert context is not None
@@ -236,8 +271,19 @@ def coerce_context(
 
 def _prepare_context(
     value: ResolutionContext | dict[str, Any] | None,
+    *,
+    resolver: Resolver,
+    domains: frozenset[str] | None,
 ) -> tuple[ResolutionContext | None, str | None]:
-    """Validate context shape and defer a country-name lookup to its caller."""
+    """Validate a context and defer a country-name lookup to its caller."""
+    check_context_keys(value, resolver=resolver, domains=domains)
+    return _read_context(value)
+
+
+def _read_context(
+    value: ResolutionContext | dict[str, Any] | None,
+) -> tuple[ResolutionContext | None, str | None]:
+    """Return the validated context, and a country name that is still to look up."""
     if value is None or isinstance(value, ResolutionContext):
         return value, None
 
@@ -249,8 +295,6 @@ def _prepare_context(
 
     if not value:
         return None, None
-
-    _validate_context_keys(value)
 
     # A country that does not look like an ISO code is a name to look up.
     coerced = dict(value)

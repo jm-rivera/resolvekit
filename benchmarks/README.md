@@ -76,7 +76,7 @@ Committed Parquet files live under `data/`. Row counts come from `data/provenanc
 
   **Restricted to resolvekit and resolvekit_typed only.** Competitors are skipped automatically (`skipped_reason="eval: restricted to resolvekit variants"`). A CI gate step enforces a minimum floor; see `benchmarks/eval_gate.json` and `scripts/benchmark/check_eval_gate.py`.
 
-  resolvekit **0.888** (wrong-match 0.049), resolvekit_typed **0.913** (wrong-match 0.025). ECE **0.043**. data_commons_resolve **0.763**. CI gate floor: **0.82** (set at `round(0.8747 − 0.05, 2)` from the earlier 0.8747 baseline).
+  resolvekit **0.888** (wrong-match 0.049), resolvekit_typed **0.913** (wrong-match 0.025). ECE **0.043**. data_commons_resolve **0.763**. CI gate floor: **0.82** (set at `round(0.8747 − 0.05, 2)` from the earlier 0.8747 baseline), on at least 467 scored rows (`min_rows`).
 
   To run resolvekit against this dataset only:
 
@@ -256,7 +256,7 @@ resolvekit's footprint scales with use case. Numbers below come from the committ
 - **Install footprint is approximate.** The runner sums `importlib.metadata.distribution().files`. Tools that download data outside the wheel (resolvekit's ~807 MB geo pack, some GeoNames variants) understate disk usage in that figure. resolvekit reports `wheel_size_mb` (~9 MB) and `data_size_mb` (~807 MB) separately.
 - **Calibrated confidence is a resolvekit-only signal.** No other adapter emits confidence scores today, so the calibration table only lists resolvekit.
 - **Ranking quality isn't measured.** Top-1 accuracy only; nDCG and MRR aren't comparable across tools with different corpora.
-- **Parse precision is data-tier dependent.** The committed `parse_latest.json` and the `min_precision` gate (0.95) are measured against bundled-only data — what CI installs — where precision is **0.9841** (1 FP in 50 rows). With the deep geo tiers loaded locally, `Resolver.auto()` matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
+- **Parse precision is data-tier dependent.** CI installs the bundled data only. There, `python -m benchmarks.parse` gives precision **0.9552**, recall **0.9275** and F1 **0.9412** on 50 rows (64 true positives, 3 false positives, 5 false negatives). `parse_eval_gate.json` requires precision of at least 0.95 (`min_precision`), recall of at least 0.88 (`min_recall`) and at least 50 scored rows (`min_rows`). With the deep geo tiers loaded locally, `Resolver.auto()` matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
 - **Misspelt names are scored apart.** The rows of `eval_parse` in the categories `misspelling` and `spelling_near_miss` test `parse(correct_spelling=True)` and fill the `spelling` block of `parse_latest.json`. The other scores there leave them out. The gate fails when a near-miss word links to a country or when recall on misspelt names drops below its floor.
 - **`rapidfuzz_dict` accuracy on `ambiguous` is expected to be poor.** It has no ambiguity mechanism; the low score is a property of the tool, not the slice.
 

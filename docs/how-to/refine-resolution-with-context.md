@@ -27,8 +27,7 @@ The valid context keys are:
 | `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts places to that country and what is inside it |
 | `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.lending_entity"]`                               |
 | `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The parent itself is left out. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region, such as `"Africa"`, [means what it does in `within()`](list-entities-in-a-region.md#know-what-the-name-of-a-region-means). A country needs its ID, such as `"country/KEN"`. Entities of a custom data pack are not filtered |
-| `languages` | `list[str]` | Preferred BCP 47 language codes for name matching |
-| `attributes` | `dict` | Pack-specific escape hatch for domain attributes |
+| `attributes` | `dict` | Restrict to records whose stored attributes have these values, e.g. `{"sex": "Female"}`. A list accepts any of its values |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |
 
 An unknown key raises `UnknownContextKeyError` immediately and lists the valid ones:
@@ -38,14 +37,17 @@ try:
     rk.resolve("Germany", context={"region": "Europe"})
 except rk.UnknownContextKeyError as e:
     print(e.valid)
-    # ['as_of', 'attributes', 'country', 'entity_types', 'languages', 'parent_ids']
+    # ['as_of', 'attributes', 'country', 'entity_types', 'parent_ids']
 ```
+
+The same error is raised for a valid key that none of the searched data can apply. Your own records from `from_records()` have no country, parent or dates, so with those records alone only `entity_types` and `attributes` work. Beside the bundled countries, `country` limits the countries and leaves your records as they are. Filter your records by [their attributes](#filter-by-attributes).
 
 A value that nothing loaded can match raises a `ResolvekitWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
 - `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. A resolver that loads data outside the catalogue, such as one from `from_records()`, does not check types.
 - A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them.
 - A `parent_ids` entry warns when no loaded module describes that entity or links to it, and it is no group. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
+- An attribute name warns when no loaded record has the attribute.
 - A `country` code, such as `"ZZ"`, warns when no loaded country has it. A resolver without country data does not check it.
 
 ## Context works on all resolution surfaces
@@ -160,6 +162,28 @@ except ValueError as e:
 !!! note
     City-level disambiguation with `country=` requires the remote geo data packs (`rk.download("geo.cities")`). Country-level resolution and org resolution work with the bundled packs.
 
+## Filter by attributes
+
+`attributes` keeps the records whose stored attributes have the values you give. It works in every domain, and most of all with your own columns:
+
+```python
+from resolvekit import Resolver
+
+rows = [
+    {"id": "f", "name": "Enrolment", "sex": "Female"},
+    {"id": "m", "name": "Enrolment", "sex": "Male"},
+]
+resolver = Resolver.from_records(rows, name="name", id="id", attrs="rest")
+
+resolver.resolve_id("Enrolment", context={"attributes": {"sex": "Female"}})
+# 'custom/f'
+
+resolver.resolve("Enrolment", context={"attributes": {"sex": ["Female", "Male"]}}).status
+# 'ambiguous'
+```
+
+With several attributes, a record must pass all of them. Values are compared exactly, so `"female"` and `"Female"` differ. A record without the attribute does not pass, so the filter also leaves out every record of the bundled data that lacks it.
+
 ## Point-in-time filtering with `as_of`
 
 Pass a date to restrict candidates to entities valid on that date. This is a hard filter — an entity outside its `[valid_from, valid_until)` window is dropped before scoring, regardless of confidence:
@@ -193,7 +217,7 @@ The `refinement_hints` tuple on the result lists the constraints that could brea
 
 ```python
 r.refinement_hints
-# (RefinementHint.PARENT_IDS, RefinementHint.COUNTRY, RefinementHint.LANGUAGES)
+# (RefinementHint.PARENT_IDS, RefinementHint.COUNTRY)
 ```
 
 For country-level ambiguity, the most direct fix is to use the more specific canonical name shown in the hint, or to add a `country=` context when the right country is known.

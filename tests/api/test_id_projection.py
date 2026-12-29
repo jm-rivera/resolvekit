@@ -7,7 +7,7 @@ from resolvekit.core.api import cache
 
 
 def test_id_is_projected_before_materializing_public_candidates():
-    context = ResolutionContext(languages=["en"])
+    context = ResolutionContext(country="FR")
     with (
         Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
         patch.object(cache, "_detach_mutables", wraps=cache._detach_mutables) as detach,

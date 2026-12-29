@@ -41,7 +41,6 @@ class GeoFeaturesV1(BaseModel):
     containment_pass: bool | None = Field(default=None)
     type_pass: bool | None = Field(default=None)
     temporal_pass: bool | None = Field(default=None)
-    membership_pass: bool | None = Field(default=None)
 
     # Candidate features
     hierarchy_rank: float | None = Field(default=None)

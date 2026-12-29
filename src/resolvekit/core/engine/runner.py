@@ -180,6 +180,7 @@ class PipelineRunner:
             candidate_ordering_key=candidate_ordering_key,
             country_scoped_type_prefixes=country_scoped_type_prefixes,
             country_relation_prefixes=country_relation_prefixes,
+            context_keys=self.context_keys(),
         )
         self._view = StoreView([(pack_id, store)] if store is not None else [])
 
@@ -511,6 +512,12 @@ class PipelineRunner:
     def available_code_systems(self) -> frozenset[str]:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
+
+    def context_keys(self, domains: frozenset[str] | None = None) -> frozenset[str]:
+        """Return the fields of a context that this pack applies."""
+        return frozenset().union(
+            *(constraint.context_keys for constraint in self._constraints)
+        )
 
     @cached_property
     def available_attributes(self) -> frozenset[str]:

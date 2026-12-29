@@ -20,6 +20,8 @@ class ParentOrgConstraint(Constraint):
     Hard mode: filters candidates not under specified parent.
     """
 
+    context_keys = frozenset({"parent_ids"})
+
     def __init__(self, hard_filter: bool = False):
         self._hard = hard_filter
 

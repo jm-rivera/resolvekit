@@ -121,7 +121,6 @@ class RefinementHint(StrEnum):
     ENTITY_TYPES = "entity_types"
     PARENT_IDS = "parent_ids"
     COUNTRY = "country"
-    LANGUAGES = "languages"
     DID_YOU_MEAN = "did_you_mean"
 
 
@@ -131,7 +130,6 @@ _REFINEMENT_HINT_PRIORITY: tuple[RefinementHint, ...] = (
     RefinementHint.ENTITY_TYPES,
     RefinementHint.COUNTRY,
     RefinementHint.PARENT_IDS,
-    RefinementHint.LANGUAGES,
     RefinementHint.DID_YOU_MEAN,
 )
 

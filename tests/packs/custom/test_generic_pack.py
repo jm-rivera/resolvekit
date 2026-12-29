@@ -107,9 +107,9 @@ class TestGenericPackProtocol:
             "custom_fuzzy",
         ]
 
-    def test_accepts_caller_type_scope(self) -> None:
-        pack = GenericPack()
-        assert [c.name for c in pack.constraints] == ["custom_type_constraint"]
+    def test_applies_types_and_attributes_of_the_context(self) -> None:
+        keys = {key for c in GenericPack().constraints for key in c.context_keys}
+        assert keys == {"attributes", "entity_types"}
 
     def test_feature_extractor_schema_version(self) -> None:
         pack = GenericPack()
