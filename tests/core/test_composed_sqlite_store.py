@@ -1066,3 +1066,13 @@ def test_a_pack_without_relation_indexes_keeps_its_order(
         entity = store.get_entity("e/alpha")
     assert entity is not None
     assert [row.target_id for row in entity.relations] == targets
+
+
+def test_composed_full_text_index_covers_short_prefixes(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    store = compose_base_module_store(domain="geo", loaded_packs=_load_pair(tmp_path))
+    with closing(store), closing(sqlite3.connect(store._db_path)) as conn:
+        (sql,) = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = 'names_fts'"
+        ).fetchone()
+    assert "prefix='1 2'" in sql

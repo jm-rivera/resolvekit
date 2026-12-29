@@ -12,11 +12,10 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.core.api.output_spec import UNSET, apply_output
+from resolvekit.core.api.output_spec import UNSET, apply_output, apply_target
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import _resolution_error
 from resolvekit.core.model import MatchTier, ResolutionStatus
-from resolvekit.core.model.entity_attributes import dispatch_pivot
 
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
@@ -55,16 +54,21 @@ def _apply_to(
 ) -> Any:
     """Fetch entity and apply an explicit ``to=`` pivot.
 
-    Returns ``None`` when the entity is missing or the entity lacks the
-    requested output value.  Raises for programming errors (invalid ``to=``
-    type, unknown code system) consistent with :func:`dispatch_pivot`.
+    Returns ``None`` when the entity is missing. Otherwise follows the rules of
+    :func:`apply_target` for a single value, as ``resolve(to=)`` does.
     """
     if to is None:
         return entity_id
     entity = _entity_for_hit(resolver, entity_id, pack_id)
     if entity is None:
         return None
-    return dispatch_pivot(entity, to)
+    return apply_target(
+        entity,
+        to,
+        scalar=True,
+        known_systems=resolver.code_systems(),
+        known_attributes=resolver._attribute_names,
+    )
 
 
 def _candidate_identity(
@@ -191,8 +195,8 @@ def _snap_dispatch(
     - ``to is UNSET`` and *output_spec* is set → fetch entity, apply the
       compiled output chain via :func:`apply_output` (``scalar=True``).
     - ``to is UNSET`` and no spec → return ``best.entity_id`` (legacy behavior).
-    - Explicit ``to`` value (including ``None``) → today's ``dispatch_pivot``
-      path; ``None`` returns ``entity_id``.
+    - Explicit ``to`` value → that output of the entity, read by
+      :func:`apply_target`; ``None`` returns ``entity_id``.
 
     Args:
         resolver: The resolver instance to search and fetch entities from.
@@ -273,7 +277,7 @@ def _snap_dispatch(
     if best is None:
         return None
 
-    # Explicit to= (including None) → dispatch_pivot path.
+    # Explicit to=, including None.
     if to is not UNSET:
         return _apply_to(resolver, best.entity_id, to, pack_id=best.pack_id)
 

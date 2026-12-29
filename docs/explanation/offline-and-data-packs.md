@@ -153,7 +153,7 @@ After `pip install resolvekit` with no further setup:
 
 Admin-level resolution (provinces, districts, cities) requires the corresponding remote modules.
 
-Entity extraction via `rk.parse()` and `rk.parse_bulk()` requires the `[parsing]` extra (`pip install 'resolvekit[parsing]'`), which installs the `ahocorasick_rs` dependency. Detection spans only the packs that are loaded — sub-national mentions (cities, admin districts) are not detected unless the relevant remote packs have been downloaded.
+Entity extraction via `rk.parse()` and `rk.parse_bulk()` needs no extra. Detection spans only the packs that are loaded — sub-national mentions (cities, admin districts) are not detected unless the relevant remote packs have been downloaded.
 
 ## Next
 
