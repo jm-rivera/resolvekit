@@ -37,7 +37,12 @@ if TYPE_CHECKING:
         ViewOnNoValue,
     )
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-    from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
+    from resolvekit.core.api.resolver import (
+        Resolver,
+        _OutputValue,
+        _ResolveTarget,
+        _ResolveValue,
+    )
     from resolvekit.core.model import EntityRecord, ResolutionContext
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.util.lookup_input import _LookupText
@@ -426,11 +431,11 @@ def snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = None,
+    to: _ResolveTarget = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     timeout: float | None = None,
-) -> Any:
+) -> _OutputValue:
     """Return the closest match from an explicit candidate list.
 
     Delegates to :meth:`Resolver.snap` with the active resolver.
@@ -444,7 +449,8 @@ def snap(
             must resemble one of those names or lead to the candidate in an
             unrestricted search, and must not exactly name an entity outside
             *candidates*. A larger value accepts looser matches.
-        to: Optional pivot, as in :func:`resolve`. Omit for the entity ID.
+        to: Optional pivot, as in :func:`resolve`. Omit for the candidate. For the
+            entity ID, pass ``EntityRecord`` and read ``entity_id``.
         domain: Optional domain filter.
         context: Optional resolution context.
         timeout: Time budget in seconds for the whole call, including the
@@ -454,8 +460,9 @@ def snap(
             not limit the search.
 
     Returns:
-        The entity ID of the closest matching candidate, or its output for
-        ``to``. ``None`` when no candidate is accepted.
+        The closest matching candidate as written in *candidates*, or its output
+        for ``to``. ``None`` when no candidate is accepted. If several candidates
+        name the matched entity, the first of them is returned.
         When the query is a name or code of several candidates, the answer is
         the one :func:`resolve` would choose if only the candidates existed, or
         ``None`` if it would find the query ambiguous.

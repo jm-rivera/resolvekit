@@ -165,10 +165,8 @@ def test_snap_skips_an_implausible_leader():
 def test_snap_empty_domain_means_no_filter():
     with Resolver.auto(warm=False) as resolver:
         for candidate in ("country/FRA", "France"):
-            assert (
-                resolver.snap(query="France", candidates=[candidate], domain=[])
-                == "country/FRA"
-            )
+            snapped = resolver.snap(query="France", candidates=[candidate], domain=[])
+            assert snapped == candidate
 
 
 def _two_pack_runner(geo_store, org_store):
