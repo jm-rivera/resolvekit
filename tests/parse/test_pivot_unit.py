@@ -55,10 +55,6 @@ class _MockRunner:
     def available_code_systems(self) -> frozenset[str]:
         return frozenset()
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        return frozenset()
-
     def resolve(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError
 
@@ -87,9 +83,6 @@ class _MockRunner:
 
     def get_pack_group_types(self, *args: Any, **kwargs: Any) -> frozenset[str]:
         return frozenset()
-
-    def is_snapshot_entity(self, *args: Any, **kwargs: Any) -> bool:
-        return False
 
     def lookup_pack_id(self) -> str | None:
         return None

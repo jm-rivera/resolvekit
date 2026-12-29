@@ -117,6 +117,14 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
         `geo.countries`, restore the calibrator afterwards — see
         [Troubleshooting](#troubleshooting).
 
+    !!! warning "Check suggestions after rebuilding region prominence"
+        `enrich_prominence.py` scores a region by the countries it contains,
+        relative to the largest record of its type. Records of groups such as
+        the WTO and the G77 take their members from the group catalogue, and
+        have no countries in the packs published so far. A rebuild makes them
+        the largest and lowers the scores of regions such as the Americas.
+        Compare what `suggest()` returns for region names before publishing.
+
     **Rebuild `org.channels` on its own** when only the OECD channel lists or
     `oecd_curation.yaml` changed. A full org build includes the module. The
     script needs no network access:
