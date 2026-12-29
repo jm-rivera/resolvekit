@@ -9,7 +9,6 @@ from random import Random
 import pytest
 
 from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.store.composite import CompositeStore
 from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
 from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -62,12 +61,11 @@ def _merged(policy: OverlayPolicy) -> Callable[[list[EntityStore]], EntityStore]
 @pytest.fixture(
     params=[
         lambda stores: stores[0],
-        CompositeStore,
         _merged(OverlayPolicy()),
         _merged(OverlayPolicy(allow_new_entities=True)),
         _merged(OverlayPolicy(preserve_canonical_name=True)),
     ],
-    ids=["sqlite", "composite", "restricted", "open", "keeps_names"],
+    ids=["sqlite", "restricted", "open", "keeps_names"],
 )
 def store(
     request: pytest.FixtureRequest, pack_paths: tuple[Path, Path]

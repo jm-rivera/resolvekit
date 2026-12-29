@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
-from pathlib import Path
 
 from resolvekit.shared.build.base_builder import BaseDataPackBuilder
 
@@ -35,15 +33,3 @@ class GenericDataPackBuilder(BaseDataPackBuilder):
 
     DOMAIN_PACK_ID = "custom"
     FEATURE_SCHEMA_VERSION = "custom.features.v1"
-
-    def set_base_modules(self, base_paths: Sequence[str | Path]) -> None:
-        """Set base modules for build-time entity linking.
-
-        Args:
-            base_paths: Paths to datapack directories in the base composition.
-        """
-        from resolvekit.core.linking.base_linker import BaseLinker
-
-        self._open_base_stores(base_paths)
-        self._linker = BaseLinker()
-        self._normalizer = _CustomBuildNormalizer()
