@@ -190,6 +190,10 @@ or to pick up.
 - A `pandas.DataFrame` (requires `resolvekit[pandas]`)
 - A `polars.DataFrame` (requires `resolvekit[polars]`)
 
+A CSV row with more filled cells than the header raises `RecordsError`. Put quotation
+marks around a value that holds a comma. A column whose name is a number, such as a
+year in a dataframe, is read as text: `attrs=[2020]` gives the output `to="2020"`.
+
 ## Attach external data to an existing resolver
 
 `augment` links rows from an external dataset onto a resolver's existing entities,

@@ -124,6 +124,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 ### Data to change
 
 - Two records with the same ID raise `RecordsError`. Put the aliases of one entity in a list, in one record.
+- A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds a comma.
 - A column named in `attrs`, `add_attrs` or `add_aliases` must be in the data.
 - A code or attribute cannot have the name of a built-in output, such as `name` or `aliases`, and a code cannot be called `numeric`. Rename it, for example with `codes={"my_name": "name"}`.
 
