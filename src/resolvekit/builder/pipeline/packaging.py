@@ -72,13 +72,10 @@ def package_domain(
     else:
         existing_meta_path = output_path / "metadata.json"
         if existing_meta_path.exists():
-            try:
-                resolved_data_version = (
-                    DataPackMetadata.from_file(existing_meta_path).data_version
-                    or context.options.data_version
-                )
-            except Exception:
-                resolved_data_version = context.options.data_version
+            resolved_data_version = (
+                DataPackMetadata.from_file(existing_meta_path).data_version
+                or context.options.data_version
+            )
         else:
             resolved_data_version = context.options.data_version
 

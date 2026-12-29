@@ -210,9 +210,7 @@ def _load_or_fetch_batch(
     values = " ".join(f"wd:{q}" for q in batch)
     query = _ALIASES_TEMPLATE.format(values=values)
     try:
-        bindings = sparql_request(
-            query=query, user_agent=user_agent, timeout=60, raise_on_failure=True
-        )
+        bindings = sparql_request(query=query, user_agent=user_agent, timeout=60)
     except urllib.error.HTTPError as exc:
         if 400 <= exc.code < 500 and exc.code != 429:
             # Retrying cannot fix a client error, so warn and skip the batch. It is

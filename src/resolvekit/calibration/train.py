@@ -122,30 +122,40 @@ def run_adapters(
     limit_per_adapter: int | None = None,
     cache_dir: str | Path | None = None,
 ) -> list[LabeledExample]:
-    """Run calibration adapters and return deduplicated pairs."""
-    domain_registry = ADAPTER_REGISTRY.get(domain, {})
+    """Run calibration adapters and return deduplicated pairs.
+
+    An error in an adapter stops the run.
+
+    Raises:
+        ValueError: If the domain or an adapter name is unknown, or if no adapter
+            generates a pair.
+    """
+    if domain not in ADAPTER_REGISTRY:
+        raise ValueError(
+            f"No adapters for domain {domain!r}. "
+            f"Known domains: {sorted(ADAPTER_REGISTRY)}"
+        )
+    domain_registry = ADAPTER_REGISTRY[domain]
+    unknown = [name for name in adapter_names if name not in domain_registry]
+    if unknown:
+        raise ValueError(
+            f"Unknown adapters for domain {domain!r}: {unknown}. "
+            f"Known adapters: {sorted(domain_registry)}"
+        )
+
     all_pairs: list[LabeledExample] = []
     resolved_cache_dir = Path(cache_dir) if cache_dir is not None else None
 
     for name in adapter_names:
-        fn = domain_registry.get(name)
-        if fn is None:
-            logger.warning("Unknown adapter '%s' for domain '%s'", name, domain)
-            continue
-
         logger.info("Running adapter '%s'...", name)
-        try:
-            pairs = fn(
-                store=store, cache_dir=resolved_cache_dir, limit=limit_per_adapter
-            )
-        except Exception:
-            logger.warning("Adapter '%s' failed", name, exc_info=True)
-            pairs = []
+        pairs = domain_registry[name](
+            store=store, cache_dir=resolved_cache_dir, limit=limit_per_adapter
+        )
         logger.info("  generated %d pairs", len(pairs))
         all_pairs.extend(pairs)
 
     if not all_pairs:
-        raise ValueError("No pairs generated. Check adapter names and store.")
+        raise ValueError(f"Adapters {adapter_names} generated no pairs from the store.")
 
     n_before = len(all_pairs)
     all_pairs = _deduplicate_examples(all_pairs)

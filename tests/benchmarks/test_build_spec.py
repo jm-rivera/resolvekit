@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from benchmarks.build import DATASET_SPECS, DatasetSpec, build_dataset
+from benchmarks import build
+from benchmarks.build import DATASET_SPECS, DatasetSpec, build_all, build_dataset
 from benchmarks.build.spec import DATASET_NAMES
 
 
@@ -84,3 +87,33 @@ def test_buildable_datasets_have_build_fn() -> None:
 def test_build_dataset_unknown_name_raises_value_error() -> None:
     with pytest.raises(ValueError, match="Unknown dataset"):
         build_dataset(name="nonexistent_v99")
+
+
+@pytest.mark.parametrize("dataset", ["geo_countries_en", "no_match"])
+def test_source_without_rows_stops_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dataset: str
+) -> None:
+    monkeypatch.setattr(build.no_match, "build", lambda **_: [])
+    monkeypatch.setattr(
+        build, "_MONO_SOURCES", (("cldr", lambda _store, _seed: [], {}),)
+    )
+    # The stubbed sources do not read the store.
+    store = object()
+
+    with pytest.raises(ValueError, match="no rows"):
+        build_dataset(name=dataset, data_dir=tmp_path, store=store)  # type: ignore[arg-type]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_build_all_stops_at_a_failed_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(**_: object) -> None:
+        raise ConnectionError("source is down")
+
+    monkeypatch.setattr(build, "_default_store", object)
+    monkeypatch.setattr(build, "build_dataset", fail)
+
+    with pytest.raises(ConnectionError, match="source is down"):
+        build_all(data_dir=tmp_path)
+    assert list(tmp_path.iterdir()) == []

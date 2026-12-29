@@ -1,6 +1,7 @@
 """Verify bundled data integrity against the module manifest.
 
-Checks that every bundled module in src/resolvekit/_data/manifest.json has:
+Checks that src/resolvekit/_data/manifest.json lists every catalogue module, except
+those in ``UNBUILT_MODULE_IDS``, and that every bundled module has:
 - Its SQLite file present at the expected path.
 - A SHA-256 checksum matching checksums["sqlite"] in the manifest.
 
@@ -43,9 +44,11 @@ from resolvekit.builder.group_snapshots import (
     load_lists,
     overdue_lists,
 )
+from resolvekit.builder.module_catalog import catalog_entries
 from resolvekit.builder.utils import sha256_file
 from resolvekit.core.module_registry import module_id_to_suffix
 from scripts.release._common import PROJECT_ROOT
+from scripts.release.sync_manifest import UNBUILT_MODULE_IDS
 
 MANIFEST_PATH = PROJECT_ROOT / "src" / "resolvekit" / "_data" / "manifest.json"
 DATA_ROOT = PROJECT_ROOT / "src" / "resolvekit" / "_data"
@@ -54,6 +57,7 @@ BUILDER_DATA = PROJECT_ROOT / "src" / "resolvekit" / "builder" / "data"
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VerifySettings:
+    # Fail, in place of warning, when a source list is out of date.
     strict: bool = False
 
 
@@ -137,9 +141,7 @@ def _verify_bundled(module_id: str, entry: dict) -> list[str]:
                 f"  actual:   {actual}"
             )
     else:
-        print(
-            f"WARNING [{module_id}] no checksums.sqlite in manifest — skipping hash check"
-        )
+        errors.append(f"[{module_id}] no checksums.sqlite in the manifest")
 
     return errors
 
@@ -195,20 +197,18 @@ def _verify_groups() -> list[str]:
 def run(*, settings: VerifySettings) -> None:
     """Verify bundled data integrity; sys.exit(1) on any failure."""
     if not MANIFEST_PATH.exists():
-        if settings.strict:
-            print(f"ERROR: manifest not found at {MANIFEST_PATH}", file=sys.stderr)
-            sys.exit(1)
-        print(f"WARNING: no manifest yet at {MANIFEST_PATH}; skipping verification")
-        sys.exit(0)
+        print(f"FAIL: manifest not found at {MANIFEST_PATH}", file=sys.stderr)
+        sys.exit(1)
 
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     modules = manifest.get("modules", [])
 
-    if not modules:
-        print("WARNING: manifest contains no modules; skipping verification")
-        sys.exit(0)
-
-    all_errors: list[str] = []
+    listed = {entry.get("module_id") for entry in modules} | UNBUILT_MODULE_IDS
+    all_errors = [
+        f"[{entry.module_id}] in the module catalogue but not in the manifest"
+        for entry in catalog_entries()
+        if entry.module_id not in listed
+    ]
 
     freshness_checks = [
         (BUILDER_DATA / "oecd_dac.yaml", "oecd_query_date", 1095),
@@ -241,9 +241,7 @@ def run(*, settings: VerifySettings) -> None:
         elif distribution == "remote":
             all_errors.extend(_verify_remote(module_id, entry))
         else:
-            print(
-                f"WARNING [{module_id}] unknown distribution '{distribution}' — skipping"
-            )
+            all_errors.append(f"[{module_id}] unknown distribution '{distribution}'")
 
     all_errors.extend(_verify_groups())
 

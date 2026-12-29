@@ -92,20 +92,9 @@ def build_all(*, data_dir: Path = DATA_DIR, seed: int = 42) -> None:
         if DATASET_SPECS[name].build_fn is None:
             continue
         logger.info("building %s", name)
-        try:
-            _rows, record = build_dataset(
-                name=name, data_dir=data_dir, store=store, seed=seed
-            )
-            records[name] = record
-        except Exception as exc:
-            logger.exception("build_dataset(%s) failed: %s", name, exc)
-            records[name] = BuildRecord(
-                dataset=name,
-                row_count=0,
-                sources=(),
-                seed=seed,
-                notes=f"build failed: {exc}",
-            )
+        _rows, records[name] = build_dataset(
+            name=name, data_dir=data_dir, store=store, seed=seed
+        )
     write_provenance(data_dir=data_dir, datasets=records)
 
 
@@ -258,6 +247,8 @@ def _build_from_sources(
     source_records: list[dict[str, str]] = []
     for source_name, call, meta in sources:
         chunk = call(store, seed)
+        if not chunk:
+            raise ValueError(f"Source {source_name!r} gave no rows for {name!r}")
         rows.extend(chunk)
         source_records.append({"source": source_name, "rows": str(len(chunk)), **meta})
     return _finalize(
@@ -278,6 +269,8 @@ def _finalize(
     seed: int,
     notes: str | None = None,
 ) -> tuple[list[Query], BuildRecord]:
+    if not rows:
+        raise ValueError(f"The sources gave no rows for {name!r}")
     deduped = _dedupe(_drop_synthetic_cross_source_collisions(rows))
     stamped = [_assign_id(row) for row in deduped]
     path = data_dir / f"{name}.parquet"

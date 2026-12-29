@@ -11,6 +11,6 @@ def no_downloaded_names(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda *, store: [],
     )
     monkeypatch.setattr(
-        "resolvekit.builder.country_geonames_aliases._load_geoname_to_iso2",
-        lambda cache_dir: {},
+        "resolvekit.builder.country_geonames_aliases._build_iso2_to_entity",
+        lambda db_path: {},
     )

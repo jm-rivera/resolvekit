@@ -5,105 +5,59 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+import scripts.release.verify_bundled_data as mod
+from resolvekit.builder import group_snapshots
+from resolvekit.builder.module_catalog import module_entry
+from resolvekit.builder.utils import sha256_file
 from scripts.release.verify_bundled_data import VerifySettings, run
 
 
-def _make_sqlite(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
-    conn.close()
-
-
-def test_run_strict_checksum_mismatch_exits_1(tmp_path: Path, monkeypatch) -> None:
-    import scripts.release.verify_bundled_data as mod
-
-    # module_id_to_suffix("geo.countries") → "countries", so the dir is geo/countries/
+@pytest.fixture
+def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Return a valid manifest entry, and point the script at its pack."""
     sqlite_path = tmp_path / "geo" / "countries" / "store.sqlite"
-    _make_sqlite(sqlite_path)
+    sqlite_path.parent.mkdir(parents=True)
+    sqlite3.connect(sqlite_path).close()
 
-    manifest = {
-        "modules": [
-            {
-                "module_id": "geo.countries",
-                "distribution": "bundled",
-                "domain": "geo",
-                "store_file": "store.sqlite",
-                "checksums": {"sqlite": "deadbeef" * 8},
-            }
-        ]
-    }
-    manifest_path = tmp_path / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-
-    monkeypatch.setattr(mod, "MANIFEST_PATH", manifest_path)
+    monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
-    # A BUILDER_DATA with no YAMLs disables the freshness checks.
+    # Without strict, the missing source lists here only print a warning.
     monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path / "no_yamls")
+    monkeypatch.setattr(
+        mod, "catalog_entries", lambda: (module_entry("geo.countries"),)
+    )
+    return {
+        "module_id": "geo.countries",
+        "distribution": "bundled",
+        "domain": "geo",
+        "store_file": "store.sqlite",
+        "checksums": {"sqlite": sha256_file(sqlite_path)},
+    }
 
-    with pytest.raises(SystemExit) as exc_info:
-        run(settings=VerifySettings(strict=True))
 
-    assert exc_info.value.code == 1
+def _write_manifest(*entries: dict[str, Any]) -> None:
+    mod.MANIFEST_PATH.write_text(json.dumps({"modules": entries}), encoding="utf-8")
 
 
-def test_run_non_strict_missing_manifest_exits_0(tmp_path: Path, monkeypatch) -> None:
-    """Without strict, a missing manifest only warns."""
-    import scripts.release.verify_bundled_data as mod
-
-    monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "nonexistent.json")
-
+def _exit_code() -> int | str | None:
     with pytest.raises(SystemExit) as exc_info:
         run(settings=VerifySettings(strict=False))
-
-    assert exc_info.value.code == 0
-
-
-def test_run_strict_missing_manifest_exits_1(tmp_path: Path, monkeypatch) -> None:
-    import scripts.release.verify_bundled_data as mod
-
-    monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "nonexistent.json")
-
-    with pytest.raises(SystemExit) as exc_info:
-        run(settings=VerifySettings(strict=True))
-
-    assert exc_info.value.code == 1
+    return exc_info.value.code
 
 
-def test_run_checksum_match_exits_0(tmp_path: Path, monkeypatch) -> None:
-    import scripts.release.verify_bundled_data as mod
-    from resolvekit.builder.utils import sha256_file
-
-    # module_id_to_suffix("geo.countries") → "countries", so the dir is geo/countries/
-    sqlite_path = tmp_path / "geo" / "countries" / "store.sqlite"
-    _make_sqlite(sqlite_path)
-    checksum = sha256_file(sqlite_path)
-
-    manifest = {
-        "modules": [
-            {
-                "module_id": "geo.countries",
-                "distribution": "bundled",
-                "domain": "geo",
-                "store_file": "store.sqlite",
-                "checksums": {"sqlite": checksum},
-            }
-        ]
-    }
-    manifest_path = tmp_path / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-
-    monkeypatch.setattr(mod, "MANIFEST_PATH", manifest_path)
-    monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
-    monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path / "no_yamls")
-
+def test_run_passes_for_a_valid_manifest(entry: dict[str, Any]) -> None:
+    _write_manifest(entry)
     run(settings=VerifySettings(strict=False))
 
-    # The same run fails when the group file differs from its snapshots.
-    from resolvekit.builder import group_snapshots
 
+def test_run_fails_when_the_group_file_differs(
+    entry: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_manifest(entry)
     edited = tmp_path / "groups.json"
     edited.write_bytes(group_snapshots.CATALOGUE_PATH.read_bytes() + b" ")
     monkeypatch.setattr(
@@ -111,6 +65,45 @@ def test_run_checksum_match_exits_0(tmp_path: Path, monkeypatch) -> None:
         "catalogue_is_current",
         lambda: group_snapshots.catalogue_is_current(edited),
     )
-    with pytest.raises(SystemExit) as exc_info:
-        run(settings=VerifySettings(strict=False))
-    assert exc_info.value.code == 1
+    assert _exit_code() == 1
+
+
+@pytest.mark.usefixtures("entry")
+def test_run_fails_without_a_manifest() -> None:
+    assert _exit_code() == 1
+
+
+@pytest.mark.usefixtures("entry")
+def test_run_fails_for_a_manifest_with_no_modules() -> None:
+    _write_manifest()
+    assert _exit_code() == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"checksums": {"sqlite": "deadbeef" * 8}}, id="wrong-checksum"),
+        pytest.param({"checksums": {}}, id="no-checksum"),
+        pytest.param({"distribution": "other"}, id="unknown-distribution"),
+    ],
+)
+def test_run_fails_for_a_bad_entry(
+    entry: dict[str, Any], change: dict[str, Any]
+) -> None:
+    _write_manifest(entry | change)
+    assert _exit_code() == 1
+
+
+def test_run_fails_when_a_catalogue_module_is_missing(
+    entry: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        mod,
+        "catalog_entries",
+        lambda: (module_entry("geo.countries"), module_entry("geo.regions")),
+    )
+    _write_manifest(entry)
+    assert _exit_code() == 1
+    assert "geo.regions" in capsys.readouterr().err

@@ -10,6 +10,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from benchmarks.build.sources.cldr import CLDR_VERSION, build
 
 
@@ -162,12 +164,19 @@ def test_build_respects_limit(tmp_path: Path) -> None:
     assert len(rows) == 1
 
 
-def test_build_returns_empty_on_download_failure() -> None:
-    store = _make_mock_store({})
-
-    with patch(
-        "benchmarks.build.sources.cldr._download", side_effect=OSError("network down")
+def test_build_raises_on_download_failure() -> None:
+    with (
+        patch("pooch.retrieve", side_effect=OSError("network down")),
+        pytest.raises(OSError, match="network down"),
     ):
-        rows = build(store=store, languages=["en"])
+        build(store=_make_mock_store({}), languages=["en"])
 
-    assert rows == []
+
+def test_build_raises_on_missing_language(tmp_path: Path) -> None:
+    zip_path = _build_cldr_zip(tmp_path, {"en": {"US": "United States"}})
+
+    with (
+        patch("benchmarks.build.sources.cldr._download", return_value=zip_path),
+        pytest.raises(KeyError, match="main/de/"),
+    ):
+        build(store=_make_mock_store({}), languages=["en", "de"])

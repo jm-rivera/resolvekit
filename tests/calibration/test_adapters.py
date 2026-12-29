@@ -352,3 +352,27 @@ def test_multilingual_languages_constants_match_un_official() -> None:
     assert UN_OFFICIAL_LANGUAGES == ("en", "es", "fr", "ru", "zh", "ar")
     assert set(UN_OFFICIAL_LANGUAGES).issubset(set(EXTENDED_LANGUAGES))
     assert "de" in EXTENDED_LANGUAGES
+
+
+@pytest.mark.parametrize(
+    "generate",
+    [cldr_generate_geo_pairs, multilingual_generate_geo_pairs, generate_name_rows],
+)
+def test_cldr_failed_download_raises(generate) -> None:
+    with (
+        patch("pooch.retrieve", side_effect=OSError("network down")),
+        pytest.raises(OSError, match="network down"),
+    ):
+        generate(store=_make_mock_store({}), languages=["de"])
+
+
+@pytest.mark.parametrize("generate", [cldr_generate_geo_pairs, generate_name_rows])
+def test_cldr_missing_language_raises(tmp_path: Path, generate) -> None:
+    zip_path = tmp_path / "cldr-fixture.zip"
+    _build_multilingual_zip(zip_path)
+
+    with (
+        patch("pooch.retrieve", return_value=str(zip_path)),
+        pytest.raises(KeyError, match="main/it/"),
+    ):
+        generate(store=_make_mock_store({}), languages=["de", "it"])

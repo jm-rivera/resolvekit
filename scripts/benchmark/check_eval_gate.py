@@ -2,7 +2,8 @@
 
 Reads ``benchmarks/results/latest.json`` (produced by ``python -m benchmarks``) and
 ``benchmarks/eval_gate.json`` (committed threshold). Exits non-zero if the gate is
-pending or if resolvekit's accuracy falls below the threshold.
+pending, if resolvekit's accuracy falls below the threshold, or if it was scored on
+fewer rows than the gate was pinned on.
 
 Configuration: edit GateConfig directly in __main__ (no argparse).
 Run: uv run python -m scripts.benchmark.check_eval_gate
@@ -32,7 +33,7 @@ class GateConfig:
 
 
 def check_gate(*, config: GateConfig) -> int:
-    """Return 0 if resolvekit eval accuracy meets the committed threshold, else 1.
+    """Return 0 if accuracy and the number of scored rows meet the gate, else 1.
 
     Returns non-zero immediately when the gate has ``pending: true``, regardless
     of measured accuracy. The threshold must be pinned before the gate is active.
@@ -57,6 +58,7 @@ def check_gate(*, config: GateConfig) -> int:
     expected_dataset: str = gate_data["dataset"]
     expected_tool: str = gate_data["tool"]
     min_accuracy: float = gate_data["min_accuracy"]
+    min_rows: int = gate_data["min_rows"]
 
     results = json.loads(config.results_json.read_text())
     tools: list[dict] = results.get("tools", [])
@@ -84,6 +86,16 @@ def check_gate(*, config: GateConfig) -> int:
         )
         return 1
 
+    # ``coverage`` is the share of the dataset's rows that the tool was scored on.
+    rows = round(entry["coverage"] * results["datasets"][expected_dataset]["row_count"])
+    if rows < min_rows:
+        print(
+            f"eval gate FAILED: {expected_tool} was scored on {rows} rows of "
+            f"{expected_dataset}, expected at least {min_rows}",
+            file=sys.stderr,
+        )
+        return 1
+
     if accuracy < min_accuracy:
         print(
             f"eval gate FAILED: {expected_tool} eval accuracy "
@@ -94,7 +106,7 @@ def check_gate(*, config: GateConfig) -> int:
 
     print(
         f"eval gate passed: {expected_tool} eval accuracy "
-        f"{accuracy:.4f} >= {min_accuracy:.4f}"
+        f"{accuracy:.4f} >= {min_accuracy:.4f} on {rows} rows"
     )
     return 0
 

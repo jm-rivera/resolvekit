@@ -4,14 +4,10 @@
 table. The build pipeline inserts them in ``builder/pipeline/enrich.py``.
 :func:`multilingual_generate_geo_pairs` returns one ``LabeledExample`` per row,
 so that the calibrator trains on the names that resolution uses.
-
-Names come from the cached CLDR zip, or from ``babel.Locale`` when the zip is
-not available.
 """
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -23,8 +19,6 @@ from resolvekit.calibration.adapters._cldr_source import (
 if TYPE_CHECKING:
     from resolvekit.calibration.dataset import LabeledExample
     from resolvekit.core.store import EntityStore
-
-logger = logging.getLogger(__name__)
 
 # Six UN official languages plus Portuguese, Italian, Japanese, German and Swahili.
 # CLDR ships authoritative names for all of these.
@@ -67,40 +61,6 @@ def _normalize_text(value: str) -> str:
     from resolvekit.core.util.normalization import TextNormalizer
 
     return TextNormalizer().normalize(value)
-
-
-def _read_babel_territories(lang: str) -> dict[str, str] | None:
-    """Fallback: read territory names from Babel's bundled CLDR data."""
-    try:
-        from babel import Locale, UnknownLocaleError
-    except ImportError:
-        logger.warning(
-            "Babel not installed; multilingual names cannot be sourced for %s",
-            lang,
-        )
-        return None
-    try:
-        loc = Locale.parse(lang)
-    except (UnknownLocaleError, ValueError):
-        logger.warning("Babel: unknown locale %r", lang)
-        return None
-    return dict(loc.territories)
-
-
-def _territories_for_language(
-    lang: str,
-    zip_path: Path | None,
-) -> dict[str, str]:
-    """Return raw {code: name} mapping for a language, with alt variants.
-
-    Prefers the cached CLDR zip (which carries ``-alt-short`` variants),
-    falling back to ``babel.Locale.territories`` (no alt variants).
-    """
-    if zip_path is not None:
-        from_zip = read_cldr_territories(zip_path, lang)
-        if from_zip:
-            return from_zip
-    return _read_babel_territories(lang) or {}
 
 
 # Tests patch ``adapters.multilingual_names._download_cldr``, so calls go through
@@ -148,10 +108,7 @@ def generate_name_rows(
     seen: set[tuple[str, str, str, str]] = set()
 
     for lang in selected_langs:
-        territories = _territories_for_language(lang, zip_path)
-        if not territories:
-            continue
-
+        territories = read_cldr_territories(zip_path, lang)
         script = _LANG_SCRIPT.get(lang, "")
 
         for code, name in territories.items():

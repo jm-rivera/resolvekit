@@ -27,10 +27,11 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from resolvekit.builder.datapack_layout import find_latest_datapack_dir, module_pack_dir
+from resolvekit.builder.datapack_layout import module_pack_dir
 from resolvekit.builder.models import BuildOptions, ReleaseRecord
 from resolvekit.builder.module_catalog import (
     DistributionStrategy,
+    ModuleCatalogEntry,
     catalog_entries,
     module_id_to_package_name,
 )
@@ -130,7 +131,7 @@ def _asset_url(calver: str, asset_name: str) -> str:
 def _iter_artifact_files(
     source_dir: Path, metadata: DataPackMetadata
 ) -> list[tuple[str, str, Path]]:
-    """Enumerate (artifact_type, local_filename, source_path) for every remote artifact.
+    """Enumerate (artifact_type, local_filename, source_path) for every artifact.
 
     ``sqlite`` is first, then the order of ``metadata.artifacts``, so that the
     output is deterministic.
@@ -150,26 +151,16 @@ def _prepare_remote_module(
     calver: str,
     *,
     dry_run: bool,
-) -> tuple[dict[str, object], list[dict[str, object]]] | None:
+) -> tuple[dict[str, object], list[dict[str, object]]]:
     """Prepare a remote module: gzip every artifact, compute hashes, build specs.
 
     Returns ``(metadata_updates, asset_infos)`` where ``asset_infos`` has one
-    entry per artifact (sqlite + each in ``metadata.artifacts``). Returns
-    ``None`` if any artifact file is missing on disk.
+    entry per artifact (sqlite + each in ``metadata.artifacts``).
     """
-    artifact_items = _iter_artifact_files(source_dir, metadata)
-
-    for _atype, _fname, src_path in artifact_items:
-        if not src_path.exists():
-            logger.error(
-                "ERROR %s: artifact not found at %s", metadata.module_id, src_path
-            )
-            return None
-
     remote_artifacts: dict[str, RemoteArtifactSpec | dict[str, object]] = {}
     assets: list[dict[str, object]] = []
 
-    for atype, local_filename, src_path in artifact_items:
+    for atype, local_filename, src_path in _iter_artifact_files(source_dir, metadata):
         asset_name = _asset_name(metadata.module_id, local_filename)
         url = _asset_url(calver, asset_name)
         decompressed_sha256 = sha256_file(src_path)
@@ -226,6 +217,11 @@ def run(
         dry_run: Preview without writing files.
 
     Returns a manifest dict suitable for writing to JSON.
+
+    Raises:
+        FileNotFoundError: If a pack lacks its metadata, its database or an
+            artifact. Nothing has been written for any module then.
+        RuntimeError: If the release tag already exists.
     """
     release_tag = f"data-v{calver}"
     assets: list[dict[str, object]] = []
@@ -245,6 +241,10 @@ def run(
             "WOULD CONFLICT: GitHub release tag %s already exists", release_tag
         )
 
+    # Check every pack first, so that a missing file cannot leave some modules
+    # stamped with the new version and others not.
+    packs: list[tuple[ModuleCatalogEntry, Path, DataPackMetadata]] = []
+    missing: list[str] = []
     for entry in entries:
         module_dir = module_pack_dir(
             module_id=entry.module_id, datapacks_root=DATAPACKS_ROOT
@@ -253,15 +253,18 @@ def run(
             logger.info("SKIP %s (no datapack at %s)", entry.module_id, module_dir)
             continue
 
-        source_dir = find_latest_datapack_dir(module_dir=module_dir)
-        if source_dir is None:
-            logger.info(
-                "SKIP %s (no datapack contents in %s)", entry.module_id, module_dir
-            )
-            continue
+        metadata = DataPackMetadata.from_file(module_dir / "metadata.json")
+        packs.append((entry, module_dir, metadata))
+        missing.extend(
+            str(path)
+            for _atype, _filename, path in _iter_artifact_files(module_dir, metadata)
+            if not path.exists()
+        )
+    if missing:
+        raise FileNotFoundError(f"Release artifacts not found: {', '.join(missing)}")
 
+    for entry, source_dir, metadata in packs:
         meta_path = source_dir / "metadata.json"
-        metadata = DataPackMetadata.from_file(meta_path)
         is_remote = entry.distribution == DistributionStrategy.REMOTE
 
         updates: dict[str, object] = {
@@ -271,12 +274,9 @@ def run(
         }
 
         if is_remote:
-            result = _prepare_remote_module(
+            remote_updates, asset_infos = _prepare_remote_module(
                 source_dir, metadata, calver, dry_run=dry_run
             )
-            if result is None:
-                continue
-            remote_updates, asset_infos = result
             updates.update(remote_updates)
             assets.extend(asset_infos)
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import logging
 import zipfile
 from io import TextIOWrapper
 from pathlib import Path
@@ -13,8 +12,6 @@ from resolvekit.calibration.dataset import LabeledExample
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
-
-logger = logging.getLogger(__name__)
 
 GEONAMES_URL = "https://download.geonames.org/export/dump/alternateNames.zip"
 COUNTRY_INFO_URL = "https://download.geonames.org/export/dump/countryInfo.txt"
@@ -40,13 +37,13 @@ _KNOWN_HASHES: dict[str, str] = {
 }
 
 
-def _download(url: str, cache_dir: Path | None) -> Path:
-    """Download and cache a GeoNames file using pooch."""
+def download_geonames(url: str, cache_dir: Path | None) -> Path:
+    """Download one of the two pinned GeoNames files, or reuse the cached copy."""
     import pooch
 
     kwargs: dict[str, Any] = {
         "url": url,
-        "known_hash": _KNOWN_HASHES.get(url),
+        "known_hash": _KNOWN_HASHES[url],
     }
     if cache_dir is not None:
         kwargs["path"] = cache_dir
@@ -102,29 +99,26 @@ def _parse_row(
     )
 
 
-def _load_country_info(cache_dir: Path | None) -> dict[str, str]:
-    """Download countryInfo.txt and build a geonameId to iso2 mapping."""
-    try:
-        path = _download(COUNTRY_INFO_URL, cache_dir)
-    except Exception as exc:
-        logger.warning("GeoNames countryInfo download failed: %s", exc)
-        return {}
+def read_country_info(path: Path) -> dict[str, str]:
+    """Read the geonameId to iso2 mapping from countryInfo.txt.
 
+    Raises:
+        ValueError: If the file holds no country.
+    """
     mapping: dict[str, str] = {}
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if line.startswith("#") or not line.strip():
-                    continue
-                cols = line.split("\t")
-                if len(cols) > 16:
-                    iso2 = cols[0].strip().lower()
-                    geoname_id = cols[16].strip()
-                    if iso2 and geoname_id:
-                        mapping[geoname_id] = iso2
-    except Exception as exc:
-        logger.warning("GeoNames: error parsing countryInfo.txt: %s", exc)
+    with path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.split("\t")
+            if len(cols) > 16:
+                iso2 = cols[0].strip().lower()
+                geoname_id = cols[16].strip()
+                if iso2 and geoname_id:
+                    mapping[geoname_id] = iso2
 
+    if not mapping:
+        raise ValueError(f"No countries found in the GeoNames file {path}")
     return mapping
 
 
@@ -151,32 +145,27 @@ def geonames_generate_geo_pairs(
     )
     cache_path = Path(cache_dir) if cache_dir else None
 
-    try:
-        zip_path = _download(GEONAMES_URL, cache_path)
-    except Exception as exc:
-        logger.warning("GeoNames alternateNames download failed: %s", exc)
-        return []
+    zip_path = download_geonames(GEONAMES_URL, cache_path)
 
     # Some stores have ISO2 codes but no GeoNames codes. countryInfo.txt maps one
     # to the other.
-    geonameid_to_iso2 = _load_country_info(cache_path)
+    geonameid_to_iso2 = read_country_info(
+        download_geonames(COUNTRY_INFO_URL, cache_path)
+    )
 
     examples: list[LabeledExample] = []
 
-    try:
-        with (
-            zipfile.ZipFile(zip_path) as zf,
-            zf.open("alternateNames.txt") as raw,
-        ):
-            text_stream = TextIOWrapper(raw, encoding="utf-8", errors="replace")
-            reader = csv.reader(text_stream, delimiter="\t")
-            for row in reader:
-                ex = _parse_row(row, store, geonameid_to_iso2, selected_langs)
-                if ex is not None:
-                    examples.append(ex)
-                    if limit is not None and len(examples) >= limit:
-                        return examples
-    except Exception as exc:
-        logger.warning("GeoNames: error processing zip: %s", exc)
+    with (
+        zipfile.ZipFile(zip_path) as zf,
+        zf.open("alternateNames.txt") as raw,
+    ):
+        text_stream = TextIOWrapper(raw, encoding="utf-8", errors="replace")
+        reader = csv.reader(text_stream, delimiter="\t")
+        for row in reader:
+            ex = _parse_row(row, store, geonameid_to_iso2, selected_langs)
+            if ex is not None:
+                examples.append(ex)
+                if limit is not None and len(examples) >= limit:
+                    return examples
 
     return examples

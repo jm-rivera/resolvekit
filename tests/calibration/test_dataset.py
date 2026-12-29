@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit.calibration.dataset import (
     CalibrationDataset,
     LabeledExample,
@@ -14,6 +16,7 @@ from resolvekit.calibration.dataset import (
     save_examples_jsonl,
 )
 from resolvekit.core.model import ResolutionStatus
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 
 
 @dataclass
@@ -37,6 +40,7 @@ class MockResult:
         self.entity_id = entity_id
         self.confidence = confidence
         self.status = status
+        self._pack_failures = ()
 
 
 class MockPipelineResult:
@@ -92,6 +96,9 @@ class MockQuery:
 class MockResolver:
     def __init__(self, results: dict[str, tuple[str | None, float | None]]) -> None:
         self._runner = MockRunner(results)
+
+    def store_for_domain(self, domain: str) -> None:
+        return None
 
     def _prepare_query(
         self,
@@ -217,3 +224,55 @@ def test_label_examples_no_result():
     ex = labeled[0]
     assert ex.top_entity_id is None
     assert ex.label == 0
+
+
+def _custom_example(domain: str = "custom") -> LabeledExample:
+    return LabeledExample(
+        query_text="andean watr trust",
+        expected_entity_id="custom/andean",
+        source_adapter="synthetic",
+        domain=domain,
+    )
+
+
+@pytest.fixture
+def custom_resolver():
+    with Resolver.from_records(
+        [{"name": "Andean Water Trust"}], name="name", warm=False, cache=False
+    ) as resolver:
+        yield resolver
+
+
+def test_label_examples_failed_resolution_raises(custom_resolver, monkeypatch):
+    def fail(*args, **kwargs):
+        raise sqlite3.DatabaseError("database disk image is malformed")
+
+    monkeypatch.setattr(SQLiteEntityStore, "bulk_get_entities", fail)
+    with pytest.raises(RuntimeError, match=r"andean watr trust.*malformed"):
+        label_examples([_custom_example()], custom_resolver)
+
+
+def test_label_examples_partial_retrieval_failure_raises(custom_resolver, monkeypatch):
+    """An interrupted full-text search leaves the exact match, with evidence missing."""
+    store = custom_resolver.store_for_domain("custom")
+    search = store.search_fulltext
+
+    def interrupt(*args, **kwargs):
+        connections = list(store._pool._live)
+        for conn in connections:
+            conn.set_progress_handler(lambda: 1, 1)
+        try:
+            return search(*args, **kwargs)
+        finally:
+            for conn in connections:
+                conn.set_progress_handler(None, 0)
+
+    monkeypatch.setattr(store, "search_fulltext", interrupt)
+    example = _custom_example().model_copy(update={"query_text": "Andean Water Trust"})
+    with pytest.raises(RuntimeError, match=r"Andean Water Trust.*store_error"):
+        label_examples([example], custom_resolver)
+
+
+def test_label_examples_unloaded_domain_raises(custom_resolver):
+    with pytest.raises(ValueError, match="geo"):
+        label_examples([_custom_example("geo")], custom_resolver)

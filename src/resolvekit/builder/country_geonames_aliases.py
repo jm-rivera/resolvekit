@@ -28,13 +28,15 @@ import logging
 import zipfile
 from io import TextIOWrapper
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    pass
 
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.sqlite.context import connect_sqlite
+from resolvekit.calibration.adapters.geonames import (
+    COUNTRY_INFO_URL,
+    GEONAMES_URL,
+    download_geonames,
+    read_country_info,
+)
 from resolvekit.core.util.normalization import TextNormalizer
 
 logger = logging.getLogger(__name__)
@@ -56,52 +58,6 @@ _LANG_SCRIPT: dict[str, str] = {
     "ar": "Arab",
     "ja": "Jpan",
 }
-
-
-def _download(url: str, known_hash: str | None, cache_dir: Path | None) -> Path:
-    """Download and cache a GeoNames file using pooch."""
-    import pooch
-
-    kwargs: dict[str, Any] = {"url": url, "known_hash": known_hash}
-    if cache_dir is not None:
-        kwargs["path"] = cache_dir
-
-    path = pooch.retrieve(**kwargs)
-    if isinstance(path, list):
-        path = path[0]
-    return Path(path)
-
-
-def _load_geoname_to_iso2(cache_dir: Path | None) -> dict[str, str]:
-    """Build a geonameId to iso2 mapping from GeoNames countryInfo.txt."""
-    from resolvekit.calibration.adapters.geonames import (
-        _KNOWN_HASHES,
-        COUNTRY_INFO_URL,
-    )
-
-    try:
-        path = _download(
-            COUNTRY_INFO_URL, _KNOWN_HASHES.get(COUNTRY_INFO_URL), cache_dir
-        )
-    except Exception as exc:
-        logger.warning("GeoNames countryInfo.txt download failed: %s", exc)
-        return {}
-
-    mapping: dict[str, str] = {}
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if line.startswith("#") or not line.strip():
-                    continue
-                cols = line.split("\t")
-                if len(cols) > 16:
-                    iso2 = cols[0].strip().lower()
-                    geoname_id = cols[16].strip()
-                    if iso2 and geoname_id:
-                        mapping[geoname_id] = iso2
-    except Exception as exc:
-        logger.warning("GeoNames: error parsing countryInfo.txt: %s", exc)
-    return mapping
 
 
 def _build_iso2_to_entity(db_path: Path) -> dict[str, str]:
@@ -155,100 +111,76 @@ def build_geonames_country_aliases_contribution(
         cache_dir: Directory for pooch caches; defaults to the pooch user
             cache when ``None``.
     """
-    from resolvekit.calibration.adapters.geonames import (
-        _KNOWN_HASHES,
-        GEONAMES_URL,
-    )
-
-    geoname_to_iso2 = _load_geoname_to_iso2(cache_dir)
-    if not geoname_to_iso2:
-        logger.warning(
-            "GeoNames country aliases: countryInfo unavailable; skipping enricher"
-        )
-        return GraphContribution()
-
     iso2_to_entity = _build_iso2_to_entity(db_path)
     if not iso2_to_entity:
         logger.debug("GeoNames country aliases: no country entities in staging DB")
         return GraphContribution()
 
-    country_geoname_ids: set[str] = set(geoname_to_iso2.keys())
+    geoname_to_iso2 = read_country_info(download_geonames(COUNTRY_INFO_URL, cache_dir))
     current = _current_names(db_path)
     normalizer = TextNormalizer()
 
-    try:
-        zip_path = _download(GEONAMES_URL, _KNOWN_HASHES.get(GEONAMES_URL), cache_dir)
-    except Exception as exc:
-        logger.warning(
-            "GeoNames country aliases: alternateNames.zip download failed: %s", exc
-        )
-        return GraphContribution()
+    zip_path = download_geonames(GEONAMES_URL, cache_dir)
 
     name_dicts: list[dict] = []
     seen: set[tuple[str, str, str]] = set()  # (entity_id, value_norm, lang)
 
-    try:
-        with (
-            zipfile.ZipFile(zip_path) as zf,
-            zf.open("alternateNames.txt") as raw,
-        ):
-            text_stream = TextIOWrapper(raw, encoding="utf-8", errors="replace")
-            reader = csv.reader(text_stream, delimiter="\t")
-            for row in reader:
-                if len(row) < 4:
-                    continue
+    with (
+        zipfile.ZipFile(zip_path) as zf,
+        zf.open("alternateNames.txt") as raw,
+    ):
+        text_stream = TextIOWrapper(raw, encoding="utf-8", errors="replace")
+        reader = csv.reader(text_stream, delimiter="\t")
+        for row in reader:
+            if len(row) < 4:
+                continue
 
-                isolanguage = row[2].strip()
-                if not isolanguage:
-                    continue
-                if isolanguage in _SKIP_ISOLANGUAGES:
-                    continue
-                if isolanguage not in _TARGET_LANGUAGES:
-                    continue
+            isolanguage = row[2].strip()
+            if not isolanguage:
+                continue
+            if isolanguage in _SKIP_ISOLANGUAGES:
+                continue
+            if isolanguage not in _TARGET_LANGUAGES:
+                continue
 
-                geoname_id = row[1].strip()
-                if geoname_id not in country_geoname_ids:
-                    continue
+            geoname_id = row[1].strip()
+            if geoname_id not in geoname_to_iso2:
+                continue
 
-                alt_name = row[3].strip()
-                if not alt_name or len(alt_name) < 2:
-                    continue
+            alt_name = row[3].strip()
+            if not alt_name or len(alt_name) < 2:
+                continue
 
-                iso2 = geoname_to_iso2.get(geoname_id)
-                if not iso2:
-                    continue
-                entity_id = iso2_to_entity.get(iso2)
-                if not entity_id:
-                    continue
+            entity_id = iso2_to_entity.get(geoname_to_iso2[geoname_id])
+            if not entity_id:
+                continue
 
-                value_norm = normalizer.normalize(alt_name)
-                if not value_norm:
-                    continue
+            value_norm = normalizer.normalize(alt_name)
+            if not value_norm:
+                continue
 
-                key = (entity_id, value_norm, isolanguage)
-                if key in seen:
-                    continue
+            key = (entity_id, value_norm, isolanguage)
+            if key in seen:
+                continue
 
-                # Skip if already in the staging DB
-                existing = current.get((entity_id, isolanguage), set())
-                if value_norm in existing:
-                    continue
+            # Skip if already in the staging DB
+            existing = current.get((entity_id, isolanguage), set())
+            if value_norm in existing:
+                continue
 
-                seen.add(key)
-                script = _LANG_SCRIPT.get(isolanguage, "")
-                name_dicts.append(
-                    {
-                        "entity_id": entity_id,
-                        "name_kind": "alias",
-                        "value": alt_name,
-                        "value_norm": value_norm,
-                        "lang": isolanguage,
-                        "script": script,
-                        "is_preferred": 0,
-                    }
-                )
-    except Exception as exc:
-        logger.warning("GeoNames country aliases: error processing zip: %s", exc)
+            seen.add(key)
+            script = _LANG_SCRIPT.get(isolanguage, "")
+            name_dicts.append(
+                {
+                    "entity_id": entity_id,
+                    "name_kind": "alias",
+                    "value": alt_name,
+                    "value_norm": value_norm,
+                    "lang": isolanguage,
+                    "script": script,
+                    "is_preferred": 0,
+                }
+            )
 
     logger.info("GeoNames country aliases: prepared %d new name rows", len(name_dicts))
     return GraphContribution(names=name_dicts)

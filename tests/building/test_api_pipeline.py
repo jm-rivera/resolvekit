@@ -2048,6 +2048,25 @@ def test_inplace_rebuild_preserves_stamped_data_version(
     )
 
 
+def test_unreadable_pack_metadata_stops_the_build(monkeypatch, tmp_path: Path) -> None:
+    """A rebuild must not replace a data_version it cannot read with the default."""
+    patch_adapters(
+        monkeypatch, {"geo": StaticAdapter(domain="geo", entities=make_geo_entities())}
+    )
+    options = make_options(tmp_path)
+    recipe = ModuleRecipe(
+        module_id="geo.countries", domain="geo", include_symspell=False
+    )
+    meta_path = options.datapacks_root / "geo" / "countries" / "metadata.json"
+    meta_path.parent.mkdir(parents=True)
+    meta_path.write_text("{", encoding="utf-8")
+
+    outcome = build(BuildPlan(recipes=[recipe], options=options))
+
+    assert outcome.status.value == "failed"
+    assert meta_path.read_text(encoding="utf-8") == "{"
+
+
 # ---------------------------------------------------------------------------
 # Finding 5 — resume after package stage reloads release_candidates
 # ---------------------------------------------------------------------------
@@ -2160,6 +2179,50 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     assert len(all_releases) >= 1, (
         "At least one module must be in the ledger after a partial failure"
     )
+
+
+@pytest.mark.parametrize("module_id", ["geo.admin1", "org.igos"])
+def test_release_data_writes_nothing_when_an_artifact_is_missing(
+    monkeypatch, tmp_path: Path, module_id: str
+) -> None:
+    from scripts.release import release_data
+
+    patch_adapters(
+        monkeypatch,
+        {
+            "geo": StaticAdapter(domain="geo", entities=make_geo_entities()),
+            "org": StaticAdapter(domain="org", entities=make_org_entities()),
+        },
+    )
+    options = make_options(tmp_path)
+    plan = BuildPlan(
+        recipes=[
+            ModuleRecipe(module_id=each, domain=domain, include_symspell=False)
+            for each, domain in (
+                ("geo.countries", "geo"),
+                ("geo.admin1", "geo"),
+                ("org.igos", "org"),
+            )
+        ],
+        options=options,
+    )
+    assert build(plan).status.value == "success"
+
+    monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
+    monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
+    monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(release_data, "_release_tag_exists", lambda _tag: False)
+
+    root = options.datapacks_root
+    (root / Path(*module_id.split(".")) / "entities.sqlite").unlink()
+    before = {path: path.read_bytes() for path in root.rglob("metadata.json")}
+    assert len(before) == 3
+
+    with pytest.raises(FileNotFoundError, match=r"entities\.sqlite"):
+        release_data.run("2026.5", dry_run=False)
+
+    assert {path: path.read_bytes() for path in before} == before
+    assert list_releases(options=options) == []
 
 
 def test_release_gzip_has_stable_header(tmp_path: Path) -> None:
