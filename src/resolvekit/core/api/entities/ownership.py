@@ -138,9 +138,9 @@ def incoming_by_target(
     for target_id, packs in scopes.items():
         linked = [target_id, *retired.former_ids(target_id)]
         for pack in packs:
-            found = runner.store_for_domain(pack).bulk_get_reverse_relations(
+            links = runner.store_for_domain(pack).bulk_get_reverse_relations(
                 linked, relation_type, as_of=as_of
             )
-            for source_ids in found.values():
+            for source_ids in links.values():
                 incoming.setdefault(target_id, set()).update(source_ids)
     return incoming

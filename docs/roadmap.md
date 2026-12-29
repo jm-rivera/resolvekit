@@ -21,7 +21,7 @@ Entity data:
 
 - Geo, bundled in the wheel: countries (260 entities), regions, continents, continental unions.
 - Geo, remote on demand: admin1 through admin5 and cities, fetched from the pinned data release.
-- Org, all bundled: providers, lenders, political parties, companies, governments, data sources.
+- Org, all bundled: institutions, channels of delivery, political parties, companies, governments, data sources.
 
 Codes and output:
 

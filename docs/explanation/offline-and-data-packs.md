@@ -148,7 +148,7 @@ After `pip install resolvekit` with no further setup:
 
 - Country resolution — names, codes (ISO 2, ISO 3, numeric), aliases in multiple languages
 - Geographic regions, continents, and continental unions
-- All org modules — companies, governments, lenders, political parties, providers, and data sources
+- All org modules — companies, governments, institutions, channels of delivery, political parties, and data sources
 
 Admin-level resolution (provinces, districts, cities) requires the corresponding remote modules.
 

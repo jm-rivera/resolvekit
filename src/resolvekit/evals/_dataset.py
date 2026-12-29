@@ -206,13 +206,13 @@ class Dataset:
     def _evaluate(self, resolver: Resolver, replies: SharedReplies) -> Report:
         @cache
         def entity_exists(expected: Resolved) -> bool:
-            if expected.pack_id not in resolver._runner.available_packs:
-                return False
-            entity = resolver._code_lookup.get_entity(
-                expected.pack_id, expected.entity_id
+            return (
+                expected.pack_id in resolver._runner.available_packs
+                and resolver._code_lookup.get_entity(
+                    expected.pack_id, expected.entity_id
+                )
+                is not None
             )
-            # The lookup follows a retired ID to its replacement.
-            return entity is not None and entity.entity_id == expected.entity_id
 
         resolver_id, issue = _fingerprint(resolver)
         asked = ask_matchers(resolver, self.cases, replies)

@@ -180,7 +180,7 @@ def test_parse_finds_whole_names_of_institutions() -> None:
 
     text = (
         "The European Union funds the African Development Bank (AfDB)"
-        " and the Caribbean Community."
+        " and the\nCaribbean Community."
     )
     with Resolver.auto(warm=False) as resolver:
         found = [(e.surface, e.entity_id) for e in resolver.parse(text)]

@@ -22,6 +22,7 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 from __future__ import annotations
 
 import math
+import re
 import time
 import warnings
 from bisect import bisect_left, bisect_right
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import ParsePolicy
 
 _PACKAGE = str(Path(__file__).parents[2])
+_ARTICLE = re.compile(r"the\s+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -316,8 +318,8 @@ def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
     """
 
     def order(hit: _RawHit) -> tuple[int, int, int]:
-        article = hit.surface[:4].casefold() == "the "
-        return hit.start + 4 * article, -hit.end, hit.start
+        article = _ARTICLE.match(hit.surface)
+        return hit.start + (article.end() if article else 0), -hit.end, hit.start
 
     end = 0
     for hit in sorted(hits, key=order):

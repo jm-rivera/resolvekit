@@ -130,6 +130,10 @@ class LoadedGroups:
             self._containers[reference] = found
         return found
 
+    def current_id(self, reference: str) -> str:
+        """Return the ID that replaced a retired one, or else the reference."""
+        return self._retired.replacement_of(reference) or reference
+
     def _find_container(self, reference: str) -> Container:
         if types := self._types({reference}):
             return self._entity_container(reference, types[reference])
@@ -181,7 +185,7 @@ class LoadedGroups:
     def _own_places(self) -> frozenset[str]:
         """The IDs to which a ``contained_in`` link in the user's own data points."""
         return frozenset(
-            self._retired.replacement_of(link.target_id) or link.target_id
+            self.current_id(link.target_id)
             for store in self._stores.values()
             for _, link in store.user_relations("contained_in")
         )
