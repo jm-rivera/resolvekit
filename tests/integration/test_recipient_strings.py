@@ -73,7 +73,6 @@ def test_na_stays_unmatched(auto: Resolver) -> None:
 
 @pytest.mark.parametrize("text", ["CONGO (DEMOCRATIC REP.)", "Grants to %s in 2022"])
 def test_parse_links_the_whole_congo_name(auto: Resolver, text: str) -> None:
-    pytest.importorskip("ahocorasick_rs")
     name = "CONGO (DEMOCRATIC REP.)"
     text = text.replace("%s", name)
     (entity,) = auto.parse(text).entities

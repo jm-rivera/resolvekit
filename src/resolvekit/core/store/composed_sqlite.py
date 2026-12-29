@@ -36,7 +36,7 @@ from resolvekit.shared.build.schema import SCHEMA_SQL
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "5"
+CACHE_FORMAT_VERSION = "6"
 
 # Sub-directory inside the resolvekit cache dir for composed DBs.
 _COMPOSED_SUBDIR = "composed"
@@ -324,6 +324,8 @@ def _build_composed_db(
         for sql in indexes:
             conn.execute(sql)
         conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+        # A rebuild leaves the index in several parts, and each search reads them all.
+        conn.execute("INSERT INTO names_fts(names_fts) VALUES('optimize')")
         conn.commit()
         systems = conn.execute("SELECT DISTINCT system FROM codes ORDER BY system")
         return db_path, [system for (system,) in systems]
@@ -593,7 +595,8 @@ def compose_base_module_store(
 def _create_tables(conn: sqlite3.Connection) -> list[str]:
     """Create the tables without indexes, and return the SQL to create those.
 
-    The tables are those of the packs, except that codes are stored in the primary
+    The tables are those of the packs, except that the full-text index also indexes
+    prefixes of one and two characters, and codes are stored in the primary
     key instead of beside it. Creating an index over all rows is faster than
     updating it for every row.
     """
@@ -609,6 +612,12 @@ def _create_tables(conn: sqlite3.Connection) -> list[str]:
     ).fetchone()
     conn.execute("DROP TABLE codes")
     conn.execute(f"{codes_sql} WITHOUT ROWID")
+    (fts_sql,) = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'names_fts'"
+    ).fetchone()
+    conn.execute("DROP TABLE names_fts")
+    # Without it, a query such as "large m"* reads every term that starts with "m".
+    conn.execute(f"{fts_sql.rstrip().removesuffix(')')}, prefix='1 2')")
     kept = [sql for name, sql in indexes if name not in _OMITTED_INDEXES]
     return [*kept, _CODES_INDEX_SQL]
 

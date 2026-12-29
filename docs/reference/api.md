@@ -306,7 +306,7 @@ Look up a fully hydrated [`EntityRecord`](#entityrecord) by name, entity ID, or 
 | `**code_kwargs` | Any other code system by name (e.g. `wikidata="Q30"`). |
 | `domain` | Domain filter. |
 
-Pass exactly one lookup — `text_or_id` or one code kwarg. Passing two code kwargs raises `ValueError`.
+Pass exactly one lookup: `text_or_id` or one code kwarg. Passing both, or two code kwargs, raises `ValueError`. A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`.
 
 **Returns** [`EntityRecord`](#entityrecord) or `None`.
 
@@ -752,9 +752,6 @@ rk.parse(
 
 Extract and link every pack-known entity mention in free text, returning character offsets and a confidence score for each span. Detection is dictionary-first over the loaded packs.
 
-!!! warning "Heads up"
-    Requires the `[parsing]` extra: `pip install 'resolvekit[parsing]'`. Without it, calling `parse()` raises `ImportError`.
-
 **Parameters**
 
 | Name | Meaning |
@@ -770,12 +767,10 @@ Extract and link every pack-known entity mention in free text, returning charact
 
 **Returns** [`ParseResult`](#parseresult).
 
-**Raises** `ImportError` when the `[parsing]` extra is not installed.
-
 **Example**
 
 ```python
-import resolvekit as rk   # pip install 'resolvekit[parsing]'
+import resolvekit as rk
 
 result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and the United States.")
 for e in result:
@@ -813,9 +808,6 @@ rk.parse_bulk(
 
 Extract entities from a collection of text strings. Each `ParsedEntity` carries a `row_idx` field identifying its source row.
 
-!!! warning "Heads up"
-    Requires the `[parsing]` extra: `pip install 'resolvekit[parsing]'`. Without it, raises `ImportError`.
-
 **Parameters**
 
 | Name | Meaning |
@@ -833,13 +825,12 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 
 **Raises**
 
-- **`ImportError`** — When the `[parsing]` extra is not installed.
 - **`TypeError`** — When `values` is not a `list`, `tuple`, `pd.Series`, or `pl.Series`.
 
 **Example**
 
 ```python
-import resolvekit as rk   # pip install 'resolvekit[parsing]'
+import resolvekit as rk
 
 df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
@@ -1138,7 +1129,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Per-status counts: `total`, `resolved`, `ambiguous`, `no_match`, `error`. |
 | `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
@@ -1306,7 +1297,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `RESOLVED` | `"resolved"` | A single entity matched with sufficient confidence. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
-| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. |
+| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. |
 
 ---
 
@@ -1557,6 +1548,66 @@ All of the above are also available via `resolvekit.errors`. The full catalogue 
 
 Base class for all resolvekit errors. Carries an optional `.hint` attribute (a `str | None`) surfaced as a PEP 678 `__notes__` entry — it appears in tracebacks automatically.
 
+`except ResolverError` also catches every data pack error (`DataPackError` and its subclasses) and the errors of `resolvekit.evals`. Errors keep their message, hint and attributes when they are pickled, for example between `multiprocessing` workers, or copied.
+
+### Error codes { #error-codes }
+
+Each public error class has a `code`, a string that does not change with the message. Use it in logs or API responses.
+
+```python
+try:
+    rk.resolve("Germany", to="ISO3")
+except ResolverError as e:
+    print(e.code)  # unknown_code_system
+```
+
+A subclass that does not set its own `code` has its parent's.
+
+| Class in `resolvekit.errors` | `code` |
+|---|---|
+| `ResolverError` | `resolver_error` |
+| `AmbiguousGroupError` | `ambiguous_group` |
+| `AmbiguousLinkError` | `ambiguous_link` |
+| `AmbiguousResolutionError` | `ambiguous_resolution` |
+| `BundleError` | `bundle_error` |
+| `CrosswalkError` | `crosswalk_error` |
+| `DataModuleNotFoundError` | `data_module_not_found` |
+| `DataPackError` | `datapack_error` |
+| `DataPackNormalizerVersionError` | `datapack_normalizer_version` |
+| `DataPackNotAvailableError` | `datapack_not_available` |
+| `DataPackRuntimeVersionError` | `datapack_runtime_version` |
+| `EntityNotFoundError` | `entity_not_found` |
+| `ExplainNotAvailableError` | `explain_not_available` |
+| `FingerprintError` | `fingerprint_error` |
+| `GroupCoverageError` | `group_coverage` |
+| `GroupNotFoundError` | `group_not_found` |
+| `IncompatibleFeatureSchemaError` | `incompatible_feature_schema` |
+| `IncompatibleVersionError` | `incompatible_version` |
+| `InvalidKeyError` | `invalid_key` |
+| `LinkError` | `link_error` |
+| `MissingModuleDependencyError` | `missing_module_dependency` |
+| `ModuleConflictError` | `module_conflict` |
+| `ModuleRegistryError` | `module_registry_error` |
+| `NoModulesInstalledError` | `no_modules_installed` |
+| `OutputMissingError` | `output_missing` |
+| `OverlayConstraintError` | `overlay_constraint` |
+| `RegistryError` | `registry_error` |
+| `ResolutionError` | `resolution_error` |
+| `UnknownCodeSystemError` | `unknown_code_system` |
+| `UnknownContextKeyError` | `unknown_context_key` |
+| `UnknownDomainError` | `unknown_domain` |
+| `UnknownGroupSourceError` | `unknown_group_source` |
+| `UnknownOutputError` | `unknown_output` |
+| `UnsupportedStoreError` | `unsupported_store` |
+
+| Class in `resolvekit.evals` | `code` |
+|---|---|
+| `EvaluationError` | `evaluation_error` |
+| `IncompleteEvidenceError` | `incomplete_evidence` |
+| `QualityError` | `quality_failure` |
+
+`BuildExecutionError` in `resolvekit.builder.pipeline` has the code `build_execution_error`.
+
 ### `ResolutionError(ResolverError)` { #resolutionerror }
 
 A resolution attempt did not produce a usable result.
@@ -1644,11 +1695,11 @@ from resolvekit import UnknownOutputError  # or: from resolvekit.errors import U
 | `.token` | `str` | The unrecognised token. |
 | `.available` | `list[str]` | Code and pivot names available in the relevant scope. |
 
-Carries `.hint` with difflib did-you-mean suggestions.
+Carries `.hint` with difflib did-you-mean suggestions, which ignore letter case: `"ISO3"` suggests `iso3`.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when a single per-call `to=` names a code system or attribute that nothing loaded has, and when `EntityRecord.to(system)` names one that the entity lacks. The `to=` of [`Group`](#group-class) methods, `related()` and `within()` takes code systems and names only, so an attribute raises this error there too.
+Raised when a single per-call `to=` names a code system or attribute that nothing loaded has, when `EntityRecord.to(system)` names one that the entity lacks, and when `from_system=` or an `entity()` code kwarg names a code system that no loaded pack carries. The `to=` of [`Group`](#group-class) methods, `related()` and `within()` takes code systems and names only, so an attribute raises this error there too.
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError
@@ -1659,7 +1710,7 @@ from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors impo
 | `.system` | `str` | The requested code system name. |
 | `.available` | `list[str]` | Code system, attribute and pivot names available in the relevant scope. |
 
-Carries `.hint` with difflib did-you-mean suggestions.
+Carries `.hint` with difflib did-you-mean suggestions, which ignore letter case: `"ISO3"` suggests `iso3`.
 
 ### `OutputMissingError(ResolverError)` { #outputmissingerror }
 

@@ -476,7 +476,8 @@ Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` look
 
 **Raises**
 
-- **`ValueError`** — When more than one code-system kwarg is provided.
+- **`ValueError`** — When more than one code-system kwarg is provided, or both `text_or_id` and a code kwarg.
+- **`UnknownCodeSystemError`** — When no loaded pack has the code system of the kwarg. A code that matches nothing returns `None`.
 - **`AmbiguousResolutionError`** — When the lookup matches multiple entities.
 - **`RuntimeError`** — When the resolver has been closed.
 

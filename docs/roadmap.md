@@ -14,7 +14,7 @@ Resolution and lookup:
 - `bulk()` — vectorized batch resolution over list, pandas Series, polars Series, ndarray, or dict, with deduplication and per-row error/ambiguity policies.
 - `snap()` — closest match against a caller-supplied candidate list with a confidence floor.
 - `entity()` — direct lookup by free text, entity ID, or explicit code (iso2, iso3, numeric, dcid, and arbitrary code kwargs).
-- `parse()` / `parse_bulk()` — entity-mention extraction from free text via Aho-Corasick, with offsets and per-span resolution (`resolvekit[parsing]`).
+- `parse()` / `parse_bulk()` — entity-mention extraction from free text via a dictionary pass, with offsets and per-span resolution.
 - `Resolver.suggest()` — typo-tolerant typeahead returning ranked suggestions with match class and highlight ranges; fuzzy mode auto-enables on the bundled tiers.
 
 Entity data:

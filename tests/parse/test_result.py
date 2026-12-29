@@ -1,7 +1,7 @@
 """Tests for ParsedEntity / ParseResult / DroppedSpan result types.
 
-All fixtures are constructed directly — no engine, no ahocorasick_rs,
-no Resolver needed.  Pandas-dependent tests are gated via
+All fixtures are constructed directly — no engine, no Resolver
+needed.  Pandas-dependent tests are gated via
 ``pytest.importorskip("pandas")``.
 """
 

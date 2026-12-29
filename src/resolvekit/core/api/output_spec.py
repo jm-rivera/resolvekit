@@ -155,14 +155,9 @@ def compile_output_spec(
             if raw not in known_systems and raw not in (
                 attributes := known_attributes()
             ):
-                available = sorted(known_systems | attributes | KNOWN_PIVOTS)
-                suggestions = difflib.get_close_matches(raw, available, n=3, cutoff=0.6)
-                hint = (
-                    f"did you mean: {suggestions}; available: {available}"
-                    if suggestions
-                    else f"available: {available}"
+                raise UnknownOutputError(
+                    raw, sorted(known_systems | attributes | KNOWN_PIVOTS)
                 )
-                raise UnknownOutputError(raw, available, hint=hint)
             targets.append(OutputTarget(raw=raw, kind="code"))
 
     return OutputSpec(chain=tuple(targets), on_missing=policy)

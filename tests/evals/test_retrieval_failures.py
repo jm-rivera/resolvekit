@@ -100,6 +100,16 @@ def test_interrupted_fts_preserves_visible_result_and_blocks_strict_gate(
         report.assert_passed()
 
 
+def test_interrupted_fts_in_one_domain_keeps_the_answer_of_another(monkeypatch):
+    expected = Resolved(pack_id="geo", entity_id="country/BFA")
+    checks = Dataset(cases=[Case("Burkina Faso", expected=expected, id="partial")])
+    with Resolver.auto(warm=False) as resolver:
+        _interrupt_fts(resolver._runner.store_for_domain("org"), monkeypatch)
+        row = checks.evaluate(resolver).rows[0]
+    assert row.observed.identity == expected
+    assert row.observed.pack_failures == (("org", ("store_error",)),)
+
+
 def test_geo_spelling_lookup_errors_remain_visible_to_the_gate(monkeypatch):
     checks = Dataset(cases=[Case("Weather balloon", expected=NoMatch(), id="spelling")])
     with Resolver.from_modules(
