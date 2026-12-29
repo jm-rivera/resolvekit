@@ -108,7 +108,7 @@ resolver.close()
 | `"datapacks"` | Supply `datapack_paths` and an optional `domains` filter. Relative paths start from the working directory. |
 | `"records"` | Supply a `RecordSource` and bind its named table through `inputs=`. |
 
-Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer`, `sqlite_tuning`, or `sentinel_blocklist` to `Resolver.from_spec()` in Python.
+Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
 `inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `ValueError` if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
@@ -172,6 +172,8 @@ r = Resolver.auto(sentinel_blocklist=blocklist)
 ```
 
 Disable entirely with `sentinel_blocklist=None`.
+
+Recipes, bundles and `fingerprint()` include the blocklist.
 
 ---
 
