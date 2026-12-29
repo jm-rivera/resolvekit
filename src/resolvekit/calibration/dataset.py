@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.engine.interfaces import ResolverBackend
+    from resolvekit.core.engine.runner import PipelineRunner
     from resolvekit.core.model import Query, ResolutionContext
     from resolvekit.core.store.interface import EntityStore
 
@@ -54,7 +55,7 @@ def load_examples_jsonl(path: str | Path) -> list[LabeledExample]:
 
 def _domain_backend(
     resolver: Resolver, domain: str
-) -> tuple[ResolverBackend, EntityStore]:
+) -> tuple[PipelineRunner | ResolverBackend, EntityStore]:
     """Return the runner and the store that hold *domain*."""
     from resolvekit.core.engine.multi_runner import MultiPackRunner
 
@@ -66,7 +67,7 @@ def _domain_backend(
 
 
 def _describe_failure(
-    runner: ResolverBackend, query: Query, context: ResolutionContext
+    runner: PipelineRunner | ResolverBackend, query: Query, context: ResolutionContext
 ) -> str:
     """Repeat a failed resolution with a trace and return the errors it caught."""
     from resolvekit.core.explain import EventType, MemoryTraceSink

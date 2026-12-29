@@ -117,6 +117,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
 - `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
+- The lookup methods, `resolve()`, `suggest_prefix()` and `close()` of `resolvekit.core.engine.PipelineRunner`. It is the pipeline of one pack and no longer works as `Resolver(runner=...)`. Use `MultiPackRunner`, also for one pack.
 
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 

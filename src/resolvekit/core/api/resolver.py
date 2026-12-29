@@ -132,7 +132,6 @@ from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.engine import (
     MultiPackRunner,
     PipelineResult,
-    PipelineRunner,
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
@@ -646,7 +645,7 @@ class Resolver:
         Blocks until every source's internal index (e.g. the SymSpell
         dictionary and the accented place names) has been built.  Safe to call concurrently with the
         background warm-up thread started by ``__init__``: the built-in
-        runners lock each source's build, and calls to any other backend's
+        runner locks each source's build, and calls to any other backend's
         ``warm()`` run one at a time.  Useful for servers and batch
         jobs that want to ensure full performance before handling the first
         real request.
@@ -660,12 +659,9 @@ class Resolver:
             self._warm_runner(runner_warm)
 
     def _warm_runner(self, runner_warm: Callable[[], None]) -> None:
-        # The built-in runners lock per source, so an explicit warm() can overtake
+        # The built-in runner locks per source, so an explicit warm() can overtake
         # the background one. Other backends never get overlapping calls.
-        overlaps = getattr(runner_warm, "__func__", None) in (
-            MultiPackRunner.warm,
-            PipelineRunner.warm,
-        )
+        overlaps = getattr(runner_warm, "__func__", None) is MultiPackRunner.warm
         with Operation(self), nullcontext() if overlaps else self._warm_lock:
             runner_warm()
 
