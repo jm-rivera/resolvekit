@@ -101,7 +101,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Code and alias precedence.** Bundled organization aliases no longer make country codes ambiguous. `resolve("AUS")`, `"CAF"`, `"NCL"`, `"EC"`, `"TL"` and `"AC"` resolve to the country again when organization modules are loaded. An alias from your own data (`from_records`, BYOD datapacks, third-party modules, `augment`) that equals a code still makes the result ambiguous. Codes in `fec:party`, `wb:ids:counterpart` and `elstat` from your own data match bare text, and the bundled rows still need an explicit system. A numeric OECD agency alias resolves when the caller's country or parent context names its donor. When exactly one organization candidate matches a name or code exactly and every rival came only from full-text or fuzzy search, the exact match wins. `"IsDB"`, `"AfDB"`, `"ADB"`, `"IDB"`, `"WHO"` and `"EIB"` resolve to the institution instead of tying with funds named after it, and `"IsDB"` and `"Islamic Development Bank"` resolve to the same record. A national OECD agency wins this way only when the country or parent context names its donor, so `"government"` alone stays ambiguous. Hyphenated place names such as Ha-Noi resolve like their spaced forms, and list-valued alias cells read from Parquet split into separate aliases.
 
-**Changed behaviour.** The default resolver, `Resolver.auto()`, `Resolver.from_modules()` without `module_ids` and `ResolverSpec(source="auto")` load only the modules whose data ships with an installed package, including packages other than resolvekit. They used to add every downloaded module, so two machines with the same packages could give different answers. Load downloaded data by name, with `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`, and use `rk.override()` to apply that resolver to module-level functions. `auto_download=True` downloads a module only when a resolver names it. An installed overlay on a module that is downloaded also loads only by name. If the cache holds a named module only as another data release, `DataPackNotAvailableError` says so, and its new attribute `other_release_module_ids` lists the module. `rk.configure()` no longer closes the default resolver that it replaces: a resolver, view or group obtained from it keeps working, and its connections close as soon as nothing uses it. A result needs its resolver to be alive for `explain()`, and for shortcuts such as `iso3` when its `entity` is not populated. `rk.reset()` still closes it.
+**Changed behaviour.** The default resolver, `Resolver.auto()`, `Resolver.from_modules()` without `module_ids` and `ResolverSpec(sources=[Modules()])` load only the modules whose data ships with an installed package, including packages other than resolvekit. They used to add every downloaded module, so two machines with the same packages could give different answers. Load downloaded data by name, with `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`, and use `rk.override()` to apply that resolver to module-level functions. `auto_download=True` downloads a module only when a resolver names it. An installed overlay on a module that is downloaded also loads only by name. If the cache holds a named module only as another data release, `DataPackNotAvailableError` says so, and its new attribute `other_release_module_ids` lists the module. `rk.configure()` no longer closes the default resolver that it replaces: a resolver, view or group obtained from it keeps working, and its connections close as soon as nothing uses it. A result needs its resolver to be alive for `explain()`, and for shortcuts such as `iso3` when its `entity` is not populated. `rk.reset()` still closes it.
 
 **Organization names.** `Resolver.auto()` and other resolvers with several domains now find a name that any domain holds exactly. Names such as `"ECOWAS"`, `"Bank of Thailand"` and `"DANONE"` used to return no match, and `"UNIDIR"` returned the United States. Your own organization data loaded beside `geo.countries` is found by every name and alias, including short ones such as `"ec"`. Lowercase words such as "in" and "no" still do not match bundled abbreviations. A name shared by several records returns an ambiguous result, so `"CIRAD"` no longer resolves to a geographic record. Ambiguous results list exact matches before weaker ones. A country name that an aid agency also reports under, such as `"Malta"` or `"Türkiye"`, resolves to the country and lists the agency after it. A multilateral agency's alias that equals a country code, such as `"CAF"`, is listed the same way. Names stored with punctuation, such as `"Amazon.com, Inc."`, now match exactly. The data source records `dc/s/UnitedNationsUn` and `c/s/2` are removed, because `groups/UN` and `groups/OECD.DAC` already hold the United Nations and the OECD Development Assistance Committee.
 
@@ -292,7 +292,35 @@ Pass `strict=True` to raise `BundleError` instead.
 
 **Added.** `Resolver.from_records(rows, name="title", id="code", domain="currency")` and `RecordSource(..., domain="currency")` accept any domain name made of letters, digits, `-` and `_` that starts with a letter or digit. Results, `domain=`, `ForDomain`, entity types, snapshots and bundles use that name. Names other than `geo`, `org` and `custom` used to raise an error. They get the matching rules of `custom`.
 
-**Changed behaviour.** `from_datapacks()`, `from_modules()` and `auto()` load data of a domain that has no registered pack, with the matching rules of `custom`. Such data used to be left out, or raised `ValueError` when there was no other. Pass `domains=[...]` to leave it out. `from_records()` now checks `domain=` when `namespace=` is given too.
+**Changed behaviour.** `from_datapacks()`, `from_modules()` and `auto()` load data of a domain that has no registered pack, with the matching rules of `custom`. Such data used to be left out, or raised `ValueError` when there was no other. Leave out its module or path to leave it out. `from_records()` now checks `domain=` when `namespace=` is given too.
+
+**Changed behaviour.** A recipe lists its data in `sources`, and one resolver holds all of it. A table of your own can now stand beside the bundled modules:
+
+```python
+ResolverSpec(
+    sources=[
+        Modules("geo.countries"),
+        RecordSource("projects", name="title", id="code", domain="projects"),
+    ]
+)
+```
+
+`Modules` and `Datapacks` are new in `resolvekit.specs`. The fields `source`, `module_ids`, `datapack_paths`, `records` and `domains` of `ResolverSpec` are removed, and using one raises an error that names its replacement. Save your recipes again, because JSON with the old fields does not open.
+
+| Before | After |
+| --- | --- |
+| `source="auto"` | `sources=[Modules()]` |
+| `source="lite"` | `sources=[Modules(["geo.countries", "geo.regions", "geo.continents", "geo.continental_unions"])]` |
+| `module_ids=["geo.countries"]` | `sources=[Modules("geo.countries")]` |
+| `datapack_paths=[path]` | `sources=[Datapacks([path])]` |
+| `records=RecordSource(...)` | `sources=[RecordSource(...)]` |
+| `domains=["geo"]` | List only the wanted modules, datapacks and tables |
+
+Tables in one recipe need distinct input names and namespaces. `Resolver.from_spec()` on a subclass opens a recipe through `from_datapacks()`, and no longer calls an overridden `auto()`, `lite()`, `from_modules()` or `from_records()`.
+
+**Removed.** The `domains=` argument of `Resolver.from_modules()` and `Resolver.from_datapacks()`. List only the wanted modules or paths. `Resolver.auto(domains=[...])` stays.
+
+**Changed behaviour.** `available_entity_types()` returns the types in your own records and datapacks, such as `"depot"`, and not only their domain. It raises `ResolverClosedError` after `close()`. One table of your own used to turn off the full types and the warnings for the bundled modules too. A type in `entity_types`, `prefer_types=` or `PreferTypes` that no loaded record has now gives a warning with your own data too.
 
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
 

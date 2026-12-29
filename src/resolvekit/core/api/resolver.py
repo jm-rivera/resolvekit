@@ -827,14 +827,17 @@ class Resolver:
         :func:`resolvekit.modules` reports — so callers can feed the result
         straight into a refinement query.
 
-        Resolvers built from the bundled catalog (``lite()``, ``auto()``,
-        ``from_modules()``) report full types from the module manifest. A
-        resolver built from raw datapack paths that are absent from the
-        manifest falls back to the coarse domain prefixes the runner declares
-        (e.g. ``"geo"``).
+        The types of installed modules come from the module manifest. If the
+        resolver holds other data, such as your own records, the types are read
+        from the loaded records. A resolver built from your own runner gives the
+        prefixes that the runner declares.
+
+        Raises:
+            ResolverClosedError: If the resolver has been closed.
         """
-        full = self._full_entity_types
-        return full if full is not None else self._runner.available_entity_types
+        with Operation(self):
+            full = self._full_entity_types
+            return full if full is not None else self._runner.available_entity_types
 
     def _match_rules(
         self, min_tier: MinTier | None, prefer_types: TypePreference
@@ -894,10 +897,7 @@ class Resolver:
             for kind in context.entity_types
             if ("entity_types", kind) not in checked
         }
-        if kinds and (known := self._full_entity_types) is not None:
-            if self._loaded_overlays:
-                # augment() gives a new entity its domain as the type.
-                known |= self._loaded_modules.keys()
+        if kinds and (known := self._known_types()) is not None:
             warn_unknown_types(
                 self._unmatchable_types(frozenset(kinds), known),
                 available=known,
@@ -1088,33 +1088,32 @@ class Resolver:
         return self._compiled.preferred_types
 
     def _warn_unknown_types(self, kinds: Collection[str], name: str) -> None:
-        if kinds and (known := self._full_entity_types) is not None:
+        if kinds and (known := self._known_types()) is not None:
             warn_unknown_types(kinds, available=known, argument=name)
+
+    def _known_types(self) -> frozenset[str] | None:
+        """The entity types to check a call against, or None if they are unknown."""
+        try:
+            return self._full_entity_types
+        except sqlite3.Error:
+            return None  # The lookup reports a failing store.
 
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
-        """Map every loaded module to its manifest entity types.
-
-        Returns ``None`` when any loaded module is missing from the manifest
-        (e.g. raw ``from_datapacks`` paths), signalling the caller to fall back
-        to the runner's coarse prefixes rather than report mixed granularity.
-        """
+        """The entity types in the loaded data. None for an injected runner."""
         from resolvekit.core.api.modules import modules as _list_modules
 
-        loaded_ids = {
-            module.metadata.module_id
-            for modules in self._loaded_modules.values()
-            for module in modules
+        if not self._readers:
+            return None
+        loaded_ids = {pack.module_id for pack in self._selection.packs}
+        by_id = {
+            info.module_id: info.entity_types
+            for info in _list_modules()
+            if info.entity_types
         }
-        if not loaded_ids:
-            return None
-        by_id = {info.module_id: info.entity_types for info in _list_modules()}
-        if not loaded_ids <= by_id.keys():
-            return None
-        types: set[str] = set()
-        for module_id in loaded_ids:
-            types.update(by_id[module_id])
-        return frozenset(types) if types else None
+        if loaded_ids <= by_id.keys():
+            return frozenset(kind for key in loaded_ids for kind in by_id[key])
+        return frozenset().union(*(reader.entity_types() for reader in self._readers))
 
     def code_systems(self) -> frozenset[str]:
         """Return all code system names known to loaded packs."""
@@ -1573,13 +1572,16 @@ class Resolver:
     ) -> "Resolver | dict[str, AugmentResult]":
         """Open a resolver from validated configuration or a mapping.
 
-        ``inputs`` supplies named tables for a record source or ordered overlays.
+        ``inputs`` supplies the table of each record source and overlay, by name.
         ``matchers`` supplies the custom matchers that the recipe names, because a
         recipe does not hold their functions.
         ``trace`` and ``sentinel_blocklist`` override the spec's settings when
         supplied. ``sentinel_blocklist=None`` disables the blocklist. Pass a custom
         ``normalizer`` or ``sqlite_tuning`` here, because a recipe holds neither.
-        The returned resolver owns its stores and supports context management.
+        The returned resolver owns its stores and supports context management. A
+        recipe without overlays opens through ``from_datapacks()``, so a subclass
+        that overrides ``auto()``, ``from_modules()`` or ``from_records()`` does not
+        change how a recipe opens.
 
         ``return_report=True`` returns an :class:`AugmentResult` for each overlay,
         by input name. All of them hold the same opened resolver.
@@ -1592,10 +1594,12 @@ class Resolver:
             ValueError: If ``return_report`` is set and the recipe has no overlays.
             ValueError: If ``matchers`` does not name the recipe's matchers, or one
                 differs from the saved one in a field.
-            ValueError: If the recipe has overlays and this class overrides the
-                base constructor, ``from_modules``, ``from_datapacks``,
-                ``augment`` or ``store_for_domain``. Open the base and call
-                ``augment()`` for each layer instead.
+            ValueError: If ``inputs`` does not name the recipe's tables.
+            ValueError: If the recipe has overlays and its sources hold several
+                domains.
+            ValueError: If the recipe has overlays and this class overrides
+                ``from_datapacks``, ``augment`` or ``store_for_domain``. Open the
+                base and call ``augment()`` for each layer instead.
         """
         spec = ResolverSpec.model_validate(spec)
         if return_report and not spec.overlays:
@@ -1616,34 +1620,10 @@ class Resolver:
             ),
         )
 
-        def open_base(load_options: _ResolverLoadOptions) -> Resolver:
-            domains = list(spec.domains) if spec.domains is not None else None
-            module_ids = list(spec.module_ids) if spec.module_ids is not None else None
-            match spec.source:
-                case "auto":
-                    return cls.auto(domains=domains, **load_options)
-                case "lite":
-                    return cls.lite(module_ids=module_ids, **load_options)
-                case "modules":
-                    return cls.from_modules(
-                        module_ids=module_ids, domains=domains, **load_options
-                    )
-                case "datapacks":
-                    assert spec.datapack_paths is not None
-                    return cls.from_datapacks(
-                        datapack_paths=list(spec.datapack_paths),
-                        domains=domains,
-                        **load_options,
-                    )
-                case "records":
-                    raise ValueError("A record source requires named inputs")
-
-        if spec.records is None and not spec.overlays and inputs is None:
-            return open_base(options.factory_kwargs())
-        from resolvekit.core.api._spec_inputs import open_with_inputs
+        from resolvekit.core.api._spec_inputs import open_recipe
         from resolvekit.core.byod.result import overlay_report
 
-        resolver, outcomes = open_with_inputs(cls, spec, inputs, options, open_base)
+        resolver, outcomes = open_recipe(cls, spec, inputs, options)
         if not return_report:
             return resolver
         return {
@@ -1652,12 +1632,14 @@ class Resolver:
         }
 
     @classmethod
-    @refuse_arguments(**REMOVED_OPTIONS)
+    @refuse_arguments(
+        **REMOVED_OPTIONS
+        | {"domains": "list only the wanted paths in datapack_paths=[...]"}
+    )
     def from_datapacks(
         cls,
         *,
         datapack_paths: list[str | Path],
-        domains: list[str] | None = None,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1672,7 +1654,6 @@ class Resolver:
 
         Args:
             datapack_paths: Paths to DataPack directories (with metadata.json).
-            domains: Which domain packs to enable (default: all in datapacks).
             trace: Whether to collect trace events. Pass True for an in-memory
                 sink, or a TraceSink instance to use directly.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
@@ -1695,7 +1676,6 @@ class Resolver:
         return _build_resolver_from_paths(
             cls=cls,
             datapack_paths=datapack_paths,
-            packs=domains,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -1708,12 +1688,17 @@ class Resolver:
         )
 
     @classmethod
-    @refuse_arguments(**REMOVED_OPTIONS)
+    @refuse_arguments(
+        **REMOVED_OPTIONS
+        | {
+            "domains": "list only the wanted modules in module_ids=[...], or use "
+            "Resolver.auto(domains=[...])"
+        }
+    )
     def from_modules(
         cls,
         *,
         module_ids: list[str] | None = None,
-        domains: list[str] | None = None,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1740,7 +1725,6 @@ class Resolver:
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
                 ``None`` to load the same modules as ``auto()``.
-            domains: Which domain packs to enable (default: all in modules).
             trace: Whether to collect trace events.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
             max_query_length: Maximum query length before truncation (see
@@ -1764,7 +1748,6 @@ class Resolver:
         return _build_resolver_from_paths(
             cls=cls,
             datapack_paths=list(module_paths.values()),
-            packs=domains,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -3740,7 +3723,9 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
-    @refuse_arguments(**REMOVED_OPTIONS)
+    @refuse_arguments(
+        **REMOVED_OPTIONS | {"domains": "a table has one domain; set it with domain="}
+    )
     def from_records(
         cls,
         data: Any,
@@ -3821,37 +3806,29 @@ class Resolver:
             ValueError: If a code system or attribute has the name of a built-in
                 output that would hide it from ``to=``, such as ``"flag"``.
         """
-        from resolvekit.core.byod.prepare import (
-            cleanup_failed_open,
-            prepare_standalone_pack,
-        )
-        from resolvekit.core.catalogue.opening import finish_open
+        from resolvekit.core.api._spec_inputs import RecordTable, open_sources
 
-        matching = _matching_options(capabilities)
-        outcome = prepare_standalone_pack(
-            data=data,
-            domain=domain,
-            namespace=namespace,
-            name=name,
-            id=id,
-            aliases=aliases,
-            codes=codes,
-            attrs=attrs,
-            entity_type=entity_type,
-            cache=cache,
+        table = RecordTable(
+            data,
+            {
+                "domain": domain,
+                "namespace": namespace,
+                "name": name,
+                "id": id,
+                "aliases": aliases,
+                "codes": codes,
+                "attrs": attrs,
+                "entity_type": entity_type,
+                "cache": cache,
+            },
         )
-
-        with cleanup_failed_open(outcome.pack_dir, cache=cache):
-            # A failed open must be able to delete private files immediately.
-            resolver = cls.from_datapacks(
-                datapack_paths=[outcome.pack_dir],
-                domains=[domain],
-                warm=False,
-                **matching,
-                **resolver_kwargs,
-            )
-            directories = () if cache else (SharedDirectory(outcome.pack_dir),)
-            return finish_open(resolver, directories, warm=warm)
+        resolver, _ = open_sources(
+            cls,
+            [table],
+            {**_matching_options(capabilities), **resolver_kwargs},
+            warm=warm,
+        )
+        return resolver
 
     @overload
     def augment(

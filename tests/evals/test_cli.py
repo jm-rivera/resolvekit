@@ -15,7 +15,7 @@ from resolvekit.evals import (
     SuggestCase,
 )
 from resolvekit.evals._cli import main
-from resolvekit.specs import Overlay, RecordSource
+from resolvekit.specs import Modules, Overlay, RecordSource
 from tests.evals.conftest import companies
 
 
@@ -132,7 +132,7 @@ def test_cli_refuses_a_saved_matcher(tmp_path, capsys):
     bundle = tmp_path / "bundle"
     labels.write_text(json.dumps({"cases": []}))
     spec.write_text(
-        ResolverSpec(source="auto", capabilities=selection).model_dump_json()
+        ResolverSpec(sources=[Modules()], capabilities=selection).model_dump_json()
     )
     with companies(capabilities=selection) as resolver, resolver.snapshot() as snapshot:
         snapshot.export(bundle)
@@ -150,9 +150,11 @@ def test_cli_binds_recipe_tables(tmp_path, capsys):
     updates = tmp_path / "updates.jsonl"
     spec.write_text(
         ResolverSpec(
-            records=RecordSource(
-                "companies", id="key", name="name", codes=["reg"], cache=False
-            ),
+            sources=[
+                RecordSource(
+                    "companies", id="key", name="name", codes=["reg"], cache=False
+                )
+            ],
             overlays=[
                 Overlay("updates", link_on=["reg"], add_aliases="alias", cache=False)
             ],

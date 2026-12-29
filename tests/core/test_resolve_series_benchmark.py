@@ -30,9 +30,7 @@ def _measure_bulk(benchmark: Any, path: Path, series: pd.Series) -> Any:
     kwargs = {"values": series}
     # The default 1,024-entry LRU cannot hold either 5k-input workload.
     # Record that behaviour separately from the warm dispatch measurement.
-    with Resolver.from_datapacks(
-        datapack_paths=[path], domains=["geo"], warm=False
-    ) as default:
+    with Resolver.from_datapacks(datapack_paths=[path], warm=False) as default:
         for phase in ("first", "repeat"):
             start = perf_counter()
             baseline = default.bulk(**kwargs)
@@ -44,7 +42,7 @@ def _measure_bulk(benchmark: Any, path: Path, series: pd.Series) -> Any:
 
     # Start each case cold. Mixed input has 5,000 integers plus 160 strings.
     with Resolver.from_datapacks(
-        datapack_paths=[path], domains=["geo"], cache_size=6000, warm=False
+        datapack_paths=[path], cache_size=6000, warm=False
     ) as resolver:
         start = perf_counter()
         first = resolver.bulk(**kwargs)
