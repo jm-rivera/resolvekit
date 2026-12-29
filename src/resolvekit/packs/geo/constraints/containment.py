@@ -3,6 +3,7 @@
 from collections import deque
 from collections.abc import Set
 from copy import copy
+from dataclasses import dataclass
 from typing import Self, override
 
 from rapidfuzz.distance import OSA
@@ -27,6 +28,27 @@ from resolvekit.core.store import EntityStore
 from resolvekit.core.util.normalization import without_accents
 from resolvekit.packs.geo.sources.exact_code import find_code_owners
 from resolvekit.packs.geo.sources.optional_phrase import _split_phrases
+
+
+@dataclass(frozen=True, slots=True)
+class _Scope:
+    """What the context asks for.
+
+    Attributes:
+        hinted: The entities with the country code of the context.
+        countries: The parents that are countries, with the hinted ones.
+        groupings: The other parents.
+        members: The members of parents that are groups.
+    """
+
+    hinted: set[str]
+    countries: set[str]
+    groupings: set[str]
+    members: set[str]
+
+    def is_named_by(self, namesakes: set[str]) -> bool:
+        """Whether a text with these *namesakes* is the name of a parent."""
+        return not namesakes.isdisjoint(self.countries | self.groupings)
 
 
 class GeoContainmentConstraint(GroupConstraint):
@@ -91,8 +113,10 @@ class GeoContainmentConstraint(GroupConstraint):
     ) -> set[str] | None:
         if self._max_depth is not None:
             return None
-        hinted = self._hinted_countries(context, store)
-        countries, groupings, members = self._containers(context, hinted, store)
+        scope = self._scope(context, store)
+        if scope is None:
+            return entity_ids
+        countries, groupings, members = scope.countries, scope.groupings, scope.members
         found = _linked_below(countries, store)
         if groupings:
             found |= members
@@ -110,16 +134,17 @@ class GeoContainmentConstraint(GroupConstraint):
                 store=store,
             ):
                 found.remove(parent)
-        return entity_ids & (found | hinted)
+        return entity_ids & (found | scope.hinted)
 
     @override
     def _named(
         self, query: Query, context: ResolutionContext, store: EntityStore
     ) -> set[str] | None:
-        hinted = self._hinted_countries(context, store)
+        scope = self._scope(context, store)
+        if scope is None:
+            return None
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        countries, groupings, _ = self._containers(context, hinted, store)
-        return None if namesakes.isdisjoint(countries | groupings) else namesakes
+        return namesakes if scope.is_named_by(namesakes) else None
 
     def apply(
         self,
@@ -129,15 +154,15 @@ class GeoContainmentConstraint(GroupConstraint):
         store: EntityStore,
         trace: TraceSink,
     ) -> list[Candidate]:
-        hinted = self._hinted_countries(context, store)
-        if not hinted and not context.parent_ids:
+        scope = self._scope(context, store)
+        if scope is None:
             return candidates
 
-        countries, groupings, members = self._containers(context, hinted, store)
+        hinted = scope.hinted
         result = []
         filtered_count = 0
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        names_parent = not namesakes.isdisjoint(countries | groupings)
+        names_parent = scope.is_named_by(namesakes)
         accepted = hinted and _named_by(query, hinted, namesakes, store)
 
         for candidate in candidates:
@@ -146,9 +171,9 @@ class GeoContainmentConstraint(GroupConstraint):
                 or (candidate.entity_id in hinted and _matched_elsewhere(candidate))
                 or self._is_contained(
                     candidate.entity_id,
-                    countries=countries,
-                    groupings=groupings,
-                    members=members,
+                    countries=scope.countries,
+                    groupings=scope.groupings,
+                    members=scope.members,
                     store=store,
                 )
             )
@@ -174,10 +199,14 @@ class GeoContainmentConstraint(GroupConstraint):
 
         return result
 
-    def _containers(
-        self, context: ResolutionContext, hinted: set[str], store: EntityStore
-    ) -> tuple[set[str], set[str], set[str]]:
-        """Return the parents that are countries, the others, and group members."""
+    def _scope(self, context: ResolutionContext, store: EntityStore) -> _Scope | None:
+        """Return what the context asks for, or None if nothing is to be filtered.
+
+        A country code that no record has does not filter.
+        """
+        hinted = self._hinted_countries(context, store)
+        if not hinted and not context.parent_ids:
+            return None
         countries: set[str] = set()
         groupings: set[str] = set()
         members: set[str] = set()
@@ -202,7 +231,7 @@ class GeoContainmentConstraint(GroupConstraint):
         if self._groups is not None:
             for one in groupings:
                 members |= self._groups.linked_across_packs(one, context.as_of)
-        return countries, groupings, members
+        return _Scope(hinted, countries, groupings, members)
 
     @staticmethod
     def _hinted_countries(context: ResolutionContext, store: EntityStore) -> set[str]:

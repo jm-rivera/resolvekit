@@ -438,6 +438,11 @@ CONTEXTS = [
         {"attributes": {"region": "Africa"}},
         {"country": "FR"},
         {"country": "USA", "entity_types": ["geo.country"]},
+        # No record has these codes, so they do not filter.
+        {"country": "XK"},
+        {"country": "ZZ"},
+        {"country": "SUN"},
+        {"country": "ZZ", "parent_ids": ["country/FRA"]},
         {"parent_ids": ["country/FRA"]},
         {"parent_ids": ["country/USA"]},
         {"parent_ids": ["northamerica"]},
