@@ -1,0 +1,37 @@
+id: PIF
+publisher: Pacific Islands Forum
+name: Members
+edition: February 2023
+published: 2023-02-24
+read: 2026-12-25
+url: https://www.everycrsreport.com/reports/R44753.html
+via: Congressional Research Service
+licence: US government work, public domain
+reuse: open
+history_from: 2017-01-01
+check_after: 2027-12-25
+note: French Polynesia and New Caledonia joined in September 2016, so the list answers from the next year. Associate members are not listed. Kiribati withdrew by its letter of 9 July 2022 and returned at the Special Leaders Retreat of 24 February 2023. The report is of 2017 and has the same members. Compared with https://forumsec.org/pacific-islands-forum.
+groups:
+- id: groups/PIF
+  name: Pacific Islands Forum
+  names: [PIF]
+  members:
+  - {iso3: AUS}
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM}
+  - {iso3: KIR, until: 2022-07-09}
+  - {iso3: KIR, from: 2023-02-24}
+  - {iso3: MHL}
+  - {iso3: NCL}
+  - {iso3: NIU}
+  - {iso3: NRU}
+  - {iso3: NZL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PYF}
+  - {iso3: SLB}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VUT}
+  - {iso3: WSM}
