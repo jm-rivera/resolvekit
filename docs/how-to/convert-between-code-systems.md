@@ -123,7 +123,8 @@ rk.bulk(values=iso2_codes, from_system="iso2", to="iso3")
 
 ### Handling unresolved rows
 
-By default, unresolved rows produce `None`. Use `fill_value` to write a string
+By default, unresolved rows produce `None`. Ambiguous and empty rows keep it.
+Use `fill_value` to write a string
 in them instead:
 
 ```python

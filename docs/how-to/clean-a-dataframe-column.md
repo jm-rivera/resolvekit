@@ -64,7 +64,7 @@ The `apply` path also returns entity IDs (`country/USA`), not code values, which
 
 ## Handle unresolved rows
 
-By default, unresolved rows get `None`. Use `fill_value` to write a string in them instead:
+By default, unresolved rows get `None`. Use `fill_value` to write a string in the rows without a match. Ambiguous and empty rows keep `None`:
 
 ```python
 df["iso3"] = rk.bulk(values=df["country"], to="iso3", fill_value="???")
