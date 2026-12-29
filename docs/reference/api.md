@@ -1095,7 +1095,7 @@ from resolvekit import ResolutionContext
 | `as_of` | `date | None` | Resolve against entities valid at this date. |
 | `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
-| `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it. |
+| `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |
 | `hints` | `dict` | Values for your own [capabilities](#capability), each a text, a number or a boolean. They restrict nothing by themselves. A key that no capability declares in `hint_keys` raises [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 
@@ -1814,7 +1814,7 @@ except EntityNotFoundError as e:
 
 ### `RecordsError(ValueError, ResolverError)` { #recordserror }
 
-Raised by `Resolver.from_records()`, `Resolver.augment()` and recipes with records when a table has records that cannot be used. The message lists the first ten problems.
+Raised by `Resolver.from_records()`, `Resolver.augment()` and recipes with records when a table has records that cannot be used. The message counts the problems of each kind and gives the first records.
 
 ```python
 from resolvekit.errors import RecordsError
@@ -1825,12 +1825,12 @@ from resolvekit.errors import RecordsError
 | `.problems` | `tuple[RecordProblem, ...]` | Every problem found, in record order. |
 | `.table` | `str | None` | Name of the recipe input, or `None` outside a recipe. |
 
-A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`:
+A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`. For `repeated_id`, `same_as` is the row that holds the ID already:
 
 | `code` | Meaning |
 |---|---|
 | `missing_id` | The ID column has no value. Only recipes require one. |
-| `repeated_id` | An earlier record of `from_records()` has the same ID. |
+| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name that would be lost. |
 | `empty_name` | No name column has a value. |
 | `invalid_value` | An attribute is not a finite scalar. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |

@@ -409,7 +409,7 @@ def test_repeated_explicit_id_counts_rows_and_keeps_one_creation():
         report = base.augment(
             [
                 {"key": "shared", "sku": "B", "name": "Crow"},
-                {"key": "shared", "sku": "C", "name": "Raven"},
+                {"key": "shared", "sku": "C", "name": "Crow"},
             ],
             columns={"id": "key"},
             link_on=["sku"],

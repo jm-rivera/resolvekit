@@ -19,9 +19,11 @@ def agency_donor(entity_id: str) -> str | None:
 
 def context_names_donor(donor: str, context: ResolutionContext) -> bool:
     """Return whether the caller's country or parent context is *donor*."""
-    country = (context.country or "").upper()
-    return (
-        country == donor
-        or country == iso3_to_iso2(donor)
-        or f"country/{donor}" in (context.parent_ids or ())
+    return is_country(donor, context.country or "") or (
+        f"country/{donor}" in (context.parent_ids or ())
     )
+
+
+def is_country(donor: str, country: str) -> bool:
+    """Return whether *country*, an alpha-2 or alpha-3 code, is the donor's."""
+    return country.upper() in {donor, iso3_to_iso2(donor)}

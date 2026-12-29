@@ -85,8 +85,9 @@ example, if any row supplies ID `0`, the first row without an ID receives `1`.
 
 `from_records` raises [`RecordsError`](../reference/api.md#recordserror) if a
 record has no name, repeats an ID, or has an attribute that cannot be stored. The
-error lists every such record, so you can correct the table in one pass. Rows are
-counted from 0, as in a list or `DataFrame.iloc`:
+error lists every such record. Once you correct a record, its ID counts again, so a
+later record with that ID can be reported next. Rows are counted from 0, as in a list
+or `DataFrame.iloc`:
 
 ```python
 from resolvekit.errors import RecordsError
@@ -103,7 +104,34 @@ except RecordsError as error:
     # [(1, 'name', 'empty_name'), (2, 'id', 'repeated_id')]
 ```
 
-To give one entity several aliases, put a list in the alias column of one record.
+The message counts the problems of each kind, and gives the first records:
+
+```text
+RecordsError: 202 problems in the records:
+  164 empty names in 'supplier': records 238, 340, 502, 511, 640, ...
+  37 repeated IDs in 'supplier_id': records 1011 (same as 1010), 1034 (same as 1012), 1090 (same as 1089), 1127 (same as 1012), 1203 (same as 1188), ... Record 1011: ID 'S-88' is already used by record 1010
+  record 161: attribute column 'rating' must contain a finite scalar value, got float
+```
+
+To load a table without these records, drop them. Of the records with one ID, this
+keeps the first that can be used:
+
+```python
+except RecordsError as error:
+    bad = {p.row for p in error.problems}
+    rows = df.iloc[[row for row in range(len(df)) if row not in bad]]
+    suppliers = Resolver.from_records(rows, name="supplier", id="supplier_id")
+```
+
+A name in a dropped record can then match another entity, so check what you drop.
+
+To give one entity several names, such as one for each language, put a list in the
+alias column of one record:
+
+```python
+rows = [{"id": "C1", "name": "Aster Marine", "other": ["Aster Maritime", "Áster"]}]
+Resolver.from_records(rows, name="name", id="id", aliases="other")
+```
 
 **`codes` — list vs dict form.** Pass a list when the column name is also the system
 name you want to query by:
