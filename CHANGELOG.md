@@ -204,6 +204,8 @@ declared ID disqualifies a catalogue from verified evaluation.
 Inspect `resolver.profile` and compare independent `resolver.variant()` instances
 on the same catalogue. `ResolverSpec` accepts typed selections and versioned recipes.
 
+**Added.** `ForDomain` in `resolvekit.capabilities` overrides the matching methods, `ConfidenceThreshold` or `PreferTypes` declared outside it, for one domain. `capabilities=[ExactMatching(), ForDomain("org", [DefaultMatching()])]` matches exactly in every domain except organizations. The matching methods in the scope replace all the outside ones, also in recipes and bundles that an earlier development version saved. A `Matcher` in `ForDomain` is added to those outside it.
+
 **Added.** Evaluate labelled cases and compare paired decisions with
 `resolvekit.evals`. Use `resolver.fingerprint()` to verify the effective inputs
 and `resolver.snapshot()` to retain them for independent offline runs.
