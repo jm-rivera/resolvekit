@@ -122,6 +122,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
 
+**Changed behaviour.** `resolve(to=...)` and `snap(to=...)` raise `OutputMissingError` when the match has no value for the output, as a list in `to=` and `Resolver.to()` views already did. `resolve("Kosovo", to="numeric")` used to return `None`, and `to="wikidata"` raised `UnknownCodeSystemError` for a match without that code. For `None`, use `rk.to("numeric", on_missing="null").resolve("Kosovo")`. `bulk(to=...)` still gives `None` per row by default. Attributes from `attrs` and `add_attrs` follow the same rule, so `bulk(to="gdp", on_missing="null")` gives `None` for an entity without the attribute, where it used to raise. Attribute names are also accepted in `default_to`, in `Resolver.to()` views, in a list in `to=` on `resolve()` and `bulk()`, and in `to=` on the polars accessor, which returns them as text. `to=` on `parse()`, `parse_bulk()` and `suggest()` still accepts code systems and names only. A name that nothing loaded has still raises.
+
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 Opening a bundle always checks its data files and settings, and an invalid bundle raises

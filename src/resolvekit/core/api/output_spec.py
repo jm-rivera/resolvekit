@@ -11,6 +11,8 @@ OutputSpec          — compiled chain + on_missing policy
 parse_name_grammar  — parse a ``name[:<lang|kind>][:<script>]`` token (re-exported)
 compile_output_spec — validate and compile a raw output spec
 apply_output        — walk a chain and apply miss policy
+apply_target        — read a single ``to=`` output and apply miss policy
+resolved_entity     — the entity of a single lookup, or the lookup's error
 apply_name          — resolve a name-kind target against entity.names (re-exported)
 _validate_grammar_only — grammar-only validation (used by configure())
 """
@@ -18,17 +20,25 @@ _validate_grammar_only — grammar-only validation (used by configure())
 from __future__ import annotations
 
 import difflib
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from resolvekit.core.config import UNSET
+from resolvekit.core.config import (
+    UNSET,  # noqa: F401 — re-export; the api modules import UNSET from here
+)
 from resolvekit.core.errors import (
     OutputMissingError,
+    UnknownCodeSystemError,
     UnknownOutputError,
     _ambiguous_error,
     _resolution_error,
 )
-from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, dispatch_pivot
+from resolvekit.core.model.entity_attributes import (
+    KNOWN_PIVOTS,
+    is_fixed_output,
+    read_output,
+)
 from resolvekit.core.model.name_grammar import (
     KNOWN_KINDS,  # noqa: F401 — re-export; tests import KNOWN_KINDS from here
     OutputTarget,
@@ -90,12 +100,6 @@ class OutputSpec:
 
 
 # ---------------------------------------------------------------------------
-# Internal miss sentinel
-# ---------------------------------------------------------------------------
-
-_MISS = object()
-
-# ---------------------------------------------------------------------------
 # compile_output_spec
 # ---------------------------------------------------------------------------
 
@@ -105,6 +109,7 @@ def compile_output_spec(
     on_missing: str,
     *,
     known_systems: frozenset[str],
+    known_attributes: Callable[[], frozenset[str]] = frozenset,
 ) -> OutputSpec:
     """Normalize, parse, classify, and validate a raw output spec.
 
@@ -113,20 +118,22 @@ def compile_output_spec(
 
     - ``"name"`` or ``"name:..."`` tokens → ``parse_name_grammar``.
     - Token in ``KNOWN_PIVOTS`` → ``kind="computed"``.
-    - Otherwise → ``kind="code"``; validated against
-      ``known_systems | KNOWN_PIVOTS``; raises ``UnknownOutputError`` with
-      did-you-mean on failure.
+    - Otherwise → ``kind="code"``, a code system or an attribute. A name in
+      neither raises ``UnknownOutputError`` with did-you-mean.
 
     Args:
         output: One token or a list of tokens.
         on_missing: Miss policy string (``"raise"``, ``"null"``, or ``"auto"``).
         known_systems: Code systems available in the resolver scope.
+        known_attributes: Returns the attribute names in the resolver scope.
+            Called only for a name that is not a code system.
 
     Returns:
         A frozen ``OutputSpec``.
 
     Raises:
-        UnknownOutputError: On bad name grammar or unknown code system.
+        UnknownOutputError: On bad name grammar, or a name that is neither a
+            code system nor an attribute.
         TypeError: If a token is not a string.
         ValueError: If ``output`` is an empty list or ``on_missing`` is not a
             known policy.
@@ -134,7 +141,6 @@ def compile_output_spec(
     policy = check_on_missing(on_missing)
     tokens: list[str] = [output] if isinstance(output, str) else list(output)
     targets: list[OutputTarget] = []
-    valid_codes = known_systems | KNOWN_PIVOTS
     if not tokens:
         raise ValueError("an output chain needs at least one name; got []")
 
@@ -146,9 +152,10 @@ def compile_output_spec(
         elif raw in KNOWN_PIVOTS:
             targets.append(OutputTarget(raw=raw, kind="computed"))
         else:
-            # Code-system target — validate.
-            if raw not in known_systems:
-                available = sorted(valid_codes)
+            if raw not in known_systems and raw not in (
+                attributes := known_attributes()
+            ):
+                available = sorted(known_systems | attributes | KNOWN_PIVOTS)
                 suggestions = difflib.get_close_matches(raw, available, n=3, cutoff=0.6)
                 hint = (
                     f"did you mean: {suggestions}; available: {available}"
@@ -189,46 +196,27 @@ def _validate_grammar_only(output: str | list[str] | None) -> None:
 
 
 # ---------------------------------------------------------------------------
-# _resolve_target
+# Applying an output to an entity
 # ---------------------------------------------------------------------------
 
 
-def _resolve_target(entity: EntityRecord, target: OutputTarget) -> str | object:
-    """Dispatch one target; return ``_MISS`` on per-entity absence.
+def _is_missing(value: object) -> bool:
+    return value is None or value == ""
 
-    Three distinct branches — no ``UnknownCodeSystemError`` escapes on the spec
-    path (compile-time validation already rejected typo'd code systems; a
-    missing code here is a legitimate per-entity miss, not an error):
 
-    - ``"name"``    → ``apply_name``; ``None`` → ``_MISS``.
-    - ``"code"``    → direct ``entity.codes_dict.get``; missing → ``_MISS``.
-    - ``"computed"``→ ``dispatch_pivot``; returns ``None`` on absence, never raises.
+def _apply_miss_policy(
+    entity: EntityRecord, requested: str, on_missing: OnMissing, *, scalar: bool
+) -> None:
+    """Raise ``OutputMissingError`` if the policy asks for it, else return ``None``.
 
-    Args:
-        entity: The resolved entity.
-        target: One ``OutputTarget`` from the chain.
-
-    Returns:
-        The resolved value string, or ``_MISS`` on per-entity absence.
+    ``"auto"`` raises for one value (*scalar*) and gives ``None`` for a bulk row.
     """
-    if target.kind == "name":
-        v = apply_name(entity, target)
-        return _MISS if v is None else v
-
-    if target.kind == "code":
-        v = entity.codes_dict.get(target.raw)
-        return _MISS if (v is None or v == "") else v
-
-    # kind == "computed" (KNOWN_PIVOTS, incl. bare "name"): dispatch_pivot
-    # returns None on absence for attribute-backed pivots; never raises on the
-    # computed path.
-    v = dispatch_pivot(entity, target.raw)
-    return _MISS if (v is None or v == "") else v
-
-
-# ---------------------------------------------------------------------------
-# apply_output
-# ---------------------------------------------------------------------------
+    if on_missing == "raise" or (on_missing == "auto" and scalar):
+        raise OutputMissingError(
+            entity_id=entity.entity_id,
+            requested=requested,
+            available_codes=sorted(entity.codes_dict),
+        )
 
 
 def apply_output(
@@ -237,16 +225,7 @@ def apply_output(
     *,
     scalar: bool,
 ) -> str | None:
-    """Walk the chain; first non-miss target value wins; whole-chain miss → on_missing.
-
-    ``None`` return and ``_MISS`` internal sentinel both advance the chain —
-    they differ only for internal clarity (``_MISS`` = per-target absence;
-    ``None`` = apply_name found nothing).  Callers see only ``str | None``.
-
-    on_missing resolution:
-    - ``"auto"`` + scalar=True  → ``"raise"``
-    - ``"auto"`` + scalar=False → ``"null"``
-    - explicit ``"raise"`` / ``"null"`` → used as-is
+    """Return the first value in the chain that *entity* has, as text.
 
     Args:
         entity: The resolved entity to pivot.
@@ -255,79 +234,82 @@ def apply_output(
 
     Returns:
         The first chain value that is non-None and non-empty, or ``None``
-        when the whole chain misses and the effective policy is ``"null"``.
+        when the whole chain misses and the policy allows it.
 
     Raises:
-        OutputMissingError: When the whole chain misses and the effective
-            policy is ``"raise"`` (scalar=True with ``"auto"``, or explicit
-            ``on_missing="raise"``).
+        OutputMissingError: When the whole chain misses and the policy is
+            ``"raise"``, or ``"auto"`` with ``scalar=True``.
     """
-    if spec.on_missing == "auto":
-        effective = "raise" if scalar else "null"
-    else:
-        effective = spec.on_missing
-
     for target in spec.chain:
-        v = _resolve_target(entity, target)
-        if v is not _MISS and v is not None:
-            return str(v)
-
-    # Whole chain missed.
-    if effective == "raise":
-        raise OutputMissingError(
-            entity_id=entity.entity_id,
-            requested=spec.chain[-1].raw,
-            available_codes=sorted(entity.codes_dict),
+        value = (
+            apply_name(entity, target)
+            if target.kind == "name"
+            else read_output(entity, target.raw)
         )
-    return None
+        if not _is_missing(value):
+            return str(value)
+    return _apply_miss_policy(
+        entity, spec.chain[-1].raw, spec.on_missing, scalar=scalar
+    )
 
 
-# ---------------------------------------------------------------------------
-# apply_resolved_output
-# ---------------------------------------------------------------------------
-
-
-def apply_resolved_output(
-    result: ResolutionResult,
+def apply_target(
+    entity: EntityRecord,
+    to: str | type[EntityRecord],
     *,
-    to: object = UNSET,
-    spec: OutputSpec | None = None,
+    on_missing: OnMissing = "auto",
+    scalar: bool,
+    known_systems: frozenset[str],
+    known_attributes: Callable[[], frozenset[str]],
 ) -> object:
-    """Apply the active output path to a completed resolution result.
+    """Return the value of a single ``to=`` output, in its stored type.
 
-    Centralises the three duplicated terminal guard+dispatch blocks that appear
-    in ``Resolver.resolve()`` (explicit ``to=`` path and spec path) and
-    ``Resolver._resolve_with_spec()``.  No import cycle — ``UNSET`` is defined
-    here; ``AmbiguousResolutionError`` comes from ``core.errors``.
+    Follows the same miss policy as :func:`apply_output`. The name is checked
+    only when the entity lacks it.
 
     Args:
-        result: The completed ``ResolutionResult``.
-        to: The explicit ``to=`` value from the caller, or ``UNSET`` when the
-            spec path is active.
-        spec: Compiled ``OutputSpec`` (used when ``to is UNSET``).
-
-    Returns:
-        - ``None`` if the result is not resolved and not ambiguous.
-        - The pivot value from ``dispatch_pivot`` when ``to is not UNSET``.
-        - The spec output from ``apply_output`` when ``to is UNSET`` and spec
-          is set.
+        entity: The resolved entity to pivot.
+        to: One output name, or ``EntityRecord`` for the entity itself.
+        on_missing: Miss policy.
+        scalar: True for single-row resolve/snap; False for bulk rows.
+        known_systems: Code systems available in the resolver scope.
+        known_attributes: Returns the attribute names in the resolver scope.
 
     Raises:
-        AmbiguousResolutionError: When the result is ambiguous (regardless of
-            which path is active).
+        OutputMissingError: When the entity lacks the output and the policy is
+            ``"raise"``, or ``"auto"`` with ``scalar=True``.
+        UnknownCodeSystemError: When nothing loaded has an output of this name.
+        UnknownOutputError: When ``to`` is a malformed name-grammar token.
+        TypeError: When ``to`` is a list or other unsupported type.
+    """
+    value = read_output(entity, to)
+    if not isinstance(to, str) or not _is_missing(value):
+        return value
+    if (
+        not is_fixed_output(to)
+        and to not in known_systems
+        and to not in (attributes := known_attributes())
+    ):
+        raise UnknownCodeSystemError(
+            to, sorted(known_systems | attributes | KNOWN_PIVOTS)
+        )
+    return _apply_miss_policy(entity, to, on_missing, scalar=scalar)
+
+
+def resolved_entity(result: ResolutionResult) -> EntityRecord | None:
+    """Return the entity that a single lookup found, for its output to be read.
+
+    Returns:
+        The entity, or ``None`` when nothing matched.
+
+    Raises:
+        AmbiguousResolutionError: When the result is ambiguous.
         ResolutionError: When the lookup failed, for example by timing out.
     """
-    if not result.is_resolved or result.entity is None:
-        if result.is_ambiguous:
-            raise _ambiguous_error(result)
-        if result.status is ResolutionStatus.ERROR:
-            raise _resolution_error(result.query_text or "", result)
-        return None
-
-    entity = result.entity
-
-    if to is not UNSET:
-        return dispatch_pivot(entity, to)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-
-    assert spec is not None, "spec must be set when to is UNSET"
-    return apply_output(entity, spec, scalar=True)
+    if result.is_resolved and result.entity is not None:
+        return result.entity
+    if result.is_ambiguous:
+        raise _ambiguous_error(result)
+    if result.status is ResolutionStatus.ERROR:
+        raise _resolution_error(result.query_text or "", result)
+    return None

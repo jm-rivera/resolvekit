@@ -145,6 +145,9 @@ class CompositeStore(EntityStore):
             merged.update(store.code_systems())
         return frozenset(merged)
 
+    def attribute_names(self) -> frozenset[str]:
+        return frozenset().union(*(store.attribute_names() for store in self._stores))
+
     def iter_suggest_names(
         self,
         *,

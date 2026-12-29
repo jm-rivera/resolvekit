@@ -198,7 +198,7 @@ Resolves a single string.
 **Parameters**
 
 - **`text`** (`str`) — The text or code to resolve. Required.
-- **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`) returns that attribute. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned, and the chain takes the same names as [`to()`](#resolver-to). A per-call `to=` overrides any configured `default_to`.
+- **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`, or one from your own data) returns that attribute in its stored type. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned as text, and the chain takes the same names as [`to()`](#resolver-to). A per-call `to=` overrides any configured `default_to`.
 - **`as_result`** (`bool`, default: `False`) — Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to `to=None`. Raises `ValueError` when combined with an explicit non-`None` `to=`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Route to a specific domain (`"geo"`) or list of domains. Requires `routing_mode=RoutingMode.EXPLICIT`; with the default `AUTO` mode, passing `domain=` raises `ValueError`. To scope resolution without EXPLICIT routing, load fewer modules instead (`from_modules` / `auto(domains=...)`).
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. An entity type or parent ID that nothing loaded can match raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
@@ -220,9 +220,9 @@ Resolves a single string.
 **Raises**
 
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous.
-- **`OutputMissingError`** — When a `default_to` spec is active and the entity lacks the requested output under `on_missing="raise"` (or `"auto"` for scalar calls), or when the entity has none of the names in a `to=` list.
+- **`OutputMissingError`** — When the entity has no value for `to=`, or for any name in a `to=` list. The resolver's `on_missing` does not apply to `to=`. When a `default_to` spec is active instead, this is raised under `on_missing="raise"` or `"auto"`.
 - **`ResolutionError`** — When an output was requested and the lookup failed, for example by exceeding `timeout`. With `to=None` the result has status `error` instead.
-- **`UnknownCodeSystemError`** — When `to=` names a code system or attribute that no loaded pack carries.
+- **`UnknownCodeSystemError`** — When the entity lacks `to=` and nothing loaded has a code system or attribute of that name. A list with such a name raises `UnknownOutputError`.
 - **`ValueError`** — When `as_result=True` is combined with an explicit `to=`, when `timeout <= 0`, or when `min_tier` is not a known tier.
 - **`RuntimeError`** — When the resolver has been closed.
 
@@ -245,14 +245,14 @@ Return an `OutputView` bound to `output`. All resolution calls through the view 
 
 **Parameters**
 
-- **`output`** (`str | list[str]`) — Target code system or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. Required.
+- **`output`** (`str | list[str]`) — Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. Required.
 - **`on_missing`** (`"raise" | "null" | "auto"`, default: `"auto"`) — Miss policy. `"auto"` = raise for scalar, null + `UserWarning` for bulk; `"raise"` = always raise `OutputMissingError`; `"null"` = always return `None`.
 
 **Returns** — `OutputView`.
 
 **Raises**
 
-- **`UnknownOutputError`** — When `output` contains a malformed token or names an unknown code system.
+- **`UnknownOutputError`** — When `output` contains a malformed token or names an unknown code system or attribute.
 
 **Example**
 
@@ -362,10 +362,12 @@ Returns the closest match among `candidates`, or `None` when nothing clears the 
 - **`query`** (`str`) — The string to match. Required.
 - **`candidates`** (`list[str]`) — Entity IDs or free-text labels to match against. Required.
 - **`max_distance`** (`float`, default: `0.5`) — Confidence floor. Results below this return `None`. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Pass a larger value to accept a looser match, such as one shared word.
-- **`to`** — Optional pivot (same semantics as `resolve()`).
+- **`to`** — Optional pivot (same semantics as `resolve()`, for one name).
 - **`domain`**, **`context`** — Optional filters.
 
 **Returns** — The matching candidate (entity ID or pivoted form), or `None`.
+
+**Raises** — `OutputMissingError` when the matched entity has no value for `to`.
 
 **Example**
 
@@ -415,7 +417,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
 - **`context`** (`ResolutionContext | None`, default: `None`) — Accepted but ignored in this cut; reserved for future caller hints.
-- **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field, same grammar as `resolve(to=...)` and [`Resolver.to()`](#resolver-to) (`"iso3"`, `"name:fr"`). Overrides any configured `default_to` for this call. `None` renders `display` with `default_to`, or from the `canonical_name` when the resolver has none. Output misses are coerced to `None` (`on_missing="null"`) and never raised, even on a resolver built with `on_missing="raise"`.
+- **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or a list of them as a fallback chain. Unlike in `resolve(to=...)` and [`Resolver.to()`](#resolver-to), attribute names from the loaded data are not accepted. Overrides any configured `default_to` for this call. `None` renders `display` with `default_to`, or from the `canonical_name` when the resolver has none. Output misses are coerced to `None` (`on_missing="null"`) and never raised, even on a resolver built with `on_missing="raise"`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
 
@@ -423,7 +425,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 
 **Raises**
 
-- **`ValueError`** — When `domain` contains a dotted name, or `to=` names an unknown code system (an `UnknownOutputError`, which subclasses `ValueError`).
+- **`ValueError`** — When `domain` contains a dotted name, or `to=` names an unknown code system or an attribute from the loaded data (an `UnknownOutputError`, which subclasses `ValueError`).
 - **`RuntimeError`** — When the resolver has been closed.
 
 **Example**

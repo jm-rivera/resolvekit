@@ -110,6 +110,30 @@ def test_resolve_valid_call_returns_string_column():
     assert chain["country"].to_list() == ["FRA", "DEU", None]
 
 
+def test_resolve_accepts_attributes_of_the_loaded_data():
+    import resolvekit as rk
+    import resolvekit.polars
+    from resolvekit.core.errors import UnknownCodeSystemError, UnknownOutputError
+
+    records = [{"name": "Aster Boats", "fleet": 7}, {"name": "Birch Boats"}]
+    frame = pl.DataFrame({"q": ["Aster Boats", "Birch Boats"]})
+    with (
+        rk.Resolver.from_records(
+            records, name="name", attrs=["fleet"], cache=False, warm=False
+        ) as resolver,
+        rk.override(resolver),
+    ):
+        resolve = pl.col("q").resolvekit.resolve
+        assert frame.select(resolve(to="fleet"))["q"].to_list() == ["7", None]
+        chain = frame.select(resolve(to=["fleet", "name"]))
+        assert chain["q"].to_list() == ["7", "Birch Boats"]
+        with pytest.raises(UnknownCodeSystemError):
+            resolve(to="fleat")
+        for to in (["fleat"], "name:"):
+            with pytest.raises(UnknownOutputError):
+                resolve(to=to)
+
+
 def test_resolve_bad_to_raises_unknown_code_system():
     """resolve(to='iso33') must raise UnknownCodeSystemError, not all-None."""
     import resolvekit.polars  # noqa: F401

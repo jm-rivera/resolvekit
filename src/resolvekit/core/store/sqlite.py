@@ -682,6 +682,28 @@ class SQLiteEntityStore(EntityStore):
             ).fetchone()[0]
 
     @override
+    def attribute_names(self) -> frozenset[str]:
+        with self._connection() as conn:
+            columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(entities)")
+            }
+            if "attrs_json" not in columns:  # absent in older stores
+                return frozenset()
+            rows = conn.execute(
+                "SELECT DISTINCT attribute.key FROM entities, json_each("
+                "CASE WHEN json_valid(attrs_json) THEN attrs_json ELSE '{}' END"
+                ") AS attribute"
+            )
+            names = {row[0] for row in rows}
+            # Python reads and writes NaN and Infinity. json_valid rejects them.
+            for row in conn.execute(
+                "SELECT attrs_json FROM entities WHERE NOT json_valid(attrs_json)"
+            ):
+                with contextlib.suppress(json.JSONDecodeError):
+                    names.update(json.loads(row[0]))
+            return frozenset(names)
+
+    @override
     def relation_types(self) -> frozenset[str]:
         with self._connection() as conn:
             try:

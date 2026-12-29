@@ -207,15 +207,12 @@ def configure(
             _validate_grammar_only(default_to)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     # If a singleton exists and default_to is a non-None value, compile fully
-    # against its code_systems to surface typo'd code systems immediately.
+    # against its loaded names to surface a typo immediately.
     compile_on_missing = "auto" if on_missing is UNSET else on_missing
     if _default is not None and default_to is not UNSET and default_to is not None:
-        from resolvekit.core.api.output_spec import compile_output_spec
-
-        compile_output_spec(
+        _default._compile_output(
             default_to,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
             compile_on_missing,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-            known_systems=_default.code_systems(),
         )
 
     _configure_core(
@@ -253,7 +250,7 @@ def to(
     through it returns the configured representation.
 
     Args:
-        output: Target code system or name variant (e.g. ``"iso3"``,
+        output: Target code system, attribute or name variant (e.g. ``"iso3"``,
             ``["iso3", "name"]``, ``"name:fr"``).
         on_missing: Miss policy for the output chain.
             ``"auto"`` (default) = raise for scalar resolve/snap, null +
@@ -296,7 +293,8 @@ def resolve(
             Omit or pass ``...`` to use the configured ``default_to`` spec.
             When no default is set, both return a :class:`ResolutionResult`.
             A list of names is a fallback chain that returns the first value the
-            entity has.
+            entity has. An entity with no value raises
+            :class:`~resolvekit.errors.OutputMissingError`.
             Pass ``None`` to always return a raw :class:`ResolutionResult`.
         as_result: Return the full :class:`ResolutionResult` even when a
             default output is configured — the readable equivalent of
@@ -322,8 +320,8 @@ def resolve(
         A :class:`~resolvekit.ResolutionResult` for an explicit raw request,
         when ``text is None``, or when both the target and configured output
         are absent. An explicit target returns the requested code, attribute,
-        or entity record, or ``None`` on a miss. A configured output returns
-        a string or ``None``.
+        or entity record, or ``None`` when nothing matches. A configured output
+        returns a string or ``None``.
     """
     effective_to = UNSET if to is ... else to
     return _get_default().resolve(

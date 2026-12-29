@@ -1569,6 +1569,13 @@ class MultiPackRunner:
             *(runner.available_code_systems for runner in self._runners.values())
         )
 
+    @cached_property
+    def available_attributes(self) -> frozenset[str]:
+        """Return the names of all entity attributes in the loaded stores."""
+        return frozenset().union(
+            *(runner.available_attributes for runner in self._runners.values())
+        )
+
     @property
     def available_group_types(self) -> frozenset[str]:
         """Return all group entity types declared across loaded packs."""

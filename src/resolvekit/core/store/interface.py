@@ -272,6 +272,14 @@ class EntityStore(ABC):
         """
         return frozenset()
 
+    def attribute_names(self) -> frozenset[str]:
+        """Return the names of the attributes that entities in this store have.
+
+        Default returns an empty frozenset, so an output that an entity lacks is
+        reported as an unknown name.
+        """
+        return frozenset()
+
     def relation_types(self) -> frozenset[str] | None:
         """Return the distinct relation types stored, or None if unknown.
 

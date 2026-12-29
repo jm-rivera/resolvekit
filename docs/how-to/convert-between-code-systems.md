@@ -34,7 +34,7 @@ rk.resolve("Germany", to="flag")   # "🇩🇪"
 rk.resolve("Tanzania", to="dcid")  # "country/TZA"
 ```
 
-The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system`. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. Pass an unknown one and it raises `UnknownCodeSystemError`. (The same typo in `configure(default_to=...)` or `rk.to(...)` raises the sibling `UnknownOutputError` instead — those paths validate the whole output spec, not just a code system. Catch `ResolverError` to cover both.)
+The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. Pass an unknown one and it raises `UnknownCodeSystemError`. (The same typo in `configure(default_to=...)` or `rk.to(...)` raises the sibling `UnknownOutputError` instead — those paths validate the whole output spec, not just a code system. Catch `ResolverError` to cover both.)
 
 `"aliases"` returns a list of multilingual names:
 
@@ -368,7 +368,8 @@ rk.configure(default_to=["iso3", "name"])
 rk.resolve("World Bank")   # "World Bank"
 ```
 
-Control what happens when the whole chain misses with `on_missing`:
+Control what happens when an entity has no value for the output, or for any
+name in the chain, with `on_missing`:
 
 | `on_missing` | scalar `resolve` / `snap` | `bulk` |
 |---|---|---|
@@ -379,6 +380,16 @@ Control what happens when the whole chain misses with `on_missing`:
 ```python
 # Suppress the warning for bulk — get None silently on misses
 resolver = rk.Resolver.auto(default_to="iso3", on_missing="null")
+```
+
+`on_missing` on a resolver applies to its `default_to`. A per-call `to=` always
+follows `"auto"`, and `bulk()` takes its own `on_missing=`. To get `None` for one
+value, use a view:
+
+```python
+rk.resolve("Kosovo", to="numeric")                       # raises OutputMissingError
+rk.to("numeric", on_missing="null").resolve("Kosovo")    # None
+rk.bulk(values=["Kosovo", "France"], to="numeric")       # [None, "250"]
 ```
 
 !!! warning "Heads up"
@@ -419,8 +430,9 @@ entity = rk.entity("Germany")
 entity.to("name:fr")                  # "Allemagne"  (entity-level)
 ```
 
-When an entity lacks the requested language variant, these surfaces return
-`None` (a quiet miss). To provide a fallback, pass a list of names to `to=`,
+When an entity lacks the requested language variant, `EntityRecord.to()` returns
+`None`. The other calls follow [`on_missing`](#fall-back-when-a-code-is-missing),
+so `resolve()` raises `OutputMissingError`. To provide a fallback, pass a list of names to `to=`,
 `default_to=` or `rk.to()`. `resolve()` and `bulk()` accept the list:
 
 ```python

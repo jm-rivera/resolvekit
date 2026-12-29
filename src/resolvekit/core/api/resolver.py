@@ -68,9 +68,11 @@ from resolvekit.core.api.loading import (
 )
 from resolvekit.core.api.output_spec import (
     OutputSpec,
-    apply_resolved_output,
+    apply_output,
+    apply_target,
     check_on_missing,
     compile_output_spec,
+    resolved_entity,
 )
 from resolvekit.core.api.query.codes import (
     CodeLookup,
@@ -491,13 +493,11 @@ class Resolver:
             max_query_length=max_query_length,
         )
 
-        # Compile only after the loaded code systems are available.
+        # Compile only after the loaded names are available.
         target = self._options.default_to
         self._output_spec: OutputSpec | None = (
-            compile_output_spec(
-                list(target) if isinstance(target, tuple) else target,
-                on_missing,
-                known_systems=self.code_systems(),
+            self._compile_output(
+                list(target) if isinstance(target, tuple) else target, on_missing
             )
             if target is not None
             else None
@@ -1055,6 +1055,23 @@ class Resolver:
     def code_systems(self) -> frozenset[str]:
         """Return all code system names known to loaded packs."""
         return self._runner.available_code_systems
+
+    def _attribute_names(self) -> frozenset[str]:
+        """Return all attribute names in the loaded data.
+
+        The first call reads every entity's attributes, so callers ask only
+        about a name that they have not found elsewhere.
+        """
+        return self._runner.available_attributes
+
+    def _compile_output(self, output: str | list[str], on_missing: str) -> OutputSpec:
+        """Compile an output chain against the names in the loaded data."""
+        return compile_output_spec(
+            output,
+            on_missing,
+            known_systems=self.code_systems(),
+            known_attributes=self._attribute_names,
+        )
 
     def names(
         self, *, domain: str | list[str] | None = None
@@ -2605,9 +2622,13 @@ class Resolver:
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
             ResolutionError: When pivoting and the lookup failed, for example by
                 timing out.
-            OutputMissingError: When a spec is active and the entity lacks the
-                requested output and ``on_missing="raise"`` (or ``"auto"`` scalar),
-                or when the entity has none of the names in a ``to=`` list.
+            OutputMissingError: When the match has no value for ``to=``, or none
+                for any name in a ``to=`` list. When ``to`` is omitted, the
+                resolver's ``on_missing`` policy decides.
+            UnknownCodeSystemError: When the match lacks ``to=`` and nothing
+                loaded has a code system or attribute of that name.
+            UnknownOutputError: When a ``to=`` list has such a name, or a
+                ``name:`` token is malformed.
             RuntimeError: If the resolver has been closed.
         """
         if to is ...:
@@ -2619,38 +2640,57 @@ class Resolver:
             to = None
         chain: OutputSpec | None = None
         if isinstance(to, list):
-            chain = compile_output_spec(
-                cast("list[str]", to), "auto", known_systems=self.code_systems()
-            )
+            chain = self._compile_output(cast("list[str]", to), "auto")
             to = UNSET
         pivoting = to is not None and (
             to is not UNSET or chain is not None or self._output_spec is not None
         )
         if to is not UNSET and to is not None:
             validate_pivot_target(to)
-        result = self._resolve_input(
-            text,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            include_entity=include_entity or pivoting,
-            timeout=timeout,
-            **self._match_rules(min_tier, prefer_types),
-        )
-        if from_system is not None and result._explicit_candidates:
-            raise code_collision_error(result._explicit_candidates)
-        if chain is not None and text is not None:
-            return cast(_ResolveValue, apply_resolved_output(result, spec=chain))
-        return self._resolve_output(result, text=text, to=to)
+        # An output that the match lacks is checked against the open stores.
+        with Operation(self):
+            result = self._resolve_input(
+                text,
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                include_entity=include_entity or pivoting,
+                timeout=timeout,
+                **self._match_rules(min_tier, prefer_types),
+            )
+            if from_system is not None and result._explicit_candidates:
+                raise code_collision_error(result._explicit_candidates)
+            if chain is not None and text is not None:
+                return self._apply_chain(result, chain)
+            return self._resolve_output(result, text=text, to=to)
+
+    @staticmethod
+    def _apply_chain(result: ResolutionResult, spec: OutputSpec) -> str | None:
+        """Return the output of a single lookup, or raise the lookup's error."""
+        entity = resolved_entity(result)
+        return None if entity is None else apply_output(entity, spec, scalar=True)
 
     def _resolve_output(
         self, result: ResolutionResult, *, text: object, to: _ResolveTarget
     ) -> _ResolveValue:
         """Finish a scalar decision after callers have captured any literal tie."""
-        if text is None or to is None or (to is UNSET and self._output_spec is None):
+        if text is None or to is None:
             return result
+        if to is UNSET:
+            spec = self._output_spec
+            return result if spec is None else self._apply_chain(result, spec)
+        entity = resolved_entity(result)
+        if entity is None:
+            return None
         return cast(
-            _ResolveValue, apply_resolved_output(result, to=to, spec=self._output_spec)
+            _ResolveValue,
+            apply_target(
+                entity,
+                cast("str | type[EntityRecord]", to),
+                scalar=True,
+                known_systems=self.code_systems(),
+                known_attributes=self._attribute_names,
+            ),
         )
 
     def resolve_id(
@@ -3308,7 +3348,8 @@ class Resolver:
                 *candidates*. A larger value accepts looser matches.
             to: Explicit pivot target.  ``UNSET`` (default) activates the
                 resolver's configured ``default_to`` spec when set.  ``None``
-                (explicit) forces entity_id (pre-spec behavior).
+                (explicit) forces entity_id (pre-spec behavior).  An output that
+                the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                 Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
@@ -3371,10 +3412,7 @@ class Resolver:
             raise code_collision_error(result._explicit_candidates)
         if as_result:
             return result
-        return cast(
-            "ResolutionResult | str | None",
-            apply_resolved_output(result, spec=spec),
-        )
+        return self._apply_chain(result, spec)
 
     def _bulk_with_spec(
         self,
@@ -3404,10 +3442,8 @@ class Resolver:
             from resolvekit.core.api.bulk import _bulk_dispatch
 
             if isinstance(to, list):
-                spec = compile_output_spec(
-                    to,
-                    "auto" if on_missing is UNSET else on_missing,
-                    known_systems=self.code_systems(),
+                spec = self._compile_output(
+                    to, "auto" if on_missing is UNSET else on_missing
                 )
                 to = UNSET
 
@@ -3484,8 +3520,9 @@ class Resolver:
         output spec; ``resolve_id`` always returns entity_id (unaffected).
 
         Args:
-            output: Code system or name variant, or a fallback chain list
-                (e.g. ``"iso3"`` or ``["iso3", "name"]``).
+            output: Code system, attribute or name variant, or a fallback chain
+                list (e.g. ``"iso3"`` or ``["iso3", "name"]``). The view returns
+                every value as text.
             on_missing: Miss policy — ``"auto"`` (default), ``"raise"``, or
                 ``"null"``.  See ``Resolver.__init__`` for semantics.
 
@@ -3498,9 +3535,7 @@ class Resolver:
 
         return OutputView(
             _resolver=self,
-            _spec=compile_output_spec(
-                output, on_missing, known_systems=self.code_systems()
-            ),
+            _spec=self._compile_output(output, on_missing),
         )
 
     def _describe_lookup(

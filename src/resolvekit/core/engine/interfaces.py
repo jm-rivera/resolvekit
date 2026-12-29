@@ -187,6 +187,14 @@ class ResolverBackend(Protocol):
         ...
 
     @property
+    def available_attributes(self) -> frozenset[str]:
+        """Return all attribute names in the loaded stores.
+
+        The first read may scan every entity. Implementations keep the answer.
+        """
+        ...
+
+    @property
     def available_group_types(self) -> frozenset[str]:
         """Return all group entity types declared across loaded packs."""
         ...

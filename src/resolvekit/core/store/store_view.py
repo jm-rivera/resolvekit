@@ -193,6 +193,12 @@ class StoreView:
             systems.update(store.code_systems())
         return frozenset(systems)
 
+    def available_attributes(self) -> frozenset[str]:
+        """Return the union of attribute names across all stores."""
+        return frozenset().union(
+            *(store.attribute_names() for _, store in self._stores)
+        )
+
     def is_snapshot_entity(self, *, entity_id: str) -> bool:
         """Return True when any store reports ``attributes['snapshot'] = True``."""
         for _, store in self._stores:

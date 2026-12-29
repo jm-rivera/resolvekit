@@ -49,7 +49,7 @@ Resolve a text string or code against all loaded modules.
 | Name | Meaning |
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. |
-| `to` | Pivot the resolved entity to a specific representation. Omit (default) to use the active resolver's `default_to`, or return a raw `ResolutionResult` when no default is set. Pass `None` to always return a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has, and raises [`OutputMissingError`](#outputmissingerror) when it has none. A per-call `to=` overrides the configured default. |
+| `to` | Pivot the resolved entity to a specific representation. Omit (default) to use the active resolver's `default_to`, or return a raw `ResolutionResult` when no default is set. Pass `None` to always return a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value, whatever `on_missing` the resolver has. For `None` instead, use [`rk.to(..., on_missing="null")`](#to). A per-call `to=` overrides the configured default. |
 | `as_result` | Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to passing `to=None`. Cannot be combined with an explicit `to=`. |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
@@ -64,7 +64,11 @@ Resolve a text string or code against all loaded modules.
 - A [`ResolutionResult`](#resolutionresult) when `to=None` or `as_result=True`, or when no `default_to` is configured and `to` is omitted.
 - The pivot value directly (typically `str | None`) when `to` is set or a `default_to` is active.
 
-**Raises** [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed, for example by exceeding `timeout`.
+**Raises**
+
+- [`OutputMissingError`](#outputmissingerror) when the entity has no value for the requested output.
+- [`UnknownCodeSystemError`](#unknowncodesystemerror) when the entity lacks `to` and nothing loaded has a code system or attribute of that name. A list with such a name raises [`UnknownOutputError`](#unknownoutputerror).
+- [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed, for example by exceeding `timeout`.
 
 **Example — full result**
 
@@ -249,11 +253,13 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
 | `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
-| `to` | Pivot the matched entity (same semantics as `resolve`). |
+| `to` | Pivot the matched entity (same semantics as `resolve`, for one name). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
 
 **Returns** The best matching candidate (entity ID or pivot value), or `None` when below threshold.
+
+**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`.
 
 **Example**
 
@@ -463,14 +469,14 @@ All resolution methods on the returned view apply `output` automatically — no 
 
 | Name | Meaning |
 |---|---|
-| `output` | Target code system or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. |
+| `output` | Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. |
 | `on_missing` | Miss policy for the output chain. `"auto"` (default) = raise for scalar `resolve()`/`snap()`, null + `UserWarning` for `bulk()`; `"raise"` = always raise [`OutputMissingError`](#outputmissingerror); `"null"` = always return `None`. |
 
 **Returns** — [`OutputView`](#outputview).
 
 **Raises**
 
-- **`UnknownOutputError`** — When `output` contains a malformed token or names an unknown code system.
+- **`UnknownOutputError`** — When `output` contains a malformed token or names an unknown code system or attribute.
 
 **Example**
 
@@ -600,7 +606,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
 | `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
 | `context` | Accepted and key-validated, but does not yet affect ranking. Dict shorthand keys accepted (same as `resolve`). Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
-| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). `None` renders `display` with the resolver's `default_to`, or from `canonical_name` when it has none. |
+| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). Attribute names from the loaded data are not accepted and raise [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` with the resolver's `default_to`, or from `canonical_name` when it has none. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
@@ -643,7 +649,7 @@ Extract and link every pack-known entity mention in free text, returning charact
 | Name | Meaning |
 |---|---|
 | `text` | Free-text input to scan. |
-| `to` | Pivot each resolved entity to a code system (e.g. `"iso3"`). The pivot value is stored in `ParsedEntity.output`. |
+| `to` | Pivot each resolved entity to a code system or name variant (e.g. `"iso3"`, `"name:fr"`). Attribute names from the loaded data are not accepted and raise [`UnknownOutputError`](#unknownoutputerror). The pivot value is stored in `ParsedEntity.output`. |
 | `include_nil` | When `True`, below-threshold detected spans are included in the result with `status="no_match"` instead of going to `dropped_spans`. Default `False`. |
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
@@ -704,7 +710,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 | Name | Meaning |
 |---|---|
 | `values` | Collection of text strings to scan. Accepts a list, tuple, pandas `Series`, or polars `Series`. |
-| `to` | Pivot each resolved entity. Stored in `ParsedEntity.output`. |
+| `to` | Pivot each resolved entity, with the same names as in [`parse`](#parse). Stored in `ParsedEntity.output`. |
 | `include_nil` | Include below-threshold spans in the result. Default `False`. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints, broadcast to every row. |
@@ -1445,7 +1451,7 @@ except EntityNotFoundError as e:
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 
-Raised at configuration or compile time when `default_to` contains a malformed token (including a malformed `name:` grammar segment in a per-call `to=`) or names a code system that no loaded pack carries. A per-call `to=` naming an unknown code system raises [`UnknownCodeSystemError`](#unknowncodesystemerror) instead.
+Raised at configuration or compile time when `default_to` contains a malformed token (including a malformed `name:` grammar segment in a per-call `to=`) or names a code system or attribute that nothing loaded has. A list in a per-call `to=` follows the same rule. A single unknown name in `resolve()`, `bulk()` or `snap()` raises [`UnknownCodeSystemError`](#unknowncodesystemerror) instead. `parse()`, `parse_bulk()` and `suggest()` raise `UnknownOutputError` for any name in `to=` that is not a code system or name variant, including an attribute from the loaded data.
 
 ```python
 from resolvekit import UnknownOutputError  # or: from resolvekit.errors import UnknownOutputError
@@ -1460,7 +1466,7 @@ Carries `.hint` with difflib did-you-mean suggestions.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when a per-call `to=` (or `EntityRecord.to(system)`) names a code system that no loaded pack carries, and by `Resolver.members_of` when the requested `as_codes` is not loaded.
+Raised when a single per-call `to=` names a code system or attribute that nothing loaded has, when `EntityRecord.to(system)` names one that the entity lacks, and by `Resolver.members_of` when the requested `as_codes` is not loaded.
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError
@@ -1469,7 +1475,7 @@ from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors impo
 | Attribute | Type | Meaning |
 |---|---|---|
 | `.system` | `str` | The requested code system name. |
-| `.available` | `list[str]` | Code system names available in the relevant scope. |
+| `.available` | `list[str]` | Code system, attribute and pivot names available in the relevant scope. |
 
 Carries `.hint` with difflib did-you-mean suggestions.
 
