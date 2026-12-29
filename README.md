@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/resolvekit.svg)](https://pypi.org/project/resolvekit/)
 [![conda-forge version](https://img.shields.io/conda/vn/conda-forge/resolvekit.svg)](https://anaconda.org/conda-forge/resolvekit)
 [![Python versions](https://img.shields.io/pypi/pyversions/resolvekit.svg)](https://pypi.org/project/resolvekit/)
-[![License: MIT](https://img.shields.io/pypi/l/resolvekit.svg)](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE)
+[![Code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue.svg)](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE)
 [![Tests](https://github.com/jm-rivera/resolvekit/actions/workflows/test.yml/badge.svg)](https://github.com/jm-rivera/resolvekit/actions/workflows/test.yml)
 [![Docs](https://img.shields.io/badge/docs-jm--rivera.github.io-blue.svg)](https://jm-rivera.github.io/resolvekit/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -242,4 +242,4 @@ Full documentation — tutorial, how-to guides, API reference, and design notes 
 
 ## License
 
-MIT — see [LICENSE](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE). Bundled data is covered under multiple licenses; see [NOTICE.md](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/NOTICE.md) for third-party data attributions.
+The code is under the [MIT licence](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE). The bundled data comes from sources with other terms, and a few lists of country groups ask for permission for some use. [NOTICE.md](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/NOTICE.md) gives the terms and attribution of each source.
