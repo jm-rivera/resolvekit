@@ -12,7 +12,6 @@ from resolvekit._lazy import lazy_exports
 
 if TYPE_CHECKING:
     from resolvekit.calibration.dataset import (
-        CalibrationDataset,
         LabeledExample,
         label_examples,
         load_examples_jsonl,
@@ -41,9 +40,7 @@ if TYPE_CHECKING:
     )
     from resolvekit.calibration.train import (
         ModelTrainResult,
-        TrainResult,
         run_adapters,
-        train_calibrator,
         train_model,
     )
 else:
@@ -53,7 +50,6 @@ else:
         __name__,
         {
             "resolvekit.calibration.dataset": [
-                "CalibrationDataset",
                 "LabeledExample",
                 "label_examples",
                 "load_examples_jsonl",
@@ -82,9 +78,7 @@ else:
             ],
             "resolvekit.calibration.train": [
                 "ModelTrainResult",
-                "TrainResult",
                 "run_adapters",
-                "train_calibrator",
                 "train_model",
             ],
         },
@@ -93,7 +87,6 @@ else:
 
 __all__ = [
     "CalibrationBin",
-    "CalibrationDataset",
     "CalibrationMetrics",
     "Calibrator",
     "IsotonicCalibrator",
@@ -102,7 +95,6 @@ __all__ = [
     "ModelTrainResult",
     "PlattCalibrator",
     "StratifiedCalibrator",
-    "TrainResult",
     "brier_score",
     "calibration_curve_data",
     "evaluate_calibration",
@@ -115,6 +107,5 @@ __all__ = [
     "save_calibrator",
     "save_examples_jsonl",
     "save_scoring_model",
-    "train_calibrator",
     "train_model",
 ]
