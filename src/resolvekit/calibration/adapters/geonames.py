@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import csv
+import functools
+import hashlib
 import logging
 import zipfile
 from io import TextIOWrapper
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from resolvekit.calibration.dataset import LabeledExample
 
@@ -19,42 +21,28 @@ logger = logging.getLogger(__name__)
 GEONAMES_URL = "https://download.geonames.org/export/dump/alternateNames.zip"
 COUNTRY_INFO_URL = "https://download.geonames.org/export/dump/countryInfo.txt"
 
-# Snapshot hashes for the GeoNames dumps above.
-# These URLs are mutable (no version pin): refresh these constants whenever
-# a fresh dump is intentionally pulled and the calibration data is rebuilt.
-# Recompute with: shasum -a 256 <cached-file>
-_GEONAMES_ALTNAMES_SHA256 = (
-    "sha256:93bf4316dc45df81e883ad8d31dd6e73cb3c228a26881ac8689e2d3b4944988e"
-)
-_GEONAMES_COUNTRYINFO_SHA256 = (
-    "sha256:79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04"
-)
-
 # Non-name isolanguage codes to skip
 _SKIP_ISOLANGUAGES = frozenset(["link", "post", "iata", "icao", "faac", "wkdt", "unlc"])
 
 
-_KNOWN_HASHES: dict[str, str] = {
-    GEONAMES_URL: _GEONAMES_ALTNAMES_SHA256,
-    COUNTRY_INFO_URL: _GEONAMES_COUNTRYINFO_SHA256,
-}
+def download_geonames(url: str, cache_dir: Path | None) -> Path:
+    """Download one of the two GeoNames files, or reuse the cached copy.
 
-
-def _download(url: str, cache_dir: Path | None) -> Path:
-    """Download and cache a GeoNames file using pooch."""
+    GeoNames replaces both files at the same URL, so no hash is pinned.
+    """
     import pooch
 
-    kwargs: dict[str, Any] = {
-        "url": url,
-        "known_hash": _KNOWN_HASHES.get(url),
-    }
-    if cache_dir is not None:
-        kwargs["path"] = cache_dir
+    path = Path(pooch.retrieve(url=url, known_hash=None, path=cache_dir))
+    _log_sha256(path)
+    return path
 
-    path = pooch.retrieve(**kwargs)
-    if isinstance(path, list):
-        path = path[0]
-    return Path(path)
+
+@functools.cache
+def _log_sha256(path: Path) -> None:
+    """Log the SHA-256 of *path*, once per process."""
+    with path.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
+    logger.info("GeoNames file %s has SHA-256 %s", path, digest)
 
 
 def _parse_row(
@@ -102,29 +90,26 @@ def _parse_row(
     )
 
 
-def _load_country_info(cache_dir: Path | None) -> dict[str, str]:
-    """Download countryInfo.txt and build a geonameId to iso2 mapping."""
-    try:
-        path = _download(COUNTRY_INFO_URL, cache_dir)
-    except Exception as exc:
-        logger.warning("GeoNames countryInfo download failed: %s", exc)
-        return {}
+def read_country_info(path: Path) -> dict[str, str]:
+    """Read the geonameId to iso2 mapping from countryInfo.txt.
 
+    Raises:
+        ValueError: If the file holds no country.
+    """
     mapping: dict[str, str] = {}
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if line.startswith("#") or not line.strip():
-                    continue
-                cols = line.split("\t")
-                if len(cols) > 16:
-                    iso2 = cols[0].strip().lower()
-                    geoname_id = cols[16].strip()
-                    if iso2 and geoname_id:
-                        mapping[geoname_id] = iso2
-    except Exception as exc:
-        logger.warning("GeoNames: error parsing countryInfo.txt: %s", exc)
+    with path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.split("\t")
+            if len(cols) > 16:
+                iso2 = cols[0].strip().lower()
+                geoname_id = cols[16].strip()
+                if iso2 and geoname_id:
+                    mapping[geoname_id] = iso2
 
+    if not mapping:
+        raise ValueError(f"No countries found in the GeoNames file {path}")
     return mapping
 
 
@@ -151,32 +136,27 @@ def geonames_generate_geo_pairs(
     )
     cache_path = Path(cache_dir) if cache_dir else None
 
-    try:
-        zip_path = _download(GEONAMES_URL, cache_path)
-    except Exception as exc:
-        logger.warning("GeoNames alternateNames download failed: %s", exc)
-        return []
+    zip_path = download_geonames(GEONAMES_URL, cache_path)
 
     # Some stores have ISO2 codes but no GeoNames codes. countryInfo.txt maps one
     # to the other.
-    geonameid_to_iso2 = _load_country_info(cache_path)
+    geonameid_to_iso2 = read_country_info(
+        download_geonames(COUNTRY_INFO_URL, cache_path)
+    )
 
     examples: list[LabeledExample] = []
 
-    try:
-        with (
-            zipfile.ZipFile(zip_path) as zf,
-            zf.open("alternateNames.txt") as raw,
-        ):
-            text_stream = TextIOWrapper(raw, encoding="utf-8", errors="replace")
-            reader = csv.reader(text_stream, delimiter="\t")
-            for row in reader:
-                ex = _parse_row(row, store, geonameid_to_iso2, selected_langs)
-                if ex is not None:
-                    examples.append(ex)
-                    if limit is not None and len(examples) >= limit:
-                        return examples
-    except Exception as exc:
-        logger.warning("GeoNames: error processing zip: %s", exc)
+    with (
+        zipfile.ZipFile(zip_path) as zf,
+        zf.open("alternateNames.txt") as raw,
+    ):
+        text_stream = TextIOWrapper(raw, encoding="utf-8", errors="replace")
+        reader = csv.reader(text_stream, delimiter="\t")
+        for row in reader:
+            ex = _parse_row(row, store, geonameid_to_iso2, selected_langs)
+            if ex is not None:
+                examples.append(ex)
+                if limit is not None and len(examples) >= limit:
+                    return examples
 
     return examples

@@ -6,11 +6,10 @@ canonical, alias, and synthetic-typo variant rows.
 
 from __future__ import annotations
 
-import logging
 import random
 import sqlite3
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from benchmarks.core.kernel import Query
 
@@ -18,23 +17,7 @@ if TYPE_CHECKING:
     from resolvekit.core.model import EntityRecord
     from resolvekit.core.store import EntityStore
 
-logger = logging.getLogger(__name__)
-
 SHARED_SQLITE_PATH = Path("data/build/shared/geo/entities.sqlite")
-
-
-def _download(*, url: str, cache_dir: Path | None) -> Path:
-    """Fetch ``url`` via pooch (no hash check); return the local Path."""
-    import pooch
-
-    kwargs: dict[str, Any] = {"url": url, "known_hash": None}
-    if cache_dir is not None:
-        kwargs["path"] = cache_dir
-    path = pooch.retrieve(**kwargs)
-    if isinstance(path, list):
-        path = path[0]
-    return Path(path)
-
 
 BENCHMARK_TYPE_BY_STORE: dict[str, str] = {
     "geo.country": "country",
@@ -66,13 +49,13 @@ def sample_entity_ids(
 ) -> list[tuple[str, str]]:
     """Return ``[(entity_id, store_entity_type)]`` sampled per type.
 
-    When the shared sqlite is missing, returns an empty list.
+    Raises:
+        FileNotFoundError: If the entity database is missing.
     """
     if db_path is None:
         db_path = SHARED_SQLITE_PATH
     if not db_path.exists():
-        logger.warning("entity sqlite missing at %s", db_path)
-        return []
+        raise FileNotFoundError(f"No entity database at {db_path}")
 
     rng = random.Random(seed)
     selected: list[tuple[str, str]] = []

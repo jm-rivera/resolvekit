@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from resolvekit.calibration.evaluation import (
     CalibrationMetrics,
     adaptive_expected_calibration_error,
@@ -99,6 +101,10 @@ class TestAdaptiveECE:
 
 
 class TestEvaluateCalibration:
+    def test_empty_set_raises(self):
+        with pytest.raises(ValueError):
+            evaluate_calibration([], [])
+
     def test_evaluate_integration(self):
         predicted = [0.1, 0.4, 0.6, 0.9]
         actual = [0, 0, 1, 1]

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
-import logging
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -17,8 +17,6 @@ from resolvekit.calibration.adapters._wikidata_client import (
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
-
-logger = logging.getLogger(__name__)
 
 USER_AGENT = "ResolveKit/1.0 (benchmark; https://github.com/jm-rivera/resolvekit)"
 REQUEST_DELAY = 1.0
@@ -140,12 +138,9 @@ def _fetch(
     cache_path: Path | None = None
     if cache_dir is not None:
         cache_path = cache_dir / f"wikidata_wikidata_geo_{entity_type}_{lang}.json"
-        if cache_path.exists():
-            try:
-                cached: list[dict] = json.loads(cache_path.read_text())
-                return cached
-            except Exception:
-                logger.debug("Cache read failed for %s; refetching", cache_path)
+        # A cache file that is missing or not JSON is fetched again.
+        with contextlib.suppress(FileNotFoundError, ValueError):
+            return json.loads(cache_path.read_text())
 
     time.sleep(REQUEST_DELAY)
     bindings = sparql_query(
@@ -156,10 +151,7 @@ def _fetch(
     )
 
     if cache_path is not None and bindings:
-        try:
-            cache_path.parent.mkdir(parents=True, exist_ok=True)
-            cache_path.write_text(json.dumps(bindings))
-        except Exception as exc:
-            logger.debug("Cache write failed for %s: %s", cache_path, exc)
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(bindings))
 
     return bindings

@@ -144,7 +144,13 @@ def calibration_curve_data(
 def evaluate_calibration(
     predicted: list[float], actual: list[int], n_bins: int = 10
 ) -> CalibrationMetrics:
-    """Compute full calibration metrics including Brier score, ECE, and bin data."""
+    """Compute full calibration metrics including Brier score, ECE, and bin data.
+
+    Raises:
+        ValueError: If there are no predictions.
+    """
+    if not predicted:
+        raise ValueError("Cannot evaluate calibration without predictions")
     bins = calibration_curve_data(predicted, actual, n_bins=n_bins)
     return CalibrationMetrics(
         brier_score=brier_score(predicted, actual),

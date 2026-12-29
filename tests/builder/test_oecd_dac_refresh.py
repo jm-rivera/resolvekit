@@ -212,6 +212,26 @@ def test_main_prints_diff_when_yaml_differs(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("fault", ["failed", "empty"])
+def test_refresh_stops_without_a_diff_when_a_codelist_is_missing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, fault: str
+) -> None:
+    import scripts.data_maintenance.refresh_oecd_dac as mod
+
+    def fetch(codelist_id: str) -> bytes:
+        if codelist_id != "3":
+            return _FIXTURE_BY_ID[codelist_id]
+        if fault == "failed":
+            raise OSError("connection reset")
+        return _envelope("Channels", {"status": "withdrawn", "code": "10000"})
+
+    monkeypatch.setattr(mod, "fetch_codelist_json", fetch)
+    with pytest.raises((OSError, ValueError)):
+        mod.main()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.unit
 def test_parse_provider_preserves_dotstatcode() -> None:
     """A provider keeps its dotstatcode, and an absent one is None."""
     from scripts.data_maintenance.refresh_oecd_dac import parse_codelist
