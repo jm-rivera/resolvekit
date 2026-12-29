@@ -50,6 +50,33 @@ finally:
 
 Exact matching applies the pack's normalization, context constraints, and decision policy. A stored alias can resolve, and multiple eligible entities for a code or name can still produce ambiguity. The candidate matching selection also governs linking after span detection in `parse()`. Explicit code lookup with `from_system=` uses the stored code index. `suggest()` uses its own prefix, token, and optional fuzzy retrieval over stored names.
 
+## Choose between `ExactMatching()` and `min_tier="exact"`
+
+Both accept only codes and names, including aliases. They differ when a weaker candidate competes with an exact one.
+
+- `ExactMatching()` looks up codes and names only. No weaker candidate is found, so none can compete with an exact match.
+- `min_tier="exact"` runs all of the built-in matching that the resolver has, decides, and then removes the weaker candidates. If a weaker candidate made the result ambiguous, it stays ambiguous, even when one exact candidate is left.
+
+"Department of Energy" is the name of a United States agency. Full-text search also finds the United Kingdom's "Department of Energy and Climate Change", with a score close enough to compete:
+
+```python
+from resolvekit import Resolver
+from resolvekit.capabilities import ExactMatching
+
+default = Resolver.auto()
+exact = default.variant(capabilities=[ExactMatching()])
+
+result = default.resolve("Department of Energy", min_tier="exact")
+print(result.status)  # ambiguous
+print([c.entity_id for c in result.candidates])  # ['org/oecd:agency:USA:20']
+
+print(exact.resolve_id("Department of Energy"))  # org/oecd:agency:USA:20
+exact.close()
+default.close()
+```
+
+Use `min_tier="exact"` when a wrong match costs more than a gap. `ExactMatching()` can resolve a generic name to the only entity that stores it: "Government" gives an agency of France.
+
 ## Set a threshold
 
 Add a threshold to a matching selection. A selection that holds only `ConfidenceThreshold` or `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the matchers as implied.

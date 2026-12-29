@@ -403,8 +403,8 @@ rk.resolve("China", to="name:zh")    # "中国"
 rk.resolve("Brazil", to="name:pt")   # "Brasil"
 ```
 
-Ten languages are present in the bundled data: `en`, `fr`, `es`, `de`, `ru`,
-`ja`, `it`, `pt`, `zh`, `ar`.
+The bundled data has country names in eleven languages: `en`, `fr`, `es`, `de`,
+`ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`.
 
 The grammar also accepts `name:<kind>` (`canonical`, `alias`, `endonym`,
 `exonym`, `acronym`) for packs that carry those name kinds; the bundled packs

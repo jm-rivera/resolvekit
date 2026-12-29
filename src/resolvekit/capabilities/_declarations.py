@@ -44,7 +44,11 @@ class Capability:
 
 @dataclass(frozen=True, slots=True)
 class ExactMatching(Capability):
-    """Look up eligible stored codes, names and aliases."""
+    """Look up eligible stored codes, names and aliases.
+
+    Weaker candidates are not looked up, so they cannot make an exact match
+    ambiguous. With ``min_tier="exact"`` on a call, they can.
+    """
 
     type: Literal["exact_matching"] = field(
         default="exact_matching", init=False, repr=False

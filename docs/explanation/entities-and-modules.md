@@ -46,7 +46,7 @@ e.code("iso_numeric")# "276"
 ```
 
 The `.codes_dict` property returns every code system as a `{system: value}`
-dict. Germany's record contains 46 entries spanning ISO, Wikidata, GND,
+dict. Germany's record contains 49 entries spanning ISO, Wikidata, GND,
 VIAF, OpenStreetMap, IOC, and many national library authority IDs:
 
 ```python
@@ -104,7 +104,7 @@ resolvekit ships 17 modules across two domains:
 
 | Module | Entity types | Coverage |
 |---|---|---|
-| `geo.countries` | `geo.country` | Sovereign states and territories (currently 241 entities) |
+| `geo.countries` | `geo.country` | Sovereign states and territories (currently 260 entities) |
 | `geo.regions` | `geo.region`, `geo.subregion` | World Bank/UN **statistical** aggregates (LDCs, SIDS, development groups) and UN M.49 **geographic** sub-regions (Western Africa, Eastern Europe, …), IDs like `m49/155` |
 | `geo.continents` | `geo.continent` | Continental classifications |
 | `geo.continental_unions` | `geo.continental_union` | Unions with membership — EU, AU, ASEAN, and others |
@@ -142,7 +142,7 @@ same name as a provider or an agency. "UNDP" names all three. Name it in
 
 The org domain is bundled and usable offline; examples in these docs lead with
 geo, where entity coverage and multilingual matching are strongest. Per-language
-names (en, fr, es, de, ru, ja, it, pt, zh, ar) and their aliases are indexed for
+names (en, fr, es, de, ru, ja, it, pt, zh, ar, sw) and their aliases are indexed for
 countries; deeper sub-national multilingual coverage is available via the remote
 admin and cities packs where applicable.
 
