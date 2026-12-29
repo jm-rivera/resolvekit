@@ -5,9 +5,12 @@ from collections.abc import Set
 from copy import copy
 from typing import Self
 
+from rapidfuzz.distance import OSA
+
 from resolvekit.core.engine import GroupConstraint, LoadedGroups
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.linking.containment import (
+    countries_with_code,
     counts_country_links,
     is_country_link,
 )
@@ -15,15 +18,22 @@ from resolvekit.core.model import (
     Candidate,
     ConstraintOutcome,
     ConstraintRole,
+    MatchTier,
     Query,
     ResolutionContext,
     Severity,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.core.util.normalization import without_accents
+from resolvekit.packs.geo.sources.exact_code import _MATCHABLE_CATCHALL_SYSTEMS
+from resolvekit.packs.geo.sources.optional_phrase import _split_phrases
 
 
 class GeoContainmentConstraint(GroupConstraint):
-    """Check if candidates are contained within a parent entity.
+    """Check if candidates are within a parent or the context country.
+
+    ``parent_ids`` accepts only what is inside a parent. ``country`` accepts the
+    country itself as well, so "France" with the country FR is France.
 
     Follow the full ancestor chain by default. Local units can be more than
     five links below their country when statistical areas intervene. An explicit
@@ -37,9 +47,15 @@ class GeoContainmentConstraint(GroupConstraint):
     ``contained_in`` link places in it. A name stands for what
     ``LoadedGroups.container`` says. Before ``with_groups`` every parent is an ID.
 
-    Text that is a parent's own name asks for the parent, which is outside its
-    own scope. Only descendants sharing that exact name remain, so "France"
-    within France cannot become French Guiana on a weaker match.
+    Text that is the name of a parent or of the context country asks for that
+    entity. Only candidates with that exact name remain, so "France" within
+    France cannot become French Guiana on a weaker match.
+
+    The context country matches only text that names it in full: its name, its
+    code, or its name with one wrong letter. Text that is a stored name of other
+    entities only does not, so "Guinea" with the country GW is not Guinea-Bissau.
+    Nor does part of a name, because "Uited States" with the country MX would then
+    be the United Mexican States.
     """
 
     def __init__(self, max_depth: int | None = None) -> None:
@@ -75,7 +91,8 @@ class GeoContainmentConstraint(GroupConstraint):
         store: EntityStore,
         trace: TraceSink,
     ) -> list[Candidate]:
-        parent_ids = self._resolve_parent_ids(context, store)
+        hinted = self._hinted_countries(context, store)
+        parent_ids = hinted.union(context.parent_ids or ())
         if not parent_ids:
             return candidates
 
@@ -108,16 +125,19 @@ class GeoContainmentConstraint(GroupConstraint):
         filtered_count = 0
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
         names_parent = not namesakes.isdisjoint(countries | groupings)
+        accepted = hinted and _named_by(query, hinted, namesakes, store)
 
         for candidate in candidates:
-            contained = (
-                not names_parent or candidate.entity_id in namesakes
-            ) and self._is_contained(
-                candidate.entity_id,
-                countries=countries,
-                groupings=groupings,
-                members=members,
-                store=store,
+            contained = (not names_parent or candidate.entity_id in namesakes) and (
+                candidate.entity_id in accepted
+                or (candidate.entity_id in hinted and _matched_elsewhere(candidate))
+                or self._is_contained(
+                    candidate.entity_id,
+                    countries=countries,
+                    groupings=groupings,
+                    members=members,
+                    store=store,
+                )
             )
 
             candidate.constraint_outcomes.append(
@@ -141,21 +161,12 @@ class GeoContainmentConstraint(GroupConstraint):
 
         return result
 
-    def _resolve_parent_ids(
-        self, context: ResolutionContext, store: EntityStore
-    ) -> set[str]:
-        """Resolve effective parent IDs from explicit and country-hint context."""
-        parent_ids = set(context.parent_ids or [])
-
-        # Treat country hint as a shorthand containment parent.
-        # Length distinguishes alpha-2 ("GT") from alpha-3 ("GTM").
-        if context.country:
-            code = context.country.strip().lower()
-            if code:
-                system = "iso3" if len(code) == 3 else "iso2"
-                parent_ids.update(store.lookup_code(system, code))
-
-        return parent_ids
+    @staticmethod
+    def _hinted_countries(context: ResolutionContext, store: EntityStore) -> set[str]:
+        """Return the entities with the country code in the context."""
+        if not context.country:
+            return set()
+        return set(countries_with_code(context.country, store))
 
     @staticmethod
     def _type_of(entity_id: str, store: EntityStore) -> str | None:
@@ -229,3 +240,44 @@ class GeoContainmentConstraint(GroupConstraint):
                     queue.append((parent, depth + 1))
 
         return False, 0
+
+
+def _named_by(
+    query: Query, countries: set[str], namesakes: set[str], store: EntityStore
+) -> set[str]:
+    """Return those of the *countries* that the whole text names.
+
+    *namesakes* are the entities with the text as a stored name. One wrong letter
+    is allowed only when there are none. Accents do not count as wrong letters.
+    """
+    text = query.normalized.normalized
+    named = countries & (namesakes | _code_owners(text, store))
+    if namesakes:
+        return named
+    typed = without_accents(text)
+    after_phrase = {without_accents(rest) for _, rest in _split_phrases(text)}
+    for entity_id in countries - named:
+        entity = store.get_entity(entity_id)
+        names = {without_accents(n.value_norm) for n in entity.names} if entity else ()
+        if not after_phrase.isdisjoint(names) or any(
+            OSA.distance(typed, name, score_cutoff=1) <= 1 for name in names
+        ):
+            named.add(entity_id)
+    return named
+
+
+def _matched_elsewhere(candidate: Candidate) -> bool:
+    """Whether a custom matcher chose the entity, whatever the text is.
+
+    A candidate from the stored names has no evidence yet when it is checked.
+    """
+    return any(e.match_tier is MatchTier.EXACT_CODE for e in candidate.sources)
+
+
+def _code_owners(text: str, store: EntityStore) -> set[str]:
+    """Return the entities that have the text as a code a query can match."""
+    return {
+        entity_id
+        for entity_id, system in store.lookup_code_any(text)
+        if system in _MATCHABLE_CATCHALL_SYSTEMS
+    }

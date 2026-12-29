@@ -152,6 +152,7 @@ len(r.within("EU", entity_type="geo.country"))   # 27
 
 `parent_ids` and `country` in a resolution context follow the same rule, so
 "French Polynesia" does not match when `parent_ids` holds only the EU.
+`country` also accepts the country itself.
 
 Guadeloupe, Martinique, French Guiana, Réunion, Mayotte and Saint Martin are
 part of the EU but are not member states, so they are not among the 27. With

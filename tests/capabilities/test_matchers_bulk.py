@@ -195,10 +195,10 @@ def test_a_country_name_in_the_context_filters_before_the_question(default_timeo
         capabilities=[DefaultMatching(), inexact(function)],
     ) as resolver:
         rows = resolver.bulk(values=["France", "Kenya"], context={"country": "Kenya"})
-        # Neither country lies within Kenya, so both texts have no stored owner.
-        assert function.calls == [["France", "Kenya"]]
+        # France is outside Kenya, so its text has no stored owner.
+        assert function.calls == [["France"]]
         assert rows.source[0].reasons != (ReasonCode.EXACT_NAME_MATCH,)
-        assert ids(rows)[0] is None
+        assert ids(rows) == [None, "country/KEN"]
 
 
 def test_a_row_that_cannot_be_prepared_reports_its_own_error():

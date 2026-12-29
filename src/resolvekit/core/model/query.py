@@ -75,6 +75,7 @@ class ResolutionContext(BaseModel):
         description=(
             "ISO 3166-1 country code hint — alpha-2 (e.g. 'US') or"
             " alpha-3 (e.g. 'USA'). Stored uppercased; length disambiguates the form."
+            " Accepts the country itself and the places inside it."
         ),
     )
     languages: list[str] | None = Field(default=None, description="Preferred languages")

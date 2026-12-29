@@ -755,6 +755,8 @@ class TestUnmatchableContext:
             (ResolutionContext(entity_types=frozenset({"geo.city"})), "geo.cities"),
             ({"parent_ids": ["country/XXX"]}, "'country/XXX'"),
             (ResolutionContext(parent_ids=["country/XXX"]), "'country/XXX'"),
+            ({"country": "ZZ"}, "'ZZ'"),
+            ({"country": "XXX"}, "'XXX'"),
         ],
     )
     def test_warning_names_the_value(self, countries, context, named) -> None:
@@ -768,6 +770,7 @@ class TestUnmatchableContext:
         [
             {"entity_types": {"geo.country"}},
             {"country": "France"},
+            {"country": "FRA"},
             {"parent_ids": ["country/FRA"]},
             # Countries link to this group, and no loaded module describes it.
             {"parent_ids": ["groups/OECD"]},
@@ -778,8 +781,46 @@ class TestUnmatchableContext:
         assert _context_warnings(call) == []
         assert _context_warnings(call) == []
 
+    @pytest.mark.parametrize(
+        ("name", "entity_id"),
+        [
+            ("Kosovo", "country/XKS"),
+            ("British Antarctic Territory", "country/ATB"),
+            ("Dronning Maud Land", "country/ATN"),
+            ("Metropolitan France", "country/FXX"),
+        ],
+    )
+    def test_named_country_without_an_alpha_2_code_is_selected(
+        self, countries, name, entity_id
+    ) -> None:
+        found = []
+
+        def call() -> None:
+            for text in (name, "Kenya"):
+                found.append(countries.resolve_id(text, context={"country": name}))
+
+        assert _context_warnings(call) == []
+        assert found == [entity_id, None]
+
+    def test_named_country_without_any_iso_code_is_silent(self) -> None:
+        with Resolver.from_records(
+            [{"id": "ATL", "name": "Atlantis"}],
+            domain="geo",
+            name="name",
+            id="id",
+            entity_type="geo.country",
+            cache=False,
+            warm=False,
+        ) as own:
+            found = []
+            call = lambda: found.append(  # noqa: E731 - one call
+                own.resolve("Atlantis", context={"country": "Atlantis"}, as_result=True)
+            )
+            assert _context_warnings(call) == []
+            assert found[0].is_resolved
+
     def test_store_failure_is_left_to_the_pipeline(self) -> None:
-        context = ResolutionContext(parent_ids=["country/XXX"])
+        context = ResolutionContext(parent_ids=["country/XXX"], country="ZZ")
 
         def fail() -> None:
             raise sqlite3.OperationalError("disk I/O error")
@@ -797,11 +838,37 @@ class TestUnmatchableContext:
                             _SURFACES[surface](broken, context)
 
                 assert _context_warnings(query) == []
-            # The failed check did not record the parent as found.
-            (message,) = _context_warnings(
+            # The failed check did not record the parent or the code as found.
+            parent, country = _context_warnings(
                 lambda: broken.resolve("France", context=context)
             )
-            assert "'country/XXX'" in message
+            assert "'country/XXX'" in parent
+            assert "'ZZ'" in country
+
+    @pytest.mark.parametrize(
+        ("module_ids", "count"),
+        [
+            (["org.governments"], 0),
+            (["geo.regions"], 0),
+            (["geo.countries"], 1),
+            (["org.governments", "geo.countries"], 1),
+        ],
+    )
+    def test_unknown_country_warns_only_beside_countries(
+        self, module_ids, count
+    ) -> None:
+        with Resolver.from_modules(module_ids=module_ids, warm=False) as resolver:
+            plain = resolver.resolve("France", as_result=True)
+            hinted = []
+            caught = _context_warnings(
+                lambda: hinted.append(
+                    resolver.resolve(
+                        "France", context={"country": "ZZ"}, as_result=True
+                    )
+                )
+            )
+        assert len(caught) == count
+        assert hinted[0].entity_id == plain.entity_id
 
     def test_catalogue_is_read_once(self, monkeypatch) -> None:
         reads = []
@@ -876,11 +943,12 @@ class TestUnmatchableContext:
         ) as fresh:
             reads = []
             store = fresh.store_for_domain("geo")
-            for method in ("get_entity", "get_reverse_relations"):
+            for method in ("get_entity", "get_reverse_relations", "lookup_code"):
                 monkeypatch.setattr(store, method, lambda *_, **__: reads.append(1))
             context = ResolutionContext(
                 parent_ids=["country/XXX", "country/YYY"],
                 entity_types=frozenset({"geo.city"}),
+                country="ZZ",
             )
             assert _context_warnings(lambda: call(fresh, context)) == []
         assert reads == []

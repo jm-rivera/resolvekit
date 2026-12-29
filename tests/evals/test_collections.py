@@ -330,7 +330,11 @@ def test_parse_and_suggest_capture_context_from_their_actual_lookup(monkeypatch)
     france = Resolved(pack_id="geo", entity_id="country/FRA")
     checks = Dataset(
         cases=[
-            ParseCase("France", expected=[], nil="ignore", context=supplied),
+            ParseCase(
+                "France",
+                expected=[Span(start=0, end=6, identity=france)],
+                context=supplied,
+            ),
             SuggestCase(
                 "Fran", expected=[france], k=1, context=supplied, fuzzy="never"
             ),

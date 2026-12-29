@@ -121,11 +121,37 @@ def test_every_canonical_name_matches_exactly(bundled, module):
 
 
 @pytest.mark.parametrize(
-    ("text", "country"), [("Russia", "RU"), ("Thailand", "TH"), ("Bulgaria", "BGR")]
+    ("text", "context", "expected"),
+    [
+        ("Russia", {"country": "RU"}, "country/RUS"),
+        ("Thailand", {"country": "TH"}, "country/THA"),
+        ("Bulgaria", {"country": "BGR"}, "country/BGR"),
+        ("RU", {"country": "RU"}, "country/RUS"),
+        # The agency does not stand in for a country that the context rules out.
+        ("Russia", {"country": "FR"}, None),
+        # A parent does not contain itself, so its agency is meant.
+        ("Russia", {"parent_ids": ["country/RUS"]}, "org/oecd:agency:RUS:1"),
+        ("Russia", {"parent_ids": ["country/RUS"], "country": "RU"}, "country/RUS"),
+        # A stored name of other countries only does not mean the country asked for.
+        ("Guinea", {"country": "GW"}, None),
+        ("Sudan", {"country": "SS"}, None),
+        ("Ireland", {"country": "GB"}, None),
+        ("Republic of the Congo", {"country": "CD"}, None),
+        ("Republic of Guinea", {"country": "GW"}, None),
+        # Both Congos have this name.
+        ("Congo", {"country": "CD"}, "country/COD"),
+        ("Guinea-Bisau", {"country": "GW"}, "country/GNB"),
+        ("Republic of Slovakia", {"country": "SK"}, "country/SVK"),
+        # The text is a misspelt name of another country and part of this one's.
+        ("Uited States", {"country": "MX"}, None),
+        ("Espana", {"country": "MX"}, None),
+        ("Pakitan", {"country": "BD"}, None),
+        # Iran's Olympic code is also a name of Eritrea.
+        ("IRI", {"country": "IR"}, "country/IRN"),
+    ],
 )
-def test_country_name_within_itself_is_not_its_agency(bundled, text, country):
-    result = bundled.resolve(text, context={"country": country}, as_result=True)
-    assert result.status is ResolutionStatus.NO_MATCH
+def test_country_name_within_itself_is_not_its_agency(bundled, text, context, expected):
+    assert bundled.resolve_id(text, context=context) == expected
 
 
 def test_user_alias_of_a_national_agency_still_ties_with_the_code():
