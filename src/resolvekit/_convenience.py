@@ -126,7 +126,10 @@ def default() -> Resolver:
     """Return the active override or the singleton default resolver.
 
     The process default is created on first use with :meth:`Resolver.auto`
-    and reused until :func:`reset` or :func:`configure` is called.
+    and reused until :func:`reset` or :func:`configure` is called. It holds the
+    modules whose data ships with an installed package. Downloaded data loads by
+    name, as in ``Resolver.from_modules(module_ids=["geo.countries",
+    "geo.cities"])``.
     """
     return _get_default()
 
@@ -154,18 +157,21 @@ def configure(
     auto_download: bool | None | object = UNSET,
     cache_dir: str | Path | None | object = UNSET,
 ) -> None:
-    """Configure resolvekit runtime behavior and invalidate the singleton.
+    """Configure resolvekit runtime behavior and discard the default resolver.
 
-    Calling this function discards the cached default resolver so the next
-    lookup that uses the process default rebuilds it with the updated
-    configuration. Scoped bindings established by :func:`override` stay active.
+    The next lookup that uses the process default opens a new resolver with the
+    updated configuration. The old one is not closed: a resolver, view or group
+    obtained from it keeps working, and its connections are released when nothing
+    uses it. :func:`reset` closes it. Scoped bindings established by
+    :func:`override` stay active.
 
     Omitting a parameter leaves any previously configured value unchanged.
     The output of a lookup is not a process setting: use :func:`to`.
 
     Args:
-        auto_download: If True, remote packs are downloaded automatically
-            when needed. ``None`` resets to the default (disabled).
+        auto_download: If True, opening a resolver that names a remote module
+            downloads its data when it is missing. The default resolver names
+            none, so it never downloads. ``None`` resets to the default (disabled).
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
             ``None`` resets to the platform default (removes any custom path).
@@ -178,18 +184,21 @@ def configure(
         auto_download=auto_download,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         cache_dir=cache_dir,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     )
-    # Invalidate the singleton so the next call rebuilds with new config.
-    reset()
+    _take_default()
+
+
+def _take_default() -> Resolver | None:
+    """Discard the process default without closing it, and return it."""
+    global _default, _default_pid
+    with _lock:
+        taken, _default, _default_pid = _default, None, None
+    return taken
 
 
 def reset() -> None:
     """Close and discard the process default. Scoped bindings stay in place."""
-    global _default, _default_pid
-    with _lock:
-        if _default is not None:
-            _default.close()
-        _default = None
-        _default_pid = None
+    if (resolver := _take_default()) is not None:
+        resolver.close()
 
 
 atexit.register(reset)
@@ -637,6 +646,8 @@ def modules() -> list[ModuleInfo]:
 
     Returns the full catalog: bundled modules (always available) plus
     remote modules (``is_available=True`` only when their data is on disk).
+    The default resolver leaves out remote modules, available or not. Name them
+    in :meth:`Resolver.from_modules` to load them.
 
     Returns:
         List of :class:`~resolvekit.core.api.modules.ModuleInfo`, sorted by
@@ -650,6 +661,10 @@ def modules() -> list[ModuleInfo]:
 
 def download(target: str, *, force: bool = False) -> dict[str, Path]:
     """Download remote module data.
+
+    The default resolver does not load it. Name the modules that you need, as in
+    ``Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])``. To use
+    them in module-level functions too, pass that resolver to :func:`override`.
 
     Args:
         target: Module ID (``"geo.cities"``) or domain (``"geo"``)
@@ -666,6 +681,8 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 
 def download_all(*, force: bool = False) -> dict[str, Path]:
     """Download all installed remote modules.
+
+    The default resolver does not load them. See :func:`download`.
 
     Args:
         force: Re-download even if cached

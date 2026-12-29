@@ -11,8 +11,8 @@ gold ids are all dead is therefore always a miss. The cause is an entity id that
 changed or was removed when the packs were rebuilt, or a gold ID from the wrong
 ID space.
 
-Liveness is checked against ``Resolver.auto()``, the same store the committed
-``latest.json`` was scored against, including any locally-cached remote tiers. A
+Liveness is checked against all the modules on disk, the same store the committed
+``latest.json`` was scored against, including any downloaded remote tiers. A
 dataset that comes back mostly dead probably needs a deep tier that is not loaded
 locally, and the report flags it as such.
 
@@ -28,6 +28,7 @@ from pathlib import Path
 
 import polars as pl
 
+from benchmarks.tools._util import _modules_on_disk
 from resolvekit import Resolver
 
 _REPO_ROOT = Path(__file__).parent.parent.parent
@@ -116,7 +117,7 @@ def run(*, config: LivenessConfig) -> int:
     Returns:
         The number of datasets with genuine dead-gold rows (tier artifacts excluded).
     """
-    resolver = Resolver.auto()
+    resolver = Resolver.from_modules(module_ids=_modules_on_disk())
 
     names = config.datasets or tuple(
         sorted(p.stem for p in config.data_dir.glob("*.parquet"))

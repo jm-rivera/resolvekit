@@ -16,7 +16,7 @@ The four data-loading constructors share a common set of tuning options describe
 
 ### `Resolver.auto()`
 
-Loads every installed module across all domains (`geo` and `org` by default), except `org.channels`, which loads only when you name it in [`from_modules()`](#resolverfrom_modulesmodule_ids).
+Loads every installed module whose data ships with its package, across all domains (`geo` and `org` by default). This includes modules of other packages. Downloaded modules and `org.channels` load only when you name them in [`from_modules()`](#resolverfrom_modulesmodule_ids), so two machines with the same packages give the same answers.
 
 ```python
 r = Resolver.auto()
@@ -30,7 +30,7 @@ r = Resolver.auto(domains=["geo"])
 r.domains  # ['geo']
 ```
 
-Like bare `Resolver.auto()`, the `domains=` form loads only the modules whose data is available locally — remote tiers you haven't downloaded (the admin and cities packs) are skipped, not fetched. For a fixed country-level geo resolver with the smallest footprint, use [`Resolver.lite()`](#resolverlite) instead.
+Like bare `Resolver.auto()`, the `domains=` form leaves out the remote tiers (the admin and cities packs), downloaded or not. For a fixed country-level geo resolver with the smallest footprint, use [`Resolver.lite()`](#resolverlite) instead.
 
 ---
 
@@ -69,7 +69,14 @@ result.confidence  # 0.9078...
 result.status      # <ResolutionStatus.resolved: 'resolved'>
 ```
 
-Pass `module_ids=None` to load all installed modules (same as `auto()`).
+This is how [downloaded modules](api.md#download) are loaded:
+
+```python
+rk.download("geo.cities")
+r = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
+```
+
+Pass `module_ids=None` to load the same modules as `auto()`.
 
 ---
 
@@ -102,7 +109,7 @@ resolver.close()
 
 | `source` | Data selection |
 | --- | --- |
-| `"auto"` | Discover locally available installed modules. Supply `domains` to filter by domain. |
+| `"auto"` | Load the installed modules whose data ships with their package. Supply `domains` to filter by domain. |
 | `"lite"` | Use the curated country-level selection or supply `module_ids`. |
 | `"modules"` | Supply `module_ids` and an optional `domains` filter. |
 | `"datapacks"` | Supply `datapack_paths` and an optional `domains` filter. Relative paths start from the working directory. |

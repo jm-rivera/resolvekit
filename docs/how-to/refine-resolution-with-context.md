@@ -15,7 +15,7 @@ import resolvekit as rk
 rk.resolve("France")
 # ResolutionResult(status='resolved', entity_id='country/FRA', ...)
 
-# After downloading more data packs, entity_types pins the domain explicitly:
+# With more data packs loaded, entity_types pins the domain explicitly:
 rk.resolve("France", context={"entity_types": {"geo.country"}})
 # ResolutionResult(status='resolved', entity_id='country/FRA', ...)
 ```
@@ -157,7 +157,7 @@ except ValueError as e:
 ```
 
 !!! note
-    City-level disambiguation with `country=` requires the remote geo data packs (`rk.download("geo.cities")`). Country-level resolution and org resolution work with the bundled packs.
+    City-level disambiguation with `country=` requires the remote geo data packs. Call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Country-level resolution and org resolution work with the bundled packs.
 
 ## Point-in-time filtering with `as_of`
 

@@ -27,7 +27,7 @@ from resolvekit.core.datapack import (
 from resolvekit.core.errors import DataPackNotAvailableError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     # Imported where a download happens, as opening bundled data must not load it.
     import pooch
@@ -270,6 +270,44 @@ def is_cached(metadata: DataPackMetadata) -> bool:
     return cached_module_path(metadata) is not None
 
 
+def _holds_another_release(metadata: DataPackMetadata) -> bool:
+    """Return whether the cache holds the module, but only as another release.
+
+    Data that fails its checksum still counts as the release it was saved for.
+    """
+    if cached_module_path(metadata) is not None:
+        return False
+    module_dir = _module_cache_dir(metadata.module_id)
+    current = _generations_dir(metadata)
+    try:
+        if any(
+            path != current and _published_generations(path)
+            for path in current.parent.glob("*/")
+        ):
+            return True
+        flat = DataPackMetadata.from_file(module_dir / "metadata.json")
+        return (module_dir / flat.store_file).exists() and (
+            _file_identity(flat) != _file_identity(metadata)
+        )
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def data_not_available_error(
+    missing: Sequence[DataPackMetadata],
+) -> DataPackNotAvailableError:
+    """Return the error for remote modules whose data is not in the cache."""
+    return DataPackNotAvailableError(
+        module_ids=[metadata.module_id for metadata in missing],
+        total_size_mb=sum(m.download_size_mb or 0 for m in missing) or None,
+        other_release_module_ids=[
+            metadata.module_id
+            for metadata in missing
+            if _holds_another_release(metadata)
+        ],
+    )
+
+
 def ensure_datapack_ready(
     metadata: DataPackMetadata,
     package_datapack_dir: Path,
@@ -281,10 +319,7 @@ def ensure_datapack_ready(
     if (path := local_module_path(metadata, package_datapack_dir)) is not None:
         return path
     if get_offline() or not get_auto_download():
-        raise DataPackNotAvailableError(
-            module_ids=[metadata.module_id],
-            total_size_mb=metadata.download_size_mb,
-        )
+        raise data_not_available_error([metadata])
     return download_module_data(metadata)
 
 
@@ -293,10 +328,7 @@ def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> 
     if not metadata.remote_artifacts:
         raise ValueError(f"Module {metadata.module_id!r} has no remote artifacts")
     if get_offline():
-        raise DataPackNotAvailableError(
-            module_ids=[metadata.module_id],
-            total_size_mb=metadata.download_size_mb,
-        )
+        raise data_not_available_error([metadata])
     remove_abandoned_stages(metadata.module_id)
     if not force and (path := cached_module_path(metadata)) is not None:
         return path

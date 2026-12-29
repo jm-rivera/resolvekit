@@ -208,7 +208,7 @@ This only affects cases where one candidate is substantially more prominent than
 - **Genuinely ambiguous names stay `AMBIGUOUS`** — prominence doesn't force a wrong answer; it only resolves when the gap is real.
 
 !!! note
-    Prominence-based resolution of city names like "Paris" requires the remote geo data packs (`rk.download("geo.cities")`). Country-level prominence is part of the bundled data.
+    Prominence-based resolution of city names like "Paris" requires the remote geo data packs. Call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Country-level prominence is part of the bundled data.
 
 ## The explain() scorecard
 

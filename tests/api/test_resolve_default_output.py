@@ -196,7 +196,6 @@ class TestQueryCacheInvariant:
 
 
 class TestAutoTwoForwardingSites:
-    @pytest.mark.requires_remote_data
     def test_auto_with_domains_and_default_to_builds(self) -> None:
         r = Resolver.auto(domains=["geo"], default_to="iso3")
         out = r.resolve("France")

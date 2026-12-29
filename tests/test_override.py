@@ -83,11 +83,11 @@ def test_config_and_reset_own_only_the_process_default(country_resolvers):
     baseline = rk.default()
     with rk.override(outer):
         rk.configure()
-        assert baseline._closed
-        assert not outer._closed
+        assert baseline.resolve_id("France") == "country/FRA"
         assert rk.resolve("France") == "FR"
         rk.reset()
         assert rk.default() is outer
+        assert outer.resolve("France") == "FR"
     assert rk.default() is not baseline
     assert rk.resolve("France").entity_id == "country/FRA"
 

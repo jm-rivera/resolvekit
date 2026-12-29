@@ -88,7 +88,8 @@ Short or ambiguous spans — "Georgia", "IS", "Congo" — can link to the wrong 
 
 ```python
 # ✅ Constrain to geographic entities when the NER label is GPE or LOC
-# For states and provinces, download "geo.admin1" and add it to the set
+# For states and provinces, download "geo.admin1", name it in
+# Resolver.from_modules() and add the type to the set
 geo_context = ResolutionContext(entity_types=frozenset({"geo.country", "geo.region"}))
 
 for ent in doc.ents:

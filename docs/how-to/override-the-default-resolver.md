@@ -13,7 +13,7 @@ with rk.Resolver.from_modules(
         assert rk.resolve("France") == "FRA"
 ```
 
-The innermost override supplies the resolver for module-level lookups, diagnostics, and the pandas and Polars accessors. Leaving a `with` block restores the previous binding, including when an exception propagates. `rk.configure()` and `rk.reset()` still operate on the process default. Prefer a separately constructed resolver when overriding so those functions cannot close the same instance while it is in use.
+The innermost override supplies the resolver for module-level lookups, diagnostics, and the pandas and Polars accessors. Leaving a `with` block restores the previous binding, including when an exception propagates. `rk.configure()` and `rk.reset()` still operate on the process default. Prefer a separately constructed resolver when overriding so `rk.reset()` cannot close the same instance while it is in use.
 
 Keep the resolver open while anything uses it. `rk.to()` binds the resolver immediately, and a lazy Polars expression binds it when you build the expression. Both can run after the override ends if the resolver is still open.
 

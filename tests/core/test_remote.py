@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -974,6 +975,38 @@ def test_changed_files_are_not_served_from_the_cache(
         published / "metadata.json"
     )
     assert not is_cached(remote_metadata_multi)
+
+
+@pytest.mark.parametrize("layout", ["generations", "flat"])
+def test_error_says_when_the_cache_holds_another_release(
+    remote_metadata: DataPackMetadata,
+    fake_downloads: list[str],
+    tmp_path: Path,
+    layout: str,
+) -> None:
+    package = tmp_path / "package"
+    with pytest.raises(DataPackNotAvailableError) as nothing_cached:
+        ensure_datapack_ready(remote_metadata, package)
+    assert nothing_cached.value.other_release_module_ids == []
+
+    published = download_module_data(remote_metadata)
+    if layout == "flat":
+        flat = _module_cache_dir(remote_metadata.module_id)
+        for file in ("metadata.json", "entities.sqlite"):
+            (published / file).rename(flat / file)
+        shutil.rmtree(flat / "generations")
+        published = flat
+    assert ensure_datapack_ready(remote_metadata, package) == published
+    with pytest.raises(DataPackNotAvailableError) as other_release:
+        ensure_datapack_ready(_with_specs(remote_metadata, sha256="0" * 64), package)
+    assert other_release.value.module_ids == ["geo.cities"]
+    assert other_release.value.other_release_module_ids == ["geo.cities"]
+
+    # Damaged data of the current release belongs to no other release.
+    (published / "entities.sqlite").write_bytes(b"corrupt")
+    with pytest.raises(DataPackNotAvailableError) as damaged:
+        ensure_datapack_ready(remote_metadata, package)
+    assert damaged.value.other_release_module_ids == []
 
 
 def test_published_path_opens_as_shipped_data_from_any_cache(

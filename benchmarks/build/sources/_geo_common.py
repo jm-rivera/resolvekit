@@ -50,7 +50,7 @@ BENCHMARK_TYPE_BY_STORE: dict[str, str] = {
 def store_db_path(store: EntityStore) -> Path | None:
     """Return the backing sqlite path of a sqlite-backed store, else ``None``.
 
-    The admin/city builders sample IDs from the store ``Resolver.auto()`` loads,
+    The admin/city builders sample IDs from the bundled and downloaded data,
     so no row can reference an entity that does not ship.
     """
     raw = getattr(store, "_db_path", None)

@@ -112,9 +112,10 @@ def build_all(*, data_dir: Path = DATA_DIR, seed: int = 42) -> None:
 def _default_store() -> EntityStore:
     # Sample from the shipped resolver's store, which scoring also uses. An
     # entity dropped in packaging then cannot become a gold ID that never resolves.
+    from benchmarks.tools._util import _modules_on_disk
     from resolvekit import Resolver
 
-    resolver = Resolver.auto()
+    resolver = Resolver.from_modules(module_ids=_modules_on_disk())
     stores: dict[str, EntityStore] = getattr(resolver._runner, "_stores", {})
     if not stores:
         raise RuntimeError("Resolver has no loaded pack stores")

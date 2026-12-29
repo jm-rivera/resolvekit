@@ -121,7 +121,7 @@ Each tool is scored only on rows whose `entity_type` falls within its declared `
 
 | name | offline | supports | notes |
 |---|---|---|---|
-| `resolvekit` | yes | country, country_region, admin1–5, city, continent, continental_union, world_region, org | `Resolver.auto()` / `from_modules(...)`; emits confidence scores. |
+| `resolvekit` | yes | country, country_region, admin1–5, city, continent, continental_union, world_region, org | `from_modules(...)` with every module on disk, downloaded ones included; emits confidence scores. |
 | `resolvekit_typed` | yes | (same as resolvekit) | Passes `entity_type` + language hints from the dataset row. A `city` hint admits places at any admin level. Improves accuracy and substantially lowers wrong-match rate. |
 | `pycountry` | yes | country | Exact-only ISO lookups. |
 | `country_converter` | yes | country | Alias table + regex; a staple of the data-science stack. |
@@ -247,7 +247,7 @@ resolvekit's footprint scales with use case. Numbers below come from the committ
 **Cold-start** is noisy run-to-run; treat any specific number as approximate. The first-ever cold start builds a composed-SQLite cache (~15 s); every subsequent run reads from that cache.
 
 !!! note
-    Deep geo tiers download anonymously from the public GitHub data release on first use. The bundled country pack ships in the wheel and needs no download.
+    `rk.download()` fetches the deep geo tiers anonymously from the public GitHub data release. The bundled country pack ships in the wheel and needs no download.
 
 ## Known limitations
 
@@ -256,7 +256,7 @@ resolvekit's footprint scales with use case. Numbers below come from the committ
 - **Install footprint is approximate.** The runner sums `importlib.metadata.distribution().files`. Tools that download data outside the wheel (resolvekit's ~807 MB geo pack, some GeoNames variants) understate disk usage in that figure. resolvekit reports `wheel_size_mb` (~9 MB) and `data_size_mb` (~807 MB) separately.
 - **Calibrated confidence is a resolvekit-only signal.** No other adapter emits confidence scores today, so the calibration table only lists resolvekit.
 - **Ranking quality isn't measured.** Top-1 accuracy only; nDCG and MRR aren't comparable across tools with different corpora.
-- **Parse precision is data-tier dependent.** The committed `parse_latest.json` and the `min_precision` gate (0.95) are measured against bundled-only data — what CI installs — where precision is **0.9841** (1 FP in 50 rows). With the deep geo tiers loaded locally, `Resolver.auto()` matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
+- **Parse precision is data-tier dependent.** The committed `parse_latest.json` and the `min_precision` gate (0.95) are measured against bundled-only data, which is what `Resolver.auto()` loads, where precision is **0.9841** (1 FP in 50 rows). With the deep geo tiers loaded by name, a resolver matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
 - **Misspelt names are scored apart.** The rows of `eval_parse` in the categories `misspelling` and `spelling_near_miss` test `parse(correct_spelling=True)` and fill the `spelling` block of `parse_latest.json`. The other scores there leave them out. The gate fails when a near-miss word links to a country or when recall on misspelt names drops below its floor.
 - **`rapidfuzz_dict` accuracy on `ambiguous` is expected to be poor.** It has no ambiguity mechanism; the low score is a property of the tool, not the slice.
 
