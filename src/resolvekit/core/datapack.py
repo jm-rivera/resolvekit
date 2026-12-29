@@ -254,6 +254,13 @@ class DataPackMetadata(BaseModel):
         default=False,
         description="A standalone BYOD build generated an ID despite a missing declared ID value.",
     )
+    declared_outputs: tuple[str, ...] = Field(
+        default=(),
+        description=(
+            "Codes and attributes that the user's records declared, including those "
+            "without any value."
+        ),
+    )
     shipped: StrictBool = Field(
         default=False,
         description=(
@@ -345,6 +352,8 @@ class DataPackMetadata(BaseModel):
             data.pop("byod", None)
         if not self.byod_missing_declared_id:
             data.pop("byod_missing_declared_id", None)
+        if not self.declared_outputs:
+            data.pop("declared_outputs", None)
         if not self.shipped:
             data.pop("shipped", None)
         return data

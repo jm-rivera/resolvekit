@@ -510,17 +510,15 @@ def test_blank_entity_ids_are_rejected(blank):
 
 
 def test_invalid_projection_uses_the_same_dispatch_as_resolve():
-    from resolvekit.core.errors import UnknownCodeSystemError
+    from resolvekit.core.errors import UnknownOutputError
 
     with companies() as resolver:
-        with pytest.raises(UnknownCodeSystemError) as error:
+        with pytest.raises(UnknownOutputError) as error:
             resolver.resolve("Aster Boats", to="")
         report = Dataset(
             pack_id="custom",
             cases=[Case("Aster Boats", expected="company/A17", to="")],
         ).evaluate(resolver)
-    assert (
-        report.rows[0].observed.error_detail == f"UnknownCodeSystemError: {error.value}"
-    )
+    assert report.rows[0].observed.error_detail == f"UnknownOutputError: {error.value}"
     with pytest.raises(IncompleteEvidenceError, match="projection"):
         report.assert_passed()

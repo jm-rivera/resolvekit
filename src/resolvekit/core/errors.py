@@ -801,7 +801,7 @@ class UnknownContextKeyError(ValueError, ResolverError):
 
 
 def _available_hint(name: str, available: Sequence[str]) -> str:
-    """List *available*, led by the names closest to *name* in any letter case."""
+    """Give the names closest to *name* in any letter case, or all without one."""
     by_folded: dict[str, list[str]] = {}
     for candidate in available:
         by_folded.setdefault(candidate.casefold(), []).append(candidate)
@@ -809,14 +809,14 @@ def _available_hint(name: str, available: Sequence[str]) -> str:
     suggestions = [candidate for folded in close for candidate in by_folded[folded]]
     if not suggestions:
         return f"available: {available}"
-    return f"did you mean: {suggestions}; available: {available}"
+    return f"did you mean: {suggestions}? All names are in .available"
 
 
 class UnknownCodeSystemError(ValueError, ResolverError):
     """The requested code system is not available.
 
-    Raised when an entity is found but lacks a code in the requested
-    ``to`` target, and by the ``to`` of a group when no pack has the system.
+    Raised by ``from_system=``, by a code kwarg of ``entity()``, and by
+    ``EntityRecord.to()`` for a name that the entity lacks.
 
     Attributes:
         system: The requested code system name.
@@ -844,7 +844,7 @@ class UnknownCodeSystemError(ValueError, ResolverError):
 
 
 class UnknownOutputError(ValueError, ResolverError):
-    """A ``to=`` token is an unknown code system or malformed name grammar.
+    """Nothing loaded has an output named in ``to=``, or its name grammar is malformed.
 
     Attributes:
         token: The unrecognised token.

@@ -57,7 +57,6 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.crosswalk import _MISSING, Crosswalk
-from resolvekit.core.model.entity_attributes import validate_pivot_target
 from resolvekit.core.model.min_tier import winning_match
 from resolvekit.core.model.result import Cause, ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
@@ -571,12 +570,7 @@ def _resolve_rows(
 
 def _compile_target(to: Any, resolver: Any) -> Any:
     """Check an output, and compile a chain. A view passes a compiled chain."""
-    if isinstance(to, OutputSpec):
-        return to
-    if isinstance(to, list):
-        return resolver._compile_output(to, "auto")
-    validate_pivot_target(to)
-    return to
+    return to if isinstance(to, OutputSpec) else resolver._output_target(to)
 
 
 def _output_column(
@@ -601,17 +595,11 @@ def _output_column(
     Returns:
         The column, and the positions of the matches without a value.
     """
-    systems = resolver.code_systems()
 
     def read(entity: EntityRecord) -> object:
         if isinstance(target, OutputSpec):
             return read_chain(entity, target)
-        return read_target(
-            entity,
-            target,
-            known_systems=systems,
-            known_attributes=resolver._attribute_names,
-        )
+        return read_target(entity, target)
 
     records: dict[tuple[str | None, str], EntityRecord | None] = {}
     table: list[Any] = []
