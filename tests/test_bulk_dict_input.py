@@ -163,11 +163,10 @@ def test_dict_bulkresult_to_list_returns_values_in_key_order():
     deu_result = _make_result(entity_id="country/DEU", query_text="Germany")
     resolver = _mock_resolver({"France": fra_result, "Germany": deu_result})
 
-    out = _dispatch(resolver, {"a": "France", "b": "Germany"}, to=None)
+    out = _dispatch(resolver, {"b": "Germany", "a": "France"}, to=None)
 
     assert isinstance(out, BulkResult)
-    vals = out.to_list()
-    assert len(vals) == 2
+    assert [r.entity_id for r in out.to_list()] == ["country/DEU", "country/FRA"]
 
 
 def test_dict_output_frame_returns_list_of_dicts():

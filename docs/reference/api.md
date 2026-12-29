@@ -1151,7 +1151,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
 
-Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting resolved rows and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
+Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. Rows of one value conflict when their status, entity or candidates differ. Rows under different domains or contexts that gave the same outcome do not conflict, and ERROR rows do not count. `.to_review()` raises `ValueError` when a value to review has conflicting rows. `.to_crosswalk()` leaves out conflicting values and raises `ValueError` when a filled CSV supplies a choice for one.
 
 See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the full workflow and CSV formats.
 

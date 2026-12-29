@@ -1,8 +1,4 @@
-"""Scorecard renderers for different output formats.
-
-This module provides renderers to convert Scorecard objects into
-human-readable text, markdown, or JSON formats.
-"""
+"""Render a Scorecard as text, Markdown, or JSON."""
 
 from __future__ import annotations
 
@@ -39,11 +35,9 @@ class TextRenderer(ScorecardRenderer):
         """Render scorecard as plain text."""
         lines: list[str] = []
 
-        # Header
         lines.append("Resolution Scorecard")
         lines.append("=" * 60)
 
-        # Query info
         lines.append(f'Query: "{scorecard.query_text}"')
         if (
             scorecard.normalized_text
@@ -51,10 +45,8 @@ class TextRenderer(ScorecardRenderer):
         ):
             lines.append(f'Normalized: "{scorecard.normalized_text}"')
 
-        # Status
         lines.append(f"Status: {scorecard.status.value.upper()}")
 
-        # Result info (if resolved)
         self._render_resolved_info(scorecard, lines)
         if scorecard.reasons:
             lines.append(f"Reasons: {', '.join(str(r) for r in scorecard.reasons)}")
@@ -66,7 +58,6 @@ class TextRenderer(ScorecardRenderer):
         ):
             lines.append(f"Primary Source: {scorecard.primary_source}")
 
-        # Pack ID if available
         if scorecard.pack_id:
             lines.append(f"Pack: {scorecard.pack_id}")
         if scorecard.match_tier:
@@ -75,20 +66,16 @@ class TextRenderer(ScorecardRenderer):
             hints = ", ".join(hint.value for hint in scorecard.refinement_hints)
             lines.append(f"Refinement Hints: {hints}")
 
-        # Winner details
         if scorecard.winner:
             lines.append("")
             lines.append("Match Details:")
             lines.append("-" * 40)
             self._render_candidate_details(scorecard.winner, lines, indent=2)
 
-        # Alternatives
         self._render_alternatives(scorecard, lines)
 
-        # Trace events (FULL verbosity)
         self._render_trace_events(scorecard, lines)
 
-        # Timing (FULL verbosity)
         self._render_timing(scorecard, lines)
 
         return "\n".join(lines)
@@ -153,11 +140,9 @@ class TextRenderer(ScorecardRenderer):
         """Render detailed candidate information."""
         prefix = " " * indent
 
-        # Primary source
         if candidate.sources:
             lines.append(f"{prefix}Primary Source: {candidate.sources[0].name}")
 
-        # All sources
         if candidate.sources:
             lines.append(f"{prefix}Sources:")
             for src in candidate.sources:
@@ -169,7 +154,6 @@ class TextRenderer(ScorecardRenderer):
                 if src.matched_value:
                     lines.append(f'{prefix}    matched "{src.matched_value}"')
 
-        # Key features
         if candidate.key_features:
             lines.append(f"{prefix}Key Features:")
             for key, value in candidate.key_features.items():
@@ -181,13 +165,11 @@ class TextRenderer(ScorecardRenderer):
                     display_value = str(value)
                 lines.append(f"{prefix}  {key}: {display_value}")
 
-        # Evidence text
         if candidate.evidence_text:
             lines.append(f"{prefix}Why this match:")
             for evidence in candidate.evidence_text:
                 lines.append(f"{prefix}  - {evidence}")
 
-        # Constraints
         if candidate.constraints:
             lines.append(f"{prefix}Constraints:")
             for con in candidate.constraints:
@@ -203,11 +185,9 @@ class MarkdownRenderer(ScorecardRenderer):
         """Render scorecard as Markdown."""
         lines: list[str] = []
 
-        # Header
         lines.append("# Resolution Scorecard")
         lines.append("")
 
-        # Query info
         lines.append(f'**Query:** "{scorecard.query_text}"')
         if (
             scorecard.normalized_text
@@ -216,7 +196,6 @@ class MarkdownRenderer(ScorecardRenderer):
             lines.append(f'**Normalized:** "{scorecard.normalized_text}"')
         lines.append("")
 
-        # Status with badge-like formatting
         status_emoji = {
             ResolutionStatus.RESOLVED: ":white_check_mark:",
             ResolutionStatus.AMBIGUOUS: ":warning:",
@@ -226,7 +205,6 @@ class MarkdownRenderer(ScorecardRenderer):
         emoji = status_emoji.get(scorecard.status, "")
         lines.append(f"**Status:** {emoji} {scorecard.status.value.upper()}")
 
-        # Result info
         if scorecard.status == ResolutionStatus.RESOLVED:
             lines.append(f"**Entity:** `{scorecard.entity_id}`")
             if scorecard.confidence is not None:
@@ -255,13 +233,11 @@ class MarkdownRenderer(ScorecardRenderer):
 
         lines.append("")
 
-        # Winner details
         if scorecard.winner:
             lines.append("## Match Details")
             lines.append("")
             self._render_candidate_markdown(scorecard.winner, lines)
 
-        # Alternatives
         if scorecard.alternatives:
             lines.append(f"## Alternatives ({len(scorecard.alternatives)})")
             lines.append("")
@@ -276,7 +252,6 @@ class MarkdownRenderer(ScorecardRenderer):
                 lines.append(f"| {alt.rank} | `{alt.entity_id}` | {conf_str} |")
             lines.append("")
 
-        # Trace events
         if scorecard.trace_events:
             lines.append(f"## Trace Events ({len(scorecard.trace_events)})")
             lines.append("")
@@ -363,7 +338,7 @@ class JSONRenderer(ScorecardRenderer):
 
 
 def get_renderer(format: str = "text") -> ScorecardRenderer:
-    """Factory function to get a renderer by format name.
+    """Return the renderer for a format name.
 
     Args:
         format: Output format ("text", "markdown", "json")

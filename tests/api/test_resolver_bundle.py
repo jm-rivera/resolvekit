@@ -276,7 +276,7 @@ def test_bundle_with_a_threshold_field_still_opens(tmp_path):
         source = snapshot.export(tmp_path / "exported")
     path = source / "manifest.json"
     manifest = json.loads(path.read_bytes())
-    # Earlier development versions saved the threshold outside the capabilities.
+    # A development-version manifest keeps the threshold outside the capabilities.
     manifest["options"].update(capabilities=None, confidence_threshold=0.25)
     manifest["options_digest"] = hashlib.sha256(
         canonical_json(manifest["options"])

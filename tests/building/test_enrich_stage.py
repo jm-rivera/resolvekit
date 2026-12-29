@@ -107,9 +107,8 @@ def test_enrich_is_idempotent_across_repeated_builds(
     assert first.status.value == "success"
 
     sqlite_path = first.releases[0].output_path / "entities.sqlite"
-    # closing() because a sqlite3 connection context manager commits but does
-    # not close — leaving the handle open would block the second build from
-    # rewriting entities.sqlite on Windows.
+    # A sqlite3 connection context manager commits but does not close, and an
+    # open handle would stop the second build rewriting the file on Windows.
     with contextlib.closing(sqlite3.connect(sqlite_path)) as conn:
         first_names = sorted(
             tuple(row)
@@ -123,8 +122,7 @@ def test_enrich_is_idempotent_across_repeated_builds(
 
     state = RunStateStore(options.runs_root / second.run_id / "state.sqlite")
     enrich_meta = state.get_meta("staging_enrich")
-    # Second build inserts zero new rows because INSERT OR IGNORE collides
-    # with the pre-existing aliases written by the first build.
+    # INSERT OR IGNORE skips the aliases the first build wrote.
     assert enrich_meta["geo"]["names_changed"] == 0
     enricher_results = enrich_meta["geo"]["results"][COUNTRY_ENTITY_TYPE]
     for inserted in enricher_results.values():

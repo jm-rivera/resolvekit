@@ -26,7 +26,7 @@ def test_domains_are_accepted_with_automatic_routing(tmp_path: Path) -> None:
 
 
 def test_resolver_metrics_serializes_to_expected_keys() -> None:
-    """Wire format keys must stay stable; this test pins the JSON shape."""
+    """The JSON output keys must stay stable."""
     metrics = ResolverBenchmarkMetrics(
         workers=1,
         warmup_queries=10,
@@ -52,7 +52,6 @@ def test_resolver_metrics_serializes_to_expected_keys() -> None:
     serialized = dataclasses.asdict(metrics)
     serialized.pop("latencies_ms", None)
 
-    # Top-level keys from the JSON wire format.
     expected_top_level = {
         "workers",
         "warmup_queries",

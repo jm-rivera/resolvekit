@@ -96,22 +96,21 @@ def _run_enricher(db_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_mints_geo_region_entities(tmp_path: Path) -> None:
+def test_mints_geo_subregion_entities(tmp_path: Path) -> None:
     """All 22 M49Region entries appear as geo.subregion rows."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
     conn = sqlite3.connect(db_path)
     rows = conn.execute(
-        "SELECT entity_id, entity_type FROM entities WHERE entity_type = ?",
-        (GEO_REGION_ENTITY_TYPE,),
+        "SELECT entity_id FROM entities WHERE entity_type = 'geo.subregion'"
     ).fetchall()
     conn.close()
 
     minted_ids = {r[0] for r in rows}
     for region in M49_REGIONS:
         assert region.entity_id in minted_ids, (
-            f"Expected {region.entity_id!r} to be minted as {GEO_REGION_ENTITY_TYPE}"
+            f"Expected {region.entity_id!r} to be minted as geo.subregion"
         )
     assert len(M49_REGIONS) == 22, "Sanity: seed must contain exactly 22 regions"
 

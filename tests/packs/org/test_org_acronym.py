@@ -158,6 +158,7 @@ class TestAcronymPredicateTruthTable:
         ("UN", True, "upper 1.0, len 2 <= 5"),
         ("un", False, "upper 0.0 < 0.5"),
         ("EU", True, "upper 1.0"),
+        ("iMAC", True, "no first-character rule"),
         ("hello", False, "upper 0.0"),
         ("a", False, "len 1 < 2"),
         ("ABCDEFGHIJK", False, "len 11 > 10"),
@@ -175,14 +176,3 @@ class TestAcronymPredicateTruthTable:
                         f"predicate[{i}]({text!r}): expected {expected}, got {got} ({reason})"
                     )
         assert not failures, "\n".join(failures)
-
-    def test_routing_divergence_is_documented_delta(self) -> None:
-        """Neither routing nor the resolution side has a first-character gate."""
-        from resolvekit.packs.org._acronym import (
-            is_acronym_like as routing_is_acronym_like,
-        )
-
-        assert routing_is_acronym_like("iMAC") is True
-
-        for pred in _resolution_side_predicates():
-            assert pred("iMAC") is True
