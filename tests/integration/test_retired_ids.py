@@ -185,6 +185,16 @@ def test_links_of_your_own_to_old_ids_mean_the_replacement(tmp_path: Path) -> No
         assert [entity.entity_id for entity in countries] == ["country/PER"]
 
 
+def test_a_name_of_your_own_finds_what_links_to_the_old_id(tmp_path: Path) -> None:
+    links = [("country/PER", "contained_in", "UN_Children_Fund")]
+    path = tmp_path / "p"
+    with _with_pack(
+        path, domain="custom", names={UNICEF: "Zed Bloc"}, links=links
+    ) as own:
+        context = {"parent_ids": ["Zed Bloc"]}
+        assert own.resolve_id("Peru", context=context) == "country/PER"
+
+
 def test_a_link_to_an_old_id_counts_when_two_packs_hold_the_new_one(
     tmp_path: Path,
 ) -> None:
