@@ -3963,8 +3963,11 @@ class Resolver:
             data: Records in any supported form — ``list[dict]``, ``dict``
                 (id→record), CSV/JSON/JSONL file path, or a pandas/polars
                 DataFrame (duck-typed; neither library is imported).
-            domain: Domain pack — ``"custom"`` (default, zero-config),
-                ``"geo"``, or ``"org"`` to reuse richer domain semantics.
+            domain: Domain name, such as ``"currency"``. Results show it as
+                ``pack_id``, and ``domain=`` and ``ForDomain`` accept it.
+                ``"geo"`` and ``"org"`` use the matching rules of those
+                domains, and any other name the generic rules. Must match
+                ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             namespace: Entity-ID prefix (e.g. ``"my_widgets"``).  Defaults to
                 *domain*.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             name: Required — canonical name column name(s).
@@ -3977,6 +3980,7 @@ class Resolver:
             attrs: Attribute columns, ``"rest"`` (keep all unlisted), or
                 ``None`` (default — drop unlisted).
             entity_type: Column name or literal to stamp on all entities.
+                Defaults to *domain*.
             cache: Cache the built pack on disk under the configured cache
                 directory.  ``True`` (default) reuses an identical-input build on
                 subsequent calls; ``False`` always rebuilds to a fresh temp dir.
@@ -3995,8 +3999,8 @@ class Resolver:
             A new :class:`Resolver` resolving against the built pack.
 
         Raises:
-            ValueError: If *namespace* (or *domain* when *namespace* is unset)
-                contains disallowed characters (path-traversal guard).
+            ValueError: If *domain* or *namespace* contains disallowed
+                characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* column does not exist
                 in the records.
         """

@@ -121,7 +121,7 @@ def _build_resolver_from_paths(
         )
         factories = _factories(domains)
         if prepare_overlays is not None:
-            prepare_overlays({key: domains[key] for key in factories}, overlay_packs)
+            prepare_overlays(domains, overlay_packs)
         compiled = compile_capabilities(
             options.capabilities
             if options.capabilities is not None
@@ -143,9 +143,6 @@ def _build_resolver_from_paths(
                 f"No valid packs found in datapacks. "
                 f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
             )
-
-        for pack_id in domains.keys() - available_packs.keys():
-            domains[pack_id].cleanup.close()
 
         stores = _build_final_stores(
             domains, available_packs, pack_normalizers_for_merge
