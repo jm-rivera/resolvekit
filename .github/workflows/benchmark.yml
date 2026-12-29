@@ -28,7 +28,7 @@ jobs:
           python-version: "3.12.14"
 
       - name: Install dependencies
-        run: uv sync --frozen --group benchmark --extra data --extra calibration --extra parsing
+        run: uv sync --frozen --group benchmark --extra data --extra calibration
 
       - name: Rebuild and verify all optional packs
         run: |

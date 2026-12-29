@@ -21,8 +21,6 @@ def resolvers() -> Iterator[dict[str, Resolver]]:
 
 @pytest.mark.parametrize("surface", recording.SURFACES)
 def test_answers_are_unchanged(surface: str, resolvers: dict[str, Resolver]) -> None:
-    if surface == "parse":
-        pytest.importorskip("ahocorasick_rs")
     recorded = recording.load(surface)
     assert recorded, f"no recorded {surface} rows"
     current = recording.answer(surface, recorded, resolvers)

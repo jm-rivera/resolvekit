@@ -35,18 +35,6 @@ _LONG_HEAD = 5
 _SHORT_HEAD = 2
 
 
-def _load_ac():  # type: ignore[return]
-    """Lazy loader for ahocorasick_rs — raises with install hint if absent."""
-    try:
-        import ahocorasick_rs
-    except ImportError as exc:
-        raise ImportError(
-            "parse()/parse_bulk() require the 'ahocorasick_rs' package. "
-            "Install with: pip install 'resolvekit[parsing]'"
-        ) from exc
-    return ahocorasick_rs
-
-
 # Unicode categories whose presence at a span boundary indicates the span
 # is glued to a word.  L* = letters, N* = numbers, Pc = connector punct.
 def _is_word_char(ch: str) -> bool:
@@ -321,7 +309,6 @@ class PackAutomaton:
 
     def _build(self, store: EntityStore, small_prefixes: frozenset[str] | None) -> None:
         """Enumerate names and build the dictionary and side-tables."""
-        _load_ac()
         words = load_word_lists()
         spellings: dict[str, set[str]] = {}
 

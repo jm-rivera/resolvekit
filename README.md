@@ -109,7 +109,7 @@ r.within("Eastern Africa", entity_type="geo.country", to="iso3")
 
 ### Extract entities from free text
 
-`parse()` scans text with an Aho-Corasick dictionary pass, then runs the same resolution pipeline on each span. No NER model, no network call (needs `pip install "resolvekit[parsing]"`):
+`parse()` scans text with a dictionary pass, then runs the same resolution pipeline on each span. No NER model, no network call:
 
 ```python
 import resolvekit as rk

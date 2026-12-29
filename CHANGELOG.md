@@ -180,6 +180,9 @@ lookup that needs them takes about 0.1 seconds in each process instead of about
 first use after an install takes about 20 seconds instead of 49 seconds. The
 spelling index is rebuilt once after the upgrade.
 
+**No parsing extra.** `parse()` and `parse_bulk()` work without the `parsing`
+extra. `resolvekit[parsing]` is still accepted and installs nothing.
+
 **First `parse()` and phrase suggestions.** With the admin1 to admin5 and cities
 packs, the first `parse()` takes about 2.5 seconds instead of 5.5 seconds with
 `correct_spelling=True`, and the process needs about 345 MB of memory at its peak

@@ -672,10 +672,6 @@ def parse(
     Returns:
         :class:`~resolvekit.core.parse.result.ParseResult` with entities
         sorted by start offset and a ``dropped_spans`` debug channel.
-
-    Raises:
-        ImportError: If ``ahocorasick_rs`` is not installed; install with
-            ``pip install 'resolvekit[parsing]'``.
     """
     return _get_default().parse(
         text,
@@ -811,8 +807,6 @@ def parse_bulk(
 
     Raises:
         TypeError: If ``values`` is an unsupported type.
-        ImportError: If ``ahocorasick_rs`` is not installed; install with
-            ``pip install 'resolvekit[parsing]'``.
     """
     return _get_default().parse_bulk(
         values=values,

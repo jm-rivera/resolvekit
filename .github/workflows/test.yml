@@ -59,7 +59,7 @@ jobs:
 
       - name: Install dependencies (3.14)
         if: matrix.python-version == '3.14'
-        run: uv sync --all-groups --extra calibration --extra data --extra pandas --extra polars --extra parsing
+        run: uv sync --all-groups --extra calibration --extra data --extra pandas --extra polars
 
       - name: Run Ruff
         if: matrix.os == 'ubuntu-latest'

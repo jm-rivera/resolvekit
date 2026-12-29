@@ -674,16 +674,6 @@ def test_code_shaped_true_for_org_alias(tmp_path: Path) -> None:
         store.close()
 
 
-def test_module_import_succeeds_without_ahocorasick_rs() -> None:
-    """Importing resolvekit.core.parse.automaton never requires ahocorasick_rs."""
-    # If this test runs, the import already succeeded.  Just assert the module
-    # attribute exists and that the class is importable.
-    import resolvekit.core.parse.automaton as am
-
-    assert hasattr(am, "PackAutomaton")
-    assert hasattr(am, "_load_ac")
-
-
 # ---------------------------------------------------------------------------
 # SMALL gating reduces pattern enumeration
 # ---------------------------------------------------------------------------
