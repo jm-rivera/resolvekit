@@ -333,8 +333,9 @@ class MatcherUse(_Evidence):
     Attributes:
         name: The matcher.
         calls: How often its function was called.
-        texts: How many distinct texts those calls sent.
-        reused: How many texts had an answer from the other arm of a comparison.
+        texts: How many questions those calls sent. The same text with another context
+            is another question.
+        reused: How many questions had an answer from the other arm of a comparison.
         seconds: The time spent in the function. No row's ``timeout`` covers it.
     """
 

@@ -364,9 +364,7 @@ _NULL_IF_MISSING = "an accessor gives null for a missing output, bulk()'s defaul
 # (surface, option) -> why the surface leaves out or adds the option.
 _INTENDED_OPTIONS = {
     ("OutputView.resolve", "to"): _BOUND_OUTPUT,
-    ("OutputView.resolve", "include_entity"): (
-        "an output needs the entity, and as_result=True leaves it out"
-    ),
+    ("OutputView.resolve", "include_entity"): "an output needs the entity",
     ("OutputView.bulk", "to"): _BOUND_OUTPUT,
     ("OutputView.snap", "to"): _BOUND_OUTPUT,
     ("Series.resolve", "values"): _COLUMN,
@@ -378,12 +376,10 @@ _INTENDED_OPTIONS = {
     ("Expr.resolve", "on_missing"): _NULL_IF_MISSING,
     ("Expr.resolve", "output"): "an expression gives one column",
     ("Resolver.resolve_id", "to"): "it always returns the entity ID",
-    ("Resolver.resolve_id", "as_result"): "it always returns the entity ID",
     ("Resolver.resolve_id", "include_entity"): "it always returns the entity ID",
     ("Resolver.resolve_id", "on_ambiguous"): "it has no result to hold the status",
     ("Resolver.bulk", "text"): "it takes values",
     ("Resolver.bulk", "values"): "it takes values",
-    ("Resolver.bulk", "as_result"): "to=None gives the results",
     ("Resolver.bulk", "include_entity"): "any output loads the entities",
     ("Resolver.bulk", "output"): "the shape of a batch",
     ("Resolver.bulk", "on_missing"): _BATCH_POLICY,
@@ -396,7 +392,6 @@ _INTENDED_OPTIONS = {
     ("Resolver.snap", "query"): "it takes a query",
     ("Resolver.snap", "candidates"): "the choice that snap() is limited to",
     ("Resolver.snap", "max_distance"): "the acceptance rule of snap()",
-    ("Resolver.snap", "as_result"): "it returns a candidate, without a result",
     ("Resolver.snap", "include_entity"): "it returns a candidate, without a result",
     ("Resolver.snap", "from_system"): "it ranks names and codes together",
     ("Resolver.snap", "min_tier"): "max_distance sets what it accepts",
@@ -413,7 +408,6 @@ _INTENDED_DIFFERENCES = {
         "implementation takes object"
     ),
     ("Series.resolve", "to", "default"): "it is short for bulk() with an output",
-    ("Series.bulk", "to", "default"): "None ignores the resolver's default output",
     ("Expr.resolve", "to", "default"): "an expression needs its output type",
 }
 

@@ -70,7 +70,7 @@ def test_every_workbook_name_finds_its_channel(channels: Resolver) -> None:
         for key in ("name_en", "name_fr", "acronym", "acronym_fr"):
             if key not in row:
                 continue
-            result = channels.resolve(row[key], to=None, as_result=True)
+            result = channels.resolve(row[key], to=None)
             candidates = {candidate.entity_id for candidate in result.candidates}
             if _channel(code) not in candidates | {result.entity_id}:
                 missed.append((code, row[key], result.status))
@@ -169,12 +169,12 @@ def test_only_donor_channels_have_a_provider_code(channels: Resolver) -> None:
     ],
 )
 def test_channel_names_match_exactly(channels: Resolver, name: str, code: str) -> None:
-    result = channels.resolve(name, to=None, as_result=True, min_tier="exact")
+    result = channels.resolve(name, to=None, min_tier="exact")
     assert result.entity_id == _channel(code)
 
 
 def test_a_name_of_two_channels_is_ambiguous(channels: Resolver) -> None:
-    result = channels.resolve("Central Government", to=None, as_result=True)
+    result = channels.resolve("Central Government", to=None)
     assert result.entity_id is None
     assert {c.entity_id for c in result.candidates} == {
         _channel("11001"),
@@ -190,7 +190,7 @@ def test_a_channel_and_an_institution_can_be_told_apart(
     name: str, code: str, modules: list[str]
 ) -> None:
     with Resolver.from_modules(module_ids=modules, warm=False) as resolver:
-        plain = resolver.resolve(name, to=None, as_result=True)
+        plain = resolver.resolve(name, to=None)
         assert plain.entity_id is None
         chosen = resolver.resolve_id(name, prefer_types="org.channel")
         assert chosen == _channel(code)

@@ -165,14 +165,17 @@ The first four geo modules and all six org modules are **bundled**: they ship
 inside the wheel and work immediately after `pip install resolvekit`. No
 download needed.
 
-`geo.admin1` through `geo.cities` are **remote**: the data is fetched from a
-GitHub Release on first use and cached locally. On a fresh install,
+`geo.admin1` through `geo.cities` are **remote**: `rk.download()` fetches the data
+from a GitHub Release and caches it locally. On a fresh install,
 `rk.modules()` shows them as `is_available=False` until you download:
 
 ```python
 rk.download("geo.admin1")   # one module
 rk.download("geo")          # all geo remote modules
 ```
+
+A downloaded module loads only when you name it, as in
+`Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"])`.
 
 !!! note
     `rk.modules()` lists every module with its `distribution`, `is_available`,
@@ -181,7 +184,7 @@ rk.download("geo")          # all geo remote modules
 
 ## How the resolver picks a module
 
-The default `Resolver.auto()` loads all installed modules except `org.channels`.
+The default `Resolver.auto()` loads all bundled modules except `org.channels`.
 Each query is looked up in every loaded domain, and the strongest match wins. Your
 own records are searched in the same way. Pass `domain="geo"` or `domain="org"` to
 search only that domain, or `entity_types` in the context to search the domains

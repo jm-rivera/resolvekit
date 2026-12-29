@@ -10,7 +10,7 @@ import pytest
 
 import resolvekit
 from resolvekit import Crosswalk, Resolver
-from resolvekit.capabilities import Match, Matcher
+from resolvekit.capabilities import Match, Matcher, Question
 from resolvekit.core.errors import DataModuleNotFoundError, GroupNotFoundError
 from resolvekit.core.linking.retired import retired_ids
 from resolvekit.core.module_registry import get_module_path
@@ -67,8 +67,8 @@ def test_the_code_of_an_old_record_finds_its_replacement(auto: Resolver) -> None
 
 
 def test_a_matcher_can_answer_with_an_old_id(auto: Resolver) -> None:
-    def answer(texts: Sequence[str]) -> dict[str, list[Match]]:
-        return {text: [Match(id="UN_Children_Fund")] for text in texts}
+    def answer(questions: Sequence[Question]) -> list[list[Match]]:
+        return [[Match(id="UN_Children_Fund")] for _ in questions]
 
     matcher = Matcher("register", answer, evidence="exact")
     with auto.variant(capabilities=[*auto.capabilities, matcher]) as resolver:

@@ -209,7 +209,7 @@ def test_identity_names_every_pack_whose_code_runs(domain):
     try:
         with _open(domain) as resolver:
             for name in ("France", "Frnace", "WHO", "Copper Fnch"):
-                resolver.resolve(name, as_result=True)
+                resolver.resolve(name)
                 resolver.suggest(name)
             resolver.bulk(values=["Germny", "Copper Finch"])
             resolver.parse(text, correct_spelling=True)

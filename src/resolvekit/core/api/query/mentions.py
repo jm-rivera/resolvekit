@@ -6,6 +6,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from resolvekit.capabilities import Question
 from resolvekit.core.model import ResolutionContext, ResolutionResult
 from resolvekit.core.model.matcher_answers import RowAnswers
 
@@ -44,7 +45,10 @@ class ResolverMentionMatchers:
             TimeoutError: If a call has to start after the deadline.
         """
         limit = self._resolver._max_query_length
-        questions = [(text[:limit], scope.domains) for text, scope in mentions]
+        questions = [
+            Question(text[:limit], scope.context, scope.domains)
+            for text, scope in mentions
+        ]
         replies = self._call.ask(questions, exact=exact, deadline=self._deadline)
         for (_, scope), answers in zip(mentions, replies, strict=True):
             yield replace(answers, mention=scope)

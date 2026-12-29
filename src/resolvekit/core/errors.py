@@ -308,6 +308,8 @@ class DataPackNotAvailableError(DataPackError):
     Attributes:
         module_ids: Module IDs that are missing
         total_size_mb: Combined download size in MB
+        other_release_module_ids: The missing modules for which the cache holds
+            data of another release, which this version does not read
     """
 
     code = "datapack_not_available"
@@ -316,9 +318,12 @@ class DataPackNotAvailableError(DataPackError):
         self,
         module_ids: list[str],
         total_size_mb: float | None = None,
+        *,
+        other_release_module_ids: Sequence[str] = (),
     ) -> None:
         self.module_ids = list(module_ids)
         self.total_size_mb = total_size_mb
+        self.other_release_module_ids = list(other_release_module_ids)
 
         if len(module_ids) == 1:
             size_str = f" ({total_size_mb:.0f} MB)" if total_size_mb else ""
@@ -328,8 +333,17 @@ class DataPackNotAvailableError(DataPackError):
             listing = ", ".join(f"'{m}'" for m in module_ids)
             modules_str = f"modules {listing}{size_str}"
 
+        other_release = ""
+        if self.other_release_module_ids:
+            listing = ", ".join(f"'{m}'" for m in self.other_release_module_ids)
+            other_release = (
+                f"The cached data for {listing} belongs to another data release, "
+                "which this version of resolvekit does not read.\n"
+            )
+
         msg = (
             f"Data for {modules_str} is not available locally.\n"
+            f"{other_release}"
             "\n"
             "These modules' data is too large to bundle in the PyPI package\n"
             "and must be downloaded separately.\n"
@@ -829,7 +843,7 @@ class UnknownCodeSystemError(ValueError, ResolverError):
 
 
 class UnknownOutputError(ValueError, ResolverError):
-    """A default_to / to= token is an unknown code system or malformed name grammar.
+    """A ``to=`` token is an unknown code system or malformed name grammar.
 
     Attributes:
         token: The unrecognised token.
@@ -924,6 +938,8 @@ def _matcher_hint(result: ResolutionResult) -> str | None:
             "the loaded data does not hold an entity that a custom matcher named; "
             f"check the answers ({said})"
         )
+    if ReasonCode.MATCHER_REJECTED in result.reasons:
+        return f"a custom matcher said that the text names no entity ({said})"
     if ReasonCode.MATCHER_CONFLICT in result.reasons:
         return (
             f"custom matchers answered ({said}); an answer missing from .candidates "

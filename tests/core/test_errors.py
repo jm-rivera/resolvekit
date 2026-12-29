@@ -70,7 +70,9 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
     "DataPackNormalizerVersionError": lambda cls: cls(
         expected="2", found="1", module_id="geo.countries"
     ),
-    "DataPackNotAvailableError": lambda cls: cls(["geo.cities"], 12.0),
+    "DataPackNotAvailableError": lambda cls: cls(
+        ["geo.cities"], 12.0, other_release_module_ids=["geo.cities"]
+    ),
     "DataPackRuntimeVersionError": lambda cls: cls(
         required_version="2.0", installed_version="1.0", module_id="geo.countries"
     ),

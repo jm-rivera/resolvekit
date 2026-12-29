@@ -29,7 +29,7 @@ pip install resolvekit
 pip install "resolvekit[pandas]"
 ```
 
-Country, region, continent, and organization data ships in the wheel and works offline immediately. Sub-national admin levels and cities are fetched on first use — see [the docs](https://jm-rivera.github.io/resolvekit/).
+Country, region, continent, and organization data ships in the wheel and works offline immediately. Download sub-national admin levels and cities once with `resolvekit.download("geo.cities")`, then load them by name with `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])` — see [the docs](https://jm-rivera.github.io/resolvekit/).
 
 ## Quickstart
 
@@ -131,7 +131,7 @@ import resolvekit as rk
 with rk.catalogues.development_finance() as finance:
     finance.resolve("AfDB", to="dac")                # "913"
     finance.entity(dac="915").canonical_name        # "Asian Development Bank"
-    finance.resolve("World Bank", as_result=True).is_ambiguous  # True
+    finance.resolve("World Bank").is_ambiguous  # True
     imf = finance.entity(**{"undata:org": "undata/INTERNATIONAL_ORGANIZATION-ORG200010"})
     imf.codes_dict["dcid"]                          # "InternationalMonetaryFund"
 
@@ -149,8 +149,8 @@ Use `from_system` for FEC party codes, World Bank IDS counterpart codes and Gree
 ```python
 import resolvekit as rk
 
-rk.resolve("COM", from_system="fec:party", as_result=True).entity_id  # politicalParty/CommunistParty
-rk.resolve("948", from_system="wb:ids:counterpart", as_result=True).entity_id  # Entente_Council
+rk.resolve("COM", from_system="fec:party").entity_id  # politicalParty/CommunistParty
+rk.resolve("948", from_system="wb:ids:counterpart").entity_id  # Entente_Council
 
 with rk.catalogues.china_statistical_areas_2023() as areas:
     area = areas.entity(**{"cn:nbs:2023": "150702008008"})
@@ -170,10 +170,9 @@ from resolvekit.capabilities import ExactMatching
 spec = ResolverSpec(
     module_ids=["geo.countries"],
     capabilities=[ExactMatching()],
-    default_to="iso3",
 )
 resolver = Resolver.from_spec(spec)
-print(resolver.resolve("Germany"))  # DEU
+print(resolver.resolve("Germany", to="iso3"))  # DEU
 resolver.close()
 ```
 
@@ -223,7 +222,7 @@ The lead is widest on sub-national data. Six of the eight competitors are countr
 
 **Resolution.** A query is normalized, then run through a cascade of matchers, cheapest first — exact code, exact name, full-text search, fuzzy edit distance, then SymSpell typo correction — stopping once a confident match is found. Each candidate is scored by a calibrated model that folds match tier, edit distance, query length, and entity prominence into one confidence value, so a code match and a fuzzy name match sit on the same scale. The result is `resolved` when the top candidate clears the threshold and leads the runner-up by a margin, `ambiguous` when two are too close to separate, and `no_match` when nothing clears it.
 
-Country, region, continent, and organization modules ship in the wheel; sub-national admin levels and cities are separate packs fetched on demand. See [How resolution works](https://jm-rivera.github.io/resolvekit/explanation/how-resolution-works/), [The entity graph](https://jm-rivera.github.io/resolvekit/explanation/knowledge-graph/), and [Offline-first and the data-pack split](https://jm-rivera.github.io/resolvekit/explanation/offline-and-data-packs/).
+Country, region, continent, and organization modules ship in the wheel; sub-national admin levels and cities are separate packs that you download and load by name. See [How resolution works](https://jm-rivera.github.io/resolvekit/explanation/how-resolution-works/), [The entity graph](https://jm-rivera.github.io/resolvekit/explanation/knowledge-graph/), and [Offline-first and the data-pack split](https://jm-rivera.github.io/resolvekit/explanation/offline-and-data-packs/).
 
 ## Documentation
 

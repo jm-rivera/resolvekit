@@ -6,14 +6,14 @@ Use `rk.override(resolver)` when code you call uses ResolveKit's module-level AP
 import resolvekit as rk
 
 with rk.Resolver.from_modules(
-    module_ids=["geo.countries"], default_to="iso3", warm=False,
+    module_ids=["geo.countries"], warm=False,
 ) as countries:
     with rk.override(countries) as active:
         assert rk.default() is active
-        assert rk.resolve("France") == "FRA"
+        assert rk.resolve("France", to="iso3") == "FRA"
 ```
 
-The innermost override supplies the resolver for module-level lookups and the pandas and Polars accessors. Leaving a `with` block restores the previous binding, including when an exception propagates. `rk.configure()` and `rk.reset()` still operate on the process default. Prefer a separately constructed resolver when overriding so those functions cannot close the same instance while it is in use.
+The innermost override supplies the resolver for module-level lookups and the pandas and Polars accessors. Leaving a `with` block restores the previous binding, including when an exception propagates. `rk.configure()` and `rk.reset()` still operate on the process default. Prefer a separately constructed resolver when overriding so `rk.reset()` cannot close the same instance while it is in use.
 
 Keep the resolver open while anything uses it. `rk.to()` binds the resolver immediately, and a lazy Polars expression binds it when you build the expression. Both can run after the override ends if the resolver is still open.
 

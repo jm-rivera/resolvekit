@@ -46,7 +46,7 @@ def test_catalogue_codes_round_trip(development_finance: resolvekit.Resolver) ->
         assert entity.entity_id == entity_id
         assert entity.canonical_name == record["name"]
         for label in [record["name"], *record["aliases"]]:
-            result = development_finance.resolve(label, as_result=True)
+            result = development_finance.resolve(label)
             assert entity_id in {c.entity_id for c in result.candidates}, label
         assert entity.codes_dict == {
             system: record[column]
@@ -91,7 +91,7 @@ def test_catalogue_codes_round_trip(development_finance: resolvekit.Resolver) ->
 def test_catalogue_exact_labels(
     development_finance: resolvekit.Resolver, text: str, dcid: str
 ) -> None:
-    result = development_finance.resolve(text, as_result=True)
+    result = development_finance.resolve(text)
     assert result.entity_id == f"dfo_graph/{dcid}"
     assert result.match_tier == MatchTier.EXACT_NAME
 
@@ -99,7 +99,7 @@ def test_catalogue_exact_labels(
 def test_catalogue_ambiguous_alias_and_code_near_miss(
     development_finance: resolvekit.Resolver,
 ) -> None:
-    result = development_finance.resolve("World Bank", as_result=True)
+    result = development_finance.resolve("World Bank")
     assert result.is_ambiguous
     assert {
         candidate.entity_id
@@ -110,10 +110,7 @@ def test_catalogue_ambiguous_alias_and_code_near_miss(
         "dfo_graph/InternationalDevelopmentAssociation",
     }
 
-    assert (
-        development_finance.resolve("0915", as_result=True).status
-        == ResolutionStatus.NO_MATCH
-    )
+    assert development_finance.resolve("0915").status == ResolutionStatus.NO_MATCH
 
 
 def test_statistical_areas_offline(tmp_path, monkeypatch):
@@ -133,7 +130,7 @@ def test_statistical_areas_offline(tmp_path, monkeypatch):
             assert area.attributes["as_of"] == "2023-06-30"
             assert record["code"].startswith(area.attributes["parent_code"])
         assert (
-            resolver.resolve("Wanghai Community", as_result=True).entity_id
+            resolver.resolve("Wanghai Community").entity_id
             == "cn_nbs_2023/150702008008"
         )
 
@@ -144,15 +141,12 @@ def test_registry_codes_require_a_system_for_colliding_values():
         ("fec:party", "COM", "politicalParty/CommunistParty"),
         ("wb:ids:counterpart", "948", "Entente_Council"),
     ]:
-        assert (
-            resolver.resolve(code, from_system=system, as_result=True).entity_id
-            == expected
-        )
-        assert resolver.resolve(code, as_result=True).entity_id != expected
-    assert resolver.resolve("COM", as_result=True).entity_id == "country/COM"
+        assert resolver.resolve(code, from_system=system).entity_id == expected
+        assert resolver.resolve(code).entity_id != expected
+    assert resolver.resolve("COM").entity_id == "country/COM"
     for cik in ("52988", "0000052988"):
         assert (
-            resolver.resolve(cik, from_system="sec:cik", as_result=True).entity_id
+            resolver.resolve(cik, from_system="sec:cik").entity_id
             == "figi/BBG019C1BQS3"
         )
 
@@ -167,7 +161,7 @@ def test_custom_registry_collision_preserved_on_code_conversion():
         codes={"fec:party": "party", "iso3": "country"},
         cache=False,
     ) as resolver:
-        assert resolver.resolve("COM", as_result=True).is_ambiguous
+        assert resolver.resolve("COM").is_ambiguous
         with pytest.raises(resolvekit.AmbiguousResolutionError):
             resolver.resolve("COM", to="iso3")
 

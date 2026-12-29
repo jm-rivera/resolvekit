@@ -140,18 +140,18 @@ def test_an_attribute_follows_the_same_rule_as_a_code(r_geo: Resolver) -> None:
             resolver.to("gpd")
 
 
-def test_default_output_can_be_an_attribute_of_your_records() -> None:
+def test_a_view_can_give_an_attribute_of_your_records() -> None:
     with Resolver.from_records(
         [{"name": "Aster Boats", "fleet": 7}, {"name": "Birch Boats", "fleet": None}],
         name="name",
         attrs=["fleet"],
-        default_to="fleet",
         cache=False,
         warm=False,
     ) as resolver:
-        assert resolver.resolve("Aster Boats") == "7"
+        view = resolver.to("fleet")
+        assert view.resolve("Aster Boats") == "7"
         with pytest.raises(OutputMissingError):
-            resolver.resolve("Birch Boats")
+            view.resolve("Birch Boats")
 
 
 def test_an_attribute_that_only_another_domain_has_is_known() -> None:

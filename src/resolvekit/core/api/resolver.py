@@ -12,10 +12,9 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
 from datetime import date
-from functools import cached_property, partial, wraps
+from functools import cached_property, partial
 from inspect import getattr_static
 from pathlib import Path
-from types import EllipsisType
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
@@ -72,7 +71,6 @@ from resolvekit.core.api.output_spec import (
     OutputSpec,
     apply_output,
     apply_target,
-    check_on_missing,
     compile_output_spec,
     resolved_entity,
 )
@@ -106,8 +104,7 @@ from resolvekit.core.api.resolver_spec import (
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.arguments import refuse_arguments
 from resolvekit.core.catalogue.options import (
-    ROUTING_REPLACEMENT,
-    THRESHOLD_REPLACEMENT,
+    REMOVED_OPTIONS,
     MatchingOptions,
     OpenOptions,
     check_timeout,
@@ -170,10 +167,7 @@ from resolvekit.core.util.normalization import (
 )
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
-type _OmittedResolveTarget = _Unset | EllipsisType
-type _ResolveTarget = (
-    str | list[str] | type[EntityRecord] | None | _OmittedResolveTarget
-)
+type _ResolveTarget = str | list[str] | type[EntityRecord] | None
 type _TextTarget = Literal["iso3", "iso2", "numeric", "name", "flag", "continent"]
 type _StringTargetResult = str | int | float | bool | list[str] | None
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
@@ -275,30 +269,6 @@ def _matching_options(capabilities: Sequence[Capability] | _Unset) -> MatchingOp
     return {"capabilities": freeze_capabilities(capabilities)}
 
 
-def _refuse_removed_options[**P, T](
-    threshold_replacement: str,
-) -> Callable[[Callable[P, T]], Callable[P, T]]:
-    """Name the replacement for ``confidence_threshold`` and ``routing_mode``."""
-
-    def decorate(constructor: Callable[P, T]) -> Callable[P, T]:
-        @wraps(constructor)
-        def checked(*args: P.args, **kwargs: P.kwargs) -> T:
-            if "confidence_threshold" in kwargs:
-                raise TypeError(
-                    "there is no confidence_threshold argument; "
-                    f"{threshold_replacement}"
-                )
-            if "routing_mode" in kwargs:
-                raise TypeError(
-                    f"there is no routing_mode argument; {ROUTING_REPLACEMENT}"
-                )
-            return constructor(*args, **kwargs)
-
-        return checked
-
-    return decorate
-
-
 class Resolver:
     """High-level API for entity resolution.
 
@@ -325,7 +295,10 @@ class Resolver:
         result = resolver.resolve("US")
     """
 
-    @_refuse_removed_options("set it on the decision policy of the runner")
+    @refuse_arguments(
+        **REMOVED_OPTIONS
+        | {"confidence_threshold": "set it on the decision policy of the runner"}
+    )
     def __init__(
         self,
         runner: ResolverBackend,
@@ -339,8 +312,6 @@ class Resolver:
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
-        default_to: str | list[str] | None = None,
-        on_missing: "Literal['raise','null','auto']" = "auto",
         warm: bool = True,
     ) -> None:
         """Initialize Resolver.
@@ -392,15 +363,6 @@ class Resolver:
                 To disable the blocklist entirely::
 
                     resolver = Resolver.auto(sentinel_blocklist=None)
-            default_to: Default output code system or name variant for
-                ``resolve()``/``bulk()``/``snap()``.  A string (e.g. ``"iso3"``)
-                or list of strings for a fallback chain (e.g. ``["iso3","name"]``).
-                ``None`` (default) returns raw ``ResolutionResult`` (legacy).
-            on_missing: Miss policy for the default output chain.
-                ``"auto"`` (default) = raise for scalar ``resolve()``/``snap()``,
-                null + ``UserWarning`` for ``bulk()``.
-                ``"raise"`` = always raise ``OutputMissingError`` on miss.
-                ``"null"`` = always return ``None`` on miss.
             warm: When ``True`` (default), start a background daemon thread
                 immediately after construction that calls the runner's
                 ``warm()`` to pre-build any lazily-constructed indexes (e.g.
@@ -410,7 +372,6 @@ class Resolver:
                 build.  Pass ``False`` to restore the previous fully-lazy
                 behaviour.
         """
-        check_on_missing(on_missing)
         self._runner = runner
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
@@ -440,10 +401,6 @@ class Resolver:
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
             sentinel_blocklist=sentinel_blocklist,
-            default_to=tuple(default_to)
-            if isinstance(default_to, list)
-            else default_to,
-            on_missing=on_missing,
             warm=warm,
         )
         self._default_timeout = self._options.default_timeout
@@ -484,23 +441,10 @@ class Resolver:
             max_query_length=max_query_length,
         )
 
-        # Compile only after the loaded names are available.
-        target = self._options.default_to
-        self._output_spec: OutputSpec | None = (
-            self._compile_output(
-                list(target) if isinstance(target, tuple) else target, on_missing
-            )
-            if target is not None
-            else None
-        )
-
-        # SuggestFlow is constructed after _output_spec so it can thread
-        # the compiled default spec without re-compiling it.
         self._suggest_flow = SuggestFlow(
             runner=runner,
             query_preparer=self._query_preparer,
             max_query_length=max_query_length,
-            default_output_spec=self._output_spec,
         )
 
         _resolvers.add(self)
@@ -590,11 +534,16 @@ class Resolver:
         if not callable(runner_warm):
             return
 
+        reference = weakref.ref(self)
+
         def _warm_runner() -> None:
             time.sleep(_WARMUP_DELAY_SECONDS)
+            # Holding the resolver while waiting would keep a dropped one open.
+            if (resolver := reference()) is None:
+                return
             try:
                 with background_warmup():
-                    self._warm_runner(runner_warm)
+                    resolver._warm_runner(runner_warm)
             except Exception:
                 logger.debug(
                     "Background warm-up failed. Sources will build lazily on first use.",
@@ -697,7 +646,7 @@ class Resolver:
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    @cached_property
+    @property
     def diagnostics(self) -> "_DiagnosticsNamespace":
         """Diagnostics namespace: ``inspect``, ``search``, ``cache.info``, ``cache.clear``.
 
@@ -1490,8 +1439,6 @@ class Resolver:
         return ResolverSettings(
             max_query_length=options.max_query_length,
             default_timeout=options.default_timeout,
-            default_to=options.default_to,
-            on_missing=options.on_missing,
             normalizer=normalizer._profile
             if type(normalizer) is TextNormalizer
             else type(normalizer).__name__,
@@ -1603,6 +1550,7 @@ class Resolver:
     ) -> "dict[str, AugmentResult]": ...
 
     @classmethod
+    @refuse_arguments(**REMOVED_OPTIONS)
     def from_spec(
         cls,
         spec: ResolverSpec | Mapping[str, object],
@@ -1654,8 +1602,6 @@ class Resolver:
             sentinel_blocklist=spec.sentinel_blocklist
             if isinstance(sentinel_blocklist, _Unset)
             else sentinel_blocklist,
-            default_to=spec.default_to,
-            on_missing=spec.on_missing,
             warm=spec.warm,
             capabilities=restore_matchers(
                 spec.capabilities, matchers_by_name(matchers)
@@ -1698,7 +1644,7 @@ class Resolver:
         }
 
     @classmethod
-    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
+    @refuse_arguments(**REMOVED_OPTIONS)
     def from_datapacks(
         cls,
         *,
@@ -1712,8 +1658,6 @@ class Resolver:
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
-        default_to: str | list[str] | None = None,
-        on_missing: "Literal['raise','null','auto']" = "auto",
         warm: bool = True,
     ) -> "Resolver":
         """Create resolver from one or more explicit datapack filesystem paths.
@@ -1734,10 +1678,6 @@ class Resolver:
             capabilities: Complete matching and decision selection. Omit for pack defaults.
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
-            default_to: Default output code system or name variant (see
-                ``Resolver.__init__`` for full docs).
-            on_missing: Miss policy for the default output chain (see
-                ``Resolver.__init__`` for full docs).
             warm: Start a background index warm-up on construction (see
                 ``Resolver.__init__`` for full docs).
 
@@ -1756,13 +1696,11 @@ class Resolver:
             default_timeout=default_timeout,
             **_matching_options(capabilities),
             sentinel_blocklist=sentinel_blocklist,
-            default_to=default_to,
-            on_missing=on_missing,
             warm=warm,
         )
 
     @classmethod
-    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
+    @refuse_arguments(**REMOVED_OPTIONS)
     def from_modules(
         cls,
         *,
@@ -1776,8 +1714,6 @@ class Resolver:
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
-        default_to: str | list[str] | None = None,
-        on_missing: "Literal['raise','null','auto']" = "auto",
         warm: bool = True,
     ) -> "Resolver":
         """Create resolver from installed or explicitly registered modules.
@@ -1795,7 +1731,7 @@ class Resolver:
                 in module ID order, regardless of the order given.
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
-                ``None`` to load all installed modules (same as ``auto()``).
+                ``None`` to load the same modules as ``auto()``.
             domains: Which domain packs to enable (default: all in modules).
             trace: Whether to collect trace events.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
@@ -1809,10 +1745,6 @@ class Resolver:
             capabilities: Complete matching and decision selection. Omit for pack defaults.
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
-            default_to: Default output code system or name variant (see
-                ``Resolver.__init__`` for full docs).
-            on_missing: Miss policy for the default output chain (see
-                ``Resolver.__init__`` for full docs).
             warm: Start a background index warm-up on construction (see
                 ``Resolver.__init__`` for full docs).
 
@@ -1820,8 +1752,6 @@ class Resolver:
             Configured Resolver instance
         """
         matching = _matching_options(capabilities)
-        if isinstance(default_to, list):
-            default_to = default_to.copy()
         module_paths = _resolve_requested_module_paths(module_ids)
         return _build_resolver_from_paths(
             cls=cls,
@@ -1835,13 +1765,11 @@ class Resolver:
             default_timeout=default_timeout,
             **matching,
             sentinel_blocklist=sentinel_blocklist,
-            default_to=default_to,
-            on_missing=on_missing,
             warm=warm,
         )
 
     @classmethod
-    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
+    @refuse_arguments(**REMOVED_OPTIONS)
     def auto(
         cls,
         *,
@@ -1854,14 +1782,14 @@ class Resolver:
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
-        default_to: str | list[str] | None = None,
-        on_missing: "Literal['raise','null','auto']" = "auto",
         warm: bool = True,
     ) -> "Resolver":
-        """Create resolver from all installed modules.
+        """Create a resolver from the installed modules that ship with their data.
 
-        Discovers every installed module and builds a resolver.
-        Leaves out ``org.channels``, which loads only through ``from_modules``.
+        This includes modules of other packages. Downloaded modules are left out,
+        so two machines with the same packages give the same answers. To load one,
+        name it: ``Resolver.from_modules(module_ids=["geo.countries",
+        "geo.cities"])``. ``org.channels`` also loads only by name.
         Optionally filter by domain pack ID.
 
         Args:
@@ -1880,10 +1808,6 @@ class Resolver:
             capabilities: Complete matching and decision selection. Omit for pack defaults.
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
-            default_to: Default output code system or name variant (see
-                ``Resolver.__init__`` for full docs).
-            on_missing: Miss policy for the default output chain (see
-                ``Resolver.__init__`` for full docs).
             warm: Start a background index warm-up on construction (see
                 ``Resolver.__init__`` for full docs).
 
@@ -1899,10 +1823,6 @@ class Resolver:
             default_timeout=default_timeout,
             **_matching_options(capabilities),
             sentinel_blocklist=sentinel_blocklist,
-            default_to=default_to.copy()
-            if isinstance(default_to, list)
-            else default_to,
-            on_missing=on_missing,
             warm=warm,
         )
 
@@ -1927,7 +1847,7 @@ class Resolver:
     )
 
     @classmethod
-    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
+    @refuse_arguments(**REMOVED_OPTIONS)
     def lite(
         cls,
         *,
@@ -1940,8 +1860,6 @@ class Resolver:
         default_timeout: float | None = None,
         capabilities: Sequence[Capability] | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
-        default_to: str | list[str] | None = None,
-        on_missing: "Literal['raise','null','auto']" = "auto",
         warm: bool = True,
     ) -> "Resolver":
         """Create a footprint-optimised resolver from a curated small module set.
@@ -1959,8 +1877,8 @@ class Resolver:
         Callers that need a custom module set can pass *module_ids* explicitly;
         passing ``None`` (the default) uses the built-in lite selection.
 
-        Note: ``auto()`` remains the default and covers the full breadth of
-        available modules.  Use ``lite()`` when startup latency or resident
+        Note: ``auto()`` remains the default and covers all the modules that
+        ship with their data.  Use ``lite()`` when startup latency or resident
         memory is the primary constraint and country-level resolution suffices.
 
         To add admin-1 coverage at higher memory cost::
@@ -1983,10 +1901,6 @@ class Resolver:
             capabilities: Complete matching and decision selection. Omit for pack defaults.
             sentinel_blocklist: Placeholder/junk blocklist (see
                 ``Resolver.__init__`` for full docs).
-            default_to: Default output code system or name variant (see
-                ``Resolver.__init__`` for full docs).
-            on_missing: Miss policy for the default output chain (see
-                ``Resolver.__init__`` for full docs).
             warm: Start a background index warm-up on construction (see
                 ``Resolver.__init__`` for full docs).
 
@@ -1994,8 +1908,6 @@ class Resolver:
             Configured Resolver instance
         """
         matching = _matching_options(capabilities)
-        if isinstance(default_to, list):
-            default_to = default_to.copy()
         ids = (
             list(module_ids)
             if module_ids is not None
@@ -2011,8 +1923,6 @@ class Resolver:
             default_timeout=default_timeout,
             **matching,
             sentinel_blocklist=sentinel_blocklist,
-            default_to=default_to,
-            on_missing=on_missing,
             warm=warm,
         )
 
@@ -2642,10 +2552,9 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: None,
+        text: _LookupText | None,
         *,
-        to: _ResolveTarget = UNSET,
-        as_result: bool = False,
+        to: None = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2658,54 +2567,8 @@ class Resolver:
     def resolve(
         self,
         text: _LookupText | None,
-        *,
-        to: None,
-        as_result: bool = False,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        include_entity: bool = False,
-        timeout: float | None = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-    ) -> ResolutionResult: ...
-    @overload
-    def resolve(
-        self,
-        text: _LookupText | None,
-        *,
-        to: _OmittedResolveTarget | None = UNSET,
-        as_result: Literal[True],
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        include_entity: bool = False,
-        timeout: float | None = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-    ) -> ResolutionResult: ...
-    @overload
-    def resolve(
-        self,
-        text: _LookupText | None,
-        *,
-        to: _OmittedResolveTarget = UNSET,
-        as_result: bool = False,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        include_entity: bool = False,
-        timeout: float | None = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-    ) -> ResolutionResult | str | None: ...
-    @overload
-    def resolve(
-        self,
-        text: _LookupText,
         *,
         to: type[EntityRecord],
-        as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2717,10 +2580,9 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: _TextTarget | _BundledCodeSystem,
-        as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2732,10 +2594,9 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: Literal["aliases"],
-        as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2747,10 +2608,9 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: str,
-        as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2762,10 +2622,9 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: _LookupText,
+        text: _LookupText | None,
         *,
         to: list[str],
-        as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2774,12 +2633,12 @@ class Resolver:
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
     ) -> str | None: ...
+    @refuse_arguments(as_result="omit to= for the result")
     def resolve(
         self,
         text: object,
         *,
-        to: _ResolveTarget = UNSET,
-        as_result: bool = False,
+        to: _ResolveTarget = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2794,14 +2653,11 @@ class Resolver:
             text: The text or code to resolve.  ``str`` is used as-is.
                 ``int`` and ``float`` are coerced to string (``840`` →
                 ``"840"``; ``840.0`` → ``"840"``), matching the behaviour of
-                :meth:`bulk` on numeric columns.  ``None`` returns a
-                NO_MATCH result silently.  ``bool`` and all other types raise
-                ``TypeError``.
-            to: Target representation.  ``UNSET`` (default) uses the resolver's
-                configured ``default_to`` spec when set, or returns a raw
-                :class:`ResolutionResult` when no spec is configured.
-                Passing ``...`` is equivalent to omitting ``to``.
-                ``None`` (explicit) always returns a :class:`ResolutionResult`.
+                :meth:`bulk` on numeric columns.  ``None`` is a text without
+                a match, so it gives a NO_MATCH result, or ``None`` with
+                ``to``.  ``bool`` and all other types raise ``TypeError``.
+            to: Target representation.  ``None`` (default) returns a
+                :class:`ResolutionResult`.
                 A code-system name (``"iso3"``, ``"dcid"``) returns the matching
                 code string.  An attribute name (``"continent"``, ``"name"``,
                 ``"flag"``) returns that attribute.  ``EntityRecord`` returns the
@@ -2811,10 +2667,6 @@ class Resolver:
                 names as :meth:`to`.
                 IDE-known canonical values: ``"iso3"``, ``"iso2"``, ``"numeric"``,
                 ``"name"``, ``"flag"``, ``"continent"``, ``"aliases"``.
-            as_result: Return the full ``ResolutionResult`` even when a default
-                output is configured — the readable equivalent of ``to=None``.
-                Raises ``ValueError`` when combined with an explicit non-None
-                ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
                 Only these are searched.
             context: Optional resolution context (as_of date, entity_types, etc.).
@@ -2822,11 +2674,10 @@ class Resolver:
                 use the normal pack rules for the query, independent of output.
             include_entity: When True, populate ``result.entity`` with the full
                 :class:`EntityRecord`.  Defaults to ``False`` for
-                ``Resolver.resolve()`` to avoid per-call overhead.  When ``to``
-                is set (or a default spec is active), ``include_entity`` is forced
-                to ``True`` internally.  Without it, ``iso2``, ``iso3``,
-                ``name`` and ``flag`` of the result read the entity when used,
-                and raise ``ResolutionError`` once the resolver is closed.
+                ``Resolver.resolve()`` to avoid per-call overhead.  It has no
+                effect with ``to``.  Without it, ``iso2``, ``iso3``, ``name``
+                and ``flag`` of the result read the entity when used, and raise
+                ``ResolutionError`` once the resolver is closed.
             timeout: Maximum seconds to wait.  Falls back to
                 ``Resolver._default_timeout`` when ``None``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
@@ -2842,9 +2693,7 @@ class Resolver:
                 leaves ties unbroken.
 
         Returns:
-            - ``to=UNSET`` + no spec → :class:`ResolutionResult` (legacy).
-            - ``to=UNSET`` + spec set → pivoted ``str | None`` (or raise on miss).
-            - ``to=None`` or ``as_result=True`` → :class:`ResolutionResult`.
+            - ``to=None`` → :class:`ResolutionResult`.
             - ``to="iso3"`` (or another code system) → ``str | None``. For a
               code system other than ``iso2``, ``iso3`` or ``numeric`` that an
               entity lacks, an attribute of the same name is returned instead.
@@ -2854,42 +2703,31 @@ class Resolver:
               their stored value types.
             - ``to=EntityRecord`` → :class:`EntityRecord` or ``None``.
             - ``to=[...]`` → ``str | None``.
-            - ``text=None`` → :class:`ResolutionResult` even with a pivot.
+
+            With ``to``, no match gives ``None``.
 
         Raises:
-            ValueError: If ``as_result=True`` combined with an explicit ``to=``
-                (other than ``UNSET``, ``...``, or ``None``), if ``timeout <= 0``,
-                or if ``min_tier`` is not a known tier.
+            ValueError: If ``timeout <= 0``, or if ``min_tier`` is not a known
+                tier.
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, ``tuple``,
                 or any other unsupported type.  ``int`` and ``float`` are
-                accepted (coerced); ``None`` is accepted (soft NO_MATCH).
+                accepted (coerced), and so is ``None``. Also if *to* is of an
+                unsupported type.
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
             ResolutionError: When pivoting and the lookup failed, for example by
                 timing out.
             OutputMissingError: When the match has no value for ``to=``, or none
-                for any name in a ``to=`` list. When ``to`` is omitted, the
-                resolver's ``on_missing`` policy decides.
+                for any name in a ``to=`` list.
             UnknownCodeSystemError: When the match lacks ``to=`` and nothing
                 loaded has a code system or attribute of that name.
             UnknownOutputError: When a ``to=`` list has such a name, or a
                 ``name:`` token is malformed.
             RuntimeError: If the resolver has been closed.
         """
-        if to is ...:
-            to = UNSET
-        if as_result and to is not UNSET and to is not None:
-            raise ValueError("pass either to= or as_result=True, not both")
-
-        if as_result:
-            to = None
         chain: OutputSpec | None = None
         if isinstance(to, list):
-            chain = self._compile_output(cast("list[str]", to), "auto")
-            to = UNSET
-        pivoting = to is not None and (
-            to is not UNSET or chain is not None or self._output_spec is not None
-        )
-        if to is not UNSET and to is not None:
+            chain = self._compile_output(to, "auto")
+        elif to is not None:
             validate_pivot_target(to)
         # An output that the match lacks is checked against the open stores.
         with Operation(self):
@@ -2898,15 +2736,17 @@ class Resolver:
                 domain=domain,
                 context=context,
                 from_system=from_system,
-                include_entity=include_entity or pivoting,
+                include_entity=include_entity or to is not None,
                 timeout=timeout,
                 **self._match_rules(min_tier, prefer_types),
             )
             if from_system is not None and result._explicit_candidates:
                 raise code_collision_error(result._explicit_candidates)
-            if chain is not None and text is not None:
+            if to is None:
+                return result
+            if chain is not None:
                 return self._apply_chain(result, chain)
-            return self._resolve_output(result, text=text, to=to)
+            return self._resolve_output(result, to=cast("str | type[EntityRecord]", to))
 
     @staticmethod
     def _apply_chain(result: ResolutionResult, spec: OutputSpec) -> str | None:
@@ -2915,14 +2755,9 @@ class Resolver:
         return None if entity is None else apply_output(entity, spec, scalar=True)
 
     def _resolve_output(
-        self, result: ResolutionResult, *, text: object, to: _ResolveTarget
+        self, result: ResolutionResult, *, to: str | type[EntityRecord]
     ) -> _ResolveValue:
         """Finish a scalar decision after callers have captured any literal tie."""
-        if text is None or to is None:
-            return result
-        if to is UNSET:
-            spec = self._output_spec
-            return result if spec is None else self._apply_chain(result, spec)
         entity = resolved_entity(result)
         if entity is None:
             return None
@@ -2930,7 +2765,7 @@ class Resolver:
             _ResolveValue,
             apply_target(
                 entity,
-                cast("str | type[EntityRecord]", to),
+                to,
                 scalar=True,
                 known_systems=self.code_systems(),
                 known_attributes=self._attribute_names,
@@ -3065,8 +2900,7 @@ class Resolver:
             AmbiguousResolutionError: If resolution is ambiguous
             ResolutionError: For any other non-resolved status
         """
-        # Pass to=None so a bound default_to spec does not pivot here.
-        result = self.resolve(text, to=None, domain=domain, context=context)
+        result = self.resolve(text, domain=domain, context=context)
         if result.is_resolved and result.entity_id is not None:
             return result.entity_id
         if result.is_ambiguous:
@@ -3116,10 +2950,8 @@ class Resolver:
             entity_type: Sub-type filter within a domain (e.g.
                 ``"geo.country"``).  Accepts a single string or list.
             to: Output code system or name variant for ``display`` (e.g.
-                ``"iso3"``, ``"name"``), or a fallback list.  Overrides
-                ``default_to`` for this call.  ``None`` (default) renders
-                ``display`` with ``default_to``, or with ``canonical_name``
-                when the resolver has no default.
+                ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
+                ``canonical_name``.
             fuzzy: Fuzzy-matching policy.
                 ``"auto"`` (default) — fuzzy on small non-denylisted tiers
                 (bundled geo tiers ≤20 k names, excl. cities/admin2+).
@@ -3186,7 +3018,7 @@ class Resolver:
         self,
         *,
         values: Any,
-        to: Any = UNSET,
+        to: Any = None,
         on_missing: Any = UNSET,
         output: "Literal['series', 'record', 'frame']" = "series",
         domain: str | list[str] | None = None,
@@ -3208,7 +3040,7 @@ class Resolver:
         as the resolver — the same dispatch the convenience-layer
         :func:`resolvekit.bulk` uses.
 
-        Custom matchers are asked about all distinct texts first, in groups of
+        Custom matchers are asked about all distinct rows first, in groups of
         their ``batch_size``. That time counts towards ``timeout``, and not
         towards the ``default_timeout`` of a row. When one fails, the rows of that
         group are errors and follow ``on_error``.
@@ -3217,20 +3049,16 @@ class Resolver:
             values: Input collection — ``pd.Series``, ``pl.Series``,
                 ``numpy.ndarray``, ``list``, ``tuple``, or ``dict``
                 (resolves the values and returns a same-keyed dict).
-            to: Explicit pivot target.  ``UNSET`` (default) activates the
-                resolver's configured ``default_to`` spec when set.  ``None``
-                forces raw :class:`BulkResult` output.  A scalar code/attribute
-                returns native shape directly.  A list of names is a fallback
-                chain: each row gets the first value its entity has, in the same
-                shape as a single name.
-            on_missing: Miss policy override for the default output spec.
-                ``UNSET`` (default) = defaults to the resolver's configured
-                ``on_missing`` policy.  ``"raise"`` raises
+            to: Output of each row.  ``None`` (default) returns a
+                :class:`BulkResult`.  A scalar code/attribute returns native
+                shape directly.  A list of names is a fallback chain: each row
+                gets the first value its entity has, in the same shape as a
+                single name.
+            on_missing: Miss policy of ``to=``.  ``"raise"`` raises
                 :class:`~resolvekit.errors.OutputMissingError` on the first
                 resolved-but-missing entity, aborting the batch.  ``"null"``
                 forces null silently.
-                ``"auto"`` = null for bulk rows.  Applies to the default output
-                chain and to ``to=``.
+                Omitted or ``"auto"`` = null for bulk rows.
             output: ``"series"`` (default), ``"record"``, or ``"frame"``.
                 Ignored when ``to`` is a scalar.
             domain: Optional domain filter.
@@ -3269,12 +3097,11 @@ class Resolver:
                 resolver's ``default_timeout``, if it has one.
 
         Returns:
-            Native shape when ``to`` is given or a default spec is active with
-            ``output="series"``; :class:`BulkResult` otherwise.
+            Native shape when ``to`` is given with ``output="series"``;
+            :class:`BulkResult` otherwise.
         """
         return self._bulk_with_spec(
             values=values,
-            spec=self._output_spec if to is UNSET else None,
             on_missing=on_missing,
             to=to,
             output=output,
@@ -3324,8 +3151,8 @@ class Resolver:
         read; not currently batched).  Use one Resolver per worker thread.
 
         Custom matchers are asked about the mentions that pass the gates, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             text: Free-text input string.
@@ -3511,8 +3338,8 @@ class Resolver:
         entities (no crash).
 
         Custom matchers are asked about the mentions of all rows together, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             values: Text column — ``list``, ``tuple``, ``pd.Series``,
@@ -3566,7 +3393,7 @@ class Resolver:
         query: str,
         candidates: list[str],
         max_distance: float = 0.5,
-        to: Any = UNSET,
+        to: Any = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
@@ -3587,10 +3414,9 @@ class Resolver:
                 must resemble one of those names or lead to the candidate in an
                 unrestricted search, and must not exactly name an entity outside
                 *candidates*. A larger value accepts looser matches.
-            to: Explicit pivot target.  ``UNSET`` (default) activates the
-                resolver's configured ``default_to`` spec when set.  ``None``
-                (explicit) forces entity_id (pre-spec behavior).  An output that
-                the match lacks raises, as in :meth:`resolve`.
+            to: Output of the match, a string or ``EntityRecord``.  ``None``
+                (default) returns its entity ID.
+                An output that the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                 Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
@@ -3606,18 +3432,20 @@ class Resolver:
                 not limit the search.
 
         Returns:
-            The closest matching candidate, pivoted per the active output path,
-            or ``None`` when no candidate is accepted.
+            The entity ID of the closest matching candidate, or its output for
+            ``to``.  ``None`` when no candidate is accepted.
 
         Raises:
             ResolutionError: If ``timeout`` runs out, or the lookup of a
                 candidate label fails.
+            TypeError: If *to* is of an unsupported type.
         """
+        if to is not None:
+            validate_pivot_target(to)
         with Operation(self):
             return self._snap_with_spec(
                 query=query,
                 candidates=candidates,
-                spec=self._output_spec if to is UNSET else None,
                 max_distance=max_distance,
                 to=to,
                 domain=domain,
@@ -3626,9 +3454,7 @@ class Resolver:
             )
 
     # ------------------------------------------------------------------
-    # Private spec-apply helpers — single implementation of the apply-branch
-    # shared by bound-spec paths (resolve/bulk/snap with self._output_spec)
-    # and the OutputView forwarders.
+    # Private helpers shared by the methods and OutputView.
     # ------------------------------------------------------------------
 
     def _resolve_with_spec(
@@ -3636,43 +3462,34 @@ class Resolver:
         text: object,
         *,
         spec: OutputSpec,
-        as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
-    ) -> "ResolutionResult | str | None":
-        """Resolve *text* applying *spec* as the output chain.
-
-        Used by :class:`~resolvekit.core.api.output_view.OutputView` so that
-        both the bound-resolver path and the view share one implementation.
-        The caller supplies the spec directly; this method does not consult
-        ``self._output_spec``.
-        """
+    ) -> str | None:
+        """Resolve *text* for a view and return the output that *spec* describes."""
         result = self._resolve_input(
             text,
             domain=domain,
             context=context,
             from_system=from_system,
-            include_entity=not as_result,
+            include_entity=True,
             timeout=timeout,
             **self._match_rules(min_tier, prefer_types),
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
-        if as_result:
-            return result
         return self._apply_chain(result, spec)
 
     def _bulk_with_spec(
         self,
         *,
         values: Any,
-        spec: "OutputSpec | None",
+        spec: "OutputSpec | None" = None,
         on_missing: Any = UNSET,
-        to: Any = UNSET,
+        to: Any = None,
         output: str = "series",
         domain: str | list[str] | None = None,
         context: "ResolutionContext | dict | None" = None,
@@ -3686,36 +3503,24 @@ class Resolver:
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
     ) -> Any:
-        """Internal bulk dispatch wiring spec + on_missing inherit/override.
+        """Resolve *values* for ``bulk()``, or for a view with its *spec*.
 
-        ``on_missing=UNSET`` inherits the spec's policy; an explicit string
-        overrides it.  ``_bulk_dispatch`` owns the per-call override logic; we
-        resolve inherit-vs-override here and always pass a concrete string.
+        ``on_missing=UNSET`` takes the policy of the view, or ``"auto"``.
         """
         with Operation(self):
             from resolvekit.core.api.bulk import _bulk_dispatch
 
             if isinstance(to, list):
-                spec = self._compile_output(
-                    to, "auto" if on_missing is UNSET else on_missing
-                )
-                to = UNSET
-
-            effective_on_missing: str
-            if spec is not None and on_missing is UNSET:
-                # Inherit the spec's own policy.
-                effective_on_missing = spec.on_missing
-            elif on_missing is UNSET:
-                effective_on_missing = "auto"
-            else:
-                effective_on_missing = on_missing
+                spec = self._compile_output(to, "auto")
+            if on_missing is UNSET:
+                on_missing = "auto" if spec is None else spec.on_missing
 
             return _bulk_dispatch(
                 resolver=self,
                 values=values,
                 to=to,
                 output_spec=spec,
-                on_missing=effective_on_missing,
+                on_missing=on_missing,
                 output=output,
                 domain=domain,
                 context=context,
@@ -3737,14 +3542,14 @@ class Resolver:
         *,
         query: str,
         candidates: list[str],
-        spec: "OutputSpec | None",
+        spec: "OutputSpec | None" = None,
         max_distance: float = 0.5,
-        to: Any = UNSET,
+        to: Any = None,
         domain: str | list[str] | None = None,
         context: "ResolutionContext | dict[str, Any] | None" = None,
         timeout: float | None = None,
     ) -> Any:
-        """Internal snap dispatch threading output_spec."""
+        """Find the closest candidate for ``snap()``, or for a view with its *spec*."""
         from resolvekit.core.api.search.snap import _snap_dispatch
 
         deadline = self._deadline(timeout) if timeout is not None else None
@@ -3800,8 +3605,10 @@ class Resolver:
             output: Code system, attribute or name variant, or a fallback chain
                 list (e.g. ``"iso3"`` or ``["iso3", "name"]``). The view returns
                 every value as text.
-            on_missing: Miss policy — ``"auto"`` (default), ``"raise"``, or
-                ``"null"``.  See ``Resolver.__init__`` for semantics.
+            on_missing: Miss policy — ``"auto"`` (default) raises for one value and
+                gives null for ``bulk()``, with a ``UserWarning`` when no resolved
+                row has the output.  ``"raise"`` always raises
+                ``OutputMissingError``, and ``"null"`` always gives ``None``.
 
         Returns:
             An :class:`~resolvekit.core.api.output_view.OutputView` instance.
@@ -3950,7 +3757,7 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
-    @_refuse_removed_options(f"use {THRESHOLD_REPLACEMENT}")
+    @refuse_arguments(**REMOVED_OPTIONS)
     def from_records(
         cls,
         data: Any,
@@ -4035,9 +3842,6 @@ class Resolver:
         )
         from resolvekit.core.catalogue.opening import finish_open
 
-        target = resolver_kwargs.get("default_to")
-        if isinstance(target, list):
-            resolver_kwargs["default_to"] = target.copy()
         matching = _matching_options(capabilities)
         outcome = prepare_standalone_pack(
             data=data,

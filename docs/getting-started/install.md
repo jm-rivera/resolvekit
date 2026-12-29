@@ -52,7 +52,7 @@ resolvekit ships two kinds of data modules.
 - `geo.countries`, `geo.regions`, `geo.continents`, `geo.continental_unions`
 - `org.companies`, `org.governments`, `org.institutions`, `org.political_parties`, `org.data_sources`, `org.channels`
 
-**Remote** modules are downloaded on first use from the GitHub Release tag `data-v2026.12`, verified by checksum:
+**Remote** modules are downloaded from the GitHub Release tag `data-v2026.12` when you ask for them, and verified by checksum:
 
 - `geo.admin1`, `geo.admin2`, `geo.admin3`, `geo.admin4`, `geo.admin5`, `geo.cities`
 
@@ -61,15 +61,18 @@ On a fresh install these modules show `is_available=False` until you call `rk.do
 !!! warning "Heads up"
     Remote packs range from ~12 MB (`geo.admin1`) to ~380 MB (`geo.admin4`). `geo.cities` is ~154 MB. If you need them in a restricted environment or want to pre-fetch before going offline, see [Work offline and manage data packs](../how-to/work-offline-and-manage-data-packs.md).
 
-Download a remote module on demand:
+Download a remote module, then name it to load it:
 
 ```python
 import resolvekit as rk
 
 rk.download("geo.admin1")   # ~12 MB; verifies checksum, then marks is_available=True
+resolver = rk.Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"])
 ```
 
-`rk.download_all()` fetches every remote module in one call. `rk.configure(auto_download=True)` downloads modules automatically the first time they are needed.
+`rk.resolve()` and the other module-level functions use bundled modules only, so a download does not change their answers.
+
+`rk.download_all()` fetches every remote module in one call. With `rk.configure(auto_download=True)`, a resolver that names a missing module downloads it on opening.
 
 ## Verify the install
 

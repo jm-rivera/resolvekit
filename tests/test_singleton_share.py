@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gc
+import threading
 from pathlib import Path
 
 import pytest
@@ -40,10 +42,41 @@ class TestSingletonInvalidation:
         assert r1 is r2
 
     def test_configure_invalidates_singleton(self) -> None:
-        """configure() discards the cached singleton."""
-        resolvekit.default()
+        resolvekit.configure()
+        assert _get_convenience_default() is None, "configure() opened a resolver"
+        resolver = resolvekit.default()
+        view = resolvekit.to("iso3")
         resolvekit.configure()
         assert _get_convenience_default() is None
+        assert resolvekit.default() is not resolver
+        # What was obtained from the old resolver keeps working.
+        assert resolver.resolve_id("France") == "country/FRA"
+        assert view.resolve("Germany") == "DEU"
+
+    def test_configure_releases_a_resolver_that_nothing_holds(self) -> None:
+        """Its connections close without waiting for the garbage collector."""
+        resolver = resolvekit.default()
+        resolver.warm()
+        assert resolver.group("EU").contains("France")
+        assert resolver.group_of(["Kenya"], source="World Bank income groups")
+        assert resolver.parse("France and Germany")
+        assert resolver.diagnostics.search("France")
+        pools = [reader._pool for reader in resolver._readers]
+        assert pools
+        for thread in threading.enumerate():
+            if thread.name == "resolvekit-warm":
+                thread.join()
+        view = resolvekit.to("iso3")
+        gc.disable()
+        try:
+            resolvekit.configure()
+            del resolver
+            assert view.resolve("France") == "FRA"
+            assert not any(pool._closed for pool in pools)
+            del view
+            assert all(pool._closed for pool in pools)
+        finally:
+            gc.enable()
 
     def test_configure_with_cache_dir_rebuilds(self, tmp_path: Path) -> None:
         r1 = resolvekit.default()
@@ -56,10 +89,12 @@ class TestSingletonInvalidation:
         assert r1 is not r2
 
     def test_reset_discards_singleton(self) -> None:
-        resolvekit.default()
+        resolver = resolvekit.default()
         assert _get_convenience_default() is not None
         resolvekit.reset()
         assert _get_convenience_default() is None
+        with pytest.raises(RuntimeError):
+            resolver.resolve("France")
 
     def test_resolve_after_configure_uses_new_singleton(self, tmp_path: Path) -> None:
         r_before = resolvekit.default()

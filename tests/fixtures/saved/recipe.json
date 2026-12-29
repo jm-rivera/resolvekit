@@ -127,7 +127,5 @@
       ]
     }
   ],
-  "default_to": null,
-  "on_missing": "auto",
   "warm": false
 }

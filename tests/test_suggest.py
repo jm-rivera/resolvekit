@@ -82,9 +82,10 @@ def test_suggest_cote_finds_cote_divoire(resolver: Resolver) -> None:
 
 
 @pytest.mark.requires_remote_data
-def test_suggest_york_returns_new_york_admin1(resolver: Resolver) -> None:
+def test_suggest_york_returns_new_york_admin1() -> None:
     """A complete non-leading word in New York is a token-prefix hit."""
-    results = resolver.suggest("york", entity_type="geo.admin1", fuzzy="never")
+    with Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"]) as resolver:
+        results = resolver.suggest("york", entity_type="geo.admin1", fuzzy="never")
     ny = next((r for r in results if r.entity_id == "geoId/36"), None)
     assert ny is not None
     assert ny.match_class == MatchClass.TOKEN_PREFIX
@@ -113,12 +114,9 @@ def test_suggest_default_display_is_canonical_name(resolver: Resolver) -> None:
 
 
 @pytest.mark.requires_remote_data
-def test_suggest_default_to_with_on_missing_raise_does_not_raise() -> None:
-    """A resolver configured ``default_to=..., on_missing='raise'`` must not
-    raise from suggest() when a result lacks that code. suggest() turns display
-    misses into None whatever the resolver's miss policy."""
-    with Resolver.auto(default_to="iso3", on_missing="raise") as resolver:
-        results = resolver.suggest("new yor")
+def test_suggest_display_is_none_when_the_entity_lacks_the_output() -> None:
+    with Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"]) as resolver:
+        results = resolver.suggest("new yor", to="iso3")
     ny = next((s for s in results if s.entity_id == "geoId/36"), None)
     assert ny is not None
     assert ny.match_class == MatchClass.EXACT_PREFIX

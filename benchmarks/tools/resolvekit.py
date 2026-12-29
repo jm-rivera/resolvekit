@@ -28,7 +28,7 @@ from typing import Any, ClassVar
 
 from benchmarks.core.kernel import Query, Response
 from benchmarks.core.toolspec import ToolSpec
-from benchmarks.tools._util import _pkg_version
+from benchmarks.tools._util import _modules_on_disk, _pkg_version
 
 # Dataset entity_type to EntityRecord.entity_type. country_region holds
 # sub-national regions such as US states, so it maps to admin1.
@@ -89,10 +89,10 @@ class ResolvekitAdapter:
         from resolvekit.types import ResolutionStatus
 
         self._status_enum = ResolutionStatus
-        self._resolver = (
-            Resolver.from_modules(module_ids=self._modules)
+        self._resolver = Resolver.from_modules(
+            module_ids=self._modules
             if self._modules is not None
-            else Resolver.auto()
+            else _modules_on_disk()
         )
         self._resolver.resolve("United States")
 

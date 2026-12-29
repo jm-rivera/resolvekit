@@ -30,10 +30,8 @@ def test_org_resolution_is_independent_of_module_order(
     for module_ids, cache_name in permutations:
         monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / cache_name))
         with Resolver.from_modules(module_ids=module_ids, warm=False) as resolver:
-            shared = resolver.resolve("OSCE", as_result=True, domain="org")
-            company = resolver.resolve(
-                "Abbott Laboratoris", as_result=True, domain="org"
-            )
+            shared = resolver.resolve("OSCE", domain="org")
+            company = resolver.resolve("Abbott Laboratoris", domain="org")
 
         assert shared.status is ResolutionStatus.AMBIGUOUS
         assert {candidate.entity_id for candidate in shared.candidates} == {
@@ -57,7 +55,6 @@ def test_closer_spelling_in_another_type_does_not_hide_lender() -> None:
                 "world trade rganisation",
                 domain="org",
                 context={"entity_types": ["org.institution"]},
-                as_result=True,
             )
             assert result.entity_id == "org/oecd:provider:1404"
 
@@ -68,7 +65,6 @@ def test_closest_eligible_spelling_excludes_farther_competitors() -> None:
             "world bank ibr",
             domain="org",
             context={"entity_types": ["org.institution"]},
-            as_result=True,
         )
         assert result.entity_id == "org/oecd:provider:901"
 
@@ -86,9 +82,7 @@ def test_auto_mode_orders_third_party_modules_by_id(
 
     available = {module_id: tmp_path / module_id for module_id in discovery_order}
     monkeypatch.setattr(module_catalog, "list_available_modules", lambda: available)
-    monkeypatch.setattr(
-        module_catalog, "_module_data_locally_available", lambda *_args: True
-    )
+    monkeypatch.setattr(module_catalog, "_ships_with_package", lambda *_args: True)
     monkeypatch.setattr(
         module_registry,
         "load_module_metadata",

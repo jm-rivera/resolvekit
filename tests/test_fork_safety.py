@@ -11,8 +11,15 @@ from pathlib import Path
 
 import pytest
 
+import resolvekit as rk
 from resolvekit import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
+
+# The fixture records each connection of the parent that a child closes.
+from tests.core.test_fork_pools import (
+    _run_in_child,
+    track_connections,  # noqa: F401 (registers the fixture in this module)
+)
 
 
 def _build_datapack(tmp_path: Path) -> Path:
@@ -156,3 +163,23 @@ def test_child_forked_while_accented_names_are_read(monkeypatch) -> None:
             child.join()
             forked.set()
             reader.join()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fork not available on Windows")
+def test_child_leaves_the_connections_of_the_default_resolver_open():
+    """The child drops the inherited default before it does anything else."""
+    rk.reset()
+    try:
+        assert rk.resolve_id("France") == "country/FRA"
+        for thread in threading.enumerate():
+            # The warm-up thread would keep the resolver alive in the child.
+            if thread.name == "resolvekit-warm":
+                thread.join()
+
+        exitcode, result = _run_in_child(lambda: rk.resolve_id("Germany"), rk.reset)
+
+        assert exitcode == 0
+        assert result == "country/DEU"
+        assert rk.resolve_id("Kenya") == "country/KEN"
+    finally:
+        rk.reset()

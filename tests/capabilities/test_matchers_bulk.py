@@ -12,7 +12,7 @@ import resolvekit as rk
 import resolvekit.pandas
 import resolvekit.polars
 from resolvekit import Resolver
-from resolvekit.capabilities import DefaultMatching, Match, Matcher
+from resolvekit.capabilities import DefaultMatching, Match, Matcher, Reject
 from resolvekit.core.errors import ResolutionError, UnknownCodeSystemError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.model.crosswalk import Crosswalk
@@ -33,12 +33,13 @@ class Register:
         self.delay = delay
         self.calls = []
 
-    def __call__(self, texts):
+    def __call__(self, questions):
+        texts = [question.text for question in questions]
         self.calls.append(texts)
         time.sleep(self.delay)
         if self.fails_on.intersection(texts):
             raise OSError("no connection")
-        return {text: self.known[text] for text in texts if text in self.known}
+        return [self.known.get(text, []) for text in texts]
 
 
 def exact(function, **kwargs):
@@ -97,17 +98,43 @@ def test_only_texts_that_need_an_answer_are_sent():
         assert certain.calls == []
 
 
-def test_rows_with_different_filters_share_a_question():
-    function = Register({"both": [A17], "one": [A17]})
-    with catalogue(exact(function)) as resolver:
+def test_rows_with_different_filters_are_different_questions():
+    asked = []
+
+    def by_type(questions):
+        asked.append([(q.text, *q.context.entity_types, *q.domains) for q in questions])
+        answers = {"company": [A17], "fund": Reject()}
+        return [answers[kind] for _, kind, _ in asked[-1]]
+
+    with catalogue(exact(by_type)) as resolver:
         rows = resolver.bulk(
             values=["both", "both", "one", "both"],
             context={"entity_types": [["company"], ["fund"], ["company"], ["company"]]},
-            on_error="null",
         ).source
-    assert function.calls == [["both", "one"]]
+    assert asked == [
+        [
+            ("both", "company", "custom"),
+            ("both", "fund", "custom"),
+            ("one", "company", "custom"),
+        ]
+    ]
     assert [row.entity_id for row in rows] == ["co/A17", None, "co/A17", "co/A17"]
-    assert rows[1].reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+    assert rows[1].reasons == (ReasonCode.MATCHER_REJECTED,)
+
+
+def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
+    function = Register({"Aster Marine": Reject()})
+    with catalogue(exact(function)) as resolver:
+        rows = resolver.bulk(values=["Aster Marine", "zzqx"])
+    path = tmp_path / "review.csv"
+    rows.to_review(path)
+    with path.open(newline="") as file:
+        review = {row["value"]: row for row in csv.DictReader(file)}
+    assert review["Aster Marine"]["note"] == "matcher_rejected"
+    assert review["Aster Marine"]["cand_1_id"] == "co/A17"
+    assert review["zzqx"]["note"] == ""
+    with pytest.warns(UserWarning):
+        assert "Aster Marine" not in rows.to_crosswalk()
 
 
 def test_a_text_is_stored_only_for_the_rows_whose_filters_allow_it():

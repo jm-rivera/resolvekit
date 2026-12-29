@@ -13,6 +13,7 @@ from resolvekit.capabilities import (
     Match,
     Matcher,
     PreferTypes,
+    Question,
 )
 from resolvekit.errors import FingerprintError
 from resolvekit.specs import RecordSource
@@ -20,14 +21,15 @@ from resolvekit.specs import RecordSource
 ROWS = [{"key": "A17", "name": "Aster Marine"}, {"key": "B28", "name": "Beetle Tools"}]
 
 
-def register(texts: list[str]) -> dict[str, list[Match]]:
-    return {text: [Match(id="custom/A17")] for text in texts if text == "KX-1"}
+def register(questions: list[Question]) -> list[list[Match]]:
+    return [[Match(id="custom/A17")] if q.text == "KX-1" else [] for q in questions]
 
 
-def similar(texts: list[str]) -> dict[str, list[Match]]:
-    return {
-        text: [Match(id="custom/B28", score=0.8)] for text in texts if text == "zzqx"
-    }
+def similar(questions: list[Question]) -> list[list[Match]]:
+    return [
+        [Match(id="custom/B28", score=0.8)] if q.text == "zzqx" else []
+        for q in questions
+    ]
 
 
 EXACT = Matcher("register", register, evidence="exact", batch_size=8, version="2")
@@ -208,8 +210,7 @@ def test_selections_without_matchers_are_saved_as_before(tmp_path):
         '"cache_size":1024,"default_timeout":null,"capabilities":['
         '{"type":"default_matching"},{"type":"confidence_threshold","value":0.6},'
         '{"type":"for_domain","domain":"custom","capabilities":['
-        '{"type":"prefer_types","types":["a"]}]}],"default_to":null,'
-        '"on_missing":"auto","warm":true}'
+        '{"type":"prefer_types","types":["a"]}]}],"warm":true}'
     )
     with (
         Resolver.from_records(
@@ -226,5 +227,5 @@ def test_selections_without_matchers_are_saved_as_before(tmp_path):
         manifest = snapshot.export(tmp_path / "bundle") / "manifest.json"
     # The digest covers every byte of the saved options.
     assert json.loads(manifest.read_bytes())["options_digest"] == (
-        "8b31617731362baa7324ac3969bf0ded897d2b507c825d9f7aabc6a7a021d985"
+        "791299e20774fbd7fe2d8704f2fa6bda21915c0b19dbd34bf1eedf211408794a"
     )

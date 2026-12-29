@@ -10,7 +10,8 @@
 3. ``finish_span`` returns a ``_LinkedSpan`` for a RESOLVED or AMBIGUOUS result.
    A RESOLVED result below the caller's confidence threshold counts as NO_MATCH.
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
-   and a ``DroppedSpan`` otherwise. Failed lookups and continents are dropped.
+   and a ``DroppedSpan`` otherwise. Failed lookups, continents and mentions that
+   a custom matcher rejects are dropped.
 
 A name typed without its accents carries the stored names it stands for. The pack
 links their owners under the caller's scope, whatever else the text as typed would
@@ -89,7 +90,9 @@ class MentionMatchers(Protocol):
     def ask(
         self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
     ) -> Iterator[RowAnswers]:
-        """Yield the answers for each text, sending it once in the whole call.
+        """Yield the answers for each mention.
+
+        A text is sent once in the whole call for each scope that it has.
 
         A batch is sent when an answer from it is needed.
 
@@ -215,6 +218,9 @@ def finish_span(
             if ReasonCode.MATCHER_FAILED in result.reasons
             else "lookup_failed"
         )
+
+    if ReasonCode.MATCHER_REJECTED in result.reasons:
+        return _dropped("matcher_rejected")
 
     # The resolver has applied the pack's threshold, so the caller's threshold
     # can only be stricter.

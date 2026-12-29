@@ -8,24 +8,21 @@ from resolvekit import EntityRecord, Resolver
 
 
 def test_repeated_scalar_and_batch_exports_share_decisions():
-    with Resolver.from_modules(module_ids=["geo.countries"], default_to="iso3") as r:
+    with Resolver.from_modules(module_ids=["geo.countries"]) as r:
         store = r.store_for_domain("geo")
         with patch.object(r._runner, "resolve", wraps=r._runner.resolve) as decide:
             assert r.resolve("France", to=None).entity is None
             assert r.resolve("France", to="iso3") == "FRA"
             assert r.to("iso2").resolve("France") == "FR"
             assert r.resolve("France", to=EntityRecord).iso3 == "FRA"
-            assert (
-                r.resolve("France", include_entity=True, as_result=True).entity.iso3
-                == "FRA"
-            )
-            assert r.resolve("France") == "FRA"
-            assert r.bulk(values=["France"] * 8) == ["FRA"] * 8
+            assert r.resolve("France", include_entity=True).entity.iso3 == "FRA"
+            assert r.to("iso3").resolve("France") == "FRA"
+            assert r.to("iso3").bulk(values=["France"] * 8) == ["FRA"] * 8
             rows = r.bulk(values=["France"] * 8, to="iso3", output="record")
             assert rows.source[0].entity.iso3 == "FRA"
             assert decide.call_count == 1
             rows.source[0].entity.codes.clear()
-            assert r.resolve("France") == "FRA"
+            assert r.resolve("France", to="iso3") == "FRA"
             assert r.resolve("France", to=None).entity is None
             with patch.object(store, "get_entity", wraps=store.get_entity) as read:
                 assert r.bulk(values=["France"] * 8, to=None).source[0].entity is None

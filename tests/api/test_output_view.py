@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import pytest
@@ -29,15 +30,6 @@ class TestOutputViewResolve:
         assert result == "country/USA"
         assert result != "USA"  # must NOT be pivoted
 
-    def test_resolve_as_result_true_returns_resolution_result(
-        self, r_geo: Resolver
-    ) -> None:
-        """as_result=True bypasses spec and returns a full ResolutionResult."""
-        view = r_geo.to("iso3")
-        result = view.resolve("United States", as_result=True)
-        assert isinstance(result, ResolutionResult)
-        assert result.entity_id == "country/USA"
-
 
 class TestOutputViewBulk:
     def test_bulk_returns_iso3_series(self, r_geo: Resolver) -> None:
@@ -61,14 +53,13 @@ class TestOutputViewBulk:
 def test_bound_bulk_keeps_miss_precedence_and_warning_caller() -> None:
     with Resolver.from_modules(
         module_ids=["geo.countries", "geo.continental_unions"],
-        default_to="iso3",
-        on_missing="raise",
         warm=False,
     ) as resolver:
+        strict = resolver.to("iso3", on_missing="raise")
         view = resolver.to("iso3", on_missing="auto")
         values = ["European Union"]
         with pytest.raises(OutputMissingError):
-            resolver.bulk(values=values)
+            strict.bulk(values=values)
         with pytest.raises(OutputMissingError):
             view.bulk(values=values, on_missing="raise")
 
@@ -77,12 +68,15 @@ def test_bound_bulk_keeps_miss_precedence_and_warning_caller() -> None:
         assert raw.source[0].is_resolved
         assert resolver.bulk(values=values, to="name") == values
         assert resolver.to("name").bulk(values=values) == values
-        for bound in (resolver, view):
+        for bound in (strict, view):
             with pytest.raises(ValueError, match="output="):
                 bound.bulk(values=values, output="invalid", on_error="invalid")
             with pytest.warns(UserWarning, match="column wholly empty") as caught:
                 assert bound.bulk(values=values, on_missing="auto") == [None]
             assert Path(caught[0].filename) == Path(__file__)
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                assert bound.bulk(values=values, on_missing="null") == [None]
 
 
 def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
@@ -93,19 +87,9 @@ def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
     assert filled == ["?"]
 
 
-@pytest.mark.parametrize(
-    "call",
-    [
-        lambda r: r.to("iso3", on_missing="nul"),
-        lambda _: Resolver.from_modules(
-            module_ids=["geo.countries"], on_missing="nul", warm=False
-        ),
-    ],
-    ids=["to", "constructor"],
-)
-def test_unknown_on_missing_is_rejected(r_geo: Resolver, call) -> None:
+def test_unknown_on_missing_is_rejected(r_geo: Resolver) -> None:
     with pytest.raises(ValueError, match="on_missing="):
-        call(r_geo)
+        r_geo.to("iso3", on_missing="nul")
 
 
 class TestOutputViewSnap:
@@ -142,10 +126,8 @@ class TestOutputViewInvariants:
             view._spec = None  # type: ignore[misc]
 
     def test_building_view_does_not_mutate_resolver(self, r_geo: Resolver) -> None:
-        """r.to(...) returns a new view and leaves r._output_spec as None."""
-        assert r_geo._output_spec is None
-        _view = r_geo.to("iso3")
-        assert r_geo._output_spec is None
+        r_geo.to("iso3")
+        assert isinstance(r_geo.resolve("France"), ResolutionResult)
 
     def test_output_view_type(self, r_geo: Resolver) -> None:
         view = r_geo.to("iso3")

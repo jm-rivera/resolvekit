@@ -26,8 +26,9 @@ class DroppedSpan(NamedTuple):
         end: End offset (exclusive) into the raw input string.
         pack_id: Pack that detected the span.
         reason: Gate name, ``"lookup_failed"`` when a timeout or store error
-            ended the lookup or came before it, or ``"matcher_failed"`` when a custom matcher
-            failed. Gates are ``"short_input"``, ``"sentinel"``,
+            ended the lookup or came before it, ``"matcher_failed"`` when a custom
+            matcher failed, or ``"matcher_rejected"`` when one said that the text
+            names no entity. Gates are ``"short_input"``, ``"sentinel"``,
             ``"word_boundary"``, ``"below_threshold"``, ``"deny_list"``,
             ``"code_case_mismatch"``, ``"continent_excluded"`` and
             ``"spelling_unconfirmed"``. The last one is a correction that does not
