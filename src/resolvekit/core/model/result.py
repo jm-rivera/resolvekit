@@ -446,7 +446,6 @@ class ResolutionResult(BaseModel):
                 "match_tier": None,
                 "is_spelling_correction": False,
                 "reasons": tuple(dict.fromkeys(reasons)),
-                "refinement_hints": (),
             }
         )
 
@@ -726,7 +725,11 @@ class ResolutionResult(BaseModel):
         return result_repr_html(self)
 
     def _candidate_lines(self) -> Iterator[str]:
-        """Yield one line for each top candidate, and the number of the others."""
+        """Yield one line for each top candidate, and the number of the others.
+
+        A line names the domain when two domains hold the ID, and the code system
+        when the text is a code that only this candidate has in it.
+        """
         from resolvekit.core.errors import separating_code_systems
 
         shown = self.candidates[:_MAX_SHOWN]
