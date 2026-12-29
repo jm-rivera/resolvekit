@@ -61,7 +61,7 @@ Pass `strict=True` to raise `BundleError` instead:
 deployed = Resolver.from_bundle(bundle_path, strict=True)
 ```
 
-The recorded code is the shared matching code and the packs for the domains in the bundle. A change to organization code does not affect a bundle that holds only countries. Organization and custom bundles also record the geo pack, because `parse()` uses its rules for them.
+The recorded code is the shared matching code and the packs for the domains in the bundle. A change to organization code does not affect a bundle that holds only countries. A domain of your own is recorded as the `custom` pack. Organization and custom bundles also record the geo pack, because `parse()` uses its rules for them.
 
 A fingerprint covers the same runtime and code, so it equals the exported ID only on a matching runtime. Use `strict=True` when you compare fingerprints, and export and open the bundle in the same container image.
 

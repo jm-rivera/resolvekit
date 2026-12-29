@@ -83,6 +83,8 @@ r = Resolver.from_datapacks(datapack_paths=["/data/custom-geo-pack"])
 
 Each path must point to a directory containing a `metadata.json` file.
 
+A domain other than `geo` and `org` uses the matching rules of `custom`, unless a pack is registered for it. Pass `domains=` to load only some domains.
+
 ---
 
 ### `Resolver.from_spec()`
