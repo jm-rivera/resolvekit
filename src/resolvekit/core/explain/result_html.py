@@ -101,9 +101,6 @@ def render_refinement_hint(  # noqa: PLR0911
         placeholder = entity_id if entity_id else "<parent-entity-id>"
         return f"{prefix}context={{'parent_ids': [{placeholder!r}]}})"
 
-    if hint == RefinementHint.LANGUAGES:
-        return f"{prefix}context={{'languages': ['<bcp47>']}})"
-
     if hint == RefinementHint.DID_YOU_MEAN:
         return did_you_mean_lines(result)
 

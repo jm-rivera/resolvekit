@@ -284,7 +284,7 @@ def test_mentions_of_all_parse_cases_share_batches():
         {},
         {"domain": "custom"},
         {"confidence_threshold": 0.5},
-        {"context": {"languages": ["en"]}},
+        {"context": {"entity_types": ["custom"]}},
     ]
     cases = [
         mention(

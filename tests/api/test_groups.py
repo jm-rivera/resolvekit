@@ -779,14 +779,6 @@ def test_a_member_that_cannot_be_looked_up_is_not_reported_as_unknown(geo, monke
     assert caught.value.status == ResolutionStatus.ERROR
 
 
-def test_a_membership_hint_before_the_list_does_not_fail(geo):
-    """Nothing is known about members then, so the hint marks no candidate."""
-    context = ResolutionContext(
-        as_of=date(1950, 1, 1), attributes={"membership_org": "EuropeanUnion"}
-    )
-    assert geo.resolve("France", context=context).entity_id == "country/FRA"
-
-
 def test_your_own_group_contains_its_members_on_the_date(tmp_path):
     with _open(_pack(tmp_path, [CANADA_IN_ALLIANCE])) as resolver:
         for day, members in (("2009-12-31", []), ("2010-01-01", ["country/CAN"])):

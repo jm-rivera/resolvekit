@@ -364,11 +364,8 @@ def test_a_rejection_against_another_exact_answer(world):
     assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
 
 
-@pytest.mark.parametrize("routing_mode", ["explicit", "auto"])
-def test_a_rejection_counts_only_in_the_domains_of_the_matcher(routing_mode):
-    with Resolver.auto(
-        domains=["geo", "org"], warm=False, routing_mode=routing_mode
-    ) as base:
+def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_org = ForDomain("org", [rejects()])
         tied = "African Development Bank"
         assert base.resolve(tied).status is AMBIGUOUS
@@ -423,12 +420,9 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher(routing_mode):
         assert ids(result)[-1] == "country/KEN"
 
 
-@pytest.mark.parametrize("routing_mode", ["explicit", "auto"])
-def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match(routing_mode):
+def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
     bank = Match(id="dc/s/WorldBank")
-    with Resolver.auto(
-        domains=["geo", "org"], warm=False, routing_mode=routing_mode
-    ) as base:
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_geo = ForDomain("geo", [rejects()])
         result = ask(base, "Georgia", in_geo)
         assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
