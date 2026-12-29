@@ -233,7 +233,7 @@ def resolve(
             on numeric columns.  ``None`` returns a NO_MATCH result silently.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
-            Omit, or pass ``None`` or ``...``, for a :class:`ResolutionResult`.
+            Omit it, or pass ``None``, for a :class:`ResolutionResult`.
             A list of names is a fallback chain that returns the first value the
             entity has. An entity with no value raises
             :class:`~resolvekit.errors.OutputMissingError`.
@@ -402,12 +402,10 @@ def bulk(
         :class:`~resolvekit.core.model.bulk_result.BulkResult`, or a native
         series/list with ``to``.
     """
-    effective_to = None if to is ... else to
-    effective_on_missing = UNSET if on_missing is ... else on_missing
     return _get_default().bulk(
         values=values,
-        to=effective_to,
-        on_missing=effective_on_missing,
+        to=to,
+        on_missing=on_missing,
         output=output,
         domain=domain,
         context=context,
@@ -463,12 +461,11 @@ def snap(
         ResolutionError: If ``timeout`` runs out, or the lookup of a candidate
             label fails.
     """
-    effective_to = None if to is ... else to
     return _get_default().snap(
         query=query,
         candidates=candidates,
         max_distance=max_distance,
-        to=effective_to,
+        to=to,
         domain=domain,
         context=context,
         timeout=timeout,

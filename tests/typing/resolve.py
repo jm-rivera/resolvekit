@@ -40,8 +40,6 @@ def check_direct(
         resolver.resolve(text, to=optional_target),
         ResolutionResult | str | None,
     )
-    assert_type(resolver.resolve("USA", to=...), ResolutionResult)
-    assert_type(resolver.resolve(None, to=...), ResolutionResult)
 
 
 def check_facade(target: str) -> None:
@@ -57,8 +55,6 @@ def check_facade(target: str) -> None:
         str | int | float | bool | list[str] | None,
     )
     assert_type(resolve("USA"), ResolutionResult)
-    assert_type(resolve("USA", to=...), ResolutionResult)
-    assert_type(resolve(None, to=...), ResolutionResult)
 
 
 def check_view(resolver: Resolver) -> None:

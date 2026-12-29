@@ -15,7 +15,6 @@ from datetime import date
 from functools import cached_property, partial
 from inspect import getattr_static
 from pathlib import Path
-from types import EllipsisType
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
@@ -167,7 +166,7 @@ from resolvekit.core.util.normalization import (
 )
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
-type _ResolveTarget = str | list[str] | type[EntityRecord] | EllipsisType | None
+type _ResolveTarget = str | list[str] | type[EntityRecord] | None
 type _TextTarget = Literal["iso3", "iso2", "numeric", "name", "flag", "continent"]
 type _StringTargetResult = str | int | float | bool | list[str] | None
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
@@ -2567,7 +2566,7 @@ class Resolver:
         self,
         text: _LookupText | None,
         *,
-        to: EllipsisType | None = None,
+        to: None = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -2670,7 +2669,7 @@ class Resolver:
                 NO_MATCH result silently.  ``bool`` and all other types raise
                 ``TypeError``.
             to: Target representation.  ``None`` (default) returns a
-                :class:`ResolutionResult`, and so does ``...``.
+                :class:`ResolutionResult`.
                 A code-system name (``"iso3"``, ``"dcid"``) returns the matching
                 code string.  An attribute name (``"continent"``, ``"name"``,
                 ``"flag"``) returns that attribute.  ``EntityRecord`` returns the
@@ -2735,8 +2734,6 @@ class Resolver:
                 ``name:`` token is malformed.
             RuntimeError: If the resolver has been closed.
         """
-        if to is ...:
-            to = None
         chain: OutputSpec | None = None
         if isinstance(to, list):
             chain = self._compile_output(to, "auto")

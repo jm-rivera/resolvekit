@@ -21,7 +21,7 @@ def r() -> Resolver:
     return Resolver.from_modules(module_ids=["geo.countries", "geo.continental_unions"])
 
 
-@pytest.mark.parametrize("omitted", [{}, {"to": None}, {"to": ...}])
+@pytest.mark.parametrize("omitted", [{}, {"to": None}])
 @pytest.mark.parametrize("module_level", [False, True])
 def test_resolve_without_an_output_returns_a_result(
     r: Resolver, omitted: dict, module_level: bool
