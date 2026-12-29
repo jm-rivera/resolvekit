@@ -300,7 +300,7 @@ Look up a fully hydrated [`EntityRecord`](#entityrecord) by name, entity ID, or 
 | `**code_kwargs` | Any other code system by name (e.g. `wikidata="Q30"`). |
 | `domain` | Domain filter. |
 
-Pass exactly one lookup — `text_or_id` or one code kwarg. Passing two code kwargs raises `ValueError`.
+Pass exactly one lookup: `text_or_id` or one code kwarg. Passing both, or two code kwargs, raises `ValueError`. A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`.
 
 **Returns** [`EntityRecord`](#entityrecord) or `None`.
 
@@ -1460,7 +1460,7 @@ Carries `.hint` with difflib did-you-mean suggestions.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when a per-call `to=` (or `EntityRecord.to(system)`) names a code system that no loaded pack carries, and by `Resolver.members_of` when the requested `as_codes` is not loaded.
+Raised when a per-call `to=` (or `EntityRecord.to(system)`), `from_system=` or an `entity()` code kwarg names a code system that no loaded pack carries, and by `Resolver.members_of` when the requested `as_codes` is not loaded.
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError
