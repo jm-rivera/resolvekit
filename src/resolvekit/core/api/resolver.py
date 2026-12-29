@@ -2601,6 +2601,11 @@ class Resolver:
             source=source,
         )
 
+    def _read_entity(self, pack_id: str | None, entity_id: str) -> EntityRecord | None:
+        """Read the record of a result whose caller did not ask for the entity."""
+        with Operation(self):
+            return self._code_lookup.get_entity(pack_id, entity_id)
+
     def _hydrate(
         self,
         result: ResolutionResult,
@@ -2806,7 +2811,9 @@ class Resolver:
                 :class:`EntityRecord`.  Defaults to ``False`` for
                 ``Resolver.resolve()`` to avoid per-call overhead.  When ``to``
                 is set (or a default spec is active), ``include_entity`` is forced
-                to ``True`` internally.
+                to ``True`` internally.  Without it, ``iso2``, ``iso3``,
+                ``name`` and ``flag`` of the result read the entity when used,
+                and raise ``ResolutionError`` once the resolver is closed.
             timeout: Maximum seconds to wait.  Falls back to
                 ``Resolver._default_timeout`` when ``None``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes

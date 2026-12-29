@@ -143,6 +143,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `entity()` raises `ResolutionError` when the lookup of a free text fails, for example because a custom matcher raised an error. It used to return `None`, as it does for a text without a match.
 
+**Fixed.** `iso2`, `iso3`, `name` and `flag` on a `ResolutionResult` read the entity from the open resolver when `include_entity` is false, so `resolver.resolve("Germany").iso3` is `"DEU"`. The same holds for the rows of `bulk()`. They used to return `None`, as for an entity without the code. The entity is read once, when you first use one of them, and `result.entity` stays `None`. They raise `ResolutionError` when a result is resolved but its entity cannot be read, because the resolver is closed or the result was loaded from JSON or a pickle. `getattr(result, "iso3", None)` and `hasattr()` raise it too. A result without a match still gives `None`.
+
 **Added.** `Resolver.names()` lists the stored names with their entity IDs, for example to build an index for a matcher.
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.

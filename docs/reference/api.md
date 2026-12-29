@@ -54,7 +54,7 @@ Resolve a text string or code against all loaded modules.
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
-| `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. |
+| `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
 | `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
 | `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
@@ -848,7 +848,9 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |
 | `query_text` | `str | None` | The original input text as seen by the resolver. |
 
-**Convenience properties** (delegate to `entity`; return `None` when `entity` is not populated)
+**Convenience properties**
+
+`.iso2`, `.iso3`, `.name` and `.flag` use `entity`. When it is not populated, the first of them that you use reads the entity from the resolver, once per result, and `entity` stays `None`. They return `None` when there is no match, or when the entity has no such code. On a resolved result they raise [`ResolutionError`](#resolutionerror) if the entity cannot be read: the resolver is closed or no longer referenced, or the result was loaded from JSON or a pickle.
 
 | Property | Returns |
 |---|---|
@@ -1614,7 +1616,7 @@ A subclass that does not set its own `code` has its parent's.
 
 ### `ResolutionError(ResolverError)` { #resolutionerror }
 
-A resolution attempt did not produce a usable result.
+A resolution attempt did not produce a usable result. `.iso2`, `.iso3`, `.name` and `.flag` of a [`ResolutionResult`](#resolutionresult) also raise it when they cannot read the entity of a resolved result. `.status` is then `RESOLVED`.
 
 | Attribute | Type | Meaning |
 |---|---|---|
