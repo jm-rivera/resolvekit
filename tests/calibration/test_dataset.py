@@ -206,6 +206,15 @@ def custom_resolver():
         yield resolver
 
 
+def test_label_examples_records_features_only_on_request(custom_resolver):
+    example = _custom_example()
+    [plain] = label_examples([example], custom_resolver)
+    [with_features] = label_examples([example], custom_resolver, include_features=True)
+
+    assert plain.features_dict is None
+    assert with_features.features_dict
+
+
 def test_label_examples_failed_resolution_raises(custom_resolver, monkeypatch):
     def fail(*args, **kwargs):
         raise sqlite3.DatabaseError("database disk image is malformed")

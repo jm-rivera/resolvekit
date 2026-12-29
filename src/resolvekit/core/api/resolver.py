@@ -3836,6 +3836,8 @@ class Resolver:
                 characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* column does not exist
                 in the records.
+            ValueError: If a code system or attribute has the name of a built-in
+                output that would hide it from ``to=``, such as ``"flag"``.
         """
         from resolvekit.core.byod.prepare import (
             cleanup_failed_open,
@@ -3978,6 +3980,8 @@ class Resolver:
             ValueError: If the table lacks a column named in *add_codes*,
                 *add_aliases* or *add_attrs*, or one that *columns* maps to.
                 *columns* does not apply to *add_attrs*.
+            ValueError: If an added code system or attribute has the name of a
+                built-in output that would hide it from ``to=``.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.
