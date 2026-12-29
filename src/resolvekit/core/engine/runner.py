@@ -188,7 +188,7 @@ class PipelineRunner:
             find_parent=find_parent,
         )
         self._view = StoreView(
-            [(pack_id, store)] if store is not None else [], retired=retired
+            [(pack_id or "", store)] if store is not None else [], retired=retired
         )
 
     def warm(self) -> None:

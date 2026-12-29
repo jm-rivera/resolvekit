@@ -130,6 +130,7 @@ from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.engine import (
     MultiPackRunner,
     PipelineResult,
+    PipelineRunner,
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
@@ -294,7 +295,7 @@ class Resolver:
         print(result.entity_id)  # "country/USA"
 
     Example (direct runner injection):
-        resolver = Resolver(runner=my_pipeline_runner)
+        resolver = Resolver(runner=MultiPackRunner(packs=packs, stores=stores))
         result = resolver.resolve("US")
     """
 
@@ -320,7 +321,7 @@ class Resolver:
         """Initialize Resolver.
 
         Args:
-            runner: Pipeline runner (single or multi-pack)
+            runner: A ``MultiPackRunner`` or another ``ResolverBackend``.
             normalizer: Optional text transform before the loaded pack's matching
                 profile. Raw input remains available for code and case checks.
             pack_profiles: Domain-specific normalization profiles (optional)
@@ -375,6 +376,11 @@ class Resolver:
                 build.  Pass ``False`` to restore the previous fully-lazy
                 behaviour.
         """
+        if isinstance(runner, PipelineRunner):
+            raise TypeError(
+                "A PipelineRunner is the pipeline of one pack. Pass "
+                "runner=MultiPackRunner(packs=..., stores=...), also for one pack."
+            )
         self._runner = runner
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
