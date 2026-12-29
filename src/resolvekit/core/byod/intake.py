@@ -408,7 +408,7 @@ class RecordSchema:
         Raises:
             ValueError: When *name* is missing, a declared column is absent from the
                 records, or a code system or attribute has the name of a built-in
-                output that would hide it.
+                output, or of a code read from another column, that would hide it.
         """
         if not name:
             raise ValueError("'name' is required and must name at least one column")
@@ -605,7 +605,13 @@ class RecordSchema:
         repeated = {system for system, column in codes.items() if system == column}
         repeated.difference_update(hidden_outputs(codes=repeated))
         names = {name for name in attributes - repeated if isinstance(name, str)}
-        hidden = hidden_outputs(attributes=names)
+        # A code comes before an attribute of the same name.
+        elsewhere = {
+            system
+            for system, column in {**(self.lookup_codes or {}), **self.codes}.items()
+            if system != column
+        }
+        hidden = sorted({*hidden_outputs(attributes=names), *names & elsewhere})
         if not rest:
             problems += [
                 f"attribute column {column!r}: "
@@ -618,15 +624,14 @@ class RecordSchema:
             ]
         if problems:
             raise ValueError(
-                "to= would return a built-in output for these names. "
-                + "; ".join(problems)
+                "to= would return another value for these names. " + "; ".join(problems)
             )
         if rest and hidden:
             from resolvekit.core.byod.prepare import warn_user
 
             warn_user(
-                f"the columns {hidden!r} have the names of built-in outputs, which "
-                "to= returns. The columns are loaded as attributes. Rename them in "
+                f"the columns {hidden!r} have the names of built-in outputs or codes, "
+                "which to= returns. The columns are loaded as attributes. Rename them in "
                 "the data to read them with to="
             )
 

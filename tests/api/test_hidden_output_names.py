@@ -122,6 +122,27 @@ def test_every_refused_column_is_named() -> None:
     assert "'numeric': declare the column as an attribute" in str(caught.value)
 
 
+def test_an_attribute_with_the_name_of_a_code_from_another_column_is_refused() -> None:
+    rows = [{"label": "Aster Marine", "sku": "old", "new_sku": "S1"}]
+    options = {"name": "label", "codes": {"sku": "new_sku"}, "cache": False}
+    with pytest.raises(ValueError, match="'sku'"):
+        Resolver.from_records(rows, attrs=["sku"], **options)
+    with pytest.warns(ResolvekitWarning, match="'sku'"):
+        own = Resolver.from_records(rows, attrs="rest", **options)
+    with own:
+        assert own.resolve("Aster Marine", to="sku") == "S1"
+        assert own.entity("Aster Marine").attributes == {"sku": "old"}
+        # The link column holds the code, and "sku" another value.
+        with pytest.raises(ValueError, match="'sku'"):
+            own.augment(
+                [{"sku": "old", "new_sku": "S1"}],
+                link_on=["sku", "name"],
+                columns={"sku": "new_sku"},
+                add_attrs=["sku"],
+                cache=False,
+            )
+
+
 @pytest.mark.parametrize("option", ["add_codes", "add_attrs"])
 def test_augment_refuses_a_hidden_column(option: str) -> None:
     rows = [{"iso3": "KEN", "aliases": "red"}]
