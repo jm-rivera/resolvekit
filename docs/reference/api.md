@@ -1389,7 +1389,7 @@ A [`Capability`](#capability) that holds the answers a person has checked. Its a
 | Member | Meaning |
 |---|---|
 | `Corrections(answers, *, strict=True)` | Takes a dictionary from each text to an entity ID, or to [`Reject(reason)`](#reject) for a text that names no entity. |
-| `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError`, with the row, for a file that it cannot follow. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
+| `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError` for a file that it cannot follow, and names the row or the column. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
 | `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. |
 | `.rows` | The answers, as dictionaries with the columns of the file. |
 | `len(corrections)` | The number of answers. |
@@ -1406,7 +1406,7 @@ With `strict=True`, an ID that the loaded data does not have raises [`Correction
 | `from_system` | The code system that the call must give. |
 | `context.country`, `context.as_of`, `context.entity_types`, `context.parent_ids`, `context.attributes.<name>`, `context.hints.<name>` | What the context of the call must have. An empty cell asks for nothing. Separate several values with <code>&#124;</code>. |
 
-A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, and then the row with the most context wins. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
+A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the", and then the row with the most context wins. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
 
 ```python
 >>> from resolvekit.capabilities import Corrections, Reject
@@ -1876,7 +1876,7 @@ except UnknownContextKeyError as e:
 
 ### `CorrectionsError(ValueError, ResolverError)` { #correctionserror }
 
-Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the row of each one, and the nearest ID if there is one.
+Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the row and the nearest ID of the first ten, and `offenders` lists every ID.
 
 | Attribute | Type | Meaning |
 |---|---|---|

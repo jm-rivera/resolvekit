@@ -148,9 +148,9 @@ def _open(domain):
         ("geo", "shared/scoring_base.py", False),
         ("geo", "core/engine/runner.py", False),
         ("custom", "packs/org/pack.py", True),
-        # parse() reads organization and custom records with the geo policy.
-        ("custom", "packs/geo/pack.py", False),
-        ("org", "packs/geo/pack.py", False),
+        ("custom", "packs/geo/pack.py", True),
+        ("org", "packs/geo/pack.py", True),
+        ("org", "packs/_places.py", False),
     ],
 )
 def test_fingerprint_covers_only_the_code_a_domain_uses(

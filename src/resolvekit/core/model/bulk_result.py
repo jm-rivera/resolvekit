@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 # A text, and the cells that say what the call gave beside it.
 type _Question = tuple[str, frozenset[tuple[str, str]]]
 
-_CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score)")
+_CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score|conf)")
 
 
 def _read_review(path: Path) -> CsvTable:
@@ -448,7 +448,7 @@ class BulkResult:
           out if it made no difference.
         - ``status`` and ``match_tier``: the result. ``match_tier`` is empty if there
           is no match.
-        - ``reason``: ``capability_rejected`` with the reasons, if a capability
+        - ``match_reason``: ``capability_rejected`` with the reasons, if a capability
           rejected the text, or ``filtered_by_constraint``, if the filters of the call
           left no match.
         - ``cand_1_id``, ``cand_1_name``, ``cand_1_score`` and so on: the candidates.
@@ -485,7 +485,7 @@ class BulkResult:
                 **dict(cells),
                 "status": result.status.value,
                 "match_tier": tier.value if tier is not None else "",
-                "reason": _review_reason(result),
+                "match_reason": _review_reason(result),
             }
             for k, candidate in enumerate(_review_candidates(result)[:top_n], start=1):
                 score = candidate.score
@@ -495,7 +495,7 @@ class BulkResult:
             rows[question] = row
 
         columns = ["value", *sorted({name for _, cells in rows for name, _ in cells})]
-        columns += ["status", "match_tier", "reason"]
+        columns += ["status", "match_tier", "match_reason"]
         for k in range(1, top_n + 1):
             columns += [f"cand_{k}_id", f"cand_{k}_name", f"cand_{k}_score"]
         columns += ["chosen", "note"]

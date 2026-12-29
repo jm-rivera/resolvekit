@@ -67,7 +67,7 @@ def read_cells(cells: Mapping[str, str]) -> dict[str, object]:
 
 def _read_cell(column: str, cell: str) -> object:
     if column == FROM_SYSTEM:
-        return cell
+        return cell.casefold()
     name = column.removeprefix(CONTEXT)
     if column == DATE:
         try:

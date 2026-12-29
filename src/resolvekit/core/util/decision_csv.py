@@ -26,7 +26,7 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
     """Read a UTF-8 file, with or without a byte order mark.
 
     A spreadsheet saves with semicolons where the comma is the decimal mark, so
-    either may separate the columns.
+    either may separate the columns. Cells missing at the end of a row are empty.
 
     Args:
         path: File to read.
@@ -35,7 +35,7 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
 
     Raises:
         ValueError: A required column is missing, two columns have one name, or a
-            row lacks a required cell or has more cells than the header.
+            row has more cells than the header.
     """
     for delimiter in (",", ";"):
         with path.open(newline="", encoding="utf-8-sig") as fh:
@@ -49,6 +49,12 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
         names = ",".join(map(repr, required))
         header = path.read_text(encoding="utf-8-sig").partition("\n")[0]
         raise ValueError(f"{kind} CSV must have columns {names}; got {header!r}")
+    width = len(columns)
+    # A spreadsheet saves columns at the end that once held something.
+    while not columns[-1].strip() and not any(
+        "".join(cells[len(columns) - 1 :]).strip() for cells in found.values()
+    ):
+        columns.pop()
     if repeated := {name for name in columns if columns.count(name) > 1}:
         raise ValueError(
             f"{kind} CSV has two columns with the same name: {sorted(repeated)}. "
@@ -57,13 +63,11 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
     rows = []
     for number, cells in found.items():
         row = dict(zip(columns, cells, strict=False))
-        if len(cells) > len(columns):
+        if len(cells) > width:
             raise ValueError(
                 f"{kind} CSV row {number} has too many cells. "
                 "Quote a cell that holds a comma"
             )
-        if missing := [name for name in required if name not in row]:
-            raise ValueError(f"{kind} CSV row {number} has no cell for {missing[0]!r}")
         rows.append(dict.fromkeys(columns, "") | row)
     return CsvTable(columns, rows, delimiter, tuple(found))
 

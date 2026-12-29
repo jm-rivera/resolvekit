@@ -292,8 +292,8 @@ def bundled_countries_automaton(countries_store) -> object:
     `Resolver.from_datapacks`.
     """
     from resolvekit.core.parse.automaton import PackAutomaton
+    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
     from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
-    from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
 
     automaton = PackAutomaton(
         store=countries_store,

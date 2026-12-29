@@ -48,8 +48,8 @@ class Corrections(Capability):
 
     A row with a context applies to the calls that have at least that context. Among
     the rows that apply, the exact text goes before the same text with other capitals
-    or spaces, that goes before the text without a leading "the", and then the row with
-    the most context wins. ``group_of()`` and ``Group.contains()`` read a text without
+    or spaces, that goes before a text that differs by a leading "the", and then the row
+    with the most context wins. ``group_of()`` and ``Group.contains()`` read a text without
     its date, so they use only the rows without a context.
 
     Attributes:
@@ -203,18 +203,16 @@ class _Row(NamedTuple):
 
 @dataclass(frozen=True, slots=True, eq=False)
 class _OpenCorrections(Capability):
-    """The rows of :class:`Corrections`, by their text without capitals and spaces."""
+    """The rows of :class:`Corrections`, by their text without capitals, extra spaces and an article."""
 
     _rows: Mapping[str, Sequence[_Row]]
 
     def match(self, question: Question, /) -> Match | Reject | Fail | None:
-        text = folded(question.text)
-        # A mention that parse() finds in a sentence keeps its article.
-        rows = self._applying(text, question) or self._applying(
-            text.removeprefix("the "), question
-        )
+        rows = self._applying(question)
         if not rows:
             return None
+        text = folded(question.text)
+        rows = [row for row in rows if folded(row.text) == text] or rows
         exact = [row for row in rows if row.text == question.text]
         rows = exact or rows
         most = max(len(row.context) for row in rows)
@@ -229,14 +227,19 @@ class _OpenCorrections(Capability):
             "different answers"
         )
 
-    def _applying(self, text: str, question: Question) -> Sequence[_Row]:
-        """Return the rows of a text whose context the call has."""
-        rows = self._rows.get(text, ())
+    def _applying(self, question: Question) -> Sequence[_Row]:
+        """Return the rows of the text whose context the call has."""
+        rows = self._rows.get(_without_article(question.text), ())
         if not any(row.context for row in rows):
             return rows
         cells = question_cells(question.context, question.from_system)
         given = read_cells(cells)
         return [row for row in rows if row.context.items() <= given.items()]
+
+
+def _without_article(text: str) -> str:
+    """Return the folded text without a leading "the", which parse() keeps."""
+    return folded(text).removeprefix("the ")
 
 
 def _answers(path: Path) -> Iterator[tuple[int, dict[str, str]]]:
@@ -308,7 +311,7 @@ def _read(rows: Sequence[dict[str, str]], numbers: Sequence[int]) -> list[_Row]:
 
 
 def _index(rows: Sequence[_Row]) -> dict[str, list[_Row]]:
-    """Group the rows by their text without capitals and extra spaces.
+    """Group the rows by their text without capitals, extra spaces and an article.
 
     Raises:
         ValueError: If two rows give one text and context different answers.
@@ -323,7 +326,7 @@ def _index(rows: Sequence[_Row]) -> dict[str, list[_Row]]:
                 "different answers. Keep one, or tell them apart with a context "
                 "column, such as 'context.country'"
             )
-        index[folded(row.text)].append(row)
+        index[_without_article(row.text)].append(row)
     return dict(index)
 
 

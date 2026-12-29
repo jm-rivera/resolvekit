@@ -1,4 +1,4 @@
-"""Architecture tests for import limits between parts and private reach-ins in api/."""
+"""Architecture tests for limits between parts and private reach-ins in api/."""
 
 import ast
 import re
@@ -194,4 +194,99 @@ def load():
     assert sorted(found) == [
         (7, "resolvekit.packs.org.pack"),
         (11, "resolvekit.packs.custom"),
+    ]
+
+
+# A string that is a domain, a dotted type or module of one, or the path of a pack.
+_DOMAIN_STRING = re.compile(
+    rf"(?:{'|'.join(part.rpartition('.')[2] for part in _PACKS)})(?:\.\S*)?"
+    r"|resolvekit\.packs(?:\.\S*)?"
+)
+_DOMAIN_FREE = ("core", "shared", "capabilities")
+# The files that still name a domain or import a pack.
+_NAMES_DOMAINS = {
+    "capabilities/_compiler.py",
+    # "custom" is also a kind of capability.
+    "capabilities/_declarations.py",
+    "core/api/loading/module_catalog.py",
+    "core/api/loading/pack_loader.py",
+    "core/api/query/context.py",
+    "core/api/resolver.py",
+    "core/byod/build.py",
+    "core/byod/builder.py",
+    "core/byod/prepare.py",
+    "core/catalogue/identity.py",
+    "core/engine/suggest_rank.py",
+    "core/linking/containment.py",
+    "core/registry/__init__.py",
+    "core/renamed.py",
+    "shared/build/base_builder.py",
+    "shared/sources/symspell_base.py",
+}
+
+
+def _domain_mentions(
+    tree: ast.Module, *, module: str, is_package: bool
+) -> Iterator[tuple[int, str]]:
+    """Yield each domain name in a string, docstrings aside, and each pack import."""
+    docstrings = {node.value for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and node not in docstrings
+            and _DOMAIN_STRING.fullmatch(node.value)
+        ):
+            yield node.lineno, repr(node.value)
+    rule = _Rule(module, ("resolvekit.packs",))
+    yield from _forbidden_imports(tree, module=module, is_package=is_package, rule=rule)
+
+
+def test_only_listed_files_name_domains() -> None:
+    """Domain names and rules belong to the packs."""
+    found: dict[str, list[tuple[int, str]]] = {}
+    for part in _DOMAIN_FREE:
+        modules = [
+            source
+            for source in _source_modules()
+            if _within(source[1], f"resolvekit.{part}")
+        ]
+        assert modules, f"no files to check under {part}"
+        for path, name, tree in modules:
+            mentions = _domain_mentions(
+                tree, module=name, is_package=path.name == "__init__.py"
+            )
+            if mentions := sorted(mentions):
+                found[path.relative_to(_SRC / "resolvekit").as_posix()] = mentions
+    unlisted = {file: found[file] for file in found.keys() - _NAMES_DOMAINS}
+    assert not unlisted, f"Move these to a pack: {unlisted}"
+    stale = _NAMES_DOMAINS - found.keys()
+    assert not stale, f"Remove these from _NAMES_DOMAINS: {sorted(stale)}"
+
+
+def test_domain_mentions_are_found_outside_docstrings_and_type_imports() -> None:
+    source = """
+'''geo'''
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from resolvekit.packs.geo import GeoPack
+
+RANK = {"geo": 0}
+PREFIX = f"org.{RANK}"
+OTHER = ("a custom rule", "geography")
+
+
+def load():
+    from resolvekit.packs import _places
+    return import_module("resolvekit.packs.org")
+"""
+    found = _domain_mentions(
+        ast.parse(source), module="resolvekit.core.example", is_package=False
+    )
+    assert sorted(found) == [
+        (8, "'geo'"),
+        (9, "'org.'"),
+        (14, "resolvekit.packs"),
+        (15, "'resolvekit.packs.org'"),
     ]

@@ -7,7 +7,7 @@ import pytest
 
 from resolvekit.core.api import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION, LoadedDataPack
-from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine import CandidateSource, PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -1004,3 +1004,9 @@ class TestTimeoutParam:
             ValueError, match="timeout must be a positive finite number"
         ):
             resolver.resolve_explained("US", timeout=0)
+
+
+def test_a_pipeline_of_one_pack_is_no_backend():
+    pipeline = PipelineRunner(decision_policy=_DEFAULT_POLICY)
+    with pytest.raises(TypeError, match="MultiPackRunner"):
+        Resolver(runner=pipeline)

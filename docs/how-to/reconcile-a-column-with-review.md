@@ -50,7 +50,7 @@ result.to_review("review.csv")
 ```
 
 ```csv
-value,status,match_tier,reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
+value,status,match_tier,match_reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
 Congo,ambiguous,,,country/COD,Congo [DRC],0.9409,country/COG,Congo [Republic],0.9343,,,,,
 Frnace,resolved,fuzzy,,country/FRA,France,0.9415,,,,,,,,
 Atlantis,resolved,fuzzy,,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,groups/NATO,North Atlantic Treaty Organization,0.3761,,
@@ -132,7 +132,7 @@ An answer applies to the calls that have at least the context of its row. Empty 
 
 `context.as_of` is written only for a value that has another result on another date. A call with `from_system=` adds the column `from_system`.
 
-The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, and the value stays in the review file with the `reason` `filtered_by_constraint`.
+The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, and the value stays in the review file with the `match_reason` `filtered_by_constraint`.
 
 `group_of()` and `Group.contains()` read a text without its date, so they use only the rows without a context.
 
@@ -147,7 +147,7 @@ Pass `min_tier` to `to_review`:
 | `"fts"` | codes, names, acronyms, and full-text matches |
 | `None` | every resolved value, including spelling corrections, except suggestions |
 
-The names mean the same as in [`resolve`](../reference/api.md#resolve). Values that a person has decided are left out at every setting. Suggestions come from [your own capability](write-your-own-capability.md) and always go to review, with the `match_tier` `suggested`. If such a capability rejected the value, `reason` holds `capability_rejected` and the reason that it gave.
+The names mean the same as in [`resolve`](../reference/api.md#resolve). Values that a person has decided are left out at every setting. Suggestions come from [your own capability](write-your-own-capability.md) and always go to review, with the `match_tier` `suggested`. If such a capability rejected the value, `match_reason` holds `capability_rejected` and the reason that it gave.
 
 Some results settle a tie between two entities. A tie settled by `prefer_types` counts as exact. A tie settled in favour of a group, such as `European Union`, is judged by how the group itself matched.
 
@@ -180,7 +180,7 @@ resolver.bulk(values=country).summary().ambiguous   # 0
 
 ## Troubleshooting
 
-**`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error gives the row of each one and the nearest ID, for example `country/COG` for the code `COG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match.
+**`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error gives the row and the nearest ID of the first ten, for example `country/COG` for the code `COG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match.
 
 **`ValueError` from `from_csv`** names the row. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV. It also drops the zeros at the start of a code, so `004` becomes `4`. Import such a column as text.
 

@@ -81,7 +81,7 @@ with Resolver.auto(domains=["geo"], capabilities=[reviewed]) as resolver:
     print(resolver.resolve_id("Congo"))  # country/COD
 ```
 
-An answer from `match()` that contradicts a stored name gives an ambiguous result. With `overrides_stored = True`, the answers of the class win over stored names and over other capabilities. Such a class is also asked about blocklisted texts, and about codes given with `from_system=`, whose system is in `question.from_system`. Set it only for answers that a person has checked. [`Corrections`](reconcile-a-column-with-review.md) is such a class, and reads its answers from a CSV. `Match(id=..., reason="...")` keeps the reason for `result.explain()`.
+An answer from `match()` that contradicts a stored name gives an ambiguous result. With `overrides_stored = True`, the answers of the class win over stored names and over other capabilities. When such an answer names an entity that the call allows, the built-in matching is skipped, and `candidates` lists only that answer. Such a class is also asked about blocklisted texts, and about codes given with `from_system=`, whose system is in `question.from_system`. Set it only for answers that a person has checked. [`Corrections`](reconcile-a-column-with-review.md) is such a class, and reads its answers from a CSV. `Match(id=..., reason="...")` keeps the reason for `result.explain()`.
 
 These class attributes describe the capability. Set them in the class body, without an annotation, so that they do not become fields:
 
