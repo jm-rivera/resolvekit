@@ -14,10 +14,8 @@ from resolvekit.core.errors import (
 from resolvekit.core.model import CandidateSummary
 
 
-def _cand(entity_id: str, entity_type: str, confidence: float) -> CandidateSummary:
-    return CandidateSummary(
-        entity_id=entity_id, entity_type=entity_type, confidence=confidence
-    )
+def _cand(entity_id: str, entity_type: str, score: float) -> CandidateSummary:
+    return CandidateSummary(entity_id=entity_id, entity_type=entity_type, score=score)
 
 
 class TestEntityTypesWouldDisambiguate:
@@ -43,7 +41,7 @@ class TestEntityTypesWouldDisambiguate:
 
     def test_missing_type_returns_false(self) -> None:
         candidates = [
-            CandidateSummary(entity_id="a/X", confidence=0.9),
+            CandidateSummary(entity_id="a/X", score=0.9),
             _cand("b/Y", "geo.city", 0.89),
         ]
         assert entity_types_would_disambiguate(candidates) is False

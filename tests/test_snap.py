@@ -41,8 +41,8 @@ def _make_resolver(
 def test_snap_returns_entity_id_from_candidates():
     candidates_input = ["country/USA", "country/DEU"]
     search_results = [
-        CandidateSummary(entity_id="country/USA", confidence=0.9),
-        CandidateSummary(entity_id="country/DEU", confidence=0.7),
+        CandidateSummary(entity_id="country/USA", score=0.9),
+        CandidateSummary(entity_id="country/DEU", score=0.7),
     ]
     resolver = _make_resolver(search_results)
 
@@ -61,8 +61,8 @@ def test_snap_returns_entity_id_from_candidates():
 def test_snap_filters_to_candidates_only():
     candidates_input = ["country/DEU"]
     search_results = [
-        CandidateSummary(entity_id="country/USA", confidence=0.95),  # not in candidates
-        CandidateSummary(entity_id="country/DEU", confidence=0.85),
+        CandidateSummary(entity_id="country/USA", score=0.95),  # not in candidates
+        CandidateSummary(entity_id="country/DEU", score=0.85),
     ]
     resolver = _make_resolver(search_results)
 
@@ -81,7 +81,7 @@ def test_snap_filters_to_candidates_only():
 def test_snap_returns_none_when_below_threshold():
     candidates_input = ["country/DEU"]
     search_results = [
-        CandidateSummary(entity_id="country/DEU", confidence=0.3),  # below 0.5 floor
+        CandidateSummary(entity_id="country/DEU", score=0.3),  # below 0.5 floor
     ]
     resolver = _make_resolver(search_results)
 
@@ -89,7 +89,7 @@ def test_snap_returns_none_when_below_threshold():
         resolver=resolver,
         query="Germmy",
         candidates=candidates_input,
-        max_distance=0.5,  # min_confidence = 0.5
+        max_distance=0.5,  # min_score = 0.5
         to=None,
         domain=None,
         context=None,
@@ -129,7 +129,7 @@ def test_snap_with_to_returns_pivoted_value():
     entity = _make_entity("country/USA")
     candidates_input = ["country/USA"]
     search_results = [
-        CandidateSummary(entity_id="country/USA", confidence=0.9),
+        CandidateSummary(entity_id="country/USA", score=0.9),
     ]
     resolver = _make_resolver(search_results, entity)
 
@@ -148,7 +148,7 @@ def test_snap_with_to_returns_pivoted_value():
 def test_snap_with_to_returns_none_when_entity_missing():
     candidates_input = ["country/USA"]
     search_results = [
-        CandidateSummary(entity_id="country/USA", confidence=0.9),
+        CandidateSummary(entity_id="country/USA", score=0.9),
     ]
     resolver = _make_resolver(search_results, entity=None)
 
@@ -167,7 +167,7 @@ def test_snap_with_to_returns_none_when_entity_missing():
 def test_snap_exact_threshold():
     candidates_input = ["country/USA"]
     search_results = [
-        CandidateSummary(entity_id="country/USA", confidence=0.5),  # exactly at floor
+        CandidateSummary(entity_id="country/USA", score=0.5),  # exactly at floor
     ]
     resolver = _make_resolver(search_results)
 
@@ -186,7 +186,7 @@ def test_snap_exact_threshold():
 def test_snap_strict_threshold_zero():
     candidates_input = ["country/USA"]
     search_results = [
-        CandidateSummary(entity_id="country/USA", confidence=0.99),
+        CandidateSummary(entity_id="country/USA", score=0.99),
     ]
     resolver = _make_resolver(search_results)
 
@@ -206,7 +206,7 @@ def test_snap_module_level_delegates_to_default():
     from resolvekit._convenience import snap as convenience_snap
 
     mock_resolver = _make_resolver(
-        [CandidateSummary(entity_id="country/USA", confidence=0.9)]
+        [CandidateSummary(entity_id="country/USA", score=0.9)]
     )
     mock_resolver.snap.return_value = "country/USA"
 

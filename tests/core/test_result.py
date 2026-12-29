@@ -31,7 +31,7 @@ class TestReasonCode:
         assert ReasonCode.NO_CANDIDATES == "no_candidates"
         assert ReasonCode.EXACT_CODE_MATCH == "exact_code_match"
         assert ReasonCode.AMBIGUOUS_LOW_GAP == "ambiguous_low_gap"
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD == "below_confidence_threshold"
+        assert ReasonCode.BELOW_THRESHOLD == "below_threshold"
         assert ReasonCode.INVALID_QUERY == "invalid_query"
         assert ReasonCode.AMBIGUOUS_DOMAIN_COLLISION == "ambiguous_domain_collision"
         assert ReasonCode.CONTEXT_PARENT_CONFLICT == "context_parent_conflict"
@@ -68,7 +68,7 @@ class TestCandidateSummary:
 
         cs = CandidateSummary(
             entity_id="country/USA",
-            confidence=0.95,
+            score=0.95,
             top_evidence=[
                 CandidateEvidenceSummary(
                     source_name="exact_code", matched_field="code.iso2"
@@ -81,7 +81,7 @@ class TestCandidateSummary:
             match_tier=MatchTier.EXACT_CODE,
         )
         assert cs.entity_id == "country/USA"
-        assert cs.confidence == 0.95
+        assert cs.score == 0.95
         assert len(cs.top_evidence) == 1
         assert cs.key_features["exact_code_hit"] is True
         assert cs.canonical_name == "United States of America"
@@ -104,18 +104,18 @@ class TestResolutionResult:
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.97,
+            score=0.97,
             pack_id="geo",
             match_tier=MatchTier.EXACT_CODE,
             candidates=[
-                CandidateSummary(entity_id="country/USA", confidence=0.97),
+                CandidateSummary(entity_id="country/USA", score=0.97),
             ],
             reasons=[ReasonCode.EXACT_CODE_MATCH],
             refinement_hints=[RefinementHint.COUNTRY],
         )
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
-        assert result.confidence == 0.97
+        assert result.score == 0.97
         assert result.pack_id == "geo"
         assert result.match_tier == MatchTier.EXACT_CODE
         assert ReasonCode.EXACT_CODE_MATCH in result.reasons
@@ -134,7 +134,7 @@ class TestResolutionResult:
         )
         assert result.status == ResolutionStatus.NO_MATCH
         assert result.entity_id is None
-        assert result.confidence is None
+        assert result.score is None
         assert result.entity is None
 
     def test_create_ambiguous_result(self):
@@ -148,8 +148,8 @@ class TestResolutionResult:
         result = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             candidates=[
-                CandidateSummary(entity_id="city/Paris_FR", confidence=0.75),
-                CandidateSummary(entity_id="city/Paris_TX", confidence=0.72),
+                CandidateSummary(entity_id="city/Paris_FR", score=0.75),
+                CandidateSummary(entity_id="city/Paris_TX", score=0.72),
             ],
             reasons=[ReasonCode.AMBIGUOUS_LOW_GAP],
         )
@@ -192,13 +192,13 @@ class TestResolutionResult:
             candidates=[
                 CandidateSummary(
                     entity_id="city/Paris_FR",
-                    confidence=0.75,
+                    score=0.75,
                     entity_type="geo.city",
                     canonical_name="Paris, France",
                 ),
                 CandidateSummary(
                     entity_id="city/Paris_TX",
-                    confidence=0.72,
+                    score=0.72,
                     entity_type="geo.city",
                     canonical_name="Paris, Texas",
                 ),
@@ -213,7 +213,7 @@ class TestResolutionResult:
         result = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             candidates=[
-                CandidateSummary(entity_id="city/Paris_FR", confidence=0.75),
+                CandidateSummary(entity_id="city/Paris_FR", score=0.75),
             ],
         )
         r = repr(result)
@@ -346,7 +346,7 @@ class TestCandidateSummaryRepr:
     def test_repr_with_all_fields(self):
         cs = CandidateSummary(
             entity_id="country/USA",
-            confidence=0.95,
+            score=0.95,
             pack_id="geo",
             top_evidence=[
                 CandidateEvidenceSummary(
@@ -355,20 +355,20 @@ class TestCandidateSummaryRepr:
             ],
         )
         r = repr(cs)
-        assert r == "CandidateSummary('country/USA', conf=0.95 [geo] (1 evidence))"
+        assert r == "CandidateSummary('country/USA', score=0.95 [geo] (1 evidence))"
 
-    def test_repr_no_confidence(self):
+    def test_repr_no_score(self):
         cs = CandidateSummary(entity_id="country/USA")
         r = repr(cs)
-        assert "conf=?" in r
+        assert "score=?" in r
 
     def test_repr_no_pack(self):
-        cs = CandidateSummary(entity_id="country/USA", confidence=0.80)
+        cs = CandidateSummary(entity_id="country/USA", score=0.80)
         r = repr(cs)
         assert "[" not in r
 
     def test_repr_no_evidence(self):
-        cs = CandidateSummary(entity_id="country/USA", confidence=0.80)
+        cs = CandidateSummary(entity_id="country/USA", score=0.80)
         r = repr(cs)
         assert "evidence" not in r
 
@@ -385,7 +385,7 @@ class TestResolutionResultList:
                 ResolutionResult(
                     status=ResolutionStatus.RESOLVED,
                     entity_id="a",
-                    confidence=0.9,
+                    score=0.9,
                     pack_id="geo",
                 ),
                 ResolutionResult(status=ResolutionStatus.NO_MATCH),
@@ -400,7 +400,7 @@ class TestResolutionResultList:
                 ResolutionResult(
                     status=ResolutionStatus.RESOLVED,
                     entity_id="a",
-                    confidence=0.9,
+                    score=0.9,
                     pack_id="geo",
                 ),
                 ResolutionResult(status=ResolutionStatus.NO_MATCH),
@@ -417,7 +417,7 @@ class TestResolutionResultList:
                 ResolutionResult(
                     status=ResolutionStatus.RESOLVED,
                     entity_id="country/USA",
-                    confidence=0.9,
+                    score=0.9,
                     pack_id="geo",
                 ),
                 ResolutionResult(status=ResolutionStatus.NO_MATCH),
@@ -431,7 +431,7 @@ class TestResolutionResultList:
                 ResolutionResult(
                     status=ResolutionStatus.RESOLVED,
                     entity_id="a",
-                    confidence=0.9,
+                    score=0.9,
                     pack_id="geo",
                 ),
                 ResolutionResult(status=ResolutionStatus.NO_MATCH),
@@ -445,7 +445,7 @@ class TestResolutionResultList:
                 ResolutionResult(
                     status=ResolutionStatus.RESOLVED,
                     entity_id="country/USA",
-                    confidence=0.9,
+                    score=0.9,
                     pack_id="geo",
                 ),
             ]
@@ -459,7 +459,7 @@ class TestResolutionResultList:
         r1 = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="a",
-            confidence=0.9,
+            score=0.9,
             pack_id="geo",
         )
         r2 = ResolutionResult(status=ResolutionStatus.NO_MATCH)

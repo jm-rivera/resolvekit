@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from resolvekit.core.parse.automaton import _RawHit
 
 
-# Lower wins when confidence ties. geo is preferred because it has a calibrator
+# Lower wins when score ties. geo is preferred because it has a calibrator
 # and org does not.
 _DOMAIN_PRIORITY: dict[str, int] = {"geo": 0, "org": 1}
 
@@ -40,7 +40,7 @@ class _LinkedSpan(NamedTuple):
         pack_id: Pack that produced the detection.
         result: Full ``ResolutionResult`` (may be NO_MATCH for NIL spans).
         status: Resolution status (mirrors ``result.status``).
-        confidence: Confidence score, or ``None`` for NIL spans
+        score: The score of the link, or ``None`` for NIL spans
             where the engine found no candidates at all.
         entity_id: Resolved entity id (``None`` for NIL spans).
         entity_type: Entity type of the resolved entity (``None`` for NIL).
@@ -55,7 +55,7 @@ class _LinkedSpan(NamedTuple):
     pack_id: str
     result: ResolutionResult
     status: ResolutionStatus
-    confidence: float | None
+    score: float | None
     entity_id: str | None
     entity_type: str | None
     is_spelling_correction: bool = False
@@ -76,12 +76,12 @@ def arbitrate_cross_pack(
     A greedy sweep by start offset keeps one winner per run of overlapping
     spans. The preferences, in order, are:
 
-    1. A linked or ambiguous span beats NO_MATCH, whatever the confidence.
+    1. A linked or ambiguous span beats NO_MATCH, whatever the score.
     2. A stored name beats a spelling correction, unless it is only part of
        the corrected name.
     3. An aid agency gives way to the country or admin1 area whose name is the
        same text, unless the caller gave the agency that name.
-    4. Higher confidence wins.
+    4. Higher score wins.
     5. Lower ``_DOMAIN_PRIORITY`` breaks a tie, so geo wins.
 
     A correction must win every overlap with a stored name. One that loses any
@@ -195,7 +195,7 @@ def _pick_winner(a: _LinkedSpan, b: _LinkedSpan) -> _LinkedSpan:
 
     def rank(span: _LinkedSpan) -> tuple[float, int]:
         priority = _DOMAIN_PRIORITY.get(span.pack_id, _DOMAIN_PRIORITY_DEFAULT)
-        return span.confidence or 0.0, -priority
+        return span.score or 0.0, -priority
 
     return max(a, b, key=rank)
 

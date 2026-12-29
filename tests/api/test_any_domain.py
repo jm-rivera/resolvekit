@@ -9,7 +9,6 @@ import pytest
 import resolvekit as rk
 from resolvekit import ResolutionStatus, Resolver, ResolverSpec
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -115,11 +114,10 @@ def test_augment_adds_to_the_domain(resolver: Resolver) -> None:
 def test_capabilities_can_name_the_domain() -> None:
     selection = [
         DefaultMatching(),
-        ForDomain("currency", [ExactMatching(), ConfidenceThreshold(0.8)]),
+        ForDomain("currency", [ExactMatching()]),
     ]
     with open_records(capabilities=selection) as resolver:
         profile = resolver.profile.for_domain("currency")
-        assert profile.confidence_threshold == 0.8
         assert not profile.fuzzy_retrieval.enabled
         assert resolver.resolve_id("Novarian crown") == "currency/NVC"
         assert resolver.resolve("Novarian crwn").status is ResolutionStatus.NO_MATCH

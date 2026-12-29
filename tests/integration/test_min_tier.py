@@ -86,7 +86,7 @@ def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected)
     result = resolver.resolve(text, min_tier=tier)
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
-    assert (result.entity_id, result.entity, result.confidence) == (None, None, None)
+    assert (result.entity_id, result.entity, result.score) == (None, None, None)
     assert result.candidates == ()
     assert result.match_tier is None
 
@@ -200,7 +200,7 @@ def test_country_behind_a_phrase_that_is_not_stored(
     assert any("republic of" in line for line in result.explain().winner.evidence_text)
     assert result.explain().primary_source == "geo_optional_phrase"
     exact = by_domains.resolve(entity_id.removeprefix("country/"))
-    assert 0.7 < result.confidence < exact.confidence
+    assert 0.7 < result.score < exact.score
     sources = {e.source_name for e in result.candidates[0].top_evidence}
     assert "geo_optional_phrase" in sources
     strict = by_domains.resolve_id(text, min_tier="fts")
@@ -260,7 +260,7 @@ def test_a_group_name_without_countries_is_not_an_exact_match(resolver):
 def _candidate(entity_id, tier, *, corrected=False, entity_type=None):
     return CandidateSummary(
         entity_id=entity_id,
-        confidence=0.9,
+        score=0.9,
         pack_id="org",
         entity_type=entity_type,
         match_tier=tier,
@@ -349,7 +349,7 @@ def test_dropped_winner_does_not_hand_over_to_a_runner_up():
         _candidate("org/d", MatchTier.FUZZY),
         _candidate("a", MatchTier.EXACT_NAME),
         entity_id="org/d",
-        confidence=0.9,
+        score=0.9,
         reasons=(ReasonCode.FUZZY_MATCH,),
     )
     result = _apply(decision, min_tier="exact")
@@ -385,11 +385,11 @@ def test_near_miss_suggestions_below_the_tier_are_dropped():
     decision = _decision(
         ResolutionStatus.NO_MATCH,
         _candidate("d", MatchTier.FUZZY),
-        confidence=0.6,
-        reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
+        score=0.6,
+        reasons=(ReasonCode.BELOW_THRESHOLD,),
     )
     result = _apply(decision, min_tier="exact")
-    assert (result.candidates, result.confidence) == ((), None)
+    assert (result.candidates, result.score) == ((), None)
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
     assert result._applied_rules == ()
 

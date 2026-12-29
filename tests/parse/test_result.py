@@ -22,7 +22,7 @@ def _resolved_resolution() -> ResolutionResult:
     return ResolutionResult(
         status=ResolutionStatus.RESOLVED,
         entity_id="geo.KE",
-        confidence=0.92,
+        score=0.92,
         pack_id="geo",
     )
 
@@ -35,7 +35,7 @@ def _entity(
     entity_id: str | None = "geo.KE",
     entity_type: str | None = "geo.country",
     pack_id: str | None = "geo",
-    confidence: float | None = 0.92,
+    score: float | None = 0.92,
     resolution: ResolutionResult | None = None,
     row_idx: int | None = None,
     output: str | None = None,
@@ -54,7 +54,7 @@ def _entity(
         entity_type=entity_type,
         pack_id=pack_id,
         status=status,
-        confidence=confidence,
+        score=score,
         resolution=resolution,
         row_idx=row_idx,
         output=output,
@@ -125,7 +125,7 @@ class TestToDataframe:
             "entity_type",
             "pack_id",
             "status",
-            "confidence",
+            "score",
             "start",
             "end",
             "to",
@@ -145,7 +145,7 @@ class TestToDataframe:
             "entity_type",
             "pack_id",
             "status",
-            "confidence",
+            "score",
             "start",
             "end",
             "to",
@@ -171,7 +171,7 @@ class TestToDataframe:
             entity_id=None,
             entity_type=None,
             pack_id="geo",
-            confidence=0.1,
+            score=0.1,
             output=None,
         )
         result = ParseResult(entities=[nil_e], dropped_spans=[])
@@ -191,7 +191,7 @@ class TestToDataframe:
             "entity_type",
             "pack_id",
             "status",
-            "confidence",
+            "score",
             "start",
             "end",
             "to",
@@ -213,7 +213,7 @@ class TestSummary:
             status=ResolutionStatus.NO_MATCH,
             entity_id=None,
             entity_type=None,
-            confidence=0.1,
+            score=0.1,
         )
         no_match2 = _entity(
             "abc",
@@ -222,7 +222,7 @@ class TestSummary:
             status=ResolutionStatus.NO_MATCH,
             entity_id=None,
             entity_type=None,
-            confidence=None,
+            score=None,
         )
         result = ParseResult(entities=[resolved, no_match, no_match2], dropped_spans=[])
         s = result.summary()

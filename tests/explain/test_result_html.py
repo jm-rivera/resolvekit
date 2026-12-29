@@ -17,13 +17,13 @@ from resolvekit.core.model.result import (
 
 def _resolved(
     entity_id: str = "country/US",
-    confidence: float = 0.95,
+    score: float = 0.95,
     pack_id: str = "geo",
 ) -> ResolutionResult:
     return ResolutionResult(
         status=ResolutionStatus.RESOLVED,
         entity_id=entity_id,
-        confidence=confidence,
+        score=score,
         pack_id=pack_id,
         reasons=[ReasonCode.FTS_MATCH],
         query_text="US",
@@ -35,14 +35,14 @@ def _ambiguous(candidates: list[CandidateSummary] | None = None) -> ResolutionRe
         candidates = [
             CandidateSummary(
                 entity_id="country/US",
-                confidence=0.85,
+                score=0.85,
                 canonical_name="United States",
                 entity_type="geo.country",
                 pack_id="geo",
             ),
             CandidateSummary(
                 entity_id="country/UM",
-                confidence=0.80,
+                score=0.80,
                 canonical_name="U.S. Minor Outlying Islands",
                 entity_type="geo.country",
                 pack_id="geo",
@@ -94,7 +94,7 @@ class TestDidYouMeanLines:
     def test_returns_none_when_all_names_match_query(self) -> None:
         cand = CandidateSummary(
             entity_id="country/US",
-            confidence=0.9,
+            score=0.9,
             canonical_name="US",  # same as query_text
         )
         result = _ambiguous([cand])
@@ -115,8 +115,8 @@ class TestDidYouMeanLines:
         assert "resolvekit.resolve(text=" in lines
 
     def test_deduplicates_names(self) -> None:
-        cand_a = CandidateSummary(entity_id="a", confidence=0.9, canonical_name="Foo")
-        cand_b = CandidateSummary(entity_id="b", confidence=0.8, canonical_name="Foo")
+        cand_a = CandidateSummary(entity_id="a", score=0.9, canonical_name="Foo")
+        cand_b = CandidateSummary(entity_id="b", score=0.8, canonical_name="Foo")
         result = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             reasons=[ReasonCode.AMBIGUOUS_LOW_GAP],
@@ -148,7 +148,7 @@ class TestDisambiguateHint:
         # One candidate with entity_type geo.country triggers type narrowing.
         cand = CandidateSummary(
             entity_id="country/US",
-            confidence=0.85,
+            score=0.85,
             entity_type="geo.country",
             pack_id="geo",
         )
@@ -171,7 +171,7 @@ class TestRefinementHint:
     def test_entity_types_hint(self) -> None:
         cand = CandidateSummary(
             entity_id="country/US",
-            confidence=0.8,
+            score=0.8,
             entity_type="geo.country",
         )
         result = ResolutionResult(
@@ -189,7 +189,7 @@ class TestRefinementHint:
     def test_did_you_mean_hint(self) -> None:
         cand = CandidateSummary(
             entity_id="country/US",
-            confidence=0.8,
+            score=0.8,
             canonical_name="United States",
         )
         result = ResolutionResult(
@@ -214,8 +214,8 @@ class TestResultReprHtmlResolved:
         html = rh.result_repr_html(_resolved(entity_id="country/US"))
         assert "country/US" in html
 
-    def test_contains_confidence(self) -> None:
-        html = rh.result_repr_html(_resolved(confidence=0.95))
+    def test_contains_score(self) -> None:
+        html = rh.result_repr_html(_resolved(score=0.95))
         assert "0.950" in html
 
     def test_contains_pack_id(self) -> None:
@@ -231,7 +231,7 @@ class TestResultReprHtmlResolved:
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="bad<script>id",
-            confidence=0.9,
+            score=0.9,
             reasons=[ReasonCode.FTS_MATCH],
         )
         html = rh.result_repr_html(result)
@@ -251,7 +251,7 @@ class TestResultReprHtmlAmbiguous:
     def test_hint_escaped(self) -> None:
         cand = CandidateSummary(
             entity_id="country/US",
-            confidence=0.85,
+            score=0.85,
             canonical_name='<script>alert("xss")</script>',
             entity_type="geo.country",
         )
@@ -282,7 +282,7 @@ class TestResultListReprHtml:
         html = rh.result_list_repr_html(result_list)
         assert "<th>status</th>" in html
         assert "<th>entity_id</th>" in html
-        assert "<th>confidence</th>" in html
+        assert "<th>score</th>" in html
 
     def test_contains_resolved_row(self) -> None:
         result_list = ResolutionResultList([_resolved(entity_id="country/US")])
@@ -331,7 +331,7 @@ class TestDelegation:
 
     def test_refinement_hint_delegates(self) -> None:
         cand = CandidateSummary(
-            entity_id="country/US", confidence=0.8, entity_type="geo.country"
+            entity_id="country/US", score=0.8, entity_type="geo.country"
         )
         result = ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
@@ -344,7 +344,7 @@ class TestDelegation:
 
     def test_render_refinement_hint_delegates(self) -> None:
         cand = CandidateSummary(
-            entity_id="country/US", confidence=0.8, entity_type="geo.country"
+            entity_id="country/US", score=0.8, entity_type="geo.country"
         )
         result = ResolutionResult(
             status=ResolutionStatus.NO_MATCH,

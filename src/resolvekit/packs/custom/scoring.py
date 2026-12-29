@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import override
 
-from resolvekit.core.engine.interfaces import ConfidenceBand
+from resolvekit.core.engine.interfaces import ScoreBand
 from resolvekit.core.model import FeatureVector
 from resolvekit.packs.custom.features import CustomFeaturesV1
 from resolvekit.shared.scoring_base import PackScorer
@@ -57,11 +57,11 @@ class CustomScorer(PackScorer):
 
     @property
     @override
-    def confidence_band(self) -> ConfidenceBand | None:
+    def score_band(self) -> ScoreBand | None:
         # Heuristic scores are already in a natural range; apply band normalization
-        # so downstream callers get consistent high/medium/low confidence labels.
-        return ConfidenceBand(
-            high_confidence_floor=0.88,
-            medium_confidence_floor=0.65,
-            low_confidence_floor=0.40,
+        # so downstream callers get consistent high/medium/low score labels.
+        return ScoreBand(
+            high_floor=0.88,
+            medium_floor=0.65,
+            low_floor=0.40,
         )

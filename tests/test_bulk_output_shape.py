@@ -12,7 +12,7 @@ _EXPECTED_COLUMNS = [
     "value",
     "status",
     "entity_id",
-    "confidence",
+    "score",
     "pack_id",
     "query_text",
 ]

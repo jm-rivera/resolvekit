@@ -23,7 +23,7 @@ class ToolSpec:
     distribution: str
     offline: bool
     entity_types: frozenset[str]
-    # Compute ECE and Brier score. Leave False for a tool whose confidence is
+    # Compute ECE and Brier score. Leave False for a tool whose score is
     # fixed or absent.
     supports_calibration: bool = False
 

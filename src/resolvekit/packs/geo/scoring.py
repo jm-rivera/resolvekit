@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import override
 
-from resolvekit.core.engine.interfaces import ConfidenceBand
+from resolvekit.core.engine.interfaces import ScoreBand
 from resolvekit.core.model import FeatureVector
 from resolvekit.packs.geo.features import GeoFeaturesV1
 from resolvekit.shared.scoring_base import PackScorer
@@ -53,7 +53,7 @@ PROMINENCE_TIEBREAK_FACTOR = 0.12
 # ASEAN and OPEC can resolve, but a place that only resembles it must not win (NASA
 # and the admin4 "Nasa", FIFA and a fuzzy match on the region IFAD). Regions on an
 # inexact match, and cities and admin areas on any match except a code, are clamped
-# to FALLBACK_SCORE, below the confidence threshold.
+# to FALLBACK_SCORE, below the score threshold.
 #
 # Text that is the name of a city, admin1 or admin2 is read as that name instead:
 # the extractor leaves ``query_is_upper`` unset for it (see ``names_place``).
@@ -115,7 +115,7 @@ class GeoScorer(PackScorer):
                 base += features.fuzzy_token_sim * FUZZY_TOKEN_SIM_BONUS * sym_quality
             base = min(base, FUZZY_MAX_SCORE)
             score = self._apply_constraint_penalties(features, base)
-            # Groups compete for bare acronyms. A fuzzy match below group rank ("FIFA" on IFAD) is clamped under the confidence threshold.
+            # Groups compete for bare acronyms. A fuzzy match below group rank ("FIFA" on IFAD) is clamped under the score threshold.
             if self._is_acronym_admin_mismatch(features):
                 score = FALLBACK_SCORE
         # Tier 3: FTS
@@ -209,13 +209,13 @@ class GeoScorer(PackScorer):
 
     @property
     @override
-    def confidence_band(self) -> ConfidenceBand | None:
+    def score_band(self) -> ScoreBand | None:
         # Suppress the band when a model or calibrator is present. Both already
         # produce probabilities, so band normalization would be redundant.
         if self._model is not None or self._calibrator is not None:
             return None
-        return ConfidenceBand(
-            high_confidence_floor=0.88,
-            medium_confidence_floor=0.65,
-            low_confidence_floor=0.40,
+        return ScoreBand(
+            high_floor=0.88,
+            medium_floor=0.65,
+            low_floor=0.40,
         )
