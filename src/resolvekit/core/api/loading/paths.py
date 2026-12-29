@@ -204,7 +204,7 @@ def _build_resolver_from_paths(
             decision_policies=runner._decision_policies(),
             methods=methods,
         )
-        resolver._warn_unknown_types(
+        resolver._context_checks.warn_unknown(
             {kind for _, kind in resolver._preferred_types}, "PreferTypes"
         )
         # Keep constructor customisation of runtime settings while preserving
