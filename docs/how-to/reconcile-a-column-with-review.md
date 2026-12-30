@@ -51,7 +51,7 @@ result.to_review("review.csv")
 
 ```csv
 value,status,match_tier,match_reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
-Congo,ambiguous,,,country/COD,Congo [DRC],0.9409,country/COG,Congo [Republic],0.9343,,,,,
+Congo,ambiguous,,,country/COD,Democratic Republic of the Congo,0.9409,country/COG,Republic of the Congo,0.9343,,,,,
 Frnace,resolved,fuzzy,,country/FRA,France,0.9415,,,,,,,,
 Atlantis,no_match,,,org/oecd:agency:807:41,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Assessed Contributions",0.8500,org/oecd:agency:807:42,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Non-core",0.8500,country/FRO,Faroe Islands,0.7428,,
 ```

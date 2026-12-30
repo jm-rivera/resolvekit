@@ -36,6 +36,7 @@ from resolvekit.builder.entity_validity import build_entity_validity_contributio
 from resolvekit.builder.formal_names import (
     COUNTRY_ENTITY_TYPE,
     build_formal_name_contribution,
+    build_short_name_contribution,
 )
 from resolvekit.builder.groups import build_group_contribution
 from resolvekit.builder.institutions import build_institution_contributions
@@ -310,6 +311,7 @@ _ENRICHERS: dict[str, list[EnricherFn]] = {
         build_un_geography_contribution,
         build_entity_validity_contribution,
         build_formal_name_contribution,
+        build_short_name_contribution,
         _build_multilingual_names_contribution,
         _build_st_aliases_contribution,
         build_group_contribution,
@@ -411,8 +413,8 @@ def _enrich_database(db_path: Path) -> dict[str, Any]:
 
     Each contribution is committed before the next enricher reads.
 
-    ``names_changed`` sums absolute names-row deltas, so that deletions also
-    trigger an FTS rebuild.
+    ``names_changed`` sums absolute names-row deltas and the replaced canonical names,
+    so that deletions and replacements also trigger an FTS rebuild.
     """
     present_types = _entity_types_present(db_path)
 
@@ -430,7 +432,8 @@ def _enrich_database(db_path: Path) -> dict[str, Any]:
             ):
                 deltas = apply_contribution(conn=conn, contribution=contribution)
             per_enricher[getattr(enricher, "__name__", repr(enricher))] = deltas
-            names_changed += abs(deltas["names"])
+            # A new canonical name can leave the number of rows as it was.
+            names_changed += abs(deltas["names"]) + len(contribution.canonical_names)
         results[entity_type] = per_enricher
 
     return {
