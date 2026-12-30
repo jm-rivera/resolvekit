@@ -99,6 +99,7 @@ _GEO_RECORD_RULES = RecordRules(
     feature_schema_version="geo.features.v1",
     normalizer=GeoNormalizer(),
     code_columns=GEO_CODE_COLUMNS,
+    name_profile=GEO_NORMALIZATION_PROFILE,
 )
 
 _LARGE_TIER_MODULES = frozenset(
