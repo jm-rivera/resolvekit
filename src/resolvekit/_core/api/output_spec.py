@@ -54,6 +54,7 @@ def compile_target(
     *,
     known_names: frozenset[str],
     known_attributes: Callable[[], frozenset[str]],
+    known_languages: Callable[[], frozenset[str] | None] = lambda: None,
 ) -> OutputTarget:
     """Decide what one output name reads, from the names in the loaded data.
 
@@ -66,13 +67,18 @@ def compile_target(
         known_names: Code systems and declared columns in the resolver scope.
         known_attributes: Returns the attribute names in the resolver scope.
             Called only for a name that is not in *known_names*.
+        known_languages: Returns the languages that names in the resolver scope
+            have, or None if any is accepted. Called only for ``name:<language>``.
 
     Raises:
-        UnknownOutputError: When nothing loaded has an output of this name, or a
-            ``name:`` token is malformed.
+        UnknownOutputError: When nothing loaded has an output of this name or a name
+            in this language, or a ``name:`` token is malformed.
     """
     if name == "name" or name.startswith("name:"):
-        return parse_name_grammar(name)
+        target = parse_name_grammar(name)
+        if target.name_lang is not None:
+            _check_language(target, known_languages())
+        return target
     if name in KNOWN_PIVOTS - DERIVED_OUTPUTS:
         return OutputTarget(raw=name, kind="computed")
     if name in known_names or name in (attributes := known_attributes()):
@@ -90,6 +96,19 @@ def compile_target(
     )
 
 
+def _check_language(target: OutputTarget, languages: frozenset[str] | None) -> None:
+    """Raise if no loaded name has the language of *target*."""
+    if languages is None or target.name_lang in languages:
+        return
+    listed = ", ".join(sorted(languages)) or "none"
+    raise UnknownOutputError(
+        target.raw,
+        [f"name:{language}" for language in sorted(languages)],
+        hint=f"no loaded name has the language {target.name_lang!r}. "
+        f"Languages of the loaded names: {listed}. 'name' is the canonical name",
+    )
+
+
 def list_output_error(name: str) -> UnknownOutputError:
     """Build the error for an output that is a list, where one value is needed."""
     return UnknownOutputError(name, [], hint=f"{name!r} is a list, not one value")
@@ -101,6 +120,7 @@ def compile_output_spec(
     *,
     known_names: frozenset[str],
     known_attributes: Callable[[], frozenset[str]] = frozenset,
+    known_languages: Callable[[], frozenset[str] | None] = lambda: None,
 ) -> OutputSpec:
     """Normalize, parse, classify, and validate a raw output spec.
 
@@ -112,6 +132,7 @@ def compile_output_spec(
         on_no_value: ``"raise"``, ``"null"`` or ``"auto"``.
         known_names: See :func:`compile_target`.
         known_attributes: See :func:`compile_target`.
+        known_languages: See :func:`compile_target`.
 
     Returns:
         A frozen ``OutputSpec``.
@@ -139,7 +160,10 @@ def compile_output_spec(
             raise TypeError(f"output names must be strings; got {type(raw).__name__!r}")
         targets.append(
             compile_target(
-                raw, known_names=known_names, known_attributes=known_attributes
+                raw,
+                known_names=known_names,
+                known_attributes=known_attributes,
+                known_languages=known_languages,
             )
         )
 

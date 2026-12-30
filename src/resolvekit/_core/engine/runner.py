@@ -469,6 +469,11 @@ class PipelineRunner:
         """Return the names of all entity attributes in this pack's store."""
         return self._view.available_attributes()
 
+    @cached_property
+    def name_languages(self) -> frozenset[str] | None:
+        """Return the languages of the names in this pack, or None if unknown."""
+        return self._view.name_languages()
+
     # Suggestions, which bypass the resolution pipeline
 
     @cached_property
@@ -676,6 +681,7 @@ class PipelineRunner:
                             ranked=_has_type(
                                 entity.entity_type, self._suggest_rules.ranked_types
                             ),
+                            ended=suggest_rank.has_ended(entity),
                             store=store,
                         )
                 start = end

@@ -66,6 +66,8 @@ for name, old in before.items():
 | `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list with a warning, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
 | `snap(query="Congo", candidates=["Congo-Brazzaville", "Congo-Kinshasa"])` | One of them | `None`, because the query names both |
 | `snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` | `"country/TZA"` | `"Tanzania"`, as in your list. For the ID, pass `to=EntityRecord` and read `entity_id`. A candidate given as an ID still returns that ID, also when it is an old one |
+| `snap(query="Congo", candidates=["Congo", "DR Congo"])` | "DR Congo" | `"Congo"`, because the query equals it |
+| `snap(query="Other", candidates=["Germany", "Other"])` | `None` | `"Other"`. With `to=` the answer is still `None`, because "Other" names no entity |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |
 
 Every loaded domain is now searched, so a resolver with places and organizations can find a name that it missed before. Pass `domain="geo"` or `domain="org"` to search one domain.
@@ -160,7 +162,7 @@ These lists have other members:
 
 ### Calls that now raise
 
-- An unknown name in `to=` raises `UnknownOutputError` before any lookup. It used to raise `UnknownCodeSystemError`, and only when something matched. Both are `ValueError`.
+- An unknown name in `to=` raises `UnknownOutputError` before any lookup. It used to raise `UnknownCodeSystemError`, and only when something matched. Both are `ValueError`. A language that no loaded name has, as in `to="name:ko"`, raises it too. `suggest()` and `bulk()` used to give `None` for each row.
 - `resolve(to=...)` and `snap(to=...)` raise `OutputMissingError` when the entity has no value for the output. For `None`, use `rk.to("numeric", on_no_value="null").resolve(...)`.
 - `resolve(to=...)` raises `ResolutionError` when the lookup fails or runs out of time. It used to return `None`.
 - `bulk(context={"country": ["FR", "DE"]})` raises `ValueError`. A list is one value for every row, so in 0.1 nothing matched. Pass a pandas or polars `Series` to give each row its own country. In 0.1 that matched nothing either.
@@ -183,7 +185,7 @@ These lists have other members:
 - `attributes` in `context=` filters your own records. It used to be ignored.
 - A new entity from `augment()` gets another ID. With an ID column it is `my_data/<your ID>`, and without one `my_data/<hash>-0`. Both used to be `my_data/0`. Name an ID column if you store the IDs.
 - An ID that a dataframe holds as a float, such as `250.0`, gives `custom/250`. It used to give `custom/250.0`. Update the IDs that you saved. Names, aliases and types lose the ".0" too.
-- `suggest()` prefers places whose displayed name matches, so the order changes for some short texts: "arg" gives Argentina before Algeria ("Argelia"), and "de" gives Denmark before Germany ("Deutschland").
+- `suggest()` prefers places whose displayed name matches, so the order changes for some short texts: "arg" gives Argentina before Algeria ("Argelia"), and "de" gives Denmark before Germany ("Deutschland"). States that no longer exist come after the current places of the same `match_class`.
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
 - `from_records(domain="org")`, and `augment()` on data that has a spelling dictionary, now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
 - `errors` in the report of `augment()` has a message for each skipped and ambiguous row. It was always empty.

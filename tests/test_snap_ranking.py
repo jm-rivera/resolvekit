@@ -45,6 +45,48 @@ def test_snap_skips_missing_values_and_reads_numbers():
             resolver.snap(query=404, candidates=["Kenya"], context=unknown)
 
 
+def test_snap_returns_the_candidate_that_the_query_equals():
+    congo = ["DR Congo", "Congo"]
+    with Resolver.auto(warm=False) as resolver:
+        for query, candidates, options, expected in (
+            ("Congo", congo, {}, "Congo"),
+            ("Other", ["Germany", "Other"], {}, "Other"),
+            (" don\u2019t  KNOW", ["France", "Don't know"], {}, "Don't know"),
+            ("France", ["FRANCE", "France"], {}, "FRANCE"),
+            ("NA", ["ZA", "NA"], {}, "NA"),
+            # Filters leave out what a label names, and "Other" names nothing.
+            ("France", ["France"], {"context": {"country": "DE"}}, None),
+            ("France", ["France"], {"domain": "org"}, None),
+            ("Other", ["Other"], {"context": {"country": "DE"}}, "Other"),
+            ("Congo", congo, {"context": {"country": "CG"}}, "Congo"),
+            # An output needs one entity.
+            ("France", ["France"], {"to": "iso3"}, "FRA"),
+            ("Congo", congo, {"to": "iso3"}, None),
+            ("Congo", congo, {"to": "iso3", "context": {"country": "CG"}}, "COG"),
+            ("Other", ["Germany", "Other"], {"to": "iso3"}, None),
+        ):
+            found = resolver.snap(query=query, candidates=candidates, **options)
+            assert found == expected, (query, options)
+
+
+def test_snap_gives_no_other_candidate_for_text_that_an_ambiguous_one_can_mean():
+    candidates = ["Congo", "DR Congo"]
+    with Resolver.auto(warm=False) as resolver:
+        for query in ("Kongo", "The Congo", "Congo-Brazzaville"):
+            assert resolver.snap(query=query, candidates=candidates) is None
+        assert resolver.snap(query="Zaire", candidates=candidates) == "DR Congo"
+
+
+def test_snap_reads_a_candidate_na_as_a_code():
+    with Resolver.auto(warm=False) as resolver:
+        for candidates, expected in (
+            (["NA", "ZA"], "NA"),
+            ([None, float("nan"), "ZA"], None),
+            (["na", "ZA"], None),
+        ):
+            assert resolver.snap(query="Namibia", candidates=candidates) == expected
+
+
 def test_default_snap_keeps_partial_names_that_lead_the_search():
     with Resolver.auto(warm=False) as resolver:
         for query, candidate in (

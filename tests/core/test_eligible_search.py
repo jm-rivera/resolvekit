@@ -298,8 +298,9 @@ def test_snap_keeps_pack_qualification_from_resolved_labels():
             (["Canada", "shared/id", "Example Fund"], "shared/id"),
             (["Canada", "Example Fund", "shared/id"], "Example Fund"),
         ):
+            # The full stop makes the query another text than the label.
             assert (
-                resolver.snap(query="Example Fund", candidates=candidates) == expected
+                resolver.snap(query="Example Fund.", candidates=candidates) == expected
             )
 
 

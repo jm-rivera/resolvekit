@@ -486,7 +486,9 @@ def snap(
 
     Args:
         query: Text to match.
-        candidates: Candidate entity IDs or names to match against.
+        candidates: Candidate entity IDs or names to match against. One that equals the
+            query, letter case and spaces aside, is the answer, even if it names no
+            entity.
         max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match faces a further check. It passes
             when the query equals one of the candidate's names. Any other query
@@ -509,7 +511,7 @@ def snap(
         name the matched entity, the first of them is returned.
         When the query is a name or code of several candidates, the answer is
         the one :func:`resolve` would choose if only the candidates existed, or
-        ``None`` if it would find the query ambiguous.
+        ``None`` if it would find the query ambiguous. See :meth:`Resolver.snap`.
 
     Raises:
         ResolutionTimeoutError: If ``timeout`` runs out.

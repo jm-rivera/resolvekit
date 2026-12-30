@@ -26,6 +26,8 @@ from resolvekit._core.model.result import (
     ReasonCode,
     SuggestionResult,
 )
+from resolvekit._core.util.name_forms import plain_text
+from resolvekit._core.util.normalization import NormalizationError
 
 # A shorter normalized prefix returns [] without reading the store.
 _MIN_PREFIX_LEN: int = 1
@@ -107,14 +109,8 @@ class SuggestFlow:
         # Truncate before normalization, so the limit applies to the caller's text.
         raw = prefix[: self._max_query_length]
 
-        from resolvekit._core.util.normalization import NormalizationError
-
-        try:
-            norm_result = self._query_preparer.normalize(raw)
-        except NormalizationError:
-            return []
-        query_norm = norm_result.normalized if norm_result else ""
-        if not query_norm or len(query_norm) < _MIN_PREFIX_LEN:
+        query_norm = self._normalized(raw)
+        if len(query_norm) < _MIN_PREFIX_LEN:
             return []
 
         top_k = max(1, min(top_k, 100))
@@ -123,13 +119,18 @@ class SuggestFlow:
 
         find = partial(
             self._runner.suggest_prefix,
-            query_norm=query_norm,
             entity_type_prefixes=entity_types,
             fuzzy=fuzzy,
             deadline=deadline,
             pack_filter=pack_filter,
         )
-        candidates = find(top_k=top_k)
+        candidates = find(query_norm=query_norm, top_k=top_k)
+        # A name can be stored in full-width letters, so the text as typed comes first.
+        if all(c.match_class is MatchClass.FUZZY for c in candidates):
+            plain = self._normalized(plain_text(raw))
+            if plain and plain != query_norm:
+                query_norm = plain
+                candidates = find(query_norm=query_norm, top_k=top_k)
         capabilities = self.capabilities
         if candidates and capabilities is not None and capabilities.reranks(None):
             # The order depends on top_k, so the wider search only adds to the first.
@@ -137,7 +138,9 @@ class SuggestFlow:
             # neither the exact matches nor the candidates of other domains.
             found = {c.entity_id: c for c in candidates}
             for more in find(
-                top_k=max(_WIDER_TOP_K, capabilities.candidate_limit), _every=True
+                query_norm=query_norm,
+                top_k=max(_WIDER_TOP_K, capabilities.candidate_limit),
+                _every=True,
             ):
                 found.setdefault(more.entity_id, more)
             candidates = _rerank(
@@ -176,6 +179,13 @@ class SuggestFlow:
             )
 
         return results
+
+    def _normalized(self, text: str) -> str:
+        """Return *text* normalized, or an empty text if nothing is left of it."""
+        try:
+            return self._query_preparer.normalize(text).normalized
+        except NormalizationError:
+            return ""
 
 
 def _rerank(

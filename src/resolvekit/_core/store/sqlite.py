@@ -34,7 +34,7 @@ from resolvekit._core.store.sqlite_helpers import (
     escape_fts5_query,
     escape_fts5_query_tokens,
 )
-from resolvekit._core.util.normalization import fold_for_match
+from resolvekit._core.util.normalization import arabic_spellings, fold_for_match
 
 logger = logging.getLogger(__name__)
 
@@ -140,8 +140,8 @@ def _chunked(lst: list[str], size: int) -> Generator[list[str], None, None]:
         yield lst[i : i + size]
 
 
-# Entity type, canonical name and prominence.
-type _SuggestDetail = tuple[str, str, float]
+# Entity type, canonical name, prominence and end of validity.
+type _SuggestDetail = tuple[str, str, float, str | None]
 
 
 def _call_weakly[**P, T](method: Callable[P, T]) -> Callable[P, T]:
@@ -221,10 +221,49 @@ def _typed_globs(query_norm: str) -> tuple[str, str] | None:
     return f"{escaped}*", f"*{boundary}{escaped}*"
 
 
-def _match_rank(query_norm: str, name: str) -> tuple[str, tuple[str, ...]]:
+def _matches_a_name(conn: sqlite3.Connection, expression: str) -> bool | None:
+    """Return whether a name matches, or None when the search fails."""
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM names_fts WHERE value_norm MATCH ? LIMIT 1",
+            (expression,),
+        ).fetchone()
+    except sqlite3.DatabaseError:
+        return None  # The ranked search reports the failure.
+    return row is not None
+
+
+def _indexed_spellings(conn: sqlite3.Connection, query_norm: str) -> list[str]:
+    """Return *query_norm* as the names may spell it.
+
+    The index ignores the accents of Latin letters, and keeps apart the Arabic
+    letters that ``fold_for_match()`` folds.
+    """
+
+    def keep(starts: list[str]) -> list[str]:
+        return [
+            start
+            for start in starts
+            if _matches_a_name(conn, escape_fts5_query(start, prefix=True)) is not False
+        ]
+
+    return arabic_spellings(query_norm, keep=keep) or [query_norm]
+
+
+def _any_spelling(spellings: list[str], *, prefix: bool, start: str = "") -> str:
+    """Return an FTS5 expression for the names that hold one of *spellings*."""
+    return " OR ".join(
+        f"{start}{escape_fts5_query(spelling, prefix=prefix)}" for spelling in spellings
+    )
+
+
+def _match_rank(
+    query_norm: str, spellings: list[str], name: str
+) -> tuple[str, tuple[str, ...]]:
     """Return SQL that ranks a match in ``names_fts f`` by where the query falls.
 
-    ``name`` is the column holding the normalized name.
+    ``spellings`` are those of ``_indexed_spellings()``, and ``name`` is the column
+    holding the normalized name.
 
     A leading match must reach the pool even when interior ones have better
     BM25, and so must a complete word among partial ones.
@@ -251,9 +290,9 @@ def _match_rank(query_norm: str, name: str) -> tuple[str, tuple[str, ...]]:
                  ) THEN 4 ELSE 5 END"""
     return sql, (
         *whole_values,
-        f"^{escape_fts5_query(query_norm, prefix=True)}",
+        _any_spelling(spellings, prefix=True, start="^"),
         *word_values,
-        escape_fts5_query(query_norm),
+        _any_spelling(spellings, prefix=False),
     )
 
 
@@ -883,6 +922,15 @@ class SQLiteEntityStore(EntityStore):
             ).fetchone()[0]
 
     @override
+    def name_languages(self) -> frozenset[str]:
+        with self._connection() as conn:
+            return frozenset(
+                lang
+                for (lang,) in conn.execute("SELECT DISTINCT lang FROM names")
+                if lang
+            )
+
+    @override
     def attribute_names(self) -> frozenset[str]:
         with self._connection() as conn:
             attributes = self._columns.attributes
@@ -1003,7 +1051,7 @@ class SQLiteEntityStore(EntityStore):
         if len(searchable) < len(words):
             return True
         expression = escape_fts5_query_tokens(query_norm) + ("*" if prefix else "")
-        found = self._matches_a_name(conn, expression)
+        found = _matches_a_name(conn, expression)
         return found is None or found
 
     def _holds_word(self, conn: sqlite3.Connection, word: str) -> bool:
@@ -1012,23 +1060,11 @@ class SQLiteEntityStore(EntityStore):
             return True
         slot = self._word_slot(word)
         if not slot:
-            found = self._matches_a_name(conn, escape_fts5_query(word))
+            found = _matches_a_name(conn, escape_fts5_query(word))
             if found is None:
                 return True
             slot.append(found)
         return slot[0]
-
-    @staticmethod
-    def _matches_a_name(conn: sqlite3.Connection, expression: str) -> bool | None:
-        """Return whether a name matches, or None when the search fails."""
-        try:
-            row = conn.execute(
-                "SELECT 1 FROM names_fts WHERE value_norm MATCH ? LIMIT 1",
-                (expression,),
-            ).fetchone()
-        except sqlite3.DatabaseError:
-            return None  # The ranked search reports the failure.
-        return row is not None
 
     def search_fulltext(
         self,
@@ -1454,8 +1490,8 @@ class SQLiteEntityStore(EntityStore):
                 slots[eid].append(found.get(eid))
             details = {eid: slot[0] for eid, slot in slots.items() if slot[0]}
         result = {
-            eid: SuggestEntity(entity_type, name, prominence, [])
-            for eid, (entity_type, name, prominence) in details.items()
+            eid: SuggestEntity(entity_type, name, prominence, [], valid_until)
+            for eid, (entity_type, name, prominence, valid_until) in details.items()
         }
         if query_norm is not None:
             with self._connection() as conn:
@@ -1471,13 +1507,18 @@ class SQLiteEntityStore(EntityStore):
         with self._connection() as conn:
             for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
                 placeholders = ",".join("?" * len(chunk))
-                for entity_id, entity_type, name, prominence in conn.execute(
+                for entity_id, entity_type, name, prominence, until in conn.execute(
                     "SELECT entity_id, entity_type, canonical_name,"
-                    f" {self._columns.prominence}"
+                    f" {self._columns.prominence}, valid_until"
                     f" FROM entities WHERE entity_id IN ({placeholders})",
                     chunk,
                 ):
-                    details[entity_id] = (entity_type, name, prominence or 0.0)
+                    details[entity_id] = (
+                        entity_type,
+                        name,
+                        prominence or 0.0,
+                        until,
+                    )
         return details
 
     @override
@@ -1498,11 +1539,12 @@ class SQLiteEntityStore(EntityStore):
         """
         if not self._has_fts or not query_norm or entity_types == frozenset():
             return None
-        expression = escape_fts5_query(query_norm, prefix=True)
         clause, parameters = _suggest_type_clause(entity_types)
         join = "JOIN entities e ON e.entity_id = n.entity_id" if clause else ""
         columns, priority = _NAME_COLUMNS, ()
         with self._connection() as conn:
+            spellings = _indexed_spellings(conn, query_norm)
+            expression = _any_spelling(spellings, prefix=True)
             try:
                 matches = _count_matches(conn, expression)
                 if matches >= _SUGGEST_MATCH_JOIN_MAX:
@@ -1511,7 +1553,9 @@ class SQLiteEntityStore(EntityStore):
                 ranked = matches > limit
                 if ranked:
                     # Reading f.value_norm would fetch each names row again.
-                    match_rank, priority = _match_rank(query_norm, "n.value_norm")
+                    match_rank, priority = _match_rank(
+                        query_norm, spellings, "n.value_norm"
+                    )
                     columns = f"{columns}, {match_rank}, f.rank"
                 rows = conn.execute(
                     f"SELECT {columns} FROM {_MATCHING_NAMES} {join}"
@@ -1552,7 +1596,8 @@ class SQLiteEntityStore(EntityStore):
         large part of the index.
         """
         if self._has_fts:
-            expression = escape_fts5_query(query_norm, prefix=True)
+            spellings = _indexed_spellings(conn, query_norm)
+            expression = _any_spelling(spellings, prefix=True)
             try:
                 if _count_matches(conn, expression) < _SUGGEST_MATCH_JOIN_MAX:
                     return list(_read_name_rows(conn, entity_ids, expression))
@@ -1629,7 +1674,6 @@ class SQLiteEntityStore(EntityStore):
         *,
         prefix: bool,
     ) -> list[tuple[str, float, int]]:
-        expression = escape_fts5_query(query_norm, prefix=prefix)
         clause, parameters = (
             _suggest_type_clause(entity_types)
             if prefix
@@ -1638,10 +1682,14 @@ class SQLiteEntityStore(EntityStore):
         join = "JOIN entities e ON f.entity_id = e.entity_id" if clause else ""
         order = "score, f.entity_id"
         priority: tuple[str, ...] = ()
-        if prefix:
-            match_rank, priority = _match_rank(query_norm, "f.value_norm")
-            order = f"MIN({match_rank}), {order}"
         with self._connection() as conn:
+            spellings = _indexed_spellings(conn, query_norm) if prefix else [query_norm]
+            expression = _any_spelling(spellings, prefix=prefix)
+            if prefix:
+                match_rank, priority = _match_rank(
+                    query_norm, spellings, "f.value_norm"
+                )
+                order = f"MIN({match_rank}), {order}"
             try:
                 rows = conn.execute(
                     f"""

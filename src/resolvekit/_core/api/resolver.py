@@ -13,7 +13,15 @@ from datetime import date
 from functools import cached_property, partial
 from inspect import getattr_static, signature
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast, overload
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    NoReturn,
+    SupportsIndex,
+    cast,
+    overload,
+)
 
 if TYPE_CHECKING:
     from resolvekit._core.api.diagnostics import _DiagnosticsNamespace
@@ -617,6 +625,13 @@ class Resolver:
         with Operation(self), nullcontext() if overlaps else self._warm_lock:
             runner_warm()
 
+    def __reduce_ex__(self, protocol: SupportsIndex) -> NoReturn:
+        raise TypeError(
+            "a Resolver holds database connections and cannot be pickled or copied; "
+            "open it in each worker process, or pass the path of a bundle and open "
+            "that with Resolver.from_bundle(path)"
+        )
+
     def __enter__(self) -> "Resolver":
         return self
 
@@ -783,6 +798,11 @@ class Resolver:
         """
         return self._runner.available_attributes
 
+    def _name_languages(self) -> frozenset[str] | None:
+        """Return the languages of the loaded names. None for an injected runner."""
+        runner = self._runner
+        return runner.name_languages if isinstance(runner, MultiPackRunner) else None
+
     @cached_property
     def _declared_names(self) -> frozenset[str]:
         """Return the code systems, and the columns that users' records declared.
@@ -800,6 +820,7 @@ class Resolver:
             on_no_value,
             known_names=self._declared_names,
             known_attributes=self._attribute_names,
+            known_languages=self._name_languages,
         )
 
     def _output_target(
@@ -824,6 +845,7 @@ class Resolver:
             to,
             known_names=self._declared_names,
             known_attributes=self._attribute_names,
+            known_languages=self._name_languages,
         )
 
     def _scalar_target(self, to: str) -> OutputTarget:
@@ -2952,7 +2974,9 @@ class Resolver:
 
         Args:
             query: The query string to match.
-            candidates: Entity IDs or free-text labels to match against.
+            candidates: Entity IDs or free-text labels to match against. One that
+                equals the query, letter case and spaces aside, is the answer, even if
+                it names no entity.
             max_distance: Score floor; below this threshold returns ``None``.
                 Up to the default, an inexact match faces a further check. It passes
                 when the query equals one of the candidate's names. Any other query
@@ -2963,7 +2987,8 @@ class Resolver:
                 ``None`` (default) returns the candidate. For the entity ID, pass
                 ``EntityRecord`` and read ``entity_id``.
                 An output that the match lacks raises, as in :meth:`resolve`.
-            domain: Optional domain filter.
+            domain: Optional domain filter. A candidate that names only entities outside
+                *domain* and *context* is never the answer.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                 Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
                 name like ``"France"``), ``entity_types``, ``parent_ids``,
@@ -2983,7 +3008,9 @@ class Resolver:
             candidates name the matched entity, the first of them is returned.
             When the query is a name or code of several candidates, the answer is
             the one :meth:`resolve` would choose if only the candidates existed, or
-            ``None`` if it would find the query ambiguous.
+            ``None`` if it would find the query ambiguous. It is ``None`` too when only
+            an ambiguous candidate can mean what the query names, and with *to* when
+            the candidate that equals the query does not name one entity.
 
         Raises:
             ResolutionTimeoutError: If ``timeout`` runs out.
@@ -2991,7 +3018,8 @@ class Resolver:
                 candidate is accepted and part of the search failed.
             TypeError: If *to* is of an unsupported type, or *query* or a candidate
                 is neither text nor a number.
-            UnknownOutputError: If nothing loaded has an output named in *to*.
+            UnknownOutputError: If nothing loaded has an output named in *to*, or a name
+                in its language.
             ValueError: If *domain* is an empty list.
         """
         with Operation(self):

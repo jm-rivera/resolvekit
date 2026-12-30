@@ -359,6 +359,8 @@ r.bulk(
 
 Returns the closest match among `candidates`, as written there, or `None` when nothing clears the threshold. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed, or `None` if it would find the query ambiguous. Inexact candidates that are equally close also give `None`.
 
+A candidate that equals the query is the answer, also when it names no entity ("Other") or several ("Congo"). `domain` and `context` still leave out a candidate that names only entities outside them. With `to=`, such a candidate gives `None` unless it names one entity. See [`rk.snap`](api.md#snap) for the details.
+
 **Parameters**
 
 - **`query`** (`str`) — The string to match. Required.
@@ -386,7 +388,7 @@ r.snap(
 ```
 
 !!! warning "Heads up"
-    `snap` matches the query against each candidate by resolving both sides, so candidate strings must be resolvable. Entity IDs (`"country/DEU"`) work reliably. Free-text labels work when they resolve without ambiguity.
+    `snap` matches the query against each candidate by resolving both sides, unless one equals the query. Entity IDs (`"country/DEU"`) work reliably. Free-text labels work when they resolve without ambiguity. When a query names an entity that only an ambiguous label can mean, the answer is `None`.
 
 ---
 
@@ -466,7 +468,7 @@ for s in r.suggest("united", top_k=3, entity_type="geo.country", to="iso3"):
 ```
 
 !!! note
-    `suggest()` ranks by a cascade — `match_class`, then whole-name matches (the query equals the name in full, so typing an acronym like `"EU"` or `"NATO"` surfaces that entity first), then typo count, then prominence (where the tier carries it, and less of it for a match on a name other than the displayed one, unless the query is misspelt), then name length. `SuggestionResult.ranking_quality` reports `"ranked"` in the `geo` domain for countries, subregions, regions, continental unions, cities and `geo.admin1` to `geo.admin5`, which have prominence data, and `"unranked"` for all other types and domains. See [`SuggestionResult`](api.md#suggestionresult) and [`MatchClass`](api.md#matchclass).
+    `suggest()` ranks by a cascade — `match_class`, then whole-name matches (the query equals the name in full, so typing an acronym like `"EU"` or `"NATO"` surfaces that entity first), then typo count, then current places before states that no longer exist, then prominence (where the tier carries it, and less of it for a match on a name other than the displayed one, unless the query is misspelt), then name length. `SuggestionResult.ranking_quality` reports `"ranked"` in the `geo` domain for countries, subregions, regions, continental unions, cities and `geo.admin1` to `geo.admin5`, which have prominence data, and `"unranked"` for all other types and domains. See [`SuggestionResult`](api.md#suggestionresult) and [`MatchClass`](api.md#matchclass).
 
 !!! warning "Heads up"
     `highlight_ranges` offsets are Unicode **code-point** offsets into `display`, not UTF-16. JavaScript strings are UTF-16; convert before slicing in the browser, or a span past a non-BMP character lands wrong. Fuzzy matches and alias-only matches return an empty `highlight_ranges`.

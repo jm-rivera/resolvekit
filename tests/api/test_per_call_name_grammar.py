@@ -69,9 +69,33 @@ class TestResolveNameGrammarPerCall:
 
     def test_entity_lacks_lang_raises(self, r_geo: Resolver) -> None:
         """An entity without a name in the language raises, as a list does."""
-        # Use an unlikely lang code that the data won't have.
         with pytest.raises(OutputMissingError):
-            r_geo.resolve("Germany", to="name:tlh")
+            r_geo.resolve("Germany", to="name:da")
+
+    @pytest.mark.parametrize(
+        ("to", "use"),
+        [
+            ("name:fr-FR", "'name:fr'"),
+            ("name:zh-Hans", "'name:zh'"),
+            ("name:ko", "ja"),
+            (["name:ko", "name"], "ja"),
+        ],
+    )
+    def test_a_language_that_no_name_has_raises_in_every_call(
+        self, r_geo: Resolver, to, use
+    ) -> None:
+        for call in (
+            lambda: r_geo.resolve("Germany", to=to),
+            lambda: r_geo.bulk(["Germany"], to=to),
+            lambda: r_geo.snap(query="Germany", candidates=["Germany"], to=to),
+            lambda: r_geo.suggest("germ", to=to),
+            lambda: r_geo.parse("Germany", to=to),
+            lambda: r_geo.to(to),
+        ):
+            with pytest.raises(UnknownOutputError) as raised:
+                call()
+            assert raised.value.hint is not None
+            assert use in raised.value.hint
 
 
 class TestBulkNameGrammarPerCall:

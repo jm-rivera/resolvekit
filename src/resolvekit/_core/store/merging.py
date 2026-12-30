@@ -21,7 +21,11 @@ from typing import TYPE_CHECKING, TypeVar, override
 
 from resolvekit._core.merge import EntityMerger
 from resolvekit._core.model import EntityRecord, RelationRecord
-from resolvekit._core.store.interface import EntityStore, SuggestEntity
+from resolvekit._core.store.interface import (
+    EntityStore,
+    SuggestEntity,
+    union_unless_unknown,
+)
 from resolvekit._core.store.sqlite import SQLiteEntityStore
 
 if TYPE_CHECKING:
@@ -912,6 +916,9 @@ class MergingCompositeStore(EntityStore):
             for eid in ids
             if eid in entities and entities[eid].entity_type == entity_type
         ]
+
+    def name_languages(self) -> frozenset[str] | None:
+        return union_unless_unknown(store.name_languages() for store in self._stores)
 
     def relation_types(self) -> frozenset[str] | None:
         merged: set[str] = set()

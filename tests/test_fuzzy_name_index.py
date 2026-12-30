@@ -18,6 +18,7 @@ from resolvekit._core.engine.suggest_rank import (
     FuzzyNameIndex,
     SuggestCandidate,
     fuzzy_matches,
+    has_ended,
     sort_key,
 )
 from resolvekit._packs.geo import GeoPack
@@ -226,6 +227,7 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
                     entity_type=entity.entity_type,
                     canonical_name=entity.canonical_name,
                     ranked=entity.entity_type in GeoPack.suggest_rules.ranked_types,
+                    ended=has_ended(entity),
                 )
                 everything.append(candidate)
             unique: dict[str, SuggestCandidate] = {}

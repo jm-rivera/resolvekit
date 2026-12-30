@@ -63,6 +63,60 @@ def test_suggest_ignores_punctuation_and_spacing(name, query, fuzzy):
         ]
 
 
+@pytest.mark.parametrize(
+    ("name", "query"),
+    [
+        ("\u0625\u064a\u0631\u0627\u0646", "\u0627\u064a\u0631"),
+        ("\u0627\u0644\u0623\u0631\u062f\u0646", "\u0627\u0644\u0627\u0631"),
+        # Teh marbuta typed as heh, and alef maksura as yeh.
+        ("\u062c\u0632\u064a\u0631\u0629 \u0645\u0648\u0633\u0649",) * 2,
+        (
+            "\u062c\u0632\u064a\u0631\u0629 \u0645\u0648\u0633\u0649",
+            "\u062c\u0632\u064a\u0631\u0647 \u0645\u0648\u0633\u064a",
+        ),
+    ],
+)
+def test_suggest_and_resolve_read_arabic_as_people_type_it(name, query):
+    with _resolver([{"id": "a", "name": name}, {"id": "b", "name": "Other"}]) as own:
+        hits = own.suggest(query, fuzzy="never")
+        assert [(hit.match_class, hit.highlight_ranges) for hit in hits] == [
+            (MatchClass.EXACT_PREFIX, [(0, len(query))])
+        ]
+        if len(query) == len(name):
+            assert own.resolve(query).entity_id == hits[0].entity_id
+
+
+def test_suggest_with_many_arabic_letters_that_fold_together_ends():
+    with _resolver([{"id": "a", "name": "\u0622" * 12}]) as own:
+        assert own.suggest("\u0627" * 12, fuzzy="never")
+        assert own.suggest("\u0627" * 400, fuzzy="never") == []
+
+
+@pytest.mark.parametrize("name", ["USA", "\uff35\uff33\uff21"])
+def test_suggest_reads_full_width_letters(name):
+    with _resolver([{"id": "a", "name": f"{name} Fund"}]) as own:
+        hits = own.suggest("\uff35\uff33\uff21", fuzzy="never")
+        assert [hit.highlight_ranges for hit in hits] == [[(0, 3)]]
+
+
+def test_suggest_puts_ended_entities_after_the_others():
+    rows = [
+        {"id": "a", "name": "North Clinic", "end": "2001-01-01"},
+        {"id": "b", "name": "North Clinic Annexe", "end": None},
+        {"id": "c", "name": "North Clinic Wards", "end": "2999-01-01"},
+        {"id": "d", "name": "Old North Clinic", "end": None},
+    ]
+    with _resolver(rows, valid_until="end") as own:
+
+        def ids(query):
+            return [hit.entity_id for hit in own.suggest(query)]
+
+        assert ids("nor") == ["custom/c", "custom/b", "custom/a", "custom/d"]
+        assert ids("Nroth Clinic")[0] == "custom/a"
+        # The whole name was typed.
+        assert ids("north clinic")[0] == "custom/a"
+
+
 def test_complete_interior_word_ranks_with_partial_ones():
     rows = [{"id": f"b{i:02}", "name": f"North Yorkshire {i}"} for i in range(60)]
     rows.append({"id": "a", "name": "New York"})

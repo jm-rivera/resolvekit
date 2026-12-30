@@ -29,6 +29,7 @@ class SuggestEntity(NamedTuple):
     canonical_name: str
     prominence: float
     names: list[tuple[str, str, str, str]]
+    valid_until: str | None = None
 
     @classmethod
     def from_record(cls, record: EntityRecord, *, with_names: bool) -> Self:
@@ -42,7 +43,20 @@ class SuggestEntity(NamedTuple):
             ]
             if with_names
             else [],
+            valid_until=record.valid_until.isoformat() if record.valid_until else None,
         )
+
+
+def union_unless_unknown(
+    sets: Iterable[frozenset[str] | None],
+) -> frozenset[str] | None:
+    """Return the members of all *sets*, or None if one of them is None."""
+    known: set[str] = set()
+    for members in sets:
+        if members is None:
+            return None
+        known.update(members)
+    return frozenset(known)
 
 
 class EntityStore(ABC):
@@ -327,6 +341,13 @@ class EntityStore(ABC):
         or in :meth:`code_systems`.
         """
         return frozenset()
+
+    def name_languages(self) -> frozenset[str] | None:
+        """Return the languages that names in this store have, or None if unknown.
+
+        With None, the default, ``to="name:<language>"`` accepts any language.
+        """
+        return None
 
     def relation_types(self) -> frozenset[str] | None:
         """Return the distinct relation types stored, or None if unknown.

@@ -1,5 +1,7 @@
 """Tests for Resolver lifecycle: close(), context manager, resolve-after-close."""
 
+import pickle
+
 import pytest
 
 from resolvekit._core.api import Resolver
@@ -72,3 +74,11 @@ class TestResolverClose:
 
         with pytest.raises(ResolverClosedError):
             resolver.resolve("US")
+
+
+def test_pickling_a_resolver_says_what_to_do():
+    with (
+        Resolver.from_records([{"name": "A"}], name="name", cache=False) as resolver,
+        pytest.raises(TypeError, match="from_bundle"),
+    ):
+        pickle.dumps(resolver)

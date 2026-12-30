@@ -9,7 +9,10 @@ and :meth:`Resolver.snap`; both delegate here.
 
 from __future__ import annotations
 
+import re
 import sys
+import unicodedata
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from resolvekit._core.api.output_spec import apply_output, apply_target
@@ -18,10 +21,13 @@ from resolvekit._core.api.search.ranked import decide_among
 from resolvekit._core.config import UNSET
 from resolvekit._core.engine.tier_utils import is_exact
 from resolvekit._core.errors import _resolution_error
+from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.linking.retired import replacement_of
-from resolvekit._core.model import ResolutionStatus
+from resolvekit._core.model import ResolutionContext, ResolutionStatus
 from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.name_forms import plain_text
 from resolvekit._core.util.name_words import has_number_or_direction, replaced_part
+from resolvekit._core.util.normalization import straighten_punctuation
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -29,9 +35,14 @@ if TYPE_CHECKING:
     from resolvekit._core.model import (
         CandidateSummary,
         EntityRecord,
-        ResolutionContext,
         ResolutionResult,
     )
+
+# A pack or None for any, and an entity ID.
+type _Identity = tuple[str | None, str]
+
+# An alpha-2 code in capitals. In small letters it is mostly an ordinary word.
+_ISO2 = re.compile("[A-Z]{2}")
 
 # The default ``max_distance``. A caller who passes a larger one has asked for
 # loose matches, so only the score floor applies.
@@ -57,34 +68,115 @@ def _entity_for_hit(
     return resolver._runner.get_entity(entity_id)
 
 
-def _candidate_identity(
+def _read_label(
     resolver: Resolver,
-    candidate: str,
+    label: str,
     *,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
     deadline: float | None,
-) -> tuple[str | None, str] | None:
-    """Return the candidate's ID and the pack selected for a label.
+) -> tuple[_Identity | None, list[_Identity]]:
+    """Return the entity of a label, and the entities that an ambiguous one can mean.
 
-    Strings containing ``"/"`` are treated as entity IDs. A retired ID becomes the
-    ID that replaced it. The caller's filter discards an ID that no store has.
-    Plain strings use ordinary label resolution; labels without a single
-    resolved entity are skipped.
+    Labels use ordinary resolution.
     """
-    if "/" in candidate:
-        if replacement_of(candidate) is not None:
-            entity = resolver._runner.get_entity(candidate)
-            candidate = candidate if entity is None else entity.entity_id
-        return None, candidate
-    result = resolver._resolve_flow.resolve_label(
-        candidate, normalized_domain=domains, context=context, deadline=deadline
+    flow = resolver._resolve_flow
+    result = flow.resolve_label(
+        label, normalized_domain=domains, context=context, deadline=deadline
     )
-    if result.status == ResolutionStatus.ERROR:
-        raise _resolution_error(candidate, result)
+    if (
+        result.status is ResolutionStatus.NO_MATCH
+        and _ISO2.fullmatch(label)
+        and "iso2" in resolver.code_systems()
+        and not flow.is_blocked(label)
+    ):
+        # "NA" stands for a missing value in a column, and for Namibia in a list that
+        # the caller wrote.
+        result = resolver._code_lookup.resolve(
+            label,
+            "iso2",
+            domains=domains,
+            context=resolver._query_preparer.effective_context(context),
+            deadline=deadline,
+        )
+    if result.status is ResolutionStatus.ERROR:
+        raise _resolution_error(label, result)
     if result.is_resolved and result.entity_id is not None:
-        return result.pack_id, result.entity_id
+        return (result.pack_id, result.entity_id), []
+    if result.is_ambiguous:
+        possible = [
+            (hit.pack_id or result.pack_id, hit.entity_id) for hit in result.candidates
+        ]
+        return None, possible
+    return None, []
+
+
+def _candidate_identity(
+    resolver: Resolver, candidate: str, **scope: Any
+) -> tuple[_Identity | None, list[_Identity]]:
+    """Return what :func:`_read_label` does, for a label or an entity ID.
+
+    Strings containing ``"/"`` are treated as entity IDs, which stand for the entity in
+    every pack. A retired ID becomes the ID that replaced it. The search discards an
+    ID that no store has or that the caller's filter excludes.
+    """
+    if "/" not in candidate:
+        return _read_label(resolver, candidate, **scope)
+    if replacement_of(candidate) is not None:
+        entity = resolver._runner.get_entity(candidate)
+        candidate = candidate if entity is None else entity.entity_id
+    return (None, candidate), []
+
+
+def _as_text(value: str) -> str:
+    """Return the form in which a query and a candidate are compared as texts."""
+    composed = unicodedata.normalize("NFC", plain_text(value))
+    return straighten_punctuation(composed.casefold())
+
+
+def _equal_candidate(query: str, candidates: list[str]) -> str | None:
+    """Return the first candidate, as written, that is the same text as *query*."""
+    text = _as_text(query)
+    if not text:
+        return None
+    for candidate in candidates:
+        label = coerce_lookup_input(candidate)
+        if label is not None and _as_text(label) == text:
+            return candidate
     return None
+
+
+def _equal_match(
+    resolver: Resolver,
+    equal: str,
+    *,
+    needs_entity: bool,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> tuple[str, _Identity | None] | None:
+    """Return the candidate that the query equals, with its entity if it has one.
+
+    Returns None if the domain and the context leave out all that the candidate names.
+    A label that names nothing, such as "Other", has nothing to leave out.
+    """
+    effective = resolver._query_preparer.effective_context(context)
+    filtered = domains is not None or effective.model_copy(update={"hints": {}}) != (
+        ResolutionContext()
+    )
+    if not needs_entity and not filtered:
+        return equal, None
+    label = coerce_lookup_input(equal) or ""
+    read = partial(_read_label, resolver, label, deadline=deadline)
+    identity, possible = read(domains=domains, context=context)
+    if (
+        filtered
+        and identity is None
+        and not possible
+        and read(domains=None, context=ResolutionContext()) != (None, [])
+    ):
+        return None
+    return equal, identity
 
 
 def _query_and_names(
@@ -157,20 +249,30 @@ def _identities(
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
     deadline: float | None,
-) -> dict[tuple[str | None, str], str]:
-    """Return each identity with the first candidate that has it, as written."""
-    written: dict[tuple[str | None, str], str] = {}
+) -> dict[_Identity, str | None]:
+    """Return each identity with the first candidate that has it, as written.
+
+    An entity that only ambiguous candidates can mean has None. It takes part in the
+    decision, so that a text that names it is not given to another candidate.
+    """
+    written: dict[_Identity, str | None] = {}
+    unclear: list[_Identity] = []
     labels: set[str] = set()
     for candidate in candidates:
         label = coerce_lookup_input(candidate)
         if label is None or label in labels:
             continue
         labels.add(label)
-        identity = _candidate_identity(
+        identity, possible = _candidate_identity(
             resolver, label, domains=domains, context=context, deadline=deadline
         )
         if identity is not None:
             written.setdefault(identity, candidate)
+        unclear += possible
+    clear = {entity_id for _, entity_id in written}
+    for identity in unclear:
+        if identity[1] not in clear:
+            written[identity] = None
     return written
 
 
@@ -333,8 +435,9 @@ def _snap_dispatch(
         resolver: The resolver instance to search and fetch entities from.
         query: The query string to match. None is a missing value.
         candidates: Entity IDs or free-text labels to constrain the match to.
-            Labels are resolved to entity IDs; unresolvable labels and missing
-            values are skipped. A number is read as its text.
+            A candidate that equals the query is the answer. Other labels are
+            resolved to entity IDs; unresolvable labels and missing values are
+            skipped. A number is read as its text.
         max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match must also pass
             :func:`_is_plausible`.
@@ -354,15 +457,67 @@ def _snap_dispatch(
             if nothing matches and part of the search failed.
         TimeoutError: If a search passes *deadline*.
     """
-    if query is None or not (
-        written := _identities(
+    if query is None:
+        return None
+    check_deadline(deadline)
+    as_written = output_spec is None and to is None
+    domains = _normalize_domain(domain)
+    equal = _equal_candidate(query, candidates)
+    if equal is None:
+        found = _closest(
             resolver,
-            candidates,
-            domains=_normalize_domain(domain),
+            query,
+            _identities(
+                resolver,
+                candidates,
+                domains=domains,
+                context=context,
+                deadline=deadline,
+            ),
+            max_distance=max_distance,
+            domain=domain,
             context=context,
             deadline=deadline,
         )
-    ):
+    else:
+        found = _equal_match(
+            resolver,
+            equal,
+            needs_entity=not as_written,
+            domains=domains,
+            context=context,
+            deadline=deadline,
+        )
+    if found is None:
+        return None
+    candidate, identity = found
+    if as_written:
+        return candidate
+    if identity is None:
+        return None
+    pack_id, entity_id = identity
+    entity = _entity_for_hit(resolver, entity_id, pack_id)
+    if entity is None:
+        return None
+    return (
+        apply_target(entity, to)
+        if output_spec is None
+        else apply_output(entity, output_spec)
+    )
+
+
+def _closest(
+    resolver: Resolver,
+    query: str,
+    written: dict[_Identity, str | None],
+    *,
+    max_distance: float,
+    domain: str | list[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> tuple[str, _Identity] | None:
+    """Return the candidate that the search among *written* accepts, and its entity."""
+    if not written:
         return None
     candidate_set = frozenset(written)
 
@@ -447,18 +602,10 @@ def _snap_dispatch(
         if decision.entity_id is not None:
             entity_id, pack_id = decision.entity_id, decision.pack_id
 
-    if output_spec is None and to is None:
-        # An ID stands for the entity in every pack, and a label for one pack.
-        return next(
-            candidate
-            for (pack, candidate_id), candidate in written.items()
-            if candidate_id == entity_id and pack in (None, pack_id)
-        )
-    entity = _entity_for_hit(resolver, entity_id, pack_id)
-    if entity is None:
-        return None
-    return (
-        apply_target(entity, to)
-        if output_spec is None
-        else apply_output(entity, output_spec)
+    # An ID stands for the entity in every pack, and a label for one pack.
+    candidate = next(
+        candidate
+        for (pack, candidate_id), candidate in written.items()
+        if candidate_id == entity_id and pack in (None, pack_id)
     )
+    return None if candidate is None else (candidate, (pack_id, entity_id))
