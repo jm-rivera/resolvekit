@@ -138,7 +138,8 @@ jobs:
       - name: Verify bundled data
         run: uv run python -m scripts.release.verify_bundled_data
 
-      # An ID that is gone needs a row in _core/linking/data/retired_ids.json.
+      # An ID that is gone needs a row in _core/linking/data/retired_ids.json, or a
+      # place in REMOVED_ENTITY_IDS of builder/module_catalog.py.
       - name: Check the IDs of the last release
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: |

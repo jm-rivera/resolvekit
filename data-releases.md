@@ -179,9 +179,12 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     Review each JSON line for a removed ID, a lost code of a retired record,
     a removed row of the table, a name replaced by its ID, a lost normalized
     search key or a missing prominence score. A removed ID needs a row in
-    `retired_ids.json`. Account for deliberate corrections in the PR and fix
-    unintended losses before cutting the release. This check does not evaluate
-    ranking changes, new additions, other codes or relationship changes.
+    `retired_ids.json`. An ID that stood for no entity, such as a value for
+    missing data, goes in `REMOVED_ENTITY_IDS` of
+    `src/resolvekit/builder/module_catalog.py` instead. Account for deliberate
+    corrections in the PR and fix unintended losses before cutting the release.
+    This check does not evaluate ranking changes, new additions, other codes or
+    relationship changes.
 
     With `--bundled-ids` the check looks only at IDs, in the modules that ship
     with the package. CI runs it against the last release on PyPI.
