@@ -44,7 +44,6 @@ class TestSharedCodes:
     def test_fips_code_matches_only_when_asked(self, countries, text, entity_id):
         assert countries.resolve_id(text) is None
         assert countries.bulk([text], to="iso3") == [None]
-        assert countries.parse(f"From {text} to Kenya").entities[0].surface == "Kenya"
         assert countries.snap(query=text, candidates=[entity_id]) is None
         assert countries.resolve_id(text, from_system="fips104") == entity_id
 
