@@ -490,13 +490,11 @@ def test_dac_has_the_european_union_and_a_group_without_it(packs):
     )
     dac, others = oecd.parse_donors([tree, names], packs, TODAY)
     assert [_keys(group) for group in dac.groups] == [
-        ["DAC/EUInstitutions", "FRA"],
+        ["EuropeanUnion", "FRA"],
         ["FRA"],
     ]
     assert _keys(others.groups[0]) == ["code W_O"]
-    # The packs hold the EU institutions without this code, so the line keeps it.
-    union = next(m for m in dac.groups[0].members if m.entity)
-    assert (union.code, dac.code_system) == ("4EU001", "oecd:dotstat")
+    assert dac.code_system == "oecd:dotstat"
 
 
 def _owid_regions(**members):

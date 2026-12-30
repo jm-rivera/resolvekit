@@ -7,7 +7,6 @@ a build together. ``data/oecd_curation.yaml`` holds the facts and their sources.
 
 from __future__ import annotations
 
-import dataclasses
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
@@ -30,28 +29,14 @@ _CURATION_YAML = Path(__file__).parent / "data" / "oecd_curation.yaml"
 _PROVIDER = "oecd:provider"
 
 
-@dataclasses.dataclass
-class _Records:
-    """What the curated facts depend on, from every database in the build."""
-
-    entity_ids: set[str] = dataclasses.field(default_factory=set)
-    with_provider_code: set[str] = dataclasses.field(default_factory=set)
-
-
-def _read_records(databases: Iterable[Path]) -> _Records:
-    records = _Records()
+def _read_entity_ids(databases: Iterable[Path]) -> set[str]:
+    entity_ids: set[str] = set()
     for database in databases:
         with connect_sqlite(database) as conn:
-            records.entity_ids.update(
+            entity_ids.update(
                 row[0] for row in conn.execute("SELECT entity_id FROM entities")
             )
-            records.with_provider_code.update(
-                row[0]
-                for row in conn.execute(
-                    "SELECT entity_id FROM codes WHERE system = ?", (_PROVIDER,)
-                )
-            )
-    return records
+    return entity_ids
 
 
 def _share_code(
@@ -90,57 +75,31 @@ def _alias(entity_id: str, value: str, *, kind: str = "alias") -> dict[str, Any]
     }
 
 
-def _link_channels(contribution: GraphContribution, records: _Records) -> None:
+def _link_channels(contribution: GraphContribution, entity_ids: set[str]) -> None:
     """Give each channel that is also a donor the code of its provider.
 
-    The code points to the donor record. The code of EU Institutions also belongs to
-    the European Union, so that channel points to both.
+    The code points to the donor record.
     """
     code_owners = _load_yaml(_OECD_CROSSWALK_YAML).get("providers") or {}
-    organizations = _load_yaml(_CURATION_YAML).get("provider_codes") or {}
     for row in load_workbook_channels():
         entity_id = f"org/oecd:channel:{row['code']}"
         code = row.get("provider")
-        if code is None or entity_id not in records.entity_ids:
+        if code is None or entity_id not in entity_ids:
             continue
         _share_code(
             contribution,
             entity_id=entity_id,
             system=_PROVIDER,
             value=code,
-            owner=organizations.get(code) or f"org/oecd:provider:{code}",
+            owner=code_owners.get(code) or f"org/oecd:provider:{code}",
         )
-        if record := code_owners.get(code):
-            contribution.relations.append(
-                {
-                    "entity_id": entity_id,
-                    "relation_type": shares_code_relation(_PROVIDER),
-                    "target_id": record,
-                }
-            )
 
 
-def _add_curated_facts(contribution: GraphContribution, records: _Records) -> None:
+def _add_curated_facts(contribution: GraphContribution, entity_ids: set[str]) -> None:
     curation = _load_yaml(_CURATION_YAML)
-    crosswalk = _load_yaml(_OECD_CROSSWALK_YAML)
-    providers = crosswalk.get("providers") or {}
-
-    for code, entity_id in (curation.get("provider_codes") or {}).items():
-        if (
-            entity_id not in records.entity_ids
-            or entity_id in records.with_provider_code
-        ):
-            continue
-        _share_code(
-            contribution,
-            entity_id=entity_id,
-            system=_PROVIDER,
-            value=code,
-            owner=providers.get(code) or f"org/oecd:provider:{code}",
-        )
 
     for code, entity_id in (curation.get("recipient_continents") or {}).items():
-        if entity_id in records.entity_ids:
+        if entity_id in entity_ids:
             _share_code(
                 contribution,
                 entity_id=entity_id,
@@ -151,7 +110,7 @@ def _add_curated_facts(contribution: GraphContribution, records: _Records) -> No
 
     for code, facts in (curation.get("agencies") or {}).items():
         entity_id = f"org/oecd:agency:{code}"
-        if entity_id not in records.entity_ids:
+        if entity_id not in entity_ids:
             continue
         contribution.names.extend(
             _alias(entity_id, name["value"], kind=name["kind"])
@@ -191,7 +150,7 @@ def _add_curated_facts(contribution: GraphContribution, records: _Records) -> No
     ):
         for code, facts in (curation.get(section) or {}).items():
             entity_id = f"{prefix}{code}"
-            if entity_id in records.entity_ids:
+            if entity_id in entity_ids:
                 contribution.names.extend(
                     _alias(entity_id, value) for value in facts["aliases"]
                 )
@@ -202,10 +161,10 @@ def build_oecd_curation_contribution(databases: Sequence[Path]) -> GraphContribu
 
     Use ``rows_for`` to take the part that belongs in one database.
     """
-    records = _read_records(databases)
+    entity_ids = _read_entity_ids(databases)
     contribution = GraphContribution()
-    _add_curated_facts(contribution, records)
-    _link_channels(contribution, records)
+    _add_curated_facts(contribution, entity_ids)
+    _link_channels(contribution, entity_ids)
     return contribution
 
 

@@ -16,6 +16,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -196,8 +197,12 @@ def build_institution_contributions(
         The rows for each domain. A record whose replacement is in no database
         adds none.
     """
-    curated: dict[str, list[str]] = _load_yaml(_INSTITUTIONS_YAML)["names"]
-    records = _read_records(databases, named=curated)
+    curation = _load_yaml(_INSTITUTIONS_YAML)
+    curated: dict[str, list[str]] = curation["names"]
+    members_of: dict[str, list[str]] = curation["parts"]
+    records = _read_records(
+        databases, named={*curated, *members_of, *chain(*members_of.values())}
+    )
     contributions = {domain: GraphContribution() for domain in databases}
 
     if "org" in databases:
@@ -238,6 +243,17 @@ def build_institution_contributions(
                 names[entity_id],
                 _NAME_KEYS[domain],
             )
+
+    for whole, members in members_of.items():
+        for member in members:
+            if whole in records and member in records:
+                contributions[records[member].domain].relations.append(
+                    {
+                        "entity_id": member,
+                        "relation_type": "subsidiary_of",
+                        "target_id": whole,
+                    }
+                )
 
     _retarget(contributions, databases, records)
     return contributions

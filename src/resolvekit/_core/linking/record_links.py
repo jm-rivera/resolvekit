@@ -31,8 +31,7 @@ def shares_code_relation(system: str) -> str:
 def shared_code_owners(entity: EntityRecord | None, system: str) -> frozenset[str]:
     """Return the other records that *entity*'s code in *system* belongs to.
 
-    An OECD channel points to the organization and to the UN statistics record
-    behind it, since either may be loaded without the other.
+    An OECD channel points to the organization behind it.
     """
     if entity is None:
         return frozenset()

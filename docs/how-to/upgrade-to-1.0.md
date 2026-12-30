@@ -53,6 +53,7 @@ for name, old in before.items():
 | A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
+| "EU Institutions" or "European Commission" | `DAC/EUInstitutions` or an agency | `EuropeanUnion`, which has the donor code 918. With `domain="org"`, no match |
 | An OECD donor code, such as "1012" | The donor | No match, or a country with the same code. Pass `from_system="oecd:provider"` |
 | A company with another legal form, such as "Danone Ltd" | No match | Usually the company |
 | A misspelt name | `match_tier` is `exact_name` or `fts` | `match_tier` is `fuzzy`, and the score is usually lower |

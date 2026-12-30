@@ -23,7 +23,6 @@
 (emcca)	1
 (emcca),	1
 (epo)	1
-(eu)	1
 (eu27)	1
 (eu28)	1
 (exc.	1
@@ -570,8 +569,6 @@ etats	1
 etats ex-yougoslavie non spécifié	1
 ethiopia	1
 ethiopia (former)	1
-eu	1
-eu institutions	1
 eurasian	1
 eurasian patent organization (eapo)	1
 europe	45
@@ -593,10 +590,9 @@ europe: low income	1
 europe: lower-middle income	1
 europe: middle income	1
 europe: upper-middle income	1
-european	5
+european	4
 european free trade association (efta)	1
 european patent office (epo)	1
-european union (eu) institutions	1
 european union 27 (eu27)	1
 european union 28 (eu28)	1
 eustatius	1
@@ -707,7 +703,6 @@ india,	1
 indian	2
 indies	2
 indonesian	1
-institutions	2
 insular	1
 integration	3
 intellectual	2
@@ -1338,7 +1333,7 @@ umm	1
 umm al qaiwain	1
 unallocated	1
 undata	1
-union	10
+union	9
 union of soviet socialist republics	1
 united	4
 united nations member states	1

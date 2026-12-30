@@ -357,30 +357,14 @@ def _upsert_multilateral_providers(
         if mapped_entity_id is not None:
             db_label = crosswalk_target_db.get(mapped_entity_id)
             if db_label == "geo" and geo_contrib is not None:
-                # "EU Institutions" is a donor label and must resolve to
-                # DAC/EUInstitutions, so it is not added as a name of EuropeanUnion.
-                # The oecd:provider code is still attached.
-                suppress_name = mapped_entity_id == "EuropeanUnion"
                 _attach_names_and_code(
                     geo_contrib,
                     entity_id=mapped_entity_id,
-                    name_en="" if suppress_name else name_en,
-                    name_fr=None if suppress_name else name_fr,
+                    name_en=name_en,
+                    name_fr=name_fr,
                     code_system="oecd:provider",
                     code_value=code,
                 )
-                if suppress_name:
-                    # The staging store is reused between builds and may already
-                    # hold the label as an alias, so delete it too.
-                    for label in (name_en, name_fr):
-                        if label:
-                            geo_contrib.names_to_delete.append(
-                                {
-                                    "entity_id": mapped_entity_id,
-                                    "value_norm": _normalizer.normalize(label),
-                                }
-                            )
-                # The dotstat code is attached even when the name is suppressed.
                 _attach_dotstat_code(
                     geo_contrib,
                     entity_id=mapped_entity_id,

@@ -359,12 +359,9 @@ def test_country_wins_over_the_agency_named_after_it(bundled, text, iso3):
     assert result.candidates[-1].pack_id == "org"
 
 
-@pytest.mark.parametrize(
-    ("text", "country"), [("CAF", "country/CAF"), ("EC", "country/ECU")]
-)
-def test_code_match_lists_the_organizations_sharing_it(bundled, text, country):
-    result = bundled.resolve(text, to=None)
-    assert result.entity_id == country
+def test_code_match_lists_the_organizations_sharing_it(bundled):
+    result = bundled.resolve("CAF", to=None)
+    assert result.entity_id == "country/CAF"
     assert result.match_tier is MatchTier.EXACT_CODE
     others = [c for c in result.candidates if c.pack_id == "org"]
     assert others and all(c.match_tier is MatchTier.EXACT_NAME for c in others)
@@ -856,13 +853,17 @@ def test_every_reading_keeps_the_records_that_share_it(domain):
 
 
 def test_an_acronym_behind_an_article_is_not_only_a_code(bundled):
-    assert bundled.resolve_id("EC") == "country/ECU"
-    result = bundled.resolve("the EC")
+    assert bundled.resolve_id("CAF") == "country/CAF"
+    result = bundled.resolve("the CAF")
     assert result.is_ambiguous
     assert {c.entity_id for c in result.candidates} == {
-        "country/ECU",
-        "org/oecd:agency:918:1",
+        "country/CAF",
+        "org/oecd:provider:1015",
     }
+    # A code goes before a name, and "the EC" is no code.
+    ecuador = bundled.resolve("EC")
+    assert [c.entity_id for c in ecuador.candidates] == ["country/ECU"]
+    assert bundled.resolve_id("the EC") == "EuropeanUnion"
 
 
 @pytest.mark.parametrize("text", ["(the)", ", the", "the who", "the other"])
