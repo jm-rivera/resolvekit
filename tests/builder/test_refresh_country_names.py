@@ -42,6 +42,7 @@ def names_file(
         formal_names._load_formal_overrides,
         formal_names._load_table_names,
         formal_names._load_multilingual_overrides,
+        formal_names._load_whole_names,
     ]
     path = tmp_path / "formal_names.yaml"
     shipped = yaml.safe_load(formal_names._FORMAL_NAMES_YAML_PATH.read_text("utf-8"))

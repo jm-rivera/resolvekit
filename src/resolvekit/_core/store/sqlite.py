@@ -33,6 +33,7 @@ from resolvekit._core.store.interface import (
     EntityStore,
     SuggestEntity,
 )
+from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.store.sqlite_helpers import (
     escape_fts5_query,
     escape_fts5_query_tokens,
@@ -1010,7 +1011,9 @@ class SQLiteEntityStore(EntityStore):
             raise ValueError("Name count limit must be positive")
         with self._connection() as conn:
             return conn.execute(
-                "SELECT COUNT(*) FROM (SELECT 1 FROM names LIMIT ?)", (limit,)
+                "SELECT COUNT(*) FROM"
+                " (SELECT 1 FROM names WHERE name_kind <> ? LIMIT ?)",
+                (WHOLE_NAME, limit),
             ).fetchone()[0]
 
     @override
@@ -1766,12 +1769,22 @@ class SQLiteEntityStore(EntityStore):
         with self._connection() as conn:
             cur = conn.execute(
                 f"SELECT n.value_norm, n.entity_id, n.name_kind, n.value"
-                f" FROM names n {join} WHERE 1 {clause}",
-                (*include_params, *exclude_params),
+                f" FROM names n {join} WHERE n.name_kind <> ? {clause}",
+                (WHOLE_NAME, *include_params, *exclude_params),
             )
             with contextlib.closing(cur):
                 for row in cur:
                     yield row[0], row[1], row[2], row[3]
+
+    @override
+    def _iter_whole_names(self) -> Iterator[tuple[str, str]]:
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT value_norm, entity_id FROM names WHERE name_kind = ?",
+                (WHOLE_NAME,),
+            ).fetchall()
+        for row in rows:
+            yield row[0], row[1]
 
     @override
     def search_token_infix(

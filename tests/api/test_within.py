@@ -1602,6 +1602,10 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
     # The constraint ignores validity dates, so it also accepts states that
     # within() leaves out because their link has ended.
     dissolved = {
+        "m49/001": {
+            *("country/ANT", "country/CSK", "country/DDR", "country/SCG"),
+            *("country/SUN", "country/YMD", "country/YUG"),
+        },
         "m49/029": {"country/ANT"},
         "m49/039": {"country/SCG", "country/YUG"},
         "m49/145": {"country/YMD"},
@@ -1847,14 +1851,14 @@ def test_a_name_in_your_own_data_means_your_record_if_it_contains_anything(
 @pytest.mark.parametrize(
     ("name", "count", "extra"),
     [
-        # The record of these contains too little, or no country at all.
+        # The record of this one contains too little.
         ("North America", 41, set()),
-        ("World", 248, set()),
         ("Central Europe", 13, set()),
         ("Eastern Europe and Central Asia", 21, set()),
         # Kosovo and Taiwan are in the region, and the UN's list leaves them out.
         ("Europe", 52, {"country/XKS"}),
         ("Asia", 51, {"country/TWN"}),
+        ("World", 251, {"country/ATB", "country/TWN", "country/XKS"}),
     ],
 )
 def test_the_name_of_a_region_follows_group(  # type: ignore[no-untyped-def]

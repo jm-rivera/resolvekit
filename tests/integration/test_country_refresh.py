@@ -4,6 +4,7 @@ import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import closing
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from resolvekit import Resolver
 from resolvekit._core.model import ResolutionContext
 from resolvekit._core.model.entity import EntityRecord
+from resolvekit._core.store import sqlite
 from scripts.data_maintenance.build_optional_phrases import BuildConfig, build
 
 
@@ -66,15 +68,163 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "ЮАР": "ZAF",
         "刚果(金)": "COD",
         "Irão": "IRN",
+        "São Marinho": "SMR",
+        "Sao Marinho": "SMR",
+        "Barém": "BHR",
+        "Ilhas dos Cocos (Keeling)": "CCK",
+        "Ilha do Natal": "CXR",
+        "Ilhas Falkland": "FLK",
+        "Ilhas Caimão": "CYM",
+        "Listenstaine": "LIE",
+        "Territórios palestinianos": "PSE",
+        "São Martinho (Sint Maarten)": "SXM",
+        "Territórios Austrais Franceses": "ATF",
+        "Toquelau": "TKL",
+        "Turquemenistão": "TKM",
+        "Ilhas Menores Afastadas dos EUA": "UMI",
+        "Ilhas Virgens dos EUA": "VIR",
+        "Maiote": "MYT",
+        "D.R. of the Congo": "COD",
+        "U.R. of Tanzania: Mainland": "TZA",
+        "Sudan (Former)": "SDN",
+        "Former USSR": "SUN",
+        "Fmr Yugoslavia": "YUG",
+        "German Federal Republic": "DEU",
+        "Yemen Arab Republic": "YEM",
+        "North Yemen": "YEM",
+        "Yemen People's Republic": "YMD",
+        "the New Hebrides": "VUT",
+        "Eire": "IRL",
+        "Großbritannien": "GBR",
+        "Grossbritannien": "GBR",
+        "Grande-Bretagne": "GBR",
+        "Gran Bretaña": "GBR",
+        "Молдавия": "MDA",
+        "Jugoslawien": "YUG",
+        "中华人民共和国": "CHN",
+        "المملكة المغربية": "MAR",
+        "تايلند": "THA",
+        "جمهورية الكونغو": "COG",
+        "جمهورية الكونغو الديمقراطية": "COD",
+        "Royaume des Pays-Bas": "NLD",
+        "República Popular Democrática de Corea": "PRK",
+        "Объединённая Республика Танзания": "TZA",
+        "大韩民国": "KOR",
+        "VR China": "CHN",
+        "BR Deutschland": "DEU",
+        "RD do Congo": "COD",
+        "Democratic Republic Congo": "COD",
+        "Dem. Rep. Congo": "COD",
+        "Democratic People's Republic of Korea": "PRK",
+        "Democratic Republic of Korea": "PRK",
+        "Democratic Republic Korea": "PRK",
+        "Dem. Rep. Korea": "PRK",
+        "Korea, Democratic Republic": "PRK",
+        "Korea, Dem. Rep.": "PRK",
     }
     assert geo.bulk(list(names), to="iso3") == list(names.values())
+    for text in list(names)[-8:]:
+        (found,) = geo.parse(f"Exports of {text} rose.").entities
+        assert (found.surface, found.entity_id) == (text, f"country/{names[text]}")
+
+
+def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
+    # The words of "Республика Ирландия" would outweigh the name in another case.
+    others = {
+        "Ирландии": "country/IRL",
+        "Великобритании": "country/GBR",
+        "Нидерландов": "country/NLD",
+        "Доминики": "country/DMA",
+        "argelina": "country/DZA",
+        # One wrong letter in a name of several words
+        "Royaume des Pays-Bss": "country/NLD",
+        "Korolevstvo Norvegia": None,
+        "Королевство Норвегии": "country/NOR",
+        "Alto Volt": "country/BFA",
+        # Typed without its hyphens or its accents
+        "Haute Volta": "country/BFA",
+        "Nouvelles Hébrides": "country/VUT",
+        "République de Trinité et Tobago": "country/TTO",
+        "République démocratique de Sao Tomé et Principe": "country/STP",
+        "جمهورية ايران الاسلامية": "country/IRN",
+        # Part of "Yemen del Norte", of a formal name, and a name of Taiwan
+        "del Yemen": None,
+        "República Democrática": None,
+        "جمهورية الصين": None,
+        # Ordinary words close to "Birma", "Barém", "Бирма", "Transjordan" and "سيشيل"
+        **dict.fromkeys(["firma", "birra", "bioma", "harém", "фирма", "биржа"]),
+        **dict.fromkeys(["transforman", "ميشيل", "عمران"]),
+        # Other places today
+        **dict.fromkeys(["Gold Coast", "Tanganyika"]),
+    }
+    assert {text: geo.resolve_id(text) for text in others} == others
+
+
+@pytest.mark.parametrize(
+    ("typed", "first"),
+    [
+        ("исл", ["ISL"]),
+        ("боли", ["BOL"]),
+        ("阿拉", ["ARE"]),
+        ("brit", ["GBR", "VGB"]),
+        # Close to a word of "Emiratos Árabes Unidos", and of no whole name
+        ("emir", ["ARE", "EGY", "KIR"]),
+        # The whole name
+        ("british guiana", ["GUY"]),
+        ("birma", ["MMR"]),
+        # Typed with another apostrophe, without accents or without hyphens
+        ("république d\N{RIGHT SINGLE QUOTATION MARK}angola", ["AGO"]),
+        ("republica del camerun", ["CMR"]),
+        ("royaume des pays bas", ["NLD"]),
+    ],
+)
+def test_suggest_needs_the_whole_of_a_formal_or_former_name(
+    geo: Resolver, monkeypatch: pytest.MonkeyPatch, typed: str, first: list[str]
+) -> None:
+    for _ in range(2):
+        found = geo.suggest(typed, entity_type="geo.country", top_k=len(first))
+        assert [item.entity_id for item in found] == [f"country/{c}" for c in first]
+        # A query with many matches reads all the names of an entity.
+        monkeypatch.setattr(sqlite, "_SUGGEST_MATCH_JOIN_MAX", 1)
+
+
+@pytest.mark.parametrize(
+    ("day", "entity_id"),
+    [
+        ("1992-04-26", "country/YUG"),
+        ("1992-04-27", "country/SCG"),
+        ("2006-06-02", "country/SCG"),
+        ("2006-06-03", None),
+    ],
+)
+def test_yugoslavia_means_its_successor_from_1992(
+    geo: Resolver, day: str, entity_id: str | None
+) -> None:
+    for text in ("Yugoslavia", "Jugoslawien", "Югославия", "南斯拉夫"):
+        assert geo.resolve_id(text, context={"as_of": day}) == entity_id
+    found = geo.parse("Exports of Yugoslavia rose.", context={"as_of": day}).entities
+    assert [entity.entity_id for entity in found] == ([entity_id] if entity_id else [])
+    # These names are of the state that ended.
+    former = "country/YUG" if entity_id == "country/YUG" else None
+    for text in ("Former Yugoslavia", "SFR Yugoslavia", "Fmr Yugoslavia"):
+        assert geo.resolve_id(text, context={"as_of": day}) == former
+
+
+def test_a_fips_code_is_no_name(geo: Resolver) -> None:
+    assert geo.resolve_id("CE") is None
+    assert geo.resolve_id("CE", from_system="fips104") == "country/LKA"
+    assert geo.resolve_id("UK") == "country/GBR"
 
 
 def test_the_name_in_a_language_is_the_usual_one(geo: Resolver) -> None:
     for language, names in {
         "es": {"Mexico": "México", "Taiwan": "Taiwán", "Hong Kong": "Hong Kong"},
         "fr": {"Turkey": "Turquie", "Western Sahara": "Sahara occidental"},
-        "de": {"Zambia": "Sambia", "Germany": "Deutschland"},
+        "de": {
+            "Zambia": "Sambia",
+            "Germany": "Deutschland",
+            "United Kingdom": "Vereinigtes Königreich",
+        },
         "ru": {"South Africa": "Южно-Африканская Республика"},
         "en": {"Turkey": "Türkiye"},
     }.items():
@@ -114,8 +264,34 @@ def test_current_iso_codes_round_trip(geo: Resolver) -> None:
             ("iso3", country.alpha_3),
             ("iso_numeric", country.numeric),
             ("iso_numeric", str(int(country.numeric))),
+            ("m49", country.numeric),
+            ("m49", str(int(country.numeric))),
         ]:
             assert geo.resolve_id(value, from_system=system) == eid, (system, value)
+
+
+def test_m49_codes_of_regions_and_former_states(geo: Resolver) -> None:
+    codes = {
+        "World": "001",
+        "Africa": "002",
+        "South America": "005",
+        "Northern America": "021",
+        "Europe": "150",
+        "Western Europe": "155",
+        "USSR": "810",
+        "Yugoslavia": "890",
+        "Serbia and Montenegro": "891",
+    }
+    ids = [geo.resolve_id(name) for name in codes]
+    assert geo.bulk(list(codes), to="m49") == list(codes.values())
+    assert [geo.resolve_id(c, from_system="m49") for c in codes.values()] == ids
+    # Without a system, only the numbers of ISO 3166-1 are read.
+    assert [geo.resolve_id(c) for c in ("250", "150", "002", "155")] == [
+        "country/FRA",
+        None,
+        None,
+        None,
+    ]
 
 
 def test_territories_have_geographic_parents(geo: Resolver) -> None:
@@ -168,6 +344,44 @@ def test_dated_former_states(geo: Resolver) -> None:
         )
         assert code not in geo.group("UN", as_of=end).countries(to="iso3")
 
+    # The Federal Republic of Yugoslavia kept the code of the state before it.
+    for day, entity_id in {
+        "1992-04-26": "country/YUG",
+        "1998-01-01": "country/SCG",
+    }.items():
+        context = ResolutionContext(as_of=day)
+        assert geo.resolve_id("YUG", from_system="iso3", context=context) == entity_id
+
+
+@pytest.mark.parametrize(
+    ("group", "day", "before", "after"),
+    [
+        ("UN", "1991-12-24", "SUN", "RUS"),
+        ("UN", "2006-06-03", "SCG", "SRB"),
+        ("CoE", "2006-06-03", "SCG", "SRB"),
+    ],
+)
+def test_a_successor_takes_the_seat_of_a_former_state(
+    geo: Resolver, group: str, day: str, before: str, after: str
+) -> None:
+    eve = date.fromisoformat(day) - timedelta(days=1)
+    earlier = set(geo.group(group, as_of=eve).countries(to="iso3"))
+    later = set(geo.group(group, as_of=day).countries(to="iso3"))
+    assert earlier - later == {before}
+    assert later - earlier == {after}
+
+
+def test_the_un_has_as_many_members_as_it_states(geo: Resolver) -> None:
+    # https://www.un.org/en/about-us/growth-in-un-membership
+    totals = {1945: 51, 1950: 60, 1958: 82, 1960: 99, 1961: 104, 1975: 144}
+    totals |= {1980: 154, 1990: 159, 1991: 166, 2000: 189, 2004: 191, 2006: 192}
+    # The UN counted the seat of Yugoslavia until 2000. Here it ends with the state.
+    with_yugoslavia = {1992: 179, 1993: 184, 1994: 185, 1999: 188}
+    totals |= {year: total - 1 for year, total in with_yugoslavia.items()}
+    assert totals == {
+        year: len(geo.group("UN", as_of=f"{year}-12-31").members()) for year in totals
+    }
+
 
 @pytest.mark.parametrize(
     ("texts", "entity_id", "before", "last", "after"),
@@ -210,6 +424,8 @@ def test_former_states_that_data_commons_lacks(
     [
         ("Europe", None, {"XKX"}, {"DDR", "CSK", "YUG"}),
         ("Europe", "1980-01-01", {"XKX", "DDR", "CSK", "YUG", "SUN"}, {"SCG"}),
+        ("World", None, {"XKX", "TWN", "ATA", "BRA"}, {"DDR", "SUN"}),
+        ("World", "1980-01-01", {"XKX", "DDR", "SUN", "YMD", "ANT"}, {"SCG"}),
         ("Southern Europe", None, {"XKX", "SRB"}, {"YUG"}),
         ("Southern Europe", "1980-01-01", {"XKX", "YUG"}, set()),
         ("Eastern Europe", None, {"CZE"}, {"DDR", "CSK", "XKX"}),

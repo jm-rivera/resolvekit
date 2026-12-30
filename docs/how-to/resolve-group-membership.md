@@ -210,6 +210,12 @@ rk.group("EU").contains("United Kingdom")                        # False
 len(rk.group("EU", as_of="2018-01-01").countries())              # 28
 ```
 
+A former state has its own seat. The Soviet Union is a member of the UN until 1991, and Russia from then on:
+
+```python
+rk.group("UN", as_of="1975-12-31").contains(["USSR", "Russia"])    # [True, False]
+```
+
 Each published list has a first date. An earlier `as_of` raises `GroupCoverageError`, which gives that date in `history_from`. When `groups()` finds some lists that go back far enough and some that do not, it leaves out the others and names them in a `ResolvekitWarning`.
 
 Most lists by region, such as UN M.49 and the World Bank's regions, are known only in their current edition. For a table with several years, use them without `as_of`:

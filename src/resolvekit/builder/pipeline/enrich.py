@@ -171,6 +171,31 @@ def build_country_code_contribution(db_path: Path) -> GraphContribution:
     )
 
 
+def build_m49_code_contribution(db_path: Path) -> GraphContribution:
+    """Give each country with an ISO numeric code the same code in ``m49``.
+
+    ISO 3166-1 takes its numeric codes from the UN's M.49 list. Runs after
+    ``build_country_code_contribution``, which corrects the ISO codes.
+    """
+    with connect_sqlite(db_path) as conn:
+        rows = conn.execute(
+            "SELECT entity_id, value FROM codes JOIN entities USING (entity_id) "
+            "WHERE system = 'iso_numeric' AND entity_type = ?",
+            (COUNTRY_ENTITY_TYPE,),
+        ).fetchall()
+    return GraphContribution(
+        corrected_codes=[
+            {
+                "entity_id": entity_id,
+                "system": "m49",
+                "value": value.zfill(3),
+                "value_norm": value.zfill(3),
+            }
+            for entity_id, value in rows
+        ]
+    )
+
+
 def build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
     """Add multilingual country names from CLDR (en/es/fr/ru/zh/ar + extras).
 
@@ -369,6 +394,7 @@ _ENRICHERS: dict[str, list[EnricherFn]] = {
     COUNTRY_ENTITY_TYPE: [
         build_added_country_contribution,
         build_country_code_contribution,
+        build_m49_code_contribution,
         build_un_geography_contribution,
         build_entity_validity_contribution,
         build_formal_name_contribution,

@@ -88,7 +88,7 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 
 Packs in `src/resolvekit/_data/` are generated. To change one, edit the source data or the build script, rebuild, and run `scripts.release.verify_bundled_data`. Cite the source of each new code, name or relation next to it.
 
-To add or correct a country's name, edit `src/resolvekit/builder/data/formal_names.yaml`. A name that you delete there stays in the pack, so move a wrong name to `removed_names`, under its language. To add or correct a code, edit `COUNTRY_CODES` in `src/resolvekit/builder/pipeline/enrich.py`. Then update the pack:
+To add or correct a country's name, edit `src/resolvekit/builder/data/formal_names.yaml`. A name that you delete there stays in the pack, so move a wrong name to `removed_names`, under its language. List a formal or former name under `whole_names`, which match only as a whole. To add or correct a code, edit `COUNTRY_CODES` in `src/resolvekit/builder/pipeline/enrich.py`. Then update the pack:
 
 ```bash
 uv run python -m scripts.data_maintenance.refresh_country_names src/resolvekit/_data/geo/countries

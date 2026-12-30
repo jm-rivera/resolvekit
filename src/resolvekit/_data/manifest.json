@@ -8,9 +8,9 @@
       "entity_types": [
         "geo.country"
       ],
-      "size_mb": 2.47,
+      "size_mb": 2.71,
       "checksums": {
-        "sqlite": "ccfa3879fb2cdddcb6ff7d118f4d106ae9b8aaaebfe1bfe6877d0b867821b0d6"
+        "sqlite": "1a8b4d63e1a29ff6f5037d78fa4d1bb4ca3f010f250bbe9d0ab4bab0cb034d1a"
       }
     },
     {
@@ -186,7 +186,7 @@
       ],
       "size_mb": 0.09,
       "checksums": {
-        "sqlite": "57c80d2c5decb9ff5c306498c275a9ba643f927ddacfa19aaef036a050e3ce47"
+        "sqlite": "043fe4a6b3d1bb0bcaac477b799187a60975f4996a7439ecbe8f435e4e4b8d17"
       }
     },
     {

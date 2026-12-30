@@ -11,6 +11,11 @@ def check_deadline(deadline: float | None) -> None:
         raise TimeoutError("resolution deadline exceeded")
 
 
+# ISO 3166-1 takes its numeric codes from M.49. Both are written "004" and, in a file
+# that a spreadsheet saved, "4".
+THREE_DIGIT_SYSTEMS = frozenset({"iso_numeric", "m49"})
+
+
 def iso_numeric_lookup_value(value: str) -> str:
     return (value.lstrip("0") or "0") if value.isascii() and value.isdigit() else value
 
@@ -41,7 +46,7 @@ def lookup_exact_code(
     if not normalized:
         return normalized, []
     keys = (normalized,)
-    if system == "iso_numeric" and normalized.isascii() and normalized.isdigit():
+    if system in THREE_DIGIT_SYSTEMS and normalized.isascii() and normalized.isdigit():
         canonical = iso_numeric_lookup_value(normalized)
         keys = tuple(dict.fromkeys((canonical, canonical.zfill(3), normalized)))
     matches: dict[str, None] = {}

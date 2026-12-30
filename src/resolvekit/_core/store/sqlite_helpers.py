@@ -12,6 +12,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.store.name_index import rebuild_name_index
 from resolvekit._shared.build.schema import SCHEMA_SQL
 
 SQLITE_IDENTIFIER_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
@@ -113,7 +114,7 @@ def _migrate_relations_temporal_cols(conn: sqlite3.Connection) -> None:
 def rebuild_fts(db_path: Path) -> None:
     """Rebuild names FTS index from source table."""
     with connect_sqlite(db_path) as conn:
-        conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+        rebuild_name_index(conn)
         conn.commit()
 
 

@@ -8,11 +8,13 @@ from rapidfuzz.distance import OSA
 from resolvekit._core.engine import CandidateSource
 from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit._core.explain.helpers import emit_candidate_evidence
+from resolvekit._core.linking.record_links import follow_successors
 from resolvekit._core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
 )
+from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import straighten_punctuation
 from resolvekit._packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit._packs.geo.constraints.redirects import name_redirects, prefer_active
@@ -84,12 +86,15 @@ def evidence_for_names(
     # 1. Merge canonical + alias by entity_id; canonical wins on collision.
     merged = owners_of_names(ctx.store, names)
 
+    # 2. Give the name to the successor of a closed state, such as "Yugoslavia" in 1998.
+    merged = _follow_successors(ctx, merged)
+
     eligible = ctx.retain_eligible(merged)
     if not eligible:
         emit_candidate_evidence(ctx.trace, source_name, (), query=ctx.text_norm)
         return []
 
-    # 2. Hydrate via the LRU-cached get_entity. Tiny id sets; warms the cache
+    # 3. Hydrate via the LRU-cached get_entity. Tiny id sets; warms the cache
     #    the downstream GeoFeatureExtractor reads from.
     records = {eid: ctx.store.get_entity(eid) for eid in eligible}
 
@@ -110,7 +115,7 @@ def evidence_for_names(
 
         eligible = [eid for eid in eligible if not superseded(eid)]
 
-    # 3. Sort the id set before the budget cap. Type-specificity first:
+    # 4. Sort the id set before the budget cap. Type-specificity first:
     #    geo.country (rank 0) precedes admin/city (rank 99) regardless of
     #    name_kind or how many same-name owners collide. This ensures
     #    high-specificity entities survive the budget cutoff.
@@ -130,7 +135,7 @@ def evidence_for_names(
 
     ordered = sorted(eligible, key=sort_key)
 
-    # 4. Cap after ranking, then build evidence with post-cap rank. The cut
+    # 5. Cap after ranking, then build evidence with post-cap rank. The cut
     #    hides a possible winner only when it falls among owners that tie
     #    the leader on everything but the ID.
     if (
@@ -163,3 +168,22 @@ def evidence_for_names(
     )
 
     return evidence
+
+
+def _follow_successors(
+    ctx: GenerationContext, owners: dict[str, tuple[float, str, str]]
+) -> dict[str, tuple[float, str, str]]:
+    """Replace each owner that had closed by the date with its successor.
+
+    A whole name, such as "Former Yugoslavia", stays with the state that it was given to.
+    """
+    if ctx.context.as_of is None:
+        return owners
+    found: dict[str, tuple[float, str, str]] = {}
+    for eid, match in owners.items():
+        if eid in ctx.store.lookup_name_exact(match[2], name_kinds={WHOLE_NAME}):
+            named = [eid]
+        else:
+            named = follow_successors([eid], store=ctx.store, as_of=ctx.context.as_of)
+        found.update((owner, match) for owner in named if owner not in found)
+    return found

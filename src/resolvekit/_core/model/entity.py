@@ -65,7 +65,9 @@ class NameRecord(_Record):
     Attributes:
         value: Original name text
         value_norm: Normalized form for matching
-        kind: Name type (e.g., "canonical", "alias", "endonym", "exonym", "abbr", "acronym")
+        kind: Name type (e.g., "canonical", "alias", "endonym", "exonym", "abbr", "acronym").
+            A name of the kind "whole", such as a formal or former name, matches only
+            as a whole.
         lang: Language code, optionally with region, script or variant subtags
         script: ISO 15924 script code
         is_preferred: Whether this is a preferred name for display

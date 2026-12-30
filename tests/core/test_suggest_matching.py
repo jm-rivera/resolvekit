@@ -10,7 +10,7 @@ from resolvekit._core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit._core.engine import suggest_rank
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.multi_runner import MultiPackRunner
-from resolvekit._core.engine.suggest_rank import match_text, name_match
+from resolvekit._core.engine.suggest_rank import name_match
 from resolvekit._core.linking import BaseNormalizer
 from resolvekit._core.model import MatchClass, ReasonCode
 from resolvekit._core.store import sqlite as sqlite_store
@@ -18,6 +18,7 @@ from resolvekit._core.store.interface import EntityStore
 from resolvekit._core.store.merging import MergingCompositeStore
 from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit._core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
+from resolvekit._core.util.normalization import match_text
 from resolvekit._packs.org import OrgPack
 from resolvekit.specs import Column
 from tests.conftest import single_pack_runner

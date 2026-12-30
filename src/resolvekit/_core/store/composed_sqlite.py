@@ -31,6 +31,7 @@ from resolvekit._core.datapack import LoadedDataPack, retained_composition_cache
 from resolvekit._core.errors import ModuleConflictError
 from resolvekit._core.remote import remove_abandoned
 from resolvekit._core.sqlite_snapshot import FileState, SQLiteSnapshot
+from resolvekit._core.store.name_index import rebuild_name_index
 from resolvekit._core.store.sqlite import (
     AttributeColumns,
     SQLiteEntityStore,
@@ -330,7 +331,7 @@ def _build_composed_db(
         conn.execute("BEGIN")
         for sql in indexes:
             conn.execute(sql)
-        conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+        rebuild_name_index(conn)
         # A rebuild leaves the index in several parts, and each search reads them all.
         conn.execute("INSERT INTO names_fts(names_fts) VALUES('optimize')")
         conn.commit()

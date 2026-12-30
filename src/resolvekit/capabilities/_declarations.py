@@ -353,8 +353,8 @@ class Question:
 
         Case, accents and punctuation do not count.
         """
-        from resolvekit._core.engine.suggest_rank import match_text
         from resolvekit._core.util.name_forms import plain_text
+        from resolvekit._core.util.normalization import match_text
 
         text = match_text(plain_text(self.text))
         return tuple(

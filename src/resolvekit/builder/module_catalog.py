@@ -162,6 +162,7 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 # continents, the Americas (Q828) and World (m49/001).
                 include_entity_types=("geo.continent",),
                 include_in_geo=True,
+                source_datasets=("seed", "un_system"),
             ),
         ]
     )

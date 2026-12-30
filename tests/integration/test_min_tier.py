@@ -150,10 +150,10 @@ def test_correction_does_not_replace_another_name(by_domains, text, replaced_by)
     [
         ("Republic of Slovakia", "country/SVK", False),
         ("THE REPUBLIC OF SLOVAKIA", "country/SVK", False),
-        ("República de Chipre", "country/CYP", False),
+        ("República de Marrocos", "country/MAR", False),
         ("Republik Togo", "country/TGO", False),
-        ("République d'Autriche", "country/AUT", False),
-        ("République d\N{RIGHT SINGLE QUOTATION MARK}Autriche", "country/AUT", False),
+        ("République d'Irlande", "country/IRL", False),
+        ("République d\N{RIGHT SINGLE QUOTATION MARK}Irlande", "country/IRL", False),
         ("Republique de Slovaquie", "country/SVK", True),
         # A fuzzy score above that of the phrase does not decide the match.
         ("Republic of South Korea", "country/KOR", False),
@@ -163,9 +163,11 @@ def test_correction_does_not_replace_another_name(by_domains, text, replaced_by)
         ("Republic of Iran", "country/IRN", False),
         ("República de Islanda", "country/ISL", False),
         ("Republic of Guyane", "country/GUF", False),
-        ("República de Guinea", "country/GIN", False),
+        ("República de Guiné", "country/GIN", False),
         ("República de Sudán", "country/SDN", False),
         ("Republic of USA", "country/USA", False),
+        ("Республика Грузия", "country/GEO", False),
+        ("جمهورية جورجيا", "country/GEO", False),
         # Spelling is not corrected behind a phrase.
         ("Republic of Slovakai", None, False),
         ("Republic of Irn", None, False),
@@ -223,6 +225,7 @@ def test_country_behind_a_phrase_is_not_corrected_to_a_candidate(by_domains):
         ("Republic of Ireland", "country/IRL"),
         ("Republic of China", "country/TWN"),
         ("Republic of Congo", "country/COG"),
+        ("Королевство Норвегия", "country/NOR"),
     ],
 )
 def test_stored_name_that_holds_a_phrase_stays_exact(by_domains, text, entity_id):

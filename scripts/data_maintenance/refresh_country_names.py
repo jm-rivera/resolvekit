@@ -32,6 +32,7 @@ from resolvekit.builder.pipeline.enrich import (
     COUNTRY_CODES,
     build_added_country_contribution,
     build_country_code_contribution,
+    build_m49_code_contribution,
     build_multilingual_names_contribution,
 )
 from scripts.data_maintenance._pack_update import update_pack
@@ -53,6 +54,7 @@ def apply(folder: Path, *, cldr: bool = False) -> None:
     for build in (
         build_added_country_contribution,
         build_country_code_contribution,
+        build_m49_code_contribution,
         build_entity_validity_contribution,
     ):
         update_pack(folder, build(database))

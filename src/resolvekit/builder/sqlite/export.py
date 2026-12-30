@@ -6,6 +6,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.store.name_index import rebuild_name_index
 from resolvekit._shared.build.schema import SCHEMA_SQL
 from resolvekit.builder.models import EntityFilter
 from resolvekit.builder.sqlite.context import attached_db, connect_sqlite, transaction
@@ -106,7 +107,7 @@ def copy_subset_to_datapack(
             {target_filter}
             """
         )
-        conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+        rebuild_name_index(conn)
 
 
 def _select_ids_by_filter(

@@ -42,11 +42,13 @@ _CONTINENTS = ("OWID_AFR", "OWID_ASI", "OWID_EUR", "OWID_NAM", "OWID_OCE", "OWID
 # but the terms of that service allow use for public health purposes only.
 _MISSING = {"WHO_AMR": "VCT"}
 
-# Codes of the file that the packs hold as another ISO3 code.
+# Codes of the file that the packs hold as another ISO3 code. The record of Sudan is also
+# that of the country before South Sudan became independent.
 _ISO3 = {
     "OWID_CZS": "CSK",
     "OWID_GDR": "DDR",
     "OWID_KOS": "XKX",
+    "OWID_SDN": "SDN",
     "OWID_SRM": "SCG",
     "OWID_USS": "SUN",
     "OWID_YGS": "YUG",
@@ -76,7 +78,6 @@ _NOT_IN_PACKS = {
     "OWID_RVN": "Republic of Vietnam",
     "OWID_SAR": "Kingdom of Sardinia",
     "OWID_SAX": "Kingdom of Saxony",
-    "OWID_SDN": "Sudan (former)",
     "OWID_SEK": "Serbia excluding Kosovo",
     "OWID_SML": "Somaliland",
     "OWID_SOS": "South Ossetia",
@@ -159,7 +160,8 @@ _LISTS = (
         "maddison",
         "CC BY 4.0",
         "open",
-        "Only the 169 countries and former states in the database.",
+        "Only the 169 countries and former states in the database. Sudan is the country "
+        "before South Sudan became independent.",
     ),
     _Regions(
         "Pew.Region",
@@ -311,7 +313,10 @@ def _members(
             found[key] = iso3
         elif key not in _NOT_IN_PACKS:
             raise SourceError(f"no pack has {key!r}, a member of {code}")
-    return list(found.items())
+    # Most regions list Sudan next to the former Sudan.
+    return [
+        (key, iso3) for key, iso3 in found.items() if key == iso3 or iso3 not in found
+    ]
 
 
 def _edition(file: Download, pattern: str) -> str:

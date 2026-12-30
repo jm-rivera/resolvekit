@@ -10,7 +10,7 @@ licence: CC0 1.0
 reuse: open
 history_from: 1974-11-28
 check_after: 2027-12-24
-note: The list answers from the day Greece rejoined. Serbia includes the period of Serbia and Montenegro.
+note: The list answers from the day Greece rejoined. Serbia continued the membership of Serbia and Montenegro from 3 June 2006.
 groups:
 - id: groups/CoE
   name: Council of Europe
@@ -57,8 +57,9 @@ groups:
   - {iso3: PRT, from: 1976-09-22}
   - {iso3: ROU, from: 1993-10-07}
   - {iso3: RUS, from: 1996-02-28, until: 2022-03-16}
+  - {iso3: SCG, from: 2003-04-03, until: 2006-06-03}
   - {iso3: SMR, from: 1988-11-16}
-  - {iso3: SRB, from: 2003-04-03}
+  - {iso3: SRB, from: 2006-06-03}
   - {iso3: SVK, from: 1993-06-30}
   - {iso3: SVN, from: 1993-05-14}
   - {iso3: SWE}

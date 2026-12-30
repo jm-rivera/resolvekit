@@ -6,6 +6,7 @@ import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
+from resolvekit._core.store.name_index import WHOLE_NAME, is_one_word
 from resolvekit._core.store.sqlite_helpers import connect_sqlite
 
 
@@ -13,6 +14,9 @@ def build_symspell_dictionary(
     sqlite_path: Path, output_path: Path, *, include_words: bool = True
 ) -> None:
     """Build SymSpell frequency dictionary from names table.
+
+    A name of the kind ``WHOLE_NAME`` is a term only if it has several words, and its
+    words are no terms.
 
     Args:
         sqlite_path: Database with the names.
@@ -22,11 +26,12 @@ def build_symspell_dictionary(
     with connect_sqlite(sqlite_path, row_factory=sqlite3.Row) as conn:
         rows = conn.execute(
             """
-            SELECT value_norm AS term, COUNT(*) AS c
+            SELECT value_norm AS term, COUNT(*) AS c, MIN(name_kind = ?) AS whole
             FROM names
             GROUP BY value_norm
             ORDER BY c DESC, value_norm ASC
-            """
+            """,
+            (WHOLE_NAME,),
         ).fetchall()
         # Phrases and single words share one dictionary, for lookup_compound. A
         # word's frequency is summed over the phrases that contain it.
@@ -35,12 +40,12 @@ def build_symspell_dictionary(
 
         for row in rows:
             term = str(row["term"]).strip()
-            if not term:
+            if not term or (row["whole"] and is_one_word(term)):
                 continue
             count = int(row["c"])
             all_terms[term] = count
             words = term.split()
-            if include_words and len(words) >= 2:
+            if include_words and not row["whole"] and len(words) >= 2:
                 for word in words:
                     if len(word) >= 2:
                         word_counts[word] += count

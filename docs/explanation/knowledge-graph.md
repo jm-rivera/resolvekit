@@ -31,7 +31,7 @@ The edges of a country lead to regions and to other countries. The published gro
 - **`contained_in`** — geographic or organizational containment. France is contained in Europe; Europe is contained in the world region hierarchy.
 - **`part_of`**: an OECD channel of delivery points to its parent channel (`org.channels` module).
 - **`subsidiary_of`** — organizational hierarchy: a subsidiary points to its parent.
-- **`succeeded_by`**: a closed organization points to the one that took over.
+- **`succeeded_by`**: a closed organization points to the one that took over, and Yugoslavia to Serbia and Montenegro.
 - **`shares_code:<system>`**: two records carry the same code, and this one points to the record that a lookup by that code returns. The UNDP organization record points to the UNDP record from UN statistics with `shares_code:oecd:provider`. A channel of delivery that is also a donor points to its provider in the same way.
 
 ## Edges have direction
@@ -96,6 +96,8 @@ r.resolve("OPIC", to="oecd:agency")                                     # 'USA:2
 r.resolve("OPIC", to="oecd:agency", context={"as_of": "2019-12-19"})   # 'USA:22'
 r.resolve("OPIC", to="oecd:agency", context={"as_of": "2019-12-20"})   # 'USA:34'
 ```
+
+"Yugoslavia" works in the same way. From 27 April 1992 to 2 June 2006 it is `country/SCG`, the Federal Republic of Yugoslavia, later Serbia and Montenegro. "Former Yugoslavia" and "SFR Yugoslavia" stay with the state that ended, so they give no match on those days.
 
 A lookup by exact name or by explicit code (`from_system="oecd:agency"`) follows the edge. Three bundled organizations have one: OPIC, the UK's Department for International Development (DFID), which became part of the Foreign, Commonwealth and Development Office on 2 September 2020, and the Swedish International Development Authority, which became part of Sida on 1 July 1995. That authority was also called "SIDA", but the short name gives only the agency of today, so with an earlier `as_of` it matches nothing.
 

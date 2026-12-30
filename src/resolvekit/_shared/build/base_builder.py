@@ -17,6 +17,7 @@ from resolvekit._core.datapack import (
     ByodOverlayMetadata,
     DataPackMetadata,
 )
+from resolvekit._core.store.name_index import rebuild_name_index
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._shared.build.schema import SCHEMA_SQL
 from resolvekit._shared.build.spelling import build_symspell_dictionary
@@ -235,11 +236,7 @@ class BaseDataPackBuilder:
         if not self._conn:
             raise RuntimeError("Database not created. Call create_database first.")
 
-        self._conn.execute(
-            """
-            INSERT INTO names_fts(names_fts) VALUES('rebuild')
-            """
-        )
+        rebuild_name_index(self._conn)
         self._conn.commit()
 
     def write_spelling_dictionary(self) -> None:
