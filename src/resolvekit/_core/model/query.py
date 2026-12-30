@@ -9,6 +9,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from resolvekit._core.entity_types import check_entity_types
+from resolvekit._core.util.dates import coerce_as_of
 
 AttributeValue = str | int | float | bool
 
@@ -133,6 +134,14 @@ class ResolutionContext(BaseModel):
         default_factory=dict,
         description="Values that only capabilities of your own read",
     )
+
+    @field_validator("as_of", mode="before")
+    @classmethod
+    def _check_as_of(cls, value: Any) -> date | None:
+        try:
+            return coerce_as_of(value)
+        except TypeError as error:
+            raise ValueError(str(error)) from error
 
     @field_validator("entity_types", mode="before")
     @classmethod

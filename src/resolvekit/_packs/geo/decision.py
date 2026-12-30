@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from typing import override
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
-from resolvekit._core.engine.tier_utils import is_literal_exact
 from resolvekit._core.explain import TraceSink
 from resolvekit._core.explain.helpers import emit_decision
 from resolvekit._core.model import (
@@ -78,16 +77,6 @@ def _exact_code_hit(candidate: Candidate) -> bool:
     return any(e.match_tier == MatchTier.EXACT_CODE for e in candidate.sources)
 
 
-def _without_similar_countries(candidates: list[Candidate]) -> list[Candidate]:
-    owners = {c.entity_id for c in candidates if is_literal_exact(c)}
-    if not owners:
-        return candidates
-    country = GEO_HIERARCHY_RANK["geo.country"]
-    return [
-        c for c in candidates if c.entity_id in owners or _hierarchy_rank(c) != country
-    ]
-
-
 # Places whose governments give aid, so that data lists an agency under their name.
 # A town that shares an agency's acronym, such as Seco, is a coincidence.
 _GOVERNED_RANKS = frozenset(
@@ -147,10 +136,6 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
     ) -> ResolutionResult:
         """Return AMBIGUOUS for a name collision, else decide as usual.
 
-        A country that is only close to the text is no candidate when the text is
-        the name or code of a place. It would beat the place, because it ranks
-        higher: "Lagos" is one letter from Laos.
-
         A place whose name equals the query without its accents collides with a
         country whose name is one typing error away. Either may be meant. In
         capitals the place may be refused, and then the country is no answer.
@@ -166,7 +151,6 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         ranks above the others in the hierarchy wins, so "ALA" is the country and
         not the Finnish region with the same code.
         """
-        candidates = _without_similar_countries(candidates)
         refused = self._refused_place(query, candidates)
         if refused is not None:
             emit_decision(trace, refused.status)

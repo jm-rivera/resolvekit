@@ -19,6 +19,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit.errors import ResolutionError
+from resolvekit.evals import Ambiguous, Case, Dataset, QualityError, Resolved
 from resolvekit.specs import EntityType
 
 _COUNTRIES = Path(str(files("resolvekit"))) / "_data" / "geo" / "countries"
@@ -289,6 +290,12 @@ def test_a_similar_country_does_not_beat_places_that_share_a_name():
                     f"geo/{name}-geo.admin2",
                 }
         assert resolver.resolve_id("Moldva") == "country/MDA"
+
+        # The dropped country does not count as a candidate that was cut off.
+        laos = Resolved(pack_id="geo", entity_id="country/LAO")
+        case = Case("Lagos", expected=Ambiguous(includes=[laos]))
+        with pytest.raises(QualityError):
+            Dataset(cases=[case]).evaluate(resolver).assert_passed()
 
 
 def test_corrected_country_ranks_below_the_orgs_named_so(bundled):

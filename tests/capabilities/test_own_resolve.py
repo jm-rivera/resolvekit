@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 import resolvekit as rk
-from resolvekit import Resolver
+from resolvekit import Resolver, ResolverSpec
 from resolvekit._core.errors import (
     AmbiguousResolutionError,
     ResolutionError,
@@ -44,7 +44,7 @@ from resolvekit.capabilities import (
     Question,
     Reject,
 )
-from resolvekit.specs import Column
+from resolvekit.specs import Column, RecordSource
 from tests.capabilities.helpers import Exact, Inexact, fixed, near
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -433,6 +433,22 @@ def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
         assert (everywhere.status, ids(everywhere)) == (AMBIGUOUS, [bank.id])
         unknown = ask(base, "Jersey", in_geo, exact(Match(id="nowhere/1")))
         assert unknown.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
+
+
+def test_many_owners_in_one_domain_hide_no_rival_in_another():
+    many = [{"key": str(n), "name": "Twin"} for n in range(12)]
+    recipe = ResolverSpec(
+        sources=[
+            RecordSource(domain, domain=domain, name="name", id="key", cache=False)
+            for domain in ("a", "b")
+        ]
+    )
+    with Resolver.from_spec(recipe, inputs={"a": many, "b": many[:1]}) as base:
+        unknown = exact(Match(id="nowhere/1"))
+        result = ask(base, "Twin", ForDomain("a", [rejects()]), unknown)
+        assert (result.status, ids(result)) == (AMBIGUOUS, ["b/0"])
+        named = ForDomain("a", [exact(Match(name="Twin"))])
+        assert "b/0" in ids(ask(base, "Twin", named))
 
 
 def test_the_hints_of_a_question_can_be_read():

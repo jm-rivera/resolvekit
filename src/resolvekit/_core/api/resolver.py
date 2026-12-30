@@ -75,7 +75,6 @@ from resolvekit._core.api.query.codes import (
 )
 from resolvekit._core.api.query.context import (
     _normalize_domain,
-    coerce_as_of,
     coerce_context,
     hints_only,
 )
@@ -150,6 +149,7 @@ from resolvekit._core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit._core.store.sqlite import SQLiteTuning
+from resolvekit._core.util.dates import coerce_as_of
 from resolvekit._core.util.fork import reset_in_forked_child
 from resolvekit._core.util.lookup_input import _LookupText
 from resolvekit._core.util.normalization import (
