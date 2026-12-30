@@ -169,6 +169,7 @@ outranks one that merely starts with the same letters.
 
 A match on a name other than the displayed one counts with three quarters of the
 entity's prominence, so "arg" offers Argentina before Algeria ("Argelia" in Spanish).
+This does not apply to corrections of misspelt names.
 
 `ranking_quality` says whether prominence helps to order the entity type. It is
 `"ranked"` for the places that have prominence data: countries, regions and

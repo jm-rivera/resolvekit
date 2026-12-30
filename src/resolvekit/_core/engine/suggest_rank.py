@@ -287,8 +287,7 @@ def sort_key(
 
     ``weighted_prominence`` is ``OTHER_NAME_PROMINENCE_SHARE`` of the prominence if
     the matched name is not the displayed one. It is the whole prominence for a
-    misspelt query, and for a name holding the typed punctuation, so "U." offers the
-    United States ("U.S.") before Uganda.
+    misspelt query.
 
     The final ``entity_id`` field gives a total order so that equal inputs
     always produce the same sequence.
@@ -298,7 +297,6 @@ def sort_key(
     )
     whole_prominence = (
         c.matched_value == c.canonical_name
-        or c.literal_match
         or c.match_class is MatchClass.FUZZY
     )
     return (
