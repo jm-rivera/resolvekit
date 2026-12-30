@@ -40,7 +40,7 @@ Resolve a text string or code against all loaded modules.
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. `None` is a text without a match. |
 | `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. If loaded data has a code or attribute called `flag` or `numeric`, it replaces the built-in output for every entity. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_no_value="null")`](#to). |
-| `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
+| `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). Leave it out to search every domain. An empty list raises `ValueError`, here and in every other function. |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
@@ -894,7 +894,7 @@ Match Tier: exact_name
 ...
 ```
 
-When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates of the built-in search. A lookup with `from_system=` names none, and neither does an answer of a capability that a filter removed. The list is empty when no rule or filter applied.
+When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates, also for a lookup with `from_system=`. If a filter removed the answer of a capability, it names the filter and the capability. The filter `domain` stands for the argument `domain=`. The list is empty when no rule or filter applied.
 
 ```python
 >>> r = rk.resolve("Frnace", min_tier="exact")
@@ -1810,11 +1810,11 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `missing_id` | The ID column has no value. Only recipes require one. |
 | `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
-| `invalid_value` | An attribute is not a finite scalar, or a CSV row has more filled cells than the header. |
+| `invalid_value` | An attribute is not a finite scalar, a row is not a dict, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 
-Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others.
+Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others, except for rows that cannot be read.
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 

@@ -226,6 +226,7 @@ class PipelineRunner:
         pack_filter: frozenset[str] | None,
         deadline: float | None,
         pad: bool,
+        trace: TraceSink | None = None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
         store = self._require_store()
         normalized, ids = lookup_exact_code(
@@ -263,7 +264,7 @@ class PipelineRunner:
             query,
             context,
             candidates,
-            self._trace,
+            trace if trace is not None else self._trace,
             constraints=self._constraints,
             store=store,
             deadline=deadline,
@@ -367,6 +368,7 @@ class PipelineRunner:
         entity_ids: list[str],
         *,
         deadline: float | None,
+        trace: TraceSink | None = None,
     ) -> list[str]:
         """Keep the IDs that every hard filter accepts for the row's text.
 
@@ -390,7 +392,7 @@ class PipelineRunner:
             query,
             context,
             _stages.merge_candidates(evidence),
-            NullTraceSink(),
+            trace if trace is not None else NullTraceSink(),
             constraints=filters,
             store=self._require_store(),
             deadline=deadline,

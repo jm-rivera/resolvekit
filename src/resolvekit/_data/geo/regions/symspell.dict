@@ -3,7 +3,6 @@
 (ancom)	1
 (apec)	1
 (aripo)	1
-(asean)	1
 (bioko)	1
 (brics)	1
 (cacm)	1
@@ -20,7 +19,6 @@
 (east)	1
 (ecglc)	1
 (ecowas)	1
-(eea)	1
 (efta)	1
 (emcca)	1
 (emcca),	1
@@ -35,9 +33,6 @@
 (extra-eu28)	1
 (former)	1
 (former,	2
-(g20)	1
-(g7)	1
-(g77)	1
 (gatt)	1
 (gcc)	1
 (ifni)	1
@@ -52,15 +47,12 @@
 (lldcs):	4
 (macias	1
 (mainland)	1
-(mercosur)	1
 (mru)	1
 (nafta)	1
 (neutral	1
 (oapi)	1
-(oecd)	1
 (oecs)	1
 (oic)	1
-(opec)	1
 (pta)	1
 (rio	1
 (saarc)	1
@@ -78,10 +70,8 @@
 (who)	5
 (wto)	2
 (zanzibar)	1
-20	1
 27	2
 28	2
-77	1
 abu	1
 abu dhabi	1
 advanced	1
@@ -134,7 +124,7 @@ amérique centrale, régional	1
 amérique du sud, régional	1
 amérique,	1
 amérique, régional	1
-and	276
+and	274
 andean	3
 andean common market (ancom)	1
 andean integration group	1
@@ -155,7 +145,7 @@ arab states: middle income	1
 arab states: upper-middle income	1
 arabian	1
 arctic	3
-area	4
+area	2
 area:	15
 armenia,	2
 aruba)	2
@@ -195,7 +185,7 @@ asia: low income	1
 asia: lower-middle income	1
 asia: middle income	1
 asia: upper-middle income	1
-asian	2
+asian	1
 asie	3
 asie centrale, régional	1
 asie du sud & c., régional	1
@@ -204,8 +194,7 @@ asie,	1
 asie, régional	1
 assistance	4
 associated	1
-association	5
-association of southeast asian nations (asean)	1
+association	4
 atlantic,	6
 atoll	1
 australasia	1
@@ -264,8 +253,7 @@ canadian	2
 canal	1
 canary	2
 canary islands	1
-canton	2
-canton and enderbury islands	1
+canton	1
 caraïbes	1
 caraïbes et amérique centrale, régional	1
 caraïbes,	1
@@ -372,18 +360,16 @@ chukchi	1
 chungcheongbuk-do	1
 chungcheongnam-do	1
 cis	1
-co-operation	1
 coastal	3
 comm.	2
 commission	1
 committee	3
-common	5
+common	4
 common market for eastern and southern africa (comesa)	1
-commonwealth	4
+commonwealth	3
 commonwealth of independent states (cis)	1
 commonwealth of independent states (cis): asia	1
 commonwealth of independent states (cis): europe	1
-commonwealth of nations	1
 community	10
 complex	1
 conference	2
@@ -397,7 +383,7 @@ corporation	1
 corresponding	1
 council	2
 council for mutual economic assistance (cmea)	1
-countries	26
+countries	25
 countries unallocated by income	1
 countries,	2
 croix	1
@@ -414,7 +400,7 @@ dac countries, total	1
 dac members	1
 de	1
 delhi	1
-democratic	3
+democratic	2
 democratic people's republic of korea and republic of korea	1
 democratic yemen	1
 denmark,	1
@@ -468,7 +454,7 @@ developing economies: southern asia	1
 developing economies: sub-saharan africa	1
 developing economies: western africa	1
 developing economies: western asia	1
-development	4
+development	3
 development assistance committee (dac)	1
 development assistance committee countries	1
 development assistance committee members	1
@@ -560,7 +546,7 @@ ecglc	1
 econ.	2
 econ. comm. of the great lakes countries	1
 econ. comm. of the great lakes countries (ecglc)	1
-economic	12
+economic	10
 economic and monetary community of central africa (emcca)	1
 economic and monetary community of central africa (emcca), not else specified	1
 economic community of the great lakes countries	1
@@ -573,7 +559,7 @@ ecowas	1
 egypt	1
 else	2
 en	1
-enderbury	2
+enderbury	1
 england	1
 england and wales	1
 equatorial	2
@@ -588,8 +574,6 @@ eu	1
 eu institutions	1
 eurasian	1
 eurasian patent organization (eapo)	1
-euro	1
-euro area	1
 europe	45
 europe and central asia excluding high income	1
 europe and northern america	1
@@ -609,8 +593,7 @@ europe: low income	1
 europe: lower-middle income	1
 europe: middle income	1
 europe: upper-middle income	1
-european	6
-european economic area (eea)	1
+european	5
 european free trade association (efta)	1
 european patent office (epo)	1
 european union (eu) institutions	1
@@ -621,7 +604,6 @@ ex-yougoslavie	1
 ex-yugoslavia	1
 excl.	3
 excluding	14
-exporting	1
 extra-european	2
 extra-european union 27 (extra-eu27)	1
 extra-european union 28 (extra-eu28)	1
@@ -653,7 +635,7 @@ federation,	1
 fisheries	1
 fishing	15
 food	1
-for	8
+for	7
 france	2
 france and monaco	1
 france and switzerland	1
@@ -668,8 +650,6 @@ general agreement on tariffs and trade (gatt)	1
 geographies	1
 geography	1
 georgia)	2
-german	1
-german democratic republic	1
 germany	1
 global	21
 global burden of disease region: andean latin america	1
@@ -696,11 +676,8 @@ global burden of disease region: western sub-saharan africa	1
 great	3
 greenland	3
 greenland,	1
-group	5
-group of 20 (g20)	1
+group	2
 group of 7	1
-group of 7 (g7)	1
-group of 77 (g77)	1
 guinea	3
 gulf	5
 gyeongsangbuk-do	1
@@ -741,7 +718,7 @@ iraq (kurdistan region)	1
 ireland	1
 islamic	1
 island	13
-islands	14
+islands	13
 islands)	1
 islands-niue	1
 israel	2
@@ -902,7 +879,7 @@ mano	1
 mano river union (mru)	1
 marine	66
 marino	2
-market	5
+market	4
 mauritius	2
 mauritius island	1
 mauritius island and rodrigues island	1
@@ -1002,7 +979,7 @@ mutual	1
 mélanésie,	1
 mélanésie, régional	1
 namibia	1
-nations	3
+nations	1
 navigation	1
 netherlands	2
 netherlands antilles (former, excl. aruba)	1
@@ -1118,19 +1095,16 @@ oecd: asia	1
 oecd: europe	1
 oecd: oceania	1
 oecd: western pacific	1
-of	59
+of	53
 office	1
 okhotsk	1
 okinawa	1
 okinawa)	1
 okinawa,	1
 on	1
-organisation	1
-organisation for economic co-operation and development (oecd)	1
-organization	13
+organization	12
 organization of eastern caribbean states (oecs)	1
 organization of the islamic conference (oic)	1
-organization of the petroleum exporting countries (opec)	1
 oyashio	1
 pacific	14
 pacific islands (trust territory)	1
@@ -1153,7 +1127,6 @@ patent cooperation treaty	1
 pays	1
 pays en développement, non spécifié	1
 people's	1
-petroleum	1
 plateau	1
 polynesia	2
 polynesia,	1
@@ -1181,7 +1154,7 @@ region)	2
 region:	34
 regional	26
 regions	3
-republic	6
+republic	5
 republics	1
 river	1
 rodrigues	2
@@ -1278,9 +1251,9 @@ south-eastern europe: low income	1
 south-eastern europe: lower-middle income	1
 south-eastern europe: middle income	1
 south-eastern europe: upper-middle income	1
-southeast	7
+southeast	6
 southeast asia	1
-southern	59
+southern	58
 southern africa	1
 southern africa, regional	1
 southern africa: high income	1
@@ -1299,7 +1272,6 @@ southern asia: low income	1
 southern asia: lower-middle income	1
 southern asia: middle income	1
 southern asia: upper-middle income	1
-southern common market (mercosur)	1
 southern europe	1
 southern europe: high income	1
 southern europe: low and middle income	1
@@ -1346,7 +1318,7 @@ tariffs	1
 territories	1
 territory)	1
 thailand	1
-the	43
+the	42
 the caribbean	1
 the lome convention	1
 thomas	1

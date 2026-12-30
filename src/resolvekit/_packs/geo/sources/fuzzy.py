@@ -3,7 +3,7 @@
 from typing import override
 
 from resolvekit._core.model import CandidateEvidence, EntityRecord, GenerationContext
-from resolvekit._packs.geo.sources._short_input import short_input_blocked
+from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._shared.sources import FuzzySource
 
 # Below this many existing candidates, fall back to per-entity cached fetches
@@ -39,6 +39,6 @@ class GeoFuzzySource(FuzzySource):
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         # A noise token like "#N/A" must not score higher after a rerank.
-        if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
+        if stops_source(ctx, self.name):
             return []
         return super().generate(ctx)

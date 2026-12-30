@@ -140,11 +140,14 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     uv run python -m scripts.release.sync_manifest
     ```
 
-    **Join two records of one organization** with a row in
+    **Join two records of one organization, group or country** with a row in
     `src/resolvekit/_core/linking/data/retired_ids.json`. The key is the ID to
     retire and `replacement` is the ID to keep. A donor keeps the ID with its
     OECD donor code. List in `codes` the codes that the kept record has another
-    value for. Rows are never removed.
+    value for. Rows are never removed. Join an undated `undata-geo` region that
+    repeats a dated country or group, or it answers for dates outside the life of
+    the dated record. Take a group's retired ID out of `entities` in
+    `builder/data/groups/` and run `scripts.build.compile_groups`.
 
     To take a new edition of the OECD workbook, download it and run
     `scripts/data_maintenance/refresh_oecd_channels.py` on it first. The
@@ -221,8 +224,9 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     uv run python -m scripts.release.sync_manifest
     ```
 
-    Regenerates `src/resolvekit/_data/manifest.json` from each pack's
-    `metadata.json`. This file IS tracked and ships in the wheel — the
+    Regenerates `src/resolvekit/_data/manifest.json` from the module
+    catalogue, the bundled databases, and the release details in the
+    `metadata.json` of the remote packs. This file IS tracked and ships in the wheel — the
     runtime reads it to know what modules exist and where to download
     remote ones from.
 

@@ -47,6 +47,24 @@ class ContextChecks:
         assert resolver is not None, "only the resolver itself uses this object"
         return resolver
 
+    def warn(
+        self,
+        context: ResolutionContext | None,
+        text: str,
+        *,
+        deadline: float | None = None,
+    ) -> bool:
+        """Give the warnings of a call that has one context.
+
+        ``bulk()`` has a context for each row, so it calls ``warn_unmatchable()``
+        and ``warn_parent_terms()`` itself. The arguments, the result and the errors
+        are those of ``warn_unmatchable()``.
+        """
+        checked = self.warn_unmatchable(context, text, deadline=deadline)
+        if checked and context is not None and context.parent_ids:
+            self.warn_parent_terms(context.parent_ids)
+        return checked
+
     def warn_unmatchable(
         self,
         context: ResolutionContext | None,
@@ -275,6 +293,25 @@ class ContextChecks:
                 allow_prefix=allow_prefix,
                 catalogue=lambda: self._catalogue_modules_by_type,
             )
+
+    def warn_unknown_relation(self, relation: str) -> None:
+        """Warn if no loaded module has relations of the type *relation*.
+
+        Does nothing when a store cannot list its relation types.
+        """
+        known: set[str] = set()
+        for pack_id in self._runner.available_packs:
+            kinds = self._runner.store_for_domain(pack_id).relation_types()
+            if kinds is None:
+                return
+            known |= kinds
+        warn_unknown_types(
+            [relation],
+            available=frozenset(known),
+            argument="relation",
+            allow_prefix=False,
+            catalogue=dict,
+        )
 
     def known_types(self) -> frozenset[str] | None:
         """The entity types to check a call against, or None to check nothing.

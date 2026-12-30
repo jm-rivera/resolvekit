@@ -261,9 +261,17 @@ def test_exact_answer_in_no_loaded_domain_against_other_evidence(world):
 
 def test_exact_answer_that_the_filters_exclude(world):
     capability = exact(Match(id=world.other))
-    result = ask(world.base, UNKNOWN, capability, context=world.only)
-    assert result.status is NO_MATCH
-    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+    with world.base.variant(
+        capabilities=[*world.base.capabilities, capability]
+    ) as resolver:
+        # The second answer comes from the cache.
+        for _ in range(2):
+            result = resolver.resolve(UNKNOWN, context=world.only)
+            assert result.status is NO_MATCH
+            assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+            [rule] = result.explain().applied_rules
+            assert "type_constraint" in rule
+            assert capability.name in rule
     # A spelling correction is no reason to ignore a certain answer.
     result = ask(world.base, world.typo, capability, context=world.only)
     assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
@@ -276,9 +284,13 @@ def test_exact_answer_that_the_filters_exclude(world):
 
 def test_suggestion_that_the_filters_exclude(world):
     away = near(0.9, id=world.other)
-    result = ask(world.base, UNKNOWN, inexact(away), context=world.only)
-    assert result.status is NO_MATCH
-    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+    selection = [*world.base.capabilities, inexact(away)]
+    with world.base.variant(capabilities=selection) as resolver:
+        result = resolver.resolve(UNKNOWN, context=world.only)
+        assert result.status is NO_MATCH
+        assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        [rule] = result.explain().applied_rules
+        assert "type_constraint" in rule
 
     # The built-in match stands, and so does a suggestion that passes.
     result = ask(world.base, world.typo, inexact(away), context=world.only)

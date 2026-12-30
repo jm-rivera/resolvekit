@@ -15,7 +15,6 @@ groups:
 - id: groups/MERCOSUR
   name: Southern Common Market
   names: [Mercosur countries, Mercado Común del Sur]
-  entities: [undata-geo/G00500540]
   members:
   - {iso3: ARG, from: 1991-03-26}
   - {iso3: BOL, from: 2024-07-08}

@@ -244,17 +244,6 @@ class TestQueryDecisions:
                     resolver.entity(**lookup, domain="geo")
         assert runner.call_count == 1
 
-    def test_empty_and_omitted_domain_have_separate_cache_entries(self) -> None:
-        with Resolver(runner=_StubRunner(), cache_size=8) as resolver:
-            for domain in (None, []):
-                for _ in range(2):
-                    assert resolver.resolve_id(
-                        "US", domain=domain, from_system="iso2"
-                    ) == ("country/USA")
-            cache = resolver.diagnostics.cache.info()
-            assert cache is not None
-            assert (cache.hits, cache.misses, cache.currsize) == (2, 2, 2)
-
     def test_snap_does_not_choose_between_two_owners_of_a_code(self) -> None:
         owners = tuple(
             CandidateSummary(entity_id=i, score=0.9, match_tier=MatchTier.EXACT_CODE)

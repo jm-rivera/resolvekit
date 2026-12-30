@@ -568,3 +568,18 @@ def test_from_records_rejects_a_missing_entity_type_column():
             entity_type=Column("knd"),
             cache=False,
         )
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_blank_entity_type_is_refused_and_a_blank_cell_is_missing(blank):
+    rows = [{"name": "Acme", "kind": "firm"}, {"name": "Copper Finch", "kind": blank}]
+    for data in (rows, []):
+        with pytest.raises(ValueError, match="entity_type must not be blank"):
+            Resolver.from_records(data, name="name", entity_type=blank, cache=False)
+    for kind in (Column, EntityType):
+        with pytest.raises(ValueError, match="string_pattern_mismatch"):
+            RecordSource("firms", name="name", entity_type=kind(blank))
+    with Resolver.from_records(
+        rows, name="name", entity_type=Column("kind"), cache=False
+    ) as resolver:
+        assert resolver.available_entity_types() == {"firm", "custom"}

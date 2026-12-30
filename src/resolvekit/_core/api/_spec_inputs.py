@@ -129,12 +129,6 @@ def _freeze_records(
         if len(set(columns)) != len(columns):
             raise ValueError(f"Input {binding!r} has duplicate dataframe columns")
         _check_columns(binding, set(columns), required)
-    if isinstance(data, dict):
-        for key, row in data.items():
-            if not isinstance(row, Mapping):
-                raise ValueError(
-                    f"Input {binding!r} has an invalid record at key {key!r}"
-                )
 
     try:
         rows = read_records(data, strict_columns=True)
@@ -146,10 +140,6 @@ def _freeze_records(
     available: set[str] = set()
     frozen: list[dict[str, Any]] = []
     for index, row in enumerate(rows):
-        if not isinstance(row, Mapping):
-            raise ValueError(
-                f"Input {binding!r} record {index} must be a record mapping"
-            )
         if any(not isinstance(col, str) or not col.strip() for col in row):
             raise ValueError(
                 f"Input {binding!r} record {index} has an invalid column name"

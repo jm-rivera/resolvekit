@@ -171,10 +171,7 @@ class ResolveFlow:
         if on_context is not None:
             on_context(self._query_preparer.effective_context(typed_context))
         if self.uses_context(value, from_system):
-            checks = resolver._context_checks
-            checked = checks.warn_unmatchable(typed_context, value, deadline=deadline)
-            if checked and typed_context and typed_context.parent_ids:
-                checks.warn_parent_terms(typed_context.parent_ids)
+            resolver._context_checks.warn(typed_context, value, deadline=deadline)
         return self.resolve_row(
             value,
             normalized_domain=domains,
