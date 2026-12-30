@@ -246,6 +246,75 @@ def test_a_result_warns_only_about_matches_without_the_output(
         assert result.failures.to("code", fill_value="?")[:2] == ["?", "?"]
 
 
+def test_a_summary_counts_the_rows_that_nobody_asked_about_apart(
+    birds: Resolver,
+) -> None:
+    result = birds.bulk([*ROWS, "Coper Finch", True], on_error="null")
+    assert result.summary()._asdict() == {
+        "total": 11,
+        "resolved": 3,
+        "ambiguous": 1,
+        "no_match": 2,
+        "error": 1,
+        "blank": 3,
+        "ignored": 1,
+        "corrected": 1,
+    }
+    assert [row.query_text for row in result.failures] == ["Twin", "zzqq", "zzqq", None]
+    assert pickle.loads(pickle.dumps(result)).summary() == result.summary()
+    shown = repr(result)
+    assert "blank=3 ignored=1 corrected=1" in shown
+    assert "blank: 3 | ignored: 1 | corrected: 1" in result._repr_html_()
+    assert "blank" not in repr(birds.bulk(["Copper Finch"]))
+    assert "skip" not in birds.bulk(["skip", "zzqq"])._repr_html_()
+
+
+def test_unnest_says_how_each_row_was_matched(birds: Resolver) -> None:
+    rows = ["Copper Finch", "Coper Finch", "CF", "Twin", "Copper Sparrow", None]
+    tiers = ["exact_name", "fuzzy", "exact_code", None, None, None]
+    frame = birds.bulk(pl.Series(rows)).unnest()
+    assert frame["match_tier"].to_list() == tiers
+    corrected = [False, True, False, False, False, False]
+    assert frame["is_spelling_correction"].to_list() == corrected
+    records = birds.bulk(rows).unnest()
+    assert [row["is_spelling_correction"] for row in records] == corrected
+    labelled = birds.bulk(pd.Series(rows)).unnest()
+    assert labelled["match_tier"].isna().tolist() == [tier is None for tier in tiers]
+    assert labelled[labelled["is_spelling_correction"]].index.tolist() == [1]
+
+
+def test_the_warning_names_the_column(birds: Resolver) -> None:
+    label = "to='code' of column 'q' gives"
+    texts = ["zzqq", "Copper Finch"]
+    pandas, polars = pd.Series(texts, name="q"), pl.Series("q", texts)
+    frame = polars.to_frame()
+    name = pl.col("q")
+    expressions = [
+        name.resolvekit.resolve("code", resolver=birds),
+        name.resolvekit.resolve("code", resolver=birds).alias("other"),
+    ]
+    calls: list[Callable[[], Any]] = [
+        lambda: birds.bulk(pandas, to="code"),
+        lambda: birds.bulk(polars, to="code"),
+        *(lambda one=one: frame.lazy().select(one).collect() for one in expressions),
+    ]
+    for call in calls:
+        with pytest.warns(ResolvekitWarning) as caught:
+            call()
+        assert label in _message(caught)
+    context = {"country": pl.lit("FR")}
+    with pytest.warns(ResolvekitWarning, match="to='iso3' of column 'q' gives"):
+        frame.select(name.resolvekit.resolve("iso3", context=context))
+    renamed = name.alias("bird").resolvekit.resolve("code", resolver=birds)
+    with pytest.warns(ResolvekitWarning, match="of column 'bird' gives"):
+        frame.select(renamed)
+    with pytest.warns(ResolvekitWarning, match="to='code' of column 'q' gives"):
+        birds.bulk(pd.Series(["Indigo Wren"], name="q")).to("code")
+    for unnamed in (texts, pd.Series(texts), pl.Series(texts)):
+        with pytest.warns(ResolvekitWarning, match="^to='code' gives"):
+            birds.bulk(unnamed, to="code")
+
+
 def test_a_result_without_its_resolver_gives_no_column() -> None:
     def result() -> rk.BulkResult:
         with Resolver.from_records(BIRDS, name="name", cache=False) as resolver:
@@ -397,6 +466,8 @@ def test_unnest_has_its_columns_for_an_empty_column(birds: Resolver) -> None:
             birds.bulk(values=something).unnest().columns
         )
         assert len(frame) == 0
+        name = "is_spelling_correction"
+        assert frame[name].dtype == birds.bulk(something).unnest()[name].dtype
 
 
 def test_a_character_that_cannot_be_encoded_affects_only_its_row(

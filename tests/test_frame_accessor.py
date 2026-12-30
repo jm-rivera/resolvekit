@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import warnings
 from typing import Any
 
 import pandas as pd
@@ -96,6 +97,82 @@ def test_the_name_of_an_output_does_not_replace_a_column() -> None:
 def test_wrong_outputs_are_refused(frame: Any, to: Any, error: type[Exception]) -> None:
     with pytest.raises(error):
         frame.resolvekit.add_columns("country", to)
+
+
+MATCH_OUTPUTS = ("entity_id", "status", "score", "match_tier", "is_spelling_correction")
+
+
+def test_the_match_can_be_added_beside_the_outputs() -> None:
+    texts = ["France", "Congo", "Frnace", "Atlantis", None]
+    outputs = {"code": "iso3", **{name: name for name in MATCH_OUTPUTS}}
+    expected = {
+        "code": ["FRA", "COD", "FRA", "?", None],
+        "entity_id": ["country/FRA", "country/COD", "country/FRA", None, None],
+        "status": ["resolved", "ambiguous", "resolved", "no_match", "no_match"],
+        "match_tier": ["exact_name", "exact_name", "fuzzy", None, None],
+        "is_spelling_correction": [False, False, True, None, None],
+    }
+    options: Any = {"on_ambiguous": "best", "on_no_value": "raise", "fill_value": "?"}
+    for library in (pd, pl):
+        frame = library.DataFrame({"country": texts})
+        with pytest.warns(rk.ResolvekitWarning) as caught:
+            result = frame.resolvekit.add_columns("country", outputs, **options)
+        assert len(caught) == 1
+        assert "to='iso3' of column 'country' gives" in str(caught[0].message)
+        for name, values in expected.items():
+            column = result[name]
+            if library is pd:
+                column = column.astype(object).where(column.notna(), None)
+            assert list(column) == values
+        assert (result["score"] > 0.5).to_list()[:3] == [True] * 3
+        corrected = result["is_spelling_correction"]
+        rows = result[corrected] if library is pd else result.filter(corrected)
+        assert list(rows["country"]) == ["Frnace"]
+
+        # Every row has a status, so the warning names another column.
+        found = {"status": "status", "id": "entity_id"}
+        with pytest.warns(rk.ResolvekitWarning, match="to='entity_id' of column"):
+            frame.resolvekit.add_columns("country", found)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            missing = library.DataFrame({"country": ["Atlantis"]})
+            missing.resolvekit.add_columns("country", "status")
+            # The columns of an empty frame keep their types.
+            empty = result[:0][["country"]].resolvekit.add_columns("country", outputs)
+        for name in ("score", "is_spelling_correction"):
+            assert empty[name].dtype == result[name].dtype
+
+
+def test_only_columns_take_the_outputs_of_the_match(frame: Any) -> None:
+    for name in MATCH_OUTPUTS:
+        for call in (
+            lambda name=name: rk.bulk(["France"], to=name),
+            lambda name=name: rk.resolve("France", to=name),
+            lambda name=name: rk.bulk(["France"]).to(name),
+            lambda name=name: frame.resolvekit.add_columns(
+                "country", {"x": ["iso3", name]}
+            ),
+        ):
+            with pytest.raises(UnknownOutputError) as caught:
+                call()
+            assert "add_columns()" in (caught.value.hint or "")
+
+
+def test_loaded_data_comes_before_the_outputs_of_the_match() -> None:
+    with rk.Resolver.from_records(
+        [{"name": "Desk", "status": "sold", "score": 7}],
+        name="name",
+        codes=["status"],
+        attrs=["score"],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        assert resolver.resolve("Desk", to="status") == "sold"
+        for library in (pd, pl):
+            result = library.DataFrame({"q": ["Desk"]}).resolvekit.add_columns(
+                "q", {"status": "status", "score": "score"}, resolver=resolver
+            )
+            assert (result["status"][0], result["score"][0]) == ("sold", 7)
 
 
 def test_a_given_resolver_is_used() -> None:

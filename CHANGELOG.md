@@ -28,6 +28,14 @@
 
 **Added.** `add_columns()` on pandas and Polars DataFrames, as in `df.resolvekit.add_columns("country", {"code": "iso3", "label": "name"})`. It resolves the column once and returns the frame with a column for each output.
 
+**Added.** `add_columns()` takes `"entity_id"`, `"status"`, `"score"`, `"match_tier"` and `"is_spelling_correction"` as outputs, from the same resolution as the others. A code or attribute of that name in the loaded data comes first. `bulk(to=)` and `resolve(to=)` do not take them, and the hint of `UnknownOutputError` says where to read them.
+
+**Added.** `BulkResult.summary()` has three more counts at the end: `blank` for rows without text, `ignored` for texts that `Corrections` ignores, and `corrected` for resolved rows whose spelling was corrected. `ParseResult.summary()` has them too. A printed `BulkResult` shows those that are not zero. `BulkResult.unnest()` has two more columns at the end, `match_tier` and `is_spelling_correction`.
+
+**Changed behaviour.** `BulkResult.summary()` no longer counts rows without text and texts that `Corrections` ignores in `no_match`, and `BulkResult.failures` leaves them out, as the warning of `bulk(to=)` does. Code that unpacks the summary into five names has to take eight.
+
+**Changed.** The warning of `bulk(to=)` and `BulkResult.to()` gives the name of the column, as in `to='iso3' of column 'country'`. This holds for the accessors and `add_columns()` too. Input without a name keeps the old text.
+
 **Removed.** `bulk()` of the pandas accessor. `resolve()` takes the same arguments, and the error says so.
 
 **Fixed.** Type checkers know that `suggest()` returns `list[SuggestionResult]` and that `bulk()` without `to=` returns a `BulkResult`. An unknown argument of `Resolver.from_records()` is no longer reported as one of `from_datapacks()`. Errors name the argument that helps: `fill_value` for `not_found="UNKNOWN"`, `entity_type=` for `suggest(domain="geo.country")`, `groups(member=...)` for `related(relation="member_of")`, and `RESOLVEKIT_OFFLINE` when it stops a download. The Data Commons builder raises an error at once without an API key.

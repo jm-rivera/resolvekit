@@ -236,7 +236,7 @@ def register() -> None:
 
                 with warnings_at(site), _errors_for_polars():
                     result = resolver.bulk(
-                        values=values.to_list(),
+                        values=values,
                         to=to,
                         domain=domains,
                         context=batch_context,
@@ -251,7 +251,9 @@ def register() -> None:
                         timeout=timeout,
                     )
                 # Attributes and kept inputs can have any type.
-                result = [None if value is None else str(value) for value in result]
+                result = [
+                    None if value is None else str(value) for value in result.to_list()
+                ]
                 return pl.Series(values=result, dtype=pl.String)
 
             # Keep the whole input, including a multi-chunk column under
