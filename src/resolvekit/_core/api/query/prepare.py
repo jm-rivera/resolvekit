@@ -106,11 +106,13 @@ class QueryPreparer:
             return text
         within = unwrapped(text)
         if isinstance(self._runner, MultiPackRunner):
-            for form in dict.fromkeys((text, within, without_end_stop(within))):
+            forms = {text: plain, within: plain}
+            forms[without_end_stop(within)] = without_end_stop(plain)
+            for form, plain_form in forms.items():
                 # The search reads the same data next, and reports a failure.
                 with suppress(Exception):
-                    if form != plain and self._runner.stores_apart(
-                        form, plain, domains
+                    if form != plain_form and self._runner.stores_apart(
+                        form, plain_form, domains
                     ):
                         return form
         return plain

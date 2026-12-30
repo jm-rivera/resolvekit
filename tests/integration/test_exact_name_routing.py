@@ -734,13 +734,21 @@ def test_a_code_stored_with_a_mark_is_found_as_stored():
 @pytest.mark.parametrize("domain", ["custom", "geo"])
 def test_a_name_stored_with_quotation_marks_keeps_them(domain):
     with Resolver.from_records(
-        [{"id": "a", "name": '"Hope"'}, {"id": "b", "name": "Hope"}],
+        [
+            {"id": "a", "name": '"Hope"'},
+            {"id": "b", "name": "Hope"},
+            {"id": "c", "name": "Acme Co"},
+            {"id": "d", "name": "Acme Co."},
+        ],
         name="name",
         id="id",
         domain=domain,
         cache=False,
     ) as own:
         assert own.resolve('"Hope"').entity_id == f"{domain}/a"
+        plain = own.resolve("Acme Co.")
+        assert own.resolve('"Acme Co."').entity_id == plain.entity_id
+        assert own.resolve("\ufeffAcme Co.").entity_id == plain.entity_id
 
 
 @pytest.mark.parametrize("domain", ["custom", "org"])
