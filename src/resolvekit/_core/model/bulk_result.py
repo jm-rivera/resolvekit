@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import weakref
 from collections import Counter, defaultdict
-from collections.abc import Hashable, Iterator, Mapping, Sequence
+from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
 
@@ -28,6 +29,7 @@ from resolvekit._core.model.result import (
 from resolvekit._core.model.review_cells import (
     CANDIDATE_COLUMN,
     DATE,
+    IGNORE,
     is_question_column,
     question_cells,
     read_cells,
@@ -75,53 +77,137 @@ def _read_review(path: Path) -> CsvTable:
     )
 
 
-def _key(row: Mapping[str, str]) -> Hashable:
-    """Return what makes the question of a row distinct, as ``Corrections`` reads it.
+@dataclass(frozen=True)
+class _Asked:
+    """A row of the bulk result as the review file sees it."""
+
+    question: _Question
+    context: Mapping[str, object]
+    # What the file says of it, or None if it needs no decision.
+    cells: dict[str, str] | None
+    # The entities whose name or code is the text, although an answer ignores it.
+    ignored: frozenset[str]
+
+
+def _context(row: Mapping[str, str]) -> Mapping[str, object]:
+    """Return the context of a file row, as ``Corrections`` reads it.
 
     Raises:
         ValueError: If a cell of the context cannot be read.
     """
-    cells = {
-        name: cell.strip()
+    return read_cells(
+        {
+            name: cell.strip()
+            for name, cell in row.items()
+            if is_question_column(name) and cell.strip()
+        }
+    )
+
+
+def _by_file_row(
+    rows: Sequence[Mapping[str, str]], asked: Iterable[_Asked]
+) -> tuple[list[list[_Asked]], list[dict[str, str]]]:
+    """Give each file row the questions it settles, and return the rows to add.
+
+    A row with an answer settles the questions that have its text and at least its
+    context, unless another such row has more of it. A row without an answer settles
+    the same question, if no other row does.
+    """
+    contexts = [_context(row) for row in rows]
+    answered: defaultdict[str, list[int]] = defaultdict(list)
+    noted: defaultdict[Hashable, list[int]] = defaultdict(list)
+    for index, row in enumerate(rows):
+        if _choice(row):
+            answered[row["value"]].append(index)
+        else:
+            noted[row["value"], frozenset(contexts[index].items())].append(index)
+    settled: list[list[_Asked]] = [[] for _ in rows]
+    new: dict[Hashable, dict[str, str]] = {}
+    for one in asked:
+        text, cells = one.question
+        key = text, frozenset(read_cells(dict(cells)).items())
+        found = [
+            index
+            for index in answered.get(text, ())
+            if contexts[index].items() <= one.context.items()
+        ]
+        most = max((len(contexts[index]) for index in found), default=0)
+        found = [index for index in found if len(contexts[index]) == most]
+        for index in found or noted.get(key, ()):
+            settled[index].append(one)
+        if not found and key not in noted and one.cells and not one.ignored:
+            new.setdefault(key, one.cells)
+    return settled, list(new.values())
+
+
+def _choice(row: Mapping[str, str]) -> str:
+    return row.get("chosen", "").strip()
+
+
+def _news(row: Mapping[str, str], settled: Sequence[_Asked]) -> dict[str, str]:
+    """Return the cells to update in a file row that a person filled in.
+
+    An ``IGNORE`` is pointed out once for each entity: the file lists it from then on.
+    """
+    if not settled:
+        return {}
+    listed = {
+        cell
         for name, cell in row.items()
-        if is_question_column(name) and cell.strip()
+        if (column := CANDIDATE_COLUMN.fullmatch(name)) and column[1] == "id"
     }
-    return row["value"], frozenset(read_cells(cells).items())
+    updates = (one.cells for one in settled if one.cells and not one.ignored)
+    if _choice(row).upper() == IGNORE:
+        unlisted = (
+            one.cells for one in settled if one.cells and not one.ignored <= listed
+        )
+        if update := next(unlisted, None):
+            return update
+        # A resolver without the answers, or a context that leaves the owner of the
+        # text out, says nothing about an IGNORE that was looked at before.
+        return {} if row.get("status") else next(updates, {})
+    if update := next(updates, None):
+        return update
+    # The ID in the row is loaded and applies.
+    return {"match_reason": ""} if _choice(row) else {}
 
 
-def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
-    """Put the rows that a person filled in before the new ones."""
-    asked = [name for name in earlier.columns if is_question_column(name)]
-    asked = sorted({*asked, *filter(is_question_column, new.columns)})
-    written = [name for name in new.columns if name not in ("value", *asked)]
+def _with_filled_rows(
+    earlier: CsvTable, written: Sequence[str], asked: Iterable[_Asked]
+) -> CsvTable:
+    """Put the rows that a person filled in before the ones that need a decision.
+
+    *written* are the columns that ``to_review()`` writes for each question.
+    """
     added = [
         name
         for name in earlier.columns
-        if name not in ("value", *asked, *written)
+        if name not in ("value", *written)
+        and not is_question_column(name)
         and not CANDIDATE_COLUMN.fullmatch(name)
     ]
-    fresh = {_key(row): row for row in new.rows}
-    kept: list[dict[str, str]] = []
-    done = set()
-    for row in earlier.rows:
-        filled = {
-            name: row[name]
-            for name in ("chosen", "note", *added)
-            if row.get(name, "").strip()
-        }
-        if filled:
-            done.add(key := _key(row))
-            found = {
-                name: cell
-                for name, cell in fresh.get(key, {}).items()
-                if name in written
+    by_hand = ("chosen", "note", *added)
+    filled = [
+        row for row in earlier.rows if any(row.get(k, "").strip() for k in by_hand)
+    ]
+    settled, new = _by_file_row(filled, asked)
+    kept = []
+    for row, about in zip(filled, settled, strict=True):
+        update = _news(row, about)
+        if "status" in update:
+            update = {
+                **dict.fromkeys(filter(CANDIDATE_COLUMN.fullmatch, row), ""),
+                **update,
             }
-            kept.append({**row, **found, **filled})
-    columns = ["value", *asked, *written, *added]
+        found = {name: cell for name, cell in update.items() if name in written}
+        kept.append({**row, **found})
+    questions = sorted(
+        filter(is_question_column, {*earlier.columns, *chain.from_iterable(new)})
+    )
+    columns = ["value", *questions, *written, *added]
     return CsvTable(
         columns,
-        [{name: row.get(name, "") for name in columns} for row in kept]
-        + [row for key, row in fresh.items() if key not in done],
+        [{name: row.get(name, "") for name in columns} for row in (*kept, *new)],
         earlier.delimiter,
     )
 
@@ -134,6 +220,37 @@ def _is_certain(row: ResolutionResult, weakest: MatchTier | None) -> bool:
     if match.match_tier is MatchTier.SUGGESTED:
         return False
     return weakest is None or reaches_tier(match, weakest)
+
+
+def _ignored_owners(row: ResolutionResult, top_n: int) -> frozenset[str]:
+    """Return the entities with the text as a name or code, if an answer ignores it."""
+    if not row._is_overruled:
+        return frozenset()
+    exact = weakest_accepted("exact")
+    # The file remembers the entities by listing them, so others do not count.
+    first = row.candidates[:top_n]
+    return frozenset(c.entity_id for c in first if reaches_tier(c, exact))
+
+
+def _review_cells(
+    question: _Question, result: ResolutionResult, top_n: int
+) -> dict[str, str]:
+    """Return what the review file says of a result."""
+    tier = winning_match(result).match_tier if result.is_resolved else None
+    text, cells = question
+    row = {
+        "value": text,
+        **dict(cells),
+        "status": result.status.value,
+        "match_tier": tier.value if tier is not None else "",
+        "match_reason": _review_reason(result),
+    }
+    for k, candidate in enumerate(_review_candidates(result)[:top_n], start=1):
+        score = candidate.score
+        row[f"cand_{k}_id"] = candidate.entity_id
+        row[f"cand_{k}_name"] = candidate.canonical_name or ""
+        row[f"cand_{k}_score"] = f"{score:.4f}" if score is not None else ""
+    return row
 
 
 def _review_candidates(row: ResolutionResult) -> tuple[CandidateSummary, ...]:
@@ -445,8 +562,10 @@ class BulkResult:
             return pl.DataFrame(records, schema=schema)
         return [dict(record) for record in records]
 
-    def _questions(self) -> Iterator[tuple[_Question, ResolutionResult]]:
-        """Return each row that has an answer, with what it asked.
+    def _questions(
+        self,
+    ) -> Iterator[tuple[_Question, frozenset[tuple[str, str]], ResolutionResult]]:
+        """Return each row that has an answer, with what it asked and its cells.
 
         A date is part of the question only if another date gave another answer. The
         blocklist uses only the text.
@@ -470,7 +589,8 @@ class BulkResult:
             )
             asked.append((row, dated, undated))
         for row, dated, undated in asked:
-            yield (undated if len(outcomes[undated]) == 1 else dated), row
+            question = undated if len(outcomes[undated]) == 1 else dated
+            yield question, dated[1], row
 
     def to_review(
         self,
@@ -491,8 +611,9 @@ class BulkResult:
 
         If *path* is a review file already, rows with a choice, a note or text in a
         column that a person added stay. When one of them still needs a decision,
-        only its status and candidates are updated. Rows that nobody filled in are
-        replaced. The file has the header even when no value needs a decision.
+        only its status, reason and candidates are updated. So are those of an
+        ``IGNORE`` whose text has become a stored name or code. Rows that nobody filled
+        in are replaced. The file has the header even when no value needs a decision.
 
         The columns are:
 
@@ -503,8 +624,10 @@ class BulkResult:
         - ``status`` and ``match_tier``: the result. ``match_tier`` is empty if there
           is no match.
         - ``match_reason``: ``capability_rejected`` with the reasons, if a capability
-          rejected the text, or ``filtered_by_constraint``, if the filters of the call
-          left no match.
+          rejected the text, ``filtered_by_constraint``, if the filters of the call
+          left no match, ``capability_unknown_entity``, if the loaded data does not
+          have the entity of an answer, or ``capability_conflict``, if an answer
+          disagrees with a stored name or code.
         - ``cand_1_id``, ``cand_1_name``, ``cand_1_score`` and so on: the candidates.
           For a resolved row the first is the current match, so copy ``cand_1_id``
           to ``chosen`` to accept it.
@@ -512,7 +635,8 @@ class BulkResult:
 
         Args:
             path: Review file to create or update, as UTF-8 with a byte order mark.
-            top_n: Number of candidates to write.
+            top_n: Number of candidates to write. With 0, a stored name that the file
+                ignores is not pointed out.
             min_tier: Weakest kind of match that needs no review, as in ``resolve``.
                 ``"exact"`` (default) accepts codes, names and the answers that a
                 capability gave with ``match()``. ``"acronym"`` adds acronym matches
@@ -529,33 +653,23 @@ class BulkResult:
         earlier = _read_review(path)
         weakest = weakest_accepted(min_tier)
 
-        rows: dict[_Question, dict[str, str]] = {}
-        for question, result in self._questions():
-            if question in rows or result._is_overruled or _is_certain(result, weakest):
+        asked: dict[Hashable, _Asked] = {}
+        for question, given, result in self._questions():
+            if (question, given) in asked:
                 continue
-            tier = winning_match(result).match_tier if result.is_resolved else None
-            text, cells = question
-            row = {
-                "value": text,
-                **dict(cells),
-                "status": result.status.value,
-                "match_tier": tier.value if tier is not None else "",
-                "match_reason": _review_reason(result),
-            }
-            for k, candidate in enumerate(_review_candidates(result)[:top_n], start=1):
-                score = candidate.score
-                row[f"cand_{k}_id"] = candidate.entity_id
-                row[f"cand_{k}_name"] = candidate.canonical_name or ""
-                row[f"cand_{k}_score"] = f"{score:.4f}" if score is not None else ""
-            rows[question] = row
+            ignored = _ignored_owners(result, top_n)
+            settled = result._is_overruled and not ignored
+            cells = None
+            if not settled and not _is_certain(result, weakest):
+                cells = _review_cells(question, result, top_n)
+            context = read_cells(dict(given))
+            asked[question, given] = _Asked(question, context, cells, ignored)
 
-        columns = ["value", *sorted({name for _, cells in rows for name, _ in cells})]
-        columns += ["status", "match_tier", "match_reason"]
+        columns = ["status", "match_tier", "match_reason"]
         for k in range(1, top_n + 1):
             columns += [f"cand_{k}_id", f"cand_{k}_name", f"cand_{k}_score"]
         columns += ["chosen", "note"]
-        table = CsvTable(columns, list(rows.values()), ",")
-        write_csv_table(path, _with_filled_rows(earlier, table))
+        write_csv_table(path, _with_filled_rows(earlier, columns, asked.values()))
 
     if not TYPE_CHECKING:
         # Hidden from type checkers, which would accept every name because of it.
@@ -697,9 +811,14 @@ class BulkResult:
 
 
 def _review_reason(result: ResolutionResult) -> str:
-    """Say what excluded a match, or return an empty string."""
-    if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
-        return ReasonCode.FILTERED_BY_CONSTRAINT.value
+    """Say what kept a match out or in doubt, or return an empty string."""
+    for reason in (
+        ReasonCode.FILTERED_BY_CONSTRAINT,
+        ReasonCode.CAPABILITY_UNKNOWN_ENTITY,
+        ReasonCode.CAPABILITY_CONFLICT,
+    ):
+        if reason in result.reasons:
+            return reason.value
     if ReasonCode.CAPABILITY_REJECTED not in result.reasons:
         return ""
     answers = result._capability_answers

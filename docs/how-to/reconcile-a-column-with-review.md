@@ -110,7 +110,16 @@ Write the undecided values of the next extract to the same file:
 resolver.bulk(new_country_column).to_review("review.csv")
 ```
 
-Rows with a choice, a note, or text in a column that you added stay, and new values are added below them. Rows that nobody filled in are replaced. A resolver reads the file when it opens, so open a new one after the file changes. If the path holds a CSV without the columns `value` and `chosen`, `to_review` raises `ValueError` and leaves the file as it is.
+Rows with a choice, a note, or text in a column that you added stay, and new values are added below them. Rows that nobody filled in are replaced.
+
+`match_reason` points out the answers that newer data makes doubtful:
+
+- `capability_unknown_entity`: the loaded data does not have the ID in `chosen`. Such a file opens only with `strict=False`.
+- `capability_rejected` beside `IGNORE`, followed by your note if there is one: the value has become a stored name or code, and `cand_1_id` is its entity. Write that ID in `chosen`, or empty `match_reason` to keep `IGNORE`. The value is not pointed out again while the file lists that entity as a candidate. A code asked with `from_system` is not checked.
+
+A row is checked if its `value` is written exactly as in the data. Once the ID in `chosen` applies, `match_reason` becomes empty.
+
+A resolver reads the file when it opens, so open a new one after the file changes. If the path holds a CSV without the columns `value` and `chosen`, `to_review` raises `ValueError` and leaves the file as it is.
 
 ## Give one text different answers
 
@@ -185,7 +194,7 @@ resolver.bulk(country).summary().ambiguous   # 0
 
 ## Troubleshooting
 
-**`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error gives the row and the nearest ID of the first ten, for example `country/COG` for the code `COG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match.
+**`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error gives the row and the nearest ID of the first ten, for example `country/COG` for the code `COG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match, and `to_review` gives it the `match_reason` `capability_unknown_entity`.
 
 **`ValueError` from `from_csv`** names the row. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV. It also drops the zeros at the start of a code, so `004` becomes `4`. Import such a column as text.
 
