@@ -70,6 +70,22 @@ def test_saved_recipe_with_a_capability_of_your_own_opens():
         assert resolver.resolve_id("code KEN") == "country/KEN"
 
 
+def test_saved_recipe_with_dates_opens():
+    saved = (SAVED / "recipe_with_dates.json").read_bytes()
+    recipe = ResolverSpec.model_validate_json(saved)
+    first = {"key": "17", "name": "Copper Finch", "start": None, "end": "2019-01-01"}
+    later = {"key": "18", "name": "Tern Tools", "start": "2019-01-01", "end": None}
+    inputs = {"companies": [first], "additions": [later]}
+    with Resolver.from_spec(recipe, inputs=inputs) as resolver:
+        for day, valid in {"2018-12-31": first, "2019-01-01": later}.items():
+            for row in (first, later):
+                found = resolver.resolve(row["name"], context={"as_of": day})
+                assert found.is_resolved is (row is valid)
+    del first["end"]
+    with pytest.raises(ValueError, match="missing column 'end'"):
+        Resolver.from_spec(recipe, inputs=inputs)
+
+
 def test_saved_bundle_and_dataset_reproduce_the_saved_report(tmp_path):
     baseline = Report.model_validate_json((SAVED / "report.json").read_bytes())
     baseline.assert_passed()

@@ -158,6 +158,8 @@ class _RecordOptions(TypedDict):
     codes: list[str] | dict[str, str] | None
     attrs: list[str] | Literal["rest"] | None
     entity_type: Column | EntityType | None
+    valid_from: str | None
+    valid_until: str | None
     domain: str
     namespace: str | None
     cache: bool
@@ -180,6 +182,8 @@ class RecordSource(_NamedInput):
     entity_type: Annotated[Column | EntityType, Field(discriminator="type")] | None = (
         None
     )
+    valid_from: NonBlankText | None = None
+    valid_until: NonBlankText | None = None
     domain: _Namespace = "custom"
     namespace: _Namespace | None = None
     cache: bool = Field(default=True, strict=True)
@@ -196,6 +200,8 @@ class RecordSource(_NamedInput):
             codes: Items[str] | dict[str, str] | None = None,
             attrs: Items[str] | Literal["rest"] | None = None,
             entity_type: Column | EntityType | None = None,
+            valid_from: str | None = None,
+            valid_until: str | None = None,
             domain: str = "custom",
             namespace: str | None = None,
             cache: bool = True,
@@ -216,6 +222,8 @@ class RecordSource(_NamedInput):
             "codes": _copy_codes(self.codes),
             "attrs": list(self.attrs) if isinstance(self.attrs, tuple) else self.attrs,
             "entity_type": self.entity_type,
+            "valid_from": self.valid_from,
+            "valid_until": self.valid_until,
             "domain": self.domain,
             "namespace": self.namespace,
             "cache": self.cache,
@@ -228,6 +236,8 @@ class _OverlayOptions(TypedDict):
     add_codes: list[str] | dict[str, str] | None
     add_aliases: str | list[str] | None
     add_attrs: list[str] | Literal["rest"] | None
+    valid_from: str | None
+    valid_until: str | None
     on_miss: Literal["mint", "skip", "error"]
     namespace: str | None
     cache: bool
@@ -246,6 +256,8 @@ class Overlay(_NamedInput):
     add_codes: _OptionalColumns | _ColumnMap | None = None
     add_aliases: NonBlankText | OrderedText | None = None
     add_attrs: Literal["rest"] | OrderedText | None = None
+    valid_from: NonBlankText | None = None
+    valid_until: NonBlankText | None = None
     on_miss: Literal["mint", "skip", "error"] = "skip"
     namespace: _Namespace | None = None
     cache: bool = Field(default=True, strict=True)
@@ -261,6 +273,8 @@ class Overlay(_NamedInput):
             add_codes: Items[str] | dict[str, str] | None = None,
             add_aliases: str | Items[str] | None = None,
             add_attrs: Items[str] | Literal["rest"] | None = None,
+            valid_from: str | None = None,
+            valid_until: str | None = None,
             on_miss: Literal["mint", "skip", "error"] = "skip",
             namespace: str | None = None,
             cache: bool = True,
@@ -284,6 +298,8 @@ class Overlay(_NamedInput):
             "add_attrs": list(self.add_attrs)
             if isinstance(self.add_attrs, tuple)
             else self.add_attrs,
+            "valid_from": self.valid_from,
+            "valid_until": self.valid_until,
             "on_miss": self.on_miss,
             "namespace": self.namespace,
             "cache": self.cache,

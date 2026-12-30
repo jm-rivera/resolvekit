@@ -31,7 +31,10 @@ def coerce_as_of(value: date | str | None) -> date | None:
     if isinstance(value, datetime):
         if value != value:  # noqa: PLR0124 - pandas.NaT is a datetime
             raise ValueError(f"as_of={value!r} is not a date")
-        return value.date()
+        try:
+            return value.date()
+        except NotImplementedError as e:  # pandas, for a year that Python lacks.
+            raise ValueError(f"as_of={value!r} is not a date") from e
     if value is None or isinstance(value, date):
         return value
     if isinstance(value, (str, Real)) and not isinstance(value, bool):

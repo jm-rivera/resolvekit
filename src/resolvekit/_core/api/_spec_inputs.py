@@ -83,9 +83,11 @@ def _required_columns(declaration: RecordSource | Overlay) -> tuple[str, ...]:
                 if isinstance(declaration.entity_type, Column)
                 else None
             ),
+            *_columns(declaration.valid_from),
+            *_columns(declaration.valid_until),
         )
     # As in augment(), ``columns`` renames roles and listed codes. A code mapping
-    # and add_attrs already name their columns.
+    # and the arguments of attributes and dates already name their columns.
     renames = declaration.columns or {}
     add_codes = declaration.add_codes
     renamed = (*declaration.link_on, *_columns(declaration.add_aliases))
@@ -96,6 +98,8 @@ def _required_columns(declaration: RecordSource | Overlay) -> tuple[str, ...]:
         *(renames[role] for role in ("name", "id") if role in renames),
         *(_code_columns(add_codes) if isinstance(add_codes, dict) else ()),
         *_columns(declaration.add_attrs if declaration.add_attrs != "rest" else None),
+        *_columns(declaration.valid_from),
+        *_columns(declaration.valid_until),
     )
 
 

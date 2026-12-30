@@ -67,6 +67,8 @@ def prepare_standalone_pack(
     codes: list[str] | dict[str, str] | None,
     attrs: list[str] | Literal["rest"] | None,
     entity_type: str | Column | EntityType | None,
+    valid_from: str | None,
+    valid_until: str | None,
     cache: bool,
 ) -> ByodBuildOutcome:
     """Build a standalone (base) BYOD pack from user-supplied records.
@@ -86,6 +88,8 @@ def prepare_standalone_pack(
         codes: Code columns (list or dict form).
         attrs: Attribute columns or ``"rest"`` to keep all unlisted.
         entity_type: Column name or literal to stamp on all entities.
+        valid_from: Column of the first day on which a record holds.
+        valid_until: Column of the first day on which it no longer holds.
         cache: Cache the built pack on disk.
 
     Returns:
@@ -136,7 +140,17 @@ def prepare_standalone_pack(
     type_column = entity_type.name if isinstance(entity_type, Column) else None
     listed_attrs = None if attrs == "rest" else attrs
     records = read_records(
-        data, columns=named_columns(name, id, aliases, codes, listed_attrs, type_column)
+        data,
+        columns=named_columns(
+            name,
+            id,
+            aliases,
+            codes,
+            listed_attrs,
+            type_column,
+            valid_from,
+            valid_until,
+        ),
     )
     missing_ids = missing_declared_ids(records, id) if id is not None else []
     if missing_ids:
@@ -187,6 +201,8 @@ def prepare_standalone_pack(
         entity_type=entity_type,
         entity_type_is_literal=entity_type_is_literal,
         known_systems=record_rules_for(domain).code_columns,
+        valid_from=valid_from,
+        valid_until=valid_until,
     )
 
     return build_byod_pack(
@@ -261,6 +277,8 @@ def prepare_augment_pack(
     add_codes: list[str] | dict[str, str] | None,
     add_aliases: str | list[str] | None,
     add_attrs: list[str] | Literal["rest"] | None,
+    valid_from: str | None,
+    valid_until: str | None,
     on_miss: Literal["mint", "skip", "error"],
     namespace: str | None,
     cache: bool,
@@ -350,7 +368,14 @@ def prepare_augment_pack(
     records = read_records(
         data,
         columns=named_columns(
-            columns, "name", link_on, add_aliases, add_codes, listed_attrs
+            columns,
+            "name",
+            link_on,
+            add_aliases,
+            add_codes,
+            listed_attrs,
+            valid_from,
+            valid_until,
         ),
     )
     schema = RecordSchema.resolve(
@@ -364,6 +389,8 @@ def prepare_augment_pack(
         columns=columns,
         link_on=link_on,
         creates=on_miss == "mint",
+        valid_from=valid_from,
+        valid_until=valid_until,
     )
     outcome = build_byod_pack(
         records=records,
@@ -387,6 +414,12 @@ def prepare_augment_pack(
             link_on=link_on,
             outcome=outcome,
         )
+        if outcome.unused_dates:
+            warn_user(
+                f"{table}: {outcome.unused_dates} of {len(records)} rows have dates "
+                "and link to a loaded entity, which keeps its own dates. valid_from "
+                "and valid_until apply to new entities only"
+            )
     return AugmentPrep(
         outcome=outcome,
         base_packs=base_packs,

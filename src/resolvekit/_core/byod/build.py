@@ -23,7 +23,12 @@ from resolvekit._core.byod.cache import (
     read_cached_tally,
     write_cache_manifest,
 )
-from resolvekit._core.byod.intake import ByodRecord, RecordSchema, normalize_records
+from resolvekit._core.byod.intake import (
+    ByodRecord,
+    Period,
+    RecordSchema,
+    normalize_records,
+)
 from resolvekit._core.datapack import (
     ByodOverlayMetadata,
     DataPackLoader,
@@ -80,20 +85,27 @@ def _lost_values(
 ) -> Iterator[RecordProblem]:
     """Report the rows of one new entity with values that would not be stored.
 
-    An entity has the name of its first row, the aliases of all, and one value for
-    each code system and attribute. A looked-up code counts only in a system for
-    which no row gives an output code.
+    An entity has the name of its first row, the aliases of all, the dates of the first
+    row with dates, and one value for each code system and attribute. A looked-up code
+    counts only in a system for which no row gives an output code.
     """
     first = rows[0]
     stored = set(first.forms).union(*(row.aliases for row in rows))
     given = set().union(*(row.record.codes for row in rows))
     kept: dict[tuple[str, str], tuple[object, object, int]] = {}
+    dated = next(((p, row.row) for row in rows if (p := row.record.period)), None)
     for row in rows:
         lost = []
         if row.named and row.forms and stored.isdisjoint(row.forms):
             lost.append(
                 f"the name {row.record.canonical_name!r} (record {first.row} has "
                 f"{first.record.canonical_name!r}, so put it in an alias column)"
+            )
+        period = row.record.period
+        if period and dated and period != dated[0]:
+            lost.append(
+                f"the dates {_period_text(period)!r} (record {dated[1]} has "
+                f"{_period_text(dated[0])!r})"
             )
         codes = row.record.codes | {
             system: value
@@ -126,6 +138,13 @@ def _lost_values(
             )
 
 
+def _period_text(period: Period) -> str:
+    start, end = period
+    return " ".join(
+        text for text in (start and f"from {start}", end and f"until {end}") if text
+    )
+
+
 def _listed(values: Sequence[str]) -> str:
     listed = ", ".join(values[:_LISTED_VALUES])
     if (left := len(values) - _LISTED_VALUES) > 0:
@@ -149,6 +168,7 @@ class ByodBuildOutcome(NamedTuple):
         skipped: Unlinked rows silently dropped (``on_miss="skip"``).
         ambiguous: Rows with >1 base match (always skipped).
         errors: One message for each skipped and ambiguous row.
+        unused_dates: Linked rows with dates, which the entity does not take.
     """
 
     pack_dir: Path
@@ -158,6 +178,7 @@ class ByodBuildOutcome(NamedTuple):
     skipped: int
     ambiguous: int
     errors: list[str]
+    unused_dates: int
     verified_pack: LoadedDataPack | None = None
 
 
@@ -337,8 +358,15 @@ def build_byod_pack(
             shutil.rmtree(build_dir, ignore_errors=True)
 
 
-def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
-    return tally.linked, tally.minted, tally.skipped, tally.ambiguous, tally.errors
+def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str], int]:
+    return (
+        tally.linked,
+        tally.minted,
+        tally.skipped,
+        tally.ambiguous,
+        tally.errors,
+        tally.unused_dates,
+    )
 
 
 def _run_build(
@@ -377,6 +405,7 @@ def _run_build(
         minted = 0
         skipped = 0
         ambiguous = 0
+        unused_dates = 0
         errors: list[str] = []
         problems: list[RecordProblem] = []
         created: dict[str, list[_CreatingRow]] = {}
@@ -454,10 +483,13 @@ def _run_build(
             ]
 
             # A row's name stands in for a name only on a minted entity. A linked
-            # row keeps the base entity's name and type.
+            # row keeps the base entity's name, type and dates.
+            valid_from, valid_until = record.period or (None, None)
             try:
                 result = builder.link_and_add(
                     codes=record.codes,
+                    valid_from=valid_from,
+                    valid_until=valid_until,
                     names=names or None,
                     attrs=record.attrs or None,
                     link_keys=resolved_link_on,
@@ -482,6 +514,7 @@ def _run_build(
 
             if result.action == "link":
                 linked += 1
+                unused_dates += record.period is not None
             elif result.action == "mint":
                 minted += 1
                 assert result.entity_id is not None
@@ -568,4 +601,5 @@ def _run_build(
         skipped=skipped,
         ambiguous=ambiguous,
         errors=errors,
+        unused_dates=unused_dates,
     )

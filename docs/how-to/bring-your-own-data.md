@@ -88,6 +88,8 @@ a misspelt name is found only if its first four letters are right.
 | `aliases` | Column or list of columns holding extra resolvable aliases | No |
 | `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them) | No |
 | `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity. Defaults to `domain`, also for a row with a blank cell in the column. A blank string raises `ValueError` | No |
+| `valid_from` | Column of the first day on which a record is valid. See [Records with dates](#records-with-dates) | No |
+| `valid_until` | Column of the first day on which a record is no longer valid | No |
 | `domain` | Name of the domain; `custom` if omitted | No |
 | `namespace` | Override the entity-ID prefix (defaults to `domain`) | No |
 
@@ -103,6 +105,42 @@ resolvekit's own data.
 
 Standalone builds reserve explicit IDs before assigning sequential IDs. For
 example, if any row supplies ID `0`, the first row without an ID receives `1`.
+
+### Records with dates
+
+`valid_from` and `valid_until` name the columns with the dates of each record. A lookup
+with `as_of` in its context then finds only the records that are valid on that day.
+`valid_until` is the first day on which a record is no longer valid. Here one ministry
+ends on 31 December 2018 and another starts on 1 January 2019, so both cells hold
+`2019-01-01`:
+
+```
+custom/M1
+custom/M2
+ambiguous
+2019-01-01
+```
+
+```python
+with Resolver.from_records(
+    [{"id": "M1", "ministry": "Ministry of Trade", "start": None, "end": "2019-01-01"},
+     {"id": "M2", "ministry": "Ministry of Trade", "start": "2019-01-01", "end": None}],
+    name="ministry", id="id", valid_from="start", valid_until="end",
+) as ministries:
+    print(ministries.resolve_id("Ministry of Trade", context={"as_of": "2018-12-31"}))
+    print(ministries.resolve_id("Ministry of Trade", context={"as_of": "2019-01-01"}))
+    print(ministries.resolve("Ministry of Trade").status)
+    print(ministries.entity("custom/M2").valid_from)
+```
+
+Without `as_of` the dates have no effect. For a table with a date in each row, pass the
+column to `bulk()`, as in `context={"as_of": df["date"]}`.
+
+A cell takes a `date`, a `datetime`, a `numpy.datetime64` or an ISO string, as `as_of`
+does. A blank cell is no limit. A year, a month, other text, or a `valid_until` that is
+not after `valid_from` is listed in `RecordsError`. If no record of a domain with the
+generic rules has a date, `as_of` raises
+[`UnknownContextKeyError`](../reference/api.md#unknowncontextkeyerror) there.
 
 ### Records that cannot be used
 
@@ -283,6 +321,7 @@ to the same entity.
 | `add_codes` | Code columns to write, as a list or a `{"system": "column"}` dict |
 | `add_aliases` | Alias columns. Each cell can contain one alias or a list of aliases |
 | `add_attrs` | Columns to attach as attributes on matched entities |
+| `valid_from`, `valid_until` | Columns with the [dates](#records-with-dates) of new entities. A row that links to a loaded entity does not change its dates |
 | `on_miss` | What to do when a row doesn't match: `"skip"` (default), `"mint"` (create a new entity), or `"error"` |
 | `return_report` | If `True`, returns an `AugmentResult` instead of the resolver directly |
 
@@ -309,7 +348,7 @@ print("\n".join(report.errors))
 
 If the loaded data corrects misspelt names, those that `augment` added are corrected too.
 
-`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases` or `add_attrs`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, which names its columns itself. A code or attribute that a [built-in output](#column-mapping) would hide also raises `ValueError`.
+`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases`, `add_attrs`, `valid_from` or `valid_until`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, `valid_from` and `valid_until`, which name their columns themselves. A code or attribute that a [built-in output](#column-mapping) would hide also raises `ValueError`.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse
@@ -334,8 +373,13 @@ the target's visible canonical name and type. Repeated links combine aliases
 and disjoint attributes. The first value for an attribute and the last value
 for a code system take precedence within one build. Rows that create one entity,
 because they have the same ID, must agree: `augment` raises
-[`RecordsError`](../reference/api.md#recordserror) if a name, a code or an
-attribute of one row would be lost.
+[`RecordsError`](../reference/api.md#recordserror) if a name, a code, an
+attribute or the dates of one row would be lost. A row without dates takes those of the
+others.
+
+The dates of a row apply only if it creates an entity. If it links to a loaded entity,
+that entity keeps its own dates, and `augment` warns with the number of such rows. The
+name and codes that the row adds have no dates of their own.
 
 Use `columns={"sku": "previous_sku"}` with `link_on=["sku"]` and
 `add_codes={"sku": "new_sku"}` to match on one column and add a code from

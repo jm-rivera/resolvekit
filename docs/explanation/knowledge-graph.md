@@ -87,6 +87,8 @@ r.resolve("South Sudan", context=ResolutionContext(as_of=date(2020, 1, 1))).enti
 
 Without `as_of`, the filter is a no-op — all entities are candidates regardless of temporal validity.
 
+Records of your own have such a window if you name the columns that hold it, with [`valid_from=` and `valid_until=`](../how-to/bring-your-own-data.md#records-with-dates).
+
 With `as_of` on or after the day an organization closed, its `succeeded_by` edge replaces it with the successor. The Overseas Private Investment Corporation (OPIC) gave way to the International Development Finance Corporation on 20 December 2019:
 
 ```python

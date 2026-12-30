@@ -505,6 +505,13 @@ class Constraint(ABC):
         """
         return None
 
+    def _applies_to(self, store: EntityStore) -> bool:
+        """Whether *store* can hold records that this constraint tells apart.
+
+        Runners ask once, when they open, and leave out a constraint that does not.
+        """
+        return True
+
     def _accepts_parent(self, parent_id: str) -> bool:
         """Whether this constraint can use a parent that no loaded module describes."""
         return False

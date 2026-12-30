@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "input": "companies",
+      "type": "records",
+      "name": "name",
+      "id": "key",
+      "aliases": null,
+      "codes": null,
+      "attrs": null,
+      "entity_type": null,
+      "valid_from": "start",
+      "valid_until": "end",
+      "domain": "custom",
+      "namespace": null,
+      "cache": false
+    }
+  ],
+  "overlays": [
+    {
+      "input": "additions",
+      "link_on": [
+        "name"
+      ],
+      "columns": {
+        "id": "key"
+      },
+      "add_codes": null,
+      "add_aliases": null,
+      "add_attrs": null,
+      "valid_from": "start",
+      "valid_until": "end",
+      "on_miss": "mint",
+      "namespace": null,
+      "cache": false
+    }
+  ],
+  "trace": false,
+  "max_query_length": 1000,
+  "cache_size": 1024,
+  "default_timeout": null,
+  "warm": false
+}

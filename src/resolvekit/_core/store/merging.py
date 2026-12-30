@@ -17,7 +17,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
 from itertools import batched, islice
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, TypeVar, override
 
 from resolvekit._core.merge import EntityMerger
 from resolvekit._core.model import EntityRecord, RelationRecord
@@ -543,6 +543,17 @@ class MergingCompositeStore(EntityStore):
         for i, store in enumerate(self._stores):
             codes.update(store.codes_by_id(self._visible_in(i, entity_ids), system))
         return codes
+
+    @override
+    def _validity_periods(self) -> Iterable[tuple[str, date | None, date | None]]:
+        # Merged as EntityMerger does, without reading the records.
+        periods: dict[str, tuple[date | None, date | None]] = {}
+        for i, store in enumerate(self._stores):
+            for eid, start, end in store._validity_periods():
+                if not self._is_overlay_blocked(i, eid):
+                    earlier = periods.get(eid, (None, None))
+                    periods[eid] = (start or earlier[0], end or earlier[1])
+        return [(eid, start, end) for eid, (start, end) in periods.items()]
 
     def _visible_in(self, store_index: int, entity_ids: set[str]) -> set[str]:
         return {

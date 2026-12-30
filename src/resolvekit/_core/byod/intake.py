@@ -19,13 +19,14 @@ from collections.abc import Callable, Iterable, Mapping, Sequence, Sized
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
-from functools import cached_property
+from functools import cached_property, partial
 from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Literal, TextIO, cast
 
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
+from resolvekit._core.util.dates import coerce_as_of
 from resolvekit._core.util.decision_csv import SEPARATORS, refuse_other_encodings
 from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
 
@@ -33,6 +34,10 @@ from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
 #: duck-typed DataFrames (pandas/polars) are passed as ``Any``; they are
 #: dispatched via ``hasattr`` checks, never via type imports.
 ByodData = Any
+
+#: The first day of a record, and the first day on which it no longer holds, as ISO
+#: dates. None is no limit.
+type Period = tuple[str | None, str | None]
 
 
 @dataclass
@@ -50,6 +55,7 @@ class ByodRecord:
     attrs: dict[str, str | int | float | bool]
     entity_type: str | None
     lookup_codes: dict[str, str | Literal[False]] | None = None
+    period: Period | None = None
 
 
 _DOMAIN_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]*")
@@ -162,6 +168,24 @@ def _cell_text(column: str, value: object) -> str:
         f"column {column!r} must contain a value that can be written as text, "
         f"got {found}"
     )
+
+
+def _cell_day(column: str, value: Any, *, after: date | None = None) -> date:
+    """Read a non-empty cell as ``as_of`` is read. The day must follow *after*."""
+    try:
+        day = coerce_as_of(value)
+    except (TypeError, ValueError):
+        day = None
+    if day is None:
+        raise ValueError(
+            f"column {column!r} must contain a day, such as '2019-01-31', got {value!r}"
+        )
+    if after is not None and day <= after:
+        raise ValueError(
+            f"column {column!r} must contain a day after {after}, on which the record "
+            f"starts to hold, got {day}"
+        )
+    return day
 
 
 def _stored[T](
@@ -455,6 +479,8 @@ class RecordSchema:
             stored then counts as empty.
         names_required: False when, besides, rows link by codes alone. A name that
             cannot be stored then counts as empty.
+        valid_from: Column of the first day on which a record holds, or None.
+        valid_until: Column of the first day on which it no longer holds, or None.
     """
 
     id: str | None
@@ -467,6 +493,8 @@ class RecordSchema:
     lookup_codes: dict[str, str] | None = None
     ids_required: bool = True
     names_required: bool = True
+    valid_from: str | None = None
+    valid_until: str | None = None
 
     @classmethod
     def resolve(
@@ -486,6 +514,8 @@ class RecordSchema:
         lookup_codes: dict[str, str] | None = None,
         explicit_links: frozenset[str] | None = None,
         creates: bool = True,
+        valid_from: str | None = None,
+        valid_until: str | None = None,
     ) -> RecordSchema:
         """Resolve a ``RecordSchema`` from user-supplied role arguments.
 
@@ -521,6 +551,8 @@ class RecordSchema:
                 when *codes* is omitted.
             creates: Whether a row can create an entity, which needs a name and an
                 ID that can be stored.
+            valid_from: Column of the first day on which a record holds.
+            valid_until: Column of the first day on which it no longer holds.
 
         Returns:
             A frozen ``RecordSchema`` instance.
@@ -582,6 +614,12 @@ class RecordSchema:
                 f"attribute column {missing_attr!r} not found in records. "
                 f"Available columns: {sorted(avail, key=str)}"
             )
+        for role, column in (("valid_from", valid_from), ("valid_until", valid_until)):
+            if column is not None and avail and column not in avail:
+                raise ValueError(
+                    f"{role} column {column!r} not found in records. "
+                    f"Available columns: {sorted(avail, key=str)}"
+                )
         if link_on is not None:
             for role, cols in (
                 ("id", [] if id is None else [id]),
@@ -687,6 +725,8 @@ class RecordSchema:
             ),
             ids_required=creates,
             names_required=creates or "name" in (link_on or ()),
+            valid_from=valid_from,
+            valid_until=valid_until,
         )
         schema._check_output_names(avail, link_on=link_on or [])
         return schema
@@ -759,6 +799,7 @@ class RecordSchema:
             assigned.add(self.id)
         if self.entity_type is not None and not self.entity_type_is_literal:
             assigned.add(self.entity_type)
+        assigned.update(filter(None, (self.valid_from, self.valid_until)))
         return frozenset(assigned)
 
     def output_names(self, rows: Iterable[dict[str, Any]]) -> tuple[str, ...]:
@@ -842,6 +883,28 @@ class RecordSchema:
                 )
                 break
         return seed, canonical_name
+
+    def _period(
+        self, row: dict[str, Any], faults: list[tuple[str, str]] | None
+    ) -> Period | None:
+        """Return the days between which *row* holds, or None if it gives neither."""
+        start: date | None = None
+        end: date | None = None
+        if self.valid_from is not None:
+            val = row.get(self.valid_from)
+            if not is_missing_record_value(val):
+                start = _stored(_cell_day, self.valid_from, val, faults)
+        if self.valid_until is not None:
+            val = row.get(self.valid_until)
+            if not is_missing_record_value(val):
+                read_end = partial(_cell_day, after=start)
+                end = _stored(read_end, self.valid_until, val, faults)
+        if start is None and end is None:
+            return None
+        return (
+            None if start is None else start.isoformat(),
+            None if end is None else end.isoformat(),
+        )
 
     def gives_name(self, row: dict[str, Any]) -> bool:
         """Return whether *row*, which links to an entity, has a name of its own.
@@ -956,6 +1019,7 @@ class RecordSchema:
             attrs=attrs,
             entity_type=entity_type,
             lookup_codes=lookup_values,
+            period=self._period(row, faults),
         )
 
 
