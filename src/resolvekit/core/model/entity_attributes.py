@@ -176,8 +176,8 @@ def hidden_outputs(
 
     :func:`read_output` reads a fixed output first, so a stored code or attribute
     of the same name is hidden, unless the output is read from it or gives way to it.
-    ``numeric`` is refused as a code, because ``entity(numeric=...)`` and
-    ``context=`` read the ISO numeric code.
+    ``numeric`` is refused as a code, because ``EntityRecord.numeric`` reads the ISO
+    numeric code.
     """
     hidden = {
         name

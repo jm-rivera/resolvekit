@@ -13,6 +13,7 @@ import json
 import math
 import re
 import sys
+from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, time
@@ -161,6 +162,11 @@ def _attribute_value(column: str, value: object) -> str | int | float | bool | N
     )
 
 
+def _as_text(column: object) -> str:
+    """Return a column name as it is stored. An enum of strings gives its value."""
+    return str.__str__(column) if isinstance(column, str) else str(column)
+
+
 def missing_declared_ids(
     rows: list[dict[str, Any]], column: str
 ) -> list[RecordProblem]:
@@ -222,6 +228,7 @@ def read_records(
 
     Raises:
         ValueError: For an unsupported file extension or a malformed file path.
+        RecordsError: If a CSV row has more cells than the header.
     """
     # Duck-typed DataFrames — check iter_rows first because polars DataFrames
     # expose BOTH iter_rows and to_dict (the latter taking no arguments in polars).
@@ -247,6 +254,25 @@ def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return row
 
 
+def _check_row_lengths(rows: list[dict[Any, Any]], header: Sequence[str]) -> None:
+    """Refuse CSV rows with more cells than the header, and drop blank extra cells.
+
+    ``csv.DictReader`` keeps the extra cells of a row under the key None. An unquoted
+    comma in a value makes one, and moves the cells after it to the wrong columns.
+    """
+    problems = []
+    for index, row in enumerate(rows):
+        extra = row.pop(None, ())
+        if any(cell.strip() for cell in extra):
+            message = (
+                f"the row has {len(header) + len(extra)} cells and the header has "
+                f"{len(header)}. A value that holds a comma needs quotation marks"
+            )
+            problems.append(RecordProblem(index, None, "invalid_value", message))
+    if problems:
+        raise RecordsError(problems)
+
+
 def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
     """Read a CSV, JSON, or JSONL file into a list of row dicts."""
     suffix = path.suffix.lower()
@@ -254,11 +280,12 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     if suffix == ".csv":
         with path.open(newline="", encoding="utf-8") as fh:
             reader = csv.DictReader(fh)
-            if strict_columns:
-                header = reader.fieldnames or ()
-                if len(header) != len(set(header)):
-                    raise ValueError("CSV file contains duplicate column names")
-            return list(reader)
+            header = reader.fieldnames or ()
+            if strict_columns and len(header) != len(set(header)):
+                raise ValueError("CSV file contains duplicate column names")
+            rows = list(reader)
+        _check_row_lengths(rows, header)
+        return rows
 
     hook = _unique_fields if strict_columns else None
 
@@ -381,7 +408,7 @@ class RecordSchema:
         Raises:
             ValueError: When *name* is missing, a declared column is absent from the
                 records, or a code system or attribute has the name of a built-in
-                output that would hide it.
+                output, or of a code read from another column, that would hide it.
         """
         if not name:
             raise ValueError("'name' is required and must name at least one column")
@@ -565,36 +592,47 @@ class RecordSchema:
         attributes = (
             available - self._assigned_columns if rest else set(self._listed_attrs)
         )
+        texts = Counter(map(_as_text, attributes))
+        if same := [column for column in attributes if texts[_as_text(column)] > 1]:
+            raise ValueError(
+                f"attribute columns {sorted(same, key=repr)!r} have the same name"
+            )
         # An attribute that repeats a stored code, or the only link column, has the
         # value that to= returns. With several link columns, a row can link by another.
         codes = dict(self.codes)
         if len(link_on) == 1:
             codes = (self.lookup_codes or {}) | codes
-        repeated = {system for system, column in codes.items() if system == column}
+        repeated = {name for name, column in codes.items() if name == _as_text(column)}
         repeated.difference_update(hidden_outputs(codes=repeated))
-        names = {name for name in attributes - repeated if isinstance(name, str)}
-        hidden = hidden_outputs(attributes=names)
+        names = texts.keys() - repeated
+        # A code comes before an attribute of the same name.
+        elsewhere = {
+            system
+            for system, column in {**(self.lookup_codes or {}), **self.codes}.items()
+            if system != _as_text(column)
+        }
+        hidden = sorted({*hidden_outputs(attributes=names), *names & elsewhere})
         if not rest:
             problems += [
                 f"attribute column {column!r}: "
                 + (
                     "rename it in the data, or leave it out of the attributes"
-                    if hidden_outputs(codes=[column]) or column in codes
+                    if hidden_outputs(codes=[column])
+                    or column in codes.keys() | elsewhere
                     else "declare it as a code"
                 )
                 for column in hidden
             ]
         if problems:
             raise ValueError(
-                "to= would return a built-in output for these names. "
-                + "; ".join(problems)
+                "to= would return another value for these names. " + "; ".join(problems)
             )
         if rest and hidden:
             from resolvekit.core.byod.prepare import warn_user
 
             warn_user(
-                f"the columns {hidden!r} have the names of built-in outputs, which "
-                "to= returns. The columns are loaded as attributes. Rename them in "
+                f"the columns {hidden!r} have the names of built-in outputs or codes, "
+                "which to= returns. The columns are loaded as attributes. Rename them in "
                 "the data to read them with to="
             )
 
@@ -615,12 +653,16 @@ class RecordSchema:
         names = {*self.codes, *self._listed_attrs}
         if self.attrs == "rest":
             names.update(set().union(*rows) - self._assigned_columns)
-        return tuple(sorted(name for name in names if isinstance(name, str)))
+        return tuple(sorted(map(_as_text, names)))
 
     @cached_property
     def _listed_attrs(self) -> tuple[str, ...]:
         """Explicit attribute columns in output order."""
-        return () if self.attrs == "rest" else tuple(sorted(self.attrs or ()))
+        return (
+            ()
+            if self.attrs == "rest"
+            else tuple(sorted(self.attrs or (), key=_as_text))
+        )
 
     @cached_property
     def _seed_column(self) -> str:
@@ -638,7 +680,11 @@ class RecordSchema:
 
     def _attribute_columns(self, row: dict[str, Any]) -> Sequence[str]:
         if self.attrs == "rest":
-            return sorted(row.keys() - self._assigned_columns)
+            columns = row.keys() - self._assigned_columns
+            try:
+                return sorted(columns)
+            except TypeError:  # Names of several types. Sorting by a key is slower.
+                return sorted(columns, key=_as_text)
         return self._listed_attrs
 
     def attribute_faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
@@ -757,7 +803,7 @@ class RecordSchema:
                         # The linker distinguishes a malformed key from an absent key.
                         lookup_values[system] = False
 
-        # attrs
+        # attrs. A dataframe can have numbers for column names, which are stored as text.
         attrs: dict[str, str | int | float | bool] = {}
         for col in self._attribute_columns(row):
             val: Any = get(col)
@@ -768,12 +814,12 @@ class RecordSchema:
                 or kind is int
                 or kind is bool
             ):
-                attrs[col] = val
+                attrs[col if type(col) is str else _as_text(col)] = val
             elif (
                 not is_missing_record_value(val)
                 and (value := _attribute_value(col, val)) is not None
             ):
-                attrs[col] = value
+                attrs[_as_text(col)] = value
 
         # entity_type
         entity_type: str | None = None

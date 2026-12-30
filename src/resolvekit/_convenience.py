@@ -18,7 +18,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from resolvekit._lazy import load_core
-from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit.core.arguments import (
+    REMOVED_BULK_ARGUMENTS,
+    refuse_arguments,
+    refuse_code_arguments,
+)
 from resolvekit.core.config import UNSET
 from resolvekit.core.config import configure as _configure_core
 
@@ -482,42 +486,29 @@ def snap(
     )
 
 
+@refuse_code_arguments
 def entity(
-    text_or_id: str | None = None,
+    text_or_id: _LookupText | None,
     *,
-    alpha_2: str | None = None,
-    alpha_3: str | None = None,
-    numeric: str | None = None,
-    iso2: str | None = None,
-    iso3: str | None = None,
-    dcid: str | None = None,
     domain: str | list[str] | None = None,
-    **code_kwargs: str,
+    from_system: str | None = None,
 ) -> EntityRecord | None:
     """Look up a fully hydrated entity by text, ID, or code.
 
     Delegates to :meth:`Resolver.entity` with the active resolver.
 
+    Args:
+        text_or_id: Entity text, ID or code. ``None`` and blank text match nothing.
+        domain: Optional domain filter.
+        from_system: Match only this exact code system, such as ``"iso2"``.
+
     Returns:
         :class:`~resolvekit.EntityRecord` if found, ``None`` otherwise.
 
     Raises:
-        ValueError: If more than one code-system kwarg is provided, or both
-            ``text_or_id`` and a code-system kwarg.
-        UnknownCodeSystemError: If no loaded pack has the code system of the
-            kwarg.
+        UnknownCodeSystemError: If no loaded pack has ``from_system``.
     """
-    return _get_default().entity(
-        text_or_id,
-        alpha_2=alpha_2,
-        alpha_3=alpha_3,
-        numeric=numeric,
-        iso2=iso2,
-        iso3=iso3,
-        dcid=dcid,
-        domain=domain,
-        **code_kwargs,
-    )
+    return _get_default().entity(text_or_id, domain=domain, from_system=from_system)
 
 
 def group(
