@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -24,6 +25,7 @@ from resolvekit._core.byod.intake import (
     read_records,
     validate_namespace,
 )
+from resolvekit._core.errors import RecordsError
 
 
 class TestValidateNamespace:
@@ -149,6 +151,74 @@ class TestReadRecordsJSONL:
         rows = read_records(jsonl_file)
         assert len(rows) == 2
 
+    def test_jsonl_keeps_line_separators_in_a_string(self, tmp_path: Path):
+        path = tmp_path / "data.jsonl"
+        path.write_text('{"name": "Aland", "note": "a\u2028b"}\n', encoding="utf-8")
+
+        assert read_records(path) == [{"name": "Aland", "note": "a\u2028b"}]
+
+    def test_jsonl_names_the_line_that_is_not_json(self, tmp_path: Path):
+        path = tmp_path / "data.jsonl"
+        path.write_text('{"name": "Aland"}\n\n{"name": \n', encoding="utf-8")
+
+        with pytest.raises(json.JSONDecodeError) as error:
+            read_records(path)
+
+        assert (error.value.lineno, error.value.colno) == (3, 9)
+
+    def test_jsonl_ignores_blanks_around_a_line(self, tmp_path: Path):
+        path = tmp_path / "data.jsonl"
+        path.write_text('\x1e{"name": "Aland"}\u00a0\n', encoding="utf-8")
+
+        assert read_records(path) == [{"name": "Aland"}]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("data.csv", "name\nAland\n"),
+        ("data.json", '[{"name": "Aland"}]'),
+        ("data.jsonl", '{"name": "Aland"}\n'),
+    ],
+)
+def test_a_byte_order_mark_is_not_data(tmp_path: Path, name: str, text: str):
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8-sig")
+
+    assert read_records(path) == [{"name": "Aland"}]
+
+
+class TestReadRecordsRowsThatAreNotMappings:
+    @pytest.mark.parametrize(
+        "data",
+        [
+            [{"name": "Aland"}, None, "Bland"],
+            [{"name": "Aland"}, SimpleNamespace(keys=list), "Bland"],
+            {"a": {}, "b": None, "c": "Bland"},
+        ],
+    )
+    def test_every_such_row_is_reported(self, data):
+        with pytest.raises(RecordsError) as error:
+            read_records(data)
+
+        assert [(p.row, p.code) for p in error.value.problems] == [
+            (1, "invalid_value"),
+            (2, "invalid_value"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [("data.json", '[{"name": "Aland"}, 5]'), ("data.jsonl", '{"name": "A"}\n5\n')],
+    )
+    def test_such_a_row_in_a_file_is_reported(self, tmp_path: Path, name, text):
+        path = tmp_path / name
+        path.write_text(text, encoding="utf-8")
+
+        with pytest.raises(RecordsError) as error:
+            read_records(path)
+
+        assert [p.row for p in error.value.problems] == [1]
+
 
 class TestReadRecordsBadExtension:
     def test_unsupported_extension_raises(self, tmp_path: Path):
@@ -171,6 +241,14 @@ class TestReadRecordsPandas:
         rows = read_records(df)
         assert len(rows) == 1
         assert rows[0]["name"] == "France"
+
+    def test_a_series_is_a_record(self):
+        pd = pytest.importorskip("pandas")
+        frame = pd.DataFrame({"name": ["Aland", "Bland"]})
+
+        rows = read_records([row for _, row in frame.iterrows()])
+
+        assert rows == [{"name": "Aland"}, {"name": "Bland"}]
 
     def test_pandas_nan_preserved(self):
         pd = pytest.importorskip("pandas")

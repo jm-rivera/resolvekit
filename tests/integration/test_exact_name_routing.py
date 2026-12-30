@@ -19,6 +19,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit.errors import ResolutionError
+from resolvekit.evals import Ambiguous, Case, Dataset, QualityError, Resolved
 from resolvekit.specs import EntityType
 
 _COUNTRIES = Path(str(files("resolvekit"))) / "_data" / "geo" / "countries"
@@ -256,6 +257,45 @@ def test_shared_name_lists_every_owner(bundled, text, owners):
     result = bundled.resolve(text)
     assert result.is_ambiguous
     assert owners <= {c.entity_id for c in result.candidates}
+
+
+def test_a_similar_country_does_not_beat_places_that_share_a_name():
+    """One letter away, two letters away, and the start of the country's name."""
+    names = ("Lagos", "Corea-del-Norte", "Philippine")
+    rows = [
+        {"id": f"{name}-{kind}", "name": name, "kind": kind}
+        for name in names
+        for kind in ("geo.city", "geo.admin2")
+    ]
+    with (
+        Resolver.from_records(
+            rows,
+            domain="geo",
+            name="name",
+            id="id",
+            entity_type="kind",
+            cache=False,
+            warm=False,
+        ) as places,
+        Resolver.from_datapacks(
+            datapack_paths=[_COUNTRIES, places._selection.bases[0].load_path],
+            warm=False,
+        ) as resolver,
+    ):
+        for name in names:
+            for text in (name, name.upper()):
+                result = resolver.resolve(text)
+                assert {c.entity_id for c in result.candidates} == {
+                    f"geo/{name}-geo.city",
+                    f"geo/{name}-geo.admin2",
+                }
+        assert resolver.resolve_id("Moldva") == "country/MDA"
+
+        # The dropped country does not count as a candidate that was cut off.
+        laos = Resolved(pack_id="geo", entity_id="country/LAO")
+        case = Case("Lagos", expected=Ambiguous(includes=[laos]))
+        with pytest.raises(QualityError):
+            Dataset(cases=[case]).evaluate(resolver).assert_passed()
 
 
 def test_corrected_country_ranks_below_the_orgs_named_so(bundled):

@@ -8,13 +8,14 @@ This module owns the first step of the BYOD pipeline:
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import math
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence, Sized
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
@@ -101,6 +102,10 @@ def is_missing_record_value(value: object) -> bool:
     # numbers skip the much slower ABC check.
     if cls is float or cls is int or cls is bool or isinstance(value, Real):
         return bool(value != value)  # noqa: PLR0124 - NaN without narrowing
+    if isinstance(value, Decimal):
+        return value.is_nan()
+    if cls.__module__ == "numpy" and cls.__name__ == "datetime64":
+        return bool(value != value)  # noqa: PLR0124 - NaT without importing numpy
     return cls.__module__.startswith("pandas.") and cls.__name__ in {
         "NAType",
         "NaTType",
@@ -129,8 +134,6 @@ def _from_numpy(value: Any) -> Any:
         return value
     if isinstance(value, numpy.bool_):
         return bool(value)
-    if numpy.isnat(value):
-        return None
     item = value.item()
     if not isinstance(item, date):
         # Units finer than microseconds, the pandas default, unwrap to integers.
@@ -139,14 +142,12 @@ def _from_numpy(value: Any) -> Any:
     return item if isinstance(item, date) else str(value)
 
 
-def _attribute_value(column: str, value: object) -> str | int | float | bool | None:
-    """Convert a non-empty cell to a storable scalar, or None for a null scalar."""
+def _attribute_value(column: str, value: object) -> str | int | float | bool:
+    """Convert a non-empty cell to a storable scalar."""
     if isinstance(value, (str, bool)):
         return value
     if type(value) is not float and isinstance(value, Integral):
         return int(value)
-    if isinstance(value, Decimal) and value.is_nan():
-        return None
     if isinstance(value, (float, Real, Decimal)):
         number = float(value)
         if math.isfinite(number):
@@ -154,12 +155,56 @@ def _attribute_value(column: str, value: object) -> str | int | float | bool | N
     scalar = _from_numpy(value)
     if isinstance(scalar, (date, time)):
         return scalar.isoformat()
-    if scalar is None or isinstance(scalar, (str, bool)):
+    if isinstance(scalar, (str, bool)):
         return scalar
     raise ValueError(
         f"attribute column {column!r} must contain a finite scalar value, "
         f"got {type(value).__name__}"
     )
+
+
+def _cell_text(column: str, value: object) -> str:
+    """Convert a non-empty ID, name, alias, code or type to text.
+
+    A dataframe column of whole numbers becomes floats once a value is missing, so
+    ``250.0`` reads as ``"250"``.
+    """
+    if isinstance(value, (str, bool)) or type(value) is int:
+        return str(value)
+    found = type(value).__name__
+    if isinstance(value, (Real, Decimal)):
+        if value not in (math.inf, -math.inf):
+            # numpy counts a duration as an integer, but it is no number.
+            with contextlib.suppress(TypeError):
+                return coerce_lookup_input(value) or str(value)
+            return str(value)
+        found = str(value)
+    elif not (
+        isinstance(value, Sized)  # A container or bytes.
+        or type(value).__str__ is object.__str__
+    ):
+        return str(value)
+    raise ValueError(
+        f"column {column!r} must contain a value that can be written as text, "
+        f"got {found}"
+    )
+
+
+def _stored[T](
+    convert: Callable[[str, Any], T],
+    column: str,
+    value: object,
+    faults: list[tuple[str, str]] | None,
+) -> T | None:
+    """Convert a cell. Add a value that cannot be stored to *faults*, or raise."""
+    try:
+        return convert(column, value)
+    except ValueError as exc:
+        if faults is None:
+            raise
+        if column not in dict(faults):
+            faults.append((column, str(exc)))
+        return None
 
 
 def _as_text(column: object) -> str:
@@ -188,14 +233,30 @@ def missing_declared_ids(
 # ---------------------------------------------------------------------------
 
 
+def _record_rows(rows: Iterable[Any]) -> list[dict[str, Any]]:
+    """Return the rows, and refuse those that do not map column names to values."""
+    records: list[dict[str, Any]] = []
+    problems = []
+    for index, row in enumerate(rows):
+        if isinstance(row, (dict, Mapping)):
+            records.append(cast("dict[str, Any]", row))
+        elif hasattr(row, "keys") and hasattr(row, "__getitem__"):
+            # As dict() does, read a pandas Series or a sqlite3.Row by its keys.
+            records.append(dict(row))
+        else:
+            message = (
+                f"expected a dict of column names and values, got {type(row).__name__}"
+            )
+            problems.append(RecordProblem(index, None, "invalid_value", message))
+    if problems:
+        raise RecordsError(problems)
+    return records
+
+
 def _dict_to_rows(mapping: dict) -> list[dict[str, Any]]:
     """Expand a ``{key: record}`` dict into a row list, injecting ``__id__``."""
-    rows: list[dict[str, Any]] = []
-    for key, record in mapping.items():
-        row = dict(record)
-        row["__id__"] = key
-        rows.append(row)
-    return rows
+    rows = _record_rows(mapping.values())
+    return [{**row, "__id__": key} for key, row in zip(mapping, rows, strict=True)]
 
 
 def read_records(
@@ -227,8 +288,9 @@ def read_records(
         A ``list`` of plain ``dict[str, Any]`` row objects.
 
     Raises:
-        ValueError: For an unsupported file extension or a malformed file path.
-        RecordsError: If a CSV row has more cells than the header.
+        ValueError: For an unsupported file extension or a malformed file.
+        RecordsError: If a row is not a mapping, or a CSV row has more cells than
+            the header.
     """
     # Duck-typed DataFrames — check iter_rows first because polars DataFrames
     # expose BOTH iter_rows and to_dict (the latter taking no arguments in polars).
@@ -239,7 +301,7 @@ def read_records(
         return data.to_dict("records")  # type: ignore[union-attr]
 
     if isinstance(data, list):
-        return cast("list[dict[str, Any]]", list(data))
+        return _record_rows(data)
 
     if isinstance(data, dict):
         return _dict_to_rows(data)
@@ -276,9 +338,11 @@ def _check_row_lengths(rows: list[dict[Any, Any]], header: Sequence[str]) -> Non
 def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
     """Read a CSV, JSON, or JSONL file into a list of row dicts."""
     suffix = path.suffix.lower()
+    # Excel starts a "CSV UTF-8" file with a byte order mark.
+    encoding = "utf-8-sig"
 
     if suffix == ".csv":
-        with path.open(newline="", encoding="utf-8") as fh:
+        with path.open(newline="", encoding=encoding) as fh:
             reader = csv.DictReader(fh)
             header = reader.fieldnames or ()
             if strict_columns and len(header) != len(set(header)):
@@ -290,9 +354,9 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     hook = _unique_fields if strict_columns else None
 
     if suffix == ".json":
-        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=hook)
+        raw = json.loads(path.read_text(encoding=encoding), object_pairs_hook=hook)
         if isinstance(raw, list):
-            return raw
+            return _record_rows(raw)
         if isinstance(raw, dict):
             return _dict_to_rows(raw)
         raise ValueError(
@@ -300,11 +364,19 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
         )
 
     if suffix == ".jsonl":
-        return [
-            json.loads(stripped, object_pairs_hook=hook)
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if (stripped := line.strip())
-        ]
+        rows = []
+        # str.splitlines() also splits at characters that a JSON string may hold.
+        for index, line in enumerate(path.read_text(encoding=encoding).split("\n")):
+            if not (stripped := line.strip()):
+                continue
+            try:
+                rows.append(json.loads(stripped, object_pairs_hook=hook))
+            except json.JSONDecodeError as exc:
+                # The empty lines give the error the line number in the file.
+                raise json.JSONDecodeError(
+                    exc.msg, "\n" * index + line, index + line.index(stripped) + exc.pos
+                ) from None
+        return _record_rows(rows)
 
     raise ValueError(
         f"Unsupported file extension {suffix!r}. Supported: .csv, .json, .jsonl"
@@ -340,6 +412,10 @@ class RecordSchema:
         entity_type: Column name (``entity_type_is_literal=False``) or a literal
             string to stamp on every entity (``entity_type_is_literal=True``).
         entity_type_is_literal: True when ``entity_type`` is a fixed string.
+        ids_required: False when no row creates an entity. An ID that cannot be
+            stored then counts as empty.
+        names_required: False when, besides, rows link by codes alone. A name that
+            cannot be stored then counts as empty.
     """
 
     id: str | None
@@ -350,6 +426,8 @@ class RecordSchema:
     entity_type: str | None
     entity_type_is_literal: bool
     lookup_codes: dict[str, str] | None = None
+    ids_required: bool = True
+    names_required: bool = True
 
     @classmethod
     def resolve(
@@ -368,6 +446,7 @@ class RecordSchema:
         link_on: list[str] | None = None,
         lookup_codes: dict[str, str] | None = None,
         explicit_links: frozenset[str] | None = None,
+        creates: bool = True,
     ) -> RecordSchema:
         """Resolve a ``RecordSchema`` from user-supplied role arguments.
 
@@ -401,6 +480,8 @@ class RecordSchema:
                 role resolution.
             known_systems: System names used as inference hints for code columns
                 when *codes* is omitted.
+            creates: Whether a row can create an entity, which needs a name and an
+                ID that can be stored.
 
         Returns:
             A frozen ``RecordSchema`` instance.
@@ -574,6 +655,8 @@ class RecordSchema:
             lookup_codes=(
                 dict(sorted(lookup_codes.items())) if lookup_codes is not None else None
             ),
+            ids_required=creates,
+            names_required=creates or "name" in (link_on or ()),
         )
         schema._check_output_names(avail, link_on=link_on or [])
         return schema
@@ -687,27 +770,24 @@ class RecordSchema:
                 return sorted(columns, key=_as_text)
         return self._listed_attrs
 
-    def attribute_faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
-        """Give the column and the fault of each attribute that cannot be stored."""
-        for column in dict.fromkeys(self._attribute_columns(row)):
-            value = row.get(column)
-            if is_missing_record_value(value):
-                continue
-            try:
-                _attribute_value(column, value)
-            except ValueError as exc:
-                yield column, str(exc)
-
-    def identity(self, row: dict[str, Any]) -> tuple[str | None, str | None]:
+    def _identity(
+        self, row: dict[str, Any], faults: list[tuple[str, str]] | None
+    ) -> tuple[str | None, str | None]:
         """Return the entity ID and the name that *row* gives, or None for each."""
         get = row.get
+        unused: list[tuple[str, str]] = []
 
         seed: str | None = None
         val = get(self._seed_column)
         if type(val) is str and val.strip():
             seed = val
         elif not is_missing_record_value(val):
-            seed = str(val)
+            seed = _stored(
+                _cell_text,
+                self._seed_column,
+                val,
+                faults if self.ids_required else unused,
+            )
 
         # canonical name — first non-empty name column wins
         canonical_name: str | None = None
@@ -726,7 +806,9 @@ class RecordSchema:
                     None,
                 )
             if not is_missing_record_value(val):
-                canonical_name = str(val)
+                canonical_name = _stored(
+                    _cell_text, col, val, faults if self.names_required else unused
+                )
                 break
         return seed, canonical_name
 
@@ -742,7 +824,9 @@ class RecordSchema:
             for value in _cell_values(row.get(column))
         )
 
-    def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
+    def row_to_record(
+        self, row: dict[str, Any], *, faults: list[tuple[str, str]] | None = None
+    ) -> ByodRecord:
         """Convert one raw row dict into a ``ByodRecord``.
 
         Empty cells (None, NaN, empty/whitespace strings) are treated as absent
@@ -750,15 +834,20 @@ class RecordSchema:
 
         Args:
             row: A single row dict from ``read_records``.
+            faults: Receives the column and the fault of each value that cannot be
+                stored, which the record then lacks. Without it, the first raises.
 
         Returns:
             A ``ByodRecord`` ready for the builder.
+
+        Raises:
+            ValueError: If a value cannot be stored and *faults* is None.
         """
         # This runs for every cell, cache hits included. In each role a non-blank
         # exact ``str`` is stored unchanged, and so is an ordinary number in attrs.
         # Every other value, subclasses included, goes through the helpers.
         get = row.get
-        seed, canonical_name = self.identity(row)
+        seed, canonical_name = self._identity(row, faults)
 
         # Alias columns accept a scalar or a list of aliases.
         aliases: list[str] = []
@@ -767,11 +856,13 @@ class RecordSchema:
             if type(val) is str and val.strip():
                 aliases.append(val)
                 continue
-            aliases.extend(
-                str(value)
-                for value in _cell_values(val)
-                if not is_missing_record_value(value)
-            )
+            for value in _cell_values(val):
+                if type(value) is str and value.strip():
+                    aliases.append(value)
+                elif not is_missing_record_value(value) and (
+                    (alias := _stored(_cell_text, col, value, faults)) is not None
+                ):
+                    aliases.append(alias)
 
         # codes
         codes: dict[str, str] = {}
@@ -779,15 +870,10 @@ class RecordSchema:
             val = get(col)
             if type(val) is str and val.strip():
                 codes[system] = val
-            elif not is_missing_record_value(val):
-                # Float columns are common after a dataframe acquires missing
-                # values. Match numeric lookup semantics and preserve literal text.
-                if isinstance(val, Real) and not isinstance(val, bool):
-                    value = coerce_lookup_input(val)
-                    if value is not None:
-                        codes[system] = value
-                else:
-                    codes[system] = str(val)
+            elif not is_missing_record_value(val) and (
+                (code := _stored(_cell_text, col, val, faults)) is not None
+            ):
+                codes[system] = code
         lookup_values: dict[str, str | Literal[False]] | None = None
         if self.lookup_codes is not None:
             lookup_values = {}
@@ -817,7 +903,7 @@ class RecordSchema:
                 attrs[col if type(col) is str else _as_text(col)] = val
             elif (
                 not is_missing_record_value(val)
-                and (value := _attribute_value(col, val)) is not None
+                and (value := _stored(_attribute_value, col, val, faults)) is not None
             ):
                 attrs[_as_text(col)] = value
 
@@ -831,7 +917,7 @@ class RecordSchema:
                 if type(val) is str and val.strip():
                     entity_type = val
                 elif not is_missing_record_value(val):
-                    entity_type = str(val)
+                    entity_type = _stored(_cell_text, self.entity_type, val, faults)
 
         return ByodRecord(
             entity_id_seed=seed,
@@ -868,30 +954,22 @@ def normalize_records(
     problems: list[RecordProblem] = []
     first_rows: dict[str, int] = {}
     for index, row in enumerate(rows):
-        usable = True
-        try:
-            record = schema.row_to_record(row)
-        except ValueError as exc:
-            faults = list(schema.attribute_faults(row))
-            if not faults:  # The ID, a name or a code cannot be read.
-                problems.append(RecordProblem(index, None, "invalid_value", str(exc)))
-                continue
+        faults: list[tuple[str, str]] = []
+        record = schema.row_to_record(row, faults=faults)
+        usable = not faults
+        if faults:
             problems.extend(
                 RecordProblem(index, column, "invalid_value", message)
                 for column, message in faults
             )
-            usable = False
-            try:
-                seed, name = schema.identity(row)
-            except ValueError as error:
-                problems.append(RecordProblem(index, None, "invalid_value", str(error)))
-                continue
-        else:
+        if usable:
             records.append(record)
-            seed, name = record.entity_id_seed, record.canonical_name
         if not all_new:
             continue
-        if name is None:
+        seed = record.entity_id_seed
+        if record.canonical_name is None and not any(
+            column in schema.names for column, _ in faults
+        ):
             problems.append(_empty_name(index, schema.names))
             usable = False
         if seed is None:

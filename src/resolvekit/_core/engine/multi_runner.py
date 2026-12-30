@@ -34,6 +34,7 @@ from resolvekit._core.engine.tier_utils import (
     match_tier_rank,
     truncation_blocks_decision,
 )
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import NullTraceSink, TraceSink
 from resolvekit._core.explain.events import EventType, TraceEvent
 from resolvekit._core.explain.helpers import (
@@ -248,6 +249,22 @@ class MultiPackRunner:
     def _pack_definition(self, pack_id: str) -> DomainPack | None:
         return self._packs.get(pack_id)
 
+    def _with_retired_parents(self, context: ResolutionContext) -> ResolutionContext:
+        """Return the context with the current ID of each parent and its retired ones.
+
+        The user's own data can link to a parent by an ID that is now retired. The
+        caller keeps the context as it was given, which is what results, review files
+        and capabilities show.
+        """
+        retired = self._view.retired
+        parents: dict[str, None] = {}
+        for parent in context.parent_ids or ():
+            current = retired.replacement_of(parent) or parent
+            parents.update(dict.fromkeys((current, *retired.former_ids(current))))
+        if parents.keys() == set(context.parent_ids or ()):
+            return context
+        return context.model_copy(update={"parent_ids": [*parents]})
+
     def _accepts_parent(self, parent_id: str) -> bool:
         """Whether a constraint of a loaded pack can use *parent_id* without a record."""
         return any(
@@ -372,6 +389,7 @@ class MultiPackRunner:
         deadline: float | None,
         trace: TraceSink | None = None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
+        context = self._with_retired_parents(context)
         candidates = [
             runner
             for pack_id, runner in sorted(self._runners.items())
@@ -484,6 +502,7 @@ class MultiPackRunner:
         trace = trace_sink if trace_sink is not None else self._trace
         tracing = trace_enabled(trace)
         try:
+            context = self._with_retired_parents(context)
             if _names_in is not None:
                 target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
@@ -662,6 +681,8 @@ class MultiPackRunner:
             details._set_pack_normalizations(tuple(pack_normalizations))
             return details
 
+        except ResolverClosedError:
+            raise
         except Exception as e:
             emit_pipeline_error(trace, e)
             return PipelineResult(
@@ -802,6 +823,8 @@ class MultiPackRunner:
             )
         except NormalizationError:
             return False
+        except ResolverClosedError:
+            raise
         except Exception:
             return True  # The pack's own pipeline reports the failing store.
 
@@ -886,6 +909,7 @@ class MultiPackRunner:
         deadline: float | None = None,
     ) -> StoredText:
         """Return the owners that the selected exact matching finds for a row."""
+        context = self._with_retired_parents(context)
         found = []
         for pack_id in sorted(self.packs_in_scope(query, context)):
             try:
@@ -995,6 +1019,7 @@ class MultiPackRunner:
         Raises:
             TimeoutError: If a filter has to start after *deadline*.
         """
+        context = self._with_retired_parents(context)
         by_pack: dict[str, list[str]] = {}
         for pack_id, entity_id in found:
             by_pack.setdefault(pack_id, []).append(entity_id)
@@ -1014,6 +1039,7 @@ class MultiPackRunner:
         self, query: Query, context: ResolutionContext, packs: Iterable[str]
     ) -> frozenset[str]:
         """Return every ID of these packs that ``retain_in_scope`` keeps."""
+        context = self._with_retired_parents(context)
         found: frozenset[str] = frozenset()
         for pack_id in sorted(packs):
             try:
@@ -1026,6 +1052,7 @@ class MultiPackRunner:
 
     def admits_all(self, context: ResolutionContext, packs: Iterable[str]) -> bool:
         """Whether no filter can exclude an entity of these packs in *context*."""
+        context = self._with_retired_parents(context)
         return all(self._runners[pack_id]._admits_all(context) for pack_id in packs)
 
     # ------------------------------------------------------------------
@@ -1052,9 +1079,9 @@ class MultiPackRunner:
         below every literal one, so packs are only asked for them when the
         literal matches of all packs hold fewer than ``top_k`` entities.
 
-        Each pack is asked for ``top_k * 3`` candidates so the merge has enough
-        headroom to surface globally-top entries that might be ranked lower in
-        their own pack.
+        When several packs are searched, each is asked for ``top_k * 3`` candidates
+        so the merge has enough headroom to surface globally-top entries that might
+        be ranked lower in their own pack.
 
         MUST NOT reuse ``_merge_results``, ``_normalize_score``, or
         ``_build_ambiguous_result`` — the cascade comparator is pack-agnostic.
@@ -1077,16 +1104,17 @@ class MultiPackRunner:
         """
         from resolvekit._core.engine.suggest_rank import sort_key
 
-        pool_per_pack = top_k if len(self._runners) == 1 else top_k * 3
+        searched = {
+            pack_id: runner
+            for pack_id, runner in self._runners.items()
+            if pack_filter is None or pack_id in pack_filter
+        }
+        pool_per_pack = top_k if len(searched) == 1 else top_k * 3
 
         # Literal matches of all in-scope packs (load order preserved).
         packs: list[tuple[PipelineRunner, str, dict[str, SuggestCandidate]]] = []
 
-        for pack_id, runner in self._runners.items():
-            # Skip packs excluded by the domain/pack filter.
-            if pack_filter is not None and pack_id not in pack_filter:
-                continue
-
+        for pack_id, runner in searched.items():
             if deadline is not None and time.monotonic() >= deadline:
                 record_retrieval_failure(ReasonCode.TIMEOUT)
                 break

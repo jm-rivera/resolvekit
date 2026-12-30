@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
 from resolvekit._core.model._repr import escape, next_container_id
+
+if TYPE_CHECKING:
+    from resolvekit._core.datapack import LoadedDataPack
 
 
 class ResolverInfo(BaseModel):
@@ -21,7 +25,8 @@ class ResolverInfo(BaseModel):
         resolvekit_version: Installed library version string.
         data_versions: Nested mapping
             ``{pack_id: {module_id: {datapack_id, data_version,
-            build_timestamp}}}``.
+            build_timestamp}}}`` of the loaded data, with the data that
+            ``augment()`` added.
         data_version: Summary CalVer across all loaded modules (first
             non-None found in alphabetical order), or ``None`` when no
             modules are loaded.
@@ -120,7 +125,7 @@ def build_resolver_info(
     max_query_length: int,
     closed: bool,
     resolvekit_version: str,
-    loaded_modules: dict[str, list[Any]],
+    packs: Iterable[LoadedDataPack],
     data_version: str | None,
     cache_info: Any,
     modules_catalog: tuple[Any, ...],
@@ -134,9 +139,7 @@ def build_resolver_info(
         max_query_length: Maximum query length before truncation.
         closed: Whether the resolver has been closed.
         resolvekit_version: Installed library version string.
-        loaded_modules: The resolver's ``_loaded_modules`` dict
-            (``{pack_id: [LoadedDataPack, ...]}``) used to build
-            ``data_versions``.
+        packs: The loaded packs, overlays included, for ``data_versions``.
         data_version: Summary CalVer across all loaded modules (or ``None``).
         cache_info: ``CacheInfo`` snapshot, or ``None`` when cache is off.
         modules_catalog: Tuple of ``ModuleInfo`` from the manifest, or empty.
@@ -145,14 +148,11 @@ def build_resolver_info(
         A fully constructed :class:`ResolverInfo`.
     """
     data_versions: dict[str, dict[str, dict[str, str | None]]] = {}
-    for pack_id, modules in loaded_modules.items():
-        data_versions[pack_id] = {
-            module.module_id: {
-                "datapack_id": module.metadata.datapack_id,
-                "data_version": module.metadata.data_version,
-                "build_timestamp": module.metadata.build_timestamp,
-            }
-            for module in modules
+    for pack in packs:
+        data_versions.setdefault(pack.pack_id, {})[pack.module_id] = {
+            "datapack_id": pack.metadata.datapack_id,
+            "data_version": pack.metadata.data_version,
+            "build_timestamp": pack.metadata.build_timestamp,
         }
 
     return ResolverInfo(

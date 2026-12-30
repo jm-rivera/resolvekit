@@ -16,7 +16,7 @@ from resolvekit._core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
-from resolvekit._core.util import NormalizationError, TextNormalizer
+from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,

@@ -74,6 +74,10 @@ class OpenOptions:
     capabilities: tuple[Capability, ...] | None = None
 
     def __post_init__(self) -> None:
+        if self.max_query_length < 1:
+            raise ValueError(
+                f"max_query_length must be at least 1; got {self.max_query_length!r}"
+            )
         if self.default_timeout is not None:
             budget = check_timeout(self.default_timeout, name="default_timeout")
             object.__setattr__(self, "default_timeout", budget)

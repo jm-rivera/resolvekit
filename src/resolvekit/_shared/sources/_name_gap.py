@@ -9,6 +9,7 @@ from collections.abc import Generator, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.store import EntityStore
 
 if TYPE_CHECKING:
@@ -120,6 +121,8 @@ class NameGap:
             names = _missing(store, indexes)
         except NotImplementedError:
             return _TOO_LARGE
+        except ResolverClosedError:
+            raise
         except Exception:
             # It may work next time.
             logger.debug("Could not read the names of a store", exc_info=True)
