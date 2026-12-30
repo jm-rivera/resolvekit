@@ -16,6 +16,7 @@ NAMES = [
     "Amoxicillin 500mg",
     "Paracetamol 250mg",
     "Heparin 0.5ml",
+    "Digoxin 125mg",
     "Phase II Trial",
     "Riverside Hospital",
 ]
@@ -42,6 +43,7 @@ def resolver(request: pytest.FixtureRequest) -> Iterator[Resolver]:
         ("Ward 1", "Ward 11 Clinic"),
         ("Amoxicillin 250mg", "Amoxicillin 500mg"),
         ("Heparin 5ml", "Heparin 0.5ml"),
+        ("Digoxin 0,125mg", "Digoxin 125mg"),
         ("Phase III Trial", "Phase II Trial"),
     ],
 )
@@ -68,6 +70,7 @@ def test_another_number_is_no_match(
         ("Amoxicilin 500 mg", "Amoxicillin 500mg"),
         ("Heparin 0.50ml", "Heparin 0.5ml"),
         ("Heparin 0,5ml", "Heparin 0.5ml"),
+        ("Heparin .5ml", "Heparin 0.5ml"),
         ("Phase 2 Trial", "Phase II Trial"),
         # A number that replaces none may be a footnote.
         ("Riverside Hospital 2", "Riverside Hospital"),

@@ -70,14 +70,14 @@ _END_BRACKET: Final = re.compile(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$")
 
 # A comma between thousands and a decimal mark belong to the number, but not the full
 # stops of "30.12.2026". A Roman numeral is a whole word.
+_THOUSANDS: Final = r"(?!0)\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)"
 _NUMBER: Final = re.compile(
-    r"\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)"
-    r"|(?<!\d[.,])\d+[.,]\d+(?![.,]?\d)"
+    _THOUSANDS + r"|(?<!\d[.,])\d+[.,]\d+(?![.,]?\d)"
+    r"|(?<![\w.,])\.\d+(?![.,]?\d)"
     r"|\d+"
     r"|(?<![^\W_])(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})(?![^\W_])",
     re.IGNORECASE,
 )
-_THOUSANDS_COMMA: Final = re.compile(r",(?=\d{3}(?!\d))")
 _ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
@@ -144,8 +144,9 @@ def identifies_owner(text: str, name: str) -> bool:
 
 def _number(text: str) -> float:
     """Read the digits or the Roman numeral of ``_NUMBER``."""
-    if text[0].isdecimal():
-        digits = _THOUSANDS_COMMA.sub("", text).replace(",", ".")
+    if text[-1].isdecimal():
+        comma = "" if re.fullmatch(_THOUSANDS, text) else "."
+        digits = text.replace(",", comma)
         return float(digits) if "." in digits else int(digits)
     letters = [_ROMAN_DIGITS[char] for char in text.lower()]
     following = [*letters[1:], 0]
