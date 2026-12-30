@@ -56,6 +56,7 @@ for name, old in before.items():
 | `resolver.within("Europe", entity_type="geo.country")` | 59 places, with former countries and overseas territories | 52 places that exist today. Pass `as_of=` for a past date |
 | `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
 | `snap(query="Congo", candidates=["Congo-Brazzaville", "Congo-Kinshasa"])` | One of them | `None`, because the query names both |
+| `snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` | `"country/TZA"` | `"Tanzania"`, as in your list. For the ID, pass `to=EntityRecord` and read `entity_id`. A candidate given as an ID still returns that ID, also when it is an old one |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |
 
 Every loaded domain is now searched, so a resolver with places and organizations can find a name that it missed before. Pass `domain="geo"` or `domain="org"` to search one domain.

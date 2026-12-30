@@ -12,6 +12,8 @@
 
 **Changed behaviour.** An unknown name in `to=` raises `UnknownOutputError` before any lookup, in every call that takes `to=`. `resolve()`, `bulk()` and `snap()` used to raise `UnknownCodeSystemError`, and only when something matched, so `resolve("Atlantis", to="is03")` returned `None`. `related()`, `within()` and the methods of `Group` raise the new type too. `from_system=` still raises `UnknownCodeSystemError`. Both are `ValueError`. The hint lists the nearest names only, and `available` has all of them.
 
+**Changed behaviour.** `snap()` without `to=` returns the candidate as you wrote it. `snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` used to return `"country/TZA"`, which is not in the list, and returns `"Tanzania"`. If several candidates name the matched entity, you get the first. A candidate given as an ID returns that ID, also when it is an old one. For the entity ID, pass `to=EntityRecord` and read `entity_id`. Results with `to=` do not change.
+
 **Added.** `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods accept attributes in `to=`, as `resolve()` does, and `snap()` accepts a fallback list. In `related()` and `within()`, an entity without the code or attribute gives `None`. It used to raise `UnknownCodeSystemError`. `Group` methods return the values of attributes as text.
 
 **Changed behaviour.** An `EntityStore` of your own must implement `code_systems()` and `attribute_names()`. A name that they leave out raises `UnknownOutputError` in `to=`, also when an entity has it.

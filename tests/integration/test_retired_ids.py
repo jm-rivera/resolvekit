@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import resolvekit
-from resolvekit import Resolver
+from resolvekit import EntityRecord, Resolver
 from resolvekit.capabilities import Capability, Corrections, Match, Question, Reject
 from resolvekit.core.errors import DataModuleNotFoundError, GroupNotFoundError
 from resolvekit.core.linking.retired import retired_ids
@@ -108,8 +108,12 @@ def test_a_parent_can_be_an_old_id(auto: Resolver) -> None:
 
 
 def test_a_candidate_can_be_an_old_id(auto: Resolver) -> None:
-    candidates = ["country/FRA", "undata-geo/G00601300"]
-    assert auto.snap(query="UNICEF", candidates=candidates) == UNICEF
+    old, older = "undata-geo/G00601300", "UN_Children_Fund"
+    candidates = ["country/FRA", old, UNICEF]
+    assert auto.snap(query="UNICEF", candidates=candidates) == old
+    assert auto.snap(query="UNICEF", candidates=[older, *candidates]) == older
+    entity = auto.snap(query="UNICEF", candidates=candidates, to=EntityRecord)
+    assert entity.entity_id == UNICEF
 
 
 def test_a_group_can_be_an_old_id(auto: Resolver) -> None:

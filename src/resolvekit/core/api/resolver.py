@@ -176,7 +176,8 @@ type _ResolveTarget = str | list[str] | type[EntityRecord] | None
 type _TextTarget = Literal["iso3", "iso2", "name", "continent"]
 type _ScalarOutput = str | int | float | bool | None
 type _StringTargetResult = _ScalarOutput | list[str]
-type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
+type _OutputValue = EntityRecord | _StringTargetResult
+type _ResolveValue = ResolutionResult | _OutputValue
 
 logger = logging.getLogger(__name__)
 
@@ -2871,17 +2872,53 @@ class Resolver:
         )
         return parsed
 
+    @overload
     def snap(
         self,
         *,
         query: str,
         candidates: list[str],
         max_distance: float = 0.5,
-        to: Any = None,
+        to: _TextTarget | _BundledCodeSystem | list[str] | None = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
-    ) -> Any:
+    ) -> str | None: ...
+    @overload
+    def snap(
+        self,
+        *,
+        query: str,
+        candidates: list[str],
+        max_distance: float = 0.5,
+        to: type[EntityRecord],
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> EntityRecord | None: ...
+    @overload
+    def snap(
+        self,
+        *,
+        query: str,
+        candidates: list[str],
+        max_distance: float = 0.5,
+        to: str,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> _StringTargetResult: ...
+    def snap(
+        self,
+        *,
+        query: str,
+        candidates: list[str],
+        max_distance: float = 0.5,
+        to: _ResolveTarget = None,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> _OutputValue:
         """Return the closest match among *candidates*.
 
         Delegates to the shared
@@ -2898,8 +2935,9 @@ class Resolver:
                 must resemble one of those names or lead to the candidate in an
                 unrestricted search, and must not exactly name an entity outside
                 *candidates*. A larger value accepts looser matches.
-            to: Output of the match, a string, a fallback list or ``EntityRecord``.  ``None``
-                (default) returns its entity ID.
+            to: Output of the match, a string, a fallback list or ``EntityRecord``.
+                ``None`` (default) returns the candidate. For the entity ID, pass
+                ``EntityRecord`` and read ``entity_id``.
                 An output that the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
@@ -2916,8 +2954,9 @@ class Resolver:
                 not limit the search.
 
         Returns:
-            The entity ID of the closest matching candidate, or its output for
-            ``to``.  ``None`` when no candidate is accepted.
+            The closest matching candidate as written in *candidates*, or its
+            output for ``to``.  ``None`` when no candidate is accepted. If several
+            candidates name the matched entity, the first of them is returned.
             When the query is a name or code of several candidates, the answer is
             the one :meth:`resolve` would choose if only the candidates existed, or
             ``None`` if it would find the query ambiguous.

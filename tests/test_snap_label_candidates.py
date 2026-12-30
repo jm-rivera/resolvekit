@@ -1,15 +1,11 @@
-"""Tests for label candidates in snap() and for the output of its match.
-
-snap() resolves free-text candidates such as 'France' to entity IDs before
-filtering.
-"""
+"""Tests for label candidates in snap() and for the output of its match."""
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
 
 from resolvekit.core.api.output_spec import OutputTarget
-from resolvekit.core.api.search.snap import _apply_to, _snap_dispatch
+from resolvekit.core.api.search.snap import _snap_dispatch
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import (
     CandidateSummary,
@@ -66,7 +62,7 @@ def _make_resolver(
     return resolver
 
 
-def test_label_candidates_resolve_to_entity_ids():
+def test_a_label_candidate_is_returned_as_written():
     search_results = [
         CandidateSummary(entity_id="country/FRA", score=0.9),
         CandidateSummary(entity_id="country/ESP", score=0.5),
@@ -85,7 +81,7 @@ def test_label_candidates_resolve_to_entity_ids():
         domain=None,
         context=None,
     )
-    assert result == "country/FRA"
+    assert result == "France"
 
 
 def test_label_candidates_unresolvable_label_skipped():
@@ -106,7 +102,7 @@ def test_label_candidates_unresolvable_label_skipped():
         domain=None,
         context=None,
     )
-    assert result == "country/FRA"
+    assert result == "France"
 
 
 def test_label_candidates_all_unresolvable_returns_none():
@@ -192,19 +188,3 @@ def test_label_candidates_with_to_pivot():
         context=None,
     )
     assert result == "FRA"
-
-
-def test_apply_to_returns_none_when_entity_missing():
-    resolver = _make_resolver([], entity=None)
-
-    result = _apply_to(
-        resolver, "country/FRA", OutputTarget(raw="iso3", kind="computed")
-    )
-    assert result is None
-
-
-def test_apply_to_returns_entity_id_when_to_is_none():
-    resolver = _make_resolver([])
-    result = _apply_to(resolver, "country/FRA", None)
-    assert result == "country/FRA"
-    resolver._runner.get_entity.assert_not_called()

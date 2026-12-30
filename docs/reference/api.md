@@ -227,14 +227,14 @@ rk.snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = None,
+    to: str | list[str] | type[EntityRecord] | None = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
-) -> Any
+) -> str | None  # with to=: the output, or None
 ```
 
-Return the closest matching candidate from a caller-supplied list, or `None` when no candidate is accepted.
+Return the closest matching candidate from a caller-supplied list, as written there, or `None` when no candidate is accepted.
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
@@ -245,19 +245,24 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
 | `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
-| `to` | Pivot the matched entity (same semantics as `resolve`). |
+| `to` | Output of the matched entity (same semantics as `resolve`). Omit it for the candidate. For the entity ID, pass [`EntityRecord`](#entityrecord) and read `entity_id`. |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
-**Returns** The best matching candidate (entity ID or pivot value). When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
+**Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
 
 **Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
 **Example**
 
 ```python
+>>> rk.snap(query="Tanzanya", candidates=["Tanzania", "Zambia", "Kenya"])
+'Tanzania'
 >>> rk.snap(query="Tanzanya", candidates=["country/TZA", "country/ZMB", "country/KEN"])
+'country/TZA'
+>>> match = rk.snap(query="Tanzanya", candidates=["Tanzania", "Kenya"], to=rk.EntityRecord)
+>>> match.entity_id  # match is None when no candidate is accepted
 'country/TZA'
 >>> rk.snap(query="Zzzzzzz", candidates=["country/TZA", "country/ZMB", "country/KEN"])
 None
