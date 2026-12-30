@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -189,7 +190,12 @@ def test_a_byte_order_mark_is_not_data(tmp_path: Path, name: str, text: str):
 
 class TestReadRecordsRowsThatAreNotMappings:
     @pytest.mark.parametrize(
-        "data", [[{"name": "Aland"}, None, "Bland"], {"a": {}, "b": None, "c": "Bland"}]
+        "data",
+        [
+            [{"name": "Aland"}, None, "Bland"],
+            [{"name": "Aland"}, SimpleNamespace(keys=list), "Bland"],
+            {"a": {}, "b": None, "c": "Bland"},
+        ],
     )
     def test_every_such_row_is_reported(self, data):
         with pytest.raises(RecordsError) as error:
