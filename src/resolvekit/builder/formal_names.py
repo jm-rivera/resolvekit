@@ -46,16 +46,21 @@ _FORMAL_NAMES_YAML_PATH = Path(__file__).parent / "data" / "formal_names.yaml"
 
 
 @cache
-def _load_formal_overrides() -> dict[str, list[str]]:
-    """Load formal-name overrides from YAML, cached for the process."""
+def _load_names() -> dict[str, Any]:
+    """Load the names file, cached for the process."""
     if _yaml is None:
         raise ImportError(
             "formal_names enricher requires pyyaml. "
             "Install with: pip install 'resolvekit[data]'"
         )
     with _FORMAL_NAMES_YAML_PATH.open("r", encoding="utf-8") as fh:
-        data = _yaml.safe_load(fh) or {}
-    overrides = data.get("overrides") or {}
+        return _yaml.safe_load(fh) or {}
+
+
+@cache
+def _load_formal_overrides() -> dict[str, list[str]]:
+    """Load formal-name overrides from YAML, cached for the process."""
+    overrides = _load_names().get("overrides") or {}
     return {
         str(iso3): [str(name) for name in names] for iso3, names in overrides.items()
     }
@@ -67,33 +72,13 @@ def _load_multilingual_overrides() -> dict[str, dict[str, list[str]]]:
 
     Returns names keyed by iso3, then by lang.
     """
-    if _yaml is None:
-        raise ImportError(
-            "formal_names enricher requires pyyaml. "
-            "Install with: pip install 'resolvekit[data]'"
-        )
-    with _FORMAL_NAMES_YAML_PATH.open("r", encoding="utf-8") as fh:
-        data = _yaml.safe_load(fh) or {}
-    raw = data.get("multilingual_overrides") or {}
+    raw = _load_names().get("multilingual_overrides") or {}
     return {
         str(iso3): {
             str(lang): [str(name) for name in names] for lang, names in lang_map.items()
         }
         for iso3, lang_map in raw.items()
     }
-
-
-@cache
-def _load_short_names() -> dict[str, str]:
-    """Load the short names to show, keyed by iso3, cached for the process."""
-    if _yaml is None:
-        raise ImportError(
-            "formal_names enricher requires pyyaml. "
-            "Install with: pip install 'resolvekit[data]'"
-        )
-    with _FORMAL_NAMES_YAML_PATH.open("r", encoding="utf-8") as fh:
-        data = _yaml.safe_load(fh) or {}
-    return data.get("short_names") or {}
 
 
 def _iso3_from_entity_id(entity_id: str) -> str | None:
@@ -207,7 +192,7 @@ def build_short_name_contribution(db_path: Path) -> GraphContribution:
                 name_kind="canonical",
                 is_preferred=1,
             )
-            for iso3, name in _load_short_names().items()
+            for iso3, name in (_load_names().get("short_names") or {}).items()
             if shown.get(entity_id := f"country/{iso3}", name) != name
         ]
     )
