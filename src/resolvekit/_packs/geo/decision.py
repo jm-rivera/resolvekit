@@ -17,6 +17,7 @@ from resolvekit._core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit._core.store import EntityStore
 from resolvekit._core.util.name_words import (
     adds_legal_form,
     ends_in_name,
@@ -240,6 +241,8 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         entity: EntityRecord,
         *,
         typed: str,
+        context: ResolutionContext,
+        store: EntityStore,
     ) -> bool:
         """Refuse part of a name, such as the "Santa" of "Santa Sede".
 

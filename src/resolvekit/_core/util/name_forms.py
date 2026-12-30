@@ -5,7 +5,12 @@ from collections.abc import Iterator
 from itertools import chain, product
 from typing import Final
 
-from resolvekit._core.util.name_words import in_other_numerals
+from resolvekit._core.util.name_words import (
+    ABBREVIATIONS,
+    SAINT_WORDS,
+    SHORT_FORMS,
+    in_other_numerals,
+)
 
 # Characters that are not seen: control characters, marks of the direction of text, and
 # the byte order mark that a CSV file can begin with.
@@ -52,23 +57,31 @@ _SPACED_INITIALS: Final = re.compile(r"(?<=\b[^\W\d_]\.)\s(?=[^\W\d_]\.)")
 _INITIALS: Final = re.compile(r"\b(?:[^\W\d_]\.){2,}")
 _AND: Final = re.compile(r"\s+and\s+|\s*&\s*", re.IGNORECASE)
 
-# What each abbreviation can stand for in the name of a place or organization.
-ABBREVIATIONS: Final = {
-    "dem": ("democratic",),
-    "e": ("east", "eastern"),
-    "eq": ("equatorial",),
-    "fed": ("federated", "federal"),
-    "is": ("islands", "island"),
-    "isl": ("islands", "island"),
-    "n": ("north", "northern"),
-    "rep": ("republic",),
-    "s": ("south", "southern"),
-    "w": ("west", "western"),
-}
 _ABBREVIATION: Final = re.compile(
-    rf"\b({'|'.join(ABBREVIATIONS)})\.(?=\s|$)", re.IGNORECASE
+    # Without "a", a dotless i would count as the "i" of "is."
+    rf"\b((?ai:{'|'.join(ABBREVIATIONS)}))\.(?=\s|$)"
+)
+# What "S." can also stand for as the first word of a name.
+_SAINT: Final = (*SAINT_WORDS, "st.", "são")
+_SAINT_IN_NAME: Final = re.compile(r"\b(?ai:saint\b|st\b\.?)(?=\s)")
+_WRITTEN_SHORT: Final = {
+    form: (long, short, f"{short}.")
+    for short, long in SHORT_FORMS.items()
+    if short != "st"
+    for form in (short, long)
+}
+_SHORT_OR_LONG: Final = re.compile(
+    rf"\b((?ai:{'|'.join(_WRITTEN_SHORT)}))\b\.?(?=\s|$)"
 )
 _MOST_ABBREVIATIONS: Final = 3
+# "N Korea" and "N.Korea" for "N. Korea".
+_POINT_BEFORE_NAME: Final = re.compile(
+    r"(?<![\w.'\u2019])([nsewNSEW])(?:\.\s*|\s+)(?=[^\W\d_]{2})"
+)
+
+# "African Development Bank (AfDB)" and "AfDB - African Development Bank".
+_IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
+_AFTER_DASH: Final = re.compile(r"\s+[-\u2013\u2014]\s+")
 
 
 def unwrapped(text: str) -> str:
@@ -96,14 +109,29 @@ def without_note_marks(text: str) -> str:
     return _NOTE_MARKS.sub("", text)
 
 
+def name_and_short_name(text: str) -> tuple[str, str] | None:
+    """Split "World Bank (WB)", "WB - World Bank" and the like, the long part first.
+
+    Returns None for a text without exactly two such parts of different length.
+    """
+    bracketed = _IN_BRACKETS.fullmatch(text.strip())
+    parts = bracketed.groups() if bracketed else _AFTER_DASH.split(text.strip())
+    if len(parts) != 2 or len(parts[0]) == len(parts[1]):
+        return None
+    short, long = sorted(map(str.strip, parts), key=len)
+    return (long, short) if short else None
+
+
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """Yield *text* as the same name is written elsewhere, the closest form first.
 
     The forms differ in the article "the", in the order of a name such as "Korea
     (Republic of)", in "&" for "and", in a Roman numeral for a number, in the full stops
-    of initials or at the end, and in common abbreviations with a full stop. Each item
-    holds the readings of one form, which are several for an abbreviation such as "S.",
-    south or southern. A form is only worth something when it is a stored name.
+    of initials or at the end, in "St" for "Saint" and the like, and in common abbreviations with a
+    full stop. Each item holds the readings of one form, which are several for an
+    abbreviation such as "Is.", islands or island, or a first "S.", south or saint.
+    "Southern" is a later form than "south". "N Korea" is read as "N. Korea". A form is
+    only worth something when it is a stored name.
     """
     given = " ".join(text.split())
     seen = {given}
@@ -111,7 +139,7 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     for ordered in chain.from_iterable(map(_orders, texts)):
         closed = _SPACED_INITIALS.sub("", ordered)
         for words in (ordered, closed, _INITIALS.sub(_without_stops, closed)):
-            for readings in ((words,), _written_out(words)):
+            for readings in ((words,), _short_or_long(words), *_written_out(words)):
                 # The same text without its full stop comes later.
                 ended = words == without_end_stop(words)
                 numerals = map(in_other_numerals, readings if ended else ())
@@ -147,21 +175,52 @@ def _without_stops(initials: re.Match[str]) -> str:
     return initials[0].replace(".", "")
 
 
-def _written_out(text: str) -> tuple[str, ...]:
-    """Return each reading of the abbreviations in *text*, or *text* without any."""
-    parts = _ABBREVIATION.split(text)
+def _short_or_long(text: str) -> tuple[str, ...]:
+    """Return *text* with each word of ``SHORT_FORMS`` written long, short and with a stop.
+
+    "Saint" is written apart from the others, as in "St Mary National Hospital".
+    """
+    if " " not in text:
+        return (text,)  # "MT" is Malta.
+    saints = {_SAINT_IN_NAME.sub(saint, text) for saint in ("saint", "st", "st.")}
+    return tuple(
+        dict.fromkeys(
+            _SHORT_OR_LONG.sub(
+                lambda found, at=at: _WRITTEN_SHORT[found[1].casefold()][at], written
+            )
+            for written in sorted(saints)
+            for at in range(3)
+        )
+    )
+
+
+def _written_out(text: str) -> Iterator[tuple[str, ...]]:
+    """Yield the readings of the abbreviations in *text*, "southern" after "south".
+
+    A single letter N, S, E or W before a name is a point of the compass, also without
+    its full stop. A first "S" can be Saint too.
+    """
+    parts = _ABBREVIATION.split(_POINT_BEFORE_NAME.sub(r"\1. ", text))
     if not 1 < len(parts) <= 2 * _MOST_ABBREVIATIONS + 1 or not re.search(
         r"\w", "".join(parts[::2])
     ):
-        return (text,)
+        return
     choices = [
         ABBREVIATIONS[part.casefold()] if place % 2 else (part,)
         for place, part in enumerate(parts)
     ]
-    return tuple("".join(reading) for reading in product(*choices))
+    if not parts[0] and parts[1].casefold() == "s":
+        choices[1] += _SAINT
+    yield tuple(map("".join, product(*choices)))
+    points = [at for at in range(1, len(parts), 2) if parts[at].casefold() in "nsew"]
+    for at in points:
+        choices[at] += (f"{choices[at][0]}ern",)
+    if points:
+        yield tuple(map("".join, product(*choices)))
 
 
 __all__ = [
+    "name_and_short_name",
     "other_forms",
     "plain_text",
     "unwrapped",

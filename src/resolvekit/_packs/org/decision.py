@@ -1,6 +1,7 @@
 """Org decision policy - ambiguity-aware."""
 
 from typing import override
+from weakref import WeakKeyDictionary
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.name_lookup import corrects_chinese, names_with_parts
@@ -21,14 +22,22 @@ from resolvekit._core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit._core.store import EntityStore
+from resolvekit._core.util.name_forms import name_and_short_name
 from resolvekit._core.util.name_words import (
     identifies_owner,
+    identifying_words,
     starts_name,
     without_end_bracket,
 )
 from resolvekit._packs.org._acronym import is_acronym_like
 from resolvekit._packs.org._company import COMPANY_TYPES, names_for
-from resolvekit._packs.org._donor import agency_donor, context_names_donor, is_country
+from resolvekit._packs.org._donor import (
+    agency_donor,
+    context_names_donor,
+    donors_by_word,
+    is_country,
+)
 
 DEFAULT_SCORE_THRESHOLD = 0.7
 # Those of the OECD's lists, in which most of the words of a name may identify it.
@@ -62,6 +71,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             max_candidates=max_candidates,
         )
         self._acronym_gap = acronym_min_gap
+        self._donors: WeakKeyDictionary[EntityStore, dict[str, set[str]]] = (
+            WeakKeyDictionary()
+        )
 
     @override
     def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
@@ -77,26 +89,73 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         entity: EntityRecord,
         *,
         typed: str,
+        context: ResolutionContext,
+        store: EntityStore,
     ) -> bool:
         """Refuse "Aviation" for an aviation agency, and accept "Samsung".
 
         A company is known by the first words of its name. "Canon Ltd" may be Canon,
         but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
         holds an acronym or a remark, and may be left out.
+
+        A national agency needs a word that no agency of another donor country has, as
+        in "Croatian Civil Aviation", or its whole name. "National Development Bank"
+        could be the bank of any country. When the context has another country, it needs
+        both.
         """
         if corrects_chinese(typed, text):
             return False
         stored = names_with_parts(entity, _LANGUAGES)
         names = names_for(typed, list(stored), entity.entity_type)
+        forms = [
+            (form, stored[name])
+            for name in names
+            for form in (name, without_end_bracket(name))
+        ]
+        donor = agency_donor(entity.entity_id)
+        if (
+            donor is not None
+            and donor.isalpha()
+            and not context_names_donor(donor, context)
+        ):
+            words = identifying_words(text)
+            # "KfW Bankengruppe (KfW banking group)" has a whole name in the bracket too.
+            forms += [
+                (part, True)
+                for name in names
+                for part in name_and_short_name(name) or ()
+            ]
+            donors = self._donors_by_word(store)
+            is_named = any(donors.get(word) == {donor} for word in words)
+            if context.country and not is_named:
+                return False
+            if context.country or not is_named:
+                forms = [(form, False) for form, _ in forms]
         if entity.entity_type in COMPANY_TYPES and any(
             starts_name(text, name) for name in names
         ):
             return True
         return any(
-            identifies_owner(text, form, in_full=not stored[name])
-            for name in names
-            for form in (name, without_end_bracket(name))
+            identifies_owner(text, form, in_full=not may_be_part)
+            for form, may_be_part in forms
         )
+
+    @override
+    def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:
+        """Whether an entity is a national agency of another country."""
+        donor = agency_donor(entity_id)
+        return (
+            bool(context.country)
+            and donor is not None
+            and donor.isalpha()
+            and not context_names_donor(donor, context)
+        )
+
+    def _donors_by_word(self, store: EntityStore) -> dict[str, set[str]]:
+        donors = self._donors.get(store)
+        if donors is None:
+            donors = self._donors[store] = donors_by_word(store)
+        return donors
 
     @override
     def _tiebreak(

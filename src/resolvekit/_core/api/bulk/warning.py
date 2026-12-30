@@ -110,6 +110,17 @@ def _warn_rows(
             f"parent_ids: {listed(starts)}."
         )
         unmatched = sorted({*unmatched} - {*uncovered})
+    if outdated := [
+        position for position in unmatched if decisions[position]._out_of_date
+    ]:
+        dates = dict.fromkeys(
+            note for position in outdated for note in decisions[position]._out_of_date
+        )
+        shown = listed([note.removesuffix(".") for note in dates])
+        notes.append(
+            f"{count(outdated)} with a match that is not valid on its date: {shown}."
+        )
+        unmatched = sorted({*unmatched} - {*outdated})
     if unmatched:
         texts = dict.fromkeys(map(text, unmatched))
         notes.append(f"{count(unmatched)} without a match: {listed(texts, repr)}.")

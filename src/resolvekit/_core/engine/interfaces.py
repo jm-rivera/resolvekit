@@ -716,6 +716,8 @@ class DecisionPolicy(ABC):
         entity: EntityRecord,
         *,
         typed: str,
+        context: ResolutionContext,
+        store: EntityStore,
     ) -> bool:
         """Whether *text* is enough of a name of *entity* to match it.
 
@@ -723,8 +725,20 @@ class DecisionPolicy(ABC):
             text: The query, or the query with its spelling corrected.
             entity: The entity, with every stored name and code.
             typed: The query, without a correction.
+            context: Resolution context for the call.
+            store: The store of the entity.
 
         Returns:
             True by default, which accepts any part of a name.
         """
         return True
+
+    def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:
+        """Whether an entity belongs to another country than *context* names.
+
+        Such an entity does not compete when the text is not enough of its name.
+
+        Returns:
+            False by default.
+        """
+        return False

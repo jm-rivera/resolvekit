@@ -1,5 +1,6 @@
 """The context on the caller's own records, alone and beside the countries."""
 
+import csv
 import warnings
 from collections.abc import Iterator
 from datetime import date
@@ -11,8 +12,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from resolvekit import ResolutionContext, Resolver
+from resolvekit import ResolutionContext, Resolver, ResolverSpec
 from resolvekit.errors import UnknownContextKeyError
+from resolvekit.specs import Modules, RecordSource
 
 _COUNTRIES = Path(str(files("resolvekit"))) / "_data" / "geo" / "countries"
 _ROWS = [
@@ -208,6 +210,49 @@ def test_as_of_finds_the_record_that_is_valid_on_the_day(domain):
             with warnings.catch_warnings(action="error"):
                 blank = own.bulk([name, "", " "], context={"as_of": column})
             assert blank.summary().blank == 2
+
+
+@pytest.mark.parametrize("with_places", [False, True])
+def test_a_record_out_of_date_does_not_match_another_one(with_places, tmp_path):
+    rows = [
+        {"id": "late", "name": "Uhuru Hospital", "start": "1975-01-01"},
+        {"id": "near", "name": "Uhuru Hospitals", "start": None},
+    ]
+    records = RecordSource(
+        "records", name="name", id="id", codes={"reg": "id"}, valid_from="start"
+    )
+    sources = [Modules(["geo.countries"]), records] if with_places else [records]
+    spec = ResolverSpec(sources=sources)
+    with Resolver.from_spec(spec, inputs={"records": rows}) as own:
+        context = {"as_of": "1960-01-01"}
+        dates = "custom/late) is not valid on 1960-01-01, because it is valid from 1975"
+        queries = [
+            {"text": "Uhuru Hospital"},
+            {"text": "The Uhuru Hospital"},
+            {"text": "Uhuru Hospital (UH)"},
+            {"text": "late", "from_system": "reg"},
+        ]
+        for query in queries:
+            assert own.resolve_id(**query) == "custom/late"
+            result = own.resolve(**query, context=context)
+            assert result.status == "no_match"
+            assert result.reasons == ("filtered_by_constraint",)
+            assert result.candidates[0].entity_id == "custom/late"
+            assert any(dates in rule for rule in result.explain().applied_rules)
+
+        name = "Uhuru Hospital"
+        assert own.resolve_id("Uhuru Hospitals", context=context) == "custom/near"
+        near = ["Uhuru Hospitals"]
+        assert own.snap(query=name, candidates=near, context=context) is None
+        assert not own.parse(f"The {name} opened.", context=context).entities
+        with pytest.warns(UserWarning) as caught:
+            assert own.bulk([name], to="name", context=context) == [None]
+        assert dates in str(caught[0].message)
+        path = tmp_path / "review.csv"
+        own.bulk([name], context=context).to_review(path)
+        with path.open(encoding="utf-8-sig") as file:
+            [row] = csv.DictReader(file)
+        assert dates in row["match_reason"]
 
 
 def test_a_cached_build_has_the_dates_of_its_own_table():

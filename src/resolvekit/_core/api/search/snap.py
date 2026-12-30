@@ -13,7 +13,7 @@ import re
 import sys
 import unicodedata
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from resolvekit._core.api.output_spec import apply_output, apply_target
 from resolvekit._core.api.query.context import _normalize_domain
@@ -24,10 +24,14 @@ from resolvekit._core.engine.tier_utils import is_exact
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.linking.retired import replacement_of
-from resolvekit._core.model import ResolutionContext, ResolutionStatus
+from resolvekit._core.model import MatchTier, ResolutionContext, ResolutionStatus
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import plain_text
-from resolvekit._core.util.name_words import has_number_or_direction, replaced_part
+from resolvekit._core.util.name_words import (
+    has_number_or_direction,
+    other_word,
+    replaced_part,
+)
 from resolvekit._core.util.normalization import (
     NormalizationError,
     straighten_punctuation,
@@ -391,6 +395,54 @@ def _decide_as_resolve(
     return policy.apply(result, get_entity=resolver._code_lookup.get_entity)
 
 
+class _Reading(NamedTuple):
+    """What ``resolve()`` finds for a query, without a limit to the candidates."""
+
+    #: Entities that have the query, or another form of it, as a name or code.
+    named: list[CandidateSummary]
+    #: The entity that ``resolve()`` returns.
+    entity_id: str | None = None
+    #: Whether only the date of the context keeps out a record with that name.
+    is_out_of_date: bool = False
+
+
+def _read_as_resolve(
+    resolver: Resolver,
+    query: str,
+    *,
+    domain: str | list[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> _Reading:
+    """Read *query* as ``resolve()`` does, which knows other forms of a name.
+
+    "S. Africa" is South Africa there. The search among the candidates reads the text
+    only as typed.
+    """
+    if not isinstance(resolver._runner, MultiPackRunner):
+        return _Reading([])
+    try:
+        decision = decide_among(
+            resolver._runner,
+            resolver._query_preparer,
+            query,
+            domain=domain,
+            context=context,
+            allowed_identities=None,
+            deadline=deadline,
+        )
+    except NormalizationError:
+        return _Reading([])
+    if decision is None or decision.status is ResolutionStatus.ERROR:
+        return _Reading([])
+    is_out_of_date = bool(decision._out_of_date)
+    policy = resolver._match_rules(None, UNSET).get("policy")
+    if policy is not None:
+        decision = policy.apply(decision, get_entity=resolver._code_lookup.get_entity)
+    named = [hit for hit in decision.candidates if is_exact(hit)]
+    return _Reading(named, decision.entity_id, is_out_of_date)
+
+
 def _is_candidate(
     hit: CandidateSummary, candidates: frozenset[tuple[str | None, str]]
 ) -> bool:
@@ -402,15 +454,33 @@ def _is_candidate(
 def _with_another_part(
     resolver: Resolver, query: str, ranked: list[CandidateSummary]
 ) -> frozenset[str]:
-    """Return the inexact hits whose name has another number or direction."""
-    if not has_number_or_direction(query):
-        return frozenset()
+    """Return the inexact hits whose name has another number, direction or word.
+
+    Another word counts for the caller's own records. Text search finds only names that
+    hold every word typed, so it can only be in a match by similarity.
+    """
+    has_part = has_number_or_direction(query)
+    runner = resolver._runner
+
+    def is_another(hit: CandidateSummary) -> bool:
+        may_have_word = (
+            hit.match_tier is MatchTier.FUZZY
+            and isinstance(runner, MultiPackRunner)
+            and hit.pack_id is not None
+            and runner._is_own_record(hit.pack_id, hit.entity_id)
+        )
+        if not has_part and not may_have_word:
+            return False
+        query_norm, names = _query_and_names(resolver, query, hit)
+        return bool(has_part and replaced_part(query_norm, names)) or (
+            may_have_word
+            and all(other_word(query_norm, name, may_cut=True) for name in names)
+        )
+
     return frozenset(
         hit.entity_id
         for hit in ranked
-        if hit.match_tier is not None
-        and not is_exact(hit)
-        and replaced_part(*_query_and_names(resolver, query, hit))
+        if hit.match_tier is not None and not is_exact(hit) and is_another(hit)
     )
 
 
@@ -589,6 +659,21 @@ def _snap_dispatch(
     )
 
 
+def _written_as(
+    written: dict[_Identity, str | None], entity_id: str, pack_id: str | None
+) -> tuple[str, _Identity] | None:
+    """Return the candidate that stands for an entity, or None if it is ambiguous.
+
+    An ID stands for the entity in every pack, and a label for one pack.
+    """
+    candidate = next(
+        candidate
+        for (pack, candidate_id), candidate in written.items()
+        if candidate_id == entity_id and pack in (None, pack_id)
+    )
+    return None if candidate is None else (candidate, (pack_id, entity_id))
+
+
 def _closest(
     resolver: Resolver,
     query: str,
@@ -621,6 +706,24 @@ def _closest(
         failed=failed,
     )
     checked = max_distance <= _DEFAULT_MAX_DISTANCE
+    reading = _Reading([])
+    if not any(is_exact(hit) and _is_candidate(hit, candidate_set) for hit in ranked):
+        reading = _read_as_resolve(
+            resolver, query, domain=domain, context=context, deadline=deadline
+        )
+        meant = [
+            hit
+            for hit in reading.named
+            if _is_candidate(hit, candidate_set) and (hit.score or 0.0) >= min_score
+        ]
+        if len(meant) > 1:
+            meant = [hit for hit in meant if hit.entity_id == reading.entity_id]
+            if not meant:
+                return None
+        if meant:
+            return _written_as(written, meant[0].entity_id, meant[0].pack_id)
+        if checked and reading.is_out_of_date:
+            ranked = []
     others = _with_another_part(resolver, query, ranked) if checked else frozenset()
     # A name with another number or direction is no rival of the others either.
     rivals = [hit for hit in ranked if hit.entity_id not in others]
@@ -650,6 +753,7 @@ def _closest(
                     deadline=deadline,
                     failed=failed,
                 )
+                unrestricted += reading.named
             if not _is_plausible(
                 query_norm,
                 names,
@@ -685,10 +789,4 @@ def _closest(
         if decision.entity_id is not None:
             entity_id, pack_id = decision.entity_id, decision.pack_id
 
-    # An ID stands for the entity in every pack, and a label for one pack.
-    candidate = next(
-        candidate
-        for (pack, candidate_id), candidate in written.items()
-        if candidate_id == entity_id and pack in (None, pack_id)
-    )
-    return None if candidate is None else (candidate, (pack_id, entity_id))
+    return _written_as(written, entity_id, pack_id)

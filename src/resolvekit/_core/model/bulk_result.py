@@ -22,6 +22,7 @@ from resolvekit._core.model.min_tier import (
     winning_match,
 )
 from resolvekit._core.model.result import (
+    REFUSALS,
     CandidateSummary,
     MatchTier,
     ReasonCode,
@@ -747,10 +748,12 @@ class BulkResult:
           is no match.
         - ``match_reason``: ``capability_rejected`` with the reasons, if a capability
           rejected the text, ``filtered_by_constraint``, if the filters of the call
-          left no match, ``capability_unknown_entity``, if the loaded data does not
-          have the entity of an answer, or ``capability_conflict``, if an answer
-          disagrees with a stored name or code. ``capability_unknown_entity`` with two
-          names marks an answer whose ID now has another name than in the file.
+          left no match, with the dates of a record that ``as_of`` ruled out,
+          ``capability_unknown_entity``, if the loaded data does not have the entity of
+          an answer, ``capability_conflict``, if an answer disagrees with a stored name
+          or code, or the reason that refused the first candidate, such as
+          ``partial_name``. ``capability_unknown_entity`` with two names marks an answer
+          whose ID now has another name than in the file.
         - ``cand_1_id``, ``cand_1_name``, ``cand_1_score`` and so on: the candidates.
           For a resolved row the first is the current match, so copy ``cand_1_id``
           to ``chosen`` to accept it. Candidates with the same name have their
@@ -956,9 +959,10 @@ def _review_reason(result: ResolutionResult) -> str:
         ReasonCode.CAPABILITY_CONFLICT,
     ):
         if reason in result.reasons:
-            return reason.value
+            dates = " ".join(result._out_of_date)
+            return f"{reason.value}: {dates}" if dates else reason.value
     if ReasonCode.CAPABILITY_REJECTED not in result.reasons:
-        return ""
+        return next((r.value for r in REFUSALS if r in result.reasons), "")
     answers = result._capability_answers
     reasons = answers.rejection_reasons if answers is not None else ()
     return ": ".join(

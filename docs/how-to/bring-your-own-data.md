@@ -78,6 +78,37 @@ your data does not have. Pass `min_tier="exact"` to refuse corrections.
 The generic rules correct misspelt names in data with up to 25,000 names. With `"geo"`,
 a misspelt name is found only if its first four letters are right.
 
+### Text with more words than the name
+
+A text that names a town, country, branch or status after the name of a record is no match,
+because it could be another place or organization. The reason is `partial_name`, and the
+record is the first candidate:
+
+```
+no_match
+custom/F1
+custom/F1
+```
+
+```python
+with Resolver.from_records(
+    [{"id": "F1", "facility": "Kenyatta National Hospital", "other": ["KNH Nairobi"]}],
+    name="facility", id="id", aliases="other",
+) as facilities:
+    result = facilities.resolve("Kenyatta National Hospital, Nairobi")
+    print(result.status)
+    print(result.candidates[0].entity_id)
+    print(facilities.resolve_id("KNH Nairobi"))
+```
+
+Numbers, legal forms such as "Ltd", and words such as "the" and "group" do not count as more words, so
+`"Kenyatta National Hospital Ltd"` matches. A number has
+[a rule of its own](../explanation/how-resolution-works.md#decision). To match such texts:
+
+- If your data has the town or status in the text of the name, move it to a column of its own before you call `bulk()`.
+- If a few longer forms come back often, list them in the `aliases` column.
+- For the rest, write the column to a [review file](reconcile-a-column-with-review.md) with `to_review()`, and copy `cand_1_id` to `chosen` in the rows where the first candidate is right.
+
 ### Column mapping
 
 | Kwarg | What it does | Required? |
@@ -132,6 +163,10 @@ with Resolver.from_records(
     print(ministries.resolve("Ministry of Trade").status)
     print(ministries.entity("custom/M2").valid_from)
 ```
+
+A name or code that only records outside their dates have is no match, and never a similar
+record. The reason is `filtered_by_constraint`, `result.candidates` lists the records first, and
+`result.explain()` gives their dates.
 
 Without `as_of` the dates have no effect. For a table with a date in each row, pass the
 column to `bulk()`, as in `context={"as_of": df["date"]}`. A row without a date gets no

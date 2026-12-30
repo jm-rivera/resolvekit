@@ -39,6 +39,7 @@ from resolvekit._core.model.min_tier import (
     weakest_accepted,
     winning_match,
 )
+from resolvekit._core.model.result import REFUSALS
 
 type _GetEntity = Callable[[str | None, str], EntityRecord | None]
 # Omitted follows the resolver's PreferTypes, and None leaves ties unbroken.
@@ -306,15 +307,7 @@ class MatchPolicy:
 
 
 # Reasons for a near miss that are about its best candidate.
-_REFUSALS: Final = frozenset(
-    {
-        ReasonCode.BELOW_THRESHOLD,
-        ReasonCode.OTHER_DIRECTION,
-        ReasonCode.OTHER_NUMBER,
-        ReasonCode.PARTIAL_NAME,
-        ReasonCode.WEAK_SPELLING_CORRECTION,
-    }
-)
+_REFUSALS: Final = frozenset({ReasonCode.BELOW_THRESHOLD, *REFUSALS})
 
 
 def _ids(candidates: Iterable[CandidateSummary], *, besides: str | None = None) -> str:

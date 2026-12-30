@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable
-from itertools import dropwhile, product
+from collections.abc import Collection, Iterable, Mapping
+from functools import lru_cache
+from itertools import dropwhile, groupby, product
 from typing import Final, Literal
 
 from rapidfuzz import fuzz
+from rapidfuzz.distance import OSA
 
-from resolvekit._core.util.normalization import fold_for_match
+from resolvekit._core.util.normalization import fold_for_match, without_accents
 
 # Common legal forms, without accents and punctuation. Source: the terms by type and
 # country of cleanco 2.3, https://github.com/psolin/cleanco (cleanco/termdata.py).
@@ -54,6 +57,45 @@ _COMMON_WORDS: Final = _ALL_FUNCTION_WORDS | {
 }
 _NEVER_IDENTIFY: Final = _COMMON_WORDS | _LEGAL_FORMS
 
+# "And" in the languages above, and in Italian, Portuguese and Slavic ones.
+_CONJUNCTIONS: Final = frozenset({"and", "e", "et", "i", "och", "und", "y"})
+_AND_SIGN: Final = re.compile(r"(?<=\s)&(?=\s)")
+# What each abbreviation can stand for in the name of a place or organization.
+ABBREVIATIONS: Final = {
+    "dem": ("democratic",),
+    "e": ("east",),
+    "eq": ("equatorial",),
+    "fed": ("federated", "federal"),
+    "is": ("islands", "island"),
+    "isl": ("islands", "island"),
+    "n": ("north",),
+    "rep": ("republic",),
+    "s": ("south",),
+    "w": ("west",),
+}
+# What a first "S." can stand for, without accents.
+SAINT_WORDS: Final = ("saint", "st", "sao")
+# Words that are often written short, also without a full stop.
+SHORT_FORMS: Final = {
+    "dept": "department",
+    "dr": "doctor",
+    "govt": "government",
+    "intl": "international",
+    "mt": "mount",
+    "natl": "national",
+    "pry": "primary",
+    "st": "saint",
+}
+# Any of these counts as its word in a name that has the word. "St" is also a street.
+_SHORT_WORDS: Final = {("rd", "road"), ("st", "street"), *SHORT_FORMS.items()} | {
+    (short, word)
+    for short, words in ABBREVIATIONS.items()
+    if len(short) > 1
+    for word in words
+}
+# "Gen." for "General".
+_CUT_WORD: Final = re.compile(r"[^\W\d_]+(?=\.(?!\w))")
+
 # Kinds of organization. Each begins the names of many, as in "Bank of America".
 _KINDS_BY_LANGUAGE: Final = {
     "en": "agency association authority bank board bureau center centre commission "
@@ -65,6 +107,9 @@ _KINDS_BY_LANGUAGE: Final = {
 _KINDS: Final = frozenset(" ".join(_KINDS_BY_LANGUAGE.values()).split())
 
 _WORD: Final = re.compile(r"[^\W_]+")
+_HYPHEN: Final = re.compile(r"(?<=\w)-(?=\w)")
+# The "l'" and "d'" before a French word.
+_ELISION: Final = re.compile(r"\b[dl]'(?=\w)")
 _POSSESSIVE: Final = re.compile(r"['\u2019]s\b")
 _END_BRACKET: Final = re.compile(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$")
 
@@ -75,8 +120,8 @@ _NUMBER: Final = re.compile(
     _THOUSANDS + r"|(?<!\d[.,])\d+[.,]\d+(?![.,]?\d)"
     r"|(?<![\w.,])\.\d+(?![.,]?\d)"
     r"|\d+"
-    r"|(?<![^\W_])(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})(?![^\W_])",
-    re.IGNORECASE,
+    # Without "a", the dotless and the dotted I of Turkish would count as "i".
+    r"|(?<![^\W_])(?ai:(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3}))(?![^\W_])"
 )
 _ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
 _ROMAN_ONES: Final = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
@@ -100,10 +145,16 @@ _DIRECTIONS: Final = {
         ("north", "south"), ("east", "west"), ("", "ern")
     )
 }
+# "N Korea" is compared as "north Korea", so that "South Korea" is closer than "Korea".
+_POINT_LETTERS: Final = {point[0]: point for point in _DIRECTION_WORDS}
+_POINT_LETTER: Final = re.compile(r"(?<![\w.'\u2019])[nsewNSEW](?=\s+[^\W\d_]{2})")
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
 _CUT_WORD_LETTERS: Final = 3
 _PART_OF_NAME_WORDS: Final = 3
+# Fewest letters of a word in which one and two of them may be wrong.
+_ONE_TYPO_LETTERS: Final = 3
+_TWO_TYPOS_LETTERS: Final = 5
 
 
 def _words(text: str) -> list[str]:
@@ -112,10 +163,15 @@ def _words(text: str) -> list[str]:
     Neighbouring single letters are one word, so "U.S.", "U. S." and "U S" are all
     "us". The "s" of "children's" is left out.
     """
-    folded = _POSSESSIVE.sub("", fold_for_match(text))
+    return _with_joined_initials(
+        _WORD.findall(_POSSESSIVE.sub("", fold_for_match(text)))
+    )
+
+
+def _with_joined_initials(split: Iterable[str]) -> list[str]:
     words: list[str] = []
     after_initial = False
-    for word in _WORD.findall(folded):
+    for word in split:
         initial = len(word) == 1 and word.isalpha()
         if initial and after_initial:
             words[-1] += word
@@ -125,7 +181,7 @@ def _words(text: str) -> list[str]:
     return words
 
 
-def _identifying_words(name: str, kinds: Collection[str] = ()) -> set[str]:
+def identifying_words(name: str, kinds: Collection[str] = ()) -> set[str]:
     """Return the words of *name* that identify its owner, without those in *kinds*.
 
     Some names have only common words. All of them count then, as in "E.ON SE", and
@@ -159,7 +215,7 @@ def identifies_owner(
     The last word of *text* may be cut short, as in "European Uni". *kinds* are more
     words that identify nothing, in lower case and without accents.
     """
-    needed = _identifying_words(name, kinds)
+    needed = identifying_words(name, kinds)
     typed = _words(text)
     if in_full:
         return bool(needed) and needed.issubset(typed)
@@ -227,9 +283,15 @@ def _directions(words: Iterable[str]) -> Counter[str]:
     return Counter(point for word in words for point in _DIRECTIONS.get(word, ()))
 
 
+def _with_points(text: str) -> str:
+    return _POINT_LETTER.sub(lambda letter: _POINT_LETTERS[letter[0].lower()], text)
+
+
 def has_number_or_direction(text: str) -> bool:
     """Tell whether *text* holds a number or a point of the compass."""
-    return _NUMBER.search(text) is not None or bool(_directions(_words(text)))
+    return _NUMBER.search(text) is not None or bool(
+        _directions(_words(_with_points(text)))
+    )
 
 
 def replaced_part(
@@ -245,6 +307,7 @@ def replaced_part(
     """
     if not names:
         return None
+    text, names = _with_points(text), {*map(_with_points, names)}
     closeness = {name: fuzz.ratio(text, name) for name in names}
     closest = max(closeness.values())
     nearest = [name for name in names if closeness[name] == closest]
@@ -260,9 +323,214 @@ def replaced_part(
     return None
 
 
+# Several checks of one correction ask about the same pairs.
+@lru_cache(maxsize=1024)
+def other_word(
+    text: str, name: str, *, may_cut: bool = False
+) -> Literal["added", "replaced"] | None:
+    """Tell whether *text* has a word that is no word of *name*.
+
+    The result is "added" when *name* has no word left that it could stand for, as in
+    "Kibera Girls School" for "Kibera School". It is "replaced" for "KBC Development
+    Bank" and "KfW Development Bank".
+
+    Each word of *name* counts once. A misspelt word is the same word, and so are two
+    words written as one and the first letters of a word at the end of *text*. A
+    single letter is misspelt only if it stands for a function word. "Y", "e" and "i"
+    stand for a longer "and" in *name*, and a first "s" for a first "saint". A known
+    abbreviation is the same word, and so is the beginning of a word with a full stop, on
+    either side: "Gen." and "General". With *may_cut*, the first three or more letters
+    of a word in *name* are that word without a full stop too. Words that identify
+    nothing do not count, and numbers are left to :func:`replaced_part`.
+    """
+    typed, stored = (
+        _AND_SIGN.sub("and", without_accents(value)) for value in (text, name)
+    )
+    typed = _ELISION.sub("", typed)
+    elided = {found[0][0] for found in _ELISION.finditer(stored)}
+    found = _other_word(typed, stored, elided, may_cut=may_cut)
+    if found is None or not (_HYPHEN.search(typed) or _HYPHEN.search(stored)):
+        return found
+    # "Ko-operation" is one misspelt word.
+    typed, stored = _HYPHEN.sub("", typed), _HYPHEN.sub("", stored)
+    return found if _other_word(typed, stored, elided, may_cut=may_cut) else None
+
+
+def _other_word(
+    text: str, name: str, elided: Collection[str], *, may_cut: bool
+) -> Literal["added", "replaced"] | None:
+    typed, stored = _spelled_words(text), _spelled_words(name)
+    if "".join(typed) == "".join(stored):
+        return None  # "theU.K." only divides the words elsewhere.
+    cut = frozenset(_CUT_WORD.findall(f"{text} {name}"))
+    free = dict(enumerate(stored))
+    rest: dict[int, str] = {}
+    for place, word in enumerate(typed):
+        same = next((at for at, other in free.items() if other == word), None)
+        if same is None:
+            rest[place] = word
+        else:
+            del free[same]
+    for place in [*rest]:
+        if place in rest and place + 1 in rest:
+            pair = rest[place] + rest[place + 1]
+            same = next((at for at, other in _choices(free) if other == pair), None)
+            if same is not None:
+                for at in same:
+                    del free[at]
+                del rest[place], rest[place + 1]
+    others = letters_or_numerals = 0
+    for place, word in rest.items():
+        if word in _CONJUNCTIONS:
+            # "I" and "E" can both be labels, as in "Block I".
+            conjunction = next(
+                (
+                    at
+                    for at, other in free.items()
+                    if other in _CONJUNCTIONS and len(word) + len(other) > 2
+                ),
+                None,
+            )
+            if conjunction is not None:
+                del free[conjunction]
+                letters_or_numerals += len(word) == 1
+                continue
+        if place == 0 and word == "s" and free.get(0) in SAINT_WORDS:
+            del free[0]
+            continue
+        short_for = next(
+            (at for at, other in free.items() if _is_short(word, other, cut)), None
+        )
+        if short_for is not None:
+            del free[short_for]
+            continue
+        if _NUMBER.search(word):
+            letters_or_numerals += word.isalpha()
+            continue
+        if word in _NEVER_IDENTIFY and len(word) > 1:
+            continue
+        is_last = place == len(typed) - 1
+        wrong = {
+            at: letters
+            for at, other in _choices(free)
+            if (
+                letters := _wrong_letters(
+                    word, other, may_cut=is_last or (may_cut and len(at) == 1)
+                )
+            )
+            is not None
+        }
+        if not wrong:
+            others += 1
+            continue
+        for at in min(wrong, key=wrong.__getitem__):
+            del free[at]
+    # "Block V" may be "Block 5", and is not "Block C". "E" is not "A and B".
+    if any(
+        len(word) == 1 and word.isalpha() and word not in elided
+        for word in free.values()
+    ):
+        others += letters_or_numerals
+    if not others:
+        return None
+    unused = sum(
+        word not in elided if len(word) == 1 else word not in _NEVER_IDENTIFY
+        for word in free.values()
+    )
+    return "added" if others > unused else "replaced"
+
+
+def as_abbreviated_in(text: str, name: str) -> str:
+    """Return *text* with the known abbreviations written as *name* has them.
+
+    "Saint Mary" is "St Mary" for the name "St Mary Hospital", and the reverse.
+    """
+    stored = _spelled_words(without_accents(name))
+
+    def written(word: re.Match[str]) -> str:
+        return next(
+            (other for other in stored if _is_known_short(word[0], other)), word[0]
+        )
+
+    return _WORD.sub(written, text)
+
+
+def _is_known_short(typed: str, stored: str) -> bool:
+    return (typed, stored) in _SHORT_WORDS or (stored, typed) in _SHORT_WORDS
+
+
+def _is_short(typed: str, stored: str, cut: Collection[str]) -> bool:
+    """Tell whether one word is short for the other, as "Is" or "Gen." is.
+
+    *cut* holds the words with a full stop.
+    """
+    short, word = sorted((typed, stored), key=len)
+    return _is_known_short(short, word) or (short in cut and word.startswith(short))
+
+
+def _choices(words: Mapping[int, str]) -> list[tuple[tuple[int, ...], str]]:
+    """Return each word with its place, and each two neighbours written as one."""
+    pairs = [
+        ((at, at + 1), word + words[at + 1])
+        for at, word in words.items()
+        if at + 1 in words
+    ]
+    return [*(((at,), word) for at, word in words.items()), *pairs]
+
+
+def _spelled_words(text: str) -> list[str]:
+    """Split *text* like :func:`_words`, and keep the vowel signs of other scripts."""
+    text = _POSSESSIVE.sub("", text)
+    if text.isascii():
+        return _with_joined_initials(_WORD.findall(text))
+    in_word = groupby(text, lambda c: c.isalnum() or unicodedata.category(c)[0] == "M")
+    return _with_joined_initials("".join(part) for is_word, part in in_word if is_word)
+
+
+def _without_marks(word: str) -> str:
+    if word.isascii():
+        return word
+    return "".join(char for char in word if unicodedata.category(char)[0] != "M")
+
+
+def are_initials(text: str, name: str) -> bool:
+    """Tell whether *text* is the initials of *name*, as "CE" of "Commission européenne".
+
+    A function word may give a letter or none: "BAD" is short for "Banque africaine de
+    développement".
+    """
+    words = _words(name)
+    letters = "".join(char for char in fold_for_match(text) if char.isalnum())
+    initials = "".join(
+        f"{word[0]}?" if word in _ALL_FUNCTION_WORDS else word[0] for word in words
+    )
+    return len(letters) > 1 and re.fullmatch(initials, letters) is not None
+
+
+def _wrong_letters(typed: str, stored: str, *, may_cut: bool) -> int | None:
+    """Count the wrong letters of *typed*, or return None if it is another word.
+
+    Vowel signs count for the length of a word and are never wrong letters.
+    """
+    if min(len(typed), len(stored)) < 2:
+        # Only a function word may be cut to a letter, as in "Bank o Kenya".
+        is_cut = stored in _COMMON_WORDS and len(stored) == 2 and typed in stored
+        return 1 if is_cut else None
+    if may_cut and len(typed) >= _CUT_WORD_LETTERS and stored.startswith(typed):
+        return 0
+    letters = max(len(typed), len(stored))
+    # "Republic fo Kenya" has a misspelt "of", and "RD Congo" the letters of "DR Congo".
+    is_short_slip = stored in _COMMON_WORDS or typed == stored[::-1]
+    allowed = (letters >= _ONE_TYPO_LETTERS or is_short_slip) + (
+        letters >= _TWO_TYPOS_LETTERS
+    )
+    wrong = OSA.distance(_without_marks(typed), _without_marks(stored))
+    return wrong if wrong <= allowed else None
+
+
 def has_every_word(text: str, name: str) -> bool:
     """Tell whether *text* has all the words of *name* that identify its owner."""
-    needed = _identifying_words(name)
+    needed = identifying_words(name)
     return bool(needed) and _held(_words(text), needed) == needed
 
 
@@ -286,7 +554,7 @@ def starts_name(text: str, name: str) -> bool:
 
 def ends_in_name(text: str, name: str) -> bool:
     """Tell whether the last word of *text* is an identifying word of *name*."""
-    return not _identifying_words(name).isdisjoint(_words(text)[-1:])
+    return not identifying_words(name).isdisjoint(_words(text)[-1:])
 
 
 def adds_legal_form(text: str, name: str) -> bool:
@@ -321,13 +589,20 @@ def without_end_bracket(name: str) -> str:
 
 
 __all__ = [
+    "ABBREVIATIONS",
+    "SAINT_WORDS",
+    "SHORT_FORMS",
     "adds_legal_form",
+    "are_initials",
+    "as_abbreviated_in",
     "ends_in_name",
     "has_every_word",
     "has_number_or_direction",
     "identifies_owner",
+    "identifying_words",
     "in_other_numerals",
     "legal_forms",
+    "other_word",
     "replaced_part",
     "starts_name",
     "without_end_bracket",

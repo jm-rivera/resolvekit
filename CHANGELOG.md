@@ -88,6 +88,26 @@
 
 **Fixed.** "CIRAD" gives the French institute of that name. The OECD list also has this acronym for another one, IRD. `to="name:fr"` gives "Agence des États-Unis pour le développement international" for USAID.
 
+**Changed behaviour.** A record of your own needs every word of the text in its name. "Kenyatta National Hospital, Nairobi" used to match a record called Kenyatta National Hospital, and "Kibera Girls School" one called Kibera School. A text that adds a town, country, branch or status is now no match, with the reason `partial_name` and the record as first candidate. Numbers, legal forms, and words such as "the" and "group" do not count. `snap()` returns `None` for such a text, unless `max_distance` is above 0.5. In `snap()`, the first three or more letters of a word are enough, as in "Univ of Nairobi". "St" and "Rd" can stand for "Street" and "Road". Put the town in a column of its own, list the longer form as an alias, or confirm the candidate in a review file.
+
+**Changed behaviour.** A spelling correction has a limit for each word: no wrong letter in a word of one letter, one in a word of three or four, and two in a longer one. "Vitamin A" used to give a record called Vitamin C, also in `snap()`.
+
+**Changed behaviour.** `match_reason` in a review file gives the reason for a refused first candidate: `partial_name`, `weak_spelling_correction`, `other_number` or `other_direction`. It used to be empty.
+
+**Fixed.** A name or code of a record that is not valid on `as_of` no longer gives a similar record. This includes a name with its short form, such as "Elgon East Council (EEC)". The result is no match with the reason `filtered_by_constraint`, and `candidates` lists the record first. `explain()`, the warning of `bulk(to=)` and `match_reason` in a review file give its dates. `snap()` returns `None`.
+
+**Changed behaviour.** Part of a national agency's name matches only if it has a word that no agency of another donor country has. "National Development Bank" used to give the Czech National Development Bank. With `country` in the context, part of a name no longer gives an agency of another country, and such an agency no longer ties with one of your own. "Ministry of Development Cooperation" with the Netherlands is not the ministry of the United Arab Emirates.
+
+**Added.** A name with its short form is an exact match, as in "World Bank Group (WBG)", "Banque africaine de développement (BAD)" and "AfDB - African Development Bank". The short part must be a name or code of the same entity, or the initials of the name. "World Bank (Kenya)" is no match. `snap()` reads these forms too, and all others that `resolve()` knows, such as "Korea (Republic of)".
+
+**Fixed.** A single "N", "S", "E" or "W" before a name is a point of the compass. "N Korea" gives North Korea, and `snap()` no longer gives South Korea for it.
+
+**Changed behaviour.** A first "S" or "S." is also read as Saint or São when that gives a stored name, so "S. Kitts & Nevis", "S Lucia" and "S Tome and Principe" are exact matches. They used to be spelling corrections. "S. Sudan" stays South Sudan. If both readings are names, the result is ambiguous. "Southern" now counts only when the reading "South" is no name, so "S. Africa" gives South Africa. It used to be ambiguous with Southern Africa. The same applies to north, east and west. `snap(query="S. Africa", candidates=["South Africa", "Southern Africa"])` gives South Africa.
+
+**Added.** A usual short form and its word stand for each other, with or without a full stop: "St" for "Saint", "Mt" for "Mount", "Dr" for "Doctor", "Dept" for "Department", "Natl" for "National", "Govt" for "Government", "Intl" for "International" and "Pry" for "Primary". "Saint Mary's Hospital" is an exact match for a record called St Mary's Hospital, and "Intl Monetary Fund" gives the International Monetary Fund. "Dept of Energy" is ambiguous, as "Department of Energy" is.
+
+**Fixed.** Text with the Turkish letters "ı" and "İ" where an abbreviation or a Roman numeral can stand, such as "Cook İs. Land", no longer gives an internal error in `resolve()` or an exception in `bulk()`.
+
 **Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" and "CE" still match, as names. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
 
 **Changed.** `print()` of a result, a candidate or an `EntityRecord` gives a short text, as `repr()` of an `EntityRecord` now does. A result with its entity used to print about 7,000 characters. `model_dump()` still gives every field.

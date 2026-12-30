@@ -23,6 +23,7 @@ NAMES = [
     "West Lodge, West Bay",
     "Southeast Laboratory",
     "Dispensaire du Nord",
+    "Wing E North Block",
 ]
 
 
@@ -54,6 +55,7 @@ def resolver(request: pytest.FixtureRequest) -> Iterator[Resolver]:
         ("East Lodge, West Bay", "West Lodge, West Bay"),
         ("Southwest Laboratory", "Southeast Laboratory"),
         ("Dispensaire du Sud", "Dispensaire du Nord"),
+        ("N Quay Surgery", "South Quay Surgery"),
     ],
 )
 def test_another_number_or_direction_is_no_match(
@@ -86,10 +88,11 @@ def test_another_number_or_direction_is_no_match(
         # A number that replaces none may be a footnote.
         ("Riverside Hospital 2", "Riverside Hospital"),
         ("South Quay Surgry", "South Quay Surgery"),
-        ("South Quay Surgery East", "South Quay Surgery"),
         ("South-East Laboratry", "Southeast Laboratory"),
         # "est" is "east" in French, and here "West" cut short.
         ("est Lodge, West Bay", "West Lodge, West Bay"),
+        # "E" is a point of the compass in both.
+        ("Wing E Nroth Block", "Wing E North Block"),
     ],
 )
 def test_the_same_number_or_direction_still_matches(
@@ -97,3 +100,11 @@ def test_the_same_number_or_direction_still_matches(
 ) -> None:
     assert resolver.resolve(text, to="name") == name
     assert resolver.snap(query=text, candidates=NAMES) == name
+
+
+@pytest.mark.parametrize("text", ["xx-ı yy", "ıs. Foo", "Cook İs. Land", "Foo İ"])  # noqa: RUF001
+def test_letters_that_only_resemble_a_roman_numeral_are_text(
+    resolver: Resolver, text: str
+) -> None:
+    assert resolver.resolve(text).status is ResolutionStatus.NO_MATCH
+    assert resolver.bulk([text], to="name", on_no_match="null") == [None]

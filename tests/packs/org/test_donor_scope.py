@@ -74,8 +74,6 @@ def test_country_stays_a_hint(auto):
             {"country": "AT"},
             "org/oecd:agency:AUT:10",
         ),
-        # Only the Thai ministry has the name, and others have a longer one.
-        ("ministere du travail", {"country": "FR"}, None),
         # The British department has a longer name.
         ("Department of Energy", {"country": "GB"}, None),
         # The international organization is no agency of a donor.
@@ -89,6 +87,41 @@ def test_country_chooses_between_agencies_with_the_same_name(
         result = resolver.resolve(name, context=context)
         assert result.entity_id == entity_id
         assert result.is_ambiguous is (entity_id is None)
+
+
+@pytest.mark.parametrize(
+    ("name", "country", "entity_id"),
+    [
+        ("Ministry of Development Cooperation", "NLD", None),
+        ("Ministry for Development Cooperation", "SWE", None),
+        ("Ministry for Development Cooperation", "DEU", "org/oecd:agency:DEU:1"),
+        ("Ministère de l'Economie et des Finances", "SEN", None),
+        # The Thai ministry has the name with its accents.
+        ("ministere du travail", "FRA", None),
+        ("Croatian Civil Aviation", "SEN", None),
+        ("Croatian Civil Aviation", "HR", "org/oecd:agency:HRV:29"),
+        # The whole name, also without its accents, with a word of its donor only.
+        ("GIZ", "SEN", "org/oecd:agency:DEU:52"),
+        ("Agence Francaise de Developpement", "SEN", "org/oecd:agency:FRA:3"),
+        ("Agence Française de Dévelopement", "SEN", "org/oecd:agency:FRA:3"),
+        ("Japan International Cooperation Agncy", "SEN", "org/oecd:agency:JPN:8"),
+    ],
+)
+def test_part_of_a_name_is_no_agency_of_another_country(
+    auto, org, name, country, entity_id
+):
+    for resolver in (auto, org):
+        context = {"country": country}
+        assert resolver.resolve_id(name, context=context) == entity_id
+
+
+def test_an_agency_of_another_country_does_not_compete_with_part_of_its_name(org):
+    rows = [{"name": "National Development Bank of Kenya"}]
+    with org.augment(rows, link_on=["name"], on_miss="mint") as own:
+        name = "National Development Bank"
+        assert own.resolve(name).is_ambiguous
+        [match] = own.bulk([name], to="name", context={"country": "KEN"})
+        assert match == "National Development Bank of Kenya"
 
 
 def test_country_leaves_a_tie_with_the_callers_own_organization(org):

@@ -20,6 +20,7 @@ from resolvekit._core.model import (
     MatchTier,
     ResolutionResult,
 )
+from resolvekit._core.util.name_words import as_abbreviated_in, other_word
 from resolvekit._core.util.normalization import without_accents
 
 MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
@@ -208,6 +209,10 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     Swapping two neighbouring letters counts as one. Accents, spaces and punctuation
     are not letters, also in letters such as "ł". The length is the number of letters
     and combining marks in the whole of *typed*, the normalized query, without digits.
+
+    Each word has a limit of its own, which ``other_word`` holds. "KBC" with two
+    wrong letters is not "KfW". A known abbreviation has no wrong letters: "Saint" is
+    "St".
     """
     if not is_spelling_correction(candidate):
         return False
@@ -215,10 +220,28 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     allowed = (letters >= _ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
     for evidence in candidate.sources:
         if edits := _wrong_letters(evidence):
-            name = _letters_and_digits(evidence.matched_value or "")
-            if edits <= allowed or OSA.distance(compared, name) <= allowed:
+            name = evidence.matched_value or ""
+            letters_of_name = _letters_and_digits(name)
+            if (
+                edits <= allowed
+                or OSA.distance(compared, letters_of_name) <= allowed
+                or OSA.distance(
+                    _letters_and_digits(as_abbreviated_in(typed, name)), letters_of_name
+                )
+                <= allowed
+            ) and other_word(typed, name) is None:
                 return False
     return True
+
+
+def adds_word(typed: str, candidate: Candidate) -> bool:
+    """Return whether *typed* has more words than the names it was corrected to."""
+    others = [
+        other_word(typed, evidence.matched_value or "")
+        for evidence in candidate.sources
+        if _wrong_letters(evidence)
+    ]
+    return None not in others and "added" in others
 
 
 def candidate_reported_tier(candidate: Candidate) -> MatchTier:

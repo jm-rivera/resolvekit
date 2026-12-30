@@ -489,7 +489,7 @@ def test_words_of_added_names_hide_no_loaded_name() -> None:
             assert resolver.resolve("Columbia").entity_id == "country/COL"
         clinic = augmented.resolve("Columbia Road Clinic").entity_id
         assert clinic is not None
-        assert augmented.resolve("Columbia Rode Clinic").entity_id == clinic
+        assert augmented.resolve("Columbia Raod Clinic").entity_id == clinic
 
 
 def test_dates_apply_to_new_entities_and_not_to_linked_ones(
