@@ -121,6 +121,7 @@ def test_default_timeout_does_not_limit_parsing():
             batch = resolver.parse_bulk(values=["Amber Field", "France"])
         assert {call.kwargs["deadline"] for call in observe.call_args_list} == {None}
         assert [hit.entity_id for hit in parsed.entities] == ["custom/0", "custom/1"]
+        assert parsed.entities[0].resolution.explain().entity_id == "custom/0"
         assert [hit.row_idx for hit in batch.entities] == [0, 1]
         assert not parsed.timed_out
         assert not batch.timed_out

@@ -422,7 +422,6 @@ def _resolve_rows(
                     ref,
                     domain=domains,
                     context=row_context,
-                    timeout=timeout,
                     # Resolving the row again would raise the coverage error.
                     source="group_coverage",
                 )

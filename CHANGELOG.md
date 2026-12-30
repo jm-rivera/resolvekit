@@ -214,6 +214,8 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Fixed.** In `resolve()`, `resolve_id()`, `bulk()` and `snap()`, spelling correction no longer replaces the name of one entity with another's when a name of four or more letters would change by two edits or more. The name can have several words and punctuation around it. "Republic of Slovakia" gave Slovenia, "República de Chipre" gave Chile, "Republic of Niue." gave Niger and "Republic of North Sudan" gave South Sudan. The wrong country is no longer returned or listed as a candidate. "Republic of Nigeria" now resolves to Nigeria instead of being ambiguous. `suggest()` is unchanged: it ranks close spellings, and `suggest("Republic of Slovakia")` still lists Slovenia first.
 
+**Fixed.** `explain()` works for a mention from `parse()` or `parse_bulk()` when the resolver has a `default_timeout` that is shorter than the explanation takes. It used to raise `ExplainNotAvailableError`.
+
 **Fixed.** `explain()` says "Spelling corrected to" only when the match rests on the correction. It used to say so for some exact names too, such as "Delta Air Lines, Inc.", without saying that the name matched exactly.
 
 **Fixed.** `primary_source` on the scorecard from `explain()` names the source that decided the match. It used to name the source with the highest score, which was often the fuzzy comparison that every candidate gets, even for a stored alias such as "Gates Foundation".
