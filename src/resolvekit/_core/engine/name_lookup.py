@@ -2,12 +2,12 @@
 
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from itertools import chain, pairwise, product
 
 from rapidfuzz.distance import OSA
 
-from resolvekit._core.model import CandidateSummary, Query
+from resolvekit._core.model import CandidateSummary, EntityRecord, Query
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.normalization import TextNormalizer
 
@@ -17,6 +17,8 @@ _LEGACY_NORMALIZER = TextNormalizer()
 _SHORT_NAME_LENGTH = 3
 
 _WORD = re.compile(r"\S+")
+# The unified ideographs of Unicode and their first extension.
+_CHINESE_CHARACTER = re.compile("[\u3400-\u4dbf\u4e00-\u9fff]")
 _APOSTROPHES = ("'", "\N{RIGHT SINGLE QUOTATION MARK}")
 
 
@@ -37,6 +39,36 @@ def name_keys(query: Query) -> list[str]:
     """Return the keys under which packs may have stored the text of *query*."""
     key, legacy = query.normalized.normalized, legacy_name_key(query)
     return [key] if legacy is None else [key, legacy]
+
+
+def names_with_parts(
+    entity: EntityRecord, languages: Collection[str]
+) -> dict[str, bool]:
+    """Return each name and code of *entity*, and whether most of its words may do.
+
+    That holds for names in *languages* and those without a language. A name in
+    another language has to be typed in full, because which of its words are common is
+    not known. "Organisation der Vereinten Nationen" is the UN and also begins the
+    German name of UNIDO.
+    """
+    names = {name.value_norm: False for name in entity.names}
+    names.update(
+        (name.value_norm, True)
+        for name in entity.names
+        if not name.lang or name.lang in languages
+    )
+    names.update((code.value_norm, True) for code in entity.codes)
+    return names | {entity.canonical_name_norm: True}
+
+
+def corrects_chinese(typed: str, text: str) -> bool:
+    """Tell whether *text* corrects the spelling of a name in Chinese characters.
+
+    Each character is a word or part of one, so another organization may differ in
+    one: "东非开发银行" is the East African Development Bank, and "西非开发银行" the
+    West African one.
+    """
+    return text != typed and _CHINESE_CHARACTER.search(typed) is not None
 
 
 def has_user_alias_hit(candidate: CandidateSummary, store: EntityStore) -> bool:

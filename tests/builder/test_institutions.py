@@ -4,6 +4,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import yaml
+
 from resolvekit.builder.institutions import build_institution_contributions
 from scripts.build.build_organizations import DATA_ROOT, rebuild
 from tests.builder.test_oecd_curation import _database
@@ -11,6 +13,7 @@ from tests.builder.test_oecd_curation import _database
 UNICEF = "org/oecd:provider:963"
 OLD = "UN_Children_Fund"
 ESCAP = "undata-geo/G00600010"
+_ROOT = Path(__file__).parents[2]
 
 
 def _pairs(rows: list[dict[str, object]], *keys: str) -> set[tuple[object, ...]]:
@@ -42,7 +45,9 @@ def test_a_replacement_takes_the_rows_of_the_retired_record(tmp_path: Path) -> N
     found = build_institution_contributions({"geo": geo, "org": org})
 
     rows = found["org"]
-    assert _pairs(rows.names, "entity_id", "value") == {
+    # organization_names.yaml adds the names in other languages.
+    names = [row for row in rows.names if row["lang"] in ("", "en")]
+    assert _pairs(names, "entity_id", "value") == {
         (UNICEF, "United Nations Children's Fund (UNICEF)"),
         (UNICEF, "United Nations Children's Fund"),
         (ESCAP, "ESCAP"),
@@ -63,3 +68,14 @@ def test_a_replacement_takes_the_rows_of_the_retired_record(tmp_path: Path) -> N
 
 def test_the_packs_match_the_curated_lists(tmp_path: Path) -> None:
     assert rebuild(DATA_ROOT, output=tmp_path) == []
+
+
+def test_each_translated_organization_is_in_the_packs() -> None:
+    path = _ROOT / "src/resolvekit/builder/data/organization_names.yaml"
+    names = yaml.safe_load(path.read_text(encoding="utf-8"))["names"]
+    known: set[str] = set()
+    for pack in DATA_ROOT.glob("*/*/entities.sqlite"):
+        with closing(sqlite3.connect(pack)) as db:
+            rows = db.execute("SELECT entity_id FROM entities")
+            known |= {entity_id for (entity_id,) in rows}
+    assert names.keys() <= known

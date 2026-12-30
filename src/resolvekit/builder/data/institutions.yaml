@@ -23,6 +23,8 @@ names:
     - UNDCO
   org/oecd:provider:1401:       # WTO - International Trade Centre
     - International Trade Center
+  org/oecd:provider:914:        # African Development Fund, https://adf.afdb.org
+    - ADF
   undata-geo/G00601200:         # UN Centre for Human Settlements (Habitat)
     - UN-Habitat                # its name since 2002
     - United Nations Human Settlements Programme

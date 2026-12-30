@@ -10,7 +10,7 @@
       ],
       "size_mb": 2.46,
       "checksums": {
-        "sqlite": "022caa943e8659168109c73e28602d17a9d2d8266e76d15b4ed49e80319cd37d"
+        "sqlite": "cbb13db530ae6def6a9097c29da0ad97d034063c66f2f978de1ed7e7bd00a30b"
       }
     },
     {
@@ -159,9 +159,9 @@
         "geo.region",
         "geo.subregion"
       ],
-      "size_mb": 1.07,
+      "size_mb": 1.11,
       "checksums": {
-        "sqlite": "3afe0ef69b61d9a15765e088ac69bd65b17fdc989f94bc1fcdf43fe709b8ff26"
+        "sqlite": "9d3fee53eb01e2c81044228d8aac3f6da110303ab6aa6c6952e9c8c9759c438c"
       }
     },
     {
@@ -172,9 +172,9 @@
         "geo.continental_union",
         "geo.organization"
       ],
-      "size_mb": 0.13,
+      "size_mb": 0.19,
       "checksums": {
-        "sqlite": "5be105fe6f48359692eb4cd38b67605c14605c98e46c0ece8cd0cd1ddf23169f"
+        "sqlite": "0b7d07b90f26e11747cfcd8d252ca40aede71bc3e6e592dcf107523c6735a6ab"
       }
     },
     {
@@ -196,9 +196,9 @@
       "entity_types": [
         "org.institution"
       ],
-      "size_mb": 0.43,
+      "size_mb": 0.64,
       "checksums": {
-        "sqlite": "112e705bafefd4b5cada9f546ec7dce08a98f3456ca4c95047ef3a3b11209443"
+        "sqlite": "69b431b9833d219419d87d5a4b9996560bbb7abd930f46c0b3f7a03ff8ce8e14"
       }
     },
     {
@@ -232,9 +232,9 @@
       "entity_types": [
         "org.government_organization"
       ],
-      "size_mb": 1.75,
+      "size_mb": 1.69,
       "checksums": {
-        "sqlite": "50da16769829932f8d3c7c2e01618032eb5e2f7fc8c09ec32b2e172156baa907"
+        "sqlite": "7c63135703bdfddc136fcc4c810fa99a7cb7cd544c342c36f25f4d95392ce44f"
       }
     },
     {

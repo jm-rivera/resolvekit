@@ -51,6 +51,69 @@ def test_the_world_bank_has_its_institutions(auto: Resolver) -> None:
         assert [parent.entity_id for parent in parents] == [bank]
 
 
+def test_organizations_have_names_in_other_languages(auto: Resolver) -> None:
+    un, wfp = auto.resolve_id("United Nations"), auto.resolve_id("WFP")
+    for text in (
+        "ONU",
+        "Организация Объединённых Наций",
+        "联合国",
+        "国連",
+        "Umoja wa Mataifa",
+    ):
+        assert auto.resolve_id(text) == un
+    assert auto.resolve("WFP", to="name:fr") == "Programme alimentaire mondial"
+    assert auto.resolve_id("Programme alimentaire mondial") == wfp
+    [link] = auto.parse("un rapport de l'ONU et la bid").entities
+    assert (link.surface, link.entity_id) == ("ONU", un)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Part of a name in another language, which may mean something else.
+        "Organización de las Naciones",
+        "lo sviluppo economico",
+        "Banca di Sviluppo",
+        "Benki ya Maendeleo",
+        "по окружающей среде",
+        "Организация экономического сотрудничества",
+        "في البنية التحتية",
+        "l'Asie du Sud-Est",
+        # One Chinese character from the West African Development Bank, UN-Habitat, the
+        # East African Community and the G20.
+        "东非开发银行",
+        "联合国人权署",
+        "西非共同体",
+        "二十四国集团",
+    ],
+)
+def test_a_text_that_names_another_organization_is_no_match(
+    auto: Resolver, text: str
+) -> None:
+    assert auto.resolve_id(text) is None
+    assert not auto.bulk([text])[0].is_resolved
+
+
+def test_names_near_those_of_an_organization_keep_their_owner(auto: Resolver) -> None:
+    for text, code in (
+        ("América Latina y el Caribe", "m49/419"),
+        ("Amérique latine et les Caraïbes", "m49/419"),
+        ("Organisation der Vereinten Nationen", "groups/UN"),
+        ("欧盟委员会", "EuropeanUnion"),
+        ("南非共和国", "country/ZAF"),
+        ("ADF", "org/oecd:provider:914"),
+    ):
+        assert auto.resolve_id(text) == code
+
+
+def test_an_account_code_is_no_acronym(auto: Resolver) -> None:
+    # The list of the Inter-American Development Bank has these codes for its funds.
+    for text in ("MSF", "ICE", "WEF"):
+        assert auto.resolve(text).entity_id is None
+    fund = "Small Enterprise Investment Fund"
+    assert auto.resolve_id(fund) == "org/oecd:agency:909:16"
+
+
 def test_shared_code_does_not_match_bare_text(auto: Resolver, org: Resolver) -> None:
     # 807 is North Macedonia's ISO number and UNEP's provider code.
     assert auto.resolve_id("807") == "country/MKD"

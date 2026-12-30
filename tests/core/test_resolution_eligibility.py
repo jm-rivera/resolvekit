@@ -566,8 +566,8 @@ def test_country_code_out_of_scope_is_not_matched_to_an_org(bundled, code):
     [
         # Not a country code, so the fuzzy match to the org stands.
         ("KFW", "org/oecd:agency:DEU:2"),
-        # The code of Australia, and the exact name of an org.
-        ("AUS", "org/oecd:agency:909:25"),
+        # The code of the Central African Republic, and the exact name of an org.
+        ("CAF", "org/oecd:provider:1015"),
     ],
 )
 def test_org_match_survives_country_scope(bundled, text, expected):

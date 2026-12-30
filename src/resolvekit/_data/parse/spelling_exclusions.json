@@ -5889,9 +5889,6 @@
       "academia": [
         "org/oecd:agency:CRI:8"
       ],
-      "aft": [
-        "org/oecd:agency:909:24"
-      ],
       "ag": [
         "org/oecd:agency:AUS:2",
         "org/oecd:agency:ESP:15"
@@ -5910,7 +5907,8 @@
         "org/oecd:channel:47712"
       ],
       "bid": [
-        "org/oecd:channel:46012"
+        "org/oecd:channel:46012",
+        "org/oecd:provider:909"
       ],
       "bin": [
         "org/oecd:agency:HUN:3"
@@ -5934,9 +5932,6 @@
       "can": [
         "org/oecd:channel:47708"
       ],
-      "cap": [
-        "org/oecd:agency:1045:2"
-      ],
       "carrefour": [
         "figi/BBG001S67WC2"
       ],
@@ -5956,7 +5951,6 @@
         "org/oecd:channel:21005"
       ],
       "def": [
-        "org/oecd:agency:909:36",
         "org/oecd:agency:CZE:7",
         "org/oecd:agency:ESP:19",
         "org/oecd:agency:FRA:14",
@@ -5970,7 +5964,6 @@
         "org/oecd:channel:41208"
       ],
       "divers": [
-        "org/oecd:agency:918:99",
         "org/oecd:agency:ARE:99",
         "org/oecd:agency:AUS:99",
         "org/oecd:agency:AUT:99",
@@ -6075,9 +6068,6 @@
       "gap": [
         "org/oecd:agency:1014:6"
       ],
-      "gif": [
-        "org/oecd:agency:909:46"
-      ],
       "google": [
         "dc/s/Google"
       ],
@@ -6089,9 +6079,6 @@
       ],
       "hod": [
         "org/oecd:agency:NOR:18"
-      ],
-      "ice": [
-        "org/oecd:agency:909:96"
       ],
       "idea": [
         "org/oecd:channel:47058"
@@ -6225,10 +6212,6 @@
       ],
       "orange": [
         "figi/BBG001S8C6V8"
-      ],
-      "orc": [
-        "org/oecd:agency:909:4",
-        "org/oecd:agency:910:1"
       ],
       "other": [
         "org/oecd:agency:CRI:99",

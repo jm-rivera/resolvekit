@@ -1,9 +1,9 @@
 """Org decision policy - ambiguity-aware."""
 
-from collections.abc import Sequence
 from typing import override
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.name_lookup import corrects_chinese, names_with_parts
 from resolvekit._core.engine.tier_utils import (
     SEARCH_TIERS,
     derive_candidate_match_tier,
@@ -14,6 +14,7 @@ from resolvekit._core.explain import TraceSink
 from resolvekit._core.model import (
     Candidate,
     ConstraintRole,
+    EntityRecord,
     Query,
     ReasonCode,
     ResolutionContext,
@@ -30,6 +31,8 @@ from resolvekit._packs.org._company import COMPANY_TYPES, names_for
 from resolvekit._packs.org._donor import agency_donor, context_names_donor, is_country
 
 DEFAULT_SCORE_THRESHOLD = 0.7
+# Those of the OECD's lists, in which most of the words of a name may identify it.
+_LANGUAGES = frozenset({"en", "fr"})
 DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
 DEFAULT_MAX_CANDIDATES = 5
@@ -71,8 +74,7 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
     def _text_identifies(
         self,
         text: str,
-        names: Sequence[str],
-        entity_type: str,
+        entity: EntityRecord,
         *,
         typed: str,
     ) -> bool:
@@ -82,11 +84,16 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
         holds an acronym or a remark, and may be left out.
         """
-        names = names_for(typed, names, entity_type)
-        if entity_type in COMPANY_TYPES and any(starts_name(text, n) for n in names):
+        if corrects_chinese(typed, text):
+            return False
+        stored = names_with_parts(entity, _LANGUAGES)
+        names = names_for(typed, list(stored), entity.entity_type)
+        if entity.entity_type in COMPANY_TYPES and any(
+            starts_name(text, name) for name in names
+        ):
             return True
         return any(
-            identifies_owner(text, form)
+            identifies_owner(text, form, in_full=not stored[name])
             for name in names
             for form in (name, without_end_bracket(name))
         )

@@ -158,7 +158,8 @@ same name as an institution or an agency. "UNDP" names a channel and an institut
 The org domain is bundled and usable offline; examples in these docs lead with
 geo, where entity coverage and multilingual matching are strongest. Per-language
 names (en, fr, es, de, ru, ja, it, pt, zh, ar, sw) and their aliases are indexed for
-countries; deeper sub-national multilingual coverage is available via the remote
+countries and for 94 international organizations and groups, such as the UN and the
+World Bank; deeper sub-national multilingual coverage is available via the remote
 admin and cities packs where applicable.
 
 ### Bundled vs remote

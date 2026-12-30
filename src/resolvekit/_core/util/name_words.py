@@ -127,20 +127,25 @@ def _held(typed: list[str], needed: set[str]) -> set[str]:
     return held
 
 
-def identifies_owner(text: str, name: str, *, kinds: Collection[str] = ()) -> bool:
+def identifies_owner(
+    text: str, name: str, *, kinds: Collection[str] = (), in_full: bool = False
+) -> bool:
     """Tell whether *text*, which consists of words of *name*, identifies its owner.
 
     It does when the words it leaves out identify nothing: function words, legal
     forms, "group" and "countries". "Canon" identifies Canon Inc. It also does with at
     least three identifying words of the name and at least half of them. "Croatian
     Civil Aviation" identifies the Croatian Civil Aviation Agency, and "Aviation" does
-    not.
+    not. With *in_full*, every identifying word is needed, and none may be cut short.
 
     The last word of *text* may be cut short, as in "European Uni". *kinds* are more
     words that identify nothing, in lower case and without accents.
     """
     needed = _identifying_words(name, kinds)
-    held = _held(_words(text), needed)
+    typed = _words(text)
+    if in_full:
+        return bool(needed) and needed.issubset(typed)
+    held = _held(typed, needed)
     if held == needed:
         return bool(needed)
     return len(held) >= _PART_OF_NAME_WORDS and 2 * len(held) >= len(needed)

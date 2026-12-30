@@ -387,7 +387,9 @@ rk.resolve("Brazil", to="name:pt")   # "Brasil"
 ```
 
 The bundled data has country names in eleven languages: `en`, `fr`, `es`, `de`,
-`ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`.
+`ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`. For 94 international organizations and
+groups it has names in most of these languages, as in
+`rk.resolve("WHO", to="name:fr")`, which gives "Organisation mondiale de la santé".
 
 The grammar also accepts `name:<kind>` (`canonical`, `alias`, `endonym`,
 `exonym`, `acronym`) for packs that carry those name kinds; the bundled packs
