@@ -237,10 +237,11 @@ def replaced_part(
 ) -> Literal["number", "direction"] | None:
     """Tell whether the closest of *names* has another number or direction than *text*.
 
-    The result is "number" for "Ward 4 Clinic" and "Ward 3 Clinic", and "direction" for "North
-    Yemen" and "South Yemen". A name without numbers replaces none. The number typed may
-    be a slip or a footnote, as in "Germany 1". A direction is replaced when each of the
-    two has one that the other lacks, but "est" may be "West" cut short. Among names that are equally close, one is enough.
+    The result is "number" for "Ward 4 Clinic" and "Ward 3 Clinic", and "direction" for
+    "North Yemen" and "South Yemen". A name without numbers replaces none. The number
+    typed may be a slip or a footnote, as in "Germany 1". A direction is replaced when
+    each of the two has one that the other lacks, but "est" may be "West" cut short.
+    Among names that are equally close, one is enough.
     """
     if not names:
         return None

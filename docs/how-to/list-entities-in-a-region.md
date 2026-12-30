@@ -112,17 +112,19 @@ members only.
 ```python
 from datetime import date
 
-# Edges valid today (default): no CSK, DDR or YUG
+# Edges valid today (default): no CSK, DDR, YUG or SUN
 r.within("Europe", entity_type="geo.country", to="iso3")
 
-# Edges valid on a past date: includes Czechoslovakia, East Germany and Yugoslavia
+# Edges valid on a past date: includes Czechoslovakia, East Germany, Yugoslavia
+# and the Soviet Union
 r.within("Europe", entity_type="geo.country", to="iso3", as_of=date(1980, 1, 1))
 ```
 
 This matters for containment edges tied to political changes. Most geographic
 edges have no validity bounds, so they appear on every date.
 
-Former countries appear in the region where UN statistics placed them.
+Former countries appear in the region where UN statistics placed them, and the last
+three in the region of Russia, Serbia and Yemen.
 
 | Former country | Region | Last date returned |
 |---|---|---|
@@ -130,6 +132,13 @@ Former countries appear in the region where UN statistics placed them.
 | Czechoslovakia (`CSK`) | Eastern Europe | 1992-12-31 |
 | East Germany (`DDR`) | Eastern Europe | 1990-10-02 |
 | Yugoslavia (`YUG`) | Southern Europe | 1992-04-26 |
+| Soviet Union (`SUN`) | Eastern Europe | 1991-12-25 |
+| Serbia and Montenegro (`SCG`) | Southern Europe | 2006-06-02 |
+| South Yemen (`YMD`) | Western Asia | 1990-05-21 |
+
+Countries that became independent from one of these, such as Ukraine and Croatia,
+also appear before their independence, because data for earlier years often lists
+them.
 
 !!! note
     UN M.49 has no entry for Kosovo. resolvekit places `country/XKS` in Southern

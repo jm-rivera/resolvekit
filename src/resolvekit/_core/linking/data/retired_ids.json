@@ -201,6 +201,8 @@
   "Neth_Antilles": {"replacement": "country/ANT", "codes": {"dcid": "Neth_Antilles"}},
   "undata-geo/G00500210": {"replacement": "EastAfricanCommunity", "codes": {"dcid": "undata-geo/G00500210"}},
   "undata-geo/G00001180": {"replacement": "country/DDR", "codes": {"dcid": "undata-geo/G00001180"}},
+  "undata-geo/G00000800": {"replacement": "country/YMD", "codes": {"dcid": "undata-geo/G00000800"}},
+  "undata-geo/G00003240": {"replacement": "country/SUN", "codes": {"dcid": "undata-geo/G00003240"}},
   "undata-geo/G00000530": {"replacement": "country/CTE", "codes": {"dcid": "undata-geo/G00000530"}},
   "undata-geo/G00500170": {"replacement": "groups/Commonwealth"},
   "undata-geo/G00500270": {"replacement": "groups/Eurozone"},

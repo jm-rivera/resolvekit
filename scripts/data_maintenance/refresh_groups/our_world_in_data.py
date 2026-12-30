@@ -47,7 +47,10 @@ _ISO3 = {
     "OWID_CZS": "CSK",
     "OWID_GDR": "DDR",
     "OWID_KOS": "XKX",
+    "OWID_SRM": "SCG",
+    "OWID_USS": "SUN",
     "OWID_YGS": "YUG",
+    "OWID_YPR": "YMD",
 }
 
 # Former states and parts of countries that no pack has.
@@ -77,13 +80,10 @@ _NOT_IN_PACKS = {
     "OWID_SEK": "Serbia excluding Kosovo",
     "OWID_SML": "Somaliland",
     "OWID_SOS": "South Ossetia",
-    "OWID_SRM": "Serbia and Montenegro",
     "OWID_TRS": "Transnistria",
     "OWID_TSC": "Grand Duchy of Tuscany",
-    "OWID_USS": "USSR",
     "OWID_WTB": "Kingdom of Wurttemberg",
     "OWID_YAR": "Yemen Arab Republic",
-    "OWID_YPR": "Yemen People's Republic",
     "OWID_ZAN": "Zanzibar",
 }
 
@@ -259,9 +259,9 @@ def parse_regions(
             _OWN,
             "Continents",
             continents,
-            "Czechoslovakia, East Germany, the Netherlands Antilles and Yugoslavia are "
-            "included. Other former states and the disputed areas of the file are left "
-            "out.",
+            "Czechoslovakia, East Germany, the Netherlands Antilles, Serbia and "
+            "Montenegro, South Yemen, the USSR and Yugoslavia are included. Other "
+            "former states and the disputed areas of the file are left out.",
             licence="MIT",
             reuse="open",
         ),

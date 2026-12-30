@@ -86,22 +86,47 @@ entities:
 
   - entity_id: country/YUG
     canonical_name: Yugoslavia
-    # AMBIGUOUS — flag for review. country/YUG maps to the Socialist Federal
-    # Republic of Yugoslavia (Wikidata Q36704): proclaimed 1945-11-29, de-jure
-    # dissolved 1992-04-27 when the Federal Republic of Yugoslavia (FRY) was
-    # proclaimed. Both dates below are taken from Q36704 for citation
-    # consistency, per the "prefer the de-jure state-existence date" rule.
-    #
-    # CAVEAT: the ISO alpha-3 code YUG was INHERITED by the FRY (1992–2003),
-    # which most 1990s statistical datasets also label "Yugoslavia". The FRY was
-    # renamed "Serbia and Montenegro" on 2003-02-04 (Wikidata Q37024) and the
-    # ISO code was retired YUG→SCG on 2003-07-23. If data here turns out to code
-    # FRY-era records as YUG, this valid_until should move to "2003-02-04"
-    # (de-jure rename) — NOT the lagging 2003-07-23 ISO withdrawal.
+    # The Socialist Federal Republic of Yugoslavia, proclaimed on 1945-11-29. The
+    # Federal Republic of Yugoslavia took its place on 1992-04-27 and is country/SCG.
+    # It kept the ISO code YUG until 2003, so tables of the 1990s use YUG for it.
     valid_from: "1945-11-29"
     valid_until: "1992-04-27"
     sources:
       - https://www.wikidata.org/wiki/Q36704
+      - https://en.wikipedia.org/wiki/ISO_3166-3
+
+  - entity_id: country/SCG
+    canonical_name: Serbia and Montenegro
+    # The Federal Republic of Yugoslavia, proclaimed on 1992-04-27, took this name on
+    # 2003-02-04. It ended when Montenegro became independent.
+    valid_from: "1992-04-27"
+    valid_until: "2006-06-03"
+    sources:
+      - https://www.wikidata.org/wiki/Q37024
+      - https://www.un.org/en/about-us/member-states/serbia
+      - https://en.wikipedia.org/wiki/ISO_3166-3
+
+  - entity_id: country/SUN
+    canonical_name: Soviet Union
+    # Founded by the treaty of 1922-12-30. The Supreme Soviet declared its end on
+    # 1991-12-26. The republics that followed it have no dates here, because data for
+    # earlier years often lists them.
+    valid_from: "1922-12-30"
+    valid_until: "1991-12-26"
+    sources:
+      - https://www.wikidata.org/wiki/Q15180
+      - https://en.wikipedia.org/wiki/Dissolution_of_the_Soviet_Union
+      - https://en.wikipedia.org/wiki/ISO_3166-3
+
+  - entity_id: country/YMD
+    canonical_name: South Yemen
+    # Independent from the United Kingdom on 1967-11-30, united with the Yemen Arab
+    # Republic on 1990-05-22. Yemen (country/YEM) keeps its record without dates.
+    valid_from: "1967-11-30"
+    valid_until: "1990-05-22"
+    sources:
+      - https://www.wikidata.org/wiki/Q199841
+      - https://www.un.org/en/about-us/member-states/yemen
       - https://en.wikipedia.org/wiki/ISO_3166-3
 
   - entity_id: country/ANT

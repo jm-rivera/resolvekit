@@ -157,6 +157,8 @@ def test_dated_former_states(geo: Resolver) -> None:
         ("DDR", "m49/151", "1990-10-03"),
         ("CSK", "m49/151", "1993-01-01"),
         ("YUG", "m49/039", "1992-04-27"),
+        ("SUN", "m49/151", "1991-12-26"),
+        ("YMD", "m49/145", "1990-05-22"),
     ]:
         assert code in geo.within(
             region, entity_type="geo.country", as_of="1980-01-01", to="iso3"
@@ -168,10 +170,46 @@ def test_dated_former_states(geo: Resolver) -> None:
 
 
 @pytest.mark.parametrize(
+    ("texts", "entity_id", "before", "last", "after"),
+    [
+        (
+            ["USSR", "Soviet Union", "URSS", "SUN", "undata-geo/G00003240"],
+            "country/SUN",
+            "1922-12-29",
+            "1991-12-25",
+            "1991-12-26",
+        ),
+        (
+            ["Serbia and Montenegro", "SCG", "Federal Republic of Yugoslavia"],
+            "country/SCG",
+            "1992-04-26",
+            "2006-06-02",
+            "2006-06-03",
+        ),
+        (
+            ["South Yemen", "People's Democratic Republic of Yemen", "YMD"],
+            "country/YMD",
+            "1967-11-29",
+            "1990-05-21",
+            "1990-05-22",
+        ),
+    ],
+)
+def test_former_states_that_data_commons_lacks(
+    geo: Resolver, texts: list[str], entity_id: str, before: str, last: str, after: str
+) -> None:
+    for text in texts:
+        assert geo.resolve_id(text) == entity_id
+        assert geo.resolve_id(text, context={"as_of": last}) == entity_id
+        for day in (before, after):
+            assert geo.resolve_id(text, context={"as_of": day}) is None
+
+
+@pytest.mark.parametrize(
     ("region", "as_of", "present", "absent"),
     [
         ("Europe", None, {"XKX"}, {"DDR", "CSK", "YUG"}),
-        ("Europe", "1980-01-01", {"XKX", "DDR", "CSK", "YUG"}, set()),
+        ("Europe", "1980-01-01", {"XKX", "DDR", "CSK", "YUG", "SUN"}, {"SCG"}),
         ("Southern Europe", None, {"XKX", "SRB"}, {"YUG"}),
         ("Southern Europe", "1980-01-01", {"XKX", "YUG"}, set()),
         ("Eastern Europe", None, {"CZE"}, {"DDR", "CSK", "XKX"}),

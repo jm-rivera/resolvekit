@@ -527,9 +527,8 @@ def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
         one.id: one for one in our_world_in_data.parse_regions([file], packs, TODAY)
     }
     assert set(lists) == set(our_world_in_data.LISTS)
-    # The USSR is in no pack.
     europe = next(g for g in lists["OWID.Continent"].groups if g.code == "OWID_EUR")
-    assert _keys(europe) == ["FRA", "XKX", "CSK"]
+    assert _keys(europe) == ["FRA", "XKX", "CSK", "SUN"]
     ilo = lists["ILO.Region"]
     assert (ilo.publisher, ilo.via, ilo.edition) == ("ILO", "Our World in Data", None)
     assert lists["OWID.Continent"].via is None

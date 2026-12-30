@@ -205,6 +205,9 @@ rk.resolve("South Sudan", context={"as_of": date(2000, 1, 1)}).status
 
 rk.resolve("South Sudan", context={"as_of": date(2020, 1, 1)}).entity_id
 # 'country/SSD'
+
+rk.resolve("USSR", context={"as_of": date(1985, 1, 1)}).entity_id
+# 'country/SUN'
 ```
 
 ## Settle an ambiguous result

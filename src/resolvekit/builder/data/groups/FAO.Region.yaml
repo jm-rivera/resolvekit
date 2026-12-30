@@ -1,13 +1,13 @@
 id: FAO.Region
 publisher: FAO
 name: Regions
-read: 2026-12-24
+read: 2026-12-30
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
 via: Our World in Data
 licence: CC BY 4.0
 reuse: open
 history_from: 2026-12-24
-check_after: 2027-12-24
+check_after: 2027-12-28
 partition: true
 groups:
 - id: groups/FAO.Region.AFR
@@ -188,6 +188,7 @@ groups:
   - {iso3: UZB}
   - {iso3: VNM}
   - {iso3: YEM}
+  - {iso3: YMD}
 - id: groups/FAO.Region.EUR
   name: Europe
   members:
@@ -235,9 +236,11 @@ groups:
   - {iso3: PRT}
   - {iso3: ROU}
   - {iso3: RUS}
+  - {iso3: SCG}
   - {iso3: SJM}
   - {iso3: SMR}
   - {iso3: SRB}
+  - {iso3: SUN}
   - {iso3: SVK}
   - {iso3: SVN}
   - {iso3: SWE}

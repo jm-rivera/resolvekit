@@ -16,6 +16,20 @@ short_names:
 # "Short form" marks part of a longer name that is used alone. Matching refuses part of
 # a name unless it is stored, so list only a part that means this place.
 overrides:
+  # The names of former countries are labels and aliases of their Wikidata items
+  # (CC0 1.0): Q37024, Q15180 and Q199841. "Federal Republic of
+  # Yugoslavia" is from https://www.un.org/en/about-us/member-states/serbia, and "FR
+  # Yugoslavia" shortens it.
+  SCG:
+  - Federal Republic of Yugoslavia
+  - FR Yugoslavia
+  - State Union of Serbia and Montenegro
+  SUN:
+  - Union of Soviet Socialist Republics
+  - USSR
+  YMD:
+  - Democratic Yemen
+  - People's Democratic Republic of Yemen
   ATG:
   # Short form
   - Antigua
@@ -634,6 +648,38 @@ multilingual_overrides:
   # label in Data Commons (nameWithLanguage), and those with [MFA] are in the country
   # list of China's foreign ministry, https://www.mfa.gov.cn/web/gjhdq_676201/. The
   # others are short forms in general use.
+  SCG:
+    ar: [صربيا والجبل الأسود]
+    de: [Serbien und Montenegro, Bundesrepublik Jugoslawien]
+    es: [Serbia y Montenegro]
+    fr: [Serbie-et-Monténégro]
+    it: [Serbia e Montenegro]
+    ja: [セルビア・モンテネグロ]
+    pt: [Sérvia e Montenegro]
+    ru: [Сербия и Черногория]
+    sw: [Serbia na Montenegro]
+    zh: [塞尔维亚和黑山, 塞爾維亞和黑山]
+  SUN:
+    ar: [الاتحاد السوفيتي, الاتحاد السوفياتي]
+    de: [Sowjetunion, UdSSR]
+    es: [Unión Soviética, URSS]
+    fr: [Union soviétique, URSS]
+    it: [Unione Sovietica, URSS]
+    ja: [ソビエト連邦, ソ連]
+    pt: [União Soviética, URSS]
+    ru: [Советский Союз, СССР]
+    sw: [Umoja wa Kisovyeti]
+    zh: [苏联, 蘇聯]
+  YMD:
+    ar: [اليمن الجنوبي, اليمن الديمقراطي]
+    de: [Südjemen]
+    es: [Yemen del Sur]
+    fr: [Yémen du Sud]
+    it: [Yemen del Sud]
+    ja: [南イエメン]
+    pt: [Iémen do Sul]
+    ru: [Южный Йемен]
+    zh: [南也门, 南葉門]
   ARE:
     ar:
       - الإمارات

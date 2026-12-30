@@ -18,7 +18,7 @@ import re
 import unicodedata
 from array import array
 from bisect import bisect_left
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from typing import NamedTuple, cast
 
@@ -753,6 +753,51 @@ def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
     return selected
 
 
+def _are_several_names(hits: list[_RawHit]) -> bool:
+    """Tell whether at least two of *hits* are names that do not overlap.
+
+    "and" is also the code of Andorra, so codes do not count.
+    """
+    names = [hit for hit in hits if not hit.code_shaped]
+    stored = [hit for hit in names if not hit.folded]
+    return max(len(leftmost_longest(names)), len(leftmost_longest(stored))) > 1
+
+
+def without_ended_lists(
+    hits: list[_RawHit], has_ended: Callable[[tuple[str, ...]], bool]
+) -> list[_RawHit]:
+    """Drop the names of ended entities that list several others.
+
+    "Serbia and Montenegro" gives way to "Serbia" and "Montenegro" once the state of
+    that name has ended. "South Yemen" stays, because it holds one name, and so does
+    "Kitale Clinic (KC Centre)" when both parts are names of the same entity.
+
+    Args:
+        hits: Mentions ordered by start offset.
+        has_ended: Tells whether none of the entities with these IDs exists on the
+            date of the text. Asked only about names that list several, and their parts.
+    """
+    starts = [hit.start for hit in hits]
+
+    def gives_way(outer: _RawHit) -> bool:
+        nearby = hits[bisect_left(starts, outer.start) : bisect_left(starts, outer.end)]
+        others = [
+            hit
+            for hit in nearby
+            if hit.end <= outer.end and set(outer.entity_ids).isdisjoint(hit.entity_ids)
+        ]
+        return (
+            len(others) > 1
+            and _are_several_names(others)
+            and has_ended(tuple(outer.entity_ids))
+            and _are_several_names(
+                [hit for hit in others if not has_ended(tuple(hit.entity_ids))]
+            )
+        )
+
+    return [hit for hit in hits if not gives_way(hit)]
+
+
 def hide_nested(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHit]:
     """Drop mentions of the requested types that are part of another name.
 
@@ -781,10 +826,7 @@ def hide_nested(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHi
                 or not any(hit.start < o.start < hit.end < o.end for o in inner)
             )
             continue
-        # "and" is also the code of Andorra, so codes do not count as names.
-        names = [hit for hit in inner if not hit.code_shaped]
-        stored = [hit for hit in names if not hit.folded]
-        if max(len(leftmost_longest(names)), len(leftmost_longest(stored))) < 2:
+        if not _are_several_names(inner):
             hidden.update(
                 (hit.start, hit.end) for hit in inner if hit.folded or not outer.folded
             )
@@ -798,4 +840,5 @@ __all__ = [
     "hide_nested",
     "invalidate",
     "unaccented_spelling",
+    "without_ended_lists",
 ]

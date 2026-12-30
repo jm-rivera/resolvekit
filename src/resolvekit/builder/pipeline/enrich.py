@@ -49,6 +49,7 @@ from resolvekit.builder.oecd_dac import build_oecd_contributions
 from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
     apply_contribution,
+    name_row,
 )
 from resolvekit.builder.pipeline.geo_staging import canonical_staging_db
 from resolvekit.builder.sqlite import rebuild_fts
@@ -74,6 +75,15 @@ _ZERO_DELTAS: dict[str, int] = {
 }
 
 
+# Former countries that Data Commons has no record of. Their codes are below, their other
+# names in formal_names.yaml, their dates in entity_validity.yaml and their regions in
+# containment.py.
+ADDED_COUNTRIES: dict[str, str] = {
+    "country/SCG": "Serbia and Montenegro",
+    "country/SUN": "Soviet Union",
+    "country/YMD": "South Yemen",
+}
+
 # Codes that Data Commons lacks or has wrong. Each replaces the code of the same system.
 COUNTRY_CODES: dict[str, dict[str, str]] = {
     "country/ALA": {"iso2": "AX", "iso3": "ALA", "iso_numeric": "248"},
@@ -83,6 +93,19 @@ COUNTRY_CODES: dict[str, dict[str, str]] = {
     # Former codes, recorded in ISO 3166-3.
     "country/CSK": {"iso3": "CSK"},
     "country/DDR": {"iso3": "DDR"},
+    "country/SCG": {"iso3": "SCG", "iso_numeric": "891", "wikidata": "Q37024"},
+    "country/SUN": {
+        "iso3": "SUN",
+        "iso_numeric": "810",
+        "undata": "undata-geo:G00003240",
+        "wikidata": "Q15180",
+    },
+    "country/YMD": {
+        "iso3": "YMD",
+        "iso_numeric": "720",
+        "undata": "undata-geo:G00000800",
+        "wikidata": "Q199841",
+    },
     "country/YUG": {"iso3": "YUG"},
     # Codes in use at the Games. Data Commons has the former codes ROC for Taiwan and
     # LIB for Lebanon, and none for Puerto Rico.
@@ -91,6 +114,36 @@ COUNTRY_CODES: dict[str, dict[str, str]] = {
     "country/PRI": {"ioccountrycode": "PUR"},
     "country/TWN": {"ioccountrycode": "TPE"},
 }
+
+
+def build_added_country_contribution(db_path: Path) -> GraphContribution:
+    """Add a record for each of ``ADDED_COUNTRIES`` to a database of countries."""
+    normalizer = TextNormalizer()
+    contribution = GraphContribution()
+    for entity_id, name in ADDED_COUNTRIES.items():
+        norm = normalizer.normalize(name)
+        contribution.entities.append(
+            {
+                "entity_id": entity_id,
+                "entity_type": COUNTRY_ENTITY_TYPE,
+                "canonical_name": name,
+                "canonical_name_norm": norm,
+            }
+        )
+        contribution.names.append(
+            name_row(
+                entity_id, name, value_norm=norm, name_kind="canonical", is_preferred=1
+            )
+        )
+        contribution.codes.append(
+            {
+                "entity_id": entity_id,
+                "system": "dcid",
+                "value": entity_id,
+                "value_norm": entity_id.casefold(),
+            }
+        )
+    return contribution
 
 
 def build_country_code_contribution(db_path: Path) -> GraphContribution:
@@ -314,6 +367,7 @@ def _build_region_filter_contribution(db_path: Path) -> GraphContribution:
 # complete shared store, so scripts/build/enrich_prominence.py runs it separately.
 _ENRICHERS: dict[str, list[EnricherFn]] = {
     COUNTRY_ENTITY_TYPE: [
+        build_added_country_contribution,
         build_country_code_contribution,
         build_un_geography_contribution,
         build_entity_validity_contribution,

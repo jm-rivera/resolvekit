@@ -1,14 +1,14 @@
 id: OWID.Continent
 publisher: Our World in Data
 name: Continents
-read: 2026-12-24
+read: 2026-12-30
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
 licence: MIT
 reuse: open
 history_from: 2026-12-24
-check_after: 2027-12-24
+check_after: 2027-12-28
 partition: true
-note: Czechoslovakia, East Germany, the Netherlands Antilles and Yugoslavia are included. Other former states and the disputed areas of the file are left out.
+note: Czechoslovakia, East Germany, the Netherlands Antilles, Serbia and Montenegro, South Yemen, the USSR and Yugoslavia are included. Other former states and the disputed areas of the file are left out.
 groups:
 - id: groups/OWID.Continent.AFR
   code: OWID_AFR
@@ -25,7 +25,7 @@ groups:
   - {iso3: COD, label: Democratic Republic of Congo}
   - {iso3: COG, label: Congo}
   - {iso3: COM}
-  - {iso3: CPV}
+  - {iso3: CPV, label: Cape Verde}
   - {iso3: DJI}
   - {iso3: DZA}
   - {iso3: EGY}
@@ -123,12 +123,13 @@ groups:
   - {iso3: THA}
   - {iso3: TJK}
   - {iso3: TKM}
-  - {iso3: TLS}
-  - {iso3: TUR}
+  - {iso3: TLS, label: East Timor}
+  - {iso3: TUR, label: Turkey}
   - {iso3: TWN}
   - {iso3: UZB}
   - {iso3: VNM}
   - {iso3: YEM}
+  - {iso3: YMD, label: Yemen People's Republic}
 - id: groups/OWID.Continent.EUR
   code: OWID_EUR
   name: Europe
@@ -144,7 +145,7 @@ groups:
   - {iso3: CHE}
   - {iso3: CSK}
   - {iso3: CYP}
-  - {iso3: CZE, label: Czechia}
+  - {iso3: CZE}
   - {iso3: DDR, label: East Germany}
   - {iso3: DEU}
   - {iso3: DNK}
@@ -170,7 +171,7 @@ groups:
   - {iso3: LVA}
   - {iso3: MCO}
   - {iso3: MDA}
-  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MKD}
   - {iso3: MLT}
   - {iso3: MNE}
   - {iso3: NLD}
@@ -179,9 +180,11 @@ groups:
   - {iso3: PRT}
   - {iso3: ROU}
   - {iso3: RUS}
+  - {iso3: SCG}
   - {iso3: SJM}
   - {iso3: SMR}
   - {iso3: SRB}
+  - {iso3: SUN, label: USSR}
   - {iso3: SVK}
   - {iso3: SVN}
   - {iso3: SWE}

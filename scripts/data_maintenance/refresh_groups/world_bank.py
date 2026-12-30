@@ -40,7 +40,7 @@ _HISTORY_HEADER = "Bank's fiscal year:"
 
 # Codes that no pack has under ISO3. The income workbook gives Serbia and
 # Montenegro the ISO3 code that Yugoslavia had.
-_EXCEPTIONS = {"CHI": None, "SUN": None, "YUG": None, "YUGf": "country/YUG"}
+_EXCEPTIONS = {"CHI": None, "YUG": "country/SCG", "YUGf": "country/YUG"}
 
 _INCOME = {
     "H": ("HIC", "High income"),
@@ -101,7 +101,7 @@ def parse_income(
             note=(
                 "The classification in force in each fiscal year, which starts on "
                 "1 July. An economy without a group was not classified. The Channel "
-                "Islands, the USSR, and Serbia and Montenegro have no record in the packs."
+                "Islands have no record in the packs."
             ),
         )
     ]

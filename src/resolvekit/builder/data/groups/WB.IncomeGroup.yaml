@@ -12,7 +12,7 @@ history_from: 1988-07-01
 check_after: 2027-07-01
 partition: true
 default: true
-note: The classification in force in each fiscal year, which starts on 1 July. An economy without a group was not classified. The Channel Islands, the USSR, and Serbia and Montenegro have no record in the packs.
+note: The classification in force in each fiscal year, which starts on 1 July. An economy without a group was not classified. The Channel Islands have no record in the packs.
 groups:
 - id: groups/WB.IncomeGroup.High
   code: HIC
@@ -283,6 +283,7 @@ groups:
   - {iso3: SAU, from: 1991-07-01, until: 2005-07-01}
   - {iso3: SLV, from: 2023-07-01}
   - {iso3: SRB, from: 2007-07-01}
+  - {iso3: SUN, label: USSR (former), from: 1991-07-01, until: 1992-07-01}
   - {iso3: SUR, until: 1994-07-01}
   - {iso3: SUR, from: 2008-07-01}
   - {iso3: SVK, label: Slovak Republic, from: 1997-07-01, until: 2008-07-01}
@@ -308,11 +309,10 @@ groups:
   - {iso3: WSM, from: 2017-07-01, until: 2021-07-01}
   - {iso3: WSM, from: 2025-07-01}
   - {iso3: XKX, from: 2019-07-01}
-  - {iso3: YUG, label: Yugoslavia (former), until: 1993-07-01}
+  - {iso3: YUG, code: YUGf, label: Yugoslavia (former), until: 1993-07-01}
   - {iso3: ZAF, from: 1989-07-01, until: 1999-07-01}
   - {iso3: ZAF, from: 2000-07-01, until: 2002-07-01}
   - {iso3: ZAF, from: 2005-07-01}
-  - {code: SUN, label: USSR (former), from: 1991-07-01, until: 1992-07-01}
 - id: groups/WB.IncomeGroup.LowerMiddle
   code: LMC
   name: Lower middle income
@@ -449,6 +449,7 @@ groups:
   - {iso3: PSE, label: West Bank and Gaza, from: 2024-07-01}
   - {iso3: ROU, from: 1991-07-01, until: 2006-07-01}
   - {iso3: RUS, label: Russian Federation, from: 1993-07-01, until: 2005-07-01}
+  - {iso3: SCG, code: YUG, label: Serbia and Montenegro (former), from: 1993-07-01, until: 2007-07-01}
   - {iso3: SDN, from: 2008-07-01, until: 2020-07-01}
   - {iso3: SEN, until: 1995-07-01}
   - {iso3: SEN, from: 2010-07-01, until: 2016-07-01}
@@ -503,7 +504,6 @@ groups:
   - {iso3: ZMB, from: 2023-07-01}
   - {iso3: ZWE, until: 1992-07-01}
   - {iso3: ZWE, from: 2019-07-01}
-  - {code: YUG, label: Serbia and Montenegro (former), from: 1993-07-01, until: 2007-07-01}
 - id: groups/WB.IncomeGroup.Low
   code: LIC
   name: Low income
