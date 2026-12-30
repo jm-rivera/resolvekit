@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
 
 MINISTRY = "Ministry of Industry and Trade"
 CZECH_MINISTRY = "org/oecd:agency:CZE:9"
@@ -65,6 +65,17 @@ def test_country_stays_a_hint(auto):
         ("SEDATU", {"country": "MX"}, None),
         # A misspelt name counts as the name.
         ("ministry of finnance", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
+        # So does one typed without its accents, "Ministère des finances".
+        ("ministere des finances", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
+        # The name is stored with commas.
+        (
+            "Ministere federal de l'agriculture, de la foresterie, de la protection "
+            "du climat et de l'environnement, des regions et de la gestion d'eau",
+            {"country": "AT"},
+            "org/oecd:agency:AUT:10",
+        ),
+        # Only the Thai ministry has the name, and others have a longer one.
+        ("ministere du travail", {"country": "FR"}, None),
         # The British department has a longer name.
         ("Department of Energy", {"country": "GB"}, None),
         # The international organization is no agency of a donor.
@@ -134,3 +145,19 @@ def test_scope_applies_to_explicit_codes_and_bulk_rows(org):
         on_no_match="null",
     )
     assert rows == [None, code]
+
+
+def test_a_name_typed_on_another_keyboard_is_found(auto, org):
+    """Accents and joined letters are corrections, and the form of an apostrophe is not."""
+    npif = "Fonds de mise en oeuvre du protocole de Nagoya (NPIF)"
+    for resolver in (auto, org):
+        fund = resolver.resolve(npif)
+        assert (fund.entity_id, fund.is_spelling_correction) == (
+            "org/oecd:agency:811:14",
+            True,
+        )
+        unicef = resolver.resolve(
+            "United Nations Children\N{RIGHT SINGLE QUOTATION MARK}s Fund"
+        )
+        assert unicef.entity_id == "org/oecd:provider:963"
+        assert unicef.match_tier is MatchTier.EXACT_NAME

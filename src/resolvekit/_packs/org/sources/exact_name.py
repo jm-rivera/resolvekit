@@ -15,6 +15,7 @@ from resolvekit._core.model import (
     MatchTier,
     ResolutionContext,
 )
+from resolvekit._core.util.normalization import straighten_punctuation
 from resolvekit._packs.org._donor import agency_donor, context_names_donor, is_country
 
 
@@ -71,11 +72,17 @@ class OrgExactNameSource(CandidateSource):
 
 
 def evidence_for_unaccented(
-    ctx: GenerationContext, names: Sequence[str], *, source_name: str
+    ctx: GenerationContext,
+    names: Sequence[str],
+    *,
+    source_name: str,
+    typed: str | None = None,
 ) -> list[CandidateEvidence]:
     """Return evidence for the owners of stored *names* typed without accents.
 
-    The edit distance on each record marks the match as a spelling correction.
+    The edit distance on each record marks the match as a spelling correction. It
+    is measured from *typed*, which is the normalized query by default. A name that
+    differs only in the form of an apostrophe or dash is not marked.
     """
     owners: dict[str, tuple[str, float, str]] = {}
     for name in names:
@@ -84,7 +91,12 @@ def evidence_for_unaccented(
                 owners[eid] = (kind, score, name)
     # Stable, so the best kind of name comes before the source's budget.
     ranked = sorted(owners.items(), key=lambda item: -item[1][1])
-    return _evidence(ctx, dict(ranked), source_name=source_name, corrected=True)
+    return _evidence(
+        ctx,
+        dict(ranked),
+        source_name=source_name,
+        corrected_from=ctx.text_norm if typed is None else typed,
+    )
 
 
 def _evidence(
@@ -92,15 +104,18 @@ def _evidence(
     owners: dict[str, tuple[str, float, str]],
     *,
     source_name: str,
-    corrected: bool = False,
+    corrected_from: str | None = None,
 ) -> list[CandidateEvidence]:
     evidence: list[CandidateEvidence] = []
     for rank, eid in enumerate(_within_budget(ctx, owners), start=1):
         kind, score, name = owners[eid]
         signals: dict[str, float] = {}
-        if corrected:
-            distance = OSA.distance(ctx.text_norm, name)
-            signals[SPELLING_EDITS_SIGNAL] = float(distance)
+        if corrected_from is not None:
+            distance = OSA.distance(
+                straighten_punctuation(corrected_from), straighten_punctuation(name)
+            )
+            if distance:
+                signals[SPELLING_EDITS_SIGNAL] = float(distance)
         evidence.append(
             CandidateEvidence(
                 entity_id=eid,

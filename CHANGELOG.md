@@ -28,6 +28,8 @@
 
 **Fixed.** `highlight_ranges` in `suggest()` covers the right letters of a name whose accents are stored as separate characters, as in file names from macOS. It used to be too far left, by one place for each accent before it. The range includes the accents and vowel signs of its last letter, also in Hindi, Thai and Arabic.
 
+**Changed behaviour.** `resolve()` and `bulk()` find an organization whose name was typed without its accents, as they do for places. With `context={"country": "CZ"}`, `"ministere des finances"` gives the Czech ministry, as `"ministère des finances"` does. It used to be ambiguous with ministries of other countries. A name that only national agencies have needs the country in the context, or is left to full-text search as before. The new matches have the tier `fuzzy` and `is_spelling_correction=True`. Many of these names used to match with the tier `fts`, so `min_tier="fts"` now leaves them out.
+
 **Fixed.** `available_entity_types()` and the warnings about unknown entity types read the types from the loaded records, for resolvekit's own modules too. `org.corporation` and `org.subsidiary`, which no record has, are no longer in `available_entity_types()` or `modules()`. Filtering by them gives the warning for an unknown type.
 
 **Changed behaviour.** A country with a similar name no longer beats places that share the name in the query. With a city and a district that are both called Lagos, `resolve("Lagos")` used to give Laos, and with two places called Philippine it gave the Philippines. It now gives one of the places or lists them. A name with one owner already worked this way. "Guiana" still lists Guyana and French Guiana, and no longer Suriname, so `group("South America").contains("Guiana")` is true. The country is left out before `rerank()` and `diagnostics.search()` too. A name in capitals that only small places have gives no match, also when it is close to that of a country, region or group.
@@ -331,7 +333,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Fixed.** `parse()` links a country or first-level region to the place when an aid agency is listed under the same name. "Hessen", "Baden-Württemberg" and "Comunidad de Madrid" gave the agency of the regional government. An alias that you gave the agency makes the mention ambiguous. `domain="org"` still finds the agency.
 
-These matches have `is_spelling_correction=True`, so for places `min_tier="exact"`, `"acronym"` and `"fts"` refuse them. `resolve()` still finds an organization typed without its accents by full-text search. That match is not marked, and `min_tier="fts"` accepts it. `parse()` does mark such a mention, and scores it like the accented name.
+These matches have `is_spelling_correction=True`, so `min_tier="exact"`, `"acronym"` and `"fts"` refuse them.
 
 `parse()` leaves alone ordinary words that equal an unaccented name, such as "suede" (Suède) and "place" (Placé). The list of these words is built from Wikidata and Tatoeba. It includes "Franca" and "Servia", so `parse()` finds França and Sérvia only with their accents.
 

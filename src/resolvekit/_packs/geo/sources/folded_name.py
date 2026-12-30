@@ -1,22 +1,14 @@
 """Exact name lookup for queries typed without their accents."""
 
-import threading
-import time
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import override
-from weakref import WeakKeyDictionary
 
 from resolvekit._core.engine import CandidateSource
 from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.model import CandidateEvidence, GenerationContext, MatchTier
 from resolvekit._core.store import EntityStore
-from resolvekit._core.util.fork import reset_in_forked_child
-from resolvekit._core.util.normalization import (
-    fold_to_ascii,
-    straighten_punctuation,
-)
-from resolvekit._core.util.string_table import PackedStrings, StringTable
+from resolvekit._core.util.normalization import fold_to_ascii
 from resolvekit._packs._places import small_place_scope
 from resolvekit._packs.geo.sources._short_input import (
     _SHORT_ALPHA_MAX_LEN,
@@ -26,29 +18,10 @@ from resolvekit._packs.geo.sources.exact_name import (
     evidence_for_names,
     names_short_place,
 )
+from resolvekit._shared.sources.folded_name import AccentedNames
 
 FOLDED_NAME_SOURCE = "geo_folded_exact_name"
 _COUNTRY = "geo.country"
-
-
-class _FoldedNames:
-    """The accented names that each unaccented spelling stands for."""
-
-    def __init__(self, accented: Collection[str] = ()) -> None:
-        self._names = PackedStrings()
-
-        def spellings() -> Iterator[str]:
-            for name in sorted(accented):
-                spelling = fold_to_ascii(name)
-                if spelling is not None:
-                    self._names.append(name)
-                    yield spelling
-
-        # The spelling of each name, under the same number.
-        self._spellings = StringTable(spellings())
-
-    def names_for(self, spelling: str) -> tuple[str, ...]:
-        return tuple(self._names.at(self._spellings.find(spelling)))
 
 
 class GeoFoldedNameSource(CandidateSource):
@@ -77,14 +50,7 @@ class GeoFoldedNameSource(CandidateSource):
 
     def __init__(self, *, typos: CandidateSource | None = None) -> None:
         self._typos = typos
-        self._names: WeakKeyDictionary[
-            EntityStore, dict[frozenset[str] | None, _FoldedNames]
-        ] = WeakKeyDictionary()
-        self._lock = threading.Lock()
-        reset_in_forked_child(self)
-
-    def _reset_after_fork(self) -> None:
-        self._lock = threading.Lock()
+        self._names = AccentedNames()
 
     @property
     @override
@@ -101,7 +67,7 @@ class GeoFoldedNameSource(CandidateSource):
 
     @override
     def _warm_from(self, store: EntityStore) -> None:
-        self._folded_names(store, None)
+        self._names.warm(store)
 
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
@@ -155,20 +121,16 @@ class GeoFoldedNameSource(CandidateSource):
     ) -> tuple[str, ...]:
         """Return the stored accented names that *text_norm* spells without accents.
 
-        A stored name that differs only in the form of an apostrophe or dash is
-        returned too, whether it has accents or not.
-
         *ctx* supplies the store, the entity types that need listing and the
         deadline. Owners outside the caller's scope are not removed. A query
         limited to the small types may miss the names of other types, unless
         *all_types* is set.
         """
-        straight = straighten_punctuation(text_norm)
-        return tuple(
-            name
-            for name in self.names_alike(ctx, text_norm, all_types=all_types)
-            if straighten_punctuation(name) == straight
-            or not straighten_punctuation(name).isascii()
+        return self._names.accented_names(
+            ctx.store,
+            text_norm,
+            prefixes=_types_to_list(ctx, all_types=all_types),
+            deadline=ctx.deadline,
         )
 
     def names_alike(
@@ -179,67 +141,13 @@ class GeoFoldedNameSource(CandidateSource):
         Unlike ``accented_names()``, this includes names stored without accents
         that *text_norm* has. The arguments are the same.
         """
-        folded = fold_to_ascii(text_norm)
-        if folded is None:
-            return ()
-        prefixes = None if all_types else small_place_scope(ctx.context.entity_types)
-        names = self._folded_names(ctx.store, prefixes, ctx.deadline).names_for(folded)
-        # The folded names leave out those that are ASCII as stored.
-        if folded != text_norm and ctx.store.lookup_name_exact(folded):
-            return (folded, *names)
-        return names
-
-    def _folded_names(
-        self,
-        store: EntityStore,
-        prefixes: frozenset[str] | None,
-        deadline: float | None = None,
-    ) -> _FoldedNames:
-        """Return the folded names of *store*, read on first use.
-
-        Past *deadline* a caller neither starts a read nor waits for one. A read
-        that has started runs to its end: a stopped one would have to be thrown
-        away, and calls with a short timeout would repeat it without ever
-        finishing.
-        """
-        built = self._built_names(store, prefixes)
-        if built is not None:
-            return built
-        remaining = -1 if deadline is None else deadline - time.monotonic()
-        if deadline is not None and remaining <= 0:
-            return _FoldedNames()
-        lock = self._lock
-        if not lock.acquire(timeout=remaining):
-            return _FoldedNames()
-        try:
-            built = self._built_names(store, prefixes)
-            if built is None:
-                built = _read_folded_names(store, prefixes)
-                self._names.setdefault(store, {})[prefixes] = built
-            return built
-        finally:
-            lock.release()
-
-    def _built_names(
-        self, store: EntityStore, prefixes: frozenset[str] | None
-    ) -> _FoldedNames | None:
-        scopes = self._names.get(store, {})
-        # The full set also serves a narrower scope, whose other owners are
-        # filtered out with the rest of the evidence.
-        return scopes.get(None, scopes.get(prefixes))
+        return self._names.names_alike(
+            ctx.store,
+            text_norm,
+            prefixes=_types_to_list(ctx, all_types=all_types),
+            deadline=ctx.deadline,
+        )
 
 
-def _read_folded_names(
-    store: EntityStore, prefixes: frozenset[str] | None
-) -> _FoldedNames:
-    """Group the accented names of *store* by their unaccented spelling."""
-    try:
-        accented = {
-            row[0]
-            for row in store.iter_names(entity_type_prefixes=prefixes)
-            if not row[0].isascii()
-        }
-    except NotImplementedError:
-        # A custom store does not have to list its names.
-        return _FoldedNames()
-    return _FoldedNames(accented)
+def _types_to_list(ctx: GenerationContext, *, all_types: bool) -> frozenset[str] | None:
+    return None if all_types else small_place_scope(ctx.context.entity_types)

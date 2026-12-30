@@ -20,7 +20,7 @@ from resolvekit._core.model import (
     MatchTier,
     ResolutionResult,
 )
-from resolvekit._core.util.normalization import fold_for_match, without_accents
+from resolvekit._core.util.normalization import without_accents
 
 MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
     MatchTier.EXACT_CODE: 5,
@@ -199,13 +199,13 @@ _TWO_EDIT_LETTERS = 9
 
 
 @lru_cache(maxsize=16)
-def _typed_forms(typed: str) -> tuple[int, str, str]:
-    """Return the letter count and the two folds of *typed*.
+def _typed_forms(typed: str) -> tuple[int, str]:
+    """Return the letter count of *typed* and its form without accents.
 
     Cached because every candidate of one query is compared with the same text.
     """
     letters = sum(unicodedata.category(char)[0] in "LM" for char in typed)
-    return letters, fold_for_match(typed), without_accents(typed)
+    return letters, without_accents(typed)
 
 
 def is_weak_correction(typed: str, candidate: Candidate) -> bool:
@@ -222,15 +222,15 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     """
     if not is_spelling_correction(candidate):
         return False
-    letters, folded, unaccented = _typed_forms(typed)
+    letters, unaccented = _typed_forms(typed)
     allowed = (letters >= _ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
     for evidence in candidate.sources:
         if edits := _wrong_letters(evidence):
-            text = evidence.matched_value or ""
+            name = without_accents(evidence.matched_value or "")
             if (
                 edits <= allowed
-                or only_lacks_letters(folded, fold_for_match(text))
-                or OSA.distance(unaccented, without_accents(text)) <= allowed
+                or only_lacks_letters(unaccented, name)
+                or OSA.distance(unaccented, name) <= allowed
             ):
                 return False
     return True
