@@ -1146,7 +1146,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ['FRA', 'COG', None]
 ```
 
-`min_tier` has the same meaning as in [`resolve`](#resolve). `"exact"` (default) leaves out rows that matched a code or name as typed. `"acronym"` also leaves out acronym matches, and `"fts"` also leaves out full-text matches. Fuzzy matches and spelling corrections go to review. `None` leaves out every resolved row except suggestions from a [`Capability`](#capability). A row that [`Corrections`](#corrections) decided is left out at every `min_tier`.
+`min_tier` has the same meaning as in [`resolve`](#resolve). `"exact"` (default) leaves out rows that matched a code or name as typed, or that a [`Capability`](#capability) answered with `match()`. `"acronym"` also leaves out acronym matches, and `"fts"` also leaves out full-text matches. Fuzzy matches and spelling corrections go to review. `None` leaves out every resolved row except suggestions from a [`Capability`](#capability). A row that [`Corrections`](#corrections) decided is left out at every `min_tier`.
 
 A tie settled by `prefer_types` is left out, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is left out when the group matched exactly.
 
@@ -1343,7 +1343,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `match(question)` | [`Match`](#match), [`Reject`](#reject), [`Fail`](#fail) or `None` | Which entity the text names, for certain. |
+| `match(question)` | [`Match`](#match), [`Reject`](#reject), [`Fail`](#fail) or `None` | Which entity the text names, for certain. Its answer passes every `min_tier`, `"exact"` too. |
 | `search(question)` | A sequence of [`Candidate`](#candidate), `Fail` or `None` | Which entities the text may mean. Not asked in a call with `min_tier`. |
 | `rerank(question)` | A score or `None` for each candidate, `Match`, `Reject`, `Fail` or `None` | The order of the candidates, highest score first, or which one is the answer. `None` in place of a score takes the candidate out. Not asked in a call with `min_tier`. See [Rerank candidates](../how-to/rerank-candidates.md). |
 | `match_bulk(questions)`, `search_bulk(questions)`, `rerank_bulk(questions)` | A dictionary from questions to answers | The same for at most `batch_size` questions. A question left out counts as `None`. The default asks the single form about each question. |

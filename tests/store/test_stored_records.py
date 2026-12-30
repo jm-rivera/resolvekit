@@ -286,7 +286,7 @@ def test_unused_parts_take_little_memory(database: Path) -> None:
             records = store.bulk_get_entities(ids)
             unused, _ = tracemalloc.get_traced_memory()
             for record in records.values():
-                repr(record)
+                record.model_dump()
             used, _ = tracemalloc.get_traced_memory()
         finally:
             tracemalloc.stop()

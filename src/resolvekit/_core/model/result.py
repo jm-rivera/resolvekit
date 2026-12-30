@@ -304,6 +304,8 @@ class CandidateSummary(BaseModel):
         ev_str = f" ({ev} evidence)" if ev else ""
         return f"CandidateSummary({self.entity_id!r}, score={score}{pack}{ev_str})"
 
+    __str__ = __repr__
+
 
 class ResolutionResult(BaseModel):
     """The stable public contract for resolution results.
@@ -795,3 +797,5 @@ class ResolutionResult(BaseModel):
         return (
             f"ResolutionResult(status='{s}', reasons={[r.value for r in self.reasons]})"
         )
+
+    __str__ = __repr__

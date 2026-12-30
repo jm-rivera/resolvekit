@@ -510,10 +510,11 @@ class BulkResult:
             path: Review file to create or update, as UTF-8 with a byte order mark.
             top_n: Number of candidates to write.
             min_tier: Weakest kind of match that needs no review, as in ``resolve``.
-                ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
-                acronym matches and ``"fts"`` adds full-text matches. Spelling
-                corrections always need review. ``None`` accepts every resolved row
-                except a capability's suggestion, which always needs review.
+                ``"exact"`` (default) accepts codes, names and the answers that a
+                capability gave with ``match()``. ``"acronym"`` adds acronym matches
+                and ``"fts"`` adds full-text matches. Spelling corrections always
+                need review. ``None`` accepts every resolved row except a
+                capability's suggestion, which always needs review.
 
         Raises:
             ValueError: If *min_tier* is not a known tier, or *path* holds a file

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import resolvekit
 from resolvekit._core.model.result import (
     CandidateSummary,
     ReasonCode,
@@ -69,3 +70,17 @@ def test_ambiguous_repr_lists_candidates() -> None:
     assert "Paris, France" in r
     assert "Paris, TX" in r
     assert "NO_MATCH" not in r
+
+
+def test_printed_result_is_as_short_as_its_repr() -> None:
+    result = resolvekit.resolve("Congo Republic", to=None)
+    france = resolvekit.default().bulk(["France"])[0]
+    record = resolvekit.entity("France")
+    assert record is not None
+    for shown in (result, *result.candidates, france, record):
+        assert str(shown) == repr(shown)
+        assert len(str(shown)) < 400
+    assert "country/FRA" in str(france)
+    assert "'France'" in str(record)
+    counts = (len(record.names), len(record.codes), len(record.relations))
+    assert "names={}, codes={}, relations={}".format(*counts) in str(record)

@@ -450,6 +450,17 @@ class EntityRecord(_Record):
 
         return dispatch_pivot(self, system)
 
+    def __repr__(self) -> str:
+        lists = ("names", "codes", "relations")
+        counts = "".join(f", {name}={len(getattr(self, name))}" for name in lists)
+        return (
+            f"EntityRecord(entity_id={self.entity_id!r}, "
+            f"entity_type={self.entity_type!r}, "
+            f"canonical_name={self.canonical_name!r}{counts})"
+        )
+
+    __str__ = __repr__
+
     def _repr_html_(self) -> str:
         """Jupyter-friendly HTML rendering with scoped CSS.
 
@@ -508,7 +519,7 @@ def _pydantic_reads_parts() -> bool:
         lambda record: record == whole,
         EntityRecord.__getstate__,
         copy.copy,
-        repr,
+        BaseModel.__repr__,
     )
     head = dict.fromkeys(_HEAD, "x")
     whole = EntityRecord.model_validate(head)
