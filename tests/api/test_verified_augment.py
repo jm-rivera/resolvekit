@@ -139,7 +139,11 @@ def test_count_actual_actions_and_reuse_report(tmp_path, monkeypatch) -> None:
                     1,
                     1,
                 )
-                assert report.errors
+                assert [error.partition(":")[0] for error in report.errors] == [
+                    "record 2",
+                    "record 3",
+                ]
+                assert "custom/0, custom/1" in report.errors[0]
                 assert report.resolver.resolve("Sunbird", to="name") == "Copper Finch"
                 minted = report.resolver.resolve_id("ZZ9", from_system="sku")
                 assert minted is not None and minted != "custom/0"
@@ -467,3 +471,20 @@ def test_invalid_collection_link_key_has_same_diagnostic_on_cache_hit(
                 assert report.errors
                 errors.append(report.errors)
         assert errors[0] == errors[1] == errors[2]
+
+
+def test_words_of_added_names_hide_no_loaded_name() -> None:
+    with (
+        Resolver.lite() as countries,
+        countries.augment(
+            [{"name": "Columbia Road Clinic"}],
+            link_on=["name"],
+            on_miss="mint",
+            cache=False,
+        ) as augmented,
+    ):
+        for resolver in (countries, augmented):
+            assert resolver.resolve("Columbia").entity_id == "country/COL"
+        clinic = augmented.resolve("Columbia Road Clinic").entity_id
+        assert clinic is not None
+        assert augmented.resolve("Columbia Rode Clinic").entity_id == clinic

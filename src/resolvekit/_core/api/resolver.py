@@ -3164,7 +3164,9 @@ class Resolver:
             domain: Domain name, such as ``"currency"``. Results show it as
                 ``pack_id``, and ``domain=`` and ``ForDomain`` accept it.
                 ``"geo"`` and ``"org"`` use the matching rules of those
-                domains, and any other name the generic rules. Must match
+                domains, and any other name the generic rules. ``"org"``
+                corrects misspelt names in data of any size, and the generic
+                rules in data with up to 25,000 names. Must match
                 ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             namespace: Entity-ID prefix (e.g. ``"my_widgets"``).  Defaults to
                 *domain*.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
@@ -3319,8 +3321,9 @@ class Resolver:
                 ``on_miss="mint"`` and the default domain prefix is not
                 desired.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             return_report: When ``True``, return an :class:`AugmentResult`
-                carrying the new resolver and tally counters.  The default
-                returns only the resolver.  When the overlay is served from
+                carrying the new resolver, tally counters and a message for
+                each skipped and ambiguous row.  The default returns only the
+                resolver.  When the overlay is served from
                 the cache (``cache=True`` and identical inputs), tally counters
                 are read from a ``byod_tally.json`` sidecar persisted at build
                 time, so they equal those from the first build.

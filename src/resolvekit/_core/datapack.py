@@ -843,7 +843,7 @@ class DataPackLoader:
                 actual_hash = loaded.verified_artifact(artifact_type).digest
             if actual_hash != expected_hash.lower():
                 raise ValueError(
-                    f"Checksum mismatch for {artifact_type}: "
+                    f"Checksum mismatch for {artifact_type} at {path}: "
                     f"expected {expected_hash}, got {actual_hash}"
                 )
 

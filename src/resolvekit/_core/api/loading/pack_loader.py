@@ -38,25 +38,33 @@ _DOMAIN_ARTIFACT_PARAMS: dict[str, str] = {
     "model": "model_path",
 }
 
+# The parameters that take a list of spelling dictionaries.
+_SPELLING_PARAMS = (
+    "symspell_dict_paths_small",
+    "symspell_dict_paths_large",
+    "symspell_dict_paths",
+)
+
 
 def _create_pack_instance(
     pack_factory: type,
     loaded: Any,
     all_loaded: Sequence[LoadedDataPack] | None = None,
+    overlays: Sequence[LoadedDataPack] = (),
 ) -> Any:
     """Create pack instance, passing artifact paths for accepted parameters.
 
     This allows custom pack factories to work without requiring them to
     accept any particular parameter.
 
-    When *all_loaded* is given and the factory accepts
-    ``symspell_dict_paths_small`` or ``symspell_dict_paths_large``, the
-    ``artifact_rules`` of the pack, which a subclass inherits, choose the group of
-    each dictionary. Without rules, every dictionary is in the small group.
+    The ``artifact_rules`` of the pack, which a subclass inherits, name the
+    parameter for each spelling dictionary. Without rules, or if the factory does
+    not accept that parameter, the dictionary goes to the first of
+    ``_SPELLING_PARAMS`` that the factory declares. A factory that takes only
+    ``symspell_dict_path`` gets the dictionary of *loaded*, and none of an overlay.
 
-    A factory without the split-index parameters gets ``symspell_dict_paths``
-    if it declares it and there are several modules, and otherwise
-    ``symspell_dict_path`` if it accepts that.
+    *overlays* add spelling dictionaries only. The scoring files come from
+    *all_loaded*.
     """
     try:
         sig = inspect.signature(pack_factory)
@@ -73,48 +81,24 @@ def _create_pack_instance(
         param = sig.parameters.get(param_name)
         return param is not None and param.kind != inspect.Parameter.POSITIONAL_ONLY
 
-    kwargs: dict[str, Any] = {}
+    declared = [name for name in _SPELLING_PARAMS if name in sig.parameters]
+    rules = getattr(pack_factory, "artifact_rules", None)
+    named = rules.spelling_parameter if isinstance(rules, ArtifactRules) else None
 
-    has_split_params = (
-        "symspell_dict_paths_small" in sig.parameters
-        or "symspell_dict_paths_large" in sig.parameters
-    )
-    has_plural_param = "symspell_dict_paths" in sig.parameters
-
-    if has_split_params and all_loaded:
-        # A subclass of a built-in pack keeps the partition of its parent.
-        rules = getattr(pack_factory, "artifact_rules", None)
-        parameter_for = (
-            rules.spelling_parameter if isinstance(rules, ArtifactRules) else None
-        )
-        small_paths: list[str] = []
-        large_paths: list[str] = []
-        for ld in all_loaded:
-            p = ld.artifact_path("symspell")
-            if p is None:
-                continue
-            path_str = str(p)
-            if (
-                parameter_for is not None
-                and parameter_for(ld.module_id) == "symspell_dict_paths_large"
-            ):
-                large_paths.append(path_str)
-            else:
-                small_paths.append(path_str)
-        if _accepts("symspell_dict_paths_small"):
-            kwargs["symspell_dict_paths_small"] = small_paths if small_paths else None
-        if _accepts("symspell_dict_paths_large"):
-            kwargs["symspell_dict_paths_large"] = large_paths if large_paths else None
-    elif all_loaded and len(all_loaded) > 1 and has_plural_param:
-        paths = [
-            str(p)
-            for ld in all_loaded
-            if (p := ld.artifact_path("symspell")) is not None
-        ]
-        kwargs["symspell_dict_paths"] = paths if paths else None
-    elif _accepts("symspell_dict_path"):
+    kwargs: dict[str, Any] = dict.fromkeys(declared)
+    for pack in (*(all_loaded or [loaded]), *overlays):
+        path = pack.artifact_path("symspell")
+        choices = [named(pack.module_id)] if named is not None else []
+        parameter = next(filter(_accepts, [*choices, *declared]), None)
+        if path is not None and parameter is not None:
+            kwargs[parameter] = [*(kwargs.get(parameter) or ()), str(path)]
+    # ``**kwargs`` of a pack with rules takes the parameters that the rules name.
+    single = "symspell_dict_path"
+    if not declared and (
+        single in sig.parameters or (named is None and _accepts(single))
+    ):
         path = loaded.artifact_path("symspell")
-        kwargs["symspell_dict_path"] = str(path) if path else None
+        kwargs[single] = str(path) if path else None
 
     # Unlike the SymSpell dictionaries, these artifacts are one per domain, so
     # the first loaded pack that has one gives it.
@@ -163,21 +147,24 @@ def _artifact_rules(factory: type, domain: str) -> ArtifactRules | None:
 
 
 def _bind_artifacts(
-    rules: ArtifactRules, bases: Sequence[LoadedDataPack], plan: DomainPlan
+    rules: ArtifactRules, domain: _DomainStores, plan: DomainPlan
 ) -> list[ArtifactUse]:
-    """Choose the constructor argument for each data file that the plan uses."""
+    """Choose the constructor argument for each data file that the plan uses.
+
+    The scoring files come from the bases only. Overlays add spelling dictionaries.
+    """
     if rules.spelling_parameter is None:
         return []
     uses = []
     for role, parameter in _DOMAIN_ARTIFACT_PARAMS.items():
-        for pack in bases:
+        for pack in domain.bases:
             if pack.artifact_path(role) is not None:
                 uses.append(ArtifactUse(pack, role, parameter))
                 break
     if plan.includes(FuzzyMatching):
         uses += [
             ArtifactUse(pack, "symspell", rules.spelling_parameter(pack.module_id))
-            for pack in bases
+            for pack in domain.packs
             if pack.artifact_path("symspell") is not None
         ]
     return uses
@@ -205,7 +192,7 @@ def _domain_availability(
         spelling = _coverage(
             {
                 path is not None and path.is_file()
-                for pack in domain.bases
+                for pack in domain.packs
                 for path in [pack.artifact_path("symspell")]
             }
         )
@@ -258,7 +245,7 @@ def _create_pack_instances(
         plan = compiled.plans[pack_id] if compiled is not None else None
         rules = _artifact_rules(pack_factory, pack_id)
         if plan is not None and rules is not None:
-            uses = _bind_artifacts(rules, domain.bases, plan)
+            uses = _bind_artifacts(rules, domain, plan)
             arguments: dict[str, Any] = {} if rules.domain else {"domain": pack_id}
             for use in uses:
                 path = str(use.pack.artifact_path(use.role))
@@ -271,7 +258,12 @@ def _create_pack_instances(
             if artifacts is not None:
                 artifacts.extend(uses)
         else:
-            pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
+            pack = _create_pack_instance(
+                pack_factory,
+                loaded,
+                all_loaded=domain.bases,
+                overlays=domain.overlay_packs,
+            )
         # The generic pack reads no stored features, so data for an unregistered
         # domain can declare a schema of its own.
         if get_pack_factory(pack_id) is not None:

@@ -29,10 +29,15 @@ class _DomainStores:
     overlays: list[tuple[SQLiteEntityStore, OverlayPolicy]] = field(
         default_factory=list
     )
+    overlay_packs: list[LoadedDataPack] = field(default_factory=list)
 
     @property
     def readers(self) -> tuple[SQLiteEntityStore, ...]:
         return (self.base_store, *(store for store, _ in self.overlays))
+
+    @property
+    def packs(self) -> tuple[LoadedDataPack, ...]:
+        return (*self.bases, *self.overlay_packs)
 
     @property
     def overlay_policies(self) -> list[OverlayPolicy | None]:
@@ -57,6 +62,7 @@ class _DomainStores:
             preserve_canonical_name=loaded.metadata.byod is not None,
         )
         self.overlays.append((overlay, policy))
+        self.overlay_packs.append(loaded)
 
     def merged(self, normalizer: Normalizer | None) -> EntityStore:
         """Borrow the catalogue visible through the most recently attached overlay."""

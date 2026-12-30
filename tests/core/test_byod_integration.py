@@ -7,11 +7,13 @@ from_records stands up a custom pack that resolves names and codes.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from resolvekit._core import registry
 from resolvekit._core.api.resolver import Resolver
 from resolvekit._core.byod.build import build_byod_pack
 from resolvekit._core.byod.intake import RecordSchema
@@ -21,7 +23,7 @@ from resolvekit._core.errors import UnknownCodeSystemError
 from resolvekit._core.model import MatchTier, ResolutionStatus
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.org.build.builder import OrgDataPackBuilder
-from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE
+from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE, OrgPack
 from resolvekit._shared import BaseDataPackBuilder
 
 
@@ -232,6 +234,7 @@ class TestReturnReport:
         assert isinstance(report, AugmentResult)
         assert report.linked == 1
         assert report.skipped == 1
+        assert [error.partition(":")[0] for error in report.errors] == ["record 1"]
 
 
 class TestErrorCases:
@@ -425,6 +428,160 @@ class TestFromRecordsOrgDomain:
         # An uppercase query form also matches the stored code.
         assert r.entity("WHO", from_system="acronym") is not None
         assert r.entity("WHO", from_system="acronym").entity_id == rec.entity_id
+
+    @pytest.mark.parametrize("cache", [False, True])
+    def test_typos_are_corrected_also_in_saved_copies(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cache: bool
+    ) -> None:
+        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+        with (
+            Resolver.from_records(
+                [{"id": "h", "name": "Horizon Logistics"}],
+                domain="org",
+                namespace="suppliers",
+                name="name",
+                id="id",
+                cache=cache,
+            ) as base,
+            base.augment(
+                [
+                    {"id": "h", "name": "Horizon Logistics", "other": "Copper Finch"},
+                    {"id": "r", "name": "Riverside Freight", "other": None},
+                ],
+                link_on=["name"],
+                columns={"id": "id"},
+                add_aliases="other",
+                on_miss="mint",
+                namespace="suppliers",
+                cache=cache,
+            ) as augmented,
+            # An overlay without names must not make the coverage partial.
+            augmented.augment(
+                [{"name": "Horizon Logistics", "town": "Voi"}],
+                link_on=["name"],
+                add_attrs=["town"],
+                cache=cache,
+            ) as described,
+            described.snapshot() as snapshot,
+            snapshot.open() as reopened,
+        ):
+            snapshot.export(tmp_path / "bundle")
+            with Resolver.from_bundle(tmp_path / "bundle", strict=True) as deployed:
+                assert base.resolve("Horizonn Logistics").entity_id == "suppliers/h"
+                for resolver in (augmented, described, reopened, deployed):
+                    for text, expected in {
+                        "Horizonn Logistics": "suppliers/h",
+                        "Coper Finch": "suppliers/h",
+                        "Riversid Freight": "suppliers/r",
+                        "Quartz Bakery": None,
+                    }.items():
+                        result = resolver.resolve(text)
+                        assert result.entity_id == expected, text
+                        assert result.is_spelling_correction == (expected is not None)
+                    feature = resolver.profile.for_domain("org").fuzzy_retrieval
+                    assert feature.availability == "conditional"
+
+    def test_dictionary_does_not_change_generated_ids(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A base without a dictionary gets an overlay without one, and the same IDs."""
+        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+        with Resolver.from_records(
+            [{"id": "h", "name": "Horizon Logistics"}],
+            domain="org",
+            name="name",
+            id="id",
+        ) as base:
+            path = base._loaded_modules["org"][0].load_path
+        plain = shutil.copytree(path, tmp_path / "plain")
+        metadata = json.loads((plain / "metadata.json").read_text())
+        metadata["artifacts"] = metadata["checksums"] = None
+        metadata["index_versions"]["symspell"] = None
+        (plain / "metadata.json").write_text(json.dumps(metadata))
+
+        ids = []
+        for directory, corrected in ((path, True), (plain, False)):
+            with (
+                Resolver.from_datapacks(datapack_paths=[directory]) as base,
+                base.augment(
+                    [{"name": "Riverside Freight"}], link_on=["name"], on_miss="mint"
+                ) as augmented,
+            ):
+                ids.append(augmented.resolve("Riverside Freight").entity_id)
+                typo = augmented.resolve("Riversid Freight")
+                assert (typo.entity_id == ids[0]) == corrected
+        assert ids[0] == ids[1]
+
+    @pytest.mark.parametrize(
+        "constructor", ["inherited", "forwarded", "list", "single"]
+    )
+    def test_subclass_of_a_pack_corrects_added_names(
+        self, monkeypatch: pytest.MonkeyPatch, constructor: str
+    ) -> None:
+        class Suppliers(OrgPack):
+            pass
+
+        class Forwarding(OrgPack):
+            def __init__(self, **kwargs: Any) -> None:
+                super().__init__(**kwargs)
+
+        class Listing(OrgPack):
+            def __init__(self, symspell_dict_paths: list[str] | None = None) -> None:
+                super().__init__(symspell_dict_paths=symspell_dict_paths)
+
+        class Single(OrgPack):
+            def __init__(self, symspell_dict_path: str | None, **ignored: Any) -> None:
+                super().__init__(symspell_dict_path=symspell_dict_path)
+
+        packs = {
+            "inherited": Suppliers,
+            "forwarded": Forwarding,
+            "list": Listing,
+            "single": Single,
+        }
+        registry._ensure_builtin_factories()
+        monkeypatch.setitem(registry._pack_factories, "org", packs[constructor])
+        with (
+            Resolver.from_records(
+                [{"name": "Horizon Logistics"}], domain="org", name="name", cache=False
+            ) as base,
+            base.augment(
+                [{"name": "Riverside Freight"}],
+                link_on=["name"],
+                on_miss="mint",
+                cache=False,
+            ) as augmented,
+        ):
+            assert base.resolve("Horizon Logistic").is_spelling_correction
+            # A pack that takes one file gets that of the loaded data.
+            added = () if constructor == "single" else ("Riverside Freight",)
+            for name in ("Horizon Logistics", *added):
+                result = augmented.resolve(name[:-1])
+                assert result.entity_id == augmented.resolve(name).entity_id
+                assert result.is_spelling_correction
+
+    def test_overlay_gives_no_scoring_files(self, tmp_path: Path) -> None:
+        with (
+            Resolver.from_records(
+                [{"name": "Horizon Logistics"}], domain="org", name="name", cache=False
+            ) as base,
+            base.augment(
+                [{"name": "Horizon Logistics", "other": "Copper Finch"}],
+                link_on=["name"],
+                add_aliases="other",
+                cache=False,
+            ) as augmented,
+        ):
+            paths = [
+                shutil.copytree(pack.load_path, tmp_path / str(number))
+                for number, pack in enumerate(augmented._selection.packs)
+            ]
+        metadata = json.loads((paths[1] / "metadata.json").read_text())
+        metadata["artifacts"]["calibrator"] = "calibrator.json"
+        (paths[1] / "metadata.json").write_text(json.dumps(metadata))
+        (paths[1] / "calibrator.json").write_text("not a calibrator")
+        with Resolver.from_datapacks(datapack_paths=paths) as resolver:
+            assert resolver.resolve("Coper Finch").entity_id == "org/0"
 
     def test_exact_punctuated_names_and_short_aliases(self) -> None:
         canonical = "C&A Foundation"

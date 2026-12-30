@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -108,43 +107,6 @@ def copy_subset_to_datapack(
             """
         )
         conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
-
-
-def build_symspell_dictionary(sqlite_path: Path, output_path: Path) -> None:
-    """Build SymSpell frequency dictionary from names table."""
-    with connect_sqlite(sqlite_path, row_factory=sqlite3.Row) as conn:
-        rows = conn.execute(
-            """
-            SELECT value_norm AS term, COUNT(*) AS c
-            FROM names
-            GROUP BY value_norm
-            ORDER BY c DESC, value_norm ASC
-            """
-        ).fetchall()
-        # Phrases and single words share one dictionary, for lookup_compound. A
-        # word's frequency is summed over the phrases that contain it.
-        all_terms: dict[str, int] = {}
-        word_counts: dict[str, int] = defaultdict(int)
-
-        for row in rows:
-            term = str(row["term"]).strip()
-            if not term:
-                continue
-            count = int(row["c"])
-            all_terms[term] = count
-            words = term.split()
-            if len(words) >= 2:
-                for word in words:
-                    if len(word) >= 2:
-                        word_counts[word] += count
-
-        # A word that is also a whole term keeps the higher count.
-        for word, count in word_counts.items():
-            all_terms[word] = max(all_terms.get(word, 0), count)
-
-        with output_path.open("w", encoding="utf-8") as handle:
-            for term in sorted(all_terms):
-                handle.write(f"{term}\t{all_terms[term]}\n")
 
 
 def _select_ids_by_filter(

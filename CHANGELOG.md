@@ -24,6 +24,10 @@
 
 **Fixed.** A misspelt place in records of your own reports `is_spelling_correction`, as other corrections do. Missing punctuation no longer counts as a wrong letter, so "HP Inmc." finds HP Inc.
 
+**Fixed.** Misspelt names in organization records of your own are corrected, as those of the bundled organizations are. This covers `from_records(domain="org")`, and the names and aliases that `augment()` adds to organizations and places. "Horizonn Logistics" gave no match for a record called Horizon Logistics. The tier is `fuzzy` and `is_spelling_correction` is true, so `min_tier="fts"` leaves these matches out.
+
+**Changed.** `errors` in the report of `augment()` has a message for each skipped and ambiguous row, with its position and the reason. It was always empty.
+
 **Changed behaviour.** An inexact match is refused when the name has numbers and the text holds one that is not among them. "Ward 4 Clinic" no longer matches Ward 3 Clinic, "Amoxicillin 250mg" no longer matches Amoxicillin 500mg, and "Phase III" no longer matches Phase II. The result is `no_match` with the new reason `other_number`, and lists the record in `candidates`. This applies to `resolve()`, `bulk()` and `snap()`, in every domain. A record with another number is no rival either, so "Ward 3 Clnic" finds Ward 3 Clinic where it used to be ambiguous with Ward 11 Clinic.
 
 **Changed behaviour.** Seven countries have their current name as `name`, in `to="name"`, `canonical_name` and suggestions: North Macedonia (was "Macedonia [FYROM]"), Democratic Republic of the Congo ("Congo [DRC]"), Republic of the Congo ("Congo [Republic]"), Türkiye ("Turkey"), Czechia ("Czech Republic"), Cabo Verde ("Cape Verde") and Timor-Leste ("East Timor"). The old names still match, and what each text resolves to does not change.

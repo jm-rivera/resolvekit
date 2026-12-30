@@ -1,6 +1,7 @@
 """SQLite package for builder schema, context, and operations."""
 
 from resolvekit._shared.build.schema import SCHEMA_SQL
+from resolvekit._shared.build.spelling import build_symspell_dictionary
 from resolvekit.builder.sqlite.context import attached_db, connect_sqlite, transaction
 from resolvekit.builder.sqlite.diff import (
     TABLE_DIFF_SPECS,
@@ -11,7 +12,6 @@ from resolvekit.builder.sqlite.diff import (
     write_domain_diffs,
 )
 from resolvekit.builder.sqlite.export import (
-    build_symspell_dictionary,
     compute_selected_ids,
     copy_subset_to_datapack,
 )
