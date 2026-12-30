@@ -110,6 +110,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - `bulk(context={"country": ["FR", "DE"]})` raises `ValueError`. A list is one value for every row, so in 0.1 nothing matched. Pass a pandas or polars `Series` to give each row its own country. In 0.1 that matched nothing either.
 - A context key that the searched data cannot apply raises `UnknownContextKeyError`. An unknown type or parent gives a warning.
 - `suggest(entity_type=[])` and `within(..., entity_type=[])` raise `ValueError`. They used to give an empty list. Leave the argument out to get every type. A type that nothing loaded has still gives an empty list, now with a warning.
+- `suggest(domain=...)` raises `UnknownDomainError` for a domain that is not loaded, and `suggest(fuzzy=...)` raises `ValueError` for an unknown value. Load the module, or correct the name.
 - `rk.download()` raises `DownloadError` in place of the errors of `requests`.
 - `RESOLVEKIT_OFFLINE` and `RESOLVEKIT_AUTO_DOWNLOAD` raise `EnvironmentVariableError` for a value that is not a yes or a no. `RESOLVEKIT_OFFLINE=True` used to be ignored.
 

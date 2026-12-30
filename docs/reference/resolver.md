@@ -441,7 +441,8 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 
 **Raises**
 
-- **`ValueError`** — When `domain` contains a dotted name, nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`), or `entity_type` is an empty list, a blank type or a renamed type.
+- **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
+- **`ValueError`** — When `fuzzy` is not one of its values, `domain` contains a dotted name, nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`), or `entity_type` is an empty list, a blank type or a renamed type.
 - **`TypeError`** — When `context=` holds a filter, or `entity_type` is not a string or a collection of strings. Narrow the suggestions with `domain` or `entity_type`.
 - **`UnknownContextKeyError`** — When no capability reads a hint in `context`.
 - **`ResolverClosedError`** — When the resolver has been closed.
@@ -784,9 +785,9 @@ r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, curr
 
 Debugging namespace. Not for production resolution.
 
-**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the score threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly.
+**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the score threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly. A domain that is not loaded raises `UnknownDomainError`.
 
-**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by score. Across packs, it is ordered by match tier, then score.
+**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by score. Across packs, it is ordered by match tier, then score. A domain that is not loaded raises `UnknownDomainError`.
 
 **`diagnostics.unresolved_relations(entity_or_id, *, relation=None)`** — Returns relation edges whose `target_id` does not resolve in the loaded packs. See [`diagnostics.unresolved_relations`](#diagnostics-unresolved-relations) for the full contract.
 

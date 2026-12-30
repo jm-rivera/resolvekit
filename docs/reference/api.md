@@ -708,7 +708,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
-A `context` with filters raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
+A domain that is not loaded raises `UnknownDomainError`, and an unknown `fuzzy` raises `ValueError`. A `context` with filters raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
 
 **Example**
 

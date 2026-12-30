@@ -80,7 +80,9 @@ from resolvekit.core.api.policies import (
     OnError,
     OnNoMatch,
     OnNoValue,
+    SuggestFuzzy,
     ViewOnNoValue,
+    check_policy,
 )
 from resolvekit.core.api.query.codes import (
     CodeLookup,
@@ -2370,7 +2372,7 @@ class Resolver:
         domain: str | list[str] | None = None,
         entity_type: str | list[str] | None = None,
         to: str | list[str] | None = None,
-        fuzzy: "Literal['auto', 'always', 'never']" = "auto",
+        fuzzy: SuggestFuzzy = "auto",
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
     ) -> "list":
@@ -2426,9 +2428,11 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
-            ValueError: If *domain* contains dotted names (use *entity_type*
-                instead), nothing loaded has an output named in *to*, or
-                *entity_type* is empty, blank or a name that has changed.
+            UnknownDomainError: If *domain* names a domain that is not loaded.
+            ValueError: If *fuzzy* is not one of its values, *domain* contains
+                dotted names (use *entity_type* instead), nothing loaded has an
+                output named in *to*, or *entity_type* is empty, blank or a name
+                that has changed.
             TypeError: If *context* holds a filter, or *entity_type* is not a string
                 or a collection of strings.
             UnknownContextKeyError: If no capability reads one of the hints.
@@ -2453,7 +2457,7 @@ class Resolver:
         domain: str | list[str] | None,
         entity_type: str | list[str] | None,
         to: str | list[str] | None,
-        fuzzy: Literal["auto", "always", "never"],
+        fuzzy: SuggestFuzzy,
         timeout: float | None,
         context: ResolutionContext | dict[str, Any] | None = None,
     ) -> tuple[list["SuggestionResult"], tuple[ReasonCode, ...]]:
@@ -2462,9 +2466,9 @@ class Resolver:
             kinds = None
             if entity_type is not None:
                 kinds = check_entity_types(entity_type, argument="entity_type")
-            hints = hints_only(
-                context, resolver=self, domains=_normalize_domain(domain)
-            )
+            check_policy("fuzzy", fuzzy, SuggestFuzzy)
+            domains = self._resolve_flow.check_options(domain, None)
+            hints = hints_only(context, resolver=self, domains=domains)
             # A nested public suggestion owns its failures, even if its caller
             # is collecting evidence for a different query.
             token = retrieval_failures.set(NO_FAILURES)
