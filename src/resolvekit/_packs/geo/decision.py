@@ -53,7 +53,9 @@ def _without_similar_leaders(
     if best is None:
         return candidates
     kept = [
-        c for c in candidates if c.scores.calibrated_score < best or is_literal_exact(c)
+        c
+        for c in candidates
+        if c.scores.calibrated_score < best or is_literal_exact(c) or _unaccented_hit(c)
     ]
     if len(kept) < len(candidates):
         emit_constraint_applied(
