@@ -113,6 +113,14 @@ class FrameAccessor:
         """Return the frame with *columns* added, or in place of those of that name."""
         raise NotImplementedError
 
+    def _label(self, name: Any) -> Any:
+        """Return the label that a new column called *name* has in the frame.
+
+        Raises:
+            ValueError: If *name* stands for a group of columns.
+        """
+        return name
+
     @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def add_columns(
         self,
@@ -171,7 +179,8 @@ class FrameAccessor:
             A frame of the same library.
 
         Raises:
-            ValueError: If the frame has a column with the name of the output, several
+            ValueError: If the frame has a column with the name of the output, a new
+                name stands for a group of columns in a pandas ``MultiIndex``, several
                 columns have the name *column*, or the mapping is empty.
             TypeError: If *column* is not the name of one column, or *to* is a list.
         """
@@ -190,7 +199,7 @@ class FrameAccessor:
                 )
             raise TypeError(f"column= must be the name of one column, got {column!r}")
         if isinstance(to, str):
-            if to in self._frame.columns:
+            if self._label(to) in self._frame.columns:
                 raise ValueError(
                     f"the frame already has a column {to!r}; name the new column, as "
                     f"in to={{'resolved_{to}': {to!r}}}, or replace the old one with "
@@ -205,6 +214,7 @@ class FrameAccessor:
             )
         if not to:
             raise ValueError("to= names no column")
+        labels = [self._label(name) for name in to]
         values = (_get_default() if resolver is None else resolver).bulk(
             source,
             to=SeveralOutputs(tuple(to.values())),
@@ -220,7 +230,7 @@ class FrameAccessor:
             prefer_types=prefer_types,
             timeout=timeout,
         )
-        return self._with_columns(dict(zip(to, values, strict=True)))
+        return self._with_columns(dict(zip(labels, values, strict=True)))
 
     if not TYPE_CHECKING:
         # Hidden from type checkers, which would accept every name because of it.

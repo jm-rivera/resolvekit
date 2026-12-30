@@ -43,7 +43,7 @@ print(deployed.resolve("France", to="iso3"))  # FRA
 deployed.close()
 ```
 
-The bundle can move to another path without changing its fingerprint.
+The bundle can move to another path without changing its fingerprint. Its files and folders have the modes that your umask gives, so with the usual umask of 022 a service that runs as another user can open it.
 
 Some matching rules apply only to resolvekit's own modules. For example, "DEM" does not match the Democratic Party in the bundled data, but a code "DEM" in your own data matches. Snapshots and bundles record which modules are resolvekit's own, so the same rules apply in a later version that comes with newer data.
 

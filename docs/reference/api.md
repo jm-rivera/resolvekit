@@ -843,6 +843,8 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 
 `.iso2`, `.iso3`, `.name` and `.flag` use `entity`. When it is not populated, the first of them that you use reads the entity from the resolver, once per result, and `entity` stays `None`. They return `None` when there is no match, or when the entity has no such code. On a resolved result they raise [`ResolutionError`](#resolutionerror) if the entity cannot be read: the resolver is closed or no longer referenced, or the result was loaded from JSON or a pickle.
 
+Two results are equal if all the fields above are equal, so a result loaded from JSON or a pickle equals its original.
+
 | Property | Returns |
 |---|---|
 | `.iso2` | ISO 3166-1 alpha-2 code |
@@ -1360,7 +1362,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 
 The fields of a dataclass are its settings. A recipe or a bundle stores them, so they must then hold values that JSON can store.
 
-**Raises** Opening a resolver raises `TypeError` for a class without any of the methods and for an async method, and `ValueError` if the same capability is declared twice.
+**Raises** Opening a resolver raises `TypeError` for a class without any of the methods, for a class that defines both forms of a method itself, such as `match()` and `match_bulk()`, and for an async method, and `ValueError` if the same capability is declared twice.
 
 These codes appear in `ResolutionResult.reasons`:
 

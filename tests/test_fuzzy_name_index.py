@@ -70,11 +70,12 @@ def test_matches_scan_on_bundled_names(bundled_names):
     assert {"geo", "org"} <= bundled_names.keys()
     for choices in bundled_names.values():
         index = FuzzyNameIndex(choices)
-        for length in [*range(1, 16), 16, 17, 23, 24, 40, 70]:
+        for length in [*range(1, 16), 16, 17, 23, 24, 40, 70, 129, 300]:
             for _ in range(12):
                 name = rng.choice(choices)
                 begin = rng.choice((0, rng.randint(0, len(name))))
-                query = edited(rng, name[begin : begin + length], "aeinrst é")
+                text = " ".join([name[begin:], *rng.choices(choices, k=length // 8)])
+                query = edited(rng, text[:length], "aeinrst é")
                 assert_same(index, choices, query)
 
 
@@ -126,6 +127,28 @@ def test_index_keeps_fuzzy_matches_unchanged(bundled_names):
         assert fuzzy_matches(query, names, limit=150, index=index) == (
             fuzzy_matches(query, names, limit=150)
         )
+
+
+def test_a_repeated_query_builds_no_mask_again(bundled_names):
+    choices = bundled_names["org"]
+    index = FuzzyNameIndex(choices)
+    masks = (index._text_mask, index._edge_mask, index._count_mask)
+    for length in (20, 120, 300, 1000):
+        query = " ".join(choices)[:length]
+        index.extract(query, 50)
+        built = [mask.cache_info().misses for mask in masks]
+        index.extract(query, 50)
+        assert [mask.cache_info().misses for mask in masks] == built, length
+
+
+@pytest.mark.parametrize("indexed", [False, True])
+def test_a_query_too_long_for_every_name_scores_none(monkeypatch, indexed):
+    names = [(name, name, "alias", False, name) for name in ("abc", "abcdefghij")]
+    index = FuzzyNameIndex([row[0] for row in names]) if indexed else None
+    [match] = fuzzy_matches("abcdefghij" + "k" * 11, names, limit=50, index=index)
+    assert match.row[0] == "abcdefghij"
+    monkeypatch.delattr(process, "extract")
+    assert fuzzy_matches("abcdefghij" + "k" * 12, names, limit=50, index=index) == []
 
 
 def test_threads_can_share_an_index(bundled_names):

@@ -119,6 +119,25 @@ def test_augment_cache_distinguishes_same_size_same_time_base_replacement(
             assert (cached.linked, cached.skipped) == (0, 1)
 
 
+def test_an_unwritable_cache_names_the_ways_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from resolvekit import Resolver
+
+    # No user can write below a file, and root can write to a read-only folder.
+    blocked = tmp_path / "file"
+    blocked.write_text("")
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(blocked / "cache"))
+    rows = [{"name": "Desk"}]
+    # Windows raises FileExistsError here, and other systems NotADirectoryError.
+    with pytest.raises((NotADirectoryError, FileExistsError)) as caught:
+        Resolver.from_records(rows, name="name")
+    for way_out in ("cache=False", "RESOLVEKIT_CACHE_DIR"):
+        assert way_out in str(caught.value)
+    with Resolver.from_records(rows, name="name", cache=False) as resolver:
+        assert resolver.resolve("Desk").is_resolved
+
+
 def test_standalone_reserves_explicit_ids_before_allocating() -> None:
     from resolvekit import Resolver
 

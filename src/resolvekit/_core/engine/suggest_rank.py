@@ -362,6 +362,11 @@ _TEXT_MASKS_MAX: Final[int] = 64
 _COUNT_MASKS_MAX: Final[int] = 256
 _EDGE_MASKS_MAX: Final[int] = 16
 
+# Longer queries are scored against every distinct name. The cost of the count filter
+# grows with the square of the query length, and a query needs up to one count mask
+# for each of its characters, so the cache must hold those of several queries.
+_FILTER_MAX_LEN: Final[int] = 128
+
 _DIGITS_TO_FLAGS: Final = bytes.maketrans(b"01", b"\0\1")
 
 
@@ -424,6 +429,8 @@ class FuzzyNameIndex:
       within a few insertions and deletions of the query. This runs over all
       names at once, as bit operations on integers with one bit per character of
       the concatenated names.
+
+    A query longer than ``_FILTER_MAX_LEN`` skips both filters.
 
     Safe to share between threads, because only the bounded mask caches change.
     """
@@ -521,6 +528,8 @@ class FuzzyNameIndex:
     def _survivors(self, query: str) -> set[int]:
         """Return positions in ``_names`` that both filters let through."""
         total, length = len(self._names), len(query)
+        if length > _FILTER_MAX_LEN:
+            return set(range(total))
         shared = self._shared_counts(query)
         some = _flags(self._share_enough(shared, length), total)
         if length == 1:
@@ -776,6 +785,15 @@ def fuzzy_matches(
     if not query_norm or not names:
         return []
 
+    if choices is None:
+        choices = [row[0] for row in names]
+    # A short row, such as an ISO code, scores 100 when the query contains it.
+    # Requiring half the query length keeps such rows from filling the pool.
+    min_candidate_len = max(1, len(query_norm) // 2)
+    # Most queries stop at the first name.
+    if not any(len(choice) >= min_candidate_len for choice in choices):
+        return []
+
     from rapidfuzz.distance import DamerauLevenshtein
 
     # Rows outside the scope are dropped below, so read more than *limit*.
@@ -785,8 +803,6 @@ def fuzzy_matches(
     else:
         from rapidfuzz import fuzz, process
 
-        if choices is None:
-            choices = [row[0] for row in names]
         raw_hits = process.extract(
             query_norm,
             choices,
@@ -795,10 +811,6 @@ def fuzzy_matches(
             limit=pool_size,
         )
     # raw_hits: list of (matched_string, score, index)
-
-    # A short row, such as an ISO code, scores 100 when the query contains it.
-    # Requiring half the query length keeps such rows from filling the pool.
-    min_candidate_len = max(1, len(query_norm) // 2)
 
     if scope is not None:
         overflow = len(raw_hits) > FUZZY_POOL_SIZE

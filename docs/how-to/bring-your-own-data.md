@@ -319,7 +319,9 @@ A pack class of your own with other storage rules than the built-in pack of its
 domain is also built each time.
 If a cached entry is incomplete, the error identifies its directory. Pass
 `cache=False` to build a fresh pack while leaving that entry available for
-inspection. Keep SQLite source packs finalized before loading
+inspection. If the cache directory cannot be written, `from_records()` and
+`augment()` raise `OSError`. Pass `cache=False`, or set `RESOLVEKIT_CACHE_DIR` to a
+writable directory. Keep SQLite source packs finalized before loading
 them. Finish writes, checkpoint the WAL if used, and close the writer.
 
 For `link_on=["name"]`, use a `name` field or map another column with

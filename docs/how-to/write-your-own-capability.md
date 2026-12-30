@@ -175,7 +175,7 @@ A nearest-neighbour search always finds something. Two checks remove many wrong 
 
 ## Ask a service
 
-Give a class the `_bulk` form of a method when one call can answer many texts. It receives a list of at most `batch_size` questions, and returns a dictionary from questions to answers. A question that you leave out counts as `None`. Write one form or the other: `match()` or `match_bulk()`, `search()` or `search_bulk()`, `rerank()` or `rerank_bulk()`.
+Give a class the `_bulk` form of a method when one call can answer many texts. It receives a list of at most `batch_size` questions, and returns a dictionary from questions to answers. A question that you leave out counts as `None`. Write one form or the other: `match()` or `match_bulk()`, `search()` or `search_bulk()`, `rerank()` or `rerank_bulk()`. The resolver refuses to open if one class defines both forms of a method. The two forms can come from different classes: a base class whose `match_bulk()` calls `self.match()`, for example in several threads, works with a subclass that defines `match()`.
 
 ```python
 import httpx

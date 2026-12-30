@@ -79,7 +79,7 @@ Name the new column, as `iso3=` does here. Without a name, the codes replace the
 df = df.resolvekit.add_columns("country", {"code": "iso3", "label": "name"})
 ```
 
-The mapping has the new names on the left and the outputs on the right. A list on the right is a fallback, as in `rk.bulk()`. For one output, its name is enough: `df.resolvekit.add_columns("country", "iso2")`. That form raises an error if the frame already has the column, and a mapping replaces it.
+The mapping has the new names on the left and the outputs on the right. A list on the right is a fallback, as in `rk.bulk()`. For one output, its name is enough: `df.resolvekit.add_columns("country", "iso2")`. That form raises an error if the frame already has the column, and a mapping replaces it. If the columns are a pandas `MultiIndex`, a name that stands for a group of columns raises an error.
 
 Five more outputs describe the match, so that you can check the column without resolving it again:
 

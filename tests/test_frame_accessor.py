@@ -57,6 +57,37 @@ def test_a_new_column_can_have_any_name() -> None:
     assert frame.resolvekit.add_columns("country", {"self": "iso3"})["self"][0] == "BRA"
 
 
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    ("source", "to", "added"),
+    [
+        (("place", "name"), "iso3", ("iso3", "")),
+        (("place", "name"), {("place", "code"): "iso3"}, ("place", "code")),
+        (("place", "name", "en"), {("place", "code"): "iso3"}, ("place", "code", "")),
+        (("place", "name", "en"), "iso3", ("iso3", "", "")),
+        (("place",), "iso3", ("iso3",)),
+    ],
+)
+def test_a_new_column_has_a_label_for_each_level(
+    source: tuple[str, ...], to: Any, added: tuple[str, ...]
+) -> None:
+    frame = pd.DataFrame([["Brasil"]], columns=pd.MultiIndex.from_tuples([source]))
+    result = frame.resolvekit.add_columns(source, to)
+    assert result.columns.tolist() == [source, added]
+    assert result[added].tolist() == ["BRA"]
+
+
+@pytest.mark.parametrize("to", [{"iso3": "iso3"}, {("iso3",): "iso3"}, "iso3"])
+def test_a_group_of_columns_is_not_overwritten(to: Any) -> None:
+    labels = [("iso3", "name"), ("iso3", "value")]
+    frame = pd.DataFrame([["Brasil", 1]], columns=pd.MultiIndex.from_tuples(labels))
+    with pytest.raises(ValueError, match="group"):
+        # The object is no resolver, so a lookup would raise another error.
+        frame.resolvekit.add_columns(labels[0], to, resolver=object())
+    result = frame.resolvekit.add_columns(labels[0], {labels[1]: "iso3"})
+    assert result.to_numpy().tolist() == [["Brasil", "BRA"]]
+
+
 class _Recorder:
     """Stands in for a resolver, and keeps the options of the call."""
 
