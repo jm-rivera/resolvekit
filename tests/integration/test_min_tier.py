@@ -399,6 +399,7 @@ def test_near_miss_suggestions_below_the_tier_are_dropped():
     [
         ("Aviation", ReasonCode.PARTIAL_NAME),
         ("Germnyy", ReasonCode.WEAK_SPELLING_CORRECTION),
+        ("East African Development Bank", ReasonCode.OTHER_DIRECTION),
     ],
 )
 def test_refused_match_below_the_tier_reports_the_tier(resolver, text, reason):

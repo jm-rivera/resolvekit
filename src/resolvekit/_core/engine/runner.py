@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Callable, Hashable, Sequence
 from datetime import date
 from functools import cached_property, lru_cache
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.suggest_rank import SuggestCandidate
@@ -77,7 +77,7 @@ from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import SuggestRules
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.store_view import StoreView
-from resolvekit._core.util.name_words import has_number, has_other_number
+from resolvekit._core.util.name_words import has_number_or_direction, replaced_part
 from resolvekit._core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
@@ -111,6 +111,12 @@ _INCOMPLETE_EVIDENCE_RESULT = ResolutionResult(
     status=ResolutionStatus.AMBIGUOUS,
     reasons=(ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
 )
+
+# The reason for each result of replaced_part().
+_REPLACED: Final[dict[str, ReasonCode]] = {
+    "number": ReasonCode.OTHER_NUMBER,
+    "direction": ReasonCode.OTHER_DIRECTION,
+}
 
 _NO_CANDIDATES_RESULT = ResolutionResult(
     status=ResolutionStatus.NO_MATCH,
@@ -981,18 +987,18 @@ class PipelineRunner:
         *,
         truncated: MatchTier | None,
     ) -> ResolutionResult:
-        """Decide on scored candidates, without those that have another number.
+        """Decide on scored candidates, without those with another number or direction.
 
-        They are not rivals of the others, because the number says that they are not
+        They are not rivals of the others, because it says that they are not
         meant. They stay in the list, behind the others. The arguments are those of
         :meth:`_decide_among`.
         """
-        other_number = self._with_other_number(query, candidates)
-        if not other_number:
+        others = self._with_another_part(query, candidates)
+        if not others:
             return self._decide_among(
                 query, context, candidates, trace, truncated=truncated
             )
-        rest = [c for c in candidates if c.entity_id not in other_number]
+        rest = [c for c in candidates if c.entity_id not in others]
         if rest:
             result = self._decide_among(
                 query, context, rest, trace, truncated=truncated
@@ -1002,17 +1008,15 @@ class PipelineRunner:
         else:
             result = ResolutionResult(status=ResolutionStatus.NO_MATCH)
         listed = [
-            build_candidate_summary(c)
-            for c in candidates
-            if c.entity_id in other_number
+            build_candidate_summary(c) for c in candidates if c.entity_id in others
         ]
         update: dict[str, Any] = {"candidates": (*result.candidates, *listed)}
         if (
             result.status is ResolutionStatus.NO_MATCH
-            and candidates[0].entity_id in other_number
+            and candidates[0].entity_id in others
         ):
             # A near miss describes the best candidate.
-            reason = ReasonCode.OTHER_NUMBER
+            reason = others[candidates[0].entity_id]
             emit_decision(trace, ResolutionStatus.NO_MATCH, reason=reason)
             update = {
                 "candidates": (*listed, *result.candidates),
@@ -1021,30 +1025,32 @@ class PipelineRunner:
             }
         update["candidates"] = update["candidates"][:DEFAULT_TOP_K_RESULTS]
         result = result.model_copy(update=update)
-        result._rejected_ids |= other_number
+        result._rejected_ids |= others.keys()
         return result
 
-    def _with_other_number(
+    def _with_another_part(
         self, query: Query, candidates: list[Candidate]
-    ) -> frozenset[str]:
-        """Return the inexact candidates whose name has another number than the text."""
+    ) -> dict[str, ReasonCode]:
+        """Map inexact candidates with another number or direction to the reason."""
         typed = query.normalized.normalized
         inexact = [
             c.entity_id
             for c in candidates
             if candidate_reported_tier(c) not in LITERAL_TIERS
         ]
-        if not inexact or not has_number(typed):
-            return frozenset()
+        if not inexact or not has_number_or_direction(typed):
+            return {}
         entities = self._require_store().bulk_get_entities(inexact)
-        return frozenset(
-            entity_id
+        return {
+            entity_id: _REPLACED[part]
             for entity_id, entity in entities.items()
-            if has_other_number(
-                typed,
-                (entity.canonical_name_norm, *(n.value_norm for n in entity.names)),
+            if (
+                part := replaced_part(
+                    typed,
+                    (entity.canonical_name_norm, *(n.value_norm for n in entity.names)),
+                )
             )
-        )
+        }
 
     def _decide_among(
         self,

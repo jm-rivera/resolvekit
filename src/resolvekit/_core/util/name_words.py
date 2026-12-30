@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from itertools import dropwhile, product
-from typing import Final
+from typing import Final, Literal
 
 from rapidfuzz import fuzz
 
@@ -82,6 +82,24 @@ _ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
 _ROMAN_ONES: Final = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
 _HIGHEST_ROMAN: Final = 39
 _MOST_REWRITTEN: Final = 2
+
+# Points of the compass in English, French, Spanish, Portuguese, Italian and German.
+_DIRECTION_WORDS: Final = {
+    "north": "north northern nord norte",
+    "south": "south southern sud sur sul",
+    "east": "east eastern est este leste ost",
+    "west": "west western ouest oeste ovest",
+}
+_DIRECTIONS: Final = {
+    word: (direction,)
+    for direction, words in _DIRECTION_WORDS.items()
+    for word in words.split()
+} | {
+    f"{first}{second}{ending}": (first, second)
+    for first, second, ending in product(
+        ("north", "south"), ("east", "west"), ("", "ern")
+    )
+}
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
 _CUT_WORD_LETTERS: Final = 3
@@ -201,29 +219,44 @@ def in_other_numerals(text: str) -> list[str]:
     return ["".join((*parts, text[ends[-1] :])) for parts in product(*choices)][1:]
 
 
-def has_number(text: str) -> bool:
-    """Tell whether *text* holds a number, in digits or as a Roman numeral."""
-    return _NUMBER.search(text) is not None
+def _numbers(text: str) -> Counter[float]:
+    return Counter(map(_number, _NUMBER.findall(text)))
 
 
-def has_other_number(text: str, names: Collection[str]) -> bool:
-    """Tell whether *text* holds a number that the closest of *names* has replaced.
+def _directions(words: Iterable[str]) -> Counter[str]:
+    return Counter(point for word in words for point in _DIRECTIONS.get(word, ()))
 
-    "Ward 4 Clinic" does for "Ward 3 Clinic", and "Phase III" for "Phase II". A name
-    without numbers replaces none. The number typed may be a slip or a footnote, as in
-    "Germany 1". Among names that are equally close, one is enough.
+
+def has_number_or_direction(text: str) -> bool:
+    """Tell whether *text* holds a number or a point of the compass."""
+    return _NUMBER.search(text) is not None or bool(_directions(_words(text)))
+
+
+def replaced_part(
+    text: str, names: Collection[str]
+) -> Literal["number", "direction"] | None:
+    """Tell whether the closest of *names* has another number or direction than *text*.
+
+    The result is "number" for "Ward 4 Clinic" and "Ward 3 Clinic", and "direction" for "North
+    Yemen" and "South Yemen". A name without numbers replaces none. The number typed may
+    be a slip or a footnote, as in "Germany 1". A direction is replaced when each of the
+    two has one that the other lacks, but "est" may be "West" cut short. Among names that are equally close, one is enough.
     """
-    typed = Counter(map(_number, _NUMBER.findall(text)))
-    if not typed or not names:
-        return False
+    if not names:
+        return None
     closeness = {name: fuzz.ratio(text, name) for name in names}
     closest = max(closeness.values())
-    held = (
-        Counter(map(_number, _NUMBER.findall(name)))
-        for name in names
-        if closeness[name] == closest
-    )
-    return any(numbers and typed - numbers for numbers in held)
+    nearest = [name for name in names if closeness[name] == closest]
+    typed = _numbers(text)
+    if any(held and typed - held for held in map(_numbers, nearest)):
+        return "number"
+    words = _words(text)
+    for stored in map(_words, nearest):
+        pointed = _directions(w for w in words if w != "est" or "west" not in stored)
+        held = _directions(stored)
+        if held - pointed and pointed - held:
+            return "direction"
+    return None
 
 
 def has_every_word(text: str, name: str) -> bool:
@@ -290,11 +323,11 @@ __all__ = [
     "adds_legal_form",
     "ends_in_name",
     "has_every_word",
-    "has_number",
-    "has_other_number",
+    "has_number_or_direction",
     "identifies_owner",
     "in_other_numerals",
     "legal_forms",
+    "replaced_part",
     "starts_name",
     "without_end_bracket",
     "without_legal_form",

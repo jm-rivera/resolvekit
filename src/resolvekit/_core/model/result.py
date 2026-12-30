@@ -155,6 +155,8 @@ class ReasonCode(StrEnum):
     PARTIAL_NAME = "partial_name"
     # The name of the best candidate has another number than the text.
     OTHER_NUMBER = "other_number"
+    # The name of the best candidate has another point of the compass than the text.
+    OTHER_DIRECTION = "other_direction"
     # The best match was weaker than the caller's ``min_tier``.
     BELOW_MIN_TIER = "below_min_tier"
     # A custom capability named an entity that none of its domains holds.
