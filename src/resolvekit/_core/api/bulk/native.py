@@ -7,8 +7,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from resolvekit._core.api.query.context import check_day_unit
 from resolvekit._core.model import EntityRecord
+from resolvekit._core.util.dates import check_day_unit
 from resolvekit._core.util.lookup_input import is_missing
 
 _InputKind = Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
@@ -187,7 +187,8 @@ def _column_items(v: Any) -> Iterable[Any]:
                 raise ValueError("expected a per-row NumPy array; got a 0-d array")
             if v.dtype.kind == "M":
                 return _numpy_datetimes_to_python(v)
-            return v.tolist()
+            # tolist() would turn nanoseconds into integers.
+            return list(v) if v.dtype.kind == "m" else v.tolist()
     except ImportError:
         pass
     return v
@@ -229,7 +230,7 @@ def _capture_input(values: Any) -> _BulkInput:
     if kind == "numpy":
         _validate_numpy_column(raw)
         # tolist() would turn nanoseconds into integers, which read as codes.
-        items = list(raw) if raw.dtype.kind == "M" else raw.tolist()
+        items = list(raw) if raw.dtype.kind in "mM" else raw.tolist()
         return _BulkInput(kind, items)
     if kind == "dict":
         return _BulkInput(kind, list(raw.values()), keys=list(raw))

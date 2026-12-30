@@ -86,7 +86,8 @@ def test_cells_are_read_as_in_bulk(parse_geo_resolver: Resolver) -> None:
     for value in [*missing, 5]:
         assert not parse_geo_resolver.parse(value).entities  # type: ignore[arg-type]  # Not text.
     days = np.array(["2020-01-31"], dtype="datetime64[ns]")
-    for wrong in ([True], [b"Kenya"], [["Kenya"]], days):
+    spans = np.array([250], dtype="timedelta64[ns]")
+    for wrong in ([True], [b"Kenya"], [["Kenya"]], days, spans):
         with pytest.raises(TypeError):
             parse_geo_resolver.parse_bulk(values=wrong)
 

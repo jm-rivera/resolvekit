@@ -245,7 +245,7 @@ def _is_plausible(
 def _snap_dispatch(
     *,
     resolver: Resolver,
-    query: str,
+    query: str | None,
     candidates: list[str],
     max_distance: float,
     to: Any = None,
@@ -258,7 +258,7 @@ def _snap_dispatch(
 
     Args:
         resolver: The resolver instance to search and fetch entities from.
-        query: The query string to match.
+        query: The query string to match. None is a missing value.
         candidates: Entity IDs or free-text labels to constrain the match to.
             Labels are resolved to entity IDs; unresolvable labels and missing
             values are skipped. A number is read as its text.
@@ -281,8 +281,7 @@ def _snap_dispatch(
             if nothing matches and part of the search failed.
         TimeoutError: If a search passes *deadline*.
     """
-    text = coerce_lookup_input(query)
-    if text is None or not (
+    if query is None or not (
         written := _identities(
             resolver,
             candidates,
@@ -292,7 +291,6 @@ def _snap_dispatch(
         )
     ):
         return None
-    query = text
     candidate_set = frozenset(written)
 
     min_score = 1.0 - max_distance

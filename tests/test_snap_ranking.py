@@ -2,6 +2,8 @@
 
 from decimal import Decimal
 
+import pytest
+
 from resolvekit import Resolver
 from resolvekit.capabilities import PreferTypes
 
@@ -38,6 +40,9 @@ def test_snap_skips_missing_values_and_reads_numbers():
             (None, None),
         ):
             assert resolver.snap(query=query, candidates=candidates) == found
+        unknown = {"entity_types": ["geo.countri"]}
+        with pytest.warns(UserWarning, match=r"geo\.countri"):
+            resolver.snap(query=404, candidates=["Kenya"], context=unknown)
 
 
 def test_default_snap_keeps_partial_names_that_lead_the_search():

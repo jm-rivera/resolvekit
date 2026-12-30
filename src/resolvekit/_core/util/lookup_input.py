@@ -50,7 +50,9 @@ def coerce_lookup_input(value: object) -> str | None:
         return value
     if is_missing(value):
         return None
-    if isinstance(value, (Real, Decimal)) and not isinstance(value, bool):
+    is_number = isinstance(value, (Real, Decimal)) and not isinstance(value, bool)
+    # numpy counts a duration as an integer.
+    if is_number and type(value).__name__ != "timedelta64":
         return _numeric_to_str(value)
     if isinstance(value, (list, tuple)) and value:
         err = TypeError(

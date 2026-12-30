@@ -1079,7 +1079,7 @@ from resolvekit import ResolutionContext
 
 | Field | Type | Meaning |
 |---|---|---|
-| `as_of` | `date | None` | Resolve against entities valid at this date. |
+| `as_of` | `date | None` | Resolve against entities valid at this date. Give a `date`, a `datetime`, a `numpy.datetime64` or an ISO string. A time of day is left out. A number, a year, a month or a week raises `ValueError`. |
 | `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection. A bare string, a blank type and a renamed type raise `ValueError`. An empty collection is no filter. A type that no loaded module has raises a `ResolvekitWarning`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. |
@@ -1354,7 +1354,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 | `name` | `str` | The class name | Identifies the capability in results, profiles and saved files. |
 | `version` | `str \| None` | `None` | Identifies the rules, model or data. `fingerprint()` and `snapshot()` need it. |
 | `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
-| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. `suggest()` reads at most 500 names of each domain. |
+| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the 100 closest misspelt names. Records added with `augment()` have their own 500. |
 | `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
 | `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. |
 

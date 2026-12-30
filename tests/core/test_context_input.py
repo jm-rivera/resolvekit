@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -89,6 +90,29 @@ class TestNoneAndEmptyDict:
         resolver = _StubResolver()  # type: ignore[arg-type]
         result = coerce_context(ctx, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         assert result is ctx
+
+
+class TestAsOf:
+    @pytest.mark.parametrize(
+        "day",
+        [
+            date(2020, 1, 31),
+            datetime(2020, 1, 31, 15, 30),
+            "2020-01-31",
+            "2020-01-31 00:00:00",
+            "2020-W05-5",
+        ],
+    )
+    def test_the_time_of_a_day_is_left_out(self, day: object) -> None:
+        context = ResolutionContext.model_validate({"as_of": day})
+        assert context.as_of == date(2020, 1, 31)
+
+    @pytest.mark.parametrize(
+        "value", [2020, 1577836800, "1577836800", "2020-W05", "2020W05"]
+    )
+    def test_a_value_that_is_no_day_is_refused(self, value: object) -> None:
+        with pytest.raises(ValueError):
+            ResolutionContext.model_validate({"as_of": value})
 
 
 class TestUnknownKeyError:

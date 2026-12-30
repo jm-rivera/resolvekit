@@ -75,7 +75,6 @@ from resolvekit._core.api.query.codes import (
 )
 from resolvekit._core.api.query.context import (
     _normalize_domain,
-    coerce_as_of,
     coerce_context,
     hints_only,
 )
@@ -150,6 +149,7 @@ from resolvekit._core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit._core.store.sqlite import SQLiteTuning
+from resolvekit._core.util.dates import coerce_as_of
 from resolvekit._core.util.fork import reset_in_forked_child
 from resolvekit._core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit._core.util.normalization import (
@@ -2998,10 +2998,11 @@ class Resolver:
                 deadline=deadline,
             )
             candidates = list(candidates)
-            if candidates and isinstance(query, str):
+            text = coerce_lookup_input(query)
+            if candidates and text is not None:
                 self._context_checks.warn(
                     context,
-                    query,
+                    text,
                     deadline=self._resolve_flow.deadline(None)
                     if deadline is None
                     else deadline,
@@ -3009,7 +3010,7 @@ class Resolver:
 
             return _snap_dispatch(
                 resolver=self,
-                query=query,
+                query=text,
                 candidates=candidates,
                 max_distance=max_distance,
                 to=to,

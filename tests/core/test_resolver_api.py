@@ -23,7 +23,7 @@ from resolvekit._core.model import (
     RelationRecord,
     ResolutionStatus,
 )
-from resolvekit._core.util import TextNormalizer
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore, single_pack_runner
 from tests.packs.sources import find_source
