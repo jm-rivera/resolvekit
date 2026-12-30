@@ -1,4 +1,4 @@
-"""IDs of records that joined another record of the same organization."""
+"""IDs of records that joined another record of the same thing."""
 
 import shutil
 import sqlite3
@@ -37,6 +37,25 @@ def test_every_replacement_ships_and_no_retired_id_does() -> None:
     assert not shipped & retired_ids().keys()
 
 
+def test_no_undated_region_has_the_name_of_a_dated_record() -> None:
+    """Such a copy answers for the dates on which the dated record does not exist."""
+    dated, undated = {}, {}
+    for path in DATA.glob("geo/*/entities.sqlite"):
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            for entity_id, name, has_dates in db.execute(
+                "SELECT entity_id, value_norm,"
+                " coalesce(valid_from, valid_until) IS NOT NULL"
+                " FROM entities JOIN names USING (entity_id)"
+            ):
+                if has_dates:
+                    dated[name] = entity_id
+                elif entity_id.startswith("undata-geo/"):
+                    undated[name] = entity_id
+    assert "german democratic republic" in dated
+    assert undated
+    assert {name: undated[name] for name in dated.keys() & undated.keys()} == {}
+
+
 @pytest.mark.parametrize(
     ("old_id", "entity_id"),
     [
@@ -46,6 +65,8 @@ def test_every_replacement_ships_and_no_retired_id_does() -> None:
         ("c/s/2", "groups/OECD.DAC"),
         ("East_African_Community", "EastAfricanCommunity"),
         ("UNAGENCIES", "org/oecd:provider:992"),
+        ("undata-geo/G00001180", "country/DDR"),
+        ("undata-geo/G00406000", "groups/OECD"),
     ],
 )
 def test_an_old_id_finds_the_record_that_replaced_it(
