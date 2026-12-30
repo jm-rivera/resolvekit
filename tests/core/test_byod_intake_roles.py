@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import fields
+from datetime import date
 from decimal import Decimal
 from enum import IntEnum
+from ipaddress import ip_network
 from typing import Any
 from uuid import UUID
 
@@ -28,6 +30,11 @@ class _Level(IntEnum):
 class _Text(str):
     def __str__(self) -> str:
         return f"<{super().__str__()}>"
+
+
+class _Labelled:
+    def __str__(self) -> str:
+        return "label"
 
 
 _ABSENT = object()
@@ -126,7 +133,16 @@ def test_list_cells_supply_aliases_and_a_shared_name_column() -> None:
 
 @pytest.mark.parametrize("column", ["id", "name", "alias", "code", "type"])
 @pytest.mark.parametrize(
-    "value", [["a", "b"], {"en": "a"}, b"a", float("inf"), Decimal("-Infinity")]
+    "value",
+    [
+        ["a", "b"],
+        {"en": "a"},
+        {"a"},
+        b"a",
+        object(),
+        float("inf"),
+        Decimal("-Infinity"),
+    ],
 )
 def test_a_cell_without_a_text_form_is_reported(column: str, value: object) -> None:
     if column == "alias" and isinstance(value, list):
@@ -136,6 +152,24 @@ def test_a_cell_without_a_text_form_is_reported(column: str, value: object) -> N
     assert [(p.row, p.column, p.code) for p in caught.value.problems] == [
         (0, column, "invalid_value")
     ]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [date(2020, 1, 31), UUID(int=5), ip_network("10.0.0.0/8"), _Labelled()],
+)
+def test_an_object_with_a_text_of_its_own_is_stored_as_text(value: object) -> None:
+    row = dict.fromkeys(["id", "name", "alias", "code", "type"], value)
+    record = _schema().row_to_record(row)
+    assert record.entity_id_seed == record.canonical_name == str(value)
+    assert record.aliases == [str(value)]
+    assert record.entity_type == record.codes["code"] == str(value)
+
+
+def test_a_numpy_duration_is_stored_as_text() -> None:
+    np = pytest.importorskip("numpy")
+    record = _schema().row_to_record({"name": np.timedelta64(3, "D")})
+    assert record.canonical_name == "3 days"
 
 
 def test_a_column_with_two_roles_is_reported_once() -> None:

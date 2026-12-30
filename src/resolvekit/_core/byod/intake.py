@@ -15,7 +15,7 @@ import math
 import re
 import sys
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence, Sized
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
@@ -180,7 +180,7 @@ def _cell_text(column: str, value: object) -> str:
             return str(value)
         found = str(value)
     elif not (
-        isinstance(value, (bytes, bytearray, Iterable))
+        isinstance(value, Sized)  # A container or bytes.
         or type(value).__str__ is object.__str__
     ):
         return str(value)
@@ -412,8 +412,10 @@ class RecordSchema:
         entity_type: Column name (``entity_type_is_literal=False``) or a literal
             string to stamp on every entity (``entity_type_is_literal=True``).
         entity_type_is_literal: True when ``entity_type`` is a fixed string.
-        names_required: False when rows link by codes alone. A name that cannot be
-            stored then counts as no name.
+        ids_required: False when no row creates an entity. An ID that cannot be
+            stored then counts as empty.
+        names_required: False when, besides, rows link by codes alone. A name that
+            cannot be stored then counts as empty.
     """
 
     id: str | None
@@ -424,6 +426,7 @@ class RecordSchema:
     entity_type: str | None
     entity_type_is_literal: bool
     lookup_codes: dict[str, str] | None = None
+    ids_required: bool = True
     names_required: bool = True
 
     @classmethod
@@ -443,6 +446,7 @@ class RecordSchema:
         link_on: list[str] | None = None,
         lookup_codes: dict[str, str] | None = None,
         explicit_links: frozenset[str] | None = None,
+        creates: bool = True,
     ) -> RecordSchema:
         """Resolve a ``RecordSchema`` from user-supplied role arguments.
 
@@ -476,6 +480,8 @@ class RecordSchema:
                 role resolution.
             known_systems: System names used as inference hints for code columns
                 when *codes* is omitted.
+            creates: Whether a row can create an entity, which needs a name and an
+                ID that can be stored.
 
         Returns:
             A frozen ``RecordSchema`` instance.
@@ -649,7 +655,8 @@ class RecordSchema:
             lookup_codes=(
                 dict(sorted(lookup_codes.items())) if lookup_codes is not None else None
             ),
-            names_required=link_on is None or "name" in link_on,
+            ids_required=creates,
+            names_required=creates or "name" in (link_on or ()),
         )
         schema._check_output_names(avail, link_on=link_on or [])
         return schema
@@ -768,13 +775,19 @@ class RecordSchema:
     ) -> tuple[str | None, str | None]:
         """Return the entity ID and the name that *row* gives, or None for each."""
         get = row.get
+        unused: list[tuple[str, str]] = []
 
         seed: str | None = None
         val = get(self._seed_column)
         if type(val) is str and val.strip():
             seed = val
         elif not is_missing_record_value(val):
-            seed = _stored(_cell_text, self._seed_column, val, faults)
+            seed = _stored(
+                _cell_text,
+                self._seed_column,
+                val,
+                faults if self.ids_required else unused,
+            )
 
         # canonical name — first non-empty name column wins
         canonical_name: str | None = None
@@ -793,11 +806,11 @@ class RecordSchema:
                     None,
                 )
             if not is_missing_record_value(val):
-                unused: list[tuple[str, str]] = []
                 canonical_name = _stored(
                     _cell_text, col, val, faults if self.names_required else unused
                 )
-                break
+                if canonical_name is not None or self.names_required:
+                    break
         return seed, canonical_name
 
     def gives_name(self, row: dict[str, Any]) -> bool:
@@ -944,11 +957,12 @@ def normalize_records(
     for index, row in enumerate(rows):
         faults: list[tuple[str, str]] = []
         record = schema.row_to_record(row, faults=faults)
-        problems.extend(
-            RecordProblem(index, column, "invalid_value", message)
-            for column, message in faults
-        )
         usable = not faults
+        if faults:
+            problems.extend(
+                RecordProblem(index, column, "invalid_value", message)
+                for column, message in faults
+            )
         if usable:
             records.append(record)
         if not all_new:
