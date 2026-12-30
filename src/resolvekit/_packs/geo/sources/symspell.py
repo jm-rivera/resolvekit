@@ -1,7 +1,9 @@
 """SymSpell-based typo-tolerant source for geo entities."""
 
+from collections.abc import Mapping, Sequence
 from typing import override
 
+from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit._core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -37,6 +39,20 @@ def _is_small_only_entity_types(entity_types: frozenset[str] | None) -> bool:
     return small_place_scope(entity_types) is not None
 
 
+def is_stored_name(found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+    """Whether the text is the name of a place, so that its spelling is right.
+
+    A country close to the text would beat the place, because it ranks higher. That
+    matters when several places share the name. One owner ends the search.
+    """
+    return any(
+        ev.match_tier is MatchTier.EXACT_NAME
+        and SPELLING_EDITS_SIGNAL not in ev.signals
+        for evidence in found.values()
+        for ev in evidence
+    )
+
+
 class GeoSymSpellSource(SymSpellSource):
     """SymSpell-based typo tolerance for geo entities.
 
@@ -70,6 +86,10 @@ class GeoSymSpellSource(SymSpellSource):
             use_compiled_cache=use_compiled_cache,
         )
         self._large_tier = large_tier
+
+    @override
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        return is_stored_name(found)
 
     def _generate_fallback(
         self, text_norm: str, store: EntityStore, budget: int

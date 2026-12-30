@@ -21,6 +21,7 @@ from resolvekit._core.engine.tier_utils import (
     one_entity_named,
     only_lacks_letters,
 )
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.model import (
     CandidateEvidence,
@@ -93,6 +94,8 @@ class FuzzyRetrievalSource(SymSpellSource):
 
         try:
             evidence = self._generate_with_word_correction(ctx, deadline=deadline)
+        except ResolverClosedError:
+            raise
         except Exception as e:
             record_retrieval_failure(error=e)
             logger.warning(

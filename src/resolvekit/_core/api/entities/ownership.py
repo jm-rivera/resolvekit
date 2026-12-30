@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit._core.errors import AmbiguousResolutionError
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.linking.retired import retired_records
 from resolvekit._core.model import CandidateSummary
 
@@ -41,6 +42,9 @@ def entity_owners(
     A failing store does not hide the entity another pack holds. The caller must
     not report "not found" when an error is returned. *domains* limits the packs
     that are read.
+
+    Raises:
+        ResolverClosedError: If the resolver was closed meanwhile.
     """
     packs = sorted(runner.available_packs)
     if not packs:
@@ -55,6 +59,8 @@ def entity_owners(
         store = runner.store_for_domain(pack_id)
         try:
             record = store.get_entity(entity_id)
+        except ResolverClosedError:
+            raise
         except Exception as error:  # A store may raise any type, as in the runner.
             failure = failure or error
             continue

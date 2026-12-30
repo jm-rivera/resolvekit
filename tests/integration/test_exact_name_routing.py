@@ -258,6 +258,38 @@ def test_shared_name_lists_every_owner(bundled, text, owners):
     assert owners <= {c.entity_id for c in result.candidates}
 
 
+def test_a_name_that_places_share_is_not_corrected_to_a_country():
+    """ "Lagos" is one letter from Laos, and "Moldava" from Moldova."""
+    rows = [
+        {"id": f"{name}-{kind}", "name": name, "kind": kind}
+        for name in ("Lagos", "Kenai", "Moldava")
+        for kind in ("geo.city", "geo.admin2")
+    ]
+    with (
+        Resolver.from_records(
+            rows,
+            domain="geo",
+            name="name",
+            id="id",
+            entity_type="kind",
+            cache=False,
+            warm=False,
+        ) as places,
+        Resolver.from_datapacks(
+            datapack_paths=[_COUNTRIES, places._selection.bases[0].load_path],
+            warm=False,
+        ) as resolver,
+    ):
+        for name in ("Lagos", "Kenai", "Moldava"):
+            for text in (name, name.upper()):
+                result = resolver.resolve(text)
+                assert {c.entity_id for c in result.candidates} == {
+                    f"geo/{name}-geo.city",
+                    f"geo/{name}-geo.admin2",
+                }
+        assert resolver.resolve_id("Moldva") == "country/MDA"
+
+
 def test_corrected_country_ranks_below_the_orgs_named_so(bundled):
     result = bundled.resolve("CIRAD")
     assert result.match_tier is MatchTier.EXACT_NAME
