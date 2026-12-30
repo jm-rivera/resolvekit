@@ -50,13 +50,14 @@ def apply_to_pivot(
     for pack, eids in ids_by_pack.items():
         try:
             store = runner.store_for_domain(pack)
-            records[pack] = store.bulk_get_entities(list(eids))
-        except (ValueError, AttributeError):
+        except ValueError:
             records[pack] = {}
             for eid in eids:
                 rec = runner.get_entity(eid)
                 if rec is not None:
                     records[pack][eid] = rec
+        else:
+            records[pack] = store.bulk_get_entities(list(eids))
 
     result: list[ParsedEntity] = []
     for e in entities:

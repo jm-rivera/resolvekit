@@ -156,6 +156,10 @@ def test_the_filters_and_the_unknown_record_rule_apply(base):
             None,
             ReasonCode.FILTERED_BY_CONSTRAINT,
         )
+        for lookup in ({}, {"from_system": "iso3"}):
+            result = outcome.resolver.resolve("France", context=within, **lookup)
+            [rule] = result.explain().applied_rules
+            assert "geo_containment_constraint" in rule
         within = {"parent_ids": ["Africa"]}
         assert outcome("France", context=within)[:2] == (RESOLVED, KENYA)
 

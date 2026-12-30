@@ -4,6 +4,7 @@ Checks that src/resolvekit/_data/manifest.json lists every catalogue module, exc
 those in ``UNBUILT_MODULE_IDS``, and that every bundled module has:
 - Its SQLite file present at the expected path.
 - A SHA-256 checksum matching checksums["sqlite"] in the manifest.
+- Attribute JSON that is strict, so without NaN or Infinity.
 
 Remote modules are checked for the presence of metadata.json and a populated
 ``remote_artifacts['sqlite']`` spec. No local SQLite or symspell is expected,
@@ -29,7 +30,9 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -147,6 +150,18 @@ def _verify_bundled(module_id: str, entry: dict) -> list[str]:
             )
     else:
         errors.append(f"[{module_id}] no checksums.sqlite in the manifest")
+
+    uri = sqlite_path.resolve().as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        (invalid,) = db.execute(
+            "SELECT count(*) FROM entities "
+            "WHERE attrs_json IS NOT NULL AND NOT json_valid(attrs_json)"
+        ).fetchone()
+    if invalid:
+        errors.append(
+            f"[{module_id}] {invalid} row(s) with invalid attrs_json in "
+            f"{sqlite_path.name}"
+        )
 
     return errors
 

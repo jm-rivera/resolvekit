@@ -28,6 +28,7 @@ from resolvekit._core.model import (
     MatchTier,
 )
 from resolvekit._shared.sources.fts_base import retrieve_fulltext
+from resolvekit._shared.sources.short_input import emit_short_input
 from resolvekit._shared.sources.symspell_base import (
     SymSpellSource,
     _load_symspell_verbosity,
@@ -87,6 +88,7 @@ class FuzzyRetrievalSource(SymSpellSource):
             return []
 
         if len(ctx.text_norm) < self._min_query_length:
+            emit_short_input(ctx, self.name)
             return []
 
         try:

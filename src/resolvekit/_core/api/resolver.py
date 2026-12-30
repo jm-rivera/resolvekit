@@ -603,7 +603,7 @@ class Resolver:
         ]
         try:
             for pack_id in self._runner.available_packs:
-                with contextlib.suppress(ValueError, AttributeError):
+                with contextlib.suppress(ValueError):
                     store = self._runner.store_for_domain(pack_id)
                     for module in caches:
                         module.invalidate(store)
@@ -776,10 +776,10 @@ class Resolver:
         :func:`resolvekit.modules` reports — so callers can feed the result
         straight into a refinement query.
 
-        The types of installed modules come from the module manifest. If the
-        resolver holds other data, such as your own records, the types are read
-        from the loaded records. A resolver built from your own runner gives the
-        prefixes that the runner declares.
+        The types of resolvekit's own modules come from the module manifest. If
+        the resolver holds other data, such as your own records or datapacks, the
+        types are read from the loaded records. A resolver built from your own
+        runner gives the prefixes that the runner declares.
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
@@ -815,14 +815,15 @@ class Resolver:
 
         if not self._opened.readers:
             return None
-        loaded_ids = {pack.module_id for pack in self._selection.packs}
+        packs = self._selection.packs
         by_id = {
             info.module_id: info.entity_types
             for info in _list_modules()
             if info.entity_types
         }
-        if loaded_ids <= by_id.keys():
-            return frozenset(kind for key in loaded_ids for kind in by_id[key])
+        # Your own pack can have the module ID of a module in the manifest.
+        if all(pack.is_shipped and pack.module_id in by_id for pack in packs):
+            return frozenset(kind for pack in packs for kind in by_id[pack.module_id])
         return frozenset().union(
             *(reader.entity_types() for reader in self._opened.readers)
         )
@@ -915,6 +916,7 @@ class Resolver:
         Raises:
             ResolverClosedError: If the resolver has been closed.
             UnknownDomainError: If ``domain`` names a domain that is not loaded.
+            ValueError: If ``domain`` is an empty list or has a dotted name.
         """
         with Operation(self):
             domains = _normalize_domain(domain)
@@ -935,27 +937,6 @@ class Resolver:
                 store.iter_names(with_name_meta=True),
             )
         )
-
-    def _validate_parse_domain(self, domain: str | list[str] | None) -> None:
-        """Reject unknown ``domain`` names for parse(), mirroring resolve().
-
-        ``parse()`` detects over every loaded pack, so an unknown name is always
-        a caller typo. The parse engine silently intersects requested domains with
-        the available packs; validating here surfaces a typo as
-        ``UnknownDomainError`` instead of an empty result indistinguishable from
-        "no entities found".
-        """
-        if domain is None:
-            return
-        requested = _normalize_domain(domain)
-        if not requested:
-            return
-        available = self._runner.available_packs
-        if not available:
-            return
-        unknown = sorted(requested - available)
-        if unknown:
-            raise UnknownDomainError(unknown, sorted(available))
 
     # ------------------------------------------------------------------
     # Groups, delegated to core.api.groups
@@ -1731,6 +1712,7 @@ class Resolver:
             UnknownCodeSystemError: If no loaded pack has ``from_system``. A code
                 that matches nothing returns ``None``.
             UnknownDomainError: If ``domain`` names a domain that is not loaded.
+            ValueError: If ``domain`` is an empty list.
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a text or code failed, for example
                 because a capability raised an error.
@@ -1784,7 +1766,9 @@ class Resolver:
                 ``"country/FRA"`` or ``"EuropeanUnion"``), or an exact
                 canonical name/alias string (e.g. ``"France"``).
             relation: When given, only follow edges of this type (e.g.
-                ``"contained_in"``).  ``None`` follows all edge types.
+                ``"contained_in"``).  ``None`` follows all edge types.  A
+                type that no loaded module has matches nothing, with a
+                ``ResolvekitWarning``.
             as_of: When given, only edges whose validity window includes this
                 date are considered (half-open ``[valid_from, valid_until)``).
                 ``None`` returns all edges regardless of date.  Accepts a
@@ -1815,6 +1799,8 @@ class Resolver:
             records = related_entities(
                 entity, runner=self._runner, relation=relation, as_of=as_of_date
             )
+            if relation is not None and not records:
+                self._context_checks.warn_unknown_relation(relation)
             if target is None:
                 return records
 
@@ -2159,8 +2145,8 @@ class Resolver:
             With ``to``, no match gives ``None``.
 
         Raises:
-            ValueError: If ``timeout <= 0``, or if ``min_tier`` is not a known
-                tier.
+            ValueError: If ``timeout <= 0``, if ``min_tier`` is not a known
+                tier, or if ``domain`` is an empty list.
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, ``tuple``,
                 or any other unsupported type.  ``int`` and ``float`` are
                 accepted (coerced), and so is ``None``. Also if *to* is of an
@@ -2265,8 +2251,8 @@ class Resolver:
             ResolutionError: If the resolution pipeline errored.
             ResolutionTimeoutError: If the time ran out.
             ValueError: If ``on_ambiguous`` is not one of
-                ``"raise"``, ``"null"``, or ``"best"``, or ``min_tier`` is not
-                a known tier.
+                ``"raise"``, ``"null"``, or ``"best"``, ``min_tier`` is not
+                a known tier, or ``domain`` is an empty list.
         """
         if on_ambiguous not in _ON_AMBIGUOUS_VALUES:
             raise ValueError(_on_ambiguous_error(on_ambiguous))
@@ -2406,10 +2392,10 @@ class Resolver:
         Raises:
             ResolverClosedError: If the resolver has been closed.
             UnknownDomainError: If *domain* names a domain that is not loaded.
-            ValueError: If *fuzzy* is not one of its values, *domain* contains
-                dotted names (use *entity_type* instead), nothing loaded has an
-                output named in *to*, or *entity_type* is empty, blank or a name
-                that has changed.
+            ValueError: If *fuzzy* is not one of its values, *domain* is an empty
+                list or contains dotted names (use *entity_type* instead), nothing
+                loaded has an output named in *to*, or *entity_type* is empty,
+                blank or a name that has changed.
             TypeError: If *context* holds a filter, or *entity_type* is not a string
                 or a collection of strings.
             UnknownContextKeyError: If no capability reads one of the hints.
@@ -2562,8 +2548,8 @@ class Resolver:
 
         Raises:
             ValueError: For an unknown policy, for ``fill_value`` or ``on_no_value``
-                without ``to``, and for a list in ``context`` where the key takes one
-                value.
+                without ``to``, for an empty list in ``domain``, and for a list in
+                ``context`` where the key takes one value.
         """
         with Operation(self):
             from resolvekit._core.api.bulk import _bulk_dispatch
@@ -2677,7 +2663,7 @@ class Resolver:
         Raises:
             ResolverClosedError: If the resolver has been closed.
             ValueError: If ``min_score`` is not a number in
-                ``[0.0, 1.0]``.
+                ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
         parsed, _ = self._parse_with_evidence(
@@ -2723,13 +2709,13 @@ class Resolver:
             from resolvekit._core.parse.result import ParseResult
 
             _validate_min_score(min_score)
-            self._validate_parse_domain(domain)
+            domains = self._resolve_flow.check_options(domain, None)
             spec = None if to is None else self._compile_output(to, "null")
             try:
                 context = coerce_context(
                     context,
                     resolver=self,
-                    domains=_normalize_domain(domain),
+                    domains=domains,
                     deadline=math.inf if deadline is None else deadline,
                 )
             except TimeoutError:
@@ -2865,7 +2851,7 @@ class Resolver:
             ResolverClosedError: If the resolver has been closed.
             TypeError: If ``values`` is an unsupported type.
             ValueError: If ``min_score`` is not a number in
-                ``[0.0, 1.0]``.
+                ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
         parsed, _ = self._parse_with_evidence(
@@ -2971,6 +2957,7 @@ class Resolver:
                 candidate is accepted and part of the search failed.
             TypeError: If *to* is of an unsupported type.
             UnknownOutputError: If nothing loaded has an output named in *to*.
+            ValueError: If *domain* is an empty list.
         """
         with Operation(self):
             target = None if to is None else self._output_target(to)
@@ -3126,6 +3113,7 @@ class Resolver:
             nonlocal query, details
             query, details = prepared, pipeline
 
+        started = time.perf_counter()
         result = self._resolve_input(
             text,
             domain=domain,
@@ -3137,6 +3125,7 @@ class Resolver:
             trace_sink=sink,
             capability_answers=capability_answers,
         )
+        total_ms = (time.perf_counter() - started) * 1000
         builder = ScorecardBuilder(verbosity=Verbosity(verbosity))
         if details is None:  # The text has no normalized form.
             card = builder.build(
@@ -3154,6 +3143,7 @@ class Resolver:
                 trace_events=sink.get_events(),
                 source=result._explanation_source,
                 pack_normalizations=details._pack_normalizations,
+                total_ms=total_ms,
             )
         return ExplainedResolution(result, card)
 
@@ -3230,7 +3220,8 @@ class Resolver:
             attrs: Attribute columns, ``"rest"`` (keep all unlisted), or
                 ``None`` (default — drop unlisted).
             entity_type: Column name or literal to stamp on all entities.
-                Defaults to *domain*.
+                Defaults to *domain*, also for a row with a blank cell in the
+                column.
             cache: Cache the built pack on disk under the configured cache
                 directory.  ``True`` (default) reuses an identical-input build on
                 subsequent calls; ``False`` always rebuilds to a fresh temp dir.
@@ -3253,7 +3244,7 @@ class Resolver:
                 that cannot be stored. It lists all of them. Also if a CSV row
                 has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
-                characters (path-traversal guard).
+                characters (path-traversal guard), or *entity_type* is blank.
             ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
                 in the records.
             ValueError: If a listed code system or attribute has a name for which

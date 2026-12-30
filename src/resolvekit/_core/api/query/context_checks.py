@@ -276,6 +276,25 @@ class ContextChecks:
                 catalogue=lambda: self._catalogue_modules_by_type,
             )
 
+    def warn_unknown_relation(self, relation: str) -> None:
+        """Warn if no loaded module has relations of the type *relation*.
+
+        Does nothing when a store cannot list its relation types.
+        """
+        known: set[str] = set()
+        for pack_id in self._runner.available_packs:
+            kinds = self._runner.store_for_domain(pack_id).relation_types()
+            if kinds is None:
+                return
+            known |= kinds
+        warn_unknown_types(
+            [relation],
+            available=frozenset(known),
+            argument="relation",
+            allow_prefix=False,
+            catalogue=dict,
+        )
+
     def known_types(self) -> frozenset[str] | None:
         """The entity types to check a call against, or None to check nothing.
 
