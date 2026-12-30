@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import ConfigDict, StrictInt, with_config
 
 from resolvekit.core.arguments import refuse_arguments
+from resolvekit.core.entity_types import check_entity_types
 from resolvekit.core.model import ResolutionContext
 from resolvekit.evals._inputs.resolution import CaseId, Resolved, _CaseInput
 from resolvekit.evals._inputs.values import Scalar
@@ -140,11 +141,11 @@ class SuggestCase(_CaseInput):
             raise ValueError(
                 "suggestion labels must contain unique qualified identities"
             )
-        if entity_type is not None and (
-            not isinstance(entity_type, Sequence)
-            or not all(isinstance(item, str) for item in entity_type)
-        ):
-            raise ValueError("entity_type must be a name or sequence of names")
+        if entity_type is not None:
+            check_entity_types(entity_type, argument="entity_type")
+            # The order is part of the case ID.
+            if not isinstance(entity_type, Sequence):
+                raise ValueError("entity_type must be a name or sequence of names")
         types = (
             entity_type
             if isinstance(entity_type, str) or entity_type is None

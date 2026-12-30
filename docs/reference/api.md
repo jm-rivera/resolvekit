@@ -690,7 +690,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `prefix` | Partial query string. Required. |
 | `top_k` | Maximum suggestions to return. Clamped to `[1, 100]`. Default `10`. |
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
-| `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
+| `entity_type` | Entity types to return, with their subtypes (`"geo.country"`, `["geo.country", "geo.region"]`, `"geo"`). A type that no loaded module has matches nothing and raises a `ResolvekitWarning`. An empty list, a blank type or a renamed type raises `ValueError`, also for an empty `prefix`. |
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `context` | Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`. |
@@ -1078,7 +1078,7 @@ from resolvekit import ResolutionContext
 | Field | Type | Meaning |
 |---|---|---|
 | `as_of` | `date | None` | Resolve against entities valid at this date. |
-| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
+| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection. A bare string, a blank type and a renamed type raise `ValueError`. An empty collection is no filter. A type that no loaded module has raises a `ResolvekitWarning`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |

@@ -1,6 +1,6 @@
 """``min_tier`` and ``prefer_types`` hold on every call that returns a match.
 
-A type that no loaded module has, in ``prefer_types`` or ``context``, warns.
+A type that no loaded module has warns in every argument that takes types.
 """
 
 import json
@@ -717,15 +717,68 @@ def test_preference_settles_a_code_shared_across_types():
     ("value", "error"),
     [([], ValueError), ("", ValueError), ([1], TypeError), (3, TypeError)],
 )
-def test_invalid_preferred_types_raise(resolver, value, error):
-    with pytest.raises(error, match="prefer_types"):
-        resolver.resolve("France", prefer_types=value)
+def test_invalid_types_raise_the_same_error(resolver, value, error):
+    messages = set()
+    for argument, call in (
+        ("prefer_types", lambda: resolver.resolve("France", prefer_types=value)),
+        ("PreferTypes", lambda: PreferTypes(value)),
+        ("entity_type", lambda: resolver.suggest("Fra", entity_type=value)),
+        ("entity_type", lambda: resolver.suggest("", entity_type=value)),
+        ("entity_type", lambda: resolver.within("Europe", entity_type=value)),
+    ):
+        with pytest.raises(error, match=argument) as raised:
+            call()
+        messages.add(str(raised.value).removeprefix(argument))
+    assert len(messages) == 1
+
+
+def test_only_context_takes_an_empty_collection_of_types(resolver):
+    assert resolver.resolve_id("France", context={"entity_types": []}) == "country/FRA"
+    with pytest.raises(ValueError, match="entity_types"):
+        resolver.resolve("France", context={"entity_types": ["", "geo.country"]})
 
 
 def test_unknown_preferred_type_warns(resolver):
     with pytest.warns(UserWarning, match=f"did you mean '{PROVIDER}'"):
         result = resolver.resolve("OSCE", prefer_types=f"{PROVIDER}s")
     assert result.is_ambiguous
+
+
+def test_types_that_are_not_loaded_give_the_same_warning(countries):
+    def filtered(kind):
+        return countries.resolve("France", context={"entity_types": [kind]})
+
+    # Whether a prefix such as "geo" stands for its subtypes.
+    calls = (
+        ("prefer_types", True, lambda k: countries.resolve("France", prefer_types=k)),
+        ("entity_type", True, lambda k: countries.suggest("Fra", entity_type=k)),
+        ("entity_types", False, filtered),
+        ("entity_type", False, lambda k: countries.within("Europe", entity_type=k)),
+    )
+    for kind, named in (("geo.city", "geo.cities"), ("geo.countyr", "geo.country")):
+        messages = set()
+        for argument, _, call in calls:
+            (message,) = _context_warnings(lambda c=call, k=kind: c(k))
+            assert named in message
+            assert message.startswith(f"{argument}:")
+            messages.add(message.removeprefix(argument))
+        assert len(messages) == 1
+    for argument, takes_prefix, call in calls:
+        silent = _context_warnings(lambda c=call: c("geo")) == []
+        assert silent is takes_prefix, argument
+    # Nothing is looked up for these calls, and data without records has no types.
+    for text, timeout in ((" ", None), ("fra", 0), ("fra", 1e-12)):
+        call = lambda t=text, s=timeout: countries.suggest(  # noqa: E731 - one call
+            t, entity_type="x", timeout=s
+        )
+        assert _context_warnings(call) == []
+    with Resolver.from_records([], name="name", domain="fund", cache=False) as empty:
+        for call in (
+            lambda: empty.suggest("fra", entity_type="fund"),
+            lambda: empty.resolve("fra", prefer_types="fund"),
+            lambda: empty.resolve("fra", context={"entity_types": ["fund"]}),
+        ):
+            assert _context_warnings(call) == []
 
 
 @pytest.mark.filterwarnings("error::UserWarning")

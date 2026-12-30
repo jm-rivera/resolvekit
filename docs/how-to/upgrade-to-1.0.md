@@ -111,6 +111,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - `resolve(to=...)` raises `ResolutionError` when the lookup fails or runs out of time. It used to return `None`.
 - `bulk(context={"country": ["FR", "DE"]})` raises `ValueError`. A list is one value for every row, so in 0.1 nothing matched. Pass a pandas or polars `Series` to give each row its own country. In 0.1 that matched nothing either.
 - A context key that the searched data cannot apply raises `UnknownContextKeyError`. An unknown type or parent gives a warning.
+- `suggest(entity_type=[])` and `within(..., entity_type=[])` raise `ValueError`. They used to give an empty list. Leave the argument out to get every type. A type that nothing loaded has still gives an empty list, now with a warning.
 - `rk.download()` raises `DownloadError` in place of the errors of `requests`.
 - `RESOLVEKIT_OFFLINE` and `RESOLVEKIT_AUTO_DOWNLOAD` raise `EnvironmentVariableError` for a value that is not a yes or a no. `RESOLVEKIT_OFFLINE=True` used to be ignored.
 
@@ -167,6 +168,7 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 
 - Entity IDs: no country ID has changed. 365 IDs of organizations have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
 - Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
+- Saved evaluation datasets: a suggest case with an empty, blank or renamed `entity_type` no longer loads. Remove the field from the file, or use the new name, such as `org.institution` for `org.lending_entity`.
 - Review files of 0.1 still work, in `to_review()` and in `Corrections.from_csv()`. New files have `cand_1_score` in place of `cand_1_conf`, and start with a byte order mark. Read them in Python with `encoding="utf-8-sig"`.
 
 ## You wrote your own matching

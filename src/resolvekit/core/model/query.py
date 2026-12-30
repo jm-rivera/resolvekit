@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from resolvekit.core.renamed import reject_renamed_types
+from resolvekit.core.entity_types import check_entity_types
 
 AttributeValue = str | int | float | bool
 
@@ -147,11 +147,9 @@ class ResolutionContext(BaseModel):
 
     @field_validator("entity_types")
     @classmethod
-    def _reject_renamed_entity_types(
-        cls, value: frozenset[str] | None
-    ) -> frozenset[str] | None:
-        reject_renamed_types(value or (), argument="entity_types")
-        return value
+    def _check_entity_types(cls, value: frozenset[str] | None) -> frozenset[str] | None:
+        # An empty set is no filter, as an empty parent_ids is.
+        return value and check_entity_types(value, argument="entity_types")
 
     @field_validator("attributes", mode="before")
     @classmethod

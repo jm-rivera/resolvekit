@@ -766,8 +766,9 @@ def suggest(
         prefix: Partial query string (e.g. ``"unit"`` → United States, …).
         top_k: Maximum suggestions to return; clamped to [1, 100]. Default 10.
         domain: Domain pack filter (e.g. ``"geo"``).
-        entity_type: Sub-type filter within a domain (e.g. ``"geo.country"``).
-            Accepts a single string or list.
+        entity_type: Entity types to return (e.g. ``"geo.country"``), with their
+            subtypes. Accepts a single string or list. A type that no loaded
+            module has matches nothing, with a ``ResolvekitWarning``.
         to: Output code system, attribute or name variant for ``display`` (e.g.
             ``"iso3"``), or a fallback list. ``None`` (default) gives ``canonical_name``.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
