@@ -713,17 +713,15 @@ class DecisionPolicy(ABC):
     def _text_identifies(
         self,
         text: str,
-        names: Sequence[str],
-        entity_type: str,
+        entity: EntityRecord,
         *,
         typed: str,
     ) -> bool:
-        """Whether *text* is enough of one of *names* to match their entity.
+        """Whether *text* is enough of a name of *entity* to match it.
 
         Args:
             text: The query, or the query with its spelling corrected.
-            names: Every stored name and code of the entity.
-            entity_type: Type of the entity.
+            entity: The entity, with every stored name and code.
             typed: The query, without a correction.
 
         Returns:

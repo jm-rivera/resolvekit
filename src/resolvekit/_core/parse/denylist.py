@@ -12,7 +12,7 @@ The curated ``deny_list.json`` has three lists:
   Latin letters can have hyphens for its spaces.
 
 ``is_denied`` ignores case. ``gate_span`` runs it before the code-case gate and
-lets all-capital ASCII text through. See the ``note`` field of ``deny_list.json``
+lets all-capital text through. See the ``note`` field of ``deny_list.json``
 before adding a term.
 """
 

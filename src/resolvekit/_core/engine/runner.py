@@ -6,7 +6,7 @@ import logging
 import sys
 import time
 from collections import defaultdict
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Sequence
 from datetime import date
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Any, Literal
@@ -1156,32 +1156,35 @@ class PipelineRunner:
     def _partial_names(self, query: Query, candidates: list[Candidate]) -> set[str]:
         """Return the candidates that the text, or its correction, does not identify.
 
-        A candidate found by a complete name is not judged. It may be the successor
-        of the entity with that name.
+        A candidate found by a complete name that it does not have is not judged. It
+        is the successor of the entity with that name.
         """
-        texts = {
-            c.entity_id: correction.texts
-            if (correction := spelling_correction(c))
-            else name_keys(query)
-            for c in candidates
-            if derive_candidate_match_tier(c) in _INEXACT_TIERS
-        }
+        texts: dict[str, Sequence[str]] = {}
+        complete: set[str] = set()
+        for candidate in candidates:
+            correction = spelling_correction(candidate)
+            if derive_candidate_match_tier(candidate) not in _INEXACT_TIERS:
+                if correction is None:
+                    continue
+                complete.add(candidate.entity_id)
+            texts[candidate.entity_id] = (
+                correction.texts if correction else name_keys(query)
+            )
         if not texts:
             return set()
         entities = self._require_store().bulk_get_entities(list(texts))
         return {
             entity_id
             for entity_id, entity in entities.items()
-            if not any(
+            if not (
+                entity_id in complete
+                and {name.value_norm for name in entity.names}.isdisjoint(
+                    texts[entity_id]
+                )
+            )
+            and not any(
                 self._decision_policy._text_identifies(
-                    text,
-                    (
-                        entity.canonical_name_norm,
-                        *(name.value_norm for name in entity.names),
-                        *(code.value_norm for code in entity.codes),
-                    ),
-                    entity.entity_type,
-                    typed=query.normalized.normalized,
+                    text, entity, typed=query.normalized.normalized
                 )
                 for text in texts[entity_id]
             )

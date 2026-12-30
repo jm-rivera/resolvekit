@@ -388,6 +388,13 @@ def default_resolver() -> Iterator[Resolver]:
             "germany, france and turkey",
             [(0, 7, "country/DEU"), (9, 15, "country/FRA"), (20, 26, "country/TUR")],
         ),
+        # "воз" is a cart, and "опек" means "of guardianships".
+        ("Он купил воз сена у органов опек", []),  # noqa: RUF001 - Russian text
+        (
+            "ВОЗ и ОПЕК",  # noqa: RUF001 - Russian text
+            [(0, 3, "org/oecd:provider:928"), (6, 10, "groups/OPEC")],
+        ),
+        ("Puerto Rico is a commonwealth", [(0, 11, "country/PRI")]),
     ],
     ids=[
         "ordinary-word",
@@ -400,6 +407,9 @@ def default_resolver() -> Iterator[Resolver]:
         "shared-name-with-a-curly-apostrophe",
         "not-a-word",
         "lowercase-countries",
+        "lowercase-in-cyrillic",
+        "capitals-in-cyrillic",
+        "commonwealth",
     ],
 )
 def test_ordinary_word_links_only_in_the_stored_capitals(

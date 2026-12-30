@@ -50,6 +50,11 @@ The mappings and any errors in them are ResolveKit's responsibility.
 - **License:** Creative Commons CC0 1.0 Universal (public domain dedication)
   https://creativecommons.org/publicdomain/zero/1.0/
 
+The 1,167 names of organizations and groups in
+`builder/data/organization_names.yaml` are labels, short names and aliases of the
+items named there, retrieved on 30 December 2026. A language model chose them, and no
+person has checked the choice.
+
 Wikidata lexemes also supply most of the ordinary words in
 `_data/parse/spelling_exclusions.json`, which `parse()` does not take for a
 misspelt country name or for a name without its accents. The `name_words` in that

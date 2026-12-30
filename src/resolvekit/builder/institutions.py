@@ -40,6 +40,7 @@ _NAME_KEYS = {
     "org": TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize,
 }
 _INSTITUTIONS_YAML = Path(__file__).parent / "data" / "institutions.yaml"
+_TRANSLATIONS_YAML = Path(__file__).parent / "data" / "organization_names.yaml"
 
 # "World Food Programme (WFP)"
 _ACRONYM_IN_BRACKETS = re.compile(
@@ -200,8 +201,17 @@ def build_institution_contributions(
     curation = _load_yaml(_INSTITUTIONS_YAML)
     curated: dict[str, list[str]] = curation["names"]
     members_of: dict[str, list[str]] = curation["parts"]
+    translations: dict[str, dict[str, list[str]]] = _load_yaml(_TRANSLATIONS_YAML)[
+        "names"
+    ]
     records = _read_records(
-        databases, named={*curated, *members_of, *chain(*members_of.values())}
+        databases,
+        named={
+            *curated,
+            *translations,
+            *members_of,
+            *chain(*members_of.values()),
+        },
     )
     contributions = {domain: GraphContribution() for domain in databases}
 
@@ -242,6 +252,22 @@ def build_institution_contributions(
                 aliases,
                 names[entity_id],
                 _NAME_KEYS[domain],
+            )
+
+    for entity_id, by_language in translations.items():
+        if (record := records.get(entity_id)) is not None:
+            contributions[record.domain].names.extend(
+                {
+                    "entity_id": entity_id,
+                    "name_kind": "alias",
+                    "value": value,
+                    "value_norm": _NAME_KEYS[record.domain](value),
+                    "lang": lang,
+                    "script": "",
+                    "is_preferred": int(value == values[0]),
+                }
+                for lang, values in by_language.items()
+                for value in values
             )
 
     for whole, members in members_of.items():

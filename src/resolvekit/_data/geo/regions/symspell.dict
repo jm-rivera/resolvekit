@@ -74,6 +74,8 @@
 abu	1
 abu dhabi	1
 advanced	1
+aelc	1
+aele	1
 afghanistan	1
 africa	59
 africa)	1
@@ -89,6 +91,8 @@ africa: upper-middle income	1
 african	8
 african intellectual property organization (oapi)	1
 african regional intellectual property organization (aripo)	1
+africana	1
+afrika	1
 afrique	4
 afrique australe, régional	1
 afrique centrale, régional	1
@@ -118,9 +122,14 @@ americas: low income	1
 americas: lower-middle income	1
 americas: middle income	1
 americas: upper-middle income	1
-amérique	3
+américa	2
+américa latina e caribe	1
+américa latina y el caribe	1
+amérique	5
 amérique centrale, régional	1
 amérique du sud, régional	1
+amérique latine et caraïbes	1
+amérique latine et les caraïbes	1
 amérique,	1
 amérique, régional	1
 and	274
@@ -142,12 +151,19 @@ arab states: low income	1
 arab states: lower-middle income	1
 arab states: middle income	1
 arab states: upper-middle income	1
+araba	1
+arabe	2
 arabian	1
+arabische	1
+arabische liga	1
+arabischen	1
+arabo	1
 arctic	3
 area	2
 area:	15
 armenia,	2
 aruba)	2
+asacr	2
 ascension	1
 asean	1
 asean free trade area (afta)	1
@@ -175,8 +191,10 @@ asia middle east: middle income	1
 asia middle east: upper-middle income	1
 asia,	5
 asia, regional	1
-asia-pacific	1
+asia-pacific	2
+asia-pacific economic cooperation	1
 asia-pacific economic cooperation (apec)	1
+asia-pacífico	1
 asia:	72
 asia: high income	1
 asia: low and middle income	1
@@ -185,15 +203,29 @@ asia: lower-middle income	1
 asia: middle income	1
 asia: upper-middle income	1
 asian	1
+asiatisch-pazifische	1
+asiatisch-pazifische wirtschaftsgemeinschaft	1
 asie	3
 asie centrale, régional	1
 asie du sud & c., régional	1
 asie du sud, régional	1
 asie,	1
 asie, régional	1
+asociación	2
+asociación europea de libre comercio	1
+asociación sudasiática para la cooperación regional	1
 assistance	4
 associated	1
-association	4
+association	6
+association européenne de libre-échange	1
+association sud-asiatique pour la coopération régionale	1
+associazione	2
+associazione europea di libero scambio	1
+associazione sud-asiatica per la cooperazione regionale	1
+associação	3
+associação europeia de comércio livre	1
+associação europeia de livre comércio	1
+associação sul-asiática para a cooperação regional	1
 atlantic,	6
 atoll	1
 australasia	1
@@ -253,7 +285,8 @@ canal	1
 canary	2
 canary islands	1
 canton	1
-caraïbes	1
+caraíbas	1
+caraïbes	3
 caraïbes et amérique centrale, régional	1
 caraïbes,	1
 caraïbes, régional	1
@@ -271,11 +304,16 @@ caribbean: low income	1
 caribbean: lower-middle income	1
 caribbean: middle income	1
 caribbean: upper-middle income	1
-caricom	1
+caribe	4
+caribéenne	1
+caricom	2
 caroline	1
 caroline islands	1
 caucasus	2
 caucasus and central asia	1
+ccg	2
+cedeao	4
+cei	3
 celtic-biscay	1
 central	106
 central africa	2
@@ -360,6 +398,7 @@ chungcheongbuk-do	1
 chungcheongnam-do	1
 cis	1
 coastal	3
+comercio	1
 comm.	2
 commission	1
 committee	3
@@ -369,15 +408,51 @@ commonwealth	3
 commonwealth of independent states (cis)	1
 commonwealth of independent states (cis): asia	1
 commonwealth of independent states (cis): europe	1
+communauté	4
+communauté caribéenne	1
+communauté d'afrique de l'est	1
+communauté des états indépendants	1
+communauté économique des états de l'afrique de l'ouest	1
 community	10
 complex	1
+comunidad	4
+comunidad africana oriental	1
+comunidad de estados independientes	1
+comunidad del caribe	1
+comunidad económica de estados de áfrica occidental	1
+comunidade	5
+comunidade da áfrica oriental	1
+comunidade das caraíbas	1
+comunidade do caribe	1
+comunidade dos estados independentes	1
+comunidade económica dos estados da áfrica ocidental	1
+comunità	3
+comunità degli stati indipendenti	1
+comunità dell'africa orientale	1
+comunità economica degli stati dell'africa occidentale	1
+comércio	2
 conference	2
+conferência	1
+conseil	1
+conseil de coopération du golfe	1
+consejo	1
+consejo de cooperación para los estados árabes del golfo	1
+conselho	1
+conselho de cooperação do golfo	1
+consiglio	1
+consiglio di cooperazione del golfo	1
 continental	2
 convention	1
 cook	1
 cook islands-niue	1
-cooperation	5
+cooperación	4
+cooperation	6
 cooperation council for the arab states of the gulf (gcc)	1
+cooperazione	3
+cooperação	4
+cooperação econômica da ásia e do pacífico	1
+coopération	4
+coopération économique pour l'asie-pacifique	1
 corporation	1
 corresponding	1
 council	2
@@ -392,19 +467,26 @@ cunha)	1
 current	9
 customs	1
 cyprus,	2
-da	2
+d'afrique	1
+da	6
 dac	4
 dac countries	1
 dac countries, total	1
 dac members	1
-de	1
+das	1
+de	16
+degli	2
+del	5
 delhi	1
+dell'africa	2
+della	1
 democratic	2
 democratic people's republic of korea and republic of korea	1
 democratic yemen	1
 denmark,	1
 denmark, greenland, faeroe islands	1
 dependency	1
+des	3
 developed	26
 developed economies	1
 developed economies: americas	1
@@ -458,8 +540,11 @@ development assistance committee (dac)	1
 development assistance committee countries	1
 development assistance committee members	1
 dhabi	1
+di	2
 disease	21
-du	5
+do	4
+dos	2
+du	7
 dubai	1
 développement,	1
 eac	1
@@ -545,17 +630,21 @@ ecglc	1
 econ.	2
 econ. comm. of the great lakes countries	1
 econ. comm. of the great lakes countries (ecglc)	1
-economic	10
+economic	11
 economic and monetary community of central africa (emcca)	1
 economic and monetary community of central africa (emcca), not else specified	1
 economic community of the great lakes countries	1
 economic community of west african states	1
 economic community of west african states (ecowas)	1
+economica	1
 economies	2
 economies:	43
+económica	3
+econômica	1
 ecosystem:	66
-ecowas	1
+ecowas	2
 egypt	1
+el	1
 else	2
 en	1
 enderbury	1
@@ -564,7 +653,8 @@ england and wales	1
 equatorial	2
 equatorial guinea (macias nguema biyogo, bioko)	1
 equatorial guinea (rio muni)	1
-et	1
+estados	5
+et	3
 etats	1
 etats ex-yougoslavie non spécifié	1
 ethiopia	1
@@ -590,11 +680,16 @@ europe: low income	1
 europe: lower-middle income	1
 europe: middle income	1
 europe: upper-middle income	1
+europea	2
 european	4
 european free trade association (efta)	1
 european patent office (epo)	1
 european union 27 (eu27)	1
 european union 28 (eu28)	1
+europeia	2
+europäische	1
+europäische freihandelsassoziation	1
+européenne	1
 eustatius	1
 ex-yougoslavie	1
 ex-yugoslavia	1
@@ -632,15 +727,21 @@ fisheries	1
 fishing	15
 food	1
 for	7
+foro	1
+foro de cooperación económica asia-pacífico	1
 france	2
 france and monaco	1
 france and switzerland	1
 free	3
+freihandelsassoziation	1
 fujairah	1
+für	2
 g7	1
 gangwon-do	1
 gaza	1
 gaza strip	1
+gemeinschaft	3
+gemeinschaft unabhängiger staaten	1
 general	1
 general agreement on tariffs and trade (gatt)	1
 geographies	1
@@ -669,6 +770,9 @@ global burden of disease region: southern sub-saharan africa	1
 global burden of disease region: tropical latin america	1
 global burden of disease region: western europe	1
 global burden of disease region: western sub-saharan africa	1
+golf-kooperationsrat	1
+golfe	1
+golfo	3
 great	3
 greenland	3
 greenland,	1
@@ -686,6 +790,7 @@ high	70
 holy	1
 hudson	1
 humboldt	1
+huru	1
 iberian	1
 iceland	1
 ifni	1
@@ -696,13 +801,17 @@ including	1
 income	384
 income)	1
 independent	3
+independentes	1
+independientes	1
 india	3
 india (incl. sikkim)	2
 india)	2
 india,	1
 indian	2
 indies	2
+indipendenti	1
 indonesian	1
+indépendants	1
 insular	1
 integration	3
 intellectual	2
@@ -712,10 +821,15 @@ iraq (central region)	1
 iraq (kurdistan region)	1
 ireland	1
 islamic	1
+islamica	1
+islamique	1
+islamische	1
 island	13
 islands	13
 islands)	1
 islands-niue	1
+islámica	1
+islâmica	2
 israel	2
 israel,	1
 israel, japan and south africa	1
@@ -735,19 +849,34 @@ johnston	1
 johnston island	1
 jordan	1
 jordan (excl. the west bank)	1
+jumuiya	4
+jumuiya ya afrika ya mashariki	1
+jumuiya ya nchi huru	1
+jumuiya ya nchi za kiarabu	1
+jumuiya ya ushirikiano wa kiislamu	1
 kara	1
+karibische	1
+karibische gemeinschaft	1
 khaimah	1
+kiarabu	1
+kiislamu	1
 kingman	2
 kingman reef	2
 kiribati,	1
 kiribati, canton and enderbury islands	1
+kooperation	1
 korea	2
 kosovo	1
 kuroshio	1
 kuwait	2
 kuwait (exc. neutral zone)	1
 kuwait (neutral zone)	1
+l'afrique	1
+l'asie-pacifique	1
+l'est	1
 l'est,	1
+l'ouest	1
+la	5
 labrador	1
 lac	1
 lakes	3
@@ -845,6 +974,8 @@ latin america: middle income	1
 latin america: upper-middle income	1
 latin american integration association (laia)	1
 latin american integration association (laia), not else specified	1
+latina	2
+latine	2
 league	2
 league of arab states (las)	1
 least	5
@@ -855,10 +986,22 @@ least developed countries (ldcs): asia	1
 least developed countries (ldcs): oceania	1
 leeward	1
 leeward islands	1
+lega	1
+lega araba	1
+les	1
 less	1
 less developed regions	1
+libero	1
+libre	1
+libre-échange	1
 liechtenstein	1
+liga	3
+liga árabe	2
+ligue	1
+ligue arabe	1
+livre	2
 lome	1
+los	1
 low	125
 low-middle	1
 lower-middle	63
@@ -866,7 +1009,9 @@ luxembourg	1
 macias	1
 macias nguema biyogo (bioko)	1
 madcts	1
-maghreb	1
+maghreb	4
+magreb	1
+magrebe	1
 major	15
 malaysia,	1
 malaysia, sabah and sarawak	1
@@ -875,6 +1020,7 @@ mano river union (mru)	1
 marine	66
 marino	2
 market	4
+mashariki	1
 mauritius	2
 mauritius island	1
 mauritius island and rodrigues island	1
@@ -976,6 +1122,7 @@ mélanésie, régional	1
 namibia	1
 nations	1
 navigation	1
+nchi	2
 netherlands	2
 netherlands antilles (former, excl. aruba)	1
 netherlands antilles (former, incl. aruba)	1
@@ -1063,6 +1210,8 @@ norway	2
 norway including svalbard and jan mayen islands	1
 norwegian	1
 not	2
+occidental	1
+occidentale	1
 occidentale,	1
 ocean,	2
 oceania	21
@@ -1082,6 +1231,8 @@ oceania: low income	1
 oceania: lower-middle income	1
 oceania: middle income	1
 oceania: upper-middle income	1
+oci	3
+ocidental	1
 océanie,	1
 océanie, régional	1
 oecd:	5
@@ -1097,9 +1248,23 @@ okinawa	1
 okinawa)	1
 okinawa,	1
 on	1
+organisation	2
+organisation de la coopération islamique	1
+organisation für islamische zusammenarbeit	1
+organización	1
+organización para la cooperación islámica	1
 organization	12
 organization of eastern caribbean states (oecs)	1
 organization of the islamic conference (oic)	1
+organização	2
+organização da conferência islâmica	1
+organização para a cooperação islâmica	1
+organizzazione	1
+organizzazione della cooperazione islamica	1
+oriental	2
+orientale	1
+ostafrikanische	1
+ostafrikanische gemeinschaft	1
 oyashio	1
 pacific	14
 pacific islands (trust territory)	1
@@ -1112,16 +1277,19 @@ pacific: low income	1
 pacific: lower-middle income	1
 pacific: middle income	1
 pacific: upper-middle income	1
+pacífico	1
 pakistan	1
 palestine	1
 palmyra	1
 palmyra atoll	1
+para	5
 patagonian	1
 patent	3
 patent cooperation treaty	1
 pays	1
 pays en développement, non spécifié	1
 people's	1
+per	1
 plateau	1
 polynesia	2
 polynesia,	1
@@ -1135,6 +1303,7 @@ polynesia: middle income	1
 polynesia: upper-middle income	1
 polynésie,	1
 polynésie, régional	1
+pour	2
 preferential	1
 preferential trade area for eastern and southern african states (pta)	1
 property	2
@@ -1147,7 +1316,8 @@ reef	2
 region	1
 region)	2
 region:	34
-regional	26
+regional	28
+regionale	2
 regions	3
 republic	5
 republics	1
@@ -1160,6 +1330,7 @@ russian	1
 ryukyu	1
 ryukyu islands	1
 régional	23
+régionale	1
 saba	1
 sabah	1
 sahara,	4
@@ -1173,6 +1344,7 @@ saint thomas	1
 san	2
 sarawak	1
 sark	1
+scambio	1
 scandinavia	1
 scandinavia (denmark, norway and sweden)	1
 scotian	1
@@ -1278,11 +1450,13 @@ southwest	2
 soviet	1
 specified	2
 spécifié	2
+staaten	1
 state	1
 state of palestine (west bank)	1
 states	22
 states ex-yugoslavia unspecified	1
 states:	11
+stati	2
 strip	1
 sub	2
 sub saharan africa	1
@@ -1299,14 +1473,20 @@ sub-saharan africa: upper-middle income	1
 sud	2
 sud du sahara, régional	1
 sud,	2
+sud-asiatica	1
+sud-asiatique	1
 sudan)	3
+sudasiática	1
 suez	1
 suez canal	1
+sul-asiática	1
 sulu-celebes	1
 svalbard	1
 sweden)	1
 switzerland	2
 switzerland and liechtenstein	1
+südasiatische	1
+südasiatische vereinigung für regionale kooperation	1
 taiwan	1
 tanzania	2
 tariffs	1
@@ -1331,18 +1511,30 @@ tropical	1
 u.s.	2
 umm	1
 umm al qaiwain	1
+unabhängiger	1
 unallocated	1
 undata	1
-union	9
+union	11
+union des arabischen maghreb	1
+union du maghreb arabe	1
 union of soviet socialist republics	1
+unione	1
+unione del maghreb arabo	1
 united	4
 united nations member states	1
 united republic of tanzania (mainland)	1
 united republic of tanzania (zanzibar)	1
 united states miscellaneous pacific islands	1
+união	1
+união do magrebe árabe	1
+unión	1
+unión del magreb árabe	1
 unspecified	2
 upper-middle	63
+ushirikiano	1
+vereinigung	1
 volcano	1
+wa	1
 wake	1
 wake island	1
 wales	1
@@ -1360,6 +1552,8 @@ west asia	1
 west europe	1
 west indies	1
 west indies associated states	1
+westafrikanische	1
+westafrikanische wirtschaftsgemeinschaft	1
 western	67
 western africa	1
 western africa, regional	1
@@ -1394,6 +1588,7 @@ western pacific: middle income	1
 western pacific: upper-middle income	1
 windward	1
 windward islands	1
+wirtschaftsgemeinschaft	2
 without	1
 world	10
 world excluding brics	1
@@ -1413,10 +1608,165 @@ world: low income	1
 world: lower-middle income	1
 world: middle income	1
 world: upper-middle income	1
+ya	5
 yaounde	1
 yaounde treaty states	1
 yellow	1
 yemen	1
+za	1
 zealand	6
 zealand:	12
 zone)	2
+zusammenarbeit	1
+áfrica	3
+árabe	4
+árabes	1
+ásia	1
+économique	2
+états	2
+азиатско-тихоокеанское	1
+азиатско-тихоокеанское экономическое сотрудничество	1
+азии	1
+америка	1
+арабских	2
+арабского	1
+ассоциация	2
+ассоциация регионального сотрудничества южной азии	1
+атэс	1
+африки	1
+бассейн	1
+восточноафриканское	1
+восточноафриканское сообщество	1
+государств	3
+еаст	1
+европейская	1
+европейская ассоциация свободной торговли	1
+залива	1
+западной	1
+исламского	1
+карибский	1
+карибское	1
+карибское сообщество	1
+кариком	1
+латинская	1
+латинская америка и карибский бассейн	1
+лига	1
+лига арабских государств	1
+магриба	1
+независимых	1
+оис	1
+организация	1
+организация исламского сотрудничества	1
+персидского	1
+регионального	1
+саарк	1
+свободной	1
+снг	1
+совет	1
+совет сотрудничества арабских государств персидского залива	1
+содружество	1
+содружество независимых государств	1
+сообщество	3
+сотрудничества	3
+сотрудничество	1
+союз	1
+союз арабского магриба	1
+ссагпз	1
+стран	1
+торговли	1
+эковас	1
+экономическое	2
+экономическое сообщество стран западной африки	1
+южной	1
+آسيا	2
+إفريقيا	2
+اتحاد	1
+اتحاد المغرب العربي	1
+الأوروبية	1
+الإسلامي	1
+الاقتصادي	1
+الاقتصادية	1
+الاقليمي	1
+التجارة	1
+التعاون	5
+الجماعة	1
+الجماعة الكاريبية	1
+الحرة	1
+الخليج	2
+الخليجي	1
+الدول	2
+العربي	2
+العربية	2
+الكاريبية	1
+المجموعة	1
+المجموعة الاقتصادية لدول غرب إفريقيا	1
+المستقلة	1
+المغرب	1
+الهادئ	1
+جامعة	1
+جامعة الدول العربية	1
+جنوب	1
+رابطة	3
+رابطة التجارة الحرة الأوروبية	1
+رابطة الدول المستقلة	1
+رابطة جنوب آسيا للتعاون الاقليمي	1
+شرق	1
+غرب	1
+لدول	4
+للتعاون	1
+مجلس	3
+مجلس التعاون الخليجي	1
+مجلس التعاون لدول الخليج العربي	1
+مجلس التعاون لدول الخليج العربية	1
+مجموعة	1
+مجموعة شرق إفريقيا	1
+منتدى	1
+منتدى التعاون الاقتصادي لدول آسيا والمحيط الهادئ	1
+منظمة	1
+منظمة التعاون الإسلامي	1
+والمحيط	1
+アジア太平洋経済協力	1
+アラブ・マグレブ連合	1
+アラブ連盟	1
+イスラム協力機構	1
+カリブ共同体	1
+东共体	1
+东非共同体	1
+亚太经合组织	1
+亚太经济合作组织	1
+亞太經濟合作會議	1
+亞太經濟合作組織	1
+伊合组织	1
+伊斯兰合作组织	1
+伊斯蘭合作組織	1
+加勒比共同体	1
+加勒比共同體	1
+南アジア地域協力連合	1
+南亚区域合作联盟	1
+南亞區域合作聯盟	1
+拉丁美洲和加勒比	1
+東アフリカ共同体	1
+東共體	1
+東非共同體	1
+欧州自由貿易連合	1
+欧洲自由贸易联盟	1
+歐洲自由貿易聯盟	1
+海合会	1
+海合會	1
+海湾阿拉伯国家合作委员会	1
+海灣阿拉伯國家合作委員會	1
+湾岸協力会議	1
+独立国家共同体	1
+独立国家联合体	1
+独联体	1
+獨立國家國協	1
+獨立國家聯合體	1
+獨聯體	1
+西アフリカ諸国経済共同体	1
+西共体	1
+西共體	1
+西非国家经济共同体	1
+西非國家經濟共同體	1
+阿拉伯国家联盟	1
+阿拉伯國家聯盟	1
+阿拉伯马格里布联盟	1

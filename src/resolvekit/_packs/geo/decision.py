@@ -1,14 +1,15 @@
 """Geo decision policy."""
 
-from collections.abc import Sequence
 from typing import override
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.name_lookup import corrects_chinese, names_with_parts
 from resolvekit._core.engine.tier_utils import is_literal_exact
 from resolvekit._core.explain import TraceSink
 from resolvekit._core.explain.helpers import emit_constraint_applied, emit_decision
 from resolvekit._core.model import (
     Candidate,
+    EntityRecord,
     MatchTier,
     Query,
     ReasonCode,
@@ -236,8 +237,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
     def _text_identifies(
         self,
         text: str,
-        names: Sequence[str],
-        entity_type: str,
+        entity: EntityRecord,
         *,
         typed: str,
     ) -> bool:
@@ -248,7 +248,14 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         the name of a group. The kind of a smaller area may be left out, so
         "Chernihiv" is Chernihiv Oblast.
         """
-        if entity_type in _GROUP_TYPES:
+        entity_type = entity.entity_type
+        is_group = entity_type in _GROUP_TYPES
+        if is_group and corrects_chinese(typed, text):
+            return False
+        own = {name.lang for name in entity.names if name.lang}
+        stored = names_with_parts(entity, {"en"} if is_group else own)
+        names = list(stored)
+        if is_group:
             # The "Asa" of "Southern Asa" is corrected to a word of the name, "Asia".
             names = [
                 name
@@ -256,7 +263,10 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 if not adds_legal_form(typed, name) or ends_in_name(text, name)
             ]
         kinds = () if entity_type in _WHOLE_NAME_TYPES else _AREA_KINDS
-        return any(identifies_owner(text, name, kinds=kinds) for name in names)
+        return any(
+            identifies_owner(text, name, kinds=kinds, in_full=not stored[name])
+            for name in names
+        )
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
         result = ResolutionResult(

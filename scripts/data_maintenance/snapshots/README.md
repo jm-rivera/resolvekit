@@ -173,8 +173,8 @@ python -m scripts.release.sync_manifest
 ## Organization records
 
 `scripts.build.build_organizations` applies the OECD lists, `oecd_curation.yaml`,
-`institutions.yaml` and `_core/linking/data/retired_ids.json` to the packaged
-organizations and regions, and removes the IDs in `exclude_entity_ids` and
+`institutions.yaml`, `organization_names.yaml` and
+`_core/linking/data/retired_ids.json` to the packaged organizations and regions, and removes the IDs in `exclude_entity_ids` and
 `REMOVED_ENTITY_IDS` of `builder/module_catalog.py`. The sources are in the comments
 of the YAML files. It writes only the packs whose rows change, and a second run
 changes nothing.

@@ -26,7 +26,7 @@ Codes and output:
 - 50+ country code systems per entity, including ISO 3166-1 alpha-2/alpha-3/numeric, M49, FIPS 10-4, Wikidata QID, DCID, IOC, ITU, UN numeric, and 40+ national-library authority IDs.
 - Output pivot grammar: `name`, `name:fr`, `name:zh:Hant`, plus computed properties iso2/iso3/numeric/name/flag/continent/aliases.
 - `to()` binds an output to a view, with a fallback chain and on-missing policy.
-- Bundled country names in 11 languages: en, fr, es, de, ru, ja, it, pt, zh, ar, sw.
+- Bundled country names in 11 languages: en, fr, es, de, ru, ja, it, pt, zh, ar, sw. The names of 94 international organizations and groups in most of them.
 
 Graph and groups:
 

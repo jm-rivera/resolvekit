@@ -10,7 +10,7 @@ version: 1
 # name: the name to show, where the one on the list is wrong. That one stays as an alias.
 # names: names in common use that the list leaves out.
 # former_names: names the same agency used before. A rename keeps the code.
-# drop_names: names on the list that belong to another record.
+# drop_names: names on the list that belong to another record, or that are no name.
 # succeeded_by / valid_until: the agency that took over, and its first day.
 agencies:
   # The list gives these two parts of the Green Climate Fund the fund's acronym.
@@ -18,6 +18,68 @@ agencies:
     drop_names: [GCF]
   "1016:3":
     drop_names: [GCF]
+  # The Inter-American Development Bank's list has an account code where other lists
+  # have an acronym, such as MSF for the Small Enterprise Investment Fund. Only FSO
+  # and MIF are names of funds.
+  "909:4": {drop_names: [ORC]}
+  "909:6": {drop_names: [GRF]}
+  "909:13": {drop_names: [GAF]}
+  "909:15": {drop_names: [MSE]}
+  "909:16": {drop_names: [MSF]}
+  "909:17": {drop_names: [MHR]}
+  "909:18": {drop_names: [GRF]}
+  "909:20": {drop_names: [MPF]}
+  "909:23": {drop_names: [ADH]}
+  "909:24": {drop_names: [AFT]}
+  "909:25": {drop_names: [AUS]}
+  "909:29": {drop_names: [CCR]}
+  "909:32": {drop_names: [CJF]}
+  "909:35": {drop_names: [CPS]}
+  "909:36": {drop_names: [DEF]}
+  "909:40": {drop_names: [ESC]}
+  "909:45": {drop_names: [FTA]}
+  "909:46": {drop_names: [GIF]}
+  "909:50": {drop_names: [INT]}
+  "909:52": {drop_names: [ITM]}
+  "909:53": {drop_names: [JCF]}
+  "909:57": {drop_names: [KEF]}
+  "909:81": {drop_names: [SPT]}
+  "909:82": {drop_names: [STC]}
+  "909:83": {drop_names: [TDF]}
+  "909:84": {drop_names: [FMM]}
+  "909:86": {drop_names: [MCB]}
+  "909:88": {drop_names: [SCC]}
+  "909:89": {drop_names: [AMZ]}
+  "909:90": {drop_names: [BLU]}
+  "909:91": {drop_names: [CBT]}
+  "909:92": {drop_names: [CFF]}
+  "909:93": {drop_names: [CIT]}
+  "909:94": {drop_names: [FFP]}
+  "909:95": {drop_names: [FRC]}
+  "909:96": {drop_names: [ICE]}
+  "909:97": {drop_names: [ICP]}
+  "909:98": {drop_names: [LCE]}
+  "909:99": {drop_names: [NCL]}
+  "909:100": {drop_names: [NGG]}
+  "909:101": {drop_names: [NMA]}
+  "909:102": {drop_names: [TVT]}
+  "909:103": {drop_names: [WEF]}
+  "909:104": {drop_names: [PPF]}
+  "909:105": {drop_names: [GRP]}
+  "909:107": {drop_names: [PSC]}
+  # Budget lines and units of one organization, whose short form means something else
+  # outside it, such as MFA (Ministry of Foreign Affairs).
+  "910:1": {drop_names: [ORC]}
+  "918:5": {drop_names: [MFA]}
+  "918:99": {drop_names: [MISC, Divers]}
+  "928:2": {drop_names: [AC]}
+  "940:1": {drop_names: [RB]}
+  "976:1": {drop_names: [OCR]}
+  "1045:2": {drop_names: [CAP]}
+  "1056:6": {drop_names: [SSM]}
+  "1056:7": {drop_names: [SHA]}
+  "1313:3": {drop_names: [TL]}
+  "1313:4": {drop_names: [GIS]}
   "DNK:3":
     # IFU, the Investment Fund for Developing Countries, changed its name to
     # Impact Fund Denmark. Reported on 2025-06-06; the exact day is not known.

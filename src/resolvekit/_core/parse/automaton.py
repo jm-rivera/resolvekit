@@ -114,9 +114,9 @@ class _RawHit(NamedTuple):
         entity_ids: Entity IDs that share this normalized surface form.
         pack_id: The pack this automaton was built from.
         code_shaped: True when every name row contributing to this pattern
-            is a code-shaped alias, a single-case ASCII ``alias`` ("AND",
-            "per") whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
-            ``gate_span`` to gate the case-sensitive code channel.
+            is a code-shaped alias, a single-case ``alias`` ("AND", "per") whose
+            length is at most ``_SHORT_ALPHA_MAX_LEN``. ``gate_span`` uses it for the
+            case-sensitive code channel.
         ordinary_word: True when the pattern is also an ordinary word and the
             surface has other capitals than every stored spelling of the name:
             "found" where "Found" is stored.
@@ -367,8 +367,9 @@ class PackAutomaton:
                 row_is_code_shaped = (
                     len(value) <= _SHORT_ALPHA_MAX_LEN
                     and name_kind == "alias"
-                    and value.isascii()
                     and value.isalpha()
+                    # Many scripts have no capitals.
+                    and value.upper() != value.lower()
                     and value in (value.upper(), value.lower())
                 )
                 if row_is_code_shaped:

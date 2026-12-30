@@ -180,14 +180,14 @@ def gate_span(
 
 def _unlinkable(hit: _RawHit) -> str | None:
     """Return why the text of a hit is not read as a name, or None if it is."""
-    # All-capital ASCII text may be a code, so it skips the deny list, unless the
+    # All-capital text may be a code, so it skips the deny list, unless the
     # words around it are in capitals too.
     if hit.word_in_capitals or _is_ordinary_word(hit.surface):
         return "deny_list"
     # A code-shaped name, such as "AND" for Andorra, links only when the text is
-    # all-capital ASCII. "and" and "And" do not.
+    # all-capital. "and" and "And" do not.
     if hit.code_shaped:
-        capitals = hit.surface.isascii() and hit.surface == hit.surface.upper()
+        capitals = hit.surface == hit.surface.upper()
         return None if capitals else "code_case_mismatch"
     # "found" is the ordinary word. "Found" is how the agency's name is stored.
     return "deny_list" if hit.ordinary_word else None
@@ -348,7 +348,7 @@ def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:
 def _is_ordinary_word(surface: str) -> bool:
     from resolvekit._core.parse.denylist import is_denied
 
-    return is_denied(surface) and not (surface.isascii() and surface.isupper())
+    return is_denied(surface) and not surface.isupper()
 
 
 def names_an_entity(hit: _RawHit) -> bool:
@@ -360,7 +360,7 @@ def names_an_entity(hit: _RawHit) -> bool:
     """
     if hit.word_in_capitals:
         return False
-    if hit.surface.isascii() and hit.surface.isupper():
+    if hit.surface.isupper():
         return True
     return (
         not hit.code_shaped

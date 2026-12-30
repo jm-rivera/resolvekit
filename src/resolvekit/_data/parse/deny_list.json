@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "note": "Curated deny-list for the parse() precision gate with three lists. 'terms' covers two categories: (a) multi-language function words/conjunctions that should never resolve to an entity (e.g. 'the', 'de', 'et'), and (b) common-noun English surfaces that collide with foreign-language place aliases (e.g. 'island'/'islands' match Iceland's Danish/German/Norwegian alias 'Island'). Each term is stored in its ordinary lowercase form; matching is casefolded at runtime against hit.surface. The gate fires ONLY for lowercase/mixed-case surfaces — all-caps ASCII surfaces (e.g. 'LA', 'IN') bypass the deny-list and fall through to the code-case channel, which is the correct layer for casing discrimination. This means terms like 'la' and 'in' (whose uppercase forms are wanted codes) are safe to include: 'la'/'La' → dropped here; 'LA' → deferred to code-channel. INVARIANT: a term must NEVER be added whose UPPERCASE form is a wanted ISO code or org acronym — the code channel owns those. 'island'/'islands' are safe because neither 'ISLAND' nor 'ISLANDS' is a wanted code. 'capitals' lists English words that parse() links when they are in capitals, because they equal a code or an acronym: 'AND' is Andorra. Beside another word in capitals or an apostrophe, a word of either list is an ordinary word, and so is 'PM' beside a number. Leave out 'us', 'who', 'dot' and 'car', which are also common as codes or acronyms, and words that parse() does not link. 'phrases' hold a stored name without meaning it, so the name inside them does not link. A phrase that is itself a stored name links as that name. The first-level areas are the ISO 3166-2 subdivisions (pycountry 26.2.16) whose name holds the name of another country, with their English names. The other phrases in Latin letters are regions and animals. The Chinese and Japanese ones come from the words of up to 12 characters that hold a bundled name in three word lists: the large dictionary of jieba (https://github.com/fxsjy/jieba, MIT, simplified and traditional Chinese), IPADIC as shipped with MeCab (NAIST and ICOT terms, Japanese) and SudachiDict 20250825 (https://github.com/WorksApplications/SudachiDict, Apache-2.0, Japanese). Others come from reading the links in Tatoeba's sentences (https://tatoeba.org, CC BY 2.0 FR, retrieved 2026-12-30) and in news and encyclopedia texts, or are further forms of these words. A language model chose the words that do not mean the country. A phrase can be the shared part of several words, such as '沿海地' of '沿海地区' and '沿海地带'. '中国地方' (the Chugoku region) is listed with the Japanese letters that follow it, because in Chinese it begins '中国地方政府', China's local governments. Left out: gulfs, rivers and seas named after a country, which link in English too, most products and customs named after one, the names of people, and words that are too rare. The list is not complete.",
+  "note": "Curated deny-list for the parse() precision gate with three lists. 'terms' covers two categories: (a) multi-language function words/conjunctions that should never resolve to an entity (e.g. 'the', 'de', 'et'), and (b) common-noun English surfaces that collide with foreign-language place aliases (e.g. 'island'/'islands' match Iceland's Danish/German/Norwegian alias 'Island'; Russian 'опек', of guardianships, matches the acronym of OPEC). Each term is stored in its ordinary lowercase form; matching is casefolded at runtime against hit.surface. The gate fires ONLY for lowercase/mixed-case surfaces — all-caps surfaces (e.g. 'LA', 'IN') bypass the deny-list and fall through to the code-case channel, which is the correct layer for casing discrimination. This means terms like 'la' and 'in' (whose uppercase forms are wanted codes) are safe to include: 'la'/'La' → dropped here; 'LA' → deferred to code-channel. INVARIANT: a term must NEVER be added whose UPPERCASE form is a wanted ISO code or org acronym — the code channel owns those. 'island'/'islands' are safe because neither 'ISLAND' nor 'ISLANDS' is a wanted code. 'capitals' lists English words that parse() links when they are in capitals, because they equal a code or an acronym: 'AND' is Andorra. Beside another word in capitals or an apostrophe, a word of either list is an ordinary word, and so is 'PM' beside a number. Leave out 'us', 'who', 'dot' and 'car', which are also common as codes or acronyms, and words that parse() does not link. 'phrases' hold a stored name without meaning it, so the name inside them does not link. A phrase that is itself a stored name links as that name. The first-level areas are the ISO 3166-2 subdivisions (pycountry 26.2.16) whose name holds the name of another country, with their English names. The other phrases in Latin letters are regions and animals. The Chinese and Japanese ones come from the words of up to 12 characters that hold a bundled name in three word lists: the large dictionary of jieba (https://github.com/fxsjy/jieba, MIT, simplified and traditional Chinese), IPADIC as shipped with MeCab (NAIST and ICOT terms, Japanese) and SudachiDict 20250825 (https://github.com/WorksApplications/SudachiDict, Apache-2.0, Japanese). Others come from reading the links in Tatoeba's sentences (https://tatoeba.org, CC BY 2.0 FR, retrieved 2026-12-30) and in news and encyclopedia texts, or are further forms of these words. A language model chose the words that do not mean the country. A phrase can be the shared part of several words, such as '沿海地' of '沿海地区' and '沿海地带'. '中国地方' (the Chugoku region) is listed with the Japanese letters that follow it, because in Chinese it begins '中国地方政府', China's local governments. Left out: gulfs, rivers and seas named after a country, which link in English too, most products and customs named after one, the names of people, and words that are too rare. The list is not complete.",
   "terms": [
     "or",
     "the",
@@ -21,22 +21,22 @@
     "la",
     "le",
     "island",
-    "islands"
+    "islands",
+    "опек"
   ],
   "capitals": [
     "aid",
     "and",
     "ant",
     "be",
+    "bid",
     "bin",
     "bio",
     "bits",
     "can",
-    "cap",
     "commerce",
     "gap",
     "guy",
-    "ice",
     "invent",
     "it",
     "jam",

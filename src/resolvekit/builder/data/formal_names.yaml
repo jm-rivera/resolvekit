@@ -665,6 +665,10 @@ multilingual_overrides:
     zh:
       - 沙特
   ZAF:
+    zh:
+      # A name on Wikidata, Q258. It differs in one character from the Central African
+      # Republic.
+      - 南非共和国
     ru:
       - ЮАР  # [DC]
   # Indonesian. Without it the name is read as a republic called Dominika, which is

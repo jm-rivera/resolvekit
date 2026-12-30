@@ -136,7 +136,7 @@ def test_deny_list_json_ships_in_wheel() -> None:
 
 
 def test_all_caps_forms_bypass_deny_gate() -> None:
-    """All-caps ASCII surfaces skip the deny-list and reach the code channel.
+    """All-caps surfaces skip the deny-list and reach the code channel.
 
     'LA' and 'IN' are wanted codes, while 'la' and 'in' are deny-listed. Only the
     gate in link_span is case-aware. is_denied() ignores case.
