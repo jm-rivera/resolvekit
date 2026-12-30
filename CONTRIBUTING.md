@@ -14,7 +14,7 @@ uv run pre-commit install
 To read the docs as they will be published, build them into `site/`:
 
 ```bash
-uvx --with mkdocstrings-python zensical build
+uvx --with mkdocstrings-python zensical build --strict
 ```
 
 ## Design principles

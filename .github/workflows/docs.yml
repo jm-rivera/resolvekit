@@ -1,24 +1,25 @@
 name: Docs
 
 on:
-  push:
+  # A pull request only builds the site, which fails on a broken link.
+  pull_request:
     branches: [main]
-    paths:
+    paths: &site
       - "docs/**"
       - "src/resolvekit/**"
       - "zensical.toml"
       - ".github/workflows/docs.yml"
+  push:
+    branches: [main]
+    paths: *site
   workflow_dispatch:
 
-# Allow the workflow to publish to GitHub Pages.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One concurrent deploy at a time; don't cancel an in-progress run.
 concurrency:
-  group: pages
+  group: pages-${{ github.event.number }}
   cancel-in-progress: false
 
 jobs:
@@ -37,9 +38,10 @@ jobs:
       - name: Build the site
         # mkdocstrings reads the API reference statically from src/ via griffe,
         # so the package itself does not need to be installed.
-        run: uvx --with mkdocstrings-python zensical build
+        run: uvx --with mkdocstrings-python zensical build --strict
 
       - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -47,7 +49,12 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # Allow the job to publish to GitHub Pages.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -271,7 +271,7 @@ Each channel points to its parent category with a `part_of` relation:
 ```
 
 The 26 channels that are also donors carry an `oecd:provider` code. Asking any
-other channel for one raises `UnknownCodeSystemError`. The code belongs to
+other channel for one raises `OutputMissingError`. The code belongs to
 the institution, and a lookup returns that record. It returns the channel only when
 the institution is not loaded. Code 918
 belongs to the European Union, a geographic record, so with `domain="org"` it
@@ -416,11 +416,11 @@ french.resolve("ASEAN")    # "Association of Southeast Asian Nations"  (no Frenc
 rk.resolve("Germany", to=["name:fr", "name"])  # "Allemagne"  (per-call)
 ```
 
-## As of v0.1
+## Downloaded modules
 
-The `to` pivots shown here are available on all bundled modules (`geo.countries`
-and the rest of the bundled pack). Remote packs (admin-level geo, cities) expose
-the same API once you download them and name them in `Resolver.from_modules()`.
+The `to` outputs on this page work with all bundled modules. Downloaded modules
+(admin levels of geo, cities) work the same way once you name them in
+`Resolver.from_modules()`.
 
 ---
 

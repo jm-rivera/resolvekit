@@ -79,7 +79,7 @@ resolver = rk.Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"])
 ```python
 >>> import resolvekit as rk
 >>> rk.__version__
-'0.1.3'
+'0.1.14'
 >>> rk.resolve_id("United States")
 'country/USA'
 ```

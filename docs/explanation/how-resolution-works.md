@@ -1,7 +1,5 @@
 # How resolution works
 
-*As of v0.1.0.*
-
 Every call to `rk.resolve()` runs the same pipeline: normalize the input, generate candidates from the data, score them, and decide. Understanding each stage lets you reason about why a result came back as it did — and what to adjust when it doesn't.
 
 ## The pipeline at a glance
@@ -117,7 +115,7 @@ from resolvekit import Resolver, ResolutionContext
 r = Resolver.auto()
 
 r.resolve("South Sudan", context=ResolutionContext(as_of=date(2000, 1, 1))).status
-# ResolutionStatus.no_match   (South Sudan did not exist until 2011)
+# ResolutionStatus.NO_MATCH   (South Sudan did not exist until 2011)
 
 r.resolve("South Sudan", context=ResolutionContext(as_of=date(2020, 1, 1))).entity_id
 # 'country/SSD'
