@@ -513,6 +513,19 @@ def test_rejected_correction_beats_a_weaker_match_in_another_domain():
     assert exact == "org/mine/2"
 
 
+def test_each_word_has_its_own_limit(bundled):
+    for text in ("UK Congo", "KBC Development Bank"):
+        result = bundled.resolve(text)
+        assert result.status is ResolutionStatus.NO_MATCH
+        assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    # Swapped letters of a two-letter word, and a hyphenated word.
+    assert bundled.resolve_id("RD Congo") == "country/COD"
+    assert (
+        bundled.resolve_id("Uruguayan Agency of International Ko-operation")
+        == "org/oecd:agency:URY:1"
+    )
+
+
 def test_group_preference_does_not_pick_a_rejected_correction(bundled):
     # A tie of a group with one other candidate goes to the group.
     result = bundled.resolve("ogp.i.c.")
@@ -694,6 +707,36 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         # Stored with full-width brackets.
         ("\u201c\u521a\u679c\uff08\u5e03\uff09\u201d", "country/COG"),
         ("\u521a\u679c\uff08\u5e03\uff09.", "country/COG"),
+        # A single letter for a point of the compass, with or without its full stop.
+        ("N Korea", "country/PRK"),
+        ("N.Korea", "country/PRK"),
+        ("W Sahara", "country/ESH"),
+        # A first "S" can be Saint, and stays South where that is a name.
+        ("S. Kitts & Nevis", "country/KNA"),
+        ("S Lucia", "country/LCA"),
+        ("S. Helena", "country/SHN"),
+        ("S. Sudan", "country/SSD"),
+        ("S Tome and Principe", "country/STP"),
+        ("S. Tomé and Príncipe", "country/STP"),
+        # "Southern" counts only when there is no "South".
+        ("S. Africa", "country/ZAF"),
+        ("S. Asia: low income", "undata-geo/G00158600"),
+        ("S. Europe", "m49/039"),
+        ("W. Asia", "m49/145"),
+        # A word with its usual short form.
+        ("Intl Monetary Fund", "org/oecd:provider:907"),
+        ("Intl. Monetary Fund", "org/oecd:provider:907"),
+        # "DR" is Doctor only where that gives a name.
+        ("Dr Congo", "country/COD"),
+        ("DR (Dominican Republic)", "country/DOM"),
+        # A name with its short name or its initials.
+        ("U.S. Agency for International Development (USAID)", "org/oecd:agency:USA:1"),
+        ("AfDB \u2013 African Development Bank", "org/oecd:provider:913"),
+        ("Banque africaine de d\u00e9veloppement (BAD)", "org/oecd:provider:913"),
+        # "BM" is also the code of Bermuda.
+        ("Banque mondiale (BM)", "undata-geo/G00700300"),
+        # Two countries have the name, and one of them the code.
+        ("Congo (COD)", "country/COD"),
     ],
 )
 def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected):
@@ -703,8 +746,10 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
     assert not result.is_spelling_correction
 
 
-def test_brackets_that_hold_no_footnote_mark_stay(bundled):
-    for text in ("Kenya (2019)", "Kenya (KE2)", "Hepatitis (B)", "(1)"):
+def test_brackets_that_hold_something_else_stay(bundled):
+    texts = ("Kenya (2019)", "Kenya (KE2)", "Hepatitis (B)", "(1)")
+    others = ("World Bank (Kenya)", "Commission europ\u00e9enne (FR)", "Kenya - Uganda")
+    for text in texts + others:
         assert bundled.resolve(text).match_tier is not MatchTier.EXACT_NAME
 
 
@@ -832,27 +877,20 @@ def test_another_form_of_a_shared_name_is_ambiguous(bundled, name, text):
     ]
 
 
-def test_an_abbreviation_with_two_readings_is_ambiguous(bundled):
-    result = bundled.resolve("S. Asia: low income")
-    assert result.is_ambiguous
-    assert {c.canonical_name for c in result.candidates} == {
-        "South Asia: Low income",
-        "Southern Asia: Low income",
-    }
-
-
 @pytest.mark.parametrize("domain", ["custom", "org", "geo"])
 def test_every_reading_keeps_the_records_that_share_it(domain):
-    names = ["South Works", "South Works", "Southern Works", "Southern Works"]
+    names = ["South Works", "South Works", "São Works", "Saint Works", "St. Works"]
+    names += ["Southern Works", "Western Works"]
     records = [{"id": str(key), "name": name} for key, name in enumerate(names)]
     with Resolver.from_records(
         records, name="name", id="id", domain=domain, cache=False
     ) as own:
         result = own.resolve("S. Works")
+        assert own.resolve("W Works", to="name") == "Western Works"
     assert result.is_ambiguous
     assert {c.match_tier for c in result.candidates} == {MatchTier.EXACT_NAME}
     assert {c.entity_id for c in result.candidates} == {
-        f"{domain}/{n}" for n in range(4)
+        f"{domain}/{n}" for n in range(5)
     }
 
 

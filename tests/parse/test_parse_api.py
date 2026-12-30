@@ -254,21 +254,24 @@ def test_the_longer_form_of_a_name_wins(
     assert not any(m.is_spelling_correction for m in result)
 
 
-def test_an_abbreviation_with_two_meanings_is_ambiguous_as_in_resolve() -> None:
+def test_an_abbreviation_means_the_same_as_in_resolve() -> None:
     names = ["North Hill", "Northern Hill", "South Hill", "UN-Habitat", "Hill"]
     rows = [{"name": name, "id": name} for name in names]
     for domain in ("custom", "org", "geo"):
         with Resolver.from_records(
             rows, name="name", id="id", domain=domain, warm=False, cache=False
         ) as own:
-            assert own.resolve("N. Hill").is_ambiguous
             found = own.parse(
                 "N. Hill, S. Hill, S Hill, W. Hill, UN Habitat, un habitat"
             )
             assert [m.surface for m in found] == [
                 *("N. Hill", "S. Hill", "S Hill", "UN Habitat")
             ]
-            assert [m.entity_id is None for m in found] == [True, False, False, False]
+            assert [m.entity_id for m in found] == [
+                f"{domain}/{name}"
+                for name in ("North Hill", "South Hill", "South Hill", "UN-Habitat")
+            ]
+            assert found[0].entity_id == own.resolve_id("N. Hill")
 
 
 @pytest.mark.parametrize("domain", ["org", "geo"])

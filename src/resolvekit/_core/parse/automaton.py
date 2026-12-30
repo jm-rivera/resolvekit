@@ -33,7 +33,7 @@ from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
 from resolvekit._core.parse.readings import Reading, SourceText, without_unseen
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.store.interface import EntityStore
-from resolvekit._core.util.name_forms import ABBREVIATIONS
+from resolvekit._core.util.name_words import ABBREVIATIONS
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
     fold_to_ascii,
@@ -61,7 +61,7 @@ _ABBREVIATED = {
     for short, words in ABBREVIATIONS.items()
     if short != "isl"
     for word in words
-} | {"new": "N"}
+} | {"new": "N", "northern": "N", "southern": "S", "eastern": "E", "western": "W"}
 _LONG_WORD = re.compile(
     rf"\b(?ai:{'|'.join(sorted(_ABBREVIATED, key=len, reverse=True))})\b(?!-)"
 )

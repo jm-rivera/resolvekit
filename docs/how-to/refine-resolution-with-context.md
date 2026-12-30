@@ -119,7 +119,7 @@ rk.resolve_id(name, context={"parent_ids": ["country/CZE"]})
 # 'org/oecd:agency:CZE:9'
 ```
 
-Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way, because the country in a dataset is often the recipient and not the donor. It chooses between agencies with the same name:
+Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way, because the country in a dataset is often the recipient and not the donor. It chooses between agencies with the same name, and part of a name does not match an agency of another country:
 
 ```python
 rk.resolve("Ministry of Finance").status

@@ -76,6 +76,8 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("org", "The Bank", "figi/BBG001S5P6Q6"),
         # A legal form is not a misspelt "IDA", and no part of the name.
         ("org", "World Bank, Inc.", "undata-geo/G00700300"),
+        # The agencies of other donor countries have each of these words.
+        ("org", "National Development Bank", "org/oecd:agency:CZE:21"),
         # The Hungarian Export Import Bank PLC comes second, and has another form.
         ("org", "Export Import Bank Ltd", "org/oecd:agency:USA:31"),
         # Its acronym "AG" is a name and no legal form.

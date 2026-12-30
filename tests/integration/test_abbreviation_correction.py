@@ -82,6 +82,10 @@ def test_usaid_is_not_a_country_without_organizations() -> None:
         ("U.S.A", "country/USA"),
         ("theU.K.", "country/GBR"),
         ("U.A.E", "country/ARE"),
+        ("St Kitts y Nevis", "country/KNA"),
+        ("Bosnia i Hercegovina", "country/BIH"),
+        ("S. Kitts and Navis", "country/KNA"),
+        ("S Vincent and the Grenadins", "country/VCT"),
     ],
 )
 def test_misspelt_names_still_resolve(

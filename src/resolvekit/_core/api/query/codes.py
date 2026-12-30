@@ -7,6 +7,8 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT
+from resolvekit._core.engine.settle import Owner
+from resolvekit._core.engine.validity import ruled_out_by_date
 from resolvekit._core.errors import (
     AmbiguousResolutionError,
     UnknownCodeSystemError,
@@ -187,6 +189,7 @@ class CodeLookup:
                     result._applied_rules = self._filter_rules(
                         value, system, domains=domains, context=context
                     )
+                    result = self._with_dates(result, system, domains, context)
             elif len(matches) == 1:
                 pack_id, entity_id = matches[0]
                 check_deadline(deadline)
@@ -214,6 +217,28 @@ class CodeLookup:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
 
         return result
+
+    def _with_dates(
+        self,
+        result: ResolutionResult,
+        system: str,
+        domains: frozenset[str] | None,
+        context: ResolutionContext,
+    ) -> ResolutionResult:
+        """List the owners of a code that only the date of the context removed."""
+        if context.as_of is None:
+            return result
+        matches, _ = self._matches(
+            system,
+            result.query_text or "",
+            context.model_copy(update={"as_of": None}),
+            domains=domains,
+            deadline=None,
+        )
+        owners = [Owner(pack or "", eid, MatchTier.EXACT_CODE) for pack, eid in matches]
+        return (
+            ruled_out_by_date(result, owners, context.as_of, self.get_entity) or result
+        )
 
     def _filter_rules(
         self,

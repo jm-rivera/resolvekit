@@ -166,8 +166,7 @@ def test_three_letters_of_a_longer_name_do_not_match(auto: Resolver) -> None:
 
 def test_another_donors_abbreviation_does_not_win(auto: Resolver) -> None:
     """BIN abbreviates a Hungarian agency and is part of the names of Emirati ones."""
-    result = auto.resolve("BIN", context={"country": "ARE"})
-    assert result.status == "ambiguous"
+    assert auto.resolve_id("BIN", context={"country": "ARE"}) is None
 
 
 @pytest.mark.parametrize("name", ["INV Holdings", "BIN Group"])

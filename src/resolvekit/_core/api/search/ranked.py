@@ -110,10 +110,12 @@ def decide_among(
     *,
     domain: str | list[str] | None,
     context: ResolutionContext | None,
-    allowed_identities: frozenset[tuple[str | None, str]],
+    allowed_identities: frozenset[tuple[str | None, str]] | None,
     deadline: float | None,
 ) -> ResolutionResult | None:
     """Decide what *text* means when only the allowed entities exist.
+
+    With None, every entity is allowed.
 
     Returns None for a backend that cannot limit its search.
 

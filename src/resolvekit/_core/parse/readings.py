@@ -13,7 +13,8 @@ from bisect import bisect_left
 from functools import cached_property
 from typing import TYPE_CHECKING, NamedTuple
 
-from resolvekit._core.util.name_forms import ABBREVIATIONS, NARROW, UNSEEN
+from resolvekit._core.util.name_forms import NARROW, UNSEEN
+from resolvekit._core.util.name_words import ABBREVIATIONS
 from resolvekit._core.util.normalization import straighten_punctuation
 
 if TYPE_CHECKING:

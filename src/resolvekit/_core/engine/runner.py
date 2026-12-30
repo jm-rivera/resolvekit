@@ -41,6 +41,7 @@ from resolvekit._core.engine.tier_utils import (
     DEFAULT_TOP_K_RESULTS,
     EXACT_TIERS,
     LITERAL_TIERS,
+    adds_word,
     build_candidate_summary,
     candidate_reported_tier,
     derive_candidate_match_tier,
@@ -78,7 +79,11 @@ from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import SuggestRules
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.store_view import StoreView
-from resolvekit._core.util.name_words import has_number_or_direction, replaced_part
+from resolvekit._core.util.name_words import (
+    has_number_or_direction,
+    other_word,
+    replaced_part,
+)
 from resolvekit._core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
@@ -1022,13 +1027,28 @@ class PipelineRunner:
         *,
         truncated: MatchTier | None,
     ) -> ResolutionResult:
-        """Decide on scored candidates, without those with another number or direction.
+        """Decide on scored candidates, without those with another number or word.
 
-        They are not rivals of the others, because it says that they are not
-        meant. They stay in the list, behind the others. The arguments are those of
+        A direction counts as a number does. They are not rivals of the others,
+        because it says that they are not meant. They stay in the list, behind the
+        others. An agency of another country than the context names is no rival either,
+        if the text is only part of its name. The arguments are those of
         :meth:`_decide_among`.
         """
         others = self._with_another_part(query, candidates)
+        elsewhere = [
+            c
+            for c in candidates
+            if self._decision_policy._is_elsewhere(c.entity_id, context)
+        ]
+        for entity_id in self._partial_names(query, context, elsewhere):
+            others.setdefault(entity_id, ReasonCode.PARTIAL_NAME)
+        if others.get(candidates[0].entity_id) is ReasonCode.PARTIAL_NAME:
+            verdict = self._verdict(
+                query, context, candidates, NullTraceSink(), truncated=truncated
+            )
+            if verdict.status is ResolutionStatus.NO_MATCH:
+                others = {}  # It has too low a score to need another reason.
         if not others:
             return self._decide_among(
                 query, context, candidates, trace, truncated=truncated
@@ -1066,26 +1086,41 @@ class PipelineRunner:
     def _with_another_part(
         self, query: Query, candidates: list[Candidate]
     ) -> dict[str, ReasonCode]:
-        """Map inexact candidates with another number or direction to the reason."""
+        """Map inexact candidates with another number, direction or word to the reason.
+
+        Text search finds only names that hold every word typed, so another word can
+        only be in a match by similarity or in a correction. A correction that puts a
+        word in the place of another one is a weak one, which still competes.
+        """
         typed = query.normalized.normalized
         inexact = [
-            c.entity_id
-            for c in candidates
-            if candidate_reported_tier(c) not in LITERAL_TIERS
+            c for c in candidates if candidate_reported_tier(c) not in LITERAL_TIERS
         ]
-        if not inexact or not has_number_or_direction(typed):
-            return {}
-        entities = self._require_store().bulk_get_entities(inexact)
-        return {
-            entity_id: _REPLACED[part]
-            for entity_id, entity in entities.items()
-            if (
-                part := replaced_part(
-                    typed,
-                    (entity.canonical_name_norm, *(n.value_norm for n in entity.names)),
-                )
-            )
+        found = {
+            c.entity_id: ReasonCode.PARTIAL_NAME
+            for c in inexact
+            if is_spelling_correction(c) and adds_word(typed, c)
         }
+        similar = {
+            c.entity_id
+            for c in inexact
+            if candidate_reported_tier(c) is MatchTier.FUZZY
+            and not is_spelling_correction(c)
+        }
+        has_part = has_number_or_direction(typed)
+        judged = [c.entity_id for c in inexact] if has_part else [*similar]
+        if not judged:
+            return found
+        entities = self._require_store().bulk_get_entities(judged)
+        for entity_id, entity in entities.items():
+            names = (entity.canonical_name_norm, *(n.value_norm for n in entity.names))
+            if has_part and (part := replaced_part(typed, names)):
+                found[entity_id] = _REPLACED[part]
+            elif entity_id in similar and all(
+                other_word(typed, name) for name in names
+            ):
+                found[entity_id] = ReasonCode.PARTIAL_NAME
+        return found
 
     def _decide_among(
         self,
@@ -1128,7 +1163,7 @@ class PipelineRunner:
         typed = query.normalized.normalized
         weak = {c.entity_id for c in candidates if is_weak_correction(typed, c)}
         partial = self._partial_names(
-            query, [c for c in candidates if c.entity_id not in weak]
+            query, context, [c for c in candidates if c.entity_id not in weak]
         )
         refused = partial | weak
         if not refused or (result.is_resolved and leader.entity_id not in refused):
@@ -1194,7 +1229,9 @@ class PipelineRunner:
         rejected._part_of_several = result.is_ambiguous and leader.entity_id in partial
         return rejected
 
-    def _partial_names(self, query: Query, candidates: list[Candidate]) -> set[str]:
+    def _partial_names(
+        self, query: Query, context: ResolutionContext, candidates: list[Candidate]
+    ) -> set[str]:
         """Return the candidates that the text, or its correction, does not identify.
 
         A candidate found by a complete name that it does not have is not judged. It
@@ -1213,7 +1250,8 @@ class PipelineRunner:
             )
         if not texts:
             return set()
-        entities = self._require_store().bulk_get_entities(list(texts))
+        store = self._require_store()
+        entities = store.bulk_get_entities(list(texts))
         return {
             entity_id
             for entity_id, entity in entities.items()
@@ -1225,7 +1263,11 @@ class PipelineRunner:
             )
             and not any(
                 self._decision_policy._text_identifies(
-                    text, entity, typed=query.normalized.normalized
+                    text,
+                    entity,
+                    typed=query.normalized.normalized,
+                    context=context,
+                    store=store,
                 )
                 for text in texts[entity_id]
             )

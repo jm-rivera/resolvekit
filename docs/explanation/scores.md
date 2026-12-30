@@ -96,7 +96,7 @@ print(result.score)                   # ≈ 0.873
 print(result.candidates[0].entity_id) # country/DEU
 ```
 
-Text that is only part of the name of an organization or group is usually a near miss too, with the reason `partial_name`. Its score can be above the threshold:
+Text that is only part of the name of an organization or group is usually a near miss too, with the reason `partial_name`. So is text with a word more than the name of a record of your own, such as `"Kibera School, Nairobi"` for Kibera School. The score can be above the threshold:
 
 ```python
 result = rk.resolve("Aviation")

@@ -335,7 +335,7 @@ class ScorecardBuilder:
                     total_ms=total_ms,
                 )
 
-        applied_rules = list(result._applied_rules)
+        applied_rules = [*result._applied_rules, *result._out_of_date]
         if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
             applied_rules += filter_rules(trace_events or (), removed="candidates")
 

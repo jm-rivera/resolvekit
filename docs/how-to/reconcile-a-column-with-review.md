@@ -122,6 +122,8 @@ Rows with a choice, a note, or text in a column that you added stay, and new val
 - `capability_unknown_entity` followed by two names: the ID in `chosen` belongs to an entity that no longer has the name in the file. Someone may have given the ID to another entity, or renamed this one. The resolver warns about it when it opens, and still follows the answer. The row lists what matching finds now, with the entity that you chose under its old name. Choose the entity again, or write the new name in its `cand_` cell to keep the answer.
 - `capability_rejected` beside `IGNORE`, followed by your note if there is one: the value has become a stored name or code, and `cand_1_id` is its entity. Write that ID in `chosen`, or empty `match_reason` to keep `IGNORE`. The value is not pointed out again while the file lists that entity as a candidate. A code asked with `from_system` is not checked.
 
+In a row without an answer, it gives the reason that refused the first candidate: `partial_name`, `weak_spelling_correction`, `other_number` or `other_direction`. [How resolution works](../explanation/how-resolution-works.md#decision) explains them.
+
 A row is checked if its `value` is written exactly as in the data. Once the ID in `chosen` applies, `match_reason` becomes empty.
 
 A resolver reads the file when it opens, so open a new one after the file changes. If the path holds a CSV without the columns `value` and `chosen`, `to_review` raises `ValueError` and leaves the file as it is.
@@ -151,7 +153,7 @@ An answer applies to the calls that have at least the context of its row. Empty 
 
 `context.as_of` is written only for a value that has another result on another date. A call with `from_system=` adds the column `from_system`.
 
-The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, and the value stays in the review file with the `match_reason` `filtered_by_constraint`.
+The context of a row never changes the filters of a call. If the call excludes the chosen entity, the result is no match, and the value stays in the review file with the `match_reason` `filtered_by_constraint`. If the value names only records that are not valid on the date in `as_of`, their dates follow.
 
 `group_of()` and `Group.contains()` read a text without its date, so they use only the rows without a context.
 

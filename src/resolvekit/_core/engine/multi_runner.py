@@ -6,7 +6,7 @@ import re
 import time
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import date
-from functools import cached_property
+from functools import cached_property, partial
 from itertools import chain, islice, zip_longest
 from typing import Final, Literal
 
@@ -25,7 +25,7 @@ from resolvekit._core.engine.name_lookup import (
     name_keys,
 )
 from resolvekit._core.engine.runner import PipelineRunner
-from resolvekit._core.engine.settle import StoredText
+from resolvekit._core.engine.settle import Owner, StoredText
 from resolvekit._core.engine.suggest_rank import SuggestCandidate
 from resolvekit._core.engine.tier_utils import (
     LITERAL_TIERS,
@@ -38,6 +38,7 @@ from resolvekit._core.engine.tier_utils import (
     match_tier_rank,
     truncation_blocks_decision,
 )
+from resolvekit._core.engine.validity import ruled_out_by_date
 from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import NullTraceSink, TraceSink
 from resolvekit._core.explain.events import EventType, TraceEvent
@@ -65,11 +66,13 @@ from resolvekit._core.store import EntityStore
 from resolvekit._core.store.interface import union_unless_unknown
 from resolvekit._core.store.store_view import StoreView
 from resolvekit._core.util.name_forms import (
+    name_and_short_name,
     other_forms,
     unwrapped,
     without_end_stop,
     without_note_marks,
 )
+from resolvekit._core.util.name_words import are_initials
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 
 # Cross-pack ambiguity threshold - when top results from different packs
@@ -147,6 +150,7 @@ def _one_or_ambiguous(found: Sequence[PipelineResult]) -> PipelineResult:
                 build_candidate_summary(candidate)
             ):
                 kept[candidate.entity_id] = candidate
+    literal_first = sorted(listed.values(), key=lambda one: not _is_literal(one))
     return PipelineResult(
         result=first.result.model_copy(
             update={
@@ -154,7 +158,7 @@ def _one_or_ambiguous(found: Sequence[PipelineResult]) -> PipelineResult:
                 "entity_id": None,
                 "score": None,
                 "reasons": (ReasonCode.AMBIGUOUS_MULTIPLE_EXACT,),
-                "candidates": tuple(listed.values())[:MAX_AMBIGUOUS_CANDIDATES],
+                "candidates": tuple(literal_first)[:MAX_AMBIGUOUS_CANDIDATES],
             }
         ),
         candidates=list(kept.values()),
@@ -708,6 +712,16 @@ class MultiPackRunner:
                 )
                 if named is not None:
                     return named
+                ruled_out = self._ruled_out_by_date(
+                    query,
+                    context,
+                    merged_result,
+                    packs=frozenset(target_packs),
+                    deadline=deadline,
+                    is_blocked=_is_blocked,
+                )
+                if ruled_out is not None:
+                    merged_result, winning_pack_id = ruled_out, None
 
             if failures:
                 merged_result = merged_result.model_copy()
@@ -779,7 +793,8 @@ class MultiPackRunner:
 
         "Korea (Republic of)" is the stored "Republic of Korea", and "The World Bank"
         is "World Bank". The result is the one of the stored name, so it can be
-        ambiguous. Returns None when no form is a stored name.
+        ambiguous. Returns None when no form is a stored name. "World Bank Group (WBG)"
+        is a form of "World Bank Group", as :meth:`_with_short_name` says.
 
         "Kenya (1)" is "Kenya" with a footnote mark. A number in brackets can tell two
         of the caller's own records apart, so their names keep it.
@@ -795,46 +810,174 @@ class MultiPackRunner:
             name = unwrapped(name)
             unmarked = chain([(name,)], other_forms(name))
             forms = chain(forms, ((form, True) for form in unmarked))
+        find = partial(
+            self._named_in_form,
+            query,
+            context,
+            packs=packs,
+            deadline=deadline,
+            is_blocked=is_blocked,
+        )
         for readings, had_marks in forms:
-            named = []
-            for form in readings:
-                if is_blocked(form):
-                    continue
-                other = _with_text(query, form)
-                if had_marks and any(
-                    self._is_own_text(pack, other, records_only=True) for pack in packs
-                ):
-                    continue
-                # Most forms are no name, which a lookup shows without a search.
-                owned = found = self._run(
+            if found := find(readings, had_marks=had_marks):
+                return found
+        parts = name_and_short_name(typed)
+        if parts is None:
+            return None
+        name, short = parts
+        for readings in chain([(name,)], other_forms(name)):
+            if found := find(readings):
+                return self._with_short_name(
+                    query, context, found, name=name, short=short, deadline=deadline
+                )
+        return None
+
+    def _named_in_form(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        readings: tuple[str, ...],
+        *,
+        packs: frozenset[str],
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+        had_marks: bool = False,
+    ) -> PipelineResult | None:
+        """Return the result of *readings*, if one of them is a stored name.
+
+        With *had_marks*, a name of the caller's own records does not count.
+        """
+        named = []
+        for form in readings:
+            if is_blocked(form):
+                continue
+            other = _with_text(query, form)
+            if had_marks and any(
+                self._is_own_text(pack, other, records_only=True) for pack in packs
+            ):
+                continue
+            # Most forms are no name, which a lookup shows without a search.
+            owned = found = self._run(
+                other,
+                context,
+                trace_sink=NullTraceSink(),
+                deadline=deadline,
+                _names_in=packs,
+            )
+            if found.result.is_resolved or found.result.is_ambiguous:
+                found = self._run(
                     other,
                     context,
                     trace_sink=NullTraceSink(),
                     deadline=deadline,
-                    _names_in=packs,
+                    _as_typed=True,
                 )
-                if found.result.is_resolved or found.result.is_ambiguous:
-                    found = self._run(
-                        other,
-                        context,
-                        trace_sink=NullTraceSink(),
-                        deadline=deadline,
-                        _as_typed=True,
-                    )
-                if found.result.status is ResolutionStatus.ERROR:
-                    return found
-                if (
-                    found.result.is_resolved
-                    and _is_literal(found.result)
-                    and not _is_candidate(found, owned)
-                ):
-                    # "the AU" can be the name "AU" or the code of Australia.
-                    named.append(owned)
-                if _names_literally(found.result):
-                    named.append(found)
-            if named:
-                return _one_or_ambiguous(named)
-        return None
+            if found.result.status is ResolutionStatus.ERROR:
+                return found
+            if (
+                found.result.is_resolved
+                and _is_literal(found.result)
+                and not _is_candidate(found, owned)
+            ):
+                # "the AU" can be the name "AU" or the code of Australia.
+                named.append(owned)
+            if _names_literally(found.result):
+                named.append(found)
+        return _one_or_ambiguous(named) if named else None
+
+    def _ruled_out_by_date(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        result: ResolutionResult,
+        *,
+        packs: frozenset[str],
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> ResolutionResult | None:
+        """Return no match if *query* names only records of *packs* out of date.
+
+        The inexact matches in *result* are other records, so none of them can be the
+        answer. The text can be written in another form, as in
+        :meth:`_as_written_elsewhere`. Returns None without a date, or when no such
+        record has it as a name or code.
+        """
+        as_of = context.as_of
+        if as_of is None:
+            return None
+        undated = context.model_copy(update={"as_of": None})
+
+        def owners_of(text: str) -> list[Owner]:
+            query_of_text = _with_text(query, text)
+            found = self.stored_text(query_of_text, undated, deadline=deadline)
+            return [owner for owner in found.owners if owner.pack_id in packs]
+
+        def named(name: str) -> list[Owner]:
+            for readings in chain([(name,)], other_forms(name)):
+                owners = {
+                    (owner.pack_id, owner.entity_id): owner
+                    for form in readings
+                    if not is_blocked(form)
+                    for owner in owners_of(form)
+                }
+                if owners:
+                    return [*owners.values()]
+            return []
+
+        owners = named(query.raw_text)
+        if not owners and (parts := name_and_short_name(query.raw_text)):
+            name, short = parts
+            owners = named(name)
+            short_for = {(owner.pack_id, owner.entity_id) for owner in owners_of(short)}
+            both = [one for one in owners if (one.pack_id, one.entity_id) in short_for]
+            if both or not are_initials(short, name):
+                owners = both
+        return ruled_out_by_date(
+            result,
+            owners,
+            as_of,
+            lambda pack_id, eid: self._stores[pack_id or ""].get_entity(eid),
+        )
+
+    def _with_short_name(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        found: PipelineResult,
+        *,
+        name: str,
+        short: str,
+        deadline: float | None,
+    ) -> PipelineResult | None:
+        """Return the result *found* for *name*, if *short* is short for it.
+
+        *short* is a name or code of an entity found, or the initials of *name*. "World
+        Bank (Kenya)" is neither, so it is not the World Bank. Of several entities with
+        the name, the only one that has the short name is meant.
+        """
+        result = found.result
+        if result.status is ResolutionStatus.ERROR:
+            return found
+        named = {
+            candidate.entity_id
+            for candidate in result.candidates
+            if result.entity_id in (None, candidate.entity_id)
+            and _is_literal(candidate)
+        }
+        owners = self.stored_text(
+            _with_text(query, short), context, deadline=deadline
+        ).owners
+        both = named.intersection(owner.entity_id for owner in owners)
+        if result.is_ambiguous and len(both) == 1:
+            return self._run(
+                _with_text(query, name),
+                context,
+                trace_sink=NullTraceSink(),
+                deadline=deadline,
+                _allowed=frozenset((None, entity_id) for entity_id in both),
+                _as_typed=True,
+            )
+        return found if both or are_initials(short, name) else None
 
     def _query_for_pack(self, pack_id: str, query: Query) -> Query:
         """Normalize *query* the way *pack_id* stores its names."""

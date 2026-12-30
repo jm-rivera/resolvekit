@@ -207,6 +207,68 @@ def test_default_snap_rejects_text_that_resembles_no_name():
             assert resolver.snap(query=query, candidates=[candidate]) == candidate
 
 
+def test_snap_reads_the_same_forms_of_a_name_as_resolve():
+    with Resolver.auto(warm=False) as resolver:
+        for query, candidates, expected in (
+            ("N Korea", ["South Korea", "North Korea"], "North Korea"),
+            ("S. Africa", ["Southern Africa", "South Africa"], "South Africa"),
+            # It names South Africa, which is no candidate.
+            ("S. Africa", ["Southern Africa"], None),
+            ("S. Kitts", ["Saint Kitts and Nevis"], "Saint Kitts and Nevis"),
+            ("World Bank Group (WBG)", ["World Bank Group"], "World Bank Group"),
+            # Two islands have the name.
+            ("S. Martin", ["country/MAF"], "country/MAF"),
+            ("S. Martin", ["country/MAF", "country/SXM"], None),
+            # The word rule is for the caller's own records.
+            ("Rep of Chile", ["country/CHL"], "country/CHL"),
+            ("t Lucia", ["country/LCA"], "country/LCA"),
+        ):
+            assert resolver.snap(query=query, candidates=candidates) == expected, query
+
+
+@pytest.mark.parametrize("domain", ["custom", "org", "geo"])
+def test_snap_gives_no_own_record_for_a_text_with_another_word(domain):
+    names = ["Vitamin C", "Kibera School", "Uhuru Hospital", "St Mary's General Clinic"]
+    records = [{"name": name} for name in names]
+    with Resolver.from_records(records, name="name", domain=domain, cache=False) as own:
+        for query, expected in (
+            ("Vitamin A", None),
+            ("Kibera Girls School", None),
+            ("Kibera School, Nairobi", None),
+            ("Uhuru", "Uhuru Hospital"),
+            ("Saint Mary's General Clinic", "St Mary's General Clinic"),
+            ("Uhuru Hospital (UH)", "Uhuru Hospital"),
+        ):
+            assert own.snap(query=query, candidates=names) == expected, query
+        # A larger distance asks for loose matches.
+        loose = own.snap(query="Vitamin A", candidates=names, max_distance=0.6)
+        assert loose == "Vitamin C"
+
+
+def test_snap_reads_the_beginning_of_a_word_as_that_word():
+    names = ["Nairobi General Hospital", "University of Nairobi", "Kibera Prim. School"]
+    names += ["Falkland Islands", "Main Street Clinic", "Ward I Clinic"]
+    with Resolver.from_records(
+        [{"name": name} for name in names], name="name", cache=False
+    ) as own:
+        for query, expected in (
+            ("Nairobi Gen. Hospital", names[0]),
+            ("Nairobi Gen Hospital", names[0]),
+            ("Univ. of Nairobi", names[1]),
+            ("Univ of Nairobi", names[1]),
+            ("Kibera Primary School", names[2]),
+            ("Nairobi Mat. Hospital", None),
+            ("Nairobi Mat Hospital", None),
+            ("Main St Clinic", "Main Street Clinic"),
+            ("Ward E Clinic", None),
+            # Two letters are too few.
+            ("Ki Prim. School", None),
+            # "Falklandi" is one word misspelt, and not the beginning of two.
+            ("FalklandI slads", "Falkland Islands"),
+        ):
+            assert own.snap(query=query, candidates=names) == expected, query
+
+
 def test_snap_does_not_choose_by_the_order_of_the_catalogue():
     names = ["Kawempe Clinic North", "Kawempe Clinic South"]
     for stored in (names, names[::-1]):
@@ -248,6 +310,7 @@ def test_snap_skips_an_implausible_leader():
     leader = CandidateSummary(entity_id="x/a", score=0.9, match_tier=MatchTier.FTS)
     second = CandidateSummary(entity_id="x/b", score=0.8, match_tier=MatchTier.FTS)
     resolver = MagicMock()
+    resolver._query_preparer.effective_context.return_value.as_of = None
     resolver._search_internal.side_effect = (
         lambda *_, top_k, allowed_identities=None, **__: (
             [leader, second] if allowed_identities else [second]

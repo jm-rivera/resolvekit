@@ -151,7 +151,8 @@ class ReasonCode(StrEnum):
     BELOW_THRESHOLD = "below_threshold"
     # The best match corrects more letters than a text of this length allows.
     WEAK_SPELLING_CORRECTION = "weak_spelling_correction"
-    # The text is only part of the best match's name, and does not identify it.
+    # The text is only part of the best match's name and does not identify it, or it has
+    # a word that the name lacks.
     PARTIAL_NAME = "partial_name"
     # The name of the best candidate has another number than the text.
     OTHER_NUMBER = "other_number"
@@ -202,6 +203,15 @@ class ReasonCode(StrEnum):
     INVALID_QUERY = "invalid_query"
     INVALID_INPUT_TYPE = "invalid_input_type"
     SENTINEL_BLOCKED = "sentinel_blocked"
+
+
+# Reasons that refuse the first candidate for what the text says.
+REFUSALS = (
+    ReasonCode.PARTIAL_NAME,
+    ReasonCode.WEAK_SPELLING_CORRECTION,
+    ReasonCode.OTHER_NUMBER,
+    ReasonCode.OTHER_DIRECTION,
+)
 
 
 # Fields of evidence whose value is the text itself, or an ID.
@@ -415,6 +425,10 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # a code or on a capability's answer changed the outcome, one sentence or two for
     # each change. explain() shows them.
     _applied_rules: tuple[str, ...] = PrivateAttr(default=())
+
+    # One sentence with the dates of each record that has the text as its name or code
+    # and is not valid on the date of the context.
+    _out_of_date: tuple[str, ...] = PrivateAttr(default=())
 
     # True when the query is in capitals and this pack read it as the name of a
     # place. The match yields when another pack has the text as a name or acronym.
