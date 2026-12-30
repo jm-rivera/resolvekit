@@ -11,7 +11,8 @@ A correction needs all of the following:
   both have at least ``_TWO_EDIT_LETTERS``. Swapping two neighbours is one edit.
 - a single entity owning every name at the smallest distance.
 - no closer name of a type in ``ParsePolicy.spelling_rivals``. The whole phrase
-  is then left alone: "Northern Irelnd" is not Ireland.
+  is then left alone: "Northern Irelnd" is not Ireland. The phrases of
+  ``deny_list.json`` count too: "New Mexcio" is not Mexico.
 - words of one phrase, so a semicolon, comma or full stop ends the search.
 - a name in Latin, Greek or Cyrillic letters.
 - the changed words match the name's words one by one, first letter included.
@@ -41,6 +42,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 from rapidfuzz.distance import OSA
 
 from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
+from resolvekit._core.parse.denylist import PHRASES, reads_as_phrase
 from resolvekit._core.parse.offsets import normalize_aligned
 from resolvekit._core.util.normalization import NormalizationProfile
 from resolvekit._core.util.string_table import StringTable
@@ -185,6 +187,14 @@ class SpellingIndex:
             kept = frozenset(eid for eid in ids if types.get(eid) in entity_types)
             if kept or any(types.get(eid) in rival_types for eid in ids):
                 self.names[name] = kept
+        phrases = {normalize_aligned(phrase, profile)[0] for phrase in PHRASES}
+        # The phrases that are not a stored name.
+        self._phrases = frozenset(
+            name
+            for name in phrases - self.names.keys()
+            if _letters(name) >= _RIVAL_LETTERS and _writes_vowels(name)
+        )
+        self.names |= dict.fromkeys(self._phrases, frozenset())
 
         self._max_length = max(map(len, self.names), default=0) + _MAX_EDITS
         # Many names share a prefix. Each keeps its own list of names.
@@ -250,14 +260,17 @@ class SpellingIndex:
                             break
                         continue
                     window = text[first.start : last.end]
+                    start = starts[first.start]
+                    end = _absorb_marks(raw, ends[last.end - 1])
+                    surface = raw[start:end]
+                    if not reads_as_phrase(surface):
+                        names -= self._phrases
                     match = self._closest(window, names)
                     if match is None:
                         continue
                     name, entity_id, distance = match
-                    start = starts[first.start]
-                    end = _absorb_marks(raw, ends[last.end - 1])
                     yield Correction(
-                        start, end, raw[start:end], entity_id, window, name, distance
+                        start, end, surface, entity_id, window, name, distance
                     )
 
     def _names_near(self, prefix: str) -> tuple[frozenset[str], int]:

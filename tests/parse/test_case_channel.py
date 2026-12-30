@@ -413,6 +413,46 @@ def test_ordinary_word_links_only_in_the_stored_capitals(
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("TURKEY AND GREECE MEET AS NATO WATCHES", ["TURKEY", "GREECE", "NATO"]),
+        ("IT IS SO, SAYS PM", []),
+        ("WE'RE OFF: IT\u2019S TIME", []),
+        ("AS A RESULT", []),
+        ("LA FIRES", []),
+        ("Doors close at 9 PM.", []),
+        ("US AND EU", ["US", "EU"]),
+        ("sent to IT and FR", ["IT"]),
+        ("OECD: IT, SO, AND", ["OECD", "IT", "SO", "AND"]),
+        ("USA, UK, DRC", ["USA", "UK", "DRC"]),
+        ("IT\nSO\nPM", ["IT", "SO", "PM"]),
+        ("IT\t12\tSO", ["IT", "SO"]),
+        ("Vitamin A PER day", ["PER"]),
+        ("IT 2020, CAN 2020", ["IT", "CAN"]),
+        ("NEW CAR AND CHAD", ["CAR", "CHAD"]),
+        ("\u201cTURKEY\u201d AND \u201cGREECE\u201d MEET", ["TURKEY", "GREECE"]),
+        ("'TURKEY' AND A \"GREECE\"", ["TURKEY", "GREECE"]),
+        ("IT\u00b4S AND IT`S", []),
+    ],
+)
+def test_ordinary_word_among_capitals_is_not_a_code(
+    default_resolver: Resolver, text: str, expected: list[str]
+) -> None:
+    assert [mention.surface for mention in default_resolver.parse(text)] == expected
+    corrected = default_resolver.parse(text, correct_spelling=True)
+    assert [mention.surface for mention in corrected] == expected
+
+
+def test_ordinary_word_among_capitals_does_not_split_a_misspelt_name(
+    default_resolver: Resolver,
+) -> None:
+    result = default_resolver.parse(
+        "VISIT TO SAINT PIERRE AND MIQUELNO", correct_spelling=True
+    )
+    assert [mention.surface for mention in result] == ["SAINT PIERRE AND MIQUELNO"]
+
+
 def test_ordinary_word_is_reported_and_still_resolves(
     default_resolver: Resolver,
 ) -> None:

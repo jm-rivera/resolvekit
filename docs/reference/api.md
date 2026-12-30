@@ -727,7 +727,7 @@ rk.parse(
 ) -> ParseResult
 ```
 
-Extract and link every pack-known entity mention in free text, returning character offsets and a score for each span. Detection is dictionary-first over the loaded packs.
+Extract and link every pack-known entity mention in free text, returning character offsets and a score for each span. Detection is dictionary-first over the loaded packs. The guide lists the rules for [text in capitals](../how-to/extract-entities-from-text.md#text-in-capitals), for [phrases such as "New Jersey"](../how-to/extract-entities-from-text.md#phrases-that-hold-a-countrys-name) and for [text without spaces](../how-to/extract-entities-from-text.md#text-without-spaces).
 
 **Parameters**
 

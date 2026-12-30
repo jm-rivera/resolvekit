@@ -1,10 +1,15 @@
 """Deny-list gate for the parse() hot path.
 
-The curated list in ``deny_list.json`` covers two kinds of word:
+The curated ``deny_list.json`` has three lists:
 
-1. Function words in several languages, such as "the", "de" and "et".
-2. Common nouns that equal a place alias in another language. "island" matches
-   "Island", the Danish, German and Norwegian name of Iceland.
+- ``terms``, words that never link unless they are in capitals: function words in
+  several languages, such as "the", "de" and "et", and common nouns that equal a
+  place alias in another language. "island" matches "Island", the Danish, German
+  and Norwegian name of Iceland.
+- ``capitals``, English words that are also codes or names in capitals, such as
+  "AND" (Andorra). They and the ``terms`` do not link among other words in capitals.
+- ``phrases``, which hold a name without meaning it, such as "New Jersey". A phrase in
+  Latin letters can have hyphens for its spaces.
 
 ``is_denied`` ignores case. ``gate_span`` runs it before the code-case gate and
 lets all-capital ASCII text through. See the ``note`` field of ``deny_list.json``
@@ -16,6 +21,10 @@ from __future__ import annotations
 import hashlib
 import importlib.resources
 import json
+import re
+from typing import NamedTuple
+
+from resolvekit._core.util.name_forms import QUOTES
 
 
 def _read_denylist() -> bytes:
@@ -26,22 +35,53 @@ def _read_denylist() -> bytes:
     )
 
 
-def _load_deny_set() -> tuple[frozenset[str], str]:
+class _DenyList(NamedTuple):
+    terms: frozenset[str]
+    capitals: frozenset[str]
+    phrases: tuple[str, ...]
+    digest: str
+
+
+def _load_deny_list() -> _DenyList:
     payload = _read_denylist()
-    terms = json.loads(payload)["terms"]
-    return frozenset(term.casefold() for term in terms), hashlib.sha256(
-        payload
-    ).hexdigest()
+    lists = json.loads(payload)
+    return _DenyList(
+        terms=frozenset(term.casefold() for term in lists["terms"]),
+        capitals=frozenset(word.upper() for word in lists["terms"] + lists["capitals"]),
+        phrases=tuple(lists["phrases"]),
+        digest=hashlib.sha256(payload).hexdigest(),
+    )
 
 
-_DENY_SET, _DENYLIST_DIGEST = _load_deny_set()
+_DENY_LIST = _load_deny_list()
+
+# With hyphens too, as in "Port-of-Spain".
+PHRASES = tuple(
+    dict.fromkeys(
+        spelling
+        for phrase in _DENY_LIST.phrases
+        for spelling in (phrase, phrase.replace(" ", "-"))
+    )
+)
+
+# The words beside a word, on the same line, quoted or not. "A" and "I" are too
+# short to show whether a text is in capitals, so the word behind them counts.
+_BLANK = r"[^\S\t\n\v\f\r\x85\u2028\u2029]+"
+_APOSTROPHES = "'\u2019`\u00b4"
+_MARKS = rf"[{QUOTES}\u2018]*"
+_GAP = rf"{_MARKS}{_BLANK}{_MARKS}"
+_WORD = rf"([\w{_APOSTROPHES}]+)"
+_WORD_AFTER = re.compile(rf"{_GAP}(?:[AI]{_GAP})?{_WORD}")
+_WORD_BEFORE = re.compile(rf"{_WORD}{_GAP}(?:[AI]{_GAP})?$")
+# How far back to look for the start of the word before.
+_WORD_BEFORE_REACH = 40
 
 
 def denylist_identity() -> str:
     """Verify the shipped rules against the bytes read at import."""
-    if hashlib.sha256(_read_denylist()).hexdigest() != _DENYLIST_DIGEST:
+    if hashlib.sha256(_read_denylist()).hexdigest() != _DENY_LIST.digest:
         raise ValueError("Parse denylist changed since loading")
-    return _DENYLIST_DIGEST
+    return _DENY_LIST.digest
 
 
 def is_denied(surface: str) -> bool:
@@ -53,4 +93,43 @@ def is_denied(surface: str) -> bool:
     Returns:
         True when the casefolded surface is in the deny set.
     """
-    return surface.casefold() in _DENY_SET
+    return surface.casefold() in _DENY_LIST.terms
+
+
+def is_word_in_capitals(raw: str, start: int, end: int) -> bool:
+    """Whether ``raw[start:end]`` is an ordinary word in a run of capitals.
+
+    It is when it is listed, and only spaces and quotation marks separate it from
+    another word in capitals, as in "TURKEY AND GREECE", or when it is part of a
+    contraction, as in "IT'S". A number counts beside "PM" alone, as in "3 PM":
+    "CAN 2020" is a code and a year. In "sent to IT and FR" it is a code too.
+    """
+    surface = raw[start:end]
+    if surface not in _DENY_LIST.capitals:
+        return False
+    if raw[end : end + 1] in _APOSTROPHES and raw[end + 1 : end + 2].isupper():
+        return True
+    if start > 1 and raw[start - 1] in _APOSTROPHES and raw[start - 2].isupper():
+        return True
+    beside = (
+        _WORD_AFTER.match(raw, end),
+        _WORD_BEFORE.search(raw[max(0, start - _WORD_BEFORE_REACH) : start]),
+    )
+    return any(
+        word is not None
+        and (_in_capitals(word[1]) or (surface == "PM" and word[1].isdecimal()))
+        for word in beside
+    )
+
+
+def _in_capitals(word: str) -> bool:
+    return word.isupper() and sum(map(str.isalpha, word)) > 1
+
+
+def reads_as_phrase(surface: str) -> bool:
+    """Whether the capitals of *surface* allow it to be one of ``PHRASES``.
+
+    "a new Mexico policy" is about Mexico, so a phrase starts with a capital or has
+    none at all.
+    """
+    return surface[0].isupper() or surface == surface.lower()
