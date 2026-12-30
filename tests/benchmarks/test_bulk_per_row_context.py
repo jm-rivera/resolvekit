@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 import pandas as pd
@@ -77,21 +78,19 @@ def test_bulk_mixed_context_retains_types_and_canonical_deduplication(
 
     monkeypatch.setattr(resolver._resolve_flow, "resolve_row", resolve_row)
     results = resolver.bulk(
-        values=["France"] * 4,
+        values=["France"] * 6,
         context={
-            "as_of": pd.Series([0, False, "1970-01-01", 0], dtype=object),
+            "attributes": pd.Series([{"level": 1}, {"level": True}, {"level": 1}] * 2),
+            "as_of": pd.Series([date(2020, 1, 31)] * 3 + ["2020-01-31"] * 3),
             "country": "FR",
         },
-        on_error="null",
     )
-    assert [row.status for row in results.source] == [
-        ResolutionStatus.RESOLVED,
-        ResolutionStatus.ERROR,
-        ResolutionStatus.RESOLVED,
-        ResolutionStatus.RESOLVED,
-    ]
-    assert contexts == [ResolutionContext.model_validate({"as_of": 0, "country": "FR"})]
-    assert results.source[0] is results.source[2] is results.source[3]
+    assert [context.attributes["level"] for context in contexts] == [1, True]
+    assert type(contexts[1].attributes["level"]) is bool
+    first, second = results.source[:2]
+    assert first is not second
+    assert all(row is first for row in results.source[::3] + results.source[2::3])
+    assert results.source[4] is second
 
 
 def test_fixed_attributes_are_captured_once_per_bulk_call(

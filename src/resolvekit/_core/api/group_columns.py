@@ -23,7 +23,7 @@ from resolvekit._core.api.bulk.native import (
     _to_plain_list,
     _validate_numpy_column,
 )
-from resolvekit._core.api.query.context import check_day_unit, coerce_as_of
+from resolvekit._core.util.dates import check_day_unit, coerce_as_of
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.row_notes import counted
 

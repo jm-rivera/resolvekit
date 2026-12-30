@@ -81,7 +81,7 @@ def _make_resolver(
     *,
     warm: bool = False,
 ) -> Resolver:
-    from resolvekit._core.util import TextNormalizer
+    from resolvekit._core.util.normalization import TextNormalizer
 
     runner = single_pack_runner(
         store=MockEntityStore(), sources=sources, decision_policy=_DEFAULT_POLICY
