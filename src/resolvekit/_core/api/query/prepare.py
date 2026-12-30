@@ -13,6 +13,7 @@ from resolvekit._core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit._core.util.lookup_input import without_lone_surrogates
 from resolvekit._core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
@@ -46,6 +47,7 @@ class QueryPreparer:
         Uses a pack-specific normalization profile when ``pack_id`` is given
         and a matching normalizer exists. Otherwise uses the default profile.
         """
+        text = without_lone_surrogates(text)
         if pack_id and pack_id in self._pack_normalizers:
             return self._pack_normalizers[pack_id].normalize_with_original(text)
         return self._normalizer.normalize_with_original(text)
@@ -78,6 +80,7 @@ class QueryPreparer:
         """
         self.validate_domains(domains)
         effective_context = self.effective_context(context)
+        text = without_lone_surrogates(text)
         if cut:
             text = text[: self._max_query_length]
         normalized = self.normalize(text)

@@ -857,8 +857,16 @@ def test_a_column_of_dates(geo, as_of):
     values = ["Kenya", "Kenya", "France"]
     expected = ["Low income", LOWER, HIGH]
     assert geo.group_of(values, source=INCOME, as_of=as_of) == expected
-    column = geo.group_of(pd.Series(values), source=INCOME, as_of=as_of)
-    assert column.tolist() == expected
+    index = as_of.index if isinstance(as_of, pd.Series) else None
+    column = pd.Series(values, index=index)
+    assert geo.group_of(column, source=INCOME, as_of=as_of).tolist() == expected
+
+
+def test_a_date_column_with_another_index_is_refused(geo):
+    values = pd.Series(["Kenya", "Kenya", "France"])
+    as_of = pd.Series(DAYS).sort_values()
+    with pytest.raises(ValueError, match="as_of"):
+        geo.group_of(values, source=INCOME, as_of=as_of)
 
 
 def _in_shapes(values: list[Any]) -> list[Any]:

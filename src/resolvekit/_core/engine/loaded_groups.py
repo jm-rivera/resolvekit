@@ -17,6 +17,7 @@ from resolvekit._core.linking.containment import (
 )
 from resolvekit._core.linking.retired import RetiredRecords
 from resolvekit._core.store import EntityStore
+from resolvekit._core.util.lookup_input import without_lone_surrogates
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
@@ -124,7 +125,8 @@ class LoadedGroups:
         """
         found = self._containers.get(reference)
         if found is None:
-            found = self._find_container(self.group_id(reference))
+            text = without_lone_surrogates(reference)
+            found = self._find_container(self.group_id(text))
             if len(self._containers) >= _MAX_CACHED:
                 self._containers.clear()
             self._containers[reference] = found

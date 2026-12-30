@@ -33,7 +33,10 @@ from resolvekit._core.errors import (
     _resolution_error,
 )
 from resolvekit._core.model import EntityRecord, ResolutionStatus
-from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.lookup_input import (
+    coerce_lookup_input,
+    without_lone_surrogates,
+)
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
@@ -106,6 +109,7 @@ def resolve_exact_reference(
     if isinstance(reference, EntityRecord):
         return reference
 
+    reference = without_lone_surrogates(reference)
     owners, failure = entity_owners(reference, runner=runner)
     if not owners:
         if failure is not None:

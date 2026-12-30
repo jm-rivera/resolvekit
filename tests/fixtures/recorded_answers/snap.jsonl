@@ -54,7 +54,7 @@
 {"q":"uwamit","cat":"typo2_country","candidates":["Kuwait","TOYOTA MOTOR CORPORATION","General Dynamics Corporation","Peace Corps"],"geo":null,"org":null,"both":null}
 {"q":"Jerenland","cat":"typo2_country","candidates":["Greenland","Ministry of Industry, Commerce and MSMEs","WTO Global Trust Fund","Czech Republic"],"geo":"country/GRL","org":null,"both":"country/GRL"}
 {"q":"Bukirna Faso","cat":"typo2_country","candidates":["Government of the Republic of Lithuania","Burkina Faso","Edwards Lifesciences Corp","CVS Health Corporation"],"geo":"country/BFA","org":null,"both":"country/BFA"}
-{"q":"Cafaçao","cat":"typo2_country","candidates":["Unaffiliated","country/CUW","AISIN CORPORATION","European Commission Framework Account"],"geo":"country/CUW","org":null,"both":"country/CUW"}
+{"q":"Cafaçao","cat":"typo2_country","candidates":["Unaffiliated","country/CUW","AISIN CORPORATION","European Commission Framework Account"],"geo":null,"org":null,"both":null}
 {"q":"Nilnand","cat":"typo2_country","candidates":["Personal Choice Party","The PNC Financial Services Group Inc","Mozambique","Finland"],"geo":"country/FIN","org":null,"both":"country/FIN"}
 {"q":"Rhutyn","cat":"typo2_country","candidates":["Department for Business, Innovation and Skills","United States Bureau of Transportation Statistics","country/BTN","Ministry of Economy"],"geo":null,"org":null,"both":null}
 {"q":"British Viri nIslands","cat":"typo2_country","candidates":["British Virgin Islands","Independence Party","Armenia","Intel Corporation"],"geo":"country/VGB","org":null,"both":"country/VGB"}

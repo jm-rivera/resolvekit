@@ -27,6 +27,14 @@ def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         db.execute("CREATE TABLE entities(attrs_json TEXT)")
         db.execute("""INSERT INTO entities VALUES (NULL), ('{"lat": 1.5}')""")
 
+    calibrator = sqlite_path.with_name("calibrator.json")
+    calibrator.write_text("{}", encoding="utf-8")
+    metadata = {
+        "artifacts": {"calibrator": calibrator.name},
+        "checksums": {"calibrator": sha256_file(calibrator)},
+    }
+    sqlite_path.with_name("metadata.json").write_text(json.dumps(metadata))
+
     monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
     monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path)
@@ -129,6 +137,28 @@ def test_run_fails_for_attributes_with_nan(
     _write_manifest(entry | {"checksums": {"sqlite": sha256_file(sqlite_path)}})
     assert _exit_code() == 1
     assert "attrs_json" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("file", "content"),
+    [
+        pytest.param("calibrator.json", "{ }", id="changed"),
+        pytest.param("metadata.json", None, id="no metadata"),
+        pytest.param(
+            "metadata.json", '{"artifacts": {"c": "calibrator.json"}}', id="no checksum"
+        ),
+    ],
+)
+def test_run_fails_for_an_artifact_that_does_not_match(
+    entry: dict[str, Any], file: str, content: str | None
+) -> None:
+    path = mod.DATA_ROOT / "geo" / "countries" / file
+    if content is None:
+        path.unlink()
+    else:
+        path.write_text(content, encoding="utf-8")
+    _write_manifest(entry)
+    assert _exit_code() == 1
 
 
 def test_run_fails_when_a_catalogue_module_is_missing(

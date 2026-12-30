@@ -214,8 +214,8 @@ When resolution stays `AMBIGUOUS`, the repr lists the candidates with their IDs:
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD: country/COD (score=0.94)
-#   Congo [Republic], CG: country/COG (score=0.93)
+#   Democratic Republic of the Congo, CD: country/COD (score=0.94)
+#   Republic of the Congo, CG: country/COG (score=0.93)
 # Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 
@@ -223,7 +223,7 @@ If you know which one you mean, pass its ID to `entity()`. If you know something
 
 ```python
 rk.entity("country/COG").name
-# 'Congo [Republic]'
+# 'Republic of the Congo'
 rk.resolve("Congo", context={"country": "CG"}).entity_id
 # 'country/COG'
 ```

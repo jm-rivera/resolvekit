@@ -8,6 +8,10 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** Seven countries have their current name as `name`, in `to="name"`, `canonical_name` and suggestions: North Macedonia (was "Macedonia [FYROM]"), Democratic Republic of the Congo ("Congo [DRC]"), Republic of the Congo ("Congo [Republic]"), Türkiye ("Turkey"), Czechia ("Czech Republic"), Cabo Verde ("Cape Verde") and Timor-Leste ("East Timor"). The old names still match, and what each text resolves to does not change.
+
+**Fixed.** `bulk()` and `group_of()` raise `ValueError` if the values and a column in `context=` or `as_of=` are pandas `Series` with different indexes. They used to pair the rows by position without a warning, so a sorted or filtered column gave rows the context of others. Pass the column as `.to_numpy()` to pair by position.
+
 **Changed behaviour.** The warning of `bulk(to=)` counts the rows that were read as a code, such as "IT" as Italy in a column that also holds names, and numbers, such as 12 as Algeria. Pass `from_system=` if the column holds codes.
 
 **Changed.** `bulk()` and `parse_bulk()` take the column as their first argument, as in `rk.bulk(df["country"], to="iso3")`. This includes `rk.to(...).bulk()` and the methods of `Resolver`. `values=` still works.
@@ -15,6 +19,14 @@
 **Changed.** The pandas and Polars accessors need no import of their own in most programs. `import resolvekit` adds `.resolvekit` if pandas or Polars is already imported. `import resolvekit.pandas` and `import resolvekit.polars` still add it whatever the order. A Polars Series now has the accessor too. `resolve()` takes the output as its first argument, as in `df["country"].resolvekit.resolve("iso3")`, and `resolver=` for a resolver other than the default one. Without an output, `resolve()` on a Series returns a `BulkResult`.
 
 **Removed.** `bulk()` of the pandas accessor. `resolve()` takes the same arguments, and the error says so.
+
+**Fixed.** `ResolutionResult.to_dict()` gives only JSON values, with dates as ISO 8601 text. `json.dumps()` used to raise a `TypeError` for entities with a date, such as South Sudan.
+
+**Fixed.** A text with half of a surrogate pair, which JSON escapes and undecoded bytes can produce, is read with U+FFFD in its place. It used to raise a `ValidationError`, so one such value stopped `bulk()`. This covers names of groups and entities too, as in `group()`, `related()` and `within()`.
+
+**Fixed.** `BulkResult.unnest()` has its five columns for an empty dataframe column too, and `BulkResult.failures` keeps the index of a pandas column, so failed rows can be joined back to the frame. Its `values` used to be a list for every input.
+
+**Changed behaviour.** `from_records()` and `augment()` raise `ValueError` for a CSV file with a quotation mark that is out of place or never closed, and for one with two columns of the same name. The records after an open quotation mark used to be lost, and the last column of a name used to win. Spaces around an ID are left out, so `"F1 "` repeats the ID `"F1"`.
 
 **Removed.** `resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared`. An import from them raises an `ImportError` that names the public modules. The code is in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, which can change in any release. [Stability](docs/reference/stability.md) lists what is stable, provisional and private.
 
@@ -49,6 +61,8 @@
 **Changed behaviour.** With a backend of your own whose `available_packs` is empty, `domain=` raises `UnknownDomainError` in every call, as it did in `names()`. `resolve()` and `bulk()` used to ignore it, and `parse()` and `snap()` returned nothing.
 
 **Fixed.** The entity types of your own datapack are read from its records, also when its module ID is that of one of resolvekit's modules, such as `geo.countries`. `context={"entity_types": ["geo.city"]}` used to warn that no loaded module has the type when such a datapack had it, and `available_entity_types()` returned the types of resolvekit's module.
+
+**Fixed.** `snap()` no longer returns a candidate that the text does not resemble. With a list of countries, `"Insulin"` gave the Cook Islands, `"RSG"` Singapore and `"doing"` the Dominican Republic, and each now gives `None`. `max_distance=1.0` still accepts such matches. `snap()` finds names whose last word is cut short, such as `"Central African Rep."` and `"Cayman Is."`, as `resolve()` does. Of several inexact candidates with the same score it takes the one whose words are closest, and gives `None` when they are equally close. The answer could depend on the order of the data.
 
 **Fixed.** `suggest()` raises `UnknownDomainError` for a domain that is not loaded, as `resolve()` does, and `ValueError` for an unknown `fuzzy`, also for an empty prefix. `suggest("Fr", domain="goe")` used to return an empty list, a list such as `["geo", "goe"]` gave the results of the loaded domain, and `fuzzy="alway"` used to act as `"never"`. `diagnostics.inspect()` with an unknown domain used to give a report without matches, and `diagnostics.search()` with an empty text used to give an empty list. Both raise `UnknownDomainError`. `rk.to("iso3").snap()` checks `domain`, `context` and `timeout` for an empty list of candidates, and raises `ResolverClosedError` when the resolver is closed, as `snap()` does.
 

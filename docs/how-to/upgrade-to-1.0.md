@@ -51,6 +51,7 @@ for name, old in before.items():
 | An OECD donor code, such as "1012" | The donor | No match, or a country with the same code. Pass `from_system="oecd:provider"` |
 | A company with another legal form, such as "Danone Ltd" | No match | Usually the company |
 | A misspelt name | `match_tier` is `exact_name` or `fts` | `match_tier` is `fuzzy`, and the score is usually lower |
+| `to="name"` for seven countries, such as "Macedonia [FYROM]", "Congo [DRC]" and "Turkey" | That name | "North Macedonia", "Democratic Republic of the Congo", "Republic of the Congo", "Türkiye", "Czechia", "Cabo Verde" and "Timor-Leste". The old names still match. To join with files that hold them, use a code such as `to="iso3"` |
 | `context={"country": "RU"}` with "Russia" | No match | `country/RUS` |
 | `resolver.within("EU", entity_type="geo.country")` | An empty list | The 27 member states |
 | `resolver.within("Europe", entity_type="geo.country")` | 59 places, with former countries and overseas territories | 52 places that exist today. Pass `as_of=` for a past date |
@@ -73,7 +74,7 @@ rk.download("geo.cities")
 resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 ```
 
-`bulk(to=...)` still gives `None` for a row without a value, and now also warns once. The warning counts those rows and lists the spelling corrections. To accept a cause without the warning, set its policy to `"null"`, for example `on_no_match="null"`.
+`bulk(to=...)` still gives `None` for a row without a value, and now also warns once. The warning counts those rows and lists the spelling corrections and the texts read as codes. To accept a cause without the warning, set its policy to `"null"`, for example `on_no_match="null"`.
 
 `BulkResult.unnest()` keeps the index of a pandas Series. It used to number the rows from 0.
 
@@ -144,6 +145,8 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - Two records with the same ID raise `RecordsError`. Put the aliases of one entity in a list, in one record.
 - A list, a dict, bytes or an infinite number in an ID, name, code or type column raises `RecordsError`. So does a dict, bytes or an infinite number in an alias column. Convert the value to text, or leave the column out.
 - A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds a comma.
+- A CSV file with a quotation mark that is out of place or never closed raises `ValueError`, and so does one with two columns of the same name. Write a quotation mark inside a value twice, and rename the column.
+- Spaces around an ID are left out, so `"F1"` and `"F1 "` are the same ID.
 - A column named in `attrs`, `add_attrs` or `add_aliases` must be in the data.
 - A code or attribute cannot have the name of a built-in output, such as `name` or `aliases`, and a code cannot be called `numeric`. Rename it, for example with `codes={"my_name": "name"}`. An attribute also cannot have the name of a code that is read from another column.
 

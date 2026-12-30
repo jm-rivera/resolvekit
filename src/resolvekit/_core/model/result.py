@@ -594,8 +594,8 @@ class ResolutionResult(BaseModel):
         return entity.flag if entity is not None else None
 
     def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-serializable dict (delegates to ``model_dump()``)."""
-        return self.model_dump()
+        """Return a dict of JSON values, with dates as ISO 8601 text."""
+        return self.model_dump(mode="json")
 
     def to_json(self, *, indent: int | None = None) -> str:
         """Return a JSON string representation.

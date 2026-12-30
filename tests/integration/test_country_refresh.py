@@ -27,6 +27,19 @@ def geo() -> Iterator[Resolver]:
         yield resolver
 
 
+def test_countries_have_their_current_names(geo: Resolver) -> None:
+    current = {
+        "Congo [DRC]": "Democratic Republic of the Congo",
+        "Congo [Republic]": "Republic of the Congo",
+        "Cape Verde": "Cabo Verde",
+        "Czech Republic": "Czechia",
+        "Macedonia [FYROM]": "North Macedonia",
+        "East Timor": "Timor-Leste",
+        "Turkey": "Türkiye",
+    }
+    assert geo.bulk(list(current), to="name") == list(current.values())
+
+
 def test_current_iso_codes_round_trip(geo: Resolver) -> None:
     pycountry = pytest.importorskip("pycountry")
     for country in pycountry.countries:

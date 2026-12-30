@@ -40,6 +40,13 @@ _DEFAULT_MAX_DISTANCE = 0.5
 # to "amber trail 74".
 _MIN_NAME_SIMILARITY = 0.75
 
+# "USSA" is one letter from "USA". Text of three letters is as close to codes that
+# it has nothing to do with: "RSG" is 0.8 similar to "rs".
+_MIN_SIMILAR_LETTERS = 4
+
+# resolve() needs the same score. "Insulin" leads to "Cookinseln" with 0.53.
+_MIN_CORRECTED_LEAD_SCORE = 0.7
+
 
 def _entity_for_hit(
     resolver: Resolver, entity_id: str, pack_id: str | None
@@ -99,6 +106,8 @@ def _is_similar(query_norm: str, names: set[str]) -> bool:
     """Return whether any of *names* is close to the whole query."""
     from rapidfuzz import fuzz, process, utils
 
+    if sum(map(str.isalpha, query_norm)) < _MIN_SIMILAR_LETTERS:
+        return False
     return (
         process.extractOne(
             query_norm,
@@ -217,7 +226,7 @@ def _is_plausible(
     Score reflects rank among the candidates, so a lone candidate scores
     well on one shared word. A query equal to one of the hit's own names passes.
     Any other must not name another entity exactly, and must resemble the hit's
-    name or lead to it in an ordinary search.
+    name or lead to it in an ordinary search, with a fair score if it is misspelt.
     """
     from resolvekit._core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
 
@@ -232,9 +241,57 @@ def _is_plausible(
         return False
     same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
     preview = same_pack[:MAX_CANDIDATES_PER_PACK]
-    return any(other.entity_id == hit.entity_id for other in preview) or _is_similar(
-        query_norm, names
+    return any(
+        other.entity_id == hit.entity_id
+        and (
+            not other.is_spelling_correction
+            or (other.score or 0.0) >= _MIN_CORRECTED_LEAD_SCORE
+        )
+        for other in preview
+    ) or _is_similar(query_norm, names)
+
+
+def _word_similarity(query_norm: str, names: set[str]) -> float:
+    """Add up how close each word of the query is to a word of the best name."""
+    from rapidfuzz import fuzz
+
+    return max(
+        (
+            sum(
+                max(fuzz.ratio(word, other) for other in name.split())
+                for word in query_norm.split()
+            )
+            for name in names
+            if name.split()
+        ),
+        default=0.0,
     )
+
+
+def _closest_of_equals(
+    resolver: Resolver,
+    query: str,
+    best: CandidateSummary,
+    ranked: list[CandidateSummary],
+) -> CandidateSummary | None:
+    """Return the closest name among the inexact hits that score as *best* does.
+
+    Hits with equal scores come in the order of the catalogue. Returns None if two
+    names are equally close.
+    """
+    equals = {
+        hit.entity_id: hit
+        for hit in reversed(ranked)
+        if hit.match_tier is best.match_tier and hit.score == best.score
+    }
+    if is_exact(best) or len(equals) < 2:
+        return best
+    similarity = {
+        entity_id: _word_similarity(*_query_and_names(resolver, query, hit))
+        for entity_id, hit in equals.items()
+    }
+    closest, second = sorted(similarity, key=similarity.__getitem__, reverse=True)[:2]
+    return None if similarity[closest] == similarity[second] else equals[closest]
 
 
 def _snap_dispatch(
@@ -335,7 +392,7 @@ def _snap_dispatch(
                 candidates=candidate_set,
             ):
                 continue
-        best = hit
+        best = _closest_of_equals(resolver, query, hit, ranked)
         break
 
     if best is None:

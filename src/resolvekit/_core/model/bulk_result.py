@@ -49,6 +49,15 @@ if TYPE_CHECKING:
 # A text, and the cells that say what the call gave beside it.
 type _Question = tuple[str, frozenset[tuple[str, str]]]
 
+# The columns of unnest(), with the type of their values.
+_UNNESTED = {
+    "status": str,
+    "entity_id": str,
+    "score": float,
+    "pack_id": str,
+    "query_text": str,
+}
+
 _CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score|conf)")
 
 
@@ -306,18 +315,26 @@ class BulkResult:
         """Sub-result containing only non-RESOLVED rows.
 
         Returns a new ``BulkResult`` filtered to rows where status is not
-        ``RESOLVED``.  ``values`` is a plain ``list`` in the returned instance.
+        ``RESOLVED``.  ``values`` keeps the rows of a pandas or Polars series, with
+        their index, and is a list for other input.
         """
-        values = self.to_list()
         failed = [
             i
             for i, r in enumerate(self.source)
             if r.status != ResolutionStatus.RESOLVED
         ]
+        kind: Literal["pandas", "polars", "list"] = "list"
+        if self.kind == "pandas":
+            kind, values = self.kind, self.values.iloc[failed]
+        elif self.kind == "polars":
+            kind, values = self.kind, self.values.gather(failed)
+        else:
+            every = self.to_list()
+            values = [every[i] for i in failed]
         return BulkResult(
-            values=[values[i] for i in failed],
+            values=values,
             source=[self.source[i] for i in failed],
-            kind="list",
+            kind=kind,
             _resolver=self._resolver,
         )
 
@@ -382,7 +399,9 @@ class BulkResult:
                     "unnest() with kind='pandas' requires pandas. "
                     "Install with: pip install 'resolvekit[pandas]'"
                 ) from exc
-            return pd.DataFrame(records, index=self.values.index)
+            return pd.DataFrame(
+                records, index=self.values.index, columns=list(_UNNESTED)
+            )
         if self.kind == "polars":
             try:
                 import polars as pl
@@ -391,7 +410,11 @@ class BulkResult:
                     "unnest() with kind='polars' requires polars. "
                     "Install with: pip install 'resolvekit[polars]'"
                 ) from exc
-            return pl.DataFrame(records)
+            schema = {
+                name: pl.Float64 if kind is float else pl.String
+                for name, kind in _UNNESTED.items()
+            }
+            return pl.DataFrame(records, schema=schema)
         return records
 
     def _questions(self) -> Iterator[tuple[_Question, ResolutionResult]]:

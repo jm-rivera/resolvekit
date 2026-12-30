@@ -239,7 +239,7 @@ df["city_id"] = (
 )
 ```
 
-Any column-like value works for a context value: a pandas `Series`, a polars `Series` or `Expr`, or a plain Python `list`. The column must be the same length as the input values.
+A context value can be a pandas `Series`, a polars `Series` or a NumPy array of the same length as the input values. A `list` is one value for every row. Rows are paired by position. If the values and the context are both pandas `Series` and their indexes differ, `bulk()` raises `ValueError`. Take both from the same frame, or pass the context column as `.to_numpy()` if the positions already match.
 
 **Deduplication still applies.** The work is deduplicated on unique `(text, context)` pairs, so a 50k-row frame with 4 distinct country codes and 200 city names costs roughly 200 unique lookups, not 50 000.
 
