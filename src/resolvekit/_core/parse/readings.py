@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 _WORDS = "|".join(short for short in ABBREVIATIONS if short[:2] not in {"am", "is"})
 _ABBREVIATION = re.compile(
     r"(?<!\b[A-Za-z]\.)(?<!\bU\.\s)(?<![^\W_]')(?<!\w)"
-    rf"(?:(?P<word>(?ai:{_WORDS})|I(?ai:sl?)|A(?ai:m(?:er)?))\."
+    rf"(?:(?P<word>(?ai:{_WORDS})|I(?ai:sl?)|(?!(?<=\d\s)AM\.)A(?ai:m(?:er)?))\."
     r"|(?P<point>[NSEW])(?=[^\S\n\t\r]+[^\W\d_]{2}))"
 )
 # The space after an abbreviation. It can break the line after a full stop.

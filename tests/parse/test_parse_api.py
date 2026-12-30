@@ -217,6 +217,7 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
         ("Eq. Guinea, S. Sudan", {"Eq. Guinea": "GNQ", "S. Sudan": "SSD"}),
         ("Equat. Guinea, Am. Samoa", {"Equat. Guinea": "GNQ", "Am. Samoa": "ASM"}),
         ("It opens at 9 am. Samoa won", {"Samoa": "WSM"}),
+        ("It opens at 9 AM. Samoa won", {"Samoa": "WSM"}),
         ("Papua N. Guinea quake", {"Papua N. Guinea": "PNG"}),
         (
             "in Guinea Bissau, South-Sudan",
