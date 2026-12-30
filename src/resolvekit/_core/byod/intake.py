@@ -170,7 +170,7 @@ def _cell_text(column: str, value: object) -> str | None:
     A dataframe column of whole numbers becomes floats once a value is missing, so
     ``250.0`` reads as ``"250"``. Returns None for a null scalar.
     """
-    if isinstance(value, str):
+    if isinstance(value, str) or type(value) is int:
         return str(value)
     scalar = _from_numpy(value)
     if isinstance(scalar, (bool, date, time, UUID)):
@@ -841,11 +841,13 @@ class RecordSchema:
             if type(val) is str and val.strip():
                 aliases.append(val)
                 continue
-            aliases.extend(
-                text
-                for value in self._values(row, col)
-                if (text := _cell_text(col, value)) is not None
-            )
+            for value in _cell_values(val):
+                if type(value) is str and value.strip():
+                    aliases.append(value)
+                elif not is_missing_record_value(value) and (
+                    (alias := _cell_text(col, value)) is not None
+                ):
+                    aliases.append(alias)
 
         # codes
         codes: dict[str, str] = {}
