@@ -3,6 +3,7 @@
 A type that no loaded module has warns in every argument that takes types.
 """
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -1010,19 +1011,20 @@ class TestUnmatchableContext:
         }
         assert named - known == set()
 
-    def test_type_with_a_loaded_compatible_type_is_silent(self, tmp_path) -> None:
-        # The filter accepts admin areas for "geo.city".
+    # The filter accepts admin areas for "geo.city".
+    @pytest.mark.parametrize("kind", ["geo.city", "geo.admin1"])
+    def test_types_of_your_own_datapack_are_those_of_its_records(
+        self, tmp_path, kind
+    ) -> None:
         pack = _build_country_datapack(tmp_path)
-        metadata = pack / "metadata.json"
-        metadata.write_text(
-            metadata.read_text().replace('"geo.countries"', '"geo.admin1"')
-        )
+        assert '"geo.countries"' in (pack / "metadata.json").read_text()
+        with contextlib.closing(sqlite3.connect(pack / "entities.sqlite")) as db, db:
+            db.execute("UPDATE entities SET entity_type = ?", [kind])
         context = {"entity_types": {"geo.city"}}
-        with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as admin1:
-            assert admin1.available_entity_types() == {"geo.admin1"}
+        with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as own:
+            assert own.available_entity_types() == {kind}
             assert (
-                _context_warnings(lambda: admin1.resolve("France", context=context))
-                == []
+                _context_warnings(lambda: own.resolve("France", context=context)) == []
             )
 
     @pytest.mark.parametrize(

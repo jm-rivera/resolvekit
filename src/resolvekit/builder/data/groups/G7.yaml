@@ -15,7 +15,7 @@ groups:
 - id: groups/G7
   name: Group of Seven
   names: [G7 countries]
-  entities: [GroupOf7, undata-geo/G00500380]
+  entities: [GroupOf7]
   members:
   - {iso3: CAN, from: 1976-06-27}
   - {iso3: DEU, from: 1975-11-15}

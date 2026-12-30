@@ -58,6 +58,14 @@ class TestCustomFuzzyRetrieval:
                 f"Query {q!r} should not resolve to a real entity; got {r}"
             )
 
+    def test_explain_says_that_a_short_text_was_skipped(
+        self, resolver: Resolver
+    ) -> None:
+        events = resolver.resolve("a").explain(verbosity="full").trace_events
+        reasons = {event["source"]: event["data"].get("reason") for event in events}
+        assert reasons["custom_fts"] == "short_input"
+        assert reasons["custom_fuzzy_retrieval"] == "short_input"
+
     def test_code_only_not_displaced(self, resolver: Resolver) -> None:
         """'AWT' resolves by exact code at 0.9 or more, above the 0.89 FUZZY cap.
 

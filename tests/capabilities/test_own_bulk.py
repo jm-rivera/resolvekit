@@ -146,6 +146,8 @@ def test_domain_restricts_the_answers():
         assert ids(resolver.bulk(values=["zzqx"], domain="geo")) == ["country/KEN"]
         [row] = resolver.bulk(values=["zzqx"], domain="org").source
         assert row.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        [rule] = row.explain().applied_rules
+        assert "The filter domain " in rule
 
 
 def test_a_failed_batch_fails_only_its_own_rows():

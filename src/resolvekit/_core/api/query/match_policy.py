@@ -401,11 +401,11 @@ def warn_unknown_types(
     allow_prefix: bool,
     catalogue: Callable[[], Mapping[str, str]],
 ) -> None:
-    """Warn about types that no loaded module has.
+    """Warn about entity types or relation types that no loaded module has.
 
     Args:
-        kinds: The entity types the caller passed.
-        available: The entity types of the loaded modules.
+        kinds: The types the caller passed.
+        available: The types in the loaded modules.
         argument: The argument to name in the warning.
         allow_prefix: Whether a type such as ``"org"`` covers its subtypes.
         catalogue: Returns a module ID for each type in the catalogue. Called

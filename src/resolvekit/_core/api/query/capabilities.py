@@ -42,8 +42,13 @@ from resolvekit._core.engine.tier_utils import EXACT_TIERS, build_candidate_summ
 from resolvekit._core.errors import UnknownCodeSystemError
 from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain.events import EventType, TraceEvent
-from resolvekit._core.explain.helpers import emit_pipeline_error, trace_enabled
-from resolvekit._core.explain.sink import NullTraceSink
+from resolvekit._core.explain.helpers import (
+    emit_constraint_applied,
+    emit_pipeline_error,
+    filter_rules,
+    trace_enabled,
+)
+from resolvekit._core.explain.sink import MemoryTraceSink, NullTraceSink
 from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.model import (
     Candidate as FoundCandidate,
@@ -994,6 +999,7 @@ class CapabilityStep:
         wide, filters = (
             (scope, context) if mention is None else (mention.domains, mention.context)
         )
+        requested = wide
         open_scope = answers.open_domains(scope)
         some_rejected, all_rejected = open_scope != scope, not open_scope
         if mention is not None and all_rejected:
@@ -1013,7 +1019,8 @@ class CapabilityStep:
             return owner
 
         hits: list[CapabilityHit] = []
-        unknown = filtered = False
+        unknown = False
+        excluded: list[tuple[Answer, list[tuple[str, str]]]] = []
         for answer in answers.answers:
             # An overriding rejection leaves nothing to say about its domains.
             overruled = frozenset() if answer.overrides else answers.overruled
@@ -1053,8 +1060,8 @@ class CapabilityStep:
                     prefer=prefer,
                     deadline=deadline,
                 )
-                if found or anywhere(domains):
-                    filtered = True
+                if known := found or anywhere(domains):
+                    excluded.append((answer, known))
                 elif not anywhere(overruled):
                     unknown = True
         if answers.overriding and hits:
@@ -1073,7 +1080,7 @@ class CapabilityStep:
                 else StoredText(),
                 hits=tuple(hits),
                 unknown=unknown,
-                filtered=filtered,
+                filtered=bool(excluded),
                 rejected_domains=answers.rejected_domains,
                 some_rejected=some_rejected,
                 all_rejected=all_rejected,
@@ -1085,9 +1092,40 @@ class CapabilityStep:
         result = settled.result
         if result.is_resolved and result.reasons in _CAPABILITY_REASONS:
             result._applied_rules = chosen.get(result.entity_id, ())
+        elif excluded and ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
+            rules = [
+                rule
+                for answer, known in excluded
+                for rule in self._filter_rules(
+                    answer, known, query, filters, requested=requested
+                )
+            ]
+            result = result.model_copy()
+            result._applied_rules = tuple(
+                dict.fromkeys((*result._applied_rules, *rules))
+            )
+            settled.result = result
         if trace_enabled(trace):
             trace.emit(_trace_event(answers, settled.result))
         return settled
+
+    def _filter_rules(
+        self,
+        answer: Answer,
+        known: list[tuple[str, str]],
+        query: Query,
+        context: ResolutionContext,
+        *,
+        requested: frozenset[str],
+    ) -> list[str]:
+        """Name the filters of the call that exclude the entity of *answer*."""
+        trace = MemoryTraceSink()
+        kept = self._runner.retain_in_scope(query, context, known, trace=trace)
+        if outside := [hit for hit in kept if hit[0] not in requested]:
+            emit_constraint_applied(trace, "domain", filtered=len(outside))
+        return filter_rules(
+            trace.get_events(), removed=f'the answer of "{answer.capability}"'
+        )
 
     def _prefer(
         self,

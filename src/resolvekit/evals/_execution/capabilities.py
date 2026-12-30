@@ -19,7 +19,7 @@ from resolvekit._core.api.query.capabilities import (
     Reply,
     question_key,
 )
-from resolvekit._core.api.query.context import _normalize_domain, coerce_context
+from resolvekit._core.api.query.context import coerce_context
 from resolvekit._core.api.query.match_policy import MatchPolicy, match_policy_options
 from resolvekit._core.api.query.mentions import ResolverMentionCapabilities
 from resolvekit._core.api.query.operation import Operation
@@ -253,13 +253,13 @@ def _ask_about_mentions(
             if isinstance(case, ParseCase):
                 text, domain = case.input, case._call_domain
                 assert isinstance(text, str)
-                resolver._validate_parse_domain(domain)
+                domains = resolver._resolve_flow.check_options(domain, None)
                 scope = ParseScope(
                     target_packs(domain, resolver),
                     coerce_context(
                         case.context,
                         resolver=resolver,
-                        domains=_normalize_domain(domain),
+                        domains=domains,
                         deadline=math.inf,
                     ),
                     case.min_score,

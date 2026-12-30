@@ -14,7 +14,7 @@ from resolvekit._core.model import (
     MatchTier,
 )
 from resolvekit._core.store import EntityStore
-from resolvekit._packs.geo.sources._short_input import short_input_blocked
+from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import wikidata_lookup_values
 from resolvekit._shared.sources import (
     evidence_from_code_hits,
@@ -158,14 +158,7 @@ class GeoExactCodeSource(CandidateSource):
         norm_text = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        if short_input_blocked(raw_text, norm_text, ctx.context):
-            emit_candidate_evidence(
-                ctx.trace,
-                self.name,
-                (),
-                query=norm_text,
-                reason="short_input",
-            )
+        if stops_source(ctx, self.name):
             return evidence
 
         spec, hits = find_code_owners(raw_text, norm_text, ctx.store)

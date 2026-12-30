@@ -79,7 +79,7 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         (
             "geo",
             "Organisation for Economic Co-operation and Development Ltd",
-            "undata-geo/G00406000",
+            "groups/OECD",
         ),
     ],
 )

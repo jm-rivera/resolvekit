@@ -201,14 +201,11 @@ class TestApplyToPivotFallback:
         assert result[3] is entities[3]
         assert calls == [("other", [shared_id]), ("geo", [shared_id, missing_id])]
 
-    @pytest.mark.parametrize("seam_error", [ValueError, AttributeError])
-    def test_missing_pack_falls_back_to_unqualified_lookup(
-        self, seam_error: type[Exception]
-    ) -> None:
+    def test_missing_pack_falls_back_to_unqualified_lookup(self) -> None:
         class _UnavailableRunner(_MockRunner):
             def store_for_domain(self, domain: str) -> Any:
                 assert domain == ""
-                raise seam_error
+                raise ValueError
 
         entity = _make_entity()
         runner = _UnavailableRunner(entities={entity.entity_id: entity})
@@ -217,6 +214,21 @@ class TestApplyToPivotFallback:
         )
 
         assert result[0].output == "USA"
+
+    @pytest.mark.parametrize("error", [ValueError, AttributeError])
+    def test_an_error_of_the_store_is_raised(self, error: type[Exception]) -> None:
+        class _FailingStore:
+            def bulk_get_entities(self, entity_ids: list[str]) -> Any:
+                raise error
+
+        class _FailingRunner(_MockRunner):
+            def store_for_domain(self, domain: str) -> _FailingStore:
+                return _FailingStore()
+
+        entity = _make_entity()
+        runner = _FailingRunner(entities={entity.entity_id: entity})
+        with pytest.raises(error):
+            apply_to_pivot([_make_parsed_entity()], _ISO3, runner=runner)
 
     def test_to_none_returns_unchanged(self) -> None:
         runner = _MockRunner()

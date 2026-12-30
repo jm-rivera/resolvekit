@@ -42,6 +42,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.util.normalization import without_accents
 from resolvekit._shared.sources.short_input import (
+    emit_short_input,
     is_degenerate_token,
     is_punctuation_noise,
     is_single_letter,
@@ -184,14 +185,13 @@ class FuzzyRetrievalBruteSource(CandidateSource):
 
         query_norm = ctx.text_norm
 
-        if len(query_norm) < _MIN_QUERY_LENGTH:
-            return []
-
         if (
-            is_degenerate_token(query_norm)
+            len(query_norm) < _MIN_QUERY_LENGTH
+            or is_degenerate_token(query_norm)
             or is_single_letter(query_norm)
             or is_punctuation_noise(query_norm)
         ):
+            emit_short_input(ctx, self.name)
             return []
 
         # Scope the input to RapidFuzz before its row limit. Do not retain a

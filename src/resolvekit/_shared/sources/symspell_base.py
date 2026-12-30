@@ -48,6 +48,7 @@ from resolvekit._shared.sources._symspell_cache import (
     read_authenticated_cache,
     write_authenticated_cache,
 )
+from resolvekit._shared.sources.short_input import emit_short_input
 
 logger = logging.getLogger(__name__)
 
@@ -770,6 +771,7 @@ class SymSpellSource(CandidateSource):
         text_norm = ctx.text_norm
 
         if len(text_norm) < self._min_query_length:
+            emit_short_input(ctx, self.name)
             return []
 
         deadline = ctx.deadline

@@ -15,7 +15,6 @@ groups:
 - id: groups/G20
   name: Group of Twenty
   names: [G20 countries]
-  entities: [undata-geo/G00500390]
   members:
   - {iso3: ARG, from: 1999-09-26}
   - {iso3: AUS, from: 1999-09-26}

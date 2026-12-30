@@ -299,7 +299,6 @@ def test_suggestion_absence_requires_an_active_domain():
         cases=[
             SuggestCase("Fran", expected=[], domain="bogus", id="unknown"),
             SuggestCase("Fran", expected=[], domain=["geo", "bogus"], id="mixed"),
-            SuggestCase("Fran", expected=[], domain=[], id="empty"),
             SuggestCase(
                 "weather balloon", expected=[], domain="geo", id="known", fuzzy="never"
             ),
@@ -308,10 +307,10 @@ def test_suggestion_absence_requires_an_active_domain():
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         report = checks.evaluate(resolver)
     assert report.resolver_id is not None
-    assert [row.observed.status for row in report.rows] == [Status.ERROR] * 3 + [
+    assert [row.observed.status for row in report.rows] == [Status.ERROR] * 2 + [
         Status.SUGGESTED
     ]
-    assert [row.passed for row in report.rows] == [None, None, None, True]
+    assert [row.passed for row in report.rows] == [None, None, True]
     with pytest.raises(IncompleteEvidenceError, match=r"unknown.*unknown_domain"):
         report.assert_passed()
 

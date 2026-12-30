@@ -169,7 +169,7 @@ Three verbosity levels exist:
 |-------|-----------------|
 | `"minimal"` | The decision: query, status, entity ID, score, reasons, capability answers, applied rules, primary source, pack, match tier |
 | `"standard"` (default) | + source contributions, constraints, key features, why the name matched, alternatives |
-| `"full"` | + raw trace events, per-stage timing |
+| `"full"` | + raw trace events, the time taken to generate candidates and in total |
 
 `as_text()` is for terminals and logs. `as_markdown()` and `as_json()` return the same data in other formats.
 

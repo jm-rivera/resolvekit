@@ -14,7 +14,6 @@ note: Austria, Finland and Sweden were parties as EFTA States from 1 January 199
 groups:
 - id: groups/EEA
   name: European Economic Area
-  entities: [undata-geo/G00500280]
   members:
   - {iso3: AUT, from: 1994-01-01}
   - {iso3: BEL, from: 1994-01-01}

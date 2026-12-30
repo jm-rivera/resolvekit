@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,9 @@ def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Return a valid manifest entry, and point the script at its pack."""
     sqlite_path = tmp_path / "geo" / "countries" / "store.sqlite"
     sqlite_path.parent.mkdir(parents=True)
-    sqlite3.connect(sqlite_path).close()
+    with closing(sqlite3.connect(sqlite_path)) as db, db:
+        db.execute("CREATE TABLE entities(attrs_json TEXT)")
+        db.execute("""INSERT INTO entities VALUES (NULL), ('{"lat": 1.5}')""")
 
     monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
@@ -115,6 +118,17 @@ def test_run_fails_for_a_bad_entry(
 ) -> None:
     _write_manifest(entry | change)
     assert _exit_code() == 1
+
+
+def test_run_fails_for_attributes_with_nan(
+    entry: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    sqlite_path = mod.DATA_ROOT / "geo" / "countries" / "store.sqlite"
+    with closing(sqlite3.connect(sqlite_path)) as db, db:
+        db.execute("""INSERT INTO entities VALUES ('{"lat": NaN}')""")
+    _write_manifest(entry | {"checksums": {"sqlite": sha256_file(sqlite_path)}})
+    assert _exit_code() == 1
+    assert "attrs_json" in capsys.readouterr().err
 
 
 def test_run_fails_when_a_catalogue_module_is_missing(
