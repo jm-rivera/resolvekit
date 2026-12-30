@@ -34,7 +34,7 @@ import resolvekit as rk
 
 country = ["France", "Congo", "Congo", "Frnace", "Atlantis", "France"]
 
-result = rk.bulk(values=country)
+result = rk.bulk(country)
 result.summary()
 # ResolutionSummary(total=6, resolved=3, ambiguous=2, no_match=1, error=0)
 ```
@@ -82,7 +82,7 @@ from resolvekit.capabilities import Corrections
 corrections = Corrections.from_csv("review.csv")
 resolver = Resolver.auto(capabilities=[corrections])
 
-resolver.bulk(values=country, to="iso3")
+resolver.bulk(country, to="iso3")
 # ['FRA', 'COG', 'COG', 'FRA', None, 'FRA']
 ```
 
@@ -102,7 +102,7 @@ with rk.override(resolver):
 Write the undecided values of the next extract to the same file:
 
 ```python
-resolver.bulk(values=new_country_column).to_review("review.csv")
+resolver.bulk(new_country_column).to_review("review.csv")
 ```
 
 Rows with a choice, a note, or text in a column that you added stay, and new values are added below them. Rows that nobody filled in are replaced. A resolver reads the file when it opens, so open a new one after the file changes. If the path holds a CSV without the columns `value` and `chosen`, `to_review` raises `ValueError` and leaves the file as it is.
@@ -116,7 +116,7 @@ import pandas as pd
 
 agencies = Resolver.auto(domains=["org"])
 rows = agencies.bulk(
-    values=["Ministry of Health", "Ministry of Health"],
+    ["Ministry of Health", "Ministry of Health"],
     context={"country": pd.Series(["KE", "FR"])},
 )
 rows.to_review("agencies.csv")
@@ -175,7 +175,7 @@ corrections = Corrections({
 Resolve the column again without `to` and check the summary. No row should remain ambiguous:
 
 ```python
-resolver.bulk(values=country).summary().ambiguous   # 0
+resolver.bulk(country).summary().ambiguous   # 0
 ```
 
 ## Troubleshooting

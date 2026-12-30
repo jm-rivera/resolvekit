@@ -55,7 +55,7 @@ interpretation the same. If an earlier release converted a code-shaped column
 automatically, pass the column's known system explicitly:
 
 ```python
-rk.bulk(values=["us", "NA", "ca"], from_system="iso2", to="iso3")
+rk.bulk(["us", "NA", "ca"], from_system="iso2", to="iso3")
 # ["USA", "NAM", "CAN"]
 ```
 
@@ -70,9 +70,9 @@ is Brazil in ISO 3166 and Norway in the railway codes. Such a value is
 ambiguous, so name the system:
 
 ```python
-rk.bulk(values=[76, 840], to="iso3")
+rk.bulk([76, 840], to="iso3")
 # [None, "USA"]
-rk.bulk(values=[76, 840], from_system="iso_numeric", to="iso3")
+rk.bulk([76, 840], from_system="iso_numeric", to="iso3")
 # ["BRA", "USA"]
 ```
 
@@ -110,7 +110,7 @@ import pandas as pd
 import resolvekit as rk
 
 country_names = pd.Series(["Germany", "United States", "Cote dIvoire", "Brasil", "South Korea"])
-rk.bulk(values=country_names, to="iso3")
+rk.bulk(country_names, to="iso3")
 # 0    DEU
 # 1    USA
 # 2    CIV
@@ -123,7 +123,7 @@ Converting a column of ISO 2-letter codes:
 
 ```python
 iso2_codes = pd.Series(["US", "DE", "FR", "JP", "GB"])
-rk.bulk(values=iso2_codes, from_system="iso2", to="iso3")
+rk.bulk(iso2_codes, from_system="iso2", to="iso3")
 # 0    USA
 # 1    DEU
 # 2    FRA
@@ -139,13 +139,13 @@ them by cause. Use `fill_value` to write a string in these rows. Empty rows keep
 `None`:
 
 ```python
-rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
+rk.bulk(pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
 # 0     DEU
 # 1    None
 # 2     FRA
 # dtype: object
 
-rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3", fill_value="UNKNOWN")
+rk.bulk(pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3", fill_value="UNKNOWN")
 # 0        DEU
 # 1    UNKNOWN
 # 2        FRA
@@ -166,7 +166,7 @@ For countries, the `dcid` has the form `country/<ISO3>`. Use `rk.bulk()` to
 create a join key column:
 
 ```python
-df["dcid"] = rk.bulk(values=df["country_name"], to="dcid")
+df["dcid"] = rk.bulk(df["country_name"], to="dcid")
 ```
 
 ## Convert OECD DAC codes (old ↔ new)
@@ -306,7 +306,7 @@ iso3.resolve("France")  # "FRA"
 
 import pandas as pd
 names = pd.Series(["Spain", "France", "Germany"])
-iso3.bulk(values=names)
+iso3.bulk(names)
 # 0    ESP
 # 1    FRA
 # 2    DEU
@@ -360,7 +360,7 @@ To get `None` for one value, use a view:
 ```python
 rk.resolve("Kosovo", to="numeric")                       # raises OutputMissingError
 rk.to("numeric", on_no_value="null").resolve("Kosovo")    # None
-rk.bulk(values=["Kosovo", "France"], to="numeric")       # [None, "250"], with a warning
+rk.bulk(["Kosovo", "France"], to="numeric")       # [None, "250"], with a warning
 ```
 
 !!! warning "Heads up"

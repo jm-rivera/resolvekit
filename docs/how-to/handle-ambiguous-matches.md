@@ -168,7 +168,7 @@ rk.resolve_id("OSCE", prefer_types=["org.institution"])
 # 'org/oecd:provider:978'
 
 rk.bulk(
-    values=["Global Environment Facility", "OSCE"],
+    ["Global Environment Facility", "OSCE"],
     to="oecd:provider",
     prefer_types=["org.institution"],
 )
@@ -208,7 +208,7 @@ import pandas as pd
 import resolvekit as rk
 
 countries = pd.Series(["United States", "Congo", "Germany"])
-iso3s = rk.bulk(values=countries, to="iso3")
+iso3s = rk.bulk(countries, to="iso3")
 # ResolvekitWarning: to='iso3' gives no value for these:
 #   1 row ambiguous: 'Congo' (country/COD or country/COG).
 # 0     USA
@@ -217,7 +217,7 @@ iso3s = rk.bulk(values=countries, to="iso3")
 # dtype: object
 
 # Find the rows that need attention
-detail = rk.bulk(values=countries).unnest()
+detail = rk.bulk(countries).unnest()
 print(countries[detail["status"] == "ambiguous"].to_list())
 # ['Congo']
 ```

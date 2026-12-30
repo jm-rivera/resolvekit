@@ -236,7 +236,7 @@ class Government(Capability):
 
 with Resolver.auto(domains=["geo"], capabilities=[Government()]) as resolver:
     rows = resolver.bulk(
-        values=["the government", "the government"],
+        ["the government", "the government"],
         context={"country": pd.Series(["KE", "GH"])},
     )
     print([row.entity_id for row in rows])  # ['country/KEN', 'country/GHA']

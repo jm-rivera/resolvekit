@@ -130,8 +130,8 @@ None
 
 ```python
 rk.bulk(
-    *,
     values: list | tuple | dict | pd.Series | pl.Series | np.ndarray,
+    *,
     to: str | list[str] | None = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
@@ -191,7 +191,7 @@ Each cause of a missing value has a policy. A column does not stop for one row u
 ```python
 >>> import pandas as pd
 >>> rk.bulk(
-...     values=pd.Series(["United States", "Brasil", "Cote dIvoire", "zzznotacountry"]),
+...     pd.Series(["United States", "Brasil", "Cote dIvoire", "zzznotacountry"]),
 ...     to="iso3",
 ... )
 0    USA
@@ -204,19 +204,16 @@ dtype: object
 **Example — list with a fill value**
 
 ```python
->>> rk.bulk(values=["Germany", "zzz"], to="iso3", fill_value="UNKNOWN")
+>>> rk.bulk(["Germany", "zzz"], to="iso3", fill_value="UNKNOWN")
 ['DEU', 'UNKNOWN']
 ```
 
 **Example — dict input (same keys back)**
 
 ```python
->>> rk.bulk(values={"hq": "France", "branch": "France", "other": "Germany"}, to="iso3")
+>>> rk.bulk({"hq": "France", "branch": "France", "other": "Germany"}, to="iso3")
 {'hq': 'FRA', 'branch': 'FRA', 'other': 'DEU'}
 ```
-
-!!! note
-    All parameters to `bulk()` are keyword-only. There is no positional `values` shortcut.
 
 ---
 
@@ -573,7 +570,7 @@ import resolvekit as rk
 iso3 = rk.to("iso3")
 iso3.resolve("France")          # → "FRA"
 iso3.resolve_id("France")       # → "country/FRA"  (entity ID, not pivoted)
-iso3.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
+iso3.bulk(["France", "Germany"])  # → ["FRA", "DEU"]
 ```
 
 ---
@@ -774,8 +771,8 @@ for e in result:
 
 ```python
 rk.parse_bulk(
-    *,
     values: list[str] | tuple | pd.Series | pl.Series,
+    *,
     to: str | list[str] | None = None,
     include_nil: bool = False,
     domain: str | list[str] | None = None,
@@ -812,7 +809,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 ```python
 import resolvekit as rk
 
-df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
+df = rk.parse_bulk(["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
 # ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'score', 'start', 'end', 'to']
 ```
@@ -1052,7 +1049,7 @@ from resolvekit import Resolver
 view = Resolver.auto().to("iso3")
 view.resolve("France")       # → "FRA"
 view.resolve_id("France")    # → "country/FRA"  (entity ID, never pivoted)
-view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
+view.bulk(["France", "Germany"])  # → ["FRA", "DEU"]
 ```
 
 **Methods**
@@ -1061,7 +1058,7 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 |---|---|---|
 | `.resolve(text, *, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Applies the bound spec. For a `ResolutionResult`, call `resolve()` on the resolver. |
 | `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value=None, on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape | Applies the bound spec to every row. `on_no_value=None` uses the policy of the view. |
+| `.bulk(values, *, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value=None, on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape | Applies the bound spec to every row. `on_no_value=None` uses the policy of the view. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None, timeout=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is the return type of `rk.to()` and `Resolver.to()`. For annotations, import it from `resolvekit.types`.
@@ -1139,11 +1136,11 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 ```python
 >>> from resolvekit.capabilities import Corrections
->>> result = rk.bulk(values=["France", "Congo", "Atlantis"])
+>>> result = rk.bulk(["France", "Congo", "Atlantis"])
 >>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no match)
 >>> # ... a human fills the `chosen` column ...
 >>> resolver = rk.Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
->>> resolver.bulk(values=["France", "Congo", "Atlantis"], to="iso3")
+>>> resolver.bulk(["France", "Congo", "Atlantis"], to="iso3")
 ['FRA', 'COG', None]
 ```
 
@@ -1157,7 +1154,7 @@ See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-
 
 ```python
 >>> import pandas as pd
->>> br = rk.bulk(values=pd.Series(["Germany", "France", "zzznotacountry"]), to=None)
+>>> br = rk.bulk(pd.Series(["Germany", "France", "zzznotacountry"]), to=None)
 >>> br
 <BulkResult total=3 resolved=2 no_match=1 ambiguous=0 error=0 kind='pandas'>
 >>> br.summary()
@@ -1410,7 +1407,7 @@ A row applies to a call that has at least its context. The exact text goes befor
 >>> from resolvekit.capabilities import Corrections, Reject
 >>> corrections = Corrections({"Congo": "country/COG", "Atlantis": Reject("not a place")})
 >>> resolver = rk.Resolver.auto(capabilities=[corrections])
->>> resolver.bulk(values=["Congo", "Atlantis", "France"], to="iso3")
+>>> resolver.bulk(["Congo", "Atlantis", "France"], to="iso3")
 ['COG', None, 'FRA']
 ```
 

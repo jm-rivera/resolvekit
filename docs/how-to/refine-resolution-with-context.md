@@ -57,10 +57,10 @@ A value that nothing loaded can match raises a `ResolvekitWarning`. The warning 
 ```python
 rk.resolve("...",     context={...})
 rk.resolve_id("...", context={...})
-rk.bulk(values=...,  context={...})
+rk.bulk(...,  context={...})
 rk.snap(query="...", context={...})
 rk.parse("...",      context={...})
-rk.parse_bulk(values=..., context={...})
+rk.parse_bulk(..., context={...})
 ```
 
 In `suggest()`, the context holds only hints for your own [rerankers](rerank-candidates.md). Narrow it with `domain=` or `entity_type=`.
@@ -94,7 +94,7 @@ rk.resolve("Sudan", context={"entity_types": {"geo.country"}})
 
 # Bulk with entity type filter
 rk.bulk(
-    values=["Germany", "France", "Japan"],
+    ["Germany", "France", "Japan"],
     context={"entity_types": {"geo.country"}},
     to="iso3",
 )

@@ -1,4 +1,4 @@
-"""``rk.bulk()`` forwards its arguments to ``Resolver.bulk``."""
+"""The module-level calls that take a column."""
 
 from __future__ import annotations
 
@@ -28,3 +28,11 @@ def test_module_bulk_does_not_raise_type_error() -> None:
     assert call_kwargs["fill_value"] == "?"
     # include_entity is not an option of Resolver.bulk().
     assert "include_entity" not in call_kwargs
+
+
+def test_the_column_is_the_first_argument() -> None:
+    import resolvekit as rk
+
+    assert rk.bulk(["Kenya"], to="iso3") == ["KEN"]
+    assert rk.to("iso3").bulk(["Kenya"]) == ["KEN"]
+    assert [m.entity_id for m in rk.parse_bulk(["In Kenya"])] == ["country/KEN"]

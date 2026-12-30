@@ -157,10 +157,10 @@ import resolvekit as rk
 from resolvekit import Resolver
 from resolvekit.capabilities import Corrections
 
-rk.bulk(values=["Congo", "France"]).to_review("review.csv")
+rk.bulk(["Congo", "France"]).to_review("review.csv")
 # Fill in the chosen column.
 resolver = Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
-resolver.bulk(values=["Congo", "France"], to="iso3")
+resolver.bulk(["Congo", "France"], to="iso3")
 ```
 
 | 0.1 | 1.0 |

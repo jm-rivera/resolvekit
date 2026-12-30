@@ -275,7 +275,7 @@ iso3 = r.to("iso3")
 
 iso3.resolve("France")           # → "FRA"
 iso3.resolve_id("France")        # → "country/FRA"  (entity ID, not pivoted)
-iso3.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
+iso3.bulk(["France", "Germany"])  # → ["FRA", "DEU"]
 iso3.snap(query="Tanzanya", candidates=["country/TZA", "country/ZMB"])  # → "TZA"
 ```
 
@@ -328,7 +328,7 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ---
 
-### `bulk(*, values, to=None, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value="warn", on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)`
+### `bulk(values, *, to=None, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value="warn", on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)`
 
 Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. Empty inputs, and texts that [`Corrections`](api.md#corrections) ignores, are never counted.
 
@@ -358,7 +358,7 @@ import pandas as pd
 
 # pd.Series(["DEU", "FRA", "NGA", None])
 r.bulk(
-    values=pd.Series(["Germany", "France", "Nigeria", "zzznotacountry"]),
+    pd.Series(["Germany", "France", "Nigeria", "zzznotacountry"]),
     to="iso3",
 )
 ```

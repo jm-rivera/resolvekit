@@ -146,7 +146,7 @@ In production, `include_nil=True` surfaces spans that matched a known entity but
 ```python
 import resolvekit as rk
 
-df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
+df = rk.parse_bulk(["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
 # ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'score', 'start', 'end', 'to', 'is_spelling_correction']
 ```
@@ -236,7 +236,7 @@ The longer name must be one that parsing searches for. A search limited to count
 ```python
 import resolvekit as rk
 
-result = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"], timeout=30)
+result = rk.parse_bulk(["Visited Kenya and Peru", "Meeting in Japan"], timeout=30)
 if result.timed_out:
     print("Incomplete: later rows may be missing")
 ```

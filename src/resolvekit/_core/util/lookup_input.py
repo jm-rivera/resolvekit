@@ -57,8 +57,8 @@ def coerce_lookup_input(value: object) -> str | None:
     if isinstance(value, (list, tuple)) and value:
         err = TypeError(
             f"expected one str or number, got a {type(value).__name__}; "
-            "rk.bulk(values=[...]) takes many values, each one a str or a number"
+            "rk.bulk([...]) takes many values, each one a str or a number"
         )
-        setattr(err, "hint", "rk.bulk(values=[...])")  # noqa: B010
+        setattr(err, "hint", "rk.bulk([...])")  # noqa: B010
         raise err
     raise TypeError(f"expected a str or a number; got {type(value).__name__!r}")

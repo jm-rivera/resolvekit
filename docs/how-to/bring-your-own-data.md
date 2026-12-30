@@ -240,7 +240,7 @@ as one without a code:
 ```python
 r = report.resolver
 r.resolve("Kenya", to="gdp_usd_bn")                      # 113.4
-r.bulk(values=["Kenya", "France"], to="gdp_usd_bn")      # [113.4, None]
+r.bulk(["Kenya", "France"], to="gdp_usd_bn")      # [113.4, None]
 ```
 
 A list in `to=` and views from `r.to()` return text, here `"113.4"`.
