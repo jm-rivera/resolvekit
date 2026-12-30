@@ -334,15 +334,11 @@ class ResolveFlow:
                 ref,
                 domain=normalized_domain,
                 context=context,
-                timeout=timeout,
                 from_system=from_system,
                 source=source,
             )
         if (id_only and result.is_resolved) or (
-            source is None
-            and normalized_domain is None
-            and context is None
-            and timeout is None
+            source is None and normalized_domain is None and context is None
         ):
             result._explainer = ref
             return result
@@ -350,7 +346,6 @@ class ResolveFlow:
             ref,
             domain=normalized_domain,
             context=context,
-            timeout=timeout,
             from_system=from_system,
             source=source,
         )
