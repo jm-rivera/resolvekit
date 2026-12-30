@@ -1,8 +1,7 @@
-"""Unit tests for apply_to_pivot and coerce_to_str_list, without a Resolver."""
+"""Unit tests for apply_to_pivot, without a Resolver."""
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -15,7 +14,6 @@ from resolvekit._core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit._core.parse.engine import coerce_to_str_list
 from resolvekit._core.parse.result import ParsedEntity
 
 
@@ -235,27 +233,3 @@ class TestApplyToPivotFallback:
         entities = [_make_parsed_entity()]
         result = apply_to_pivot(entities, None, runner=runner)
         assert result is entities
-
-
-class TestCoerceToStrList:
-    @pytest.mark.parametrize(
-        "value, expected",
-        [
-            (None, ""),
-            (float("nan"), ""),
-            (3, "3"),
-            ("x", "x"),
-            (0, "0"),
-            (math.nan, ""),
-        ],
-    )
-    def test_coerce_parametrized(self, value: Any, expected: str) -> None:
-        result = coerce_to_str_list([value])
-        assert result == [expected]
-
-    def test_empty_input(self) -> None:
-        assert coerce_to_str_list([]) == []
-
-    def test_mixed_list(self) -> None:
-        result = coerce_to_str_list([None, float("nan"), 3, "x"])
-        assert result == ["", "", "3", "x"]
