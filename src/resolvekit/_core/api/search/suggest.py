@@ -276,7 +276,8 @@ def _compute_highlight_ranges(
     Fuzzy matches have no reliable literal span, so they get an empty list.
     Other matches are located the way ``suggest_rank.name_match`` classifies
     them: case, accents and punctuation are ignored, and a word start is
-    preferred over the middle of a word.
+    preferred over the middle of a word. The middle counts only for a match there, since
+    a match at the start of an alias is not one in *display*.
 
     Returns Unicode **code-point** offsets (NOT UTF-16), end-exclusive,
     into *display*.  JS/browser callers must convert.
@@ -296,7 +297,7 @@ def _compute_highlight_ranges(
     text, offsets = match_text_with_offsets(display)
     # The leading space makes the padded index equal the index in ``text``.
     pos = f" {text}".find(f" {query_text}")
-    if pos == -1:
+    if pos == -1 and match_class == MatchClass.INFIX:
         pos = text.find(query_text)
     if pos == -1:
         return []

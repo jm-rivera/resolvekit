@@ -63,7 +63,7 @@ If you take out the candidate that was the answer, the text has no match. If you
 | Field | Holds |
 | --- | --- |
 | `question.text` | the text as typed |
-| `question.candidates` | what was found, best first |
+| `question.candidates` | what was found, with the candidates that may be the answer first |
 | `question.exact_matches` | the candidates that have the text as a full name |
 | `question.answer` | the candidate that is the answer so far, or None |
 | `question.context` | the filters and hints of the call or the row |

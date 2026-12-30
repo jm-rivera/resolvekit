@@ -56,7 +56,7 @@ Frnace,resolved,fuzzy,,country/FRA,France,0.9415,,,,,,,,
 Atlantis,no_match,,,org/oecd:agency:807:41,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Assessed Contributions",0.8500,org/oecd:agency:807:42,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Non-core",0.8500,country/FRO,Faroe Islands,0.7428,,
 ```
 
-`match_tier` says how a resolved value was matched, and its first candidate is the current match. A value with no match lists the closest names. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
+`match_tier` says how a resolved value was matched, and its first candidate is the current match. A value with no match lists the closest names. For an ambiguous value, candidates that cannot be the answer, such as one whose name holds more words than the text, come after the others whatever their score. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
 
 The file opens in Excel with its accents. Save it there as "CSV UTF-8". To read it with Python's `csv` module, use `encoding="utf-8-sig"`.
 

@@ -5,7 +5,8 @@ Supports three lookup modes (in precedence order):
 1. Code lookup, as in :meth:`Resolver.resolve` (when the call names a code system
    with ``from_system=``)
 2. Entity-ID direct lookup (when *text_or_id* contains a ``/``,
-   e.g. ``"country/USA"``)
+   e.g. ``"country/USA"``). If there is no such ID, only the exact name or code
+   of an entity counts.
 3. Free-text resolution (full pipeline) with entity fetch. If the text is
    ambiguous and is the ID of one candidate, that candidate is the answer.
 
@@ -28,6 +29,7 @@ from resolvekit._core.api.entities.ownership import (
     entity_owners,
 )
 from resolvekit._core.api.query.codes import select_ambiguous_candidate
+from resolvekit._core.engine.tier_utils import LITERAL_TIERS
 from resolvekit._core.errors import (
     EntityNotFoundError,
     _resolution_error,
@@ -60,8 +62,8 @@ def _entity_dispatch(
     if value is None:
         return None
 
-    # Entity-ID direct lookup: contains "/" like "country/USA". Codes can too.
-    if from_system is None and "/" in value:
+    looks_like_id = from_system is None and "/" in value
+    if looks_like_id:
         owners, failure = entity_owners(
             value, runner=resolver._runner, domains=pack_filter
         )
@@ -69,7 +71,8 @@ def _entity_dispatch(
             raise failure
         if len(owners) > 1:
             raise ambiguous_owners_error(owners)
-        return owners[0].record if owners else None
+        if owners:
+            return owners[0].record
 
     # Ambiguity raises for a code as for free text. None would hide it.
     result = resolver._resolve_flow.resolve_row(
@@ -78,6 +81,13 @@ def _entity_dispatch(
         from_system=from_system,
         include_entity=True,
     )
+    if (
+        looks_like_id
+        and result.status is not ResolutionStatus.ERROR
+        and (result.match_tier not in LITERAL_TIERS or result.is_spelling_correction)
+    ):
+        # An unknown ID must not give the entity of a similar one.
+        return None
     if result.is_ambiguous:
         if from_system is None:
             # The retired ID "OSCE" is also the name of an agency in Peru.

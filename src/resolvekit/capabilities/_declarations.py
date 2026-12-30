@@ -141,7 +141,7 @@ class Capability:
     ) -> Iterable[float | None] | Match | Reject | Fail | None:
         """Order the candidates that were found, or choose among them.
 
-        ``question.candidates`` holds them, best first. Return one of these:
+        ``question.candidates`` holds them. Return one of these:
 
         - A score for each candidate, in the same order. The highest score comes
           first, and equal scores change nothing. ``None`` in place of a score takes
@@ -315,8 +315,8 @@ class Question:
         domains: The domains in which the answer counts.
         from_system: The code system that the caller says the text is from, or None.
             Only a class with ``overrides_stored`` is asked about such a text.
-        candidates: What was found for the text, best first. Only
-            :meth:`Capability.rerank` receives candidates.
+        candidates: What was found for the text. Those that may be the answer come
+            first. Only :meth:`Capability.rerank` receives candidates.
         answer: The one of ``candidates`` that is the answer so far, or None if the
             text has no single answer.
         is_prefix: Whether the text may be half typed, because it comes from

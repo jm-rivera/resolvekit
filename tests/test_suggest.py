@@ -179,6 +179,19 @@ def test_suggest_highlights_the_typed_letters() -> None:
             assert hit.display[start:end] == span
 
 
+def test_suggest_highlights_nothing_for_a_match_on_an_alias() -> None:
+    with Resolver.from_records(
+        [{"name": "Belarus", "alias": "Russia White"}],
+        name="name",
+        aliases=["alias"],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        (hit,) = resolver.suggest("rus", fuzzy="never")
+        assert hit.display == "Belarus"
+        assert hit.highlight_ranges == []
+
+
 def test_suggest_fuzzy_highlight_ranges_are_empty(resolver: Resolver) -> None:
     """Fuzzy matches have no literal span, so highlight_ranges is empty."""
     results = resolver.suggest("untied stat", top_k=10, fuzzy="always")

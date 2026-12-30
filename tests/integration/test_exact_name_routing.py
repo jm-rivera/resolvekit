@@ -669,6 +669,15 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Lao P.D.R.", "country/LAO"),
         ("Saint Vincent & the Grenadines", "country/VCT"),
         ("Foreign, Commonwealth & Development Office", "org/oecd:agency:GBR:17"),
+        ("Sweden.", "country/SWE"),
+        ('"Sweden"', "country/SWE"),
+        ("\u201cUkraine\u201d", "country/UKR"),
+        ("'Vietnam'", "country/VNM"),
+        ("\ufeffYemen", "country/YEM"),
+        (
+            "\uff37\uff4f\uff52\uff4c\uff44\u3000\uff22\uff41\uff4e\uff4b",
+            "undata-geo/G00700300",
+        ),
     ],
 )
 def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected):
@@ -676,6 +685,55 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
     assert result.entity_id == expected
     assert result.match_tier is MatchTier.EXACT_NAME
     assert not result.is_spelling_correction
+
+
+def test_quotation_marks_and_full_width_letters_do_not_hide_a_code(bundled):
+    texts = ['"KEN"', "\ufeffKEN", "\uff2b\uff25\uff2e"]
+    assert bundled.bulk(texts, to="iso3") == ["KEN"] * 3
+    assert bundled.snap(query='"Kenya"', candidates=["Uganda", "Kenya"]) == "Kenya"
+
+
+# The org domain ignores quotation marks in names, so there both records match.
+@pytest.mark.parametrize("domain", ["custom", "geo"])
+def test_a_name_stored_with_quotation_marks_keeps_them(domain):
+    with Resolver.from_records(
+        [{"id": "a", "name": '"Hope"'}, {"id": "b", "name": "Hope"}],
+        name="name",
+        id="id",
+        domain=domain,
+        cache=False,
+    ) as own:
+        assert own.resolve('"Hope"').entity_id == f"{domain}/a"
+
+
+@pytest.mark.parametrize("domain", ["custom", "org"])
+def test_a_full_name_wins_over_a_longer_one(domain):
+    names = ["Kitale Dispensary", "Kitale Dispensary II", "Moi Clinic", "Moi Clinic"]
+    records = [{"id": str(n), "name": name} for n, name in enumerate(names)]
+    with Resolver.from_records(
+        records, name="name", id="id", domain=domain, cache=False
+    ) as own:
+        assert own.resolve_id("Kitale Dispensary") == f"{domain}/0"
+        assert own.bulk(["Kitale Dispensary 2"], to="name") == ["Kitale Dispensary II"]
+        assert own.resolve("Moi Clinic").is_ambiguous
+
+
+@pytest.mark.parametrize("domain", ["custom", "org", "geo"])
+def test_a_number_finds_the_name_with_its_numeral(domain):
+    names = ["Mandera Hospital V", "St. Luke's Mandera Hospital No. 5", "Phase 2"]
+    records = [{"id": str(n), "name": name} for n, name in enumerate(names)]
+    with Resolver.from_records(
+        records, name="name", id="id", domain=domain, cache=False
+    ) as own:
+        assert own.resolve_id("Mandera Hospital 5") == f"{domain}/0"
+        assert own.resolve_id("phase ii.") == f"{domain}/2"
+        assert not own.resolve("Phase III").is_resolved
+
+
+def test_entity_finds_a_name_with_a_slash_and_no_similar_id(bundled):
+    assert bundled.entity("MINEFI/NATEXIS").entity_id == "org/oecd:agency:FRA:2"
+    for text in ("MINEFI/NATEXI", "country/USB", "country/XYZ"):
+        assert bundled.entity(text) is None
 
 
 @pytest.mark.parametrize(

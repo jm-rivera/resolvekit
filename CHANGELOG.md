@@ -10,6 +10,16 @@
 
 **Changed behaviour.** Naming a country or place needs more evidence. Text that is only part of a name no longer matches, as was the case for organizations and groups. "Santa" used to resolve to Vatican City (Santa Sede), "Lakes" to Finland, "Sierra" to Sierra Leone and "Moroccan" to Western Sahara. They now give no match with the reason `partial_name`, and `candidates` lists the names that contain the text. Missing letters count as wrong letters, so one needs a text of five letters and two need nine. "Male" is no longer Malta, "Hamas" no longer the Bahamas, and cut-off names such as "Swed" and "Taiw" no longer match. Short forms that people use alone are stored as names and match: "Czech", "Burkina", "Trinidad", "St Kitts", "São Tomé", "Falkland", "Faroe" and "Cayman". "Virgin Islands" is ambiguous between the two territories. The kind of a region, district or town can be left out, as in "Chernihiv" for Chernihiv Oblast.
 
+**Fixed.** A record of your own matches its full name although a longer name contains it, as organizations did. "Kitale Dispensary" was ambiguous when "Kitale Dispensary II" was loaded too. Names that two records share stay ambiguous.
+
+**Changed behaviour.** `resolve()`, `bulk()` and `snap()` leave out quotation marks around the text and characters that are not seen, such as the byte order mark of a CSV file, and read full-width letters as ordinary ones. Punctuation at the end of a name no longer hides an exact match. `"Sweden."`, `'"Sweden"'` and `"ＫＥＮ"` used to be ambiguous or give no match. A code with a full stop, such as `"KE."`, now matches too. Quoted text gives what the same text gives without the quotation marks, so `'"br"'` no longer matches Brazil.
+
+**Changed behaviour.** A number finds the name that writes it as a Roman numeral, and the other way round, before names that only contain the text. "Mandera District Hospital 5" finds Mandera District Hospital V, where it used to find "St. Luke's Mandera District Hospital No. 5".
+
+**Fixed.** `entity()` finds a name with a slash, such as "MINEFI/NATEXIS". An ID that is not loaded still gives `None`.
+
+**Fixed.** `highlight_ranges` in `suggest()` is empty when the typed text starts an alias and not the name shown. "rus" used to mark the last letters of Belarus.
+
 **Fixed.** A misspelt place in records of your own reports `is_spelling_correction`, as other corrections do. Missing punctuation no longer counts as a wrong letter, so "HP Inmc." finds HP Inc.
 
 **Changed behaviour.** An inexact match is refused when the name has numbers and the text holds one that is not among them. "Ward 4 Clinic" no longer matches Ward 3 Clinic, "Amoxicillin 250mg" no longer matches Amoxicillin 500mg, and "Phase III" no longer matches Phase II. The result is `no_match` with the new reason `other_number`, and lists the record in `candidates`. This applies to `resolve()`, `bulk()` and `snap()`, in every domain. A record with another number is no rival either, so "Ward 3 Clnic" finds Ward 3 Clinic where it used to be ambiguous with Ward 11 Clinic.

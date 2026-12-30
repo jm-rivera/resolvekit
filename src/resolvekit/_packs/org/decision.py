@@ -5,15 +5,15 @@ from typing import override
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.tier_utils import (
-    EXACT_TIERS,
+    SEARCH_TIERS,
     derive_candidate_match_tier,
     is_spelling_correction,
+    sole_exact_match,
 )
 from resolvekit._core.explain import TraceSink
 from resolvekit._core.model import (
     Candidate,
     ConstraintRole,
-    MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
@@ -33,8 +33,6 @@ DEFAULT_SCORE_THRESHOLD = 0.7
 DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
 DEFAULT_MAX_CANDIDATES = 5
-
-_SEARCH_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
 
 
 class OrgDecisionPolicy(ThresholdDecisionPolicy):
@@ -191,7 +189,7 @@ def _carries_name(candidate: Candidate) -> bool:
     """
     return derive_candidate_match_tier(
         candidate
-    ) not in _SEARCH_TIERS or is_spelling_correction(candidate)
+    ) not in SEARCH_TIERS or is_spelling_correction(candidate)
 
 
 def _agency_of_country(
@@ -227,18 +225,14 @@ def _sole_exact_match(
 
     A national OECD agency qualifies only when *context* names its donor.
     """
-    tiers = [derive_candidate_match_tier(c) for c in candidates]
-    exact = [
-        c for c, tier in zip(candidates, tiers, strict=True) if tier in EXACT_TIERS
-    ]
-    searched = sum(tier in _SEARCH_TIERS for tier in tiers)
-    if len(exact) != 1 or searched != len(candidates) - 1:
+    exact = sole_exact_match(candidates)
+    if exact is None:
         return None
-    donor = agency_donor(exact[0].entity_id)
+    donor = agency_donor(exact.entity_id)
     if (
         donor is not None
         and donor.isalpha()
         and not context_names_donor(donor, context)
     ):
         return None
-    return exact[0]
+    return exact

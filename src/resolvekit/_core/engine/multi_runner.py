@@ -59,7 +59,7 @@ from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import DomainPack
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.store_view import StoreView
-from resolvekit._core.util.name_forms import other_forms
+from resolvekit._core.util.name_forms import other_forms, plain_text
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 
 # Cross-pack ambiguity threshold - when top results from different packs
@@ -95,6 +95,11 @@ def _matched_id(result: ResolutionResult) -> str | None:
 def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
     """Whether the query as typed is a code, name or acronym of the match."""
     return match.match_tier in LITERAL_TIERS and not match.is_spelling_correction
+
+
+def _with_text(query: Query, text: str) -> Query:
+    normalized = NormalizedText(original=text, normalized=text.casefold())
+    return query.model_copy(update={"raw_text": text, "normalized": normalized})
 
 
 def _names_literally(result: ResolutionResult) -> bool:
@@ -534,6 +539,8 @@ class MultiPackRunner:
         tracing = trace_enabled(trace)
         try:
             context = self._with_retired_parents(context)
+            if _names_in is None and not _as_typed:
+                query = self._without_wrapping(query, is_blocked=_is_blocked)
             if _names_in is not None:
                 target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
@@ -712,6 +719,24 @@ class MultiPackRunner:
                 result=ResolutionResult._from_error(e), candidates=None
             )
 
+    def _without_wrapping(
+        self, query: Query, *, is_blocked: Callable[[str], bool]
+    ) -> Query:
+        """Return *query* without its quotation marks and unseen characters.
+
+        A text that is stored with them stays as it is, and so does one that is
+        blocked without them.
+        """
+        typed = " ".join(query.raw_text.split())
+        plain = plain_text(typed)
+        if (
+            plain in {"", typed}
+            or is_blocked(plain)
+            or self._view.lookup_name_exact(value=typed.casefold())
+        ):
+            return query
+        return _with_text(query, plain)
+
     def _as_written_elsewhere(
         self,
         query: Query,
@@ -736,14 +761,7 @@ class MultiPackRunner:
             for form in readings:
                 if is_blocked(form):
                     continue
-                other = query.model_copy(
-                    update={
-                        "raw_text": form,
-                        "normalized": NormalizedText(
-                            original=form, normalized=form.casefold()
-                        ),
-                    }
-                )
+                other = _with_text(query, form)
                 # Most forms are no name, which a lookup shows without a search.
                 owned = found = self._run(
                     other,

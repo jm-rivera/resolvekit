@@ -1616,7 +1616,9 @@ class Resolver:
         1. If ``from_system`` is set, look up ``text_or_id`` as a code in that
            system.
         2. Else if ``text_or_id`` looks like an entity ID
-           (e.g. ``"country/USA"``), look up that exact ID.
+           (e.g. ``"country/USA"``), look up that exact ID. If there is none,
+           a text with a slash must be the exact name or code of an entity, such as
+           ``"MINEFI/NATEXIS"``.
         3. Else resolve ``text_or_id`` as free text and return the entity. If the
            text is ambiguous and is the ID of one candidate, such as the retired
            ID ``"OSCE"``, return that one.
