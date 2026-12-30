@@ -3,17 +3,24 @@
 (25	1
 (27	2
 (28	1
+(asean)	1
 (dac)	24
 (ea)	1
 (eea)	1
 (eu)	1
+(g20)	1
+(g7)	1
+(g77)	1
+(mercosur)	1
+(oecd)	1
+(opec)	1
 1986–1995)	1
 1995–2004)	1
-20	1
+20	2
 2004–2007)	1
 2007–2013)	1
 2013–2020)	1
-77	1
+77	2
 a.s.e.a.n.	1
 africa	5
 africa (dac)	1
@@ -25,17 +32,18 @@ america	8
 america (dac)	1
 america,	6
 america, total	1
-and	10
+and	11
 area	5
 asean	1
 asia	8
 asia (dac)	1
 asia,	4
 asia, total	1
-asian	1
+asian	2
 assistance	1
-association	1
+association	2
 association of southeast asian nations	1
+association of southeast asian nations (asean)	1
 atlantic	1
 au	1
 bank	6
@@ -54,23 +62,23 @@ central	15
 central america (dac)	1
 central america and the caribbean	1
 central america, total	1
-co-operation	2
+co-operation	3
 committee	1
-common	1
+common	2
 commonwealth	2
 commonwealth of nations	1
-countries	14
+countries	15
 dac	1
 developed	1
 developing	2
-development	3
+development	4
 e.u.	1
 east	4
 east,	1
 eastern	2
 eastern africa (dac)	1
 eastern africa, total	1
-economic	4
+economic	5
 eea	1
 eight	1
 eu	1
@@ -101,12 +109,12 @@ european union (27 members, post-brexit)	1
 european union (28 members, 2013–2020)	1
 european union (eu)	1
 eurozone	1
-exporting	2
+exporting	3
 far	3
 far east asia	1
 far east asia (dac)	1
 far east asia, total	1
-for	2
+for	3
 g-20	1
 g-7	1
 g-77	1
@@ -115,10 +123,13 @@ g20	1
 g7	1
 g77	1
 g8	1
-group	6
+group	9
 group of 20	1
+group of 20 (g20)	1
 group of 7	1
+group of 7 (g7)	1
 group of 77	1
+group of 77 (g77)	1
 group of eight	1
 group of seven	1
 group of twenty	1
@@ -144,7 +155,7 @@ low-income	1
 lower	1
 lower middle income countries	1
 lower-middle-income	1
-market	1
+market	2
 melanesia	1
 melanesia (dac)	1
 melanesia,	1
@@ -163,7 +174,7 @@ middle africa, total	1
 middle east (dac)	1
 middle east, total	1
 n.a.t.o.	1
-nations	3
+nations	4
 nato	1
 non-dac	4
 non-dac countries	1
@@ -187,15 +198,17 @@ oecd	3
 oecd dac	1
 oecd development assistance committee	1
 oecd non-dac countries	1
-of	16
+of	21
 opec	1
-organisation	2
+organisation	3
 organisation for economic co-operation and development	1
+organisation for economic co-operation and development (oecd)	1
 organisation of the petroleum exporting countries	1
-organization	3
+organization	4
 organization for economic co-operation and development	1
 organization of the petroleum exporting countries	1
-petroleum	2
+organization of the petroleum exporting countries (opec)	1
+petroleum	3
 polynesia	1
 polynesia (dac)	1
 polynesia,	1
@@ -222,14 +235,15 @@ south and central asia, total	1
 south of sahara	1
 south of sahara (dac)	1
 south of sahara, total	1
-southeast	1
-southern	4
+southeast	2
+southern	5
 southern africa (dac)	1
 southern africa, total	1
 southern and central asia	1
 southern common market	1
+southern common market (mercosur)	1
 states	1
-the	4
+the	5
 the commonwealth	1
 total	24
 treaty	1

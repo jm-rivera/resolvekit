@@ -1,9 +1,10 @@
 """One record for each organization, from the several that the sources have.
 
 Data Commons, the OECD, the World Bank and UN statistics each list the same
-organizations. ``_core/linking/data/retired_ids.json`` says which record stands for
-each one. This step copies the names, codes and links of the others to it.
-Packaging then leaves out the retired records.
+organizations, and some of the same groups and former countries.
+``_core/linking/data/retired_ids.json`` says which record stands for each one. This
+step copies the names, codes and links of the others to it. Packaging then leaves
+out the retired records.
 
 It runs after the OECD enricher, over all the databases of a build together,
 because the records of one organization can sit in different domains.
