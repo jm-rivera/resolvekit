@@ -121,7 +121,6 @@ from resolvekit._core.engine import (
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit._core.entity_types import check_entity_types
 from resolvekit._core.errors import (
-    UnknownDomainError,
     _ambiguous_error,
     _resolution_error,
 )
@@ -769,16 +768,14 @@ class Resolver:
         )
 
     def available_entity_types(self) -> frozenset[str]:
-        """Return the fine-grained entity types declared by loaded packs.
+        """Return the fine-grained entity types of the loaded records.
 
         Returns dotted types such as ``"geo.country"`` — the same granularity
         ``ResolutionContext(entity_types=...)`` accepts and that
         :func:`resolvekit.modules` reports — so callers can feed the result
         straight into a refinement query.
 
-        The types of resolvekit's own modules come from the module manifest. If
-        the resolver holds other data, such as your own records or datapacks, the
-        types are read from the loaded records. A resolver built from your own
+        The types are read from the loaded records. A resolver built from your own
         runner gives the prefixes that the runner declares.
 
         Raises:
@@ -811,19 +808,8 @@ class Resolver:
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
         """The entity types in the loaded data. None for an injected runner."""
-        from resolvekit._core.api.modules import modules as _list_modules
-
         if not self._opened.readers:
             return None
-        packs = self._selection.packs
-        by_id = {
-            info.module_id: info.entity_types
-            for info in _list_modules()
-            if info.entity_types
-        }
-        # Your own pack can have the module ID of a module in the manifest.
-        if all(pack.is_shipped and pack.module_id in by_id for pack in packs):
-            return frozenset(kind for pack in packs for kind in by_id[pack.module_id])
         return frozenset().union(
             *(reader.entity_types() for reader in self._opened.readers)
         )
@@ -920,12 +906,10 @@ class Resolver:
         """
         with Operation(self):
             domains = _normalize_domain(domain)
-            available = self._runner.available_packs
-            if domains is None:
-                domains = available
-            if unknown := sorted(domains - available):
-                raise UnknownDomainError(unknown, sorted(available))
-            return self._names_in(domains)
+            self._query_preparer.validate_domains(domains)
+            return self._names_in(
+                self._runner.available_packs if domains is None else domains
+            )
 
     def _names_in(self, domains: Iterable[str]) -> Iterator[tuple[str, str]]:
         stores = [self._runner.store_for_domain(pack) for pack in sorted(domains)]
@@ -2744,11 +2728,9 @@ class Resolver:
             else:
                 rows = [text]
             for row in rows:
-                if isinstance(row, str) and self._context_checks.warn_unmatchable(
+                if isinstance(row, str) and self._context_checks.warn(
                     context, row, deadline=deadline
                 ):
-                    if context and context.parent_ids:
-                        self._context_checks.warn_parent_terms(context.parent_ids)
                     break
             call = ParseCall(
                 backend=self,
@@ -3027,20 +3009,14 @@ class Resolver:
                 deadline=deadline,
             )
             candidates = list(candidates)
-            if (
-                candidates
-                and isinstance(query, str)
-                and self._context_checks.warn_unmatchable(
+            if candidates and isinstance(query, str):
+                self._context_checks.warn(
                     context,
                     query,
                     deadline=self._resolve_flow.deadline(None)
                     if deadline is None
                     else deadline,
                 )
-                and context
-                and context.parent_ids
-            ):
-                self._context_checks.warn_parent_terms(context.parent_ids)
 
             return _snap_dispatch(
                 resolver=self,

@@ -12,7 +12,8 @@ from resolvekit.builder.module_catalog import module_entry
 from scripts.release import sync_manifest
 from scripts.release.sync_manifest import SyncManifestSettings, run
 
-_BUNDLED = "geo.continents"
+# The catalogue names types for it that no record has.
+_BUNDLED = "org.companies"
 _REMOTE = "geo.admin1"
 
 
@@ -37,14 +38,17 @@ def data_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_remote_module_without_a_local_database_stays(data_root: Path) -> None:
     manifest = json.loads((data_root / "manifest.json").read_text())
-    assert [row["module_id"] for row in manifest["modules"]] == [_BUNDLED, _REMOTE]
+    assert [(row["module_id"], row["entity_types"]) for row in manifest["modules"]] == [
+        (_BUNDLED, ["org.company"]),
+        (_REMOTE, ["geo.admin1"]),
+    ]
 
 
 @pytest.mark.parametrize(
     "missing",
     [
-        "geo/continents/metadata.json",
-        "geo/continents/entities.sqlite",
+        "org/companies/metadata.json",
+        "org/companies/entities.sqlite",
         "geo/admin1/metadata.json",
     ],
 )
