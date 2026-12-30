@@ -291,11 +291,12 @@ def test_a_similar_country_does_not_beat_places_that_share_a_name():
                 }
         assert resolver.resolve_id("Moldva") == "country/MDA"
 
-        # The dropped country does not count as a candidate that was cut off.
-        laos = Resolved(pack_id="geo", entity_id="country/LAO")
-        case = Case("Lagos", expected=Ambiguous(includes=[laos]))
-        with pytest.raises(QualityError):
-            Dataset(cases=[case]).evaluate(resolver).assert_passed()
+
+def test_a_dropped_country_does_not_count_as_cut_off(bundled):
+    suriname = Resolved(pack_id="geo", entity_id="country/SUR")
+    case = Case("Guiana", expected=Ambiguous(includes=[suriname]))
+    with pytest.raises(QualityError):
+        Dataset(cases=[case]).evaluate(bundled).assert_passed()
 
 
 def test_corrected_country_ranks_below_the_orgs_named_so(bundled):
