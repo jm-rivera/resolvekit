@@ -129,7 +129,8 @@ def test_an_unwritable_cache_names_the_ways_out(
     blocked.write_text("")
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(blocked / "cache"))
     rows = [{"name": "Desk"}]
-    with pytest.raises(NotADirectoryError) as caught:
+    # Windows raises FileExistsError here, and other systems NotADirectoryError.
+    with pytest.raises((NotADirectoryError, FileExistsError)) as caught:
         Resolver.from_records(rows, name="name")
     for way_out in ("cache=False", "RESOLVEKIT_CACHE_DIR"):
         assert way_out in str(caught.value)
