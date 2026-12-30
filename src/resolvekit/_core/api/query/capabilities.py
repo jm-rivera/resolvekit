@@ -117,11 +117,13 @@ class BoundMethod:
         kind: Which method it is.
         ask: Returns a reply for each question, in order. It raises when the call
             as a whole failed or its answer has the wrong form.
+        is_closed: Tells whether the resolver that asks has been closed.
     """
 
     declared: BoundCapability
     kind: MethodName
     ask: Callable[[Sequence[Question]], list[Reply]]
+    is_closed: Callable[[], bool]
 
     @property
     def name(self) -> str:
@@ -137,6 +139,7 @@ def read_replies(
     name: str,
     kind: MethodName,
     method: Callable[[Sequence[Question]], Mapping[Question, object]],
+    is_closed: Callable[[], bool],
     questions: Sequence[Question],
 ) -> list[Reply]:
     """Call the ``_bulk`` form of a method, and check what it returns.
@@ -146,6 +149,8 @@ def read_replies(
     Raises:
         TypeError: If the method does not return a dictionary.
         ValueError: If a key of the dictionary is not one of *questions*.
+        ResolverClosedError: If the resolver was closed while the method read its
+            catalogue.
     """
     answered = method(questions)
     if not isinstance(answered, Mapping):
@@ -164,6 +169,9 @@ def read_replies(
         for q in questions
     ]
     if raised := [reply for reply in replies if isinstance(reply, Raised)]:
+        for reply in raised:
+            if isinstance(reply.error, ResolverClosedError) and is_closed():
+                raise reply.error
         logger.warning(
             "Capability %r failed on %d of %d texts",
             name,
@@ -262,10 +270,17 @@ def _explained(error: Exception) -> Exception:
 
 
 def _call(method: BoundMethod, questions: list[Question]) -> list[Reply]:
-    """Ask once. If the call raises, log why and fail every question."""
+    """Ask once. If the call raises, log why and fail every question.
+
+    Raises:
+        ResolverClosedError: If the resolver that asks was closed. A closed resolver
+            that the method uses for itself is a failure like any other.
+    """
     try:
         return method.ask(questions)
     except Exception as error:  # The method is the user's code, so any is possible.
+        if isinstance(error, ResolverClosedError) and method.is_closed():
+            raise
         logger.warning("Capability %r failed", method.name, exc_info=_explained(error))
         batch = "" if len(questions) == 1 else f" in a batch of {len(questions)}"
         return [Fail(f"{type(error).__name__}{batch}")] * len(questions)

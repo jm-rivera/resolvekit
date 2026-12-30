@@ -279,6 +279,8 @@ def _coverage_error(context: Any, resolver: Any) -> GroupCoverageError | None:
         resolver._group_finder.check_parents(context.parent_ids, context.as_of)
     except GroupCoverageError as error:
         return error
+    except ResolverClosedError:
+        raise
     except (sqlite3.Error, ResolverError, ValueError):
         return None  # The lookup of the row reports it.
     return None

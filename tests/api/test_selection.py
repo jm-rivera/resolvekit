@@ -3,12 +3,16 @@
 import multiprocessing
 import threading
 import warnings
+from contextlib import contextmanager
+from dataclasses import dataclass
+from functools import partial
 
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.model import ReasonCode
 from resolvekit._core.store._sqlite_pool import SQLitePool
-from resolvekit.capabilities import Candidate, Capability, DefaultMatching
+from resolvekit.capabilities import Candidate, Capability, Catalogue, DefaultMatching
 from resolvekit.errors import ResolverClosedError
 
 
@@ -290,6 +294,35 @@ class _Own(Capability):
         return None
 
 
+@dataclass(frozen=True)
+class _Reads(Capability):
+    """Reads the catalogue for each question."""
+
+    bulk: bool
+    catalogue: Catalogue | None = None
+
+    @contextmanager
+    def open(self, catalogue):
+        yield (_ReadsInBulk if self.bulk else _Reads)(self.bulk, catalogue)
+
+    def search(self, question):
+        self.catalogue.allowed(question)
+        return []
+
+    def rerank(self, question):
+        self.catalogue.get(["country/FRA"])
+
+
+class _ReadsInBulk(_Reads):
+    """Has no error of a single question, only of the whole call."""
+
+    def search_bulk(self, questions):
+        return {question: self.search(question) for question in questions}
+
+    def rerank_bulk(self, questions):
+        return {question: self.rerank(question) for question in questions}
+
+
 def _open_bundled(*own):
     return Resolver.auto(warm=False, capabilities=[DefaultMatching(), *own])
 
@@ -312,12 +345,30 @@ def _open_records():
             lambda r: r.resolve("Newe Zealandd", context={"country": "FR"}),
         ),
         (_open_bundled, lambda r: r.bulk(values=["Frnace"], on_error="null")),
-        (_open_bundled, lambda r: r.bulk(values=["FRA"], from_system="iso3")),
+        (
+            _open_bundled,
+            lambda r: r.bulk(
+                values=["Frnace"],
+                context={"parent_ids": ["EuropeanUnion"], "as_of": "2010-01-01"},
+                on_error="null",
+            ),
+        ),
+        (_open_bundled, lambda r: r.entity("country/FRA")),
         (_open_bundled, lambda r: r.parse("Knya and WHO")),
         (lambda: _open_bundled(_Own()), lambda r: r.resolve("Frnace")),
         (
             lambda: _open_bundled(_Own()),
             lambda r: r.bulk(values=["Frnace"], on_error="null"),
+        ),
+        *(
+            (partial(_open_bundled, _Reads(bulk=bulk)), lookup)
+            for bulk in (False, True)
+            for lookup in (
+                lambda r: r.resolve(
+                    "Zorblax land", context={"entity_types": ["geo.country"]}
+                ),
+                lambda r: r.suggest("Fran"),
+            )
         ),
         (_open_records, lambda r: r.resolve("Aster Marin Works")),
     ],
@@ -331,6 +382,7 @@ def test_a_lookup_that_close_interrupts_raises(monkeypatch, open_resolver, looku
         nonlocal reads
         reads += 1
         if reads == interrupted:
+            resolver.close()
             raise ResolverClosedError("closed")
         return acquire(pool)
 
@@ -347,3 +399,28 @@ def test_a_lookup_that_close_interrupts_raises(monkeypatch, open_resolver, looku
             assert reads < interrupted, "the error was lost"
             break
     assert interrupted > 1
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_another_closed_resolver_fails_only_the_capability(bulk):
+    with _open_records() as other:
+        pass
+
+    class Ask(Capability):
+        def search(self, question):
+            if question.text == "weather baloon":
+                other.resolve(question.text)
+            return []
+
+    class AskInBulk(Ask):
+        def search_bulk(self, questions):
+            return {question: self.search(question) for question in questions}
+
+    with _open_bundled(AskInBulk() if bulk else Ask()) as resolver:
+        failed, unrelated = resolver.bulk(
+            values=["weather baloon", "sky lantern"], on_error="null"
+        )
+        assert failed.reasons == (ReasonCode.CAPABILITY_FAILED,)
+        # One error in a bulk method fails its whole batch.
+        assert (ReasonCode.CAPABILITY_FAILED in unrelated.reasons) is bulk
+        assert resolver.resolve_id("France") == "country/FRA"

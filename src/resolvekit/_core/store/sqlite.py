@@ -5,6 +5,7 @@ import functools
 import heapq
 import json
 import logging
+import math
 import re
 import sqlite3
 import time
@@ -747,7 +748,8 @@ class SQLiteEntityStore(EntityStore):
 
     def _iter_name_pages(self) -> Iterator[tuple[str, str, str, str]]:
         """Yield the rows of ``_iter_names_meta`` without holding a connection."""
-        last = 0  # SQLite numbers rows from 1.
+        # Below every rowid. names_fts reads names by rowid, so the table has them.
+        last = -math.inf
         while True:
             with self._connection() as conn:
                 cur = conn.cursor()
