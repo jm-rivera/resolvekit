@@ -1,5 +1,14 @@
 """Checks for query text that is too short or too noisy to name an entity."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from resolvekit._core.explain.helpers import emit_candidate_evidence
+
+if TYPE_CHECKING:
+    from resolvekit._core.model import GenerationContext
+
 # Longest run of letters read as noise once punctuation is stripped from it.
 _MAX_NOISE_LETTERS = 3
 
@@ -64,3 +73,10 @@ def is_punctuation_noise(text: str) -> bool:
     if stripped == text.strip():
         return False
     return len(stripped) <= _MAX_NOISE_LETTERS and stripped.isalpha()
+
+
+def emit_short_input(ctx: GenerationContext, source_name: str) -> None:
+    """Record that a source skips the text as a missing value or as too short."""
+    emit_candidate_evidence(
+        ctx.trace, source_name, (), query=ctx.text_norm, reason="short_input"
+    )

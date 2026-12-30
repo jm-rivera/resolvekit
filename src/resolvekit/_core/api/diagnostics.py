@@ -90,6 +90,7 @@ class _DiagnosticsNamespace:
 
         Raises:
             UnknownDomainError: If *domain* names a domain that is not loaded.
+            ValueError: If *domain* is an empty list or has a dotted name.
             ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
@@ -127,6 +128,7 @@ class _DiagnosticsNamespace:
 
         Raises:
             UnknownDomainError: If *domain* names a domain that is not loaded.
+            ValueError: If *domain* is an empty list or has a dotted name.
             ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
@@ -163,7 +165,8 @@ class _DiagnosticsNamespace:
                 canonical name/alias string.  Resolved deterministically via
                 the same no-fuzzy path as ``Resolver.related()``.
             relation: When given, only inspect edges of this type.  ``None``
-                inspects all edge types.
+                inspects all edge types.  A type that no loaded module has
+                gives a ``ResolvekitWarning``.
 
         Returns:
             List of dicts for edges whose ``target_id`` is absent from the
@@ -177,6 +180,9 @@ class _DiagnosticsNamespace:
 
         with Operation(self._resolver):
             entity = self._resolver._resolve_entity_arg(entity_or_id)
-            return unresolved_relations(
+            edges = unresolved_relations(
                 entity, runner=self._resolver._runner, relation=relation
             )
+            if relation is not None and not edges:
+                self._resolver._context_checks.warn_unknown_relation(relation)
+            return edges

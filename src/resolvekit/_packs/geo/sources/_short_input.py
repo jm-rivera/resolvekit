@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from resolvekit._shared.sources import short_input
 
 if TYPE_CHECKING:
-    from resolvekit._core.model import ResolutionContext
+    from resolvekit._core.model import GenerationContext, ResolutionContext
 
 
 # Geo entity types that signal the caller explicitly wants a country/region
@@ -106,7 +106,8 @@ def short_input_blocked(
     """Combined short-input gate used by every geo source.
 
     Returns True when the source should suppress itself entirely. False when
-    the source should run as normal.
+    the source should run as normal. A source that the gate stops calls
+    ``stops_source()``, which records it.
 
     Precedence (earlier checks win):
       1. Degenerate missing-value markers (``NA``, ``#N/A``, ``--``, …), blocked
@@ -131,3 +132,11 @@ def short_input_blocked(
     if short_input.is_single_letter(raw_text):
         return True
     return is_punctuation_noise(normalized_text)
+
+
+def stops_source(ctx: GenerationContext, source_name: str) -> bool:
+    """Whether the gate stops a source, which the trace then says."""
+    if not short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
+        return False
+    short_input.emit_short_input(ctx, source_name)
+    return True

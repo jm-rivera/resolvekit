@@ -677,7 +677,7 @@ class BaseDataPackBuilder:
                 canonical_name_norm = self._normalizer.normalize_name(canonical_name)
 
             if entity_type is None:
-                entity_type = mint_entity_type or "custom"
+                entity_type = "custom" if mint_entity_type is None else mint_entity_type
 
             entity_id = (
                 mint_entity_id if isinstance(mint_entity_id, str) else mint_entity_id()

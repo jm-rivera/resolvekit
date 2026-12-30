@@ -402,8 +402,9 @@ class ResolutionResult(BaseModel):
     # reranker put in another order.
     _best_guess: CandidateSummary | None = PrivateAttr(default=None)
 
-    # How ``min_tier``, a type preference or the first date of a group changed the
-    # outcome, one sentence or two for each change. explain() shows them.
+    # How ``min_tier``, a type preference, the first date of a group, or a filter on
+    # a code or on a capability's answer changed the outcome, one sentence or two for
+    # each change. explain() shows them.
     _applied_rules: tuple[str, ...] = PrivateAttr(default=())
 
     # True when the query is in capitals and this pack read it as the name of a
@@ -639,7 +640,7 @@ class ResolutionResult(BaseModel):
         For a ``bulk()`` row before the first date of a group in ``parent_ids``,
         ``applied_rules`` names the group and the date. When the reasons
         include ``filtered_by_constraint``, it names the filters that removed
-        candidates of the built-in search. A lookup with ``from_system=`` names none.
+        candidates or the answer of a capability.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum
