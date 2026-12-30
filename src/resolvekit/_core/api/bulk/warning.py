@@ -14,6 +14,7 @@ from resolvekit._core.model import ResolutionResult
 from resolvekit._core.util.row_notes import (
     LISTED,
     ambiguous_note,
+    code_note,
     corrected_note,
     counted,
     listed,
@@ -53,9 +54,10 @@ def _warn_rows(
     resolver: Any,
     causes: dict[str, list[int]],
     corrected: Collection[int] = (),
+    codes: Collection[int] = (),
     advice: str = "",
 ) -> None:
-    """Issue one warning about the rows without a value and the corrected ones.
+    """Issue one warning about the rows without a value and those to check.
 
     Args:
         rows: The distinct rows.
@@ -64,10 +66,11 @@ def _warn_rows(
         causes: Positions of the distinct rows without a value, by the policy that
             accepts them.
         corrected: Positions of the distinct rows read by correcting the spelling.
+        codes: Positions of the distinct rows read as a code.
         advice: Where to find the reasons.
     """
     causes = {policy: found for policy, found in causes.items() if found}
-    if not causes and not corrected:
+    if not causes and not corrected and not codes:
         return
     decisions = rows.decisions
     counts = Counter(rows.indexer)
@@ -145,6 +148,11 @@ def _warn_rows(
     guesses = []
     if corrected:
         guesses.append(corrected_note(count(corrected), read_as(corrected), name))
+    if codes:
+        guesses.append(code_note(count(codes), read_as(codes), name))
+        advice += (
+            " If the column holds codes, pass the name of their system as from_system=."
+        )
     if causes:
         accept = " or ".join(f'{policy}="null"' for policy in causes)
         advice += f" To accept rows without a value, pass {accept}."

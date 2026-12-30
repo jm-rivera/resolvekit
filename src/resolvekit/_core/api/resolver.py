@@ -2421,7 +2421,9 @@ class Resolver:
         Without ``to`` the call returns a :class:`BulkResult`, which holds the result
         of every row. With ``to`` it returns the values in the shape of the input, and
         issues one ``ResolvekitWarning`` that counts the rows without a value by
-        cause, and names the texts that were read by correcting the spelling.
+        cause, and names the texts that were read by correcting the spelling or as
+        codes. Codes are not counted in a column that holds nothing else, unless they
+        are numbers, or with ``from_system``.
 
         Each cause has a policy. ``"warn"`` gives ``None`` and counts the row in the
         warning. ``"null"`` gives ``None`` and leaves the row out of the warning.

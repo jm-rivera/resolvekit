@@ -57,7 +57,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit._core.model.min_tier import winning_match
-from resolvekit._core.model.result import Cause, ReasonCode
+from resolvekit._core.model.result import Cause, MatchTier, ReasonCode
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
@@ -605,6 +605,49 @@ _POLICY_OF = {
 }
 
 
+def _read_as_codes(rows: _Rows, resolver: Any) -> list[int]:
+    """Return the distinct rows that were read as a code and may hold something else.
+
+    A text that is the ID or the name of its entity is left out, as is the answer of a
+    capability. In a column that holds only codes, just the numbers are returned,
+    because ages and counts look like numeric codes.
+    """
+    asked = [
+        position
+        for position, decision in enumerate(rows.decisions)
+        if _was_asked(decision)
+    ]
+    found = [
+        position
+        for position in asked
+        if rows.answers[position] is not None
+        and rows.decisions[position].status is not ResolutionStatus.ERROR
+        and winning_match(rows.answers[position]).match_tier is MatchTier.EXACT_CODE
+    ]
+    if not found:
+        return []
+    names = resolver._runner.canonical_names_by_id(
+        {rows.answers[position].entity_id for position in found}
+    )
+
+    def is_code(position: int) -> bool:
+        answer = rows.answers[position]
+        text = (rows.decisions[position].query_text or "").strip().casefold()
+        own = (answer.entity_id, names.get(answer.entity_id, ""))
+        return ReasonCode.CAPABILITY_MATCH not in answer.reasons and text not in map(
+            str.casefold, own
+        )
+
+    codes = [position for position in found if is_code(position)]
+    if len(codes) < len(asked):
+        return codes
+    return [
+        position
+        for position in codes
+        if (rows.decisions[position].query_text or "").strip().isdecimal()
+    ]
+
+
 def _bulk_dispatch(
     *,
     resolver: Any,
@@ -730,6 +773,7 @@ def _bulk_dispatch(
         resolver=resolver,
         causes=causes,
         corrected=corrected,
+        codes=[] if from_system is not None else _read_as_codes(rows, resolver),
         advice="bulk() without to= gives the result of each row.",
     )
     return column
