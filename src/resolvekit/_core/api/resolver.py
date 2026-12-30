@@ -594,8 +594,8 @@ class Resolver:
         """Build all lazily-constructed indexes now, synchronously.
 
         Blocks until every source's internal index (e.g. the SymSpell
-        dictionary and the accented place names) has been built.  Safe to call concurrently with the
-        background warm-up thread started by ``__init__``: the built-in
+        dictionary and the accented names) has been built.  Safe to call
+        concurrently with the background warm-up thread started by ``__init__``: the built-in
         runner locks each source's build, and calls to any other backend's
         ``warm()`` run one at a time.  Useful for servers and batch
         jobs that want to ensure full performance before handling the first

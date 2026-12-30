@@ -611,7 +611,7 @@ rk.warm() -> None
 
 Build all lazily-constructed indexes in the active resolver now and block until they are ready. Idempotent — calling it again when indexes are already built returns immediately. Thread-safe.
 
-By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index and the list of accented place names, so the cost does not land on the first query. `warm()` is for servers and batch jobs that need the resolver to be fully ready before processing begins, rather than relying on background preparation.
+By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index and the lists of accented place and organization names, so the cost does not land on the first query. `warm()` is for servers and batch jobs that need the resolver to be fully ready before processing begins, rather than relying on background preparation.
 
 `Resolver.warm()` is the same operation on an explicit resolver instance:
 
@@ -834,7 +834,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose), or `"fallback"`. |
-| `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
+| `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places and organizations, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
 | `query_text` | `str | None` | The original input text as seen by the resolver. For a mention from `parse()` with other apostrophes or dashes than the stored name, it can differ from `surface`, which has the text of the document: `Guinea–Bissau` is looked up as `Guinea-Bissau`. |
