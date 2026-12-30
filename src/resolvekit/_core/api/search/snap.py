@@ -21,7 +21,7 @@ from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.model import ResolutionStatus
 from resolvekit._core.util.lookup_input import coerce_lookup_input
-from resolvekit._core.util.name_words import has_other_number
+from resolvekit._core.util.name_words import has_number, has_other_number
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -40,6 +40,13 @@ _DEFAULT_MAX_DISTANCE = 0.5
 # "republic" is 0.73 similar to "czech republic"; "amber trail" is 0.88 similar
 # to "amber trail 74".
 _MIN_NAME_SIMILARITY = 0.75
+
+# "USSA" is one letter from "USA". Text of three letters is as close to codes that
+# it has nothing to do with: "RSG" is 0.8 similar to "rs".
+_MIN_SIMILAR_LETTERS = 4
+
+# resolve() needs the same score. "Insulin" leads to "Cookinseln" with 0.53.
+_MIN_CORRECTED_LEAD_SCORE = 0.7
 
 
 def _entity_for_hit(
@@ -100,6 +107,8 @@ def _is_similar(query_norm: str, names: set[str]) -> bool:
     """Return whether any of *names* is close to the whole query."""
     from rapidfuzz import fuzz, process, utils
 
+    if sum(map(str.isalpha, query_norm)) < _MIN_SIMILAR_LETTERS:
+        return False
     return (
         process.extractOne(
             query_norm,
@@ -205,6 +214,21 @@ def _is_candidate(
     )
 
 
+def _with_other_number(
+    resolver: Resolver, query: str, ranked: list[CandidateSummary]
+) -> frozenset[str]:
+    """Return the inexact hits whose name has another number than the query."""
+    if not has_number(query):
+        return frozenset()
+    return frozenset(
+        hit.entity_id
+        for hit in ranked
+        if hit.match_tier is not None
+        and not is_exact(hit)
+        and has_other_number(*_query_and_names(resolver, query, hit))
+    )
+
+
 def _is_plausible(
     query_norm: str,
     names: set[str],
@@ -219,7 +243,8 @@ def _is_plausible(
     Score reflects rank among the candidates, so a lone candidate scores
     well on one shared word. A query equal to one of the hit's own names passes.
     Any other must not name another entity exactly, and must resemble the hit's
-    name or, without *must_resemble*, lead to it in an ordinary search.
+    name or, without *must_resemble*, lead to it in an ordinary search, with a fair
+    score if it is misspelt.
     """
     from resolvekit._core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
 
@@ -237,7 +262,57 @@ def _is_plausible(
         return False
     same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
     preview = same_pack[:MAX_CANDIDATES_PER_PACK]
-    return any(other.entity_id == hit.entity_id for other in preview)
+    return any(
+        other.entity_id == hit.entity_id
+        and (
+            not other.is_spelling_correction
+            or (other.score or 0.0) >= _MIN_CORRECTED_LEAD_SCORE
+        )
+        for other in preview
+    )
+
+
+def _word_similarity(query_norm: str, names: set[str]) -> float:
+    """Add up how close each word of the query is to a word of the best name."""
+    from rapidfuzz import fuzz
+
+    return max(
+        (
+            sum(
+                max(fuzz.ratio(word, other) for other in name.split())
+                for word in query_norm.split()
+            )
+            for name in names
+            if name.split()
+        ),
+        default=0.0,
+    )
+
+
+def _closest_of_equals(
+    resolver: Resolver,
+    query: str,
+    best: CandidateSummary,
+    ranked: list[CandidateSummary],
+) -> CandidateSummary | None:
+    """Return the closest name among the inexact hits that score as *best* does.
+
+    Hits with equal scores come in the order of the catalogue. Returns None if two
+    names are equally close.
+    """
+    equals = {
+        hit.entity_id: hit
+        for hit in reversed(ranked)
+        if hit.match_tier is best.match_tier and hit.score == best.score
+    }
+    if is_exact(best) or len(equals) < 2:
+        return best
+    similarity = {
+        entity_id: _word_similarity(*_query_and_names(resolver, query, hit))
+        for entity_id, hit in equals.items()
+    }
+    closest, second = sorted(similarity, key=similarity.__getitem__, reverse=True)[:2]
+    return None if similarity[closest] == similarity[second] else equals[closest]
 
 
 def _snap_dispatch(
@@ -307,24 +382,28 @@ def _snap_dispatch(
         deadline=deadline,
         failed=failed,
     )
+    checked = max_distance <= _DEFAULT_MAX_DISTANCE
+    other_number = (
+        _with_other_number(resolver, query, ranked) if checked else frozenset()
+    )
+    # A name with another number is no rival of the others either.
+    rivals = [hit for hit in ranked if hit.entity_id not in other_number]
+    must_resemble = False
     best = None
     unrestricted: list[CandidateSummary] | None = None
-    other_number = False
     for hit in ranked:
         if not _is_candidate(hit, candidate_set):
             continue
         if (hit.score or 0.0) < min_score:
             continue
         # A backend outside the package may not report a tier.
-        if (
-            max_distance <= _DEFAULT_MAX_DISTANCE
-            and hit.match_tier is not None
-            and not is_exact(hit)
-        ):
-            query_norm, names = _query_and_names(resolver, query, hit)
-            if has_other_number(query_norm, names):
-                other_number = True
+        if checked and hit.match_tier is not None and not is_exact(hit):
+            if hit.entity_id in other_number:
+                # The search may lead to the next candidate only because it shares
+                # the number.
+                must_resemble = True
                 continue
+            query_norm, names = _query_and_names(resolver, query, hit)
             if unrestricted is None:
                 unrestricted = resolver._search_internal(
                     query,
@@ -341,12 +420,10 @@ def _snap_dispatch(
                 hit,
                 unrestricted=unrestricted,
                 candidates=candidate_set,
-                # The search may lead to the next candidate only because it
-                # shares the number.
-                must_resemble=other_number,
+                must_resemble=must_resemble,
             ):
                 continue
-        best = hit
+        best = _closest_of_equals(resolver, query, hit, rivals)
         break
 
     if best is None:
@@ -354,7 +431,7 @@ def _snap_dispatch(
             raise _resolution_error(query, failed[0])
         return None
     entity_id, pack_id = best.entity_id, best.pack_id
-    if _names_several(resolver, query, best, ranked):
+    if _names_several(resolver, query, best, rivals):
         decision = _decide_as_resolve(
             resolver,
             query,

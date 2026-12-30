@@ -244,13 +244,13 @@ Return the closest matching candidate from a caller-supplied list, as written th
 |---|---|
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). Missing values are skipped, and a number is read as its text. |
-| `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, when it has another number than the candidate's name, such as "Ward 4" for "Ward 3", or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
+| `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, when it has another number than the candidate's name, such as "Ward 4" for "Ward 3", or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Text of fewer than four letters resembles no name, and misspelt text leads to a candidate only with a score of 0.7 or more. |
 | `to` | Output of the matched entity (same semantics as `resolve`). Omit it for the candidate. For the entity ID, pass [`EntityRecord`](#entityrecord) and read `entity_id`. |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
-**Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
+**Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos, or when several inexact candidates are equally close.
 
 **Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
