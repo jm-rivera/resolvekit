@@ -289,6 +289,21 @@ def test_owners_keep_their_order_and_duplicates() -> None:
     ]
 
 
+def test_a_name_stored_as_typed_keeps_its_own_owners() -> None:
+    rows = [
+        ("o'neil", "geo/straight", "canonical", "O'Neil"),
+        ("o\u2019neil", "geo/curly", "canonical", "O\u2019Neil"),
+    ]
+    automaton = PackAutomaton(
+        store=cast(EntityStore, SimpleNamespace(iter_names=lambda **_: iter(rows))),
+        profile=GEO_NORMALIZATION_PROFILE,
+        pack_id="geo",
+        small_prefixes=None,
+    )
+    for raw, owner in (("O'Neil", "geo/straight"), ("O\u2019Neil", "geo/curly")):
+        assert [hit.entity_ids for hit in automaton.find(raw)] == [[owner]]
+
+
 def test_memory_for_each_name_is_bounded() -> None:
     """A loaded name, its unaccented spelling and its entity ID take 150 bytes."""
     number = 20_000
@@ -344,6 +359,8 @@ def _is_boundary(raw: str, index: int) -> bool:
     """Whether the character at *index* is missing or not part of a word."""
     if not 0 <= index < len(raw):
         return True
+    while index > 0 and unicodedata.category(raw[index]) in {"Mn", "Mc"}:
+        index -= 1  # A mark belongs to the character before it.
     category = unicodedata.category(raw[index])
     return category[0] not in "LN" and category != "Pc"
 
@@ -358,6 +375,7 @@ def _is_boundary(raw: str, index: int) -> bool:
         "**Sou**th Korea &amp; S&amp;S",
         "\U0001f1e9\U0001f1ea \ufb01 \ufb01s fi",
         "南 南韓 Ⅳ ½",
+        "भारत भारतीय s\u0307 (\u0301s) \u0301s 1\ufe0f\u20e3s",
         "...",
     ],
 )
@@ -367,7 +385,7 @@ def test_find_returns_every_name_between_word_boundaries(raw: str) -> None:
         *("s", "ss", "sss", "s's", "s&s", "a", "\u00e1", "fi", "fis", "-s", "'s"),
         *("weis", "weiss", "kore", "korea", "south", "south korea", "korea-south"),
         *("korea south", "south korean food", "'s-gravenhage", "s-gravenhage"),
-        *("\U0001f1e9\U0001f1ea", "\U0001f1e9", "南", "南韓", "(korea)", ""),
+        *("\U0001f1e9\U0001f1ea", "\U0001f1e9", "南", "南韓", "(korea)", "भारत", ""),
     ]
     rows = [(name, f"id/{name}", "canonical", name) for name in names]
     automaton = PackAutomaton(

@@ -651,6 +651,43 @@ def test_organization_names_are_found_without_accents(
     ]
 
 
+def test_the_form_of_an_apostrophe_or_dash_is_no_misspelling() -> None:
+    names = [
+        "O\u2019Brien Holdings",
+        "Acme \u2013 North",
+        "Côte d\u2019Or",
+        "O'Neil Ltd",
+    ]
+    with rk.Resolver.from_records([{"name": n} for n in names], name="name") as own:
+        text = "O'Brien Holdings, Acme - North, Côte d'Or and Cote d'Or"
+        assert links(own.parse(text)) == [
+            ("O'Brien Holdings", "custom/0", False),
+            ("Acme - North", "custom/1", False),
+            ("Côte d'Or", "custom/2", False),
+            ("Cote d'Or", "custom/2", True),
+        ]
+        text = "O\u2019Neil Ltd, Acme \u2014 North and Cote d\u2019Or"
+        assert links(own.parse(text)) == [
+            ("O\u2019Neil Ltd", "custom/3", False),
+            ("Acme \u2014 North", "custom/1", False),
+            ("Cote d\u2019Or", "custom/2", True),
+        ]
+
+
+@pytest.mark.parametrize(
+    ("names", "text"),
+    [
+        (("Acme \u2013 North", "Acme \u2014 North"), "Acme - North"),
+        (("Côte d\u2019Or", "Cote d\u2019Or"), "Cote d'Or"),
+    ],
+)
+def test_names_that_differ_in_punctuation_are_ambiguous(
+    names: tuple[str, str], text: str
+) -> None:
+    with _open("geo", dict(zip("ab", names, strict=True))) as own:
+        assert [(e.surface, e.status) for e in own.parse(text)] == [(text, "ambiguous")]
+
+
 def test_stored_name_wins_over_an_unaccented_one(places_and_orgs: rk.Resolver) -> None:
     text = "the Lodz Fund visited Tromso and Lodz"
     assert links(places_and_orgs.parse(text)) == [
