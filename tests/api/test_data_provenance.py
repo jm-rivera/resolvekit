@@ -23,8 +23,6 @@ from resolvekit._core.byod.build import build_byod_pack
 from resolvekit._core.byod.intake import RecordSchema
 from resolvekit._core.module_registry import get_module_path
 
-# Codes outside iso2/iso3, or with a named reason to differ from the sweep.
-_EXTRA_CODES = {"AC": "country/ATG"}  # FIPS code for Antigua and Barbuda
 _SKIPPED_CODES = {
     # "NA" is a missing-value marker, and no index holds Namibia under it.
     "NA",
@@ -32,7 +30,7 @@ _SKIPPED_CODES = {
 
 
 def _country_codes(resolver: Resolver) -> dict[str, str]:
-    codes = dict(_EXTRA_CODES)
+    codes: dict[str, str] = {}
     for record in resolver._runner.store_for_domain("geo").list_entities_by_type(
         "geo.country"
     ):
@@ -46,7 +44,7 @@ def test_shipped_aliases_leave_country_codes_resolved() -> None:
     # Takes about two seconds: one resolve per iso2 and iso3 code.
     resolver = resolvekit.default()
     codes = _country_codes(resolver)
-    assert {"AUS", "CAF", "NCL", "EC", "TL", "AC"} <= codes.keys()
+    assert {"AUS", "CAF", "NCL", "EC", "TL"} <= codes.keys()
     got = {code: resolver.resolve(code).entity_id for code in codes}
     assert {c: eid for c, eid in got.items() if eid != codes[c]} == {}
 

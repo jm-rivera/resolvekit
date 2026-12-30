@@ -49,6 +49,7 @@ for name, old in before.items():
 | Part of the name of a region or town, such as "Phnom" or "Pasture" | A place that has the word in its name | No match, with the places in `candidates`. The kind of place can still be left out, as in "Chernihiv" for Chernihiv Oblast |
 | A short misspelt name, such as "Preu" | A country | No match. One wrong letter needs five letters, and two need nine. This includes missing letters, so "Swed" and "Male" match no country |
 | A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
+| A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
 | An OECD donor code, such as "1012" | The donor | No match, or a country with the same code. Pass `from_system="oecd:provider"` |
 | A company with another legal form, such as "Danone Ltd" | No match | Usually the company |
