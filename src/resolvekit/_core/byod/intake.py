@@ -943,9 +943,12 @@ def normalize_records(
         try:
             record = schema.row_to_record(row)
         except ValueError:
+            faults = list(schema.faults(row))
+            if not faults:
+                raise  # No cell explains it, so the row must not be dropped.
             problems.extend(
                 RecordProblem(index, column, "invalid_value", message)
-                for column, message in schema.faults(row)
+                for column, message in faults
             )
             usable = False
             try:
