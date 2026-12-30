@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from resolvekit._core.byod.intake import normalize_records
 from resolvekit._core.config import get_cache_dir
@@ -106,14 +107,31 @@ def cached_pack_dir(key: str) -> Path:
 
 
 def prepare_build_dir(key: str, *, cache: bool) -> tuple[Path, Path | None]:
+    """Return an empty folder to build in, and the cache entry that it becomes.
+
+    Raises:
+        OSError: If the cache folder cannot be written.
+    """
     if not cache:
         return Path(tempfile.mkdtemp(prefix="resolvekit-byod-")), None
 
     parent = byod_cache_dir()
-    parent.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(dir=parent, prefix=f"{key}.tmp.")), cached_pack_dir(
-        key
-    )
+    # Made with the normal umask, unlike mkdtemp(), because it becomes the entry and
+    # other users may share the cache.
+    stage = parent / f"{key}.tmp.{uuid4().hex}"
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        stage.mkdir()
+    except OSError as exc:
+        # The number of the error gives the same subclass of OSError.
+        raise OSError(
+            exc.errno,
+            f"{exc.strerror}: resolvekit cannot write its cache of your records. Pass "
+            "cache=False to use a temporary folder, or choose a writable one with "
+            "RESOLVEKIT_CACHE_DIR or configure(cache_dir=...)",
+            str(parent),
+        ) from exc
+    return stage, cached_pack_dir(key)
 
 
 def write_cache_manifest(pack_dir: Path, key: str, tally: BuildTally) -> None:

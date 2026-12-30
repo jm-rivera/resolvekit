@@ -55,8 +55,9 @@ class Capability:
     A method receives one question. ``None`` means that you have no opinion. To
     answer many questions with one request, override the ``_bulk`` form instead. It
     receives distinct questions, at most ``batch_size`` at a time, and returns a
-    dictionary from a question to its answer. Several threads can call a method at
-    the same time.
+    dictionary from a question to its answer. Do not define both forms of a method in
+    one class, because opening it raises ``TypeError``. Several threads can call a
+    method at the same time.
 
     A method never gains an argument. New information arrives as a field of
     :class:`Question` or :class:`Catalogue`, and new behaviour as a method with a

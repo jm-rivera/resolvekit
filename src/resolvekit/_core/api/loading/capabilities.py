@@ -192,10 +192,27 @@ class OpenCapabilities:
 
 
 def _written(kind: type[Capability], path: str) -> list[MethodName]:
-    """Return the methods that the author wrote, in the single or the bulk form."""
+    """Return the methods that the author wrote, in the single or the bulk form.
+
+    Raises:
+        TypeError: If a method is async, a class body has both forms of a
+            method, or there is no method.
+    """
     found: list[MethodName] = []
     for name in _METHODS:
-        for form in (name, f"{name}_bulk"):
+        bulk = f"{name}_bulk"
+        for base in kind.__mro__:
+            # A class can take the default of Capability back.
+            if all(
+                vars(base).get(form) not in (None, getattr(Capability, form))
+                for form in (name, bulk)
+            ):
+                raise TypeError(
+                    f"{path}: the class {base.__name__} defines both {name}() and "
+                    f"{bulk}(), and the resolver asks only {bulk}(). Keep {bulk}() if "
+                    f"one call can answer many questions, and {name}() otherwise"
+                )
+        for form in (name, bulk):
             method = getattr(kind, form)
             if method is getattr(Capability, form):
                 continue

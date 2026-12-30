@@ -38,6 +38,20 @@
 
 **Changed.** `errors` in the report of `augment()` has a message for each skipped and ambiguous row, with its position and the reason. It was always empty.
 
+**Fixed.** The folder that `snapshot().export()` writes has the mode that your umask gives, as its files do. It used to be open to its owner only, so a container that builds as root and runs as another user could not open the bundle. The same holds for the entries of the cache folder. Delete entries written by an earlier version if another user has to read them.
+
+**Fixed.** With the bundled data, `suggest()` takes about 20 ms for a text of 280 characters and about 1 ms for one of 500. Both took up to 0.6 seconds after the first calls. A text longer than about twice the longest stored name returns at once. The suggestions are the same.
+
+**Fixed.** `resolve()` and `bulk()` give `no_match` for a text longer than about twice the longest name in your own records, unless another search finds something. With a filter in `context=`, the result used to be ambiguous with the reason `ambiguous_incomplete_evidence` if the text contained more than 500 short names.
+
+**Fixed.** The error of `from_records()`, `augment()` and `catalogues.development_finance()` for a cache folder that cannot be written says to pass `cache=False` or to choose another folder with `RESOLVEKIT_CACHE_DIR`. It is still an `OSError`.
+
+**Fixed.** `add_columns()` on a pandas DataFrame whose columns are a `MultiIndex` gives a new column a label for each level, as in `("iso3", "")`. It used to cause a deprecation warning in pandas 3, and a shorter tuple raised `ValueError` with three levels or more. A name that stands for a group of columns, such as `"place"` in `{"place": "iso3"}`, raises `ValueError`. It used to overwrite every column of the group, also the one with the texts.
+
+**Fixed.** A `ResolutionResult` that was read from JSON or a pickle equals its original. Results are now equal if all their public fields are.
+
+**Changed behaviour.** A resolver does not open with a capability if one class defines both forms of a method, such as `match()` and `match_bulk()`. The `TypeError` says which one to keep. `match()` used to be ignored. The two forms can still come from different classes, as with a base class whose `match_bulk()` calls the `match()` of a subclass.
+
 **Changed behaviour.** An inexact match is refused when the name has numbers and the text holds one that is not among them. "Ward 4 Clinic" no longer matches Ward 3 Clinic, "Amoxicillin 250mg" no longer matches Amoxicillin 500mg, and "Phase III" no longer matches Phase II. The result is `no_match` with the new reason `other_number`, and lists the record in `candidates`. This applies to `resolve()`, `bulk()` and `snap()`, in every domain. A record with another number is no rival either, so "Ward 3 Clnic" finds Ward 3 Clinic where it used to be ambiguous with Ward 11 Clinic.
 
 **Changed behaviour.** Seven countries have their current name as `name`, in `to="name"`, `canonical_name` and suggestions: North Macedonia (was "Macedonia [FYROM]"), Democratic Republic of the Congo ("Congo [DRC]"), Republic of the Congo ("Congo [Republic]"), Türkiye ("Turkey"), Czechia ("Czech Republic"), Cabo Verde ("Cape Verde") and Timor-Leste ("East Timor"). The old names still match, and what each text resolves to does not change.

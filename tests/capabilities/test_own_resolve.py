@@ -6,6 +6,7 @@ import pickle
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -1460,6 +1461,38 @@ class _Misspelt(Capability):
 def test_a_class_that_cannot_answer_is_refused_on_opening(kind):
     with pytest.raises(TypeError):
         _open(kind())
+
+
+@pytest.mark.parametrize("method", ["match", "search", "rerank"])
+def test_a_class_has_one_form_of_a_method(method):
+    single = {method: lambda self, question: None}
+    bulk = {f"{method}_bulk": lambda self, questions: {}}
+    both = type("Both", (Capability,), single | bulk)
+    for kind in (both, type("Inherits", (both,), {})):
+        with pytest.raises(TypeError, match=rf"{method}_bulk\(\)"):
+            _open(kind())
+    # Two classes can have one form each, in any order.
+    one, many = (type("Part", (Capability,), form) for form in (single, bulk))
+    for bases in ((one,), (many, one), (one, many)):
+        _open(type("Faster", bases, bulk if bases == (one,) else {})()).close()
+    default = {f"{method}_bulk": getattr(Capability, f"{method}_bulk")}
+    _open(type("Reset", (many,), single | default)()).close()
+
+
+def test_a_bulk_method_can_ask_the_single_form_of_a_subclass():
+    class Threaded(Capability):
+        def match_bulk(self, questions):
+            with ThreadPoolExecutor(2) as pool:
+                return dict(
+                    zip(questions, pool.map(self.match, questions), strict=True)
+                )
+
+    class Known(Threaded):
+        def match(self, question):
+            return Match(id="custom/A17") if question.text == "the first" else None
+
+    with _open(Known()) as resolver:
+        assert resolver.resolve_id("the first") == "custom/A17"
 
 
 @pytest.mark.parametrize(

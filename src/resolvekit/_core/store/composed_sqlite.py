@@ -452,7 +452,10 @@ def _compose_in_cache(
     prefix = f"{cache_path.parent.name}{_STAGE_INFIX}"
     try:
         root.mkdir(parents=True, exist_ok=True)
-        stage = Path(tempfile.mkdtemp(dir=root, prefix=prefix)).absolute()
+        # Made with the normal umask, unlike mkdtemp(), because it becomes the entry
+        # and other users may share the cache.
+        stage = (root / f"{prefix}{uuid4().hex}").absolute()
+        stage.mkdir()
     except OSError as exc:
         logger.debug("Cannot build a composition in %s: %s", root, exc)
         return None

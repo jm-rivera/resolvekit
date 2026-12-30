@@ -41,6 +41,33 @@ def _export(tmp_path):
         return snapshot.export(tmp_path / "exported"), snapshot.id
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+@pytest.mark.parametrize("umask", [0o022, 0o027])
+def test_exports_and_cache_entries_follow_the_umask(tmp_path, monkeypatch, umask):
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
+    previous = os.umask(umask)
+    try:
+        with (
+            Resolver.from_records(
+                [{"name": "Desk", "sku": "A"}], name="name", codes=["sku"]
+            ) as base,
+            base.augment(
+                [{"sku": "A", "ref": "B"}], link_on=["sku"], add_codes=["ref"]
+            ),
+            Resolver.auto(domains=["geo"], warm=False),
+            base.snapshot() as snapshot,
+        ):
+            bundle = snapshot.export(tmp_path / "bundle")
+    finally:
+        os.umask(previous)
+    entries = {path.parent for path in cache.rglob("entities.sqlite")}
+    assert len(entries) == 3
+    for path in (bundle, *bundle.rglob("*"), *cache.rglob("*")):
+        whole = 0o777 if path.is_dir() else 0o666
+        assert path.stat().st_mode & 0o777 == whole & ~umask, path
+
+
 def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
     source, expected = _export(tmp_path)
     relocated = tmp_path / "relocated"

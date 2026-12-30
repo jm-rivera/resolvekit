@@ -285,7 +285,10 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
         with tempfile.TemporaryDirectory(
             prefix=".resolvekit-bundle-", dir=target.parent
         ) as temp:
-            stage = Path(temp)
+            # The temporary directory is private to this user. Publish a child made
+            # with the normal umask, so that other users can open the bundle.
+            stage = Path(temp) / "bundle"
+            stage.mkdir()
             entries = []
             for pack in selection.packs:
                 entry = _BundlePack.model_validate(
