@@ -772,7 +772,10 @@ def _decide(
     ):
         reason = _unconfirmed(mention, outcome, call)
         outcome = (
-            outcome._replace(is_spelling_correction=True)
+            outcome._replace(
+                is_spelling_correction=not mention.hit.folded
+                or mention.hit.lacks_accents
+            )
             if reason is None
             else dropped_span(mention.hit, reason)
         )

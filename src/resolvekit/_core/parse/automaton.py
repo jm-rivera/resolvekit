@@ -23,7 +23,11 @@ from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entrie
 from resolvekit._core.parse.offsets import normalize_aligned
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.store.interface import EntityStore
-from resolvekit._core.util.normalization import NormalizationProfile, fold_to_ascii
+from resolvekit._core.util.normalization import (
+    NormalizationProfile,
+    fold_to_ascii,
+    straighten_punctuation,
+)
 from resolvekit._core.util.string_table import PackedStrings, StringTable
 
 # The shared case-sensitive alias channel applies to short codes and acronyms.
@@ -37,13 +41,17 @@ _SHORT_HEAD = 2
 
 # Unicode categories whose presence at a span boundary indicates the span
 # is glued to a word.  L* = letters, N* = numbers, Pc = connector punct.
-def _is_word_char(ch: str) -> bool:
+def _is_word_char(ch: str) -> bool | None:
     cat = unicodedata.category(ch)
+    if cat[0] == "M":
+        return None
     return cat[0] in {"L", "N"} or cat == "Pc"
 
 
-class _WordChars(dict[str, bool]):
+class _WordChars(dict[str, bool | None]):
     """Whether each character seen so far is a word character.
+
+    None stands for a combining mark, which belongs to the character before it.
 
     Reading a dictionary costs less than a call, and text has few distinct
     characters. The size limit bounds the memory that unusual text can take.
@@ -51,7 +59,7 @@ class _WordChars(dict[str, bool]):
 
     _MAX_SIZE = 4096
 
-    def __missing__(self, ch: str) -> bool:
+    def __missing__(self, ch: str) -> bool | None:
         is_word = _is_word_char(ch)
         if len(self) < self._MAX_SIZE:
             self[ch] = is_word
@@ -79,6 +87,8 @@ class _RawHit(NamedTuple):
             "found" where "Found" is stored.
         stored_names: The normalized names that the surface spells without
             their accents. Empty when the surface is a stored name itself.
+        lacks_accents: False for a stored name, and for a surface that differs from
+            one only in the form of its apostrophes and dashes.
     """
 
     start: int
@@ -91,6 +101,7 @@ class _RawHit(NamedTuple):
     noncode_owners: frozenset[str] | None = None
     ordinary_word: bool = False
     stored_names: tuple[str, ...] = ()
+    lacks_accents: bool = False
 
     @property
     def folded(self) -> bool:
@@ -323,31 +334,35 @@ class PackAutomaton:
             if words.name_words[name].issuperset(self._entity_ids(names.find(name)))
         }
 
-        # Text often drops the accents of a name. A spelling that is itself a
-        # stored name keeps its own owners, and an ordinary word is left alone.
+        # Text often drops the accents of a name, or types its apostrophes and dashes
+        # as the keyboard has them. A spelling that is itself a stored name keeps its
+        # own owners, and an ordinary word is left alone.
         # The rows from this one on are unaccented spellings. For each, a row of the
         # name that it stands for.
         self._first_unaccented = len(names)
         self._accented = array("I")
 
-        def unaccented() -> Iterator[str]:
+        def typed() -> Iterator[str]:
             for row in accented_rows:
                 name = names[row]
-                spelling = unaccented_spelling(name)
-                if (
-                    spelling is not None
-                    and spelling not in words.unaccented
-                    and spelling not in names
-                    and names.first(name) == row
-                ):
-                    head = _head(spelling)
-                    self._lengths[head] = self._lengths.get(head, 0) | 1 << len(
-                        spelling
-                    )
-                    self._accented.append(row)
-                    yield spelling
+                if names.first(name) != row or len(name) <= _SHORT_ALPHA_MAX_LEN:
+                    continue
+                # First with its accents ("Côte d'Or"), then without ("Cote d'Or").
+                straight = straighten_punctuation(name)
+                for spelling in dict.fromkeys((straight, unaccented_spelling(name))):
+                    if (
+                        spelling is not None
+                        and spelling not in words.unaccented
+                        and spelling not in names
+                    ):
+                        head = _head(spelling)
+                        self._lengths[head] = self._lengths.get(head, 0) | 1 << len(
+                            spelling
+                        )
+                        self._accented.append(row)
+                        yield spelling
 
-        names.extend(list(unaccented()))
+        names.extend(list(typed()))
 
         # The length of the longest name. Bit n of a bit set stands for length n.
         self._longest = max(map(int.bit_length, self._lengths.values()), default=1) - 1
@@ -430,6 +445,8 @@ class PackAutomaton:
                     ordinary_word=spellings is not None
                     and self._cased(surface) not in spellings,
                     stored_names=stored_names,
+                    lacks_accents=bool(stored_names)
+                    and name not in map(straighten_punctuation, stored_names),
                 )
             )
 
@@ -443,9 +460,17 @@ class PackAutomaton:
         Each is ``(raw start, -raw end, normalized end, normalized start, rows)``,
         so sorting puts the longest name at each raw offset first.
         A span is dropped when the raw character before or after it is a letter,
-        digit or connector punctuation, because it is glued to a larger word.
+        digit or connector punctuation, because it is glued to a larger word. A
+        combining mark counts as the character that carries it.
         """
         glued = [*map(_WORD_CHARS.__getitem__, raw)]
+        if None in glued:
+            before: bool | None = False
+            for index, is_word in enumerate(glued):
+                if is_word is None:
+                    glued[index] = before
+                else:
+                    before = is_word
         # The end of the text is a boundary. So is its start, read as glued[-1].
         glued.append(False)
 

@@ -34,6 +34,8 @@
 
 **Changed behaviour.** `parse()` matches the text of a mention as `resolve()` does. It used to leave out every entity whose type the name in the text does not have. "Central Bank" was linked to the central bank of Brazil, although the Central Bank of West African States fits too, and "EXIM BANK" was ambiguous. "Central Bank" is now ambiguous, and "EXIM BANK" is the bank of Japan, as in `resolve()`. A `Match` or a suggestion from your own capability can have another type too. With your own data, a name that is part of a longer name can now be ambiguous when the two records have different types. It already was when they have the same type.
 
+**Fixed.** `parse()` no longer finds a name that ends inside a word with combining marks, such as "भारत" in "भारतीय". A name typed with a straight apostrophe or a hyphen where the stored one has "’" or "–" no longer has `is_spelling_correction=True`.
+
 **Added.** `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods accept attributes in `to=`, as `resolve()` does, and `snap()` accepts a fallback list. In `related()` and `within()`, an entity without the code or attribute gives `None`. It used to raise `UnknownCodeSystemError`. `Group` methods return the values of attributes as text.
 
 **Changed behaviour.** An `EntityStore` of your own must implement `code_systems()` and `attribute_names()`. A name that they leave out raises `UnknownOutputError` in `to=`, also when an entity has it.

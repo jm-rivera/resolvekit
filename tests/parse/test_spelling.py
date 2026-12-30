@@ -651,6 +651,18 @@ def test_organization_names_are_found_without_accents(
     ]
 
 
+def test_the_form_of_an_apostrophe_or_dash_is_no_misspelling() -> None:
+    names = ["O\u2019Brien Holdings", "Acme \u2013 North", "Côte d\u2019Or"]
+    with rk.Resolver.from_records([{"name": n} for n in names], name="name") as own:
+        text = "O'Brien Holdings, Acme - North, Côte d'Or and Cote d'Or"
+        assert links(own.parse(text)) == [
+            ("O'Brien Holdings", "custom/0", False),
+            ("Acme - North", "custom/1", False),
+            ("Côte d'Or", "custom/2", False),
+            ("Cote d'Or", "custom/2", True),
+        ]
+
+
 def test_stored_name_wins_over_an_unaccented_one(places_and_orgs: rk.Resolver) -> None:
     text = "the Lodz Fund visited Tromso and Lodz"
     assert links(places_and_orgs.parse(text)) == [
