@@ -147,17 +147,17 @@ class ResolverBackend(Protocol):
         ...
 
     def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
-        """Return the type of each entity ``bulk_get_entities`` would return."""
+        """Return the type of each entity. Missing and retired IDs are left out."""
         ...
 
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
-        """Return the name of each entity ``bulk_get_entities`` would return."""
+        """Return the name of each entity. Missing and retired IDs are left out."""
         ...
 
     def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
-        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+        """Return the code in *system* of each entity.
 
-        Entities without such a code are left out.
+        Retired IDs and entities without such a code are left out.
         """
         ...
 

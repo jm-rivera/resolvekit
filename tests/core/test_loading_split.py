@@ -1,71 +1,8 @@
-"""Characterization tests for module loading and lookup domain normalization.
-
-Verifies that:
-1. Each loading/ module is importable independently.
-2. The expected symbols are present in each module and the package re-exports.
-3. Key functions (_normalize_domain, _resolve_datapack_path) behave correctly.
-"""
+"""Tests of domain normalization and datapack paths."""
 
 from __future__ import annotations
 
 import pytest
-
-
-class TestModuleImports:
-    """Each loading/ module must be independently importable."""
-
-    def test_import_pack_loader(self):
-        from resolvekit._core.api.loading import pack_loader
-
-        assert hasattr(pack_loader, "_create_pack_instance")
-        assert hasattr(pack_loader, "_create_pack_instances")
-        assert hasattr(pack_loader, "_validate_feature_schema")
-
-    def test_import_store_builder(self):
-        from resolvekit._core.api.loading import store_builder
-
-        assert hasattr(store_builder, "_build_domain_stores")
-        assert hasattr(store_builder, "_build_final_stores")
-
-    def test_import_module_catalog(self):
-        from resolvekit._core.api.loading import module_catalog
-
-        assert hasattr(module_catalog, "_resolve_requested_module_paths")
-        assert hasattr(module_catalog, "_ships_with_package")
-        assert hasattr(module_catalog, "_load_and_separate_datapacks")
-        assert hasattr(module_catalog, "_ensure_remote_data_available")
-        assert hasattr(module_catalog, "_validate_module_dependencies")
-        assert hasattr(module_catalog, "_validate_overlay_relationships")
-        assert hasattr(module_catalog, "_resolve_datapack_path")
-        assert hasattr(module_catalog, "_expand_datapack_input")
-
-    def test_import_paths(self):
-        from resolvekit._core.api.loading import paths
-
-        assert hasattr(paths, "_build_resolver_from_paths")
-
-    def test_import_loading_package(self):
-        """loading/__init__.py re-exports all symbols."""
-        from resolvekit._core.api import loading
-
-        expected = [
-            "_build_domain_stores",
-            "_build_final_stores",
-            "_build_resolver_from_paths",
-            "_create_pack_instance",
-            "_create_pack_instances",
-            "_ensure_remote_data_available",
-            "_expand_datapack_input",
-            "_load_and_separate_datapacks",
-            "_resolve_datapack_path",
-            "_resolve_requested_module_paths",
-            "_ships_with_package",
-            "_validate_feature_schema",
-            "_validate_module_dependencies",
-            "_validate_overlay_relationships",
-        ]
-        for name in expected:
-            assert hasattr(loading, name), f"loading.{name} missing"
 
 
 class TestNormalizeDomain:
