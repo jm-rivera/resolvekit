@@ -81,6 +81,26 @@ df = df.resolvekit.add_columns("country", {"code": "iso3", "label": "name"})
 
 The mapping has the new names on the left and the outputs on the right. A list on the right is a fallback, as in `rk.bulk()`. For one output, its name is enough: `df.resolvekit.add_columns("country", "iso2")`. That form raises an error if the frame already has the column, and a mapping replaces it.
 
+Five more outputs describe the match, so that you can check the column without resolving it again:
+
+```python
+df = df.resolvekit.add_columns(
+    "country",
+    {"code": "iso3", "entity": "entity_id", "status": "status", "tier": "match_tier"},
+)
+to_check = df[df["status"] == "ambiguous"]
+```
+
+| Output | Value |
+| --- | --- |
+| `"entity_id"` | the ID of the entity |
+| `"status"` | `"resolved"`, `"ambiguous"`, `"no_match"` or `"error"`, in every row |
+| `"score"` | the score of the match |
+| `"match_tier"` | the kind of match, such as `"exact_name"` or `"fuzzy"` |
+| `"is_spelling_correction"` | whether the spelling was corrected |
+
+All but `"status"` are missing in a row that gives no entity, and `fill_value` does not fill them. A code found with `from_system=` has no `"score"`, unless [`Corrections`](reconcile-a-column-with-review.md) or a capability with `overrides_stored` gave the answer. With `on_ambiguous="best"` they describe the first candidate, and the status stays `"ambiguous"`. If the loaded data has a code or attribute with one of these names, you get that. They cannot be part of a fallback list, and `rk.bulk(to=)` does not take them.
+
 It takes the policies, `context=` and `resolver=` too. A `LazyFrame` has no `add_columns()`, so use the expression there.
 
 ### Get the accessor
@@ -117,7 +137,7 @@ The `apply` path also returns entity IDs (`country/USA`), not code values, which
 Rows without a value get `None`, and one warning says how many there are and why:
 
 ```text
-ResolvekitWarning: to='iso3' gives no value for these:
+ResolvekitWarning: to='iso3' of column 'country' gives no value for these:
   1 row without a match: 'n/a'.
 Check how these were read:
   1 row with a spelling correction: 'Cote dIvoire' read as Côte d'Ivoire.
@@ -125,6 +145,8 @@ bulk() without to= gives the result of each row. To accept rows without a value,
 ```
 
 The same warning counts values that were read as codes when the column also holds other values, and numbers in every column. A column of departments gives Croatia for "HR" and Italy for "IT", and a column of ages gives Algeria for 12. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
+
+The warning gives the name of the Series. A list, or a Series without a name, is not named.
 
 Each cause has its own policy: `on_no_match`, `on_ambiguous`, `on_no_value` (a match without the code) and `on_error`. Pass `"null"` for a cause that you accept, and it is no longer counted. Empty cells are never counted.
 
@@ -172,17 +194,26 @@ A national agency's abbreviation of up to three letters, such as `"KFW"`, matche
 
 ```python
 result = rk.bulk(df["country"], to=None)
-# <BulkResult total=5 resolved=4 no_match=1 ambiguous=0 error=0 kind='pandas'>
+# <BulkResult total=5 resolved=4 no_match=1 ambiguous=0 error=0 corrected=1 kind='pandas'>
 
 summary = result.summary()
-# ResolutionSummary(total=5, resolved=4, ambiguous=0, no_match=1, error=0)
+# ResolutionSummary(total=5, resolved=4, ambiguous=0, no_match=1, error=0, blank=0, ignored=0, corrected=1)
 
 detail = result.unnest()
 # pd.DataFrame with the index of df and the columns:
-# status, entity_id, score, pack_id, query_text
+# status, entity_id, score, pack_id, query_text, match_tier, is_spelling_correction
 ```
 
-`result.failures` gives a sub-result containing only the non-resolved rows, so you can inspect or re-attempt just the misses.
+`blank` counts the rows without text, and `ignored` the texts that [`Corrections`](reconcile-a-column-with-review.md) ignores. They are not part of `no_match`. `corrected` counts the resolved rows whose spelling was corrected, which are part of `resolved`.
+
+`result.failures` gives a sub-result with the rows that were not resolved, so you can inspect or re-attempt just the misses. It leaves out blank rows and ignored texts.
+
+To count the matches that have no code, compare the column with the entities:
+
+```python
+iso3 = result.to("iso3", on_no_value="null")
+without_code = (detail["entity_id"].notna() & iso3.isna()).sum()
+```
 
 When you have looked at the result, `to` reads the column from it without resolving again:
 

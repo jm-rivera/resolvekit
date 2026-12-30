@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import weakref
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -32,6 +32,7 @@ from resolvekit._core.model.review_cells import (
     question_cells,
     read_cells,
 )
+from resolvekit._core.model.row_outcome import is_corrected, matched_tier, was_asked
 from resolvekit._core.util.decision_csv import (
     CsvTable,
     read_csv_table,
@@ -56,6 +57,8 @@ _UNNESTED = {
     "score": float,
     "pack_id": str,
     "query_text": str,
+    "match_tier": str,
+    "is_spelling_correction": bool,
 }
 
 _CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score|conf)")
@@ -145,12 +148,20 @@ def _review_candidates(row: ResolutionResult) -> tuple[CandidateSummary, ...]:
 class ResolutionSummary(NamedTuple):
     """Counts from a bulk resolution batch.
 
+    ``total`` is the sum of the others, without ``corrected``.
+
     Attributes:
         total: Total number of rows.
         resolved: Rows with status RESOLVED.
         ambiguous: Rows with status AMBIGUOUS.
-        no_match: Rows with status NO_MATCH.
+        no_match: Rows with status NO_MATCH, without those in ``blank`` and
+            ``ignored``.
         error: Rows with status ERROR.
+        blank: Rows without text.
+        ignored: Rows whose text ``Corrections``, or a capability of your own with
+            ``overrides_stored``, settled as naming no entity.
+        corrected: Resolved rows whose spelling was corrected. They are part of
+            ``resolved``.
     """
 
     total: int
@@ -158,6 +169,15 @@ class ResolutionSummary(NamedTuple):
     ambiguous: int
     no_match: int
     error: int
+    blank: int = 0
+    ignored: int = 0
+    corrected: int = 0
+
+
+def _other_counts(summary: ResolutionSummary) -> list[tuple[str, int]]:
+    """Return the counts that a printed result shows only when they are not zero."""
+    names = ("blank", "ignored", "corrected")
+    return [(name, count) for name in names if (count := getattr(summary, name))]
 
 
 def _shown_name(result: ResolutionResult) -> str:
@@ -284,45 +304,42 @@ class BulkResult:
             return self.values  # type: ignore[return-value]
         return pl.Series(self.to_list(), dtype=pl.Object)
 
-    def summary(self) -> ResolutionSummary:
-        """Return per-status counts for this batch.
+    def _distinct(self) -> dict[int, ResolutionResult]:
+        """Return the results by ``id()``. Rows with one question share a result."""
+        return {id(row): row for row in self.source}
 
-        Returns:
-            :class:`ResolutionSummary` with ``total``, ``resolved``,
-            ``ambiguous``, ``no_match``, and ``error`` counts.
+    def summary(self) -> ResolutionSummary:
+        """Count the rows of this batch by outcome.
+
+        Rows without text, and texts that ``Corrections`` ignores, are counted apart
+        from the rows without a match.
         """
-        resolved = ambiguous = no_match = error = 0
-        for r in self.source:
-            match r.status:
-                case ResolutionStatus.RESOLVED:
-                    resolved += 1
-                case ResolutionStatus.AMBIGUOUS:
-                    ambiguous += 1
-                case ResolutionStatus.NO_MATCH:
-                    no_match += 1
-                case ResolutionStatus.ERROR:
-                    error += 1
-        return ResolutionSummary(
-            total=len(self.source),
-            resolved=resolved,
-            ambiguous=ambiguous,
-            no_match=no_match,
-            error=error,
-        )
+        counts: Counter[str] = Counter()
+        rows_of = Counter(map(id, self.source))
+        for key, row in self._distinct().items():
+            rows = rows_of[key]
+            if was_asked(row):
+                counts[row.status.value] += rows
+                counts["corrected"] += rows * is_corrected(row)
+            else:
+                counts["ignored" if row._is_overruled else "blank"] += rows
+        others = ResolutionSummary._fields[1:]
+        return ResolutionSummary(len(self.source), *(counts[name] for name in others))
 
     @property
     def failures(self) -> BulkResult:
-        """Sub-result containing only non-RESOLVED rows.
+        """Sub-result with the rows that were not resolved.
 
-        Returns a new ``BulkResult`` filtered to rows where status is not
-        ``RESOLVED``.  ``values`` keeps the rows of a pandas or Polars series, with
+        Rows that ``summary()`` counts as ``blank`` or ``ignored`` are left out.
+        ``values`` keeps the rows of a pandas or Polars series, with
         their index, and is a list for other input.
         """
-        failed = [
-            i
-            for i, r in enumerate(self.source)
-            if r.status != ResolutionStatus.RESOLVED
-        ]
+        failures = {
+            key
+            for key, row in self._distinct().items()
+            if not row.is_resolved and was_asked(row)
+        }
+        failed = [i for i, row in enumerate(self.source) if id(row) in failures]
         kind: Literal["pandas", "polars", "list"] = "list"
         if self.kind == "pandas":
             kind, values = self.kind, self.values.iloc[failed]
@@ -375,22 +392,29 @@ class BulkResult:
         return scorecards
 
     def unnest(self) -> Any:
-        """Flatten ``self.source`` into columns: status, entity_id, score, pack_id, query_text.
+        """Flatten ``self.source`` into columns.
+
+        The columns are ``status``, ``entity_id``, ``score``, ``pack_id``,
+        ``query_text``, ``match_tier`` and ``is_spelling_correction``. The last two
+        are ``None`` and ``False`` for a row that was not resolved.
 
         Returns:
             ``pd.DataFrame`` with the index of ``values`` when
             ``kind == "pandas"``; ``pl.DataFrame`` when ``kind == "polars"``; otherwise a list of dicts (one per row).
         """
-        records = [
-            {
+        cells = {
+            key: {
                 "status": r.status.value,
                 "entity_id": r.entity_id,
                 "score": r.score,
                 "pack_id": r.pack_id,
                 "query_text": r.query_text,
+                "match_tier": matched_tier(r),
+                "is_spelling_correction": is_corrected(r),
             }
-            for r in self.source
-        ]
+            for key, r in self._distinct().items()
+        }
+        records = [cells[id(row)] for row in self.source]
         if self.kind == "pandas":
             try:
                 import pandas as pd
@@ -399,9 +423,11 @@ class BulkResult:
                     "unnest() with kind='pandas' requires pandas. "
                     "Install with: pip install 'resolvekit[pandas]'"
                 ) from exc
-            return pd.DataFrame(
+            frame = pd.DataFrame(
                 records, index=self.values.index, columns=list(_UNNESTED)
             )
+            # An empty column of objects would not work as a filter.
+            return frame.astype({"is_spelling_correction": bool})
         if self.kind == "polars":
             try:
                 import polars as pl
@@ -410,12 +436,10 @@ class BulkResult:
                     "unnest() with kind='polars' requires polars. "
                     "Install with: pip install 'resolvekit[polars]'"
                 ) from exc
-            schema = {
-                name: pl.Float64 if kind is float else pl.String
-                for name, kind in _UNNESTED.items()
-            }
+            dtypes = {str: pl.String, float: pl.Float64, bool: pl.Boolean}
+            schema = {name: dtypes[kind] for name, kind in _UNNESTED.items()}
             return pl.DataFrame(records, schema=schema)
-        return records
+        return [dict(record) for record in records]
 
     def _questions(self) -> Iterator[tuple[_Question, ResolutionResult]]:
         """Return each row that has an answer, with what it asked.
@@ -556,10 +580,11 @@ class BulkResult:
 
     def __repr__(self) -> str:
         s = self.summary()
+        others = "".join(f"{name}={count} " for name, count in _other_counts(s))
         return (
             f"<BulkResult total={s.total} resolved={s.resolved} "
             f"no_match={s.no_match} ambiguous={s.ambiguous} "
-            f"error={s.error} kind={self.kind!r}>"
+            f"error={s.error} {others}kind={self.kind!r}>"
         )
 
     def _repr_html_(self) -> str:
@@ -574,6 +599,7 @@ class BulkResult:
 
         s = self.summary()
         has_no_match = s.no_match > 0
+        others = "".join(f" | {name}: {count}" for name, count in _other_counts(s))
 
         summary_html = (
             f"<p><b>BulkResult</b> — "
@@ -582,6 +608,7 @@ class BulkResult:
             f"no_match: {s.no_match} | "
             f"ambiguous: {s.ambiguous} | "
             f"error: {s.error}"
+            f"{others}"
             f"</p>"
         )
 
@@ -618,7 +645,9 @@ class BulkResult:
             no_match_texts = [
                 r.query_text
                 for r in self.source
-                if r.status == ResolutionStatus.NO_MATCH and r.query_text
+                if r.status == ResolutionStatus.NO_MATCH
+                and r.query_text
+                and was_asked(r)
             ][:3]
             examples = (
                 ", ".join(escape(repr(t)) for t in no_match_texts)

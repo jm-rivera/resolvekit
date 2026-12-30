@@ -119,14 +119,16 @@ class ParseResult:
 
         Returns:
             :class:`~resolvekit.types.ResolutionSummary` with
-            ``total``, ``resolved``, ``ambiguous``, ``no_match``, and ``error``
-            counts.  ``error`` is typically 0 for parse results.
+            ``total``, ``resolved``, ``ambiguous``, ``no_match``, ``error`` and
+            ``corrected`` counts.  ``error`` is typically 0 for parse results.
+            ``blank`` and ``ignored`` are always 0, because a mention has text.
         """
-        resolved = ambiguous = no_match = error = 0
+        resolved = ambiguous = no_match = error = corrected = 0
         for e in self.entities:
             match e.status:
                 case ResolutionStatus.RESOLVED:
                     resolved += 1
+                    corrected += e.is_spelling_correction
                 case ResolutionStatus.AMBIGUOUS:
                     ambiguous += 1
                 case ResolutionStatus.NO_MATCH:
@@ -139,6 +141,7 @@ class ParseResult:
             ambiguous=ambiguous,
             no_match=no_match,
             error=error,
+            corrected=corrected,
         )
 
     def to_dataframe(self) -> pd.DataFrame:

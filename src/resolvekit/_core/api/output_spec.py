@@ -28,6 +28,7 @@ from resolvekit._core.model.name_grammar import (
     parse_name_grammar,
 )
 from resolvekit._core.model.result import ResolutionStatus
+from resolvekit._core.model.row_outcome import MATCH_OUTPUTS
 
 if TYPE_CHECKING:
     from resolvekit._core.model.entity import EntityRecord
@@ -78,7 +79,15 @@ def compile_target(
         return OutputTarget(raw=name, kind="code")
     if name in DERIVED_OUTPUTS:
         return OutputTarget(raw=name, kind="computed")
-    raise UnknownOutputError(name, sorted(known_names | attributes | KNOWN_PIVOTS))
+    hint = None
+    if name in MATCH_OUTPUTS:
+        hint = (
+            f"{name!r} describes the match and not the entity. Read it from the result "
+            "of bulk() without to=, or name it as one output of add_columns()"
+        )
+    raise UnknownOutputError(
+        name, sorted(known_names | attributes | KNOWN_PIVOTS), hint=hint
+    )
 
 
 def list_output_error(name: str) -> UnknownOutputError:

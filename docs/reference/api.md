@@ -1124,9 +1124,9 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `.summary()` | `ResolutionSummary` | Per-status counts: `total`, `resolved`, `ambiguous`, `no_match`, `error`. |
-| `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. A pandas column keeps its index. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
+| `.summary()` | `ResolutionSummary` | Counts of the rows. `total` is the sum of `resolved`, `ambiguous`, `no_match`, `error`, `blank` (rows without text) and `ignored` (texts that [`Corrections`](#corrections), or a [`Capability`](#capability) with `overrides_stored`, settled as naming no entity). `corrected` counts the resolved rows whose spelling was corrected, and is part of `resolved`. |
+| `.failures` | `BulkResult` | Sub-result with the rows that were not resolved. Rows that `summary()` counts as `blank` or `ignored` are left out. A pandas column keeps its index. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`, `match_tier`, `is_spelling_correction`. The last two are `None` and `False` for a row that was not resolved. A pandas result keeps the index of `values`. |
 | `.to(target, *, on_no_value="warn", fill_value=None)` | native shape | The column that `bulk(to=target)` gives, without resolving again. `target` is a name or a fallback list. The policies given to `bulk()` hold, so a row that `on_ambiguous="best"` settled gives its value. The warning counts only matches without a value. Raises [`ResolverClosedError`](#resolverclosederror) when the resolver is closed or gone, as after unpickling. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
@@ -1162,7 +1162,7 @@ See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-
 >>> br
 <BulkResult total=3 resolved=2 no_match=1 ambiguous=0 error=0 kind='pandas'>
 >>> br.summary()
-ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
+ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0, blank=0, ignored=0, corrected=0)
 >>> br.unnest()[["status", "entity_id", "score"]]
      status    entity_id  score
 0  resolved  country/DEU       ≈0.95

@@ -143,7 +143,14 @@ class FrameAccessor:
             to: An output such as ``"iso3"``, which also names the new column. For
                 several outputs, or other names, a mapping from the new columns to
                 their outputs, such as ``{"code": "iso3", "country": "name"}``. A
-                column in the mapping replaces one with the same name.
+                column in the mapping replaces one with the same name. ``"entity_id"``,
+                ``"status"``, ``"score"``, ``"match_tier"`` and
+                ``"is_spelling_correction"`` describe the match, unless the loaded
+                data has a code or attribute of that name. ``"status"`` has a value in
+                every row, and the others are missing in a row without an entity.
+                A code found with ``from_system`` has no ``"score"``, unless
+                ``Corrections`` or a capability with ``overrides_stored`` gave the
+                answer. They cannot be part of a fallback list.
             resolver: The resolver to use. ``None`` uses the default one.
             domain: Optional domain filter.
             context: Resolution hints. A column of the frame, such as
@@ -154,7 +161,8 @@ class FrameAccessor:
             on_ambiguous: Policy for a row that could mean several entities.
             on_no_value: Policy for a match without the output.
             on_error: Policy for a row whose lookup failed.
-            fill_value: Text for the rows without a value.
+            fill_value: Text for the rows without a value. The outputs that describe
+                the match are not filled.
             min_tier: Weakest kind of match to accept.
             prefer_types: Entity types that break a tie.
             timeout: Time budget in seconds shared by all rows.

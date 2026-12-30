@@ -298,6 +298,23 @@ def _build_output(values: list[Any], batch: _BulkInput, *, kept: bool) -> Any:
     return _build_native(values, batch)
 
 
+def _build_typed(values: list[Any], batch: _BulkInput, item: type) -> Any:
+    """Assemble a Series of *item* or missing values from a pandas or Polars input.
+
+    In pandas, truth values have the dtype ``boolean``, so that a column with missing
+    values can still filter a frame.
+    """
+    if batch.kind == "polars":
+        import polars as pl
+
+        dtype = {float: pl.Float64, bool: pl.Boolean}.get(item, pl.String)
+        return pl.Series(name=batch.name or "", values=values, dtype=dtype)
+    import pandas as pd
+
+    dtype = {float: "float64", bool: "boolean"}.get(item, "object")
+    return pd.Series(values, index=batch.index, name=batch.name, dtype=dtype)
+
+
 def _build_native(
     values: list[Any], batch: _BulkInput, *, item: type[bool] | type[str] | None = None
 ) -> Any:

@@ -6,6 +6,8 @@ All fixtures are constructed directly, without an engine or Resolver.  Pandas-de
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from resolvekit._core.model.result import ResolutionResult, ResolutionStatus
@@ -206,6 +208,7 @@ class TestSummary:
 
     def test_counts_match_entities(self):
         resolved = _entity("Kenya", 0, 5, status=ResolutionStatus.RESOLVED)
+        resolved = replace(resolved, is_spelling_correction=True)
         no_match = _entity(
             "xyz",
             10,
@@ -230,6 +233,7 @@ class TestSummary:
         assert s.resolved == 1
         assert s.no_match == 2
         assert s.ambiguous == 0
+        assert (s.blank, s.ignored, s.corrected) == (0, 0, 1)
         assert s.error == 0
 
     def test_empty_summary(self):

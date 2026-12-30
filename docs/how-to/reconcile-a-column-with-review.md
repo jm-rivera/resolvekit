@@ -36,7 +36,7 @@ country = ["France", "Congo", "Congo", "Frnace", "Atlantis", "France"]
 
 result = rk.bulk(country)
 result.summary()
-# ResolutionSummary(total=6, resolved=3, ambiguous=2, no_match=1, error=0)
+# ResolutionSummary(total=6, resolved=3, ambiguous=2, no_match=1, error=0, blank=0, ignored=0, corrected=1)
 ```
 
 Three rows resolved, but only the two `France` rows matched a name as typed. `Frnace` is a spelling correction, and `Atlantis` has no match.

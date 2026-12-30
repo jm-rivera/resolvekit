@@ -394,7 +394,7 @@ def test_lazy_materialized_context_matches_multi_chunk_input(monkeypatch):
         bulk = resolver.bulk
 
         def counted_bulk(*, values, **options):
-            calls.append(values)
+            calls.append(list(values))
             return bulk(values=values, **options)
 
         monkeypatch.setattr(resolver, "bulk", counted_bulk)

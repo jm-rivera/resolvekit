@@ -11,6 +11,7 @@ from resolvekit._core.api.output_spec import OutputSpec, OutputTarget
 from resolvekit._core.api.query.match_policy import warn_caller
 from resolvekit._core.errors import GroupCoverageError
 from resolvekit._core.model import ResolutionResult
+from resolvekit._core.model.row_outcome import MatchOutput
 from resolvekit._core.util.row_notes import (
     LISTED,
     ambiguous_note,
@@ -38,20 +39,12 @@ class _Rows:
     indexer: list[int]
 
 
-def _was_asked(decision: ResolutionResult) -> bool:
-    """Whether a row has text whose entity nobody has settled as none."""
-    if decision.is_resolved:
-        return True
-    if decision._explanation_source == "missing_input" or decision._is_overruled:
-        return False
-    return decision.query_text is None or decision.query_text.strip() != ""
-
-
 def _warn_rows(
     rows: _Rows,
     target: Any,
     *,
     resolver: Any,
+    column: Any,
     causes: dict[str, list[int]],
     corrected: Collection[int] = (),
     codes: Collection[int] = (),
@@ -63,6 +56,7 @@ def _warn_rows(
         rows: The distinct rows.
         target: The output that was asked for.
         resolver: Gives the names of the entities.
+        column: The name of the column, or None.
         causes: Positions of the distinct rows without a value, by the policy that
             accepts them.
         corrected: Positions of the distinct rows read by correcting the spelling.
@@ -92,7 +86,7 @@ def _warn_rows(
             entity_id, entity_id
         )
 
-    label = target.raw if isinstance(target, OutputTarget) else target
+    label = target.raw if isinstance(target, (OutputTarget, MatchOutput)) else target
     if isinstance(target, OutputSpec):
         chain = [one.raw for one in target.chain]
         label = chain[0] if len(chain) == 1 else chain
@@ -156,5 +150,9 @@ def _warn_rows(
     if causes:
         accept = " or ".join(f'{policy}="null"' for policy in causes)
         advice += f" To accept rows without a value, pass {accept}."
-    message = row_message(f"to={label}", "gives no value for these", notes, guesses)
+    asked = f"to={label}"
+    # The name of a Series can be any value, also one that cannot be compared.
+    if column is not None and not (isinstance(column, str) and not column):
+        asked += f" of column {column!r}"
+    message = row_message(asked, "gives no value for these", notes, guesses)
     warn_caller(f"{message}\n{advice.strip()}")

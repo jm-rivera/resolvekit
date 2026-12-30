@@ -17,13 +17,14 @@ from typing import TYPE_CHECKING, Any
 from resolvekit._core.api.bulk.native import (
     _build_native,
     _build_output,
+    _build_typed,
     _BulkInput,
     _capture_input,
     _is_per_row_value,
     _to_plain_list,
     check_same_index,
 )
-from resolvekit._core.api.bulk.warning import _Rows, _warn_rows, _was_asked
+from resolvekit._core.api.bulk.warning import _Rows, _warn_rows
 from resolvekit._core.api.output_spec import (
     OutputSpec,
     missing_output,
@@ -48,6 +49,7 @@ from resolvekit._core.errors import (
     ResolutionError,
     ResolverError,
     UnknownCodeSystemError,
+    UnknownOutputError,
     _capability_hint,
     _resolution_error,
 )
@@ -60,6 +62,14 @@ from resolvekit._core.model import (
 from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit._core.model.min_tier import winning_match
 from resolvekit._core.model.result import Cause, MatchTier, ReasonCode
+from resolvekit._core.model.row_outcome import (
+    MATCH_OUTPUTS,
+    MatchOutput,
+    is_corrected,
+    matched_score,
+    matched_tier,
+    was_asked,
+)
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
@@ -196,7 +206,7 @@ def _settle(
     on_error: str,
 ) -> Any:
     """Return what the policies make of a decision. See ``_Rows.answers``."""
-    if not _was_asked(decision):
+    if not was_asked(decision):
         return None
     if decision.status is ResolutionStatus.RESOLVED:
         return decision
@@ -510,7 +520,8 @@ class SeveralOutputs:
     """Outputs to read from one resolution of a column.
 
     ``to=`` of :meth:`Resolver.bulk` takes it from the dataframe accessor, and gives
-    a list with a column for each output.
+    a list with a column for each output. An output can also be one of
+    ``MATCH_OUTPUTS``.
     """
 
     outputs: tuple[str | list[str] | type[EntityRecord], ...]
@@ -519,6 +530,40 @@ class SeveralOutputs:
 def _compile_target(to: Any, resolver: Any) -> Any:
     """Check an output, and compile a chain. A view passes a compiled chain."""
     return to if isinstance(to, OutputSpec) else resolver._output_target(to)
+
+
+def _compile_column(to: Any, resolver: Any) -> Any:
+    """Check an output of ``SeveralOutputs``. Loaded data comes before the match."""
+    try:
+        return _compile_target(to, resolver)
+    except UnknownOutputError:
+        if isinstance(to, str) and to in MATCH_OUTPUTS:
+            return MatchOutput(to)
+        raise
+
+
+def _match_column(rows: _Rows, batch: _BulkInput, name: str) -> Any:
+    """Return a column of ``MATCH_OUTPUTS``.
+
+    The status is that of the decision. The others describe the entity that the row
+    gives, and are missing in a row without one.
+    """
+
+    def read(decision: ResolutionResult, answer: Any) -> object:
+        if name == "status":
+            return decision.status.value
+        if answer is None or decision.status is ResolutionStatus.ERROR:
+            return None
+        if name == "entity_id":
+            return answer.entity_id
+        if name == "score":
+            return matched_score(answer)
+        if name == "match_tier":
+            return matched_tier(answer)
+        return is_corrected(answer)
+
+    table = list(map(read, rows.decisions, rows.answers))
+    return _build_typed([table[i] for i in rows.indexer], batch, MATCH_OUTPUTS[name])
 
 
 def _output_column(
@@ -543,6 +588,8 @@ def _output_column(
     Returns:
         The column, and the positions of the matches without a value.
     """
+    if isinstance(target, MatchOutput):
+        return _match_column(rows, batch, target.raw), []
 
     def read(entity: EntityRecord) -> object:
         if isinstance(target, OutputSpec):
@@ -569,7 +616,7 @@ def _output_column(
                 if on_no_value == "raise" and entity is not None:
                     raise missing_output(entity, target)
                 lacking.append(position)
-        if value is None and fill_value is not None and _was_asked(decision):
+        if value is None and fill_value is not None and was_asked(decision):
             value = fill_value
         table.append(value)
     column = _build_output([table[i] for i in rows.indexer], batch, kept=kept)
@@ -606,7 +653,13 @@ def _output_of(
         fill_value=fill_value,
     )
     if on_no_value == "warn":
-        _warn_rows(rows, target, resolver=resolver, causes={"on_no_value": lacking})
+        _warn_rows(
+            rows,
+            target,
+            resolver=resolver,
+            column=batch.name,
+            causes={"on_no_value": lacking},
+        )
     return column
 
 
@@ -628,7 +681,7 @@ def _read_as_codes(rows: _Rows, resolver: Any) -> list[int]:
     asked = [
         position
         for position, decision in enumerate(rows.decisions)
-        if _was_asked(decision)
+        if was_asked(decision)
     ]
     found = [
         position
@@ -659,6 +712,13 @@ def _read_as_codes(rows: _Rows, resolver: Any) -> list[int]:
         for position in codes
         if (rows.decisions[position].query_text or "").strip().isdecimal()
     ]
+
+
+def _names_the_match(target: Any) -> int:
+    """Order outputs: those of the entity, those of the match, and the status."""
+    if not isinstance(target, MatchOutput):
+        return 0
+    return 2 if target.raw == "status" else 1
 
 
 def _bulk_dispatch(
@@ -711,10 +771,11 @@ def _bulk_dispatch(
 
     batch = _capture_input(values)
     domains = resolver._resolve_flow.check_options(domain, from_system)
-    outputs = to.outputs if isinstance(to, SeveralOutputs) else (to,)
-    targets = (
-        None if to is None else [_compile_target(one, resolver) for one in outputs]
-    )
+    targets = None
+    if isinstance(to, SeveralOutputs):
+        targets = [_compile_column(one, resolver) for one in to.outputs]
+    elif to is not None:
+        targets = [_compile_target(to, resolver)]
     columns = None
     # Before any row, so that on_error cannot hide a key that has no effect.
     if check_bulk_context(context, resolver=resolver, domains=domains):
@@ -777,21 +838,24 @@ def _bulk_dispatch(
     for position, (decision, answer) in enumerate(zip(decisions, answers, strict=True)):
         if answer is None:
             name = _POLICY_OF[decision.status]
-            if name in causes and _was_asked(decision):
+            if name in causes and was_asked(decision):
                 causes[name].append(position)
-        elif (
-            decision.status is not ResolutionStatus.ERROR
-            and winning_match(answer).is_spelling_correction
-        ):
+        elif decision.status is not ResolutionStatus.ERROR and is_corrected(answer):
             corrected.append(position)
     codes = [] if from_system is not None else _read_as_codes(rows, resolver)
-    for target, (_, lacking) in zip(targets, read, strict=True):
+    told = list(zip(targets, (lacking for _, lacking in read), strict=True))
+    # The first warning names an output that such rows lack, if there is one.
+    told.sort(key=lambda one: _names_the_match(one[0]))
+    if told[0][0] == MatchOutput("status"):
+        causes = {}  # Every row has a status.
+    for target, lacking in told:
         if on_no_value == "warn":
             causes["on_no_value"] = lacking
         _warn_rows(
             rows,
             target,
             resolver=resolver,
+            column=batch.name,
             causes=causes,
             corrected=corrected,
             codes=codes,
