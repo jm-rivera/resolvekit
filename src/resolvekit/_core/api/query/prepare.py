@@ -55,12 +55,10 @@ class QueryPreparer:
         return self._normalizer.normalize_with_original(text)
 
     def validate_domains(self, domains: frozenset[str] | None) -> None:
-        if domains:
-            available_packs = self._runner.available_packs
-            if available_packs:
-                unknown = sorted(domains - available_packs)
-                if unknown:
-                    raise UnknownDomainError(unknown, sorted(available_packs))
+        """Raise UnknownDomainError if one of *domains* is not loaded."""
+        available = self._runner.available_packs
+        if domains and (unknown := sorted(domains - available)):
+            raise UnknownDomainError(unknown, sorted(available))
 
     def effective_context(self, context: ResolutionContext | None) -> ResolutionContext:
         return context if context is not None else self._default_context

@@ -47,6 +47,24 @@ class ContextChecks:
         assert resolver is not None, "only the resolver itself uses this object"
         return resolver
 
+    def warn(
+        self,
+        context: ResolutionContext | None,
+        text: str,
+        *,
+        deadline: float | None = None,
+    ) -> bool:
+        """Give the warnings of a call that has one context.
+
+        ``bulk()`` has a context for each row, so it calls ``warn_unmatchable()``
+        and ``warn_parent_terms()`` itself. The arguments, the result and the errors
+        are those of ``warn_unmatchable()``.
+        """
+        checked = self.warn_unmatchable(context, text, deadline=deadline)
+        if checked and context is not None and context.parent_ids:
+            self.warn_parent_terms(context.parent_ids)
+        return checked
+
     def warn_unmatchable(
         self,
         context: ResolutionContext | None,
