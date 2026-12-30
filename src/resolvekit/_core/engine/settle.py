@@ -352,10 +352,10 @@ def _settle_exact(
         or any(hit.pack_id in evidence.rejected_domains for hit in hits)
     ):
         listed = {c.entity_id: c for c in result.candidates}
+        unnamed = [owner for owner in owners if owner.entity_id not in named]
         rivals = [
             listed.get(owner.entity_id) or owner_summary(owner, get_entity)
-            for owner in owners[:MAX_RESULT_CANDIDATES]
-            if owner.entity_id not in named
+            for owner in unnamed[:MAX_RESULT_CANDIDATES]
         ]
         return _conflict(result, rivals, hits, get_entity)
     return _resolved(result, hits[0], ReasonCode.CAPABILITY_MATCH, get_entity)

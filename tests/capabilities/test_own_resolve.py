@@ -435,7 +435,7 @@ def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
         assert unknown.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
 
 
-def test_many_owners_in_a_rejected_domain_hide_no_rival():
+def test_many_owners_in_one_domain_hide_no_rival_in_another():
     many = [{"key": str(n), "name": "Twin"} for n in range(12)]
     recipe = ResolverSpec(
         sources=[
@@ -447,6 +447,8 @@ def test_many_owners_in_a_rejected_domain_hide_no_rival():
         unknown = exact(Match(id="nowhere/1"))
         result = ask(base, "Twin", ForDomain("a", [rejects()]), unknown)
         assert (result.status, ids(result)) == (AMBIGUOUS, ["b/0"])
+        named = ForDomain("a", [exact(Match(name="Twin"))])
+        assert "b/0" in ids(ask(base, "Twin", named))
 
 
 def test_the_hints_of_a_question_can_be_read():
