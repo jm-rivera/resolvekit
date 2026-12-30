@@ -436,6 +436,10 @@ def test_suggest_applies_each_answer(base):
         assert len(found) == 5
         if expected is not None:
             assert found == expected
+    # In a resolver with two domains, both have a name that starts with "con".
+    reject = ForDomain("geo", [Rerank(lambda _: Reject())])
+    with base.variant(capabilities=[reject]) as resolver:
+        assert suggested(resolver, "con", top_k=5) == plain
     with base.variant(capabilities=[Rerank(without(*plain[:2]))]) as resolver:
         found = suggested(resolver, "con", top_k=5)
         assert found[:3] == plain[2:]

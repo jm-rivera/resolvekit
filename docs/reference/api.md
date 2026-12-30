@@ -1352,7 +1352,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 | `name` | `str` | The class name | Identifies the capability in results, profiles and saved files. |
 | `version` | `str \| None` | `None` | Identifies the rules, model or data. `fingerprint()` and `snapshot()` need it. |
 | `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
-| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. `suggest()` reads at most 500 names of each domain. |
+| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the 100 closest misspelt names. Records added with `augment()` have their own 500. |
 | `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
 | `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. |
 
@@ -1810,7 +1810,7 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `missing_id` | The ID column has no value. Only recipes require one. |
 | `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
-| `invalid_value` | An attribute is not a finite scalar, a row is not a dict, or a CSV row has more filled cells than the header. |
+| `invalid_value` | A cell holds a value that its column cannot store, such as a list in a code column or an infinite number, a row is not a dict, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 

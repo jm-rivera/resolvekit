@@ -84,10 +84,11 @@ example, if any row supplies ID `0`, the first row without an ID receives `1`.
 ### Records that cannot be used
 
 `from_records` raises [`RecordsError`](../reference/api.md#recordserror) if a
-record has no name, repeats an ID, or has an attribute that cannot be stored. The
-error lists every such record. Once you correct a record, its ID counts again, so a
-later record with that ID can be reported next. Rows are counted from 0, as in a list
-or `DataFrame.iloc`:
+record has no name, repeats an ID, or has a value that its column cannot store, such
+as a dict in a name column or a list in an attribute column. The error lists every
+such record. Once you correct a record, its ID counts again, so a later record with
+that ID can be reported next. Rows are counted from 0, as in a list or
+`DataFrame.iloc`:
 
 ```python
 from resolvekit.errors import RecordsError
@@ -298,15 +299,16 @@ augmentations.
 With `on_miss="mint"`, a row can create an entity after a usable key was checked
 and no match was found. The row needs a name or a sole supplied alias for its
 label. Ambiguity stops key evaluation. Rows without a usable key are skipped
-with a diagnostic. Use `on_miss="error"` to raise
+with a diagnostic. A key that stands in for a missing name, such as a list in a code
+column, raises `RecordsError` if it cannot be stored. Use `on_miss="error"` to raise
 [`RecordsError`](../reference/api.md#recordserror) with every unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.
 Selected attribute values are validated before linking, even for rows that
 would otherwise be skipped. Encode a list or object as text before supplying
 it as an attribute.
 
-Supply numeric codes as text when the spelling matters. For example, numeric
-`4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
+Supply numeric IDs, names, and codes as text when the spelling matters. For
+example, numeric `4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
 Older packs may contain `"4.0"` for a numeric source column. Link to those
 packs using the stored string, or rebuild the base and its dependent layers
 from the source rows. Check matches before using `on_miss="mint"` to avoid

@@ -350,6 +350,7 @@ def prepare_augment_pack(
         attrs=add_attrs,
         columns=columns,
         link_on=link_on,
+        creates=on_miss == "mint",
     )
     outcome = build_byod_pack(
         records=records,
