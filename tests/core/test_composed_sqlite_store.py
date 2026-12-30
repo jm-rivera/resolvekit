@@ -503,7 +503,7 @@ def test_snapshot_rehashes_when_ctime_is_unreliable(
     monkeypatch.setattr(
         sqlite_snapshot,
         "file_generation",
-        lambda stat: (0, 0, stat.st_size, stat.st_mtime_ns, 0),
+        lambda stat: (0, 0, stat.st_size, stat.st_mtime_ns),
     )
     first = sqlite_snapshot.SQLiteSnapshot.capture(db_path)
 

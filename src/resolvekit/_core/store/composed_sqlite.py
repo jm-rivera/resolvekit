@@ -30,7 +30,7 @@ from resolvekit._core.config import get_cache_dir
 from resolvekit._core.datapack import LoadedDataPack, retained_composition_cache
 from resolvekit._core.errors import ModuleConflictError
 from resolvekit._core.remote import remove_abandoned
-from resolvekit._core.sqlite_snapshot import FileGeneration, SQLiteSnapshot
+from resolvekit._core.sqlite_snapshot import FileState, SQLiteSnapshot
 from resolvekit._core.store.sqlite import (
     AttributeColumns,
     SQLiteEntityStore,
@@ -191,8 +191,8 @@ def _cached_entry(
 ) -> tuple[SQLiteSnapshot, frozenset[str] | None] | None:
     """Distinguish a missing or corrupt entry from a transient open failure.
 
-    The manifest records the file generation it was written for. While that
-    generation holds, its digest is trusted without reading the database.
+    The manifest records the file state it was written for. While that state
+    holds, its digest is trusted without reading the database.
 
     Returns:
         The verified database and its code systems, which are ``None`` when the
@@ -207,10 +207,10 @@ def _cached_entry(
     if not isinstance(manifest, dict) or manifest.get("key") != cache_path.parent.name:
         return None
     recorded = manifest.get("sqlite")
-    recorded_generation = manifest.get("generation")
+    recorded_state = manifest.get("state")
 
-    def manifest_digest(path: Path, generation: FileGeneration) -> str | None:
-        if isinstance(recorded, str) and recorded_generation == list(generation):
+    def manifest_digest(path: Path, state: FileState) -> str | None:
+        if isinstance(recorded, str) and recorded_state == [list(state[0]), state[1]]:
             return recorded
         return None
 
@@ -399,7 +399,7 @@ def _publish(
     manifest = {
         "key": cache_path.parent.name,
         "sqlite": snapshot.digest,
-        "generation": list(snapshot.generation),
+        "state": snapshot.state,
         "code_systems": code_systems,
     }
     staged_db.with_name("cache.json").write_text(json.dumps(manifest), encoding="utf-8")

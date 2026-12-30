@@ -35,6 +35,7 @@ from resolvekit._core.errors import (
 )
 from resolvekit._core.sqlite_snapshot import (
     FileGeneration,
+    FileState,
     SQLiteSnapshot,
     file_generation,
 )
@@ -538,7 +539,7 @@ class LoadedDataPack:
 
         # Share the digest ``is_cached`` and the checksum validator use, so a
         # verified sidecar or in-process record covers the snapshot too.
-        def remote_digest(path: Path, generation: FileGeneration) -> str:
+        def remote_digest(path: Path, state: FileState) -> str:
             return _file_digest(path, expected=spec.sha256)
 
         return SQLiteSnapshot.capture(self.db_path, known_digest=remote_digest)

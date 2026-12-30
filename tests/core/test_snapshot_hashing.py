@@ -281,3 +281,32 @@ def test_digest_memo_keeps_only_the_newest_paths(tmp_path: Path) -> None:
         paths.append(path.resolve())
 
     assert list(sqlite_snapshot._verified_digests) == paths[1:]
+
+
+def test_a_hard_link_does_not_count_as_a_change(tmp_path: Path) -> None:
+    """Installing the same wheel in another uv environment links to its files."""
+    directory = tmp_path / "alpha"
+    _write_db(directory / "entities.sqlite", "alpha")
+    (directory / "model.txt").write_text("model", encoding="utf-8")
+    (directory / "metadata.json").write_text(
+        json.dumps(_metadata("alpha", artifacts={"model": "model.txt"}))
+    )
+    pack = DataPackLoader().load(directory)
+    assert pack.content
+    for path in list(directory.iterdir()):
+        os.link(path, tmp_path / path.name)
+    pack.assert_unchanged()
+    pack.assert_artifacts_unchanged()
+
+
+@pytest.mark.skipif(
+    not sqlite_snapshot._RELIABLE_CTIME,
+    reason="Windows ctime records creation only, so every open re-reads the file",
+)
+def test_a_file_changed_behind_its_mtime_is_hashed_again(tmp_path: Path) -> None:
+    path = tmp_path / "entities.sqlite"
+    path.write_bytes(b"first")
+    first, info = sqlite_snapshot.SQLiteSnapshot.capture(path), path.stat()
+    path.write_bytes(b"other")
+    os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+    assert sqlite_snapshot.SQLiteSnapshot.capture(path).digest != first.digest
