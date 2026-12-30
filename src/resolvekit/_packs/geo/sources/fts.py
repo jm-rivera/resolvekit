@@ -5,6 +5,7 @@ import time
 from typing import override
 
 from resolvekit._core.model import CandidateEvidence, GenerationContext
+from resolvekit._packs.geo.sources._other_meanings import without_other_places
 from resolvekit._packs.geo.sources._short_input import (
     short_input_blocked,
     stops_source,
@@ -48,7 +49,7 @@ class GeoFTSSource(FTSSource):
             return []
         if is_subdivision_code_query(ctx.text_norm, ctx.store):
             return []
-        return super().generate(ctx)
+        return without_other_places(ctx, super().generate(ctx), source_name=self.name)
 
     @override
     def _retrieve(

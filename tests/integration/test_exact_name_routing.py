@@ -1,6 +1,7 @@
 """Which loaded domain answers for a name that several of them could match."""
 
 import gc
+import json
 import pickle
 import sqlite3
 import weakref
@@ -252,6 +253,79 @@ def test_shared_name_lists_every_owner(bundled):
     assert result.is_ambiguous
     owners = {"org/oecd:agency:PER:10", "org/oecd:provider:978"}
     assert owners <= {c.entity_id for c in result.candidates}
+
+
+def test_a_text_that_means_something_else_is_not_corrected_to_a_country(bundled):
+    others = [
+        "Luanda",
+        "MANAMA",
+        "Lagos",
+        "Grækenland",
+        "Гаяна",
+        "Republik Dominica",
+        "Taian",
+        "Lwanda",
+        "Тайюань",
+        "médico",
+        "index",
+        "Woman",
+        "seven",  # Part of a name of the G7.
+        # Donor agencies have the names Malta and Cyprus.
+        "Marta",
+        "Cyrus",
+        "Trevor",
+        "Rivers",  # Many agencies have the name Divers.
+    ]
+    misspelt = {
+        "Rwnda": "country/RWA",
+        "Columbia": "country/COL",
+        "Hungry": "country/HUN",
+        "Kenyan": "country/KEN",
+        "Serbian": "country/SRB",
+        "Francés": "country/FRA",
+        "chino": "country/CHN",
+        "Isländer": "country/ISL",
+        "Suede": "country/SWE",
+    }
+    result = bundled.bulk([*others, *misspelt])
+    assert [r.entity_id for r in result] == [None] * len(others) + [*misspelt.values()]
+    assert [bundled.resolve(text).entity_id for text in others] == [None] * len(others)
+    assert bundled.snap(query="Luanda", candidates=["Rwanda", "Kenya"]) is None
+
+
+def test_the_list_of_other_meanings_leaves_no_inexact_match(bundled, geo_only):
+    """If this fails after a data change, run build_other_meanings again."""
+    path = files("resolvekit._shared") / "data/other_meanings.json"
+    texts = json.loads(path.read_text("utf-8"))["texts"]
+    listed = [text for found in texts.values() for text in found]
+    for resolver in (bundled, geo_only):
+        matched = {
+            text
+            for text, r in zip(listed, resolver.bulk(listed), strict=True)
+            if (r.is_ambiguous and not r.candidates)
+            or (
+                (r.is_resolved or r.is_ambiguous)
+                and r.match_tier in (MatchTier.FTS, MatchTier.FUZZY)
+                # A listed word can be part of a company's name.
+                and (r.is_spelling_correction or resolver is geo_only)
+            )
+        }
+        assert matched == set()
+
+
+@pytest.mark.parametrize("kind", ["geo.city", "geo.region", "geo.country"])
+def test_a_listed_text_still_finds_a_misspelt_name_of_the_caller(kind):
+    rows = [{"id": "1", "name": "Kindja"}]
+    with Resolver.from_records(
+        rows,
+        domain="geo",
+        name="name",
+        id="id",
+        entity_type=kind,
+        cache=False,
+        warm=False,
+    ) as places:
+        assert places.resolve_id("Kindia") == "geo/1"
 
 
 def test_a_similar_country_does_not_beat_places_that_share_a_name():
