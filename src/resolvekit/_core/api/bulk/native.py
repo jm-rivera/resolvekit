@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import sys
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from resolvekit._core.model import EntityRecord
 from resolvekit._core.util.dates import check_day_unit
+from resolvekit._core.util.lookup_input import is_missing
 
 _InputKind = Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
 _BUILTIN_KINDS: tuple[tuple[type, _InputKind], ...] = (
@@ -144,20 +145,29 @@ def _is_per_row_value(v: Any) -> bool:
 def _to_plain_list(v: Any) -> list[Any]:
     """Materialize a column (list, Series or ndarray) to a list.
 
-    NumPy datetimes become ``date`` or ``datetime`` objects. A year, a month or a week
-    raises ``ValueError``. Arrays may have several dimensions, so that each row can
-    hold a list-valued hint.
+    A missing value becomes None, and a NumPy datetime a ``date`` or ``datetime``
+    object. A year, a month or a week raises ``ValueError``. Arrays may have several
+    dimensions, so that each row can hold a list-valued hint.
     """
+    return [
+        None
+        if is_missing(item)
+        else _numpy_datetimes_to_python(item)
+        if type(item).__module__ == "numpy" and type(item).__name__ == "datetime64"
+        else item
+        for item in _column_items(v)
+    ]
+
+
+def _column_items(v: Any) -> Iterable[Any]:
+    """Return the items of a column, which stay as its library gives them."""
     if isinstance(v, list):
-        return _convert_numpy_datetimes(v)
+        return v
     try:
         import pandas as pd
 
         if isinstance(v, pd.Series):
-            return [
-                None if missing else value
-                for value, missing in zip(v.tolist(), v.isna().tolist(), strict=True)
-            ]
+            return v.tolist()
     except ImportError:
         pass
     try:
@@ -177,21 +187,11 @@ def _to_plain_list(v: Any) -> list[Any]:
                 raise ValueError("expected a per-row NumPy array; got a 0-d array")
             if v.dtype.kind == "M":
                 return _numpy_datetimes_to_python(v)
-            return _convert_numpy_datetimes(v.tolist())
+            # tolist() would turn nanoseconds into integers.
+            return list(v) if v.dtype.kind == "m" else v.tolist()
     except ImportError:
         pass
-    return list(v)
-
-
-def _convert_numpy_datetimes(values: list[Any]) -> list[Any]:
-    """Return *values* with any ``np.datetime64`` items as Python objects."""
-    np = sys.modules.get("numpy")
-    if np is None or not any(isinstance(item, np.datetime64) for item in values):
-        return values
-    return [
-        _numpy_datetimes_to_python(item) if isinstance(item, np.datetime64) else item
-        for item in values
-    ]
+    return v
 
 
 def _numpy_datetimes_to_python(value: Any) -> Any:
@@ -223,17 +223,15 @@ class _BulkInput:
 def _capture_input(values: Any) -> _BulkInput:
     kind, raw = _detect_input_kind(values)
     if kind == "pandas":
-        mask = raw.isna().tolist()
-        items = [
-            None if missing else value
-            for value, missing in zip(raw.astype(object), mask, strict=True)
-        ]
+        items = raw.astype(object).tolist()
         return _BulkInput(kind, items, index=raw.index, name=raw.name)
     if kind == "polars":
         return _BulkInput(kind, raw.to_list(), name=raw.name)
     if kind == "numpy":
         _validate_numpy_column(raw)
-        return _BulkInput(kind, raw.tolist())
+        # tolist() would turn nanoseconds into integers, which read as codes.
+        items = list(raw) if raw.dtype.kind in "mM" else raw.tolist()
+        return _BulkInput(kind, items)
     if kind == "dict":
         return _BulkInput(kind, list(raw.values()), keys=list(raw))
     return _BulkInput(kind, list(raw))

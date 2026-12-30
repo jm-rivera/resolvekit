@@ -19,6 +19,7 @@ from resolvekit._core.config import UNSET
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.model import MatchTier, ResolutionStatus
+from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -144,6 +145,30 @@ def _names_several(
     )
 
 
+def _identities(
+    resolver: Resolver,
+    candidates: list[str],
+    *,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> dict[tuple[str | None, str], str]:
+    """Return each identity with the first candidate that has it, as written."""
+    written: dict[tuple[str | None, str], str] = {}
+    labels: set[str] = set()
+    for candidate in candidates:
+        label = coerce_lookup_input(candidate)
+        if label is None or label in labels:
+            continue
+        labels.add(label)
+        identity = _candidate_identity(
+            resolver, label, domains=domains, context=context, deadline=deadline
+        )
+        if identity is not None:
+            written.setdefault(identity, candidate)
+    return written
+
+
 def _decide_as_resolve(
     resolver: Resolver,
     query: str,
@@ -220,7 +245,7 @@ def _is_plausible(
 def _snap_dispatch(
     *,
     resolver: Resolver,
-    query: str,
+    query: str | None,
     candidates: list[str],
     max_distance: float,
     to: Any = None,
@@ -233,9 +258,10 @@ def _snap_dispatch(
 
     Args:
         resolver: The resolver instance to search and fetch entities from.
-        query: The query string to match.
+        query: The query string to match. None is a missing value.
         candidates: Entity IDs or free-text labels to constrain the match to.
-            Labels are resolved to entity IDs; unresolvable labels are skipped.
+            Labels are resolved to entity IDs; unresolvable labels and missing
+            values are skipped. A number is read as its text.
         max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match must also pass
             :func:`_is_plausible`.
@@ -255,17 +281,15 @@ def _snap_dispatch(
             if nothing matches and part of the search failed.
         TimeoutError: If a search passes *deadline*.
     """
-    # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
-    # Unresolvable labels are silently dropped; an empty result returns None early.
-    domains = _normalize_domain(domain)
-    written: dict[tuple[str | None, str], str] = {}
-    for candidate in dict.fromkeys(candidates):
-        identity = _candidate_identity(
-            resolver, candidate, domains=domains, context=context, deadline=deadline
+    if query is None or not (
+        written := _identities(
+            resolver,
+            candidates,
+            domains=_normalize_domain(domain),
+            context=context,
+            deadline=deadline,
         )
-        if identity is not None:
-            written.setdefault(identity, candidate)
-    if not written:
+    ):
         return None
     candidate_set = frozenset(written)
 
