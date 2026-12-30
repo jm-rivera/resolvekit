@@ -8,6 +8,8 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** Seven countries have their current name as `name`, in `to="name"`, `canonical_name` and suggestions: North Macedonia (was "Macedonia [FYROM]"), Democratic Republic of the Congo ("Congo [DRC]"), Republic of the Congo ("Congo [Republic]"), Türkiye ("Turkey"), Czechia ("Czech Republic"), Cabo Verde ("Cape Verde") and Timor-Leste ("East Timor"). The old names still match, and what each text resolves to does not change.
+
 **Fixed.** `bulk()` and `group_of()` raise `ValueError` if the values and a column in `context=` or `as_of=` are pandas `Series` with different indexes. They used to pair the rows by position without a warning, so a sorted or filtered column gave rows the context of others. Pass the column as `.to_numpy()` to pair by position.
 
 **Changed behaviour.** The warning of `bulk(to=)` counts the rows that were read as a code, such as "IT" as Italy in a column that also holds names, and numbers, such as 12 as Algeria. Pass `from_system=` if the column holds codes.

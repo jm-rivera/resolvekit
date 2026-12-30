@@ -24,8 +24,8 @@ Output:
 
 ```
 2 candidates:
-  country/COD           Congo [DRC]
-  country/COG           Congo [Republic]
+  country/COD           Democratic Republic of the Congo
+  country/COG           Republic of the Congo
 ```
 
 `err.candidates` is a list of `CandidateSummary` objects, each with `.entity_id`, `.canonical_name`, and `.score`. Use it to route the input to a human-review queue or to build a correction map.
@@ -58,8 +58,8 @@ When a result is `AMBIGUOUS`, its repr lists the top candidates with their conta
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD: country/COD (score=0.94)
-#   Congo [Republic], CG: country/COG (score=0.93)
+#   Democratic Republic of the Congo, CD: country/COD (score=0.94)
+#   Republic of the Congo, CG: country/COG (score=0.93)
 # Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 
@@ -92,8 +92,8 @@ for c in r.candidates[:2]:
 Output:
 
 ```
-country/COD  (Congo [DRC])  score=0.94
-country/COG  (Congo [Republic])  score=0.93
+country/COD  (Democratic Republic of the Congo)  score=0.94
+country/COG  (Republic of the Congo)  score=0.93
 ```
 
 `r.best_candidate` returns the first candidate without committing to a resolution:
@@ -147,8 +147,8 @@ for c in r.candidates:
 Output:
 
 ```
-country/COD  Congo [DRC]
-country/COG  Congo [Republic]
+country/COD  Democratic Republic of the Congo
+country/COG  Republic of the Congo
 ```
 
 The input is still ambiguous — context can't pick between two genuine countries with the same name — but the noise from sub-national regions is gone. A follow-up call with `on_ambiguous="best"` or a correction map can finish the job.
