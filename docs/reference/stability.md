@@ -16,7 +16,7 @@ A name below, its arguments and its documented behaviour can be removed or chang
 | `resolvekit.catalogues` | Extra catalogues, such as [development finance](../how-to/work-offline-and-manage-data-packs.md) |
 | `resolvekit.pandas`, `resolvekit.polars` | The dataframe accessors, which `import resolvekit` also adds for a library that is already imported |
 
-The stable names are those in `__all__` of each module, and `SentinelBlocklist`, `default()`, `reset()`, `clear_cache()`, `download_all()` and `__version__` in `resolvekit`. The accessors are `resolvekit` on a pandas or Polars Series and on a Polars expression, with `resolve()`.
+The stable names are those in `__all__` of each module, and `SentinelBlocklist`, `default()`, `reset()`, `clear_cache()`, `download_all()` and `__version__` in `resolvekit`. The accessors are `resolvekit` on a pandas or Polars Series and on a Polars expression, with `resolve()`, and on a pandas or Polars DataFrame, with `add_columns()`.
 
 These can change in any release:
 

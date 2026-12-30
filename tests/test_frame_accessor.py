@@ -1,0 +1,113 @@
+"""Tests for ``add_columns()`` on pandas and Polars DataFrames."""
+
+from __future__ import annotations
+
+import inspect
+from typing import Any
+
+import pandas as pd
+import polars as pl
+import pytest
+
+import resolvekit as rk
+import resolvekit.pandas
+import resolvekit.polars
+from resolvekit.errors import UnknownOutputError
+
+_COUNTRIES = ["France", "Congo", "Frnace", "Atlantis", "World"]
+
+
+@pytest.fixture(params=["pandas", "polars"])
+def frame(request: pytest.FixtureRequest) -> Any:
+    columns = {"country": _COUNTRIES, "value": [1, 2, 3, 4, 5]}
+    if request.param == "pandas":
+        return pd.DataFrame(columns, index=[7, 7, 8, 9, 10])
+    return pl.DataFrame(columns)
+
+
+def test_several_outputs_match_bulk_and_share_one_warning(frame: Any) -> None:
+    outputs = {"code": "iso3", "label": ["name:fr", "name"], "number": "numeric"}
+    before = list(frame.columns)
+    with pytest.warns(rk.ResolvekitWarning) as caught:
+        result = frame.resolvekit.add_columns("country", outputs)
+
+    assert list(frame.columns) == before
+    assert list(result.columns) == [*before, *outputs]
+    if isinstance(frame, pd.DataFrame):
+        assert result.index.equals(frame.index)
+    quiet: Any = dict.fromkeys(("on_no_match", "on_ambiguous", "on_no_value"), "null")
+    for name, output in outputs.items():
+        expected = rk.bulk(frame["country"], to=output, **quiet)
+        assert list(result[name]) == list(expected)
+    messages = [str(warning.message) for warning in caught]
+    assert ["Atlantis" in message for message in messages] == [True, False]
+    assert ["World" in message for message in messages] == [True, True]
+    assert {warning.filename for warning in caught} == {__file__}
+
+
+def test_a_new_column_can_have_any_name() -> None:
+    frame = pd.DataFrame({0: ["Brasil"], "value": [1]})
+    result = frame.resolvekit.add_columns(0, {0: "name", "self": "iso3"})
+    assert result.to_dict("list") == {0: ["Brazil"], "value": [1], "self": ["BRA"]}
+    result.loc[0, "value"] = 2
+    assert frame.to_dict("list") == {0: ["Brasil"], "value": [1]}
+    frame = pl.DataFrame({"country": ["Brasil"]})
+    assert frame.resolvekit.add_columns("country", {"self": "iso3"})["self"][0] == "BRA"
+
+
+class _Recorder:
+    """Stands in for a resolver, and keeps the options of the call."""
+
+    def bulk(self, values: Any, *, to: Any, **options: Any) -> Any:
+        self.options = options
+        return [values]
+
+
+def test_every_option_reaches_the_resolver(frame: Any) -> None:
+    for method, arguments in (
+        (frame.resolvekit.add_columns, ("country", "iso3")),
+        (frame["country"].resolvekit.resolve, ("iso3",)),
+    ):
+        names = set(inspect.signature(method).parameters) - {"column", "to", "resolver"}
+        options = {name: object() for name in names}
+        recorder = _Recorder()
+        method(*arguments, resolver=recorder, **options)
+        assert recorder.options == options
+
+
+def test_the_name_of_an_output_does_not_replace_a_column() -> None:
+    for library in (pd, pl):
+        frame = library.DataFrame({"name": ["Brasil"]})
+        with pytest.raises(ValueError, match="already has a column"):
+            frame.resolvekit.add_columns("name", "name")
+        result = frame.resolvekit.add_columns("name", {"name": "name"})
+        assert list(result.columns) == ["name"]
+        assert list(result["name"]) == ["Brazil"]
+
+
+@pytest.mark.parametrize(
+    ("to", "error"),
+    [
+        (["iso3", "name"], TypeError),
+        ({}, ValueError),
+        ({"x": "is03"}, UnknownOutputError),
+    ],
+)
+def test_wrong_outputs_are_refused(frame: Any, to: Any, error: type[Exception]) -> None:
+    with pytest.raises(error):
+        frame.resolvekit.add_columns("country", to)
+
+
+def test_a_given_resolver_is_used() -> None:
+    with rk.Resolver.from_records(
+        [{"name": "Desk", "ref": "A"}],
+        name="name",
+        codes=["ref"],
+        entity_type="desk",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        for library in (pd, pl):
+            frame = library.DataFrame({"q": ["Desk"]})
+            result = frame.resolvekit.add_columns("q", "ref", resolver=resolver)
+            assert list(result["ref"]) == ["A"]

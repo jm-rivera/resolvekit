@@ -18,6 +18,8 @@
 
 **Changed.** The pandas and Polars accessors need no import of their own in most programs. `import resolvekit` adds `.resolvekit` if pandas or Polars is already imported. `import resolvekit.pandas` and `import resolvekit.polars` still add it whatever the order. A Polars Series now has the accessor too. `resolve()` takes the output as its first argument, as in `df["country"].resolvekit.resolve("iso3")`, and `resolver=` for a resolver other than the default one. Without an output, `resolve()` on a Series returns a `BulkResult`.
 
+**Added.** `add_columns()` on pandas and Polars DataFrames, as in `df.resolvekit.add_columns("country", {"code": "iso3", "label": "name"})`. It resolves the column once and returns the frame with a column for each output.
+
 **Removed.** `bulk()` of the pandas accessor. `resolve()` takes the same arguments, and the error says so.
 
 **Fixed.** Type checkers know that `suggest()` returns `list[SuggestionResult]` and that `bulk()` without `to=` returns a `BulkResult`. An unknown argument of `Resolver.from_records()` is no longer reported as one of `from_datapacks()`. Errors name the argument that helps: `fill_value` for `not_found="UNKNOWN"`, `entity_type=` for `suggest(domain="geo.country")`, `groups(member=...)` for `related(relation="member_of")`, and `RESOLVEKIT_OFFLINE` when it stops a download. The Data Commons builder raises an error at once without an API key.

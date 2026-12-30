@@ -1,0 +1,204 @@
+"""The ``resolvekit`` accessors that pandas and Polars share."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit._core.config import UNSET
+
+if TYPE_CHECKING:
+    import pandas as pd
+    import polars as pl
+
+    from resolvekit._core.api.policies import (
+        OnAmbiguous,
+        OnError,
+        OnNoMatch,
+        OnNoValue,
+    )
+    from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.api.resolver import Resolver
+    from resolvekit._core.model import EntityRecord, ResolutionContext
+
+
+class SeriesAccessor:
+    """Resolve the texts of a column with ``column.resolvekit``."""
+
+    def __init__(self, column: pd.Series | pl.Series) -> None:
+        self._column = column
+
+    @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
+    def resolve(
+        self,
+        to: str | list[str] | type[EntityRecord] | None = None,
+        *,
+        resolver: Resolver | None = None,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        on_no_match: OnNoMatch = "warn",
+        on_ambiguous: OnAmbiguous = "warn",
+        on_no_value: OnNoValue = "warn",
+        on_error: OnError = "raise",
+        fill_value: str | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
+    ) -> Any:
+        """Resolve each row, as :meth:`Resolver.bulk` does for the column.
+
+        A row without a value gives ``None`` and is counted in one warning, where
+        :func:`resolvekit.resolve` raises an error for an ambiguous text.
+
+        Args:
+            to: Output of each row, such as ``"iso3"``, ``"flag"`` or ``"name"``, or a
+                fallback list such as ``["iso3", "name"]``. ``None`` gives the result
+                of each row.
+            resolver: The resolver to use. ``None`` uses the default one.
+            domain: Optional domain filter.
+            context: Resolution hints. A Series has one value for each row, and a
+                list is one value for every row.
+            from_system: Force code-system for lookup.
+            on_no_match: Policy for a row without a match.
+            on_ambiguous: Policy for a row that could mean several entities.
+            on_no_value: Policy for a match without the output.
+            on_error: Policy for a row whose lookup failed.
+            fill_value: Text for the rows without a value.
+            min_tier: Weakest kind of match to accept.
+            prefer_types: Entity types that break a tie.
+            timeout: Time budget in seconds shared by all rows.
+
+        Returns:
+            With ``to``, a Series of values with the name of the column, and its index
+            in pandas. Without it, a :class:`~resolvekit.BulkResult`.
+        """
+        from resolvekit._convenience import _get_default
+
+        return (_get_default() if resolver is None else resolver).bulk(
+            self._column,
+            to=to,
+            domain=domain,
+            context=context,
+            from_system=from_system,
+            on_no_match=on_no_match,
+            on_ambiguous=on_ambiguous,
+            on_no_value=on_no_value,
+            on_error=on_error,
+            fill_value=fill_value,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
+            timeout=timeout,
+        )
+
+    if not TYPE_CHECKING:
+        # Hidden from type checkers, which would accept every name because of it.
+        def __getattr__(self, name: str) -> object:
+            if name == "bulk":
+                raise AttributeError(
+                    "the bulk() method of the accessor is removed; use resolve(), "
+                    "which takes the same arguments"
+                )
+            return object.__getattribute__(self, name)
+
+
+class FrameAccessor:
+    """Add columns to a DataFrame with ``frame.resolvekit``."""
+
+    def __init__(self, frame: pd.DataFrame | pl.DataFrame) -> None:
+        self._frame = frame
+
+    def _with_columns(self, columns: dict[str, Any]) -> pd.DataFrame | pl.DataFrame:
+        """Return the frame with *columns* added, or in place of those of that name."""
+        raise NotImplementedError
+
+    @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
+    def add_columns(
+        self,
+        column: str,
+        to: str | Mapping[str, str | list[str]],
+        *,
+        resolver: Resolver | None = None,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        on_no_match: OnNoMatch = "warn",
+        on_ambiguous: OnAmbiguous = "warn",
+        on_no_value: OnNoValue = "warn",
+        on_error: OnError = "raise",
+        fill_value: str | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
+    ) -> Any:
+        """Resolve a column once, and return the frame with the outputs added.
+
+        The frame itself does not change. The rows follow the policies of
+        :meth:`Resolver.bulk`, and the rows without a match are counted in one
+        warning, whatever the number of outputs.
+
+        Args:
+            column: Name of the column to resolve.
+            to: An output such as ``"iso3"``, which also names the new column. For
+                several outputs, or other names, a mapping from the new columns to
+                their outputs, such as ``{"code": "iso3", "country": "name"}``. A
+                column in the mapping replaces one with the same name.
+            resolver: The resolver to use. ``None`` uses the default one.
+            domain: Optional domain filter.
+            context: Resolution hints. A column of the frame, such as
+                ``df["country"]``, has one value for each row, and a list is one
+                value for every row.
+            from_system: Force code-system for lookup.
+            on_no_match: Policy for a row without a match.
+            on_ambiguous: Policy for a row that could mean several entities.
+            on_no_value: Policy for a match without the output.
+            on_error: Policy for a row whose lookup failed.
+            fill_value: Text for the rows without a value.
+            min_tier: Weakest kind of match to accept.
+            prefer_types: Entity types that break a tie.
+            timeout: Time budget in seconds shared by all rows.
+
+        Returns:
+            A frame of the same library.
+
+        Raises:
+            ValueError: If the frame has a column with the name of the output, or
+                the mapping is empty.
+            TypeError: If *to* is a list.
+        """
+        from resolvekit._convenience import _get_default
+        from resolvekit._core.api.bulk import SeveralOutputs
+
+        if isinstance(to, str):
+            if to in self._frame.columns:
+                raise ValueError(
+                    f"the frame already has a column {to!r}; name the new column, as "
+                    f"in to={{'resolved_{to}': {to!r}}}, or replace the old one with "
+                    f"to={{{to!r}: {to!r}}}"
+                )
+            to = {to: to}
+        elif not isinstance(to, Mapping):
+            raise TypeError(
+                f"to= must be an output or a mapping, got {type(to).__name__}; for "
+                "two columns write to={'iso3': 'iso3', 'name': 'name'}, and for one "
+                "column with a fallback to={'code': ['iso3', 'name']}"
+            )
+        if not to:
+            raise ValueError("to= names no column")
+        values = (_get_default() if resolver is None else resolver).bulk(
+            self._frame[column],
+            to=SeveralOutputs(tuple(to.values())),
+            domain=domain,
+            context=context,
+            from_system=from_system,
+            on_no_match=on_no_match,
+            on_ambiguous=on_ambiguous,
+            on_no_value=on_no_value,
+            on_error=on_error,
+            fill_value=fill_value,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
+            timeout=timeout,
+        )
+        return self._with_columns(dict(zip(to, values, strict=True)))

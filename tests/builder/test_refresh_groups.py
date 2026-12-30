@@ -661,12 +661,15 @@ def test_changed_header_names_what_is_missing(packs, parse, file, missing):
 
 
 def test_failed_request_names_the_address(monkeypatch):
+    address = f"{URL}?query=long"
+    error = HTTPError(address, 404, "Not Found", Message(), None)
+
     def refuse(request, timeout):
-        raise HTTPError(request.full_url, 404, "Not Found", Message(), None)
+        raise error
 
     monkeypatch.setattr(source_module, "urlopen", refuse)
-    with pytest.raises(SourceError) as caught:
-        source_module.fetch_url(f"{URL}?query=long")
+    with error, pytest.raises(SourceError) as caught:
+        source_module.fetch_url(address)
     assert URL in str(caught.value)
     assert "404" in str(caught.value)
     assert "query" not in str(caught.value)

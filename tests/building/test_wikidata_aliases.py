@@ -392,6 +392,7 @@ def test_permanent_400_raises_and_caches_no_chunk(tmp_path: Path) -> None:
     http_400 = urllib.error.HTTPError("http://wdqs", 400, "Bad Request", {}, None)  # type: ignore[arg-type]
 
     with (
+        http_400,
         patch(
             "resolvekit.builder.sources.wikidata.aliases.sparql_request",
             side_effect=[[_make_binding("Q1", "Alpha")], http_400],
@@ -416,6 +417,7 @@ def test_transient_5xx_raises_for_retry(tmp_path: Path) -> None:
     http_503 = urllib.error.HTTPError("http://wdqs", 503, "Unavailable", {}, None)  # type: ignore[arg-type]
 
     with (
+        http_503,
         patch(
             "resolvekit.builder.sources.wikidata.aliases.sparql_request",
             side_effect=[[_make_binding("Q1", "Alpha")], http_503],
