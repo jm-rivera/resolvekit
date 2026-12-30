@@ -12,6 +12,7 @@ the lengths that names with the same first characters have.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from array import array
 from bisect import bisect_left
@@ -37,6 +38,10 @@ _SHORT_ALPHA_MAX_LEN = 3
 # name uses the longest of these that it has, or its first character alone.
 _LONG_HEAD = 5
 _SHORT_HEAD = 2
+
+_SPACED_AMPERSAND = re.compile(r"\s+&\s+")
+_AMPERSAND = re.compile(r"\s*&(?:amp;)?\s*")
+_AND = " and "
 
 
 # Unicode categories whose presence at a span boundary indicates the span
@@ -90,7 +95,8 @@ class _RawHit(NamedTuple):
             their accents, or with other apostrophes and dashes. Empty when the
             surface is a stored name itself.
         lookup_text: The text to look up in place of the surface, when the two
-            differ only in the form of their apostrophes and dashes.
+            differ only in the form of their apostrophes and dashes, or when one of
+            them has "&" and the other "and".
     """
 
     start: int
@@ -268,6 +274,10 @@ class PackAutomaton:
         code_keys: set[str] = set()
         noncode: dict[str, set[str]] = {}
         accented_rows = array("I")
+        # The stored spellings of each name that is also kept with "and" for its "&".
+        self._joined: dict[str, set[str]] = {}
+        # The rows of each such name, under the spelling with "and".
+        joined: dict[str, list[int]] = {}
 
         def read_names() -> Iterator[str]:
             owner_ids, row_owners = self._owner_ids, self._row_owners
@@ -298,6 +308,14 @@ class PackAutomaton:
                             value_norm = key
                     if "&" in value:
                         ampersands[value_norm] = ampersands.get(value_norm, 0) + 1
+                # Without spaces, "AT&T" would match the text "look at and t".
+                if "&" in value and _SPACED_AMPERSAND.search(value):
+                    written = _SPACED_AMPERSAND.sub(_AND, value)
+                    if strips_punctuation:
+                        written = straighten_punctuation(written)
+                    written = normalize_aligned(written, self._profile)[0]
+                    joined.setdefault(written, []).append(len(row_owners))
+                    self._joined.setdefault(written, set()).add(value)
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
                 # Stores list the names of an entity together, so this drops most
@@ -329,6 +347,20 @@ class PackAutomaton:
                 yield value_norm
 
         self._names = names = StringTable(read_names())
+        # "Johnson and Johnson" for "Johnson & Johnson". A stored name that has the
+        # "and" itself keeps its own owners.
+        written_out = [
+            (name, row) for name in joined if name not in names for row in joined[name]
+        ]
+        # What is left are the names that have no row of their own.
+        self._joined = {name: self._joined[name] for name, _ in written_out}
+        for name, row in written_out:
+            if not name.isascii():
+                accented_rows.append(len(self._row_owners))
+            self._row_owners.append(self._row_owners[row])
+            head = _head(name)
+            self._lengths[head] = self._lengths.get(head, 0) | 1 << len(name)
+        names.extend([name for name, _ in written_out])
 
         self._code_shaped = code_keys - noncode.keys()
         # The owners of each short name that is also a code.
@@ -430,27 +462,48 @@ class PackAutomaton:
                 for match in self._matches(straight, glued)
                 if match[:2] not in as_typed
             ]
+        # The names that the text writes with "&" for "and", with the "and".
+        written_out: dict[tuple[int, int], str] = {}
+        if "&" in raw:
+            found = {match[:2] for match in matches}
+            text, origins = _with_and(straight)
+            for first, neg_last, ne, ns, name, rows in self._matches(
+                text, _glued(text)
+            ):
+                start, end = origins[first], origins[-neg_last - 1] + 1
+                # Both ends are characters of the raw text, around an "&".
+                if start < 0 or end <= 0 or "&" not in raw[start:end]:
+                    continue
+                if (start, -end) not in found:
+                    matches.append((start, -end, ne, ns, name, rows))
+                    written_out[start, -end] = text[first:-neg_last]
 
         hits: list[_RawHit] = []
         for start, neg_end, _, _, name, rows in sorted(matches):
             end = -neg_end
+            lookup_text = written_out.get((start, neg_end))
             # A name may be stored without the bracket that closes its acronym.
             if raw[end : end + 1] == ")" and raw.rfind("(", start, end) > raw.rfind(
                 ")", start, end
             ):
                 end += 1
+                lookup_text = lookup_text and f"{lookup_text})"
             surface = raw[start:end]
             stored_names: tuple[str, ...] = ()
-            lookup_text: str | None = None
             owner_rows = rows
             if rows[0] < self._first_unaccented:
-                if (start, neg_end) not in as_typed:
+                if (start, neg_end) not in as_typed and lookup_text is None:
                     stored_names = (name,)
                     lookup_text = straight[start:end]
+                elif len(values := self._joined.get(name, ())) == 1:
+                    # The span leaves out the last full stop of "Works, Inc.".
+                    (lookup_text,) = values
             else:
                 stored_names = self._accented_names(rows)
                 # Several stored names are looked up together, so none is preferred.
-                if [name] == [straighten_punctuation(n) for n in stored_names]:
+                if lookup_text is None and [name] == [
+                    straighten_punctuation(n) for n in stored_names
+                ]:
                     lookup_text = stored_names[0]
                 owner_rows = [
                     row for stored in stored_names for row in self._names.find(stored)
@@ -538,6 +591,23 @@ class PackAutomaton:
                         (raw_starts[ns], -raw_ends[ne - 1], ne, ns, name, rows)
                     )
         return matches
+
+
+def _with_and(raw: str) -> tuple[str, list[int]]:
+    """Return *raw* with "and" for each "&", and where each character comes from.
+
+    A character of an "and" that is put in comes from -1.
+    """
+    parts: list[str] = []
+    origins: list[int] = []
+    end = 0
+    for sign in _AMPERSAND.finditer(raw):
+        parts += raw[end : sign.start()], _AND
+        origins += [*range(end, sign.start()), *[-1] * len(_AND)]
+        end = sign.end()
+    parts.append(raw[end:])
+    origins += range(end, len(raw))
+    return "".join(parts), origins
 
 
 def _glued(raw: str) -> list[bool | None]:
