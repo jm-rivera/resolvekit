@@ -49,6 +49,7 @@ from resolvekit._core.errors import (
     _capability_hint,
     _resolution_error,
 )
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.model import (
     ResolutionResult,
@@ -254,6 +255,8 @@ def _ask_ahead(
                 if uncovered is not None:
                     continue
                 rows.setdefault((text, context_key), (text, context, domains))
+        except ResolverClosedError:
+            raise
         except Exception:
             continue
     try:
@@ -278,6 +281,8 @@ def _coverage_error(context: Any, resolver: Any) -> GroupCoverageError | None:
         resolver._group_finder.check_parents(context.parent_ids, context.as_of)
     except GroupCoverageError as error:
         return error
+    except ResolverClosedError:
+        raise
     except (sqlite3.Error, ResolverError, ValueError):
         return None  # The lookup of the row reports it.
     return None
@@ -461,8 +466,8 @@ def _resolve_rows(
                     policy=policy,
                     capability_answers=asked.get(key),
                 )
-        except GroupCoverageError:
-            raise  # The call has one date. No row is at fault.
+        except (GroupCoverageError, ResolverClosedError):
+            raise  # No row is at fault.
         except Exception as exc:
             if ask_capabilities is not None and isinstance(exc, UnknownCodeSystemError):
                 raise  # The capability names a code system that no domain has.
