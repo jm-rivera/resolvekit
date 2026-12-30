@@ -167,24 +167,14 @@ class _DeadlineCapturingBackend(_FakeBackend):
 
 
 class TestDeadline:
-    def test_positive_timeout_produces_future_deadline(self) -> None:
-        """The deadline is a monotonic timestamp, so it is later than now."""
+    def test_timeout_produces_a_deadline_on_the_monotonic_clock(self) -> None:
         backend = _DeadlineCapturingBackend()
         resolver = Resolver(backend, cache_size=0)
         before = time.monotonic()
         resolver.resolve("United States", timeout=5.0)
-        assert backend.captured_deadline is not None
-        assert backend.captured_deadline > before
-
-    def test_tiny_timeout_produces_near_deadline(self) -> None:
-        backend = _DeadlineCapturingBackend()
-        resolver = Resolver(backend, cache_size=0)
-        before = time.monotonic()
-        resolver.resolve("United States", timeout=0.001)
         after = time.monotonic()
         assert backend.captured_deadline is not None
-        assert backend.captured_deadline >= before + 0.001
-        assert backend.captured_deadline <= after + 0.001
+        assert before + 5.0 <= backend.captured_deadline <= after + 5.0
 
     def test_no_timeout_passes_none_deadline(self) -> None:
         backend = _DeadlineCapturingBackend()
