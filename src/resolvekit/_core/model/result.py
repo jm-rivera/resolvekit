@@ -295,7 +295,7 @@ class CandidateSummary(BaseModel):
                 return evidence.matched_value
         return self.canonical_name
 
-    def __repr__(self) -> str:  # explicit by design
+    def __repr__(self) -> str:
         score = f"{self.score:.2f}" if self.score is not None else "?"
         ev = len(self.top_evidence)
         pack = f" [{self.pack_id}]" if self.pack_id else ""
@@ -340,7 +340,7 @@ class ResolutionResult(BaseModel):
     is_spelling_correction: bool = Field(default=False)
 
     # Weakref back to the Explainer (Resolver) that produced this result.
-    # Set by ResolveFlow.resolve_row post-finalize; None on detached results
+    # Set by ResolveFlow.resolve_row post-finalize. None on detached results
     # (deserialized from JSON, constructed in tests, etc.).
     # Typed as Explainer (protocol) so model/ has no import from api/.
     _explainer: weakref.ref[Explainer] | None = PrivateAttr(default=None)
@@ -473,15 +473,10 @@ class ResolutionResult(BaseModel):
             }
         )
 
-    # ------------------------------------------------------------------
-    # Pickle support — drop the unpicklable weakref on serialization
-    # ------------------------------------------------------------------
-
     def __getstate__(self) -> dict[str, Any]:
         state = super().__getstate__()
-        # Null out the _explainer weakref; weakrefs are never valid cross-process.
-        # The unpickled result will use the existing graceful path in explain()
-        # (raises ExplainNotAvailableError when ref is None).
+        # A weak reference cannot be pickled. explain() on the copy raises
+        # ExplainNotAvailableError.
         priv = state.get("__pydantic_private__")
         if priv is not None and priv.get("_explainer") is not None:
             state = dict(state)
@@ -498,10 +493,6 @@ class ResolutionResult(BaseModel):
                     "refinement_hints was removed; pass the ID of a candidate to entity()"
                 )
             return super().__getattr__(name)
-
-    # ------------------------------------------------------------------
-    # Entity shortcuts
-    # ------------------------------------------------------------------
 
     def _shortcut_entity(self) -> EntityRecord | None:
         """Return the entity behind the shortcuts, or None without a match.
@@ -602,10 +593,6 @@ class ResolutionResult(BaseModel):
         entity = self._shortcut_entity()
         return entity.flag if entity is not None else None
 
-    # ------------------------------------------------------------------
-    # Serialisation helpers
-    # ------------------------------------------------------------------
-
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable dict (delegates to ``model_dump()``)."""
         return self.model_dump()
@@ -617,10 +604,6 @@ class ResolutionResult(BaseModel):
             indent: JSON indentation level; ``None`` for compact output.
         """
         return self.model_dump_json(indent=indent)
-
-    # ------------------------------------------------------------------
-    # Explain back-ref
-    # ------------------------------------------------------------------
 
     def explain(
         self,
@@ -728,10 +711,6 @@ class ResolutionResult(BaseModel):
             else (),
         )
 
-    # ------------------------------------------------------------------
-    # Status helpers
-    # ------------------------------------------------------------------
-
     @property
     def is_resolved(self) -> bool:
         """True if the resolution succeeded with a single entity."""
@@ -754,7 +733,7 @@ class ResolutionResult(BaseModel):
         return self.candidates[:n]
 
     def _repr_html_(self) -> str:
-        """Rich HTML rendering for Jupyter notebooks — delegates to explain.result_html."""
+        """Rich HTML rendering for Jupyter notebooks, from explain.result_html."""
         from resolvekit._core.explain.result_html import result_repr_html
 
         return result_repr_html(self)
@@ -785,7 +764,7 @@ class ResolutionResult(BaseModel):
         if (others := len(self.candidates) - len(shown)) > 0:
             yield f"and {others} more in .candidates"
 
-    def __repr__(self) -> str:  # explicit by design
+    def __repr__(self) -> str:
         s = self.status.value
         if self.status == ResolutionStatus.RESOLVED:
             return (

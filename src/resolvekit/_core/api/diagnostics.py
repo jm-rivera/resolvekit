@@ -110,8 +110,8 @@ class _DiagnosticsNamespace:
         """Return top-K candidates regardless of score threshold.
 
         Search runs the full pipeline (no decision step) plus per-candidate
-        enrichment lookups.  The query cache does NOT apply — every call
-        re-runs retrieval and scoring.
+        enrichment lookups.  The query cache does not apply, so every call
+        runs retrieval and scoring.
 
         Args:
             text: Text to search for candidates.
@@ -151,9 +151,8 @@ class _DiagnosticsNamespace:
         Each dict has keys: ``"relation_type"``, ``"target_id"``,
         ``"valid_from"``, ``"valid_until"``.
 
-        Diagnostics-only: there is no ``as_of`` filter — all edges (including
-        temporally expired ones) are reported so nothing is hidden during
-        debugging.  Filter ``"valid_until"`` yourself if needed.
+        There is no ``as_of`` filter, so expired edges are reported too.
+        Filter on ``"valid_until"`` if you need to.
 
         Args:
             entity_or_id: An EntityRecord, entity ID string, or exact

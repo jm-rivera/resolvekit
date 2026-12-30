@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 # stays in sync if the model ever gains or loses a field.
 _VALID_CONTEXT_KEYS: frozenset[str] = frozenset(ResolutionContext.model_fields)
 
-# Sorted list kept for deterministic error messages.
+# Sorted, so that error messages are stable.
 _VALID_CONTEXT_KEYS_SORTED: list[str] = sorted(_VALID_CONTEXT_KEYS)
 
 # A 2- or 3-letter uppercase alphabetic string is treated as an ISO code and
@@ -207,10 +207,10 @@ def coerce_context(
 ) -> ResolutionContext | None:
     """Coerce a dict | ResolutionContext into a validated ResolutionContext.
 
-    Empty dict ≡ None. Unknown keys raise UnknownContextKeyError listing
-    valid keys. A dict-form ``country`` name (e.g. "France") is resolved to
-    its code via *resolver*'s country tier; an unresolvable or
-    ambiguous name raises ValueError naming the input.
+    An empty dict counts as None. Unknown keys raise
+    UnknownContextKeyError listing valid keys. A dict-form ``country`` name
+    (e.g. "France") is resolved to its code via *resolver*'s country tier; an
+    unresolvable or ambiguous name raises ValueError naming the input.
 
     Args:
         value: The context to coerce.  Accepts a ``ResolutionContext``, a

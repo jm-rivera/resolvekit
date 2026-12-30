@@ -80,7 +80,8 @@ def prepare_standalone_pack(
         domain: Domain name. A domain without a pack uses the generic rules.
         namespace: Entity-ID prefix; when ``None``, *domain* is used.
         name: Canonical name column name(s).
-        id: Column whose values become entity-ID seeds; ``None`` → sequential.
+        id: Column whose values become entity-ID seeds. With ``None``, the keys
+            of a ``dict`` are the seeds, and other records are numbered in order.
         aliases: Alias column name(s).
         codes: Code columns (list or dict form).
         attrs: Attribute columns or ``"rest"`` to keep all unlisted.

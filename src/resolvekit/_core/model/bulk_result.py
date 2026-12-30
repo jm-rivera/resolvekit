@@ -191,10 +191,6 @@ class BulkResult:
     def __copy__(self) -> BulkResult:
         return replace(self)
 
-    # ------------------------------------------------------------------
-    # Conversion helpers
-    # ------------------------------------------------------------------
-
     def to(
         self,
         target: str | list[str] | type[EntityRecord],
@@ -279,10 +275,6 @@ class BulkResult:
             return self.values  # type: ignore[return-value]
         return pl.Series(self.to_list(), dtype=pl.Object)
 
-    # ------------------------------------------------------------------
-    # Diagnostics
-    # ------------------------------------------------------------------
-
     def summary(self) -> ResolutionSummary:
         """Return per-status counts for this batch.
 
@@ -338,7 +330,7 @@ class BulkResult:
 
         Iterates ``self.source`` and calls :meth:`ResolutionResult.explain` on
         each row that has a live resolver back-ref.  Detached rows (no live
-        resolver — common in deserialized results) yield ``None`` in the
+        resolver, as in deserialized results) yield ``None`` in the
         returned list.
 
         Args:
@@ -350,7 +342,7 @@ class BulkResult:
             order), with ``None`` for any detached row.
 
         Note:
-            Re-runs the pipeline for every row — cost scales with batch size.
+            Most rows re-run the pipeline, so cost grows with batch size.
             Prefer ``result.explain()`` on individual rows when you only need
             a few diagnostics.
         """
@@ -400,10 +392,6 @@ class BulkResult:
                 ) from exc
             return pl.DataFrame(records)
         return records
-
-    # ------------------------------------------------------------------
-    # Review round-trip
-    # ------------------------------------------------------------------
 
     def _questions(self) -> Iterator[tuple[_Question, ResolutionResult]]:
         """Return each row that has an answer, with what it asked.
@@ -527,10 +515,6 @@ class BulkResult:
             # Raises the usual error, or the one that a property raised.
             return object.__getattribute__(self, name)
 
-    # ------------------------------------------------------------------
-    # Collection protocol
-    # ------------------------------------------------------------------
-
     def __iter__(self):  # type: ignore[return]
         return iter(self.source)
 
@@ -546,10 +530,6 @@ class BulkResult:
     ) -> ResolutionResult | Sequence[ResolutionResult]:
         return self.source[key]
 
-    # ------------------------------------------------------------------
-    # Representations
-    # ------------------------------------------------------------------
-
     def __repr__(self) -> str:
         s = self.summary()
         return (
@@ -559,13 +539,11 @@ class BulkResult:
         )
 
     def _repr_html_(self) -> str:
-        """Sklearn-scoped HTML with a cross-verb snap hint when NO_MATCH rows exist.
+        """Render scoped HTML, with a hint to use ``rk.snap()`` for rows without a match.
 
         Each call gets a unique container ID (``rk-bulk-N``) so styles from
         one cell never bleed into another.  All user-supplied strings are
-        HTML-escaped before interpolation.  When any source row has
-        ``status == NO_MATCH``, appends a suggestion box pointing users to
-        ``rk.snap()``.
+        HTML-escaped before interpolation.
         """
         container_id = next_container_id("rk-bulk")
         scope = f"#{container_id} >"
@@ -650,10 +628,6 @@ class BulkResult:
             f"    color: #ef4444;\n"
             f"  }}"
         )
-        # scoped_table returns <div id><style>…</style><table>…</table></div>;
-        # summary_html and hint_html live outside the <table> but inside the
-        # same container div, so we build the container manually and delegate
-        # the table+style block to scoped_table then embed it.
         table_block = scoped_table(
             prefix="rk-bulk",
             rows_html=rows_html,

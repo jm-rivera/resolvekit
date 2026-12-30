@@ -1,9 +1,4 @@
-"""OutputView — a resolver bound to a fixed OutputSpec.
-
-Forwarding dataclass: every call delegates to the underlying resolver's
-private spec-aware helpers.  ``resolve_id`` always returns ``entity_id``
-and is deliberately immune to the bound spec.
-"""
+"""``OutputView``, a resolver bound to one output."""
 
 from __future__ import annotations
 
@@ -28,15 +23,14 @@ from resolvekit._core.model import ResolutionContext
 class OutputView:
     """A resolver bound to one output.
 
-    Forwards ``resolve`` / ``bulk`` / ``snap`` applying the compiled spec;
-    ``resolve_id`` always returns the ``entity_id`` regardless of the bound
-    output — it never pivots.
+    ``resolve``, ``bulk`` and ``snap`` give the bound output. ``resolve_id``
+    returns the ``entity_id`` whatever the output is.
 
     Create via :meth:`~resolvekit.Resolver.to`::
 
         view = resolver.to("iso3")
-        view.resolve("France")   # → "FRA"
-        view.resolve_id("France")  # → "country/FRA"  (entity_id, not pivoted)
+        view.resolve("France")     # "FRA"
+        view.resolve_id("France")  # "country/FRA"
     """
 
     _resolver: Resolver

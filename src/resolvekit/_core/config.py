@@ -53,13 +53,13 @@ def configure(
             it is unset.
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
-            ``None`` resets to the platform default (removes any custom path).
+            ``None`` removes a custom path, so ``RESOLVEKIT_CACHE_DIR`` or the
+            default applies.
             Omitting leaves the current setting unchanged.
     """
     if auto_download is not UNSET:
         _config.auto_download = None if auto_download is None else bool(auto_download)
     if cache_dir is not UNSET:
-        # None resets to platform default (removes any custom path).
         _config.cache_dir = (
             Path(cache_dir) if cache_dir is not None else None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         )
@@ -122,7 +122,7 @@ def get_cache_dir() -> Path:
 
 
 def _default_cache_dir() -> Path:
-    """Return the platform-appropriate default cache directory."""
+    """Return ``resolvekit`` under ``XDG_CACHE_HOME``, or under ``~/.cache``."""
     return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "resolvekit"
 
 

@@ -58,7 +58,7 @@ _RIVAL_LETTERS = _ONE_EDIT_LETTERS - 1
 
 # Two texts within _MAX_EDITS of each other have prefixes of this length that
 # agree after at most that many deletions from each. This is the SymSpell
-# lookup; hashing prefixes instead of whole names keeps the index small.
+# lookup. Hashing prefixes instead of whole names keeps the index small.
 _PREFIX_LENGTH = 7
 _NEAR_CACHE_SIZE = 8192
 
@@ -373,11 +373,6 @@ def build_or_get_index(
 def invalidate(store: EntityStore) -> None:
     """Evict the indexes built from *store*."""
     drop_entries(_INDEX_CACHE, store)
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _letters(text: str) -> int:

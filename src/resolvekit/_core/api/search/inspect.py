@@ -1,4 +1,4 @@
-"""Internal helper for Resolver.inspect."""
+"""The implementation of ``Resolver.diagnostics.inspect``."""
 
 from __future__ import annotations
 
@@ -47,19 +47,15 @@ def _run_inspection(
     normalized_text = query.normalized.normalized
     runner = resolver._runner
 
-    # Resolve the optional domain filter to a frozenset for pack attribution.
-    # lookup_name_exact / lookup_code both accept a pack_filter kwarg.
     pack_filter: frozenset[str] | None = (
         frozenset(query.domains) if query.domains else None
     )
 
     code_matches: list[InspectMatch] = []
     seen_code_ids: set[str] = set()
-    # lookup_code_attributed returns (pack_id, entity_id) pairs — pack attribution preserved.
     for system in sorted(runner.available_code_systems):
-        # Normalize through the owning pack's code normalizer so the code
-        # lookup matches value_norm in the store by construction (not via the
-        # TextNormalizer, which applies name-oriented transforms, not code ones).
+        # The owning pack's code normalizer gives the store's value_norm.
+        # TextNormalizer is for names.
         code_norm = runner.normalize_code_value(
             system, normalized_text, pack_filter=pack_filter
         )
@@ -89,7 +85,6 @@ def _run_inspection(
 
     name_matches: list[InspectMatch] = []
     seen_name_ids: set[str] = set()
-    # lookup_name_exact returns (pack_id, entity_id) pairs — pack attribution preserved.
     for store_pack_id, eid in runner.lookup_name_exact(
         value=normalized_text, pack_filter=pack_filter
     ):
@@ -111,8 +106,7 @@ def _run_inspection(
     fuzzy_candidates: list[InspectMatch] = []
     pipeline_result = runner.resolve_detailed(query, context)
     if isinstance(pipeline_result, PipelineResult):
-        # The pipeline has already enriched result.candidates
-        # (canonical_name / entity_type / pack_id) — no per-candidate re-fetch.
+        # The candidates already carry their name, type and pack.
         for summary in pipeline_result.result.candidates[:5]:
             fuzzy_candidates.append(
                 InspectMatch(

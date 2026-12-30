@@ -177,7 +177,8 @@ def configure(
             variable ``RESOLVEKIT_AUTO_DOWNLOAD``, and to disabled when it is unset.
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
-            ``None`` resets to the platform default (removes any custom path).
+            ``None`` removes a custom path, so ``RESOLVEKIT_CACHE_DIR`` or the
+            default applies.
             Omitting leaves the current setting unchanged.
 
     Raises:
@@ -249,14 +250,14 @@ def resolve(
 ) -> _ResolveValue:
     """Resolve a single text string using the active resolver.
 
-    Module-level ``resolve()`` defaults ``include_entity=True`` so notebook
-    users get the rich entity object without an extra call.  Use
-    ``Resolver.resolve()`` (``include_entity=False`` default) for pipeline use.
+    Module-level ``resolve()`` defaults to ``include_entity=True``, so the
+    record is there without a second call.  Use ``Resolver.resolve()``
+    (``include_entity=False`` by default) for pipeline use.
 
     Args:
         text: The text or code to resolve.  ``str`` is used as-is.
-            ``int`` and ``float`` are coerced to string (``840`` → ``"840"``;
-            ``840.0`` → ``"840"``), matching the behaviour of :func:`bulk`
+            ``int`` and ``float`` are coerced to string (``840`` and
+            ``840.0`` both become ``"840"``), matching the behaviour of :func:`bulk`
             on numeric columns.  ``None`` is a text without a match.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
@@ -264,12 +265,12 @@ def resolve(
             A list of names is a fallback chain that returns the first value the
             entity has. An entity with no value raises
             :class:`~resolvekit.errors.OutputMissingError`.
-        domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+        domain: Optional domain pack(s), ``"geo"`` or ``["geo", "org"]``.
             Only these are searched.
         context: Optional resolution context.
         from_system: Force-disambiguate input as a specific code system.
         include_entity: Populate ``result.entity``. Defaults to ``True``
-            at the module level for notebook ergonomics.
+            at the module level.
         timeout: Maximum seconds to wait.
         min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
             names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
@@ -315,14 +316,15 @@ def resolve_id(
 
     Args:
         text: Text to resolve.  ``str`` is used as-is.  ``int`` and
-            ``float`` are coerced to string (``840`` → ``"840"``;
-            ``840.0`` → ``"840"``), matching the behaviour of :func:`bulk`
+            ``float`` are coerced to string (``840`` and ``840.0``
+            both become ``"840"``), matching the behaviour of :func:`bulk`
             on numeric columns.  ``None`` returns ``None`` silently.
             ``bool`` and all other types raise ``TypeError``.
         on_ambiguous: Behavior when multiple entities match.
             - ``"raise"`` (default): raises :class:`AmbiguousResolutionError`.
             - ``"null"``: returns ``None`` on ambiguity.
-            - ``"best"``: returns the top candidate's entity_id.
+            - ``"best"``: returns the top candidate's entity_id, or raises
+              on an explicit code collision or incomplete exact-match evidence.
         from_system: Force-disambiguate input as a specific code system
             (e.g. ``"iso2"``).
         domain: Optional domain(s) to route to.
@@ -346,7 +348,8 @@ def resolve_id(
         TypeError: If *text* is a ``bool``, ``bytes``, ``list``, or any
             other unsupported type.
         AmbiguousResolutionError: If ``on_ambiguous="raise"`` and the
-            resolution is ambiguous.
+            resolution is ambiguous, or if ``"best"`` meets an explicit code
+            collision or incomplete exact-match evidence.
     """
     return _get_default().resolve_id(
         text,
@@ -760,7 +763,7 @@ def suggest(
     :meth:`~resolvekit.Resolver.suggest`.
 
     Args:
-        prefix: Partial query string (e.g. ``"unit"`` → United States, …).
+        prefix: Partial query string (``"unit"`` suggests United States).
         top_k: Maximum suggestions to return; clamped to [1, 100]. Default 10.
         domain: Domain pack filter (e.g. ``"geo"``).
         entity_type: Entity types to return (e.g. ``"geo.country"``), with their
@@ -837,7 +840,7 @@ def parse_bulk(
     ``None``/NaN rows contribute zero entities (no crash).
 
     Args:
-        values: Text column — ``list``, ``tuple``, ``pd.Series``,
+        values: Text column: ``list``, ``tuple``, ``pd.Series``,
             ``pl.Series``, or ``numpy.ndarray``.
         domain: Pack(s) to detect over.  ``None`` routes to all available.
         context: Resolution hints broadcast to every span in every row.

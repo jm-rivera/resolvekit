@@ -185,7 +185,6 @@ class MultiPackRunner:
         self.groups = LoadedGroups(stores, publishers=group_publishers)
         self._view = StoreView(list(stores.items()))
 
-        # Pre-build runners for each pack
         self._runners: dict[str, PipelineRunner] = {}
         for pack_id, pack in packs.items():
             if pack_id not in stores:
@@ -299,9 +298,9 @@ class MultiPackRunner:
         back to ``BaseNormalizer().normalize_code`` when no pack owns the system.
 
         This mirrors how ``pack_normalizers`` wires the text normalizer through
-        the runner — the code normalizer is resolved per-domain so that
-        content transforms (e.g. DUNS dash-strip in ``OrgNormalizer``) are
-        applied on the query side exactly as they were on the build side.
+        the runner. The code normalizer is resolved for each domain, so that
+        content transforms (e.g. DUNS dash-strip in ``OrgNormalizer``) apply
+        to a query as they did at build time.
 
         Args:
             system: Code system name (e.g., ``"iso3"``, ``"duns"``).
@@ -318,8 +317,8 @@ class MultiPackRunner:
                 normalizer = self._pack_code_normalizers.get(pack_id)
                 if normalizer is not None:
                     return normalizer.normalize_code(system, value)
-                # Pack owns the system but has no registered code normalizer —
-                # fall through to the default below.
+                # The pack owns the system but has no code normalizer, so the
+                # default below applies.
                 break
         return BaseNormalizer().normalize_code(system, value)
 
@@ -336,7 +335,7 @@ class MultiPackRunner:
             system: Code system name (e.g., "iso2").
             value_norm: Already-normalized lookup value.
             pack_filter: When set, restrict the lookup to those pack ids. None
-                aggregates across every loaded pack (current behaviour).
+                aggregates across every loaded pack.
         """
         return self._view.lookup_code(system, value_norm, pack_filter=pack_filter)
 
@@ -877,9 +876,7 @@ class MultiPackRunner:
             for name in entity.names
         )
 
-    # ------------------------------------------------------------------
     # Lookups for custom capabilities
-    # ------------------------------------------------------------------
 
     def packs_in_scope(
         self, query: Query, context: ResolutionContext
@@ -1047,9 +1044,7 @@ class MultiPackRunner:
         context = self._with_retired_parents(context)
         return all(self._runners[pack_id]._admits_all(context) for pack_id in packs)
 
-    # ------------------------------------------------------------------
-    # suggest_prefix — autocomplete path (bypasses resolution pipeline)
-    # ------------------------------------------------------------------
+    # Autocomplete, which bypasses the resolution pipeline
 
     def suggest_prefix(
         self,
@@ -1076,7 +1071,7 @@ class MultiPackRunner:
         be ranked lower in their own pack.
 
         MUST NOT reuse ``_merge_results``, ``_normalize_score``, or
-        ``_build_ambiguous_result`` — the cascade comparator is pack-agnostic.
+        ``_build_ambiguous_result``. The cascade comparator is pack-agnostic.
 
         Args:
             query_norm: Already-normalized prefix (callers may supply the
@@ -1084,8 +1079,9 @@ class MultiPackRunner:
             top_k: Maximum number of candidates to return.
             entity_type_prefixes: Optional entity type filter.
             fuzzy: Fuzzy policy propagated to each pack.
-            deadline: Absolute ``time.monotonic()`` deadline; checks after each
-                pack's fan-out and returns partial rather than raising.
+            deadline: Absolute ``time.monotonic()`` deadline. It is checked before
+                each pack and passed to its search. A passed deadline gives
+                partial results.
             pack_filter: When set, only query packs whose ID is in this set
                 (mirrors ``domain=`` in the resolve loop).
             _every: Return every candidate that was read, also after ``top_k``.
@@ -1244,7 +1240,6 @@ class MultiPackRunner:
                     return results[pack_id], pack_id
             results = {p: r for p, r in results.items() if p not in failed_packs}
 
-        # Single pack → return directly
         if len(results) == 1:
             pack_id = next(iter(results))
             return results[pack_id], pack_id
@@ -1485,7 +1480,7 @@ class MultiPackRunner:
         """Normalize pack-specific score to a comparable scale using declared bands."""
         band = self._score_bands.get(pack_id)
         if band is None:
-            return raw_score  # No band declared — use raw score
+            return raw_score  # No band declared
 
         # Piecewise linear normalization: map pack-specific bands to standard ranges.
         # Each tuple is (floor_threshold, target_start, target_size, ceiling).
@@ -1580,7 +1575,6 @@ class MultiPackRunner:
             key=lambda item: (_is_rejected(item[1]), *self._result_sort_key(item)),
         )
 
-        # Interleave candidates round-robin style
         interleaved = list(
             islice(
                 self._interleave_candidates(sorted_results),
@@ -1665,9 +1659,7 @@ class MultiPackRunner:
             for s in summaries
         ]
 
-    # -------------------------------------------------------------------------
-    # ResolverBackend introspection methods
-    # -------------------------------------------------------------------------
+    # ResolverBackend introspection
 
     @property
     def available_entity_types(self) -> frozenset[str]:
@@ -1792,7 +1784,7 @@ class MultiPackRunner:
         return getattr(pack, "group_entity_types", frozenset())
 
     def lookup_pack_id(self) -> str | None:
-        """Return None — multi-pack runners do not resolve to a single pack ID."""
+        """Return None, since a multi-pack runner has no single pack ID."""
         return None
 
     def store_for_domain(self, domain: str) -> EntityStore:
