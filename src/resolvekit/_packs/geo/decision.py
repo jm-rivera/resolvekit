@@ -55,9 +55,7 @@ DEFAULT_MAX_CANDIDATES = 5
 # Strong early accept threshold for exact code matches
 EXACT_CODE_MIN_SCORE = 0.9
 
-# Hierarchy rank thresholds (mirrors scoring.py constants)
-_CITY_RANK = 0.70
-_ADMIN2_RANK = 0.60
+_CITY_RANK = GEO_HIERARCHY_RANK["geo.city"]
 
 # Lower min_gap for city/admin2 ties: with live prominence data, a dominant city
 # (prom=1.0) produces a calibrated gap of ≈0.034 vs an obscure same-named peer (prom=0.0).

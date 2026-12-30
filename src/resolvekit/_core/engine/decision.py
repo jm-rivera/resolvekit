@@ -19,8 +19,6 @@ from resolvekit._core.model import (
     ResolutionStatus,
 )
 
-# Written by hand because REASON_TO_MATCH_TIER in tier_utils is many-to-one and
-# cannot be inverted.
 TIER_TO_REASON: dict[MatchTier, ReasonCode] = {
     MatchTier.EXACT_CODE: ReasonCode.EXACT_CODE_MATCH,
     MatchTier.EXACT_NAME: ReasonCode.EXACT_NAME_MATCH,

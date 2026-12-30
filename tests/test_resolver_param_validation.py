@@ -7,23 +7,9 @@ from typing import Any
 
 import pytest
 
-from resolvekit._core.api.resolver import (
-    _on_ambiguous_error,
-    _validate_min_score,
-)
+from resolvekit._core.api.resolver import _validate_min_score
 from resolvekit._core.errors import UnknownDomainError
 from resolvekit._core.util.dates import coerce_as_of
-
-
-class TestOnAmbiguousValidation:
-    def test_error_message_lists_valid_options(self) -> None:
-        msg = _on_ambiguous_error("Raise")
-        assert "'raise'" in msg
-        assert "'null'" in msg
-        assert "'best'" in msg
-
-    def test_error_message_suggests_close_match(self) -> None:
-        assert "did you mean 'raise'" in _on_ambiguous_error("Raise")
 
 
 class TestCoerceAsOf:
@@ -89,8 +75,10 @@ class TestResolveIdOnAmbiguousValidation:
         r.close()
 
     def test_typo_raises_before_resolution(self, resolver: Any) -> None:
-        with pytest.raises(ValueError, match="on_ambiguous='Raise'"):
+        with pytest.raises(ValueError, match="on_ambiguous='Raise'") as caught:
             resolver.resolve_id("United States", on_ambiguous="Raise")
+        for expected in ("'raise'", "'null'", "'best'", "did you mean 'raise'"):
+            assert expected in str(caught.value)
 
     def test_valid_values_do_not_raise_validation(self, resolver: Any) -> None:
         # "null" / "best" never raise the validation error.

@@ -85,9 +85,7 @@ class GenericPack:
                                       signals (rerank phase)
 
     Args:
-        symspell_dict_path: Accepted but ignored to satisfy factory introspection.
-        calibrator_path: Accepted but ignored (no calibration for custom packs).
-        model_path: Accepted but ignored (no ML model for custom packs).
+        plan: The matching to use. None uses every source.
         domain: The domain that the pack serves.
     """
 
@@ -98,9 +96,6 @@ class GenericPack:
 
     def __init__(
         self,
-        symspell_dict_path: str | None = None,
-        calibrator_path: str | None = None,
-        model_path: str | None = None,
         *,
         plan: DomainPlan | None = None,
         domain: str = "custom",

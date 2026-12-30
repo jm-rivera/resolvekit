@@ -287,10 +287,6 @@ class SQLiteEntityStore(EntityStore):
     Connections are pooled. Writable databases are opened in WAL mode.
     """
 
-    DEFAULT_POOL_SIZE = (
-        2  # exported for callers. SQLiteTuning.pool_size holds the default in use.
-    )
-
     # Sorts the relations of an entity, for a layout without the packs' index.
     _relation_order = ""
     # The columns of a layout that holds each field on its own. None means that

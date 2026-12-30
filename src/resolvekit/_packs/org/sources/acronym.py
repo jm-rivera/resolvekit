@@ -31,7 +31,7 @@ class OrgAcronymSource(CandidateSource):
         text_norm = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        if not self._is_acronym_like(text):
+        if not is_acronym_like(text):
             return evidence
 
         entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={"acronym"})
@@ -60,6 +60,3 @@ class OrgAcronymSource(CandidateSource):
         )
 
         return evidence
-
-    def _is_acronym_like(self, text: str) -> bool:
-        return is_acronym_like(text)

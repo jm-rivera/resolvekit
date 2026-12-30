@@ -40,7 +40,7 @@ class OrgFeatureExtractor(FeatureExtractor):
     ) -> OrgFeaturesV1:
         # Query features
         query_text = query.normalized.original
-        query_is_acronym = self._is_acronym_like(query_text)
+        query_is_acronym = is_acronym_like(query_text)
 
         # Source signals
         exact_code_hit = False
@@ -115,6 +115,3 @@ class OrgFeatureExtractor(FeatureExtractor):
             )
 
         return features
-
-    def _is_acronym_like(self, text: str) -> bool:
-        return is_acronym_like(text)
