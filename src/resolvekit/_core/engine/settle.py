@@ -329,11 +329,12 @@ def _settle_exact(
     hits: list[CapabilityHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
-    owners = {
-        owner.entity_id
+    owners = [
+        owner
         for owner in evidence.stored.owners
         if owner.pack_id not in evidence.rejected_domains
-    }
+    ]
+    owned = {owner.entity_id for owner in owners}
     named = {hit.entity_id for hit in hits}
     if not named and not evidence.unknown:
         # The row's filters exclude every entity the capabilities named, if any.
@@ -345,7 +346,7 @@ def _settle_exact(
     if (
         evidence.unknown
         or len(named) > 1
-        or (owners and named.isdisjoint(owners))
+        or (owners and named.isdisjoint(owned))
         or hits[0].outside
         # One capability names an entity where another says that there is none.
         or any(hit.pack_id in evidence.rejected_domains for hit in hits)
@@ -353,8 +354,8 @@ def _settle_exact(
         listed = {c.entity_id: c for c in result.candidates}
         rivals = [
             listed.get(owner.entity_id) or owner_summary(owner, get_entity)
-            for owner in evidence.stored.owners[:MAX_RESULT_CANDIDATES]
-            if owner.entity_id in owners - named
+            for owner in owners[:MAX_RESULT_CANDIDATES]
+            if owner.entity_id not in named
         ]
         return _conflict(result, rivals, hits, get_entity)
     return _resolved(result, hits[0], ReasonCode.CAPABILITY_MATCH, get_entity)
