@@ -50,6 +50,20 @@ def corrected_note(
     return f"{rows} with a spelling correction: {read}."
 
 
+def code_note(
+    rows: str, readings: Collection[tuple[str, str]], name: Callable[[str], str]
+) -> str:
+    """Describe the rows whose text was read as a code.
+
+    Args:
+        rows: The number of rows, in words.
+        readings: The distinct texts, each with the ID of the entity it was read as.
+        name: Gives the name of an entity.
+    """
+    read = listed(readings, lambda one: f"{one[0]!r} read as {name(one[1])}")
+    return f"{rows} read as a code: {read}."
+
+
 def row_message(
     name: str, answer: str, notes: Collection[str], guesses: Collection[str]
 ) -> str:

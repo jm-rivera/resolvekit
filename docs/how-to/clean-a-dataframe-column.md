@@ -74,6 +74,8 @@ Check how these were read:
 bulk() without to= gives the result of each row. To accept rows without a value, pass on_no_match="null".
 ```
 
+The same warning counts values that were read as codes when the column also holds other values, and numbers in every column. A column of departments gives Croatia for "HR" and Italy for "IT", and a column of ages gives Algeria for 12. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
+
 Each cause has its own policy: `on_no_match`, `on_ambiguous`, `on_no_value` (a match without the code) and `on_error`. Pass `"null"` for a cause that you accept, and it is no longer counted. Empty cells are never counted.
 
 Use `fill_value` to write a string in every row without a value. Empty cells keep `None`:

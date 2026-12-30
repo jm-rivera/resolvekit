@@ -57,7 +57,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit._core.model.min_tier import winning_match
-from resolvekit._core.model.result import Cause, ReasonCode
+from resolvekit._core.model.result import Cause, MatchTier, ReasonCode
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
@@ -714,22 +714,39 @@ def _bulk_dispatch(
     if on_no_value == "warn":
         causes["on_no_value"] = lacking
     corrected = []
+    codes = []
+    only_codes = True
     for position, (decision, answer) in enumerate(zip(decisions, answers, strict=True)):
         if answer is None:
             name = _POLICY_OF[decision.status]
             if name in causes and _was_asked(decision):
                 causes[name].append(position)
-        elif (
-            decision.status is not ResolutionStatus.ERROR
-            and winning_match(answer).is_spelling_correction
-        ):
-            corrected.append(position)
+            only_codes = only_codes and not _was_asked(decision)
+        elif decision.status is not ResolutionStatus.ERROR:
+            match = winning_match(answer)
+            if match.is_spelling_correction:
+                corrected.append(position)
+            if match.match_tier is not MatchTier.EXACT_CODE:
+                only_codes = False
+            elif decision.query_text != answer.entity_id:
+                codes.append(position)
+    if from_system is not None:
+        codes = []
+    elif only_codes:
+        # A column of codes needs no check, unless they are numbers. Ages and
+        # counts look like numeric codes.
+        codes = [
+            position
+            for position in codes
+            if (decisions[position].query_text or "").strip().isdecimal()
+        ]
     _warn_rows(
         rows,
         target,
         resolver=resolver,
         causes=causes,
         corrected=corrected,
+        codes=codes,
         advice="bulk() without to= gives the result of each row.",
     )
     return column
