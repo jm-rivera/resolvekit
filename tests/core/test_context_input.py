@@ -100,14 +100,17 @@ class TestAsOf:
             datetime(2020, 1, 31, 15, 30),
             "2020-01-31",
             "2020-01-31 00:00:00",
+            "2020-W05-5",
         ],
     )
     def test_the_time_of_a_day_is_left_out(self, day: object) -> None:
         context = ResolutionContext.model_validate({"as_of": day})
         assert context.as_of == date(2020, 1, 31)
 
-    @pytest.mark.parametrize("value", [2020, 1577836800, "1577836800"])
-    def test_a_number_is_not_read_as_seconds_since_1970(self, value: object) -> None:
+    @pytest.mark.parametrize(
+        "value", [2020, 1577836800, "1577836800", "2020-W05", "2020W05"]
+    )
+    def test_a_value_that_is_no_day_is_refused(self, value: object) -> None:
         with pytest.raises(ValueError):
             ResolutionContext.model_validate({"as_of": value})
 

@@ -26,9 +26,9 @@
 
 **Fixed.** `available_entity_types()` and the warnings about unknown entity types read the types from the loaded records, for resolvekit's own modules too. `org.corporation` and `org.subsidiary`, which no record has, are no longer in `available_entity_types()` or `modules()`. Filtering by them gives the warning for an unknown type.
 
-**Changed behaviour.** `as_of` in `context=` follows the rule of `as_of=` in `group()`, `within()` and `related()`. A `datetime` or a text with a time of day gives its day, where it used to raise an error, and a `numpy.datetime64` is accepted. A number always raises an error. The number of seconds from 1970 to a midnight, such as `1577836800`, used to be read as that day.
+**Changed behaviour.** `as_of` in `context=` follows the rule of `as_of=` in `group()`, `within()` and `related()`. A `datetime` or a text with a time of day gives its day, where it used to raise an error, and a `numpy.datetime64` is accepted. A number always raises an error. The number of seconds from 1970 to a midnight, such as `1577836800`, used to be read as that day. Bytes, and a time that ends in a lower-case `z`, are refused too. `group()`, `within()` and `related()` now accept a text with a time after a space, and refuse a week such as `"2020-W05"`, which they read as its Monday.
 
-**Fixed.** `bulk()` with one `context=` for all rows finds records of your own that link to a parent by an ID that resolvekit has retired, as `resolve()` does. A capability, a result and a review file now have `parent_ids` as you gave them. They used to have the retired IDs too, so a correction reviewed from `bulk()` did not apply in `resolve()`.
+**Fixed.** `bulk()` with one `context=` for all rows, also with `from_system=`, finds records of your own that link to a parent by an ID that resolvekit has retired, as `resolve()` does. A capability, a result and a review file now have `parent_ids` as you gave them. They used to have the retired IDs too, so a correction reviewed from `bulk()` did not apply in `resolve()`.
 
 **Changed behaviour.** With a backend of your own whose `available_packs` is empty, `domain=` raises `UnknownDomainError` in every call, as it did in `names()`. `resolve()` and `bulk()` used to ignore it, and `parse()` and `snap()` returned nothing.
 

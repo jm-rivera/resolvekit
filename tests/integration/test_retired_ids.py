@@ -3,18 +3,26 @@
 import shutil
 import sqlite3
 from collections.abc import Iterator, Sequence
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 import resolvekit
-from resolvekit import EntityRecord, Resolver
+from resolvekit import EntityRecord, ResolutionContext, Resolver
 from resolvekit._core.errors import DataModuleNotFoundError, GroupNotFoundError
 from resolvekit._core.linking.retired import retired_ids
 from resolvekit._core.module_registry import get_module_path
-from resolvekit.capabilities import Capability, Corrections, Match, Question, Reject
+from resolvekit.capabilities import (
+    Capability,
+    Catalogue,
+    Corrections,
+    ForDomain,
+    Match,
+    Question,
+    Reject,
+)
 from resolvekit.evals import Case, Dataset
 
 DATA = Path(resolvekit.__file__).parent / "_data"
@@ -252,6 +260,45 @@ def test_links_of_your_own_to_old_ids_mean_the_replacement(tmp_path: Path) -> No
         # Through UNICEF, to which only the old ID links Peru.
         countries = own.within("mine/a", entity_type="geo.country")
         assert [entity.entity_id for entity in countries] == ["country/PER"]
+
+
+@pytest.mark.parametrize("parent", ["Neth_Antilles", "country/ANT"])
+def test_every_filter_reads_a_retired_parent_as_its_replacement(
+    tmp_path: Path, parent: str
+) -> None:
+    names = {"mine/a": "Zed Quay", "mine/b": "Zed Fort"}
+    links = [(place, "contained_in", "Neth_Antilles") for place in names]
+    context = {"parent_ids": [parent]}
+    catalogues = []
+
+    class Says(Capability):
+        @contextmanager
+        def open(self, catalogue: Catalogue) -> Iterator[Capability]:
+            catalogues.append(catalogue)
+            yield self
+
+        def match(self, question: Question) -> Match:
+            return Match(id="mine/b")
+
+    with _with_pack(
+        tmp_path / "p", domain="geo", names=names, links=links, codes=[("mine/a", "zq")]
+    ) as own:
+        assert own.resolve_id("Zed Quay", context=context) == "mine/a"
+        assert own.resolve_id("zq", from_system="dcid", context=context) == "mine/a"
+        rows = own.bulk(values=["zq"], from_system="dcid", context=context)
+        assert rows[0].entity_id == "mine/a"
+        asked = [Says(), ForDomain("org", [Says()])]
+        with own.variant(capabilities=[*own.capabilities, *asked]) as resolver:
+            # The filter keeps the stored owner and the answer of the capability.
+            result = resolver.resolve("Zed Quay", context=context)
+            assert result.is_ambiguous
+            found = {candidate.entity_id for candidate in result.candidates}
+            assert found == names.keys()
+            question = Question("zq", ResolutionContext(**context))
+            everywhere, in_org = (one.allowed(question) for one in catalogues)
+            assert everywhere is not None and names.keys() <= everywhere
+            # A parent that is a country leaves out the agencies of other donors.
+            assert in_org is not None
 
 
 def test_a_name_of_your_own_finds_what_links_to_the_old_id(tmp_path: Path) -> None:

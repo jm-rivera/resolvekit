@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from datetime import date, datetime
 from numbers import Real
@@ -10,6 +11,8 @@ from typing import Any
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 _YEAR_DIGITS = 4
+# Python reads a week without a weekday as its Monday.
+_ISO_WEEK = re.compile(r"\d{4}-?W\d\d(?!-?\d)")
 # How many of each NumPy unit fit in a day. A finer unit always does.
 _UNITS_IN_A_DAY = {"Y": 0, "M": 0, "W": 0, "D": 1, "h": 24, "m": 1440, "s": 86_400}
 
@@ -41,6 +44,8 @@ def coerce_as_of(value: date | str | None) -> date | None:
                 f'{text} the groups in force on as_of="{int(text) + 1}-07-01".'
             )
     if isinstance(value, str):
+        if _ISO_WEEK.match(value):
+            raise _too_long(value)
         try:
             return datetime.fromisoformat(value).date()
         except ValueError as e:
@@ -79,7 +84,11 @@ def check_day_unit(values: Any) -> None:
         return
     if unit == "Y":
         coerce_as_of(str(held[0]))  # Raises the error of a year in text.
-    raise ValueError(
-        f"as_of={held[0]!r} is longer than a day, and members change during it. "
+    raise _too_long(held[0])
+
+
+def _too_long(value: Any) -> ValueError:
+    return ValueError(
+        f"as_of={value!r} is longer than a day, and members change during it. "
         "Choose a day, such as '2020-01-31'"
     )

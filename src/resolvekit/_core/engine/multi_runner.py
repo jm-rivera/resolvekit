@@ -389,6 +389,7 @@ class MultiPackRunner:
         deadline: float | None,
         trace: TraceSink | None = None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
+        context = self._with_retired_parents(context)
         candidates = [
             runner
             for pack_id, runner in sorted(self._runners.items())
@@ -498,10 +499,10 @@ class MultiPackRunner:
         *_corrected* says that the text is a corrected word, which is not corrected
         again.
         """
-        context = self._with_retired_parents(context)
         trace = trace_sink if trace_sink is not None else self._trace
         tracing = trace_enabled(trace)
         try:
+            context = self._with_retired_parents(context)
             if _names_in is not None:
                 target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
@@ -1051,6 +1052,7 @@ class MultiPackRunner:
 
     def admits_all(self, context: ResolutionContext, packs: Iterable[str]) -> bool:
         """Whether no filter can exclude an entity of these packs in *context*."""
+        context = self._with_retired_parents(context)
         return all(self._runners[pack_id]._admits_all(context) for pack_id in packs)
 
     # ------------------------------------------------------------------
