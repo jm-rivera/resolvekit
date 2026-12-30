@@ -70,7 +70,7 @@ class Column(NamedTuple):
     def of(cls, values: Any) -> Column:
         """Read a value or a column, in any shape that ``bulk()`` takes."""
         if isinstance(values, str) or not isinstance(values, Iterable):
-            text = _text(values)
+            text = coerce_lookup_input(values)
             return cls(None, [text], None, Counter([text] if text is not None else []))
         kind, raw = _detect_input_kind(values)
         if kind == "numpy":
@@ -94,7 +94,7 @@ class Column(NamedTuple):
         texts: list[str | None] = [None] * len(coded.entries)
         counts = Counter()
         for position, count in coded.counts.items():
-            if (text := _text(coded.entries[position])) is not None:
+            if (text := coerce_lookup_input(coded.entries[position])) is not None:
                 texts[position] = text
                 counts[text] += count
         return cls(batch, coded.codes, texts, counts)
@@ -322,19 +322,8 @@ def read_date(value: Any) -> date | None:
         TypeError: If the value is something else, such as a pandas ``Period``.
         ValueError: If the text is no date, or the value is longer than a day.
     """
-    [value] = _to_plain_list([value])  # Converts a NumPy datetime.
-    try:
-        missing = _text(value) is None
-    except TypeError:  # Neither text nor a number.
-        missing = False
-    return None if missing else coerce_as_of(value)
-
-
-def _text(value: Any) -> str | None:
-    pandas = sys.modules.get("pandas")
-    if pandas is not None and (value is pandas.NA or value is pandas.NaT):
-        return None
-    return coerce_lookup_input(value)
+    [value] = _to_plain_list([value])
+    return coerce_as_of(value)
 
 
 def _texts(items: Collection[Any]) -> Collection[str | None]:
@@ -344,12 +333,12 @@ def _texts(items: Collection[Any]) -> Collection[str | None]:
     # True, 1 and 1.0 are equal, and only the numbers have a text.
     try:
         read = {
-            one: _text(one[1])
+            one: coerce_lookup_input(one[1])
             for one in dict.fromkeys(zip(map(type, items), items, strict=True))
         }
     except TypeError:
         # Raises the error of the first row that has one, or reads what has no hash.
-        return [_text(item) for item in items]
+        return [coerce_lookup_input(item) for item in items]
     return [*map(read.__getitem__, zip(map(type, items), items, strict=True))]
 
 

@@ -29,6 +29,9 @@ from resolvekit._packs.geo.constraints import (
     GeoTypeConstraint,
 )
 from resolvekit._packs.geo.constraints.redirects import GeoRedirectConstraint
+from resolvekit._packs.geo.constraints.similar_countries import (
+    GeoSimilarCountryConstraint,
+)
 from resolvekit._packs.geo.constraints.type_constraint import _GEO_TYPE_COMPATIBILITY
 from resolvekit._packs.geo.decision import GeoDecisionPolicy
 from resolvekit._packs.geo.extractor import GeoFeatureExtractor
@@ -299,6 +302,7 @@ class GeoPack:
             GeoTemporalConstraint(),
             AttributeConstraint("geo_attribute_constraint"),
             GeoRedirectConstraint(),
+            GeoSimilarCountryConstraint(),
         ]
 
         self._feature_extractor: FeatureExtractor = GeoFeatureExtractor()

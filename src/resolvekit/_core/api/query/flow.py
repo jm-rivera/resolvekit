@@ -147,11 +147,7 @@ class ResolveFlow:
         deadline = time.monotonic() + budget if budget is not None else None
         try:
             value = coerce_lookup_input(text)
-            reason = (
-                ReasonCode.INVALID_INPUT_TYPE
-                if text is None
-                else ReasonCode.INVALID_QUERY
-            )
+            reason = ReasonCode.INVALID_QUERY
         except TypeError:
             if on_detailed is None:
                 raise

@@ -19,14 +19,41 @@ def _numeric_to_str(value: Real | Decimal | int | float) -> str:
     return str(value)
 
 
-def coerce_lookup_input(value: object) -> str | None:
-    if value is None or isinstance(value, str):
-        return value
+def is_missing(value: object) -> bool:
+    """Return whether a cell is empty: None, NaN, NaT or ``pandas.NA``."""
+    if value is None:
+        return True
+    cls = type(value)
+    # Whole columns are checked, and the ABC check is slow, so builtins go first.
+    if cls is str:
+        return False
+    if cls is float or cls is int or cls is bool or isinstance(value, Real):
+        return bool(value != value)  # noqa: PLR0124 - NaN without narrowing
     if isinstance(value, Decimal):
-        # ``is_nan`` covers signalling NaN, which raises on comparison.
-        return None if value.is_nan() else _numeric_to_str(value)
-    if isinstance(value, Real) and not isinstance(value, bool):
-        return None if value != value else _numeric_to_str(value)  # noqa: PLR0124 - NaN without narrowing
+        # A signalling NaN raises on comparison.
+        return value.is_nan()
+    if cls.__module__ == "numpy" and cls.__name__ == "datetime64":
+        return bool(value != value)  # noqa: PLR0124 - NaT without importing numpy
+    return cls.__module__.startswith("pandas.") and cls.__name__ in {
+        "NAType",
+        "NaTType",
+    }
+
+
+def coerce_lookup_input(value: object) -> str | None:
+    """Return the text to look up, or None for a missing value.
+
+    Raises:
+        TypeError: If the value is neither text nor a number.
+    """
+    if isinstance(value, str):
+        return value
+    if is_missing(value):
+        return None
+    is_number = isinstance(value, (Real, Decimal)) and not isinstance(value, bool)
+    # numpy counts a duration as an integer.
+    if is_number and type(value).__name__ != "timedelta64":
+        return _numeric_to_str(value)
     if isinstance(value, (list, tuple)) and value:
         err = TypeError(
             f"expected one str or number, got a {type(value).__name__}; "

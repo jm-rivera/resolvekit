@@ -152,7 +152,7 @@ from resolvekit._core.model.entity_attributes import (
 from resolvekit._core.store.sqlite import SQLiteTuning
 from resolvekit._core.util.dates import coerce_as_of
 from resolvekit._core.util.fork import reset_in_forked_child
-from resolvekit._core.util.lookup_input import _LookupText
+from resolvekit._core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
     TextNormalizer,
@@ -2613,6 +2613,7 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
+            TypeError: If ``text`` is neither text nor a number.
             ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -2677,7 +2678,6 @@ class Resolver:
                 ), None
             if bulk:
                 from resolvekit._core.api.bulk.native import _capture_input
-                from resolvekit._core.parse.engine import coerce_to_str_list
 
                 batch = _capture_input(text)
                 if batch.kind == "dict":
@@ -2689,15 +2689,13 @@ class Resolver:
                         ResolvekitWarning,
                         stacklevel=3,
                     )
-                rows = coerce_to_str_list(
-                    batch.keys if batch.keys is not None else batch.items
-                )
+                values = batch.keys if batch.keys is not None else batch.items
             else:
-                rows = [text]
+                values = [text]
+            # A missing value holds no mentions.
+            rows = [coerce_lookup_input(value) or "" for value in values]
             for row in rows:
-                if isinstance(row, str) and self._context_checks.warn(
-                    context, row, deadline=deadline
-                ):
+                if self._context_checks.warn(context, row, deadline=deadline):
                     break
             call = ParseCall(
                 backend=self,
@@ -2798,7 +2796,8 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
-            TypeError: If ``values`` is an unsupported type.
+            TypeError: If ``values`` is an unsupported type, or holds a value that
+                is neither text nor a number.
             ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -2904,7 +2903,8 @@ class Resolver:
             ResolutionTimeoutError: If ``timeout`` runs out.
             ResolutionError: If the lookup of a candidate label fails, or if no
                 candidate is accepted and part of the search failed.
-            TypeError: If *to* is of an unsupported type.
+            TypeError: If *to* is of an unsupported type, or *query* or a candidate
+                is neither text nor a number.
             UnknownOutputError: If nothing loaded has an output named in *to*.
             ValueError: If *domain* is an empty list.
         """
@@ -2976,10 +2976,11 @@ class Resolver:
                 deadline=deadline,
             )
             candidates = list(candidates)
-            if candidates and isinstance(query, str):
+            text = coerce_lookup_input(query)
+            if candidates and text is not None:
                 self._context_checks.warn(
                     context,
-                    query,
+                    text,
                     deadline=self._resolve_flow.deadline(None)
                     if deadline is None
                     else deadline,
@@ -2987,7 +2988,7 @@ class Resolver:
 
             return _snap_dispatch(
                 resolver=self,
-                query=query,
+                query=text,
                 candidates=candidates,
                 max_distance=max_distance,
                 to=to,
