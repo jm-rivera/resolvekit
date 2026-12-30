@@ -26,6 +26,8 @@
 
 **Fixed.** `available_entity_types()` and the warnings about unknown entity types read the types from the loaded records, for resolvekit's own modules too. `org.corporation` and `org.subsidiary`, which no record has, are no longer in `available_entity_types()` or `modules()`. Filtering by them gives the warning for an unknown type.
 
+**Changed behaviour.** With a backend of your own whose `available_packs` is empty, `domain=` in `resolve()` and `bulk()` raises `UnknownDomainError`, as it does in `names()`. It used to be ignored.
+
 **Fixed.** The entity types of your own datapack are read from its records, also when its module ID is that of one of resolvekit's modules, such as `geo.countries`. `context={"entity_types": ["geo.city"]}` used to warn that no loaded module has the type when such a datapack had it, and `available_entity_types()` returned the types of resolvekit's module.
 
 **Fixed.** `suggest()` raises `UnknownDomainError` for a domain that is not loaded, as `resolve()` does, and `ValueError` for an unknown `fuzzy`, also for an empty prefix. `suggest("Fr", domain="goe")` used to return an empty list, a list such as `["geo", "goe"]` gave the results of the loaded domain, and `fuzzy="alway"` used to act as `"never"`. `diagnostics.inspect()` with an unknown domain used to give a report without matches, and `diagnostics.search()` with an empty text used to give an empty list. Both raise `UnknownDomainError`. `rk.to("iso3").snap()` checks `domain`, `context` and `timeout` for an empty list of candidates, and raises `ResolverClosedError` when the resolver is closed, as `snap()` does.
