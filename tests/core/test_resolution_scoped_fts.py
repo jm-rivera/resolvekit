@@ -191,6 +191,17 @@ def test_fuzzy_window_is_scoped_before_candidate_limit(wrong_count):
             assert scope.incomplete
 
 
+@pytest.mark.parametrize(
+    ("text", "complete"), [("oslo 001 zz 77 xx", False), ("oslo 001 zz 77 xxx", True)]
+)
+def test_a_text_too_long_for_every_name_is_no_match(text, complete):
+    """Names under half its length never count, however many of them it contains."""
+    rows = [{"name": f"oslo {i:03}", "kind": "a"} for i in range(501)]
+    with Resolver.from_records(rows, name="name", cache=False, warm=False) as resolver:
+        result = resolver.resolve(text, context={"attributes": {"kind": "a"}})
+    assert (result.reasons == (ReasonCode.NO_CANDIDATES,)) is complete
+
+
 @pytest.mark.parametrize("wrong_count", [100, 700])
 def test_weak_fulltext_match_does_not_win_when_fuzzy_evidence_was_cut(wrong_count):
     rows = [

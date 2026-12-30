@@ -1,6 +1,7 @@
 """Explanations retain the inputs and raw decision of the call they describe."""
 
 import csv
+import pickle
 from pathlib import Path
 
 import pandas as pd
@@ -8,7 +9,12 @@ import pytest
 
 from resolvekit import ResolutionContext, Resolver
 from resolvekit._core.errors_base import ExplainNotAvailableError
-from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit._core.model import (
+    MatchTier,
+    ReasonCode,
+    ResolutionResult,
+    ResolutionStatus,
+)
 from resolvekit._core.util.sentinel import SentinelBlocklist
 from resolvekit.capabilities import Corrections, Reject
 
@@ -21,6 +27,17 @@ def resolver():
 
 def _decision(result):
     return result.status, result.entity_id, tuple(result.reasons)
+
+
+@pytest.mark.parametrize("text", ["France", "Congo", "Frnace", "Atlantis"])
+@pytest.mark.parametrize("include_entity", [False, True])
+def test_a_copy_from_json_or_a_pickle_equals_its_result(resolver, text, include_entity):
+    result = resolver.resolve(text, include_entity=include_entity)
+    read = ResolutionResult.model_validate_json(result.to_json())
+    assert result == read == pickle.loads(pickle.dumps(result))
+    assert result != read.model_copy(update={"query_text": "other"})
+    bare = result.model_copy(update={"candidates": (), "entity": None})
+    assert hash(bare) == hash(ResolutionResult.model_validate_json(bare.to_json()))
 
 
 def test_blocked_query_stays_blocked_when_explained():

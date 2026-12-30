@@ -6,6 +6,7 @@ and ``Resolver.augment``, which builds an overlay linked to a base."""
 from __future__ import annotations
 
 import itertools
+import os
 import shutil
 from collections.abc import Callable, Iterator, Sequence
 from functools import partial
@@ -274,7 +275,8 @@ def build_byod_pack(
 
     if cache:
         hit_dir = cached_pack_dir(key)
-        if hit_dir.exists():
+        # Path.exists() raises for a folder that this user may not enter.
+        if os.path.exists(hit_dir):
             verified_pack = validate_output(hit_dir)
             tally = read_cached_tally(hit_dir, key, len(records))
             if tally is not None:

@@ -7,7 +7,7 @@ import weakref
 from collections.abc import Callable, Iterator
 from enum import StrEnum
 from itertools import zip_longest
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, override
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
@@ -307,10 +307,13 @@ class CandidateSummary(BaseModel):
     __str__ = __repr__
 
 
-class ResolutionResult(BaseModel):
+class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     """The stable public contract for resolution results.
 
     CRITICAL: status is NEVER None. Every resolution returns an explicit status.
+
+    Two results are equal if their attributes below are, so a copy read from JSON or
+    a pickle equals its original.
 
     Attributes:
         status: RESOLVED, AMBIGUOUS, NO_MATCH, or ERROR
@@ -476,6 +479,13 @@ class ResolutionResult(BaseModel):
                 "reasons": tuple(dict.fromkeys(reasons)),
             }
         )
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        # Pydantic would compare the private attributes too, which JSON leaves out.
+        if type(other) is not type(self):
+            return NotImplemented
+        return self.__dict__ == other.__dict__
 
     def __getstate__(self) -> dict[str, Any]:
         state = super().__getstate__()
