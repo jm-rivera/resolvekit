@@ -27,9 +27,9 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
-from resolvekit.core.util.normalization import TextNormalizer
 
 try:
     import pycountry as _pycountry

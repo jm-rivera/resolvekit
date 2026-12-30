@@ -22,9 +22,9 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver, override
-from resolvekit.core.api.cache import _QueryCache
-from resolvekit.core.model import ResolutionContext, ResolutionResult, ResolutionStatus
-from resolvekit.core.model.result import ReasonCode
+from resolvekit._core.api.cache import _QueryCache
+from resolvekit._core.model import ResolutionContext, ResolutionResult, ResolutionStatus
+from resolvekit._core.model.result import ReasonCode
 
 
 def _resolved(entity_id: str = "country/FRA") -> ResolutionResult:
@@ -146,7 +146,7 @@ def _make_mock_resolver(
 
 class TestBulkDispatchPerRowContext:
     def test_scalar_context_broadcasts(self) -> None:
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
         ctx_fr = ResolutionContext(country="FR")
@@ -166,7 +166,7 @@ class TestBulkDispatchPerRowContext:
         assert len(result.values) == 2
 
     def test_per_row_list_context_disambiguates(self) -> None:
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         results_by_pair = {
             ("Paris", "FR"): _resolved("city/PAR_FR"),
@@ -191,7 +191,7 @@ class TestBulkDispatchPerRowContext:
 
     def test_per_row_context_deduplicates_resolve_calls(self) -> None:
         """N rows with K unique (text, context) pairs make at most K resolve calls."""
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
         # 4 rows, only 2 unique (text, country) pairs.
@@ -212,7 +212,7 @@ class TestBulkDispatchPerRowContext:
         ]
 
     def test_per_row_context_length_mismatch_raises(self) -> None:
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
         with pytest.raises(ValueError, match="context\\['country'\\] length"):
@@ -231,7 +231,7 @@ class TestBulkDispatchPerRowContext:
             )
 
     def test_mixed_scalar_and_per_row_context(self) -> None:
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
         result = _bulk_dispatch(
@@ -255,7 +255,7 @@ class TestBulkDispatchPerRowContext:
 
     def test_scalar_set_value_does_not_crash_dedup_signature(self) -> None:
         """Scalar set broadcast values (e.g. entity_types) get a typed deduplication key."""
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
         result = _bulk_dispatch(
@@ -276,7 +276,7 @@ class TestBulkDispatchPerRowContext:
 
     def test_scalar_dict_attributes_does_not_crash_dedup_signature(self) -> None:
         """Scalar dict broadcast values (e.g. attributes) get a typed deduplication key."""
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
         result = _bulk_dispatch(
@@ -296,7 +296,7 @@ class TestBulkDispatchPerRowContext:
         assert len(result.values) == 2
 
     def test_empty_per_row_context_allowed(self) -> None:
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        from resolvekit._core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
         result = _bulk_dispatch(

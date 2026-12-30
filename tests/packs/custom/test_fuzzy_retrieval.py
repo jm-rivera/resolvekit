@@ -12,7 +12,7 @@ import time
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ResolutionStatus
+from resolvekit._core.model import ResolutionStatus
 
 _RECS = [
     {

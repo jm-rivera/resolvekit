@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.evals import (
     Case,
     CheckResult,
@@ -268,7 +268,7 @@ def test_suggestion_infix_failure_is_kept_alongside_prefix_hits(monkeypatch):
 
 
 def test_parse_keeps_incomplete_link_evidence_even_if_a_span_is_discarded(monkeypatch):
-    from resolvekit.core.parse import detect
+    from resolvekit._core.parse import detect
 
     unresolved = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
@@ -320,7 +320,7 @@ def test_parse_captures_context_from_its_actual_lookup(monkeypatch):
     from datetime import date
 
     from resolvekit import Resolver
-    from resolvekit.core.api.query import context as core_context
+    from resolvekit._core.api.query import context as core_context
 
     supplied = {"country": "France", "as_of": "2022-10-01"}
     france = Resolved(pack_id="geo", entity_id="country/FRA")
@@ -356,7 +356,7 @@ def test_suggestion_deadline_distinguishes_latency_from_truncated_retrieval(
 ):
     from types import SimpleNamespace
 
-    from resolvekit.core.engine import runner
+    from resolvekit._core.engine import runner
     from resolvekit.evals._execution import collections
 
     # Simulate expensive rendering after a completed search, and a deadline
@@ -382,7 +382,7 @@ def test_suggestion_deadline_distinguishes_latency_from_truncated_retrieval(
 
 
 def test_completed_parse_over_budget_keeps_links_and_records_latency(monkeypatch):
-    from resolvekit.core.parse import automaton
+    from resolvekit._core.parse import automaton
     from resolvekit.evals._execution import collections
 
     clock = iter((0.0, 5.0))
@@ -409,7 +409,7 @@ def test_completed_parse_over_budget_keeps_links_and_records_latency(monkeypatch
 
 
 def test_parse_with_a_failed_lookup_is_indeterminate(monkeypatch):
-    from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
+    from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT
 
     with companies() as resolver:
         monkeypatch.setattr(
@@ -429,7 +429,7 @@ def test_parse_with_a_failed_lookup_is_indeterminate(monkeypatch):
 
 
 def test_parse_warm_up_ignores_the_default_timeout(monkeypatch):
-    from resolvekit.core.parse import automaton
+    from resolvekit._core.parse import automaton
     from resolvekit.evals._execution import collections
 
     monotonic = collections.monotonic
@@ -457,7 +457,7 @@ def test_parse_warm_up_ignores_the_default_timeout(monkeypatch):
 
 
 def test_nested_suggestion_isolates_retrieval_failures(monkeypatch):
-    from resolvekit.core._retrieval_health import record_retrieval_failure
+    from resolvekit._core._retrieval_health import record_retrieval_failure
 
     with companies() as resolver:
         suggest = resolver._suggest_flow.suggest
@@ -477,7 +477,7 @@ def test_nested_suggestion_isolates_retrieval_failures(monkeypatch):
 
 def test_collection_call_keeps_admission_during_country_lookup(monkeypatch):
     from resolvekit import Resolver
-    from resolvekit.core.api.query import context as core_context
+    from resolvekit._core.api.query import context as core_context
 
     lookup = core_context._resolve_country_name
 
@@ -525,7 +525,7 @@ def test_ignored_nil_covers_ambiguous_mentions(monkeypatch):
 
 
 def test_suggestion_budget_is_spent_even_on_a_repeated_clock_tick(monkeypatch):
-    from resolvekit.core.api import resolver as resolver_module
+    from resolvekit._core.api import resolver as resolver_module
 
     # At a small clock value the budget does not vanish through rounding.
     monkeypatch.setattr(resolver_module.time, "monotonic", lambda: 1e-6)

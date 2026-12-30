@@ -19,20 +19,20 @@ import pooch
 import pytest
 import requests
 
-from resolvekit.core import remote
-from resolvekit.core.config import (
+from resolvekit._core import remote
+from resolvekit._core.config import (
     _reset_config,
     configure,
     get_auto_download,
     get_offline,
 )
-from resolvekit.core.datapack import (
+from resolvekit._core.datapack import (
     NORMALIZER_VERSION,
     DataPackLoader,
     DataPackMetadata,
     RemoteArtifactSpec,
 )
-from resolvekit.core.remote import (
+from resolvekit._core.remote import (
     _make_fetcher,
     _module_cache_dir,
     clear_module_cache,
@@ -187,7 +187,7 @@ class TestEnsureDatapackReady:
         package_dir: Path,
     ) -> None:
         configure(auto_download=True)
-        with patch("resolvekit.core.remote.download_module_data") as mock_download:
+        with patch("resolvekit._core.remote.download_module_data") as mock_download:
             cache = _module_cache_dir(remote_metadata.module_id)
             mock_download.return_value = cache
             result = ensure_datapack_ready(remote_metadata, package_dir)
@@ -621,7 +621,7 @@ class TestProgressbarFallback:
     ) -> None:
         import importlib.util
 
-        from resolvekit.core.remote import _progressbar_available
+        from resolvekit._core.remote import _progressbar_available
 
         real_find_spec = importlib.util.find_spec
 
@@ -639,7 +639,7 @@ class TestProgressbarFallback:
         package_dir: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from resolvekit.core import remote
+        from resolvekit._core import remote
 
         monkeypatch.setattr(remote, "_progressbar_available", lambda: False)
         sqlite_content = b"fake sqlite content for testing"
@@ -739,7 +739,7 @@ def test_successful_publishers_reuse_one_verified_generation(
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Lock
 
-    from resolvekit.core.remote import cached_module_path
+    from resolvekit._core.remote import cached_module_path
 
     root = tmp_path / "configured"
     configure(cache_dir=root)
@@ -784,7 +784,7 @@ def test_corrupt_refresh_and_repair_preserve_active_reader(
     from contextlib import closing
 
     from resolvekit import Resolver
-    from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema
+    from resolvekit._core.store.sqlite_helpers import ensure_sqlite_schema
 
     entity_id = "fixture/1"
     db = tmp_path / "fixture.sqlite"
@@ -886,7 +886,7 @@ def test_recheck_legacy_sidecar_once(remote_metadata: DataPackMetadata) -> None:
             encoding="utf-8",
         )
         assert is_cached(remote_metadata) is valid
-    with patch("resolvekit.core.remote._chunked_sha256") as rehash:
+    with patch("resolvekit._core.remote._chunked_sha256") as rehash:
         assert is_cached(remote_metadata)
         rehash.assert_not_called()
 
@@ -900,7 +900,7 @@ def test_corrupt_remote_dictionary_triggers_cache_repair(
     (folder / "symspell.dict").write_bytes(b"corrupted")
     assert not is_cached(remote_metadata_multi)
     configure(auto_download=True)
-    with patch("resolvekit.core.remote.download_module_data") as download:
+    with patch("resolvekit._core.remote.download_module_data") as download:
         ensure_datapack_ready(remote_metadata_multi, tmp_path)
         download.assert_called_once_with(remote_metadata_multi)
 
@@ -926,7 +926,7 @@ def test_read_only_cache_hashes_each_artifact_once(
     folder.chmod(0o555)
     try:
         with patch(
-            "resolvekit.core.remote._chunked_sha256", wraps=remote._chunked_sha256
+            "resolvekit._core.remote._chunked_sha256", wraps=remote._chunked_sha256
         ) as rehash:
             assert is_cached(metadata)
             assert is_cached(metadata)
@@ -971,7 +971,7 @@ def test_published_generation_is_hashed_once_and_force_checks_it_again(
     first = download_module_data(remote_metadata)
     # A later process has only the sidecar to go on.
     remote._verified_digests.clear()
-    with patch("resolvekit.core.remote._chunked_sha256") as rehash:
+    with patch("resolvekit._core.remote._chunked_sha256") as rehash:
         assert is_cached(remote_metadata)
         rehash.assert_not_called()
 
@@ -1153,7 +1153,7 @@ def test_published_path_opens_as_shipped_data_from_any_cache(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from resolvekit.core import module_registry
+    from resolvekit._core import module_registry
 
     metadata = remote_metadata.model_copy(
         update={"normalizer_version": NORMALIZER_VERSION}
@@ -1185,7 +1185,7 @@ def test_download_removes_only_abandoned_stages(
     fake_downloads: list[str],
     cached: bool,
 ) -> None:
-    from resolvekit.core.download_api import _download_modules
+    from resolvekit._core.download_api import _download_modules
 
     superseded = download_module_data(
         remote_metadata.model_copy(update={"store_file": "older.sqlite"})

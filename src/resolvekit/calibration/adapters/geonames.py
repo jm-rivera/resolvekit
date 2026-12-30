@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from resolvekit.calibration.dataset import LabeledExample
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 logger = logging.getLogger(__name__)
 

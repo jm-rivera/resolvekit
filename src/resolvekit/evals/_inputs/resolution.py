@@ -9,15 +9,15 @@ from typing import Literal
 
 from pydantic import ConfigDict, StrictInt, with_config
 
-from resolvekit.core.api.query.match_policy import (
+from resolvekit._core.api.query.match_policy import (
     MinTier,
     TypePreference,
     match_policy_options,
 )
-from resolvekit.core.config import UNSET, _Unset
-from resolvekit.core.entity_types import check_entity_types
-from resolvekit.core.model import ResolutionContext
-from resolvekit.core.model.entity_attributes import validate_pivot_target
+from resolvekit._core.config import UNSET, _Unset
+from resolvekit._core.entity_types import check_entity_types
+from resolvekit._core.model import ResolutionContext
+from resolvekit._core.model.entity_attributes import validate_pivot_target
 from resolvekit.evals._inputs.values import Scalar, capture, evidence_id, restore
 
 CaseId = str | StrictInt

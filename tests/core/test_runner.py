@@ -2,7 +2,7 @@
 
 import pytest
 
-from resolvekit.core.model import MatchTier
+from resolvekit._core.model import MatchTier
 from tests.conftest import single_pack_runner
 
 
@@ -10,9 +10,9 @@ class TestPipelineRunner:
     """Tests for PipelineRunner."""
 
     def test_runner_creation(self):
-        from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-        from resolvekit.core.engine.runner import PipelineRunner
-        from resolvekit.core.explain import NullTraceSink
+        from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+        from resolvekit._core.engine.runner import PipelineRunner
+        from resolvekit._core.explain import NullTraceSink
 
         runner = PipelineRunner(
             trace_sink=NullTraceSink(),
@@ -23,10 +23,10 @@ class TestPipelineRunner:
         assert runner is not None
 
     def test_runner_requires_store(self):
-        from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-        from resolvekit.core.engine.runner import PipelineRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import NormalizedText, Query, ResolutionContext
+        from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+        from resolvekit._core.engine.runner import PipelineRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import NormalizedText, Query, ResolutionContext
 
         runner = PipelineRunner(
             trace_sink=NullTraceSink(),
@@ -45,12 +45,12 @@ class TestPipelineRunner:
             runner.resolve_detailed(query, context)
 
     def test_runner_with_mock_source_and_store(self):
-        from resolvekit.core.engine.interfaces import (
+        from resolvekit._core.engine.interfaces import (
             CandidateSource,
             DecisionPolicy,
         )
-        from resolvekit.core.explain import MemoryTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import MemoryTraceSink
+        from resolvekit._core.model import (
             CandidateEvidence,
             CandidateSummary,
             EntityRecord,
@@ -63,7 +63,7 @@ class TestPipelineRunner:
             ResolutionResult,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.store import EntityStore
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id: str) -> EntityRecord | None:
@@ -164,10 +164,10 @@ class TestPipelineRunner:
         """An already-expired deadline is detected before any source runs."""
         import time
 
-        from resolvekit.core.engine.interfaces import CandidateSource
-        from resolvekit.core.engine.runner import PipelineRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.interfaces import CandidateSource
+        from resolvekit._core.engine.runner import PipelineRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
@@ -175,7 +175,7 @@ class TestPipelineRunner:
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.store import EntityStore
 
         sources_called = []
 
@@ -206,7 +206,7 @@ class TestPipelineRunner:
                 sources_called.append(True)
                 return []
 
-        from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+        from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 
         runner = PipelineRunner(
             trace_sink=NullTraceSink(),
@@ -245,10 +245,10 @@ class TestPipelineRunner:
         """A deadline that expires during the first source blocks the second source."""
         import time
 
-        from resolvekit.core.engine.interfaces import CandidateSource
-        from resolvekit.core.engine.runner import PipelineRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.interfaces import CandidateSource
+        from resolvekit._core.engine.runner import PipelineRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
@@ -256,7 +256,7 @@ class TestPipelineRunner:
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.store import EntityStore
 
         sources_called = []
 
@@ -299,7 +299,7 @@ class TestPipelineRunner:
                 sources_called.append("fast")
                 return []
 
-        from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+        from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 
         runner = PipelineRunner(
             trace_sink=NullTraceSink(),
@@ -338,8 +338,8 @@ class TestSuggestNamesCacheBound:
     """_suggest_names_cache must stay bounded regardless of distinct filter keys."""
 
     def _make_runner(self, store):
-        from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-        from resolvekit.core.explain import NullTraceSink
+        from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+        from resolvekit._core.explain import NullTraceSink
 
         return single_pack_runner(
             trace_sink=NullTraceSink(),
@@ -350,9 +350,9 @@ class TestSuggestNamesCacheBound:
         )
 
     def test_cache_stays_bounded_after_many_distinct_keys(self):
-        from resolvekit.core.engine.runner import _SUGGEST_NAMES_CACHE_MAX
-        from resolvekit.core.model import EntityRecord
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.engine.runner import _SUGGEST_NAMES_CACHE_MAX
+        from resolvekit._core.model import EntityRecord
+        from resolvekit._core.store import EntityStore
 
         calls: list[frozenset[str] | None] = []
 
@@ -404,8 +404,8 @@ class TestSuggestNamesCacheBound:
 
     def test_cache_hit_returns_correct_results(self):
         """A key retrieved on second call returns the same list without re-fetching."""
-        from resolvekit.core.model import EntityRecord
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.model import EntityRecord
+        from resolvekit._core.store import EntityStore
 
         call_count = 0
 

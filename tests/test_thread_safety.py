@@ -10,9 +10,9 @@ from threading import Event
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.model import ResolutionContext
+from resolvekit._core.api import Resolver
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.model import ResolutionContext
 
 
 @pytest.fixture

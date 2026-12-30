@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from resolvekit._core.api import Resolver
 from resolvekit.calibration.dataset import (
     LabeledExample,
     label_examples,
@@ -23,7 +24,6 @@ from resolvekit.calibration.train import (
     query_stratified_split,
     run_adapters,
 )
-from resolvekit.core.api import Resolver
 
 logger = logging.getLogger(__name__)
 

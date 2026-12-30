@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit._core.store.sqlite import SQLiteEntityStore
 
 
 @contextmanager

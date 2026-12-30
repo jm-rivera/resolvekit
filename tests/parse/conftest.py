@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit._core.datapack import NORMALIZER_VERSION
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.api.resolver import Resolver
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
 
 @pytest.fixture(scope="session")
@@ -112,7 +112,7 @@ def parse_geo_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="module")
 def parse_geo_resolver(parse_geo_datapack: Path) -> Resolver:
     """Resolver backed by the parse_geo_datapack (Kenya, Somalia, USA, GBR)."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     return Resolver.from_datapacks(datapack_paths=[parse_geo_datapack])
 
@@ -120,8 +120,8 @@ def parse_geo_resolver(parse_geo_datapack: Path) -> Resolver:
 @pytest.fixture(scope="module")
 def countries_store() -> Iterator[SQLiteEntityStore]:
     """Keep the bundled database immutable while other workers verify it."""
-    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     path = (
         Path(__file__).parents[2] / "src/resolvekit/_data/geo/countries/entities.sqlite"

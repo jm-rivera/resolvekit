@@ -5,7 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.packs.geo.sources.query_shapes import has_rep_word
+from resolvekit._packs.geo.sources.query_shapes import has_rep_word
 
 
 @pytest.fixture(scope="module")

@@ -93,15 +93,15 @@ def org_test_db(tmp_path):
 
 class TestOrgIntegration:
     def test_resolve_eu_by_acronym(self, org_test_db):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.org import OrgPack
 
         pack = OrgPack()
         store = SQLiteEntityStore(org_test_db)
@@ -127,15 +127,15 @@ class TestOrgIntegration:
         assert evidence[0].entity_id == "org/EU"
 
     def test_resolve_world_bank_by_name(self, org_test_db):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.org import OrgPack
 
         pack = OrgPack()
         store = SQLiteEntityStore(org_test_db)
@@ -161,15 +161,15 @@ class TestOrgIntegration:
         assert evidence[0].entity_id == "org/WorldBank"
 
     def test_resolve_ibrd_by_acronym(self, org_test_db):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.org import OrgPack
 
         pack = OrgPack()
         store = SQLiteEntityStore(org_test_db)
@@ -195,15 +195,15 @@ class TestOrgIntegration:
         assert evidence[0].entity_id == "org/IBRD"
 
     def test_fts_finds_partial_match(self, org_test_db):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.org import OrgPack
 
         pack = OrgPack()
         store = SQLiteEntityStore(org_test_db)
@@ -229,15 +229,15 @@ class TestOrgIntegration:
         assert evidence[0].entity_id == "org/EU"
 
     def test_exact_code_by_wikidata(self, org_test_db):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.org import OrgPack
 
         pack = OrgPack()
         store = SQLiteEntityStore(org_test_db)
@@ -263,7 +263,7 @@ class TestOrgIntegration:
         assert evidence[0].entity_id == "org/EU"
 
     def test_pack_imports_correctly(self):
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._packs.org import OrgPack
 
         pack = OrgPack()
         assert pack.pack_id == "org"
@@ -276,15 +276,15 @@ class TestOrgIntegration:
 
         The gate, _is_acronym_like on the original text, needs upper-case input.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.org import OrgPack
 
         pack = OrgPack()
         store = SQLiteEntityStore(org_test_db)

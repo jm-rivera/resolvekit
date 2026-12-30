@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from resolvekit.packs.geo.features import GeoFeaturesV1
-from resolvekit.packs.org.features import OrgFeaturesV1
+from resolvekit._packs.geo.features import GeoFeaturesV1
+from resolvekit._packs.org.features import OrgFeaturesV1
 
 # Derived from GeoFeaturesV1 / OrgFeaturesV1 model field declaration order.
 GEO_FEATURE_NAMES: list[str] = list(GeoFeaturesV1.model_fields)

@@ -49,7 +49,7 @@ def test_fingerprint_rejects_replaced_catalogue_even_with_matching_timestamps():
 
 
 def test_fingerprint_rejects_custom_normalizer():
-    from resolvekit.core.util.normalization import TextNormalizer
+    from resolvekit._core.util.normalization import TextNormalizer
 
     class CustomNormalizer(TextNormalizer):
         pass
@@ -94,7 +94,7 @@ def test_fingerprint_rejects_overridden_resolver_behavior(monkeypatch):
 
 
 def test_fingerprint_rejects_caller_supplied_trace_sink():
-    from resolvekit.core.explain import MemoryTraceSink
+    from resolvekit._core.explain import MemoryTraceSink
 
     with (
         Resolver.from_records(
@@ -116,7 +116,7 @@ def test_only_a_minor_python_update_changes_the_implementation(
 ):
     from types import SimpleNamespace
 
-    from resolvekit.core.catalogue import identity
+    from resolvekit._core.catalogue import identity
 
     before = identity._versions.__wrapped__()
     updated = (sys.version_info.major, sys.version_info.minor + minor, 99)
@@ -140,23 +140,23 @@ def _open(domain):
 @pytest.mark.parametrize(
     ("domain", "edited", "same"),
     [
-        ("geo", "packs/org/pack.py", True),
-        ("geo", "packs/custom/pack.py", True),
-        ("geo", "packs/geo/pack.py", False),
-        ("geo", "packs/geo/data/name_redirects.json", False),
-        ("geo", "packs/_artifacts.py", False),
-        ("geo", "shared/scoring_base.py", False),
-        ("geo", "core/engine/runner.py", False),
-        ("custom", "packs/org/pack.py", True),
-        ("custom", "packs/geo/pack.py", True),
-        ("org", "packs/geo/pack.py", True),
-        ("org", "packs/_places.py", False),
+        ("geo", "_packs/org/pack.py", True),
+        ("geo", "_packs/custom/pack.py", True),
+        ("geo", "_packs/geo/pack.py", False),
+        ("geo", "_packs/geo/data/name_redirects.json", False),
+        ("geo", "_packs/_artifacts.py", False),
+        ("geo", "_shared/scoring_base.py", False),
+        ("geo", "_core/engine/runner.py", False),
+        ("custom", "_packs/org/pack.py", True),
+        ("custom", "_packs/geo/pack.py", True),
+        ("org", "_packs/geo/pack.py", True),
+        ("org", "_packs/_places.py", False),
     ],
 )
 def test_fingerprint_covers_only_the_code_a_domain_uses(
     tmp_path, monkeypatch, domain, edited, same
 ):
-    from resolvekit.core.catalogue import identity
+    from resolvekit._core.catalogue import identity
 
     source = tmp_path / "resolvekit"
     shutil.copytree(
@@ -173,8 +173,8 @@ def test_fingerprint_covers_only_the_code_a_domain_uses(
 
 
 def test_identity_covers_the_group_catalogue(monkeypatch):
-    from resolvekit.core.catalogue.identity import implementation_identity
-    from resolvekit.core.groups import catalogue
+    from resolvekit._core.catalogue.identity import implementation_identity
+    from resolvekit._core.groups import catalogue
 
     before = implementation_identity(["geo"]).code["groups"]
     edited = catalogue._read_catalogue() + b" "
@@ -192,9 +192,9 @@ def test_identity_covers_the_group_catalogue(monkeypatch):
 
 @pytest.mark.parametrize("domain", ["geo", "org", "custom"])
 def test_identity_names_every_pack_whose_code_runs(domain):
-    from resolvekit.core.catalogue.identity import implementation_identity
+    from resolvekit._core.catalogue.identity import implementation_identity
 
-    packs = Path(resolvekit.__file__).parent / "packs"
+    packs = Path(resolvekit.__file__).parent / "_packs"
     # Importing a pack runs its module body, so do that before recording calls.
     known = {name: implementation_identity([name]) for name in ("geo", "org", "custom")}
     files = set()

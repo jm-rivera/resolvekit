@@ -19,7 +19,7 @@ from typing import ClassVar
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.byod.intake import (
+from resolvekit._core.byod.intake import (
     RecordSchema,
     read_records,
     validate_namespace,

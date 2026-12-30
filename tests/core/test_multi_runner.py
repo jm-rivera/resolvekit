@@ -7,17 +7,17 @@ class TestMultiPackRunner:
     """Tests for multi-pack resolution."""
 
     def test_routes_to_single_pack(self):
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.multi_runner import MultiPackRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             EntityRecord,
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -62,18 +62,18 @@ class TestMultiPackRunner:
         assert result.entity_id == "country/USA"
 
     def test_merges_results_from_multiple_packs(self):
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.multi_runner import MultiPackRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             EntityRecord,
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
+        from resolvekit._packs.org import OrgPack
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -117,16 +117,16 @@ class TestMultiPackRunner:
         assert result.entity_id == "org/EU"
 
     def test_handles_no_match_gracefully(self):
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.multi_runner import MultiPackRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -161,9 +161,9 @@ class TestMultiPackRunner:
         assert result.status == ResolutionStatus.NO_MATCH
 
     def test_raises_on_missing_store(self):
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.engine.multi_runner import MultiPackRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._packs.geo import GeoPack
 
         with pytest.raises(ValueError, match="No store configured"):
             MultiPackRunner(
@@ -174,22 +174,22 @@ class TestMultiPackRunner:
 
     def test_pack_specific_normalization(self):
         """Test that pack-specific normalizers are applied per-pack."""
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.multi_runner import MultiPackRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             EntityRecord,
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.core.util.normalization import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._core.util.normalization import (
             NormalizationProfile,
             TextNormalizer,
         )
-        from resolvekit.packs.geo import GeoPack
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._packs.geo import GeoPack
+        from resolvekit._packs.org import OrgPack
 
         lookup_calls = []
 
@@ -267,9 +267,9 @@ class TestMultiPackRunner:
         assert result.entity_id == "org/ATT"
 
     def test_tier_first_merge_prefers_exact_code_over_acronym(self):
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.multi_runner import MultiPackRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             EntityRecord,
             MatchTier,
             NormalizedText,
@@ -277,9 +277,9 @@ class TestMultiPackRunner:
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
+        from resolvekit._packs.org import OrgPack
 
         class MockGeoStore(EntityStore):
             def get_entity(self, entity_id):
@@ -350,9 +350,9 @@ class TestMultiPackRunner:
         assert result.match_tier == MatchTier.EXACT_CODE
 
     def test_cross_pack_exact_name_collision_is_ambiguous(self):
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.multi_runner import MultiPackRunner
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             EntityRecord,
             MatchTier,
             NormalizedText,
@@ -361,9 +361,9 @@ class TestMultiPackRunner:
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
-        from resolvekit.packs.org import OrgPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
+        from resolvekit._packs.org import OrgPack
 
         class MockGeoStore(EntityStore):
             def get_entity(self, entity_id):

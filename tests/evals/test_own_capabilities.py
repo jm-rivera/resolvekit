@@ -7,6 +7,8 @@ from dataclasses import replace
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.model import ReasonCode
 from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
@@ -15,8 +17,6 @@ from resolvekit.capabilities import (
     PreferTypes,
     Question,
 )
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.model import ReasonCode
 from resolvekit.evals import (
     Blocked,
     Case,

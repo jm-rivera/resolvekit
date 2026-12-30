@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.datapack import DataPackLoader
-from resolvekit.core.errors import MissingModuleDependencyError, OverlayConstraintError
-from resolvekit.core.overlay_loader import OverlayLoader
+from resolvekit._core.datapack import DataPackLoader
+from resolvekit._core.errors import MissingModuleDependencyError, OverlayConstraintError
+from resolvekit._core.overlay_loader import OverlayLoader
 
 from .test_verified_overlay import _overlay, _write_pack
 

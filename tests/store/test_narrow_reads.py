@@ -8,11 +8,11 @@ from random import Random
 
 import pytest
 
-from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.store.interface import EntityStore
-from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._core.linking import BaseNormalizer
+from resolvekit._core.store.interface import EntityStore
+from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._shared import BaseDataPackBuilder
 
 # More than one chunk of any read.
 _COUNT = 2000

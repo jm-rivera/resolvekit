@@ -2,13 +2,13 @@
 
 import pytest
 
-from resolvekit.core.model import MatchTier
+from resolvekit._core.model import MatchTier
 
 
 class TestOrgDecisionPolicy:
     def test_acronym_requires_higher_gap(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -19,7 +19,7 @@ class TestOrgDecisionPolicy:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         query = Query(
@@ -63,8 +63,8 @@ class TestOrgDecisionPolicy:
         assert result.status == ResolutionStatus.AMBIGUOUS
 
     def test_resolves_with_parent_context(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             ConstraintOutcome,
@@ -78,7 +78,7 @@ class TestOrgDecisionPolicy:
             ScoreSummary,
             Severity,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         query = Query(
@@ -138,20 +138,20 @@ class TestOrgDecisionPolicy:
 
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "org/IDA_WorldBank"
-        from resolvekit.core.model import ReasonCode
+        from resolvekit._core.model import ReasonCode
 
         assert ReasonCode.PARENT_CONTEXT_TIEBREAK in result.reasons
 
     def test_no_candidates_returns_no_match(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         query = Query(
@@ -165,8 +165,8 @@ class TestOrgDecisionPolicy:
         assert ReasonCode.NO_CANDIDATES in result.reasons
 
     def test_below_threshold_returns_no_match(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -178,7 +178,7 @@ class TestOrgDecisionPolicy:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         query = Query(
@@ -225,7 +225,7 @@ class TestOrgDecisionGapBoundaries:
         score: float,
         tier: MatchTier,
     ):  # type: ignore[return]
-        from resolvekit.core.model import (
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             RetrievalSummary,
@@ -247,7 +247,7 @@ class TestOrgDecisionGapBoundaries:
         )
 
     def _acronym_query(self):  # type: ignore[return]
-        from resolvekit.core.model import NormalizedText, Query
+        from resolvekit._core.model import NormalizedText, Query
 
         return Query(
             raw_text="IDA",
@@ -255,7 +255,7 @@ class TestOrgDecisionGapBoundaries:
         )
 
     def _non_acronym_query(self):  # type: ignore[return]
-        from resolvekit.core.model import NormalizedText, Query
+        from resolvekit._core.model import NormalizedText, Query
 
         return Query(
             raw_text="World Bank",
@@ -267,13 +267,13 @@ class TestOrgDecisionGapBoundaries:
 
         The reason ACRONYM_MATCH_AMBIGUOUS shows that the acronym branch ran.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         # top=0.85, second=0.71, gap=0.14 < 0.15
@@ -296,13 +296,13 @@ class TestOrgDecisionGapBoundaries:
 
         The check is ``gap < required_gap``.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         candidates = [
@@ -326,13 +326,13 @@ class TestOrgDecisionGapBoundaries:
         0.80 - 0.70 is 0.10000000000000009 in floats. 0.85 - 0.75 is just under
         0.10 and would be AMBIGUOUS.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         candidates = [
@@ -355,13 +355,13 @@ class TestOrgDecisionGapBoundaries:
 
         0.85 - 0.76 is 0.08999... in floats.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
         candidates = [
@@ -401,9 +401,9 @@ class TestOrgDecisionGapBoundaries:
         expected: str | None,
     ) -> None:
         """Gap 0.07 sits below ACRONYM_MIN_GAP, as for "IsDB" on the bundled data."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import ResolutionContext
-        from resolvekit.packs.org.decision import OrgDecisionPolicy
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import ResolutionContext
+        from resolvekit._packs.org.decision import OrgDecisionPolicy
 
         candidates = [
             self._make_cand(exact_id, 0.92, MatchTier.EXACT_NAME),

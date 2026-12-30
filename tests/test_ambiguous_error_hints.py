@@ -6,8 +6,8 @@ The error holds no resolver, so its hint names the call that takes an ID.
 
 from __future__ import annotations
 
-from resolvekit.core.errors import AmbiguousResolutionError
-from resolvekit.core.model import CandidateSummary
+from resolvekit._core.errors import AmbiguousResolutionError
+from resolvekit._core.model import CandidateSummary
 
 
 def _cand(entity_id: str, entity_type: str, score: float) -> CandidateSummary:

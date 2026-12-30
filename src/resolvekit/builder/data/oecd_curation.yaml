@@ -9,7 +9,7 @@ version: 1
 # OECD provider code -> record that is the same donor but came without the code.
 #
 # The code belongs to another record, the entity in oecd_crosswalk.yaml. The record
-# here shares it (see core/linking/record_links.py), so a lookup by code still
+# here shares it (see _core/linking/record_links.py), so a lookup by code still
 # returns the owner.
 provider_codes:
   "918": DAC/EUInstitutions       # a member of the DAC, not the European Union

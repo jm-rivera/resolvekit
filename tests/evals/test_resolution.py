@@ -6,9 +6,9 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.capabilities import ExactMatching, PreferTypes
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.evals import (
     Ambiguous,
     Blocked,
@@ -287,10 +287,10 @@ def test_missing_gold_and_engine_errors_are_independent():
 
 
 def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
-    from resolvekit.core.engine.interfaces import PipelineResult
-    from resolvekit.core.model import EntityRecord
-    from resolvekit.packs.geo import GeoPack
-    from resolvekit.packs.org import OrgPack
+    from resolvekit._core.engine.interfaces import PipelineResult
+    from resolvekit._core.model import EntityRecord
+    from resolvekit._packs.geo import GeoPack
+    from resolvekit._packs.org import OrgPack
     from tests.conftest import MockEntityStore
 
     org = EntityRecord(
@@ -514,7 +514,7 @@ def test_blank_entity_ids_are_rejected(blank):
 
 
 def test_invalid_projection_uses_the_same_dispatch_as_resolve():
-    from resolvekit.core.errors import UnknownOutputError
+    from resolvekit._core.errors import UnknownOutputError
 
     with companies() as resolver:
         with pytest.raises(UnknownOutputError) as error:

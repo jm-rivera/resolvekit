@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ResolutionContext
-from resolvekit.core.model.entity import EntityRecord
+from resolvekit._core.model import ResolutionContext
+from resolvekit._core.model.entity import EntityRecord
 from scripts.data_maintenance.build_optional_phrases import BuildConfig, build
 
 
@@ -220,8 +220,8 @@ def test_redirect_target_preferred_only_when_present() -> None:
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from resolvekit.core.model import GenerationContext, ResolutionContext
-    from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
+    from resolvekit._core.model import GenerationContext, ResolutionContext
+    from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
 
     old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
     store = Mock()
@@ -257,8 +257,8 @@ def test_redirect_target_preferred_only_when_present() -> None:
 def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
     from unittest.mock import Mock
 
-    from resolvekit.core.model import Candidate, MatchTier, ResolutionContext
-    from resolvekit.packs.geo.constraints.redirects import GeoRedirectConstraint
+    from resolvekit._core.model import Candidate, MatchTier, ResolutionContext
+    from resolvekit._packs.geo.constraints.redirects import GeoRedirectConstraint
 
     constraint = GeoRedirectConstraint()
     retired = Mock(

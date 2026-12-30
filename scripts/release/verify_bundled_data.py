@@ -36,6 +36,7 @@ from pathlib import Path
 
 import yaml
 
+from resolvekit._core.module_registry import module_id_to_suffix
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,
@@ -46,7 +47,6 @@ from resolvekit.builder.group_snapshots import (
 )
 from resolvekit.builder.module_catalog import catalog_entries
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.module_registry import module_id_to_suffix
 from scripts.release._common import PROJECT_ROOT
 from scripts.release.sync_manifest import UNBUILT_MODULE_IDS
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import resolvekit
-from resolvekit.core.model import MatchTier, ResolutionStatus
+from resolvekit._core.model import MatchTier, ResolutionStatus
 
 
 @pytest.fixture(scope="module")

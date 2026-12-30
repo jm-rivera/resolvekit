@@ -13,12 +13,12 @@ from contextlib import closing
 
 import pytest
 
-from resolvekit.core.store._sqlite_pool import SQLitePool
-from resolvekit.core.store.composed_sqlite import (
+from resolvekit._core.store._sqlite_pool import SQLitePool
+from resolvekit._core.store.composed_sqlite import (
     TemporarySQLiteEntityStore,
     _StageLock,
 )
-from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit._core.store.sqlite import SQLiteEntityStore
 
 # Registers the shared ``test_db`` fixture in this module.
 from tests.core.test_sqlite_store import test_db  # noqa: F401

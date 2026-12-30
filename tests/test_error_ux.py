@@ -6,13 +6,13 @@ import traceback
 
 import pytest
 
-from resolvekit.core.errors import (
+from resolvekit._core.errors import (
     AmbiguousResolutionError,
     UnknownCodeSystemError,
     UnknownDomainError,
     UnknownOutputError,
 )
-from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
+from resolvekit._core.errors_base import ExplainNotAvailableError, ResolverError
 
 
 def test_resolver_error_hint_attribute_set() -> None:

@@ -16,11 +16,11 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from resolvekit._core.groups import shipped_groups
+from resolvekit._core.linking.retired import replacement_of
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
-from resolvekit.core.groups import shipped_groups
-from resolvekit.core.linking.retired import replacement_of
-from resolvekit.core.util.normalization import TextNormalizer
 
 _yaml: ModuleType | None
 try:
@@ -93,7 +93,7 @@ def _add_group(
     valid_from: str | None = group.get("valid_from")
     valid_until: str | None = group.get("valid_until")
 
-    # core/groups/user_links.py reads this flag from the record's attributes.
+    # _core/groups/user_links.py reads this flag from the record's attributes.
     snapshot = bool(group.get("snapshot", False))
     attrs_json = '{"snapshot": true}' if snapshot else "{}"
 

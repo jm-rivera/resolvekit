@@ -59,7 +59,7 @@ from resolvekit.builder.sources.datacommons.geo.prominence import (
 )
 from resolvekit.builder.sources.wikidata import sitelinks as wd_sitelinks
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
-from resolvekit.core.groups import members_on, shipped_groups
+from resolvekit._core.groups import members_on, shipped_groups
 
 logger = logging.getLogger(__name__)
 

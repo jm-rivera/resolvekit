@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
     name_row,
@@ -31,7 +32,6 @@ from resolvekit.builder.pipeline.contribution import (
 )
 from resolvekit.builder.sources.seed.m49 import M49_COUNTRY_ASSIGNMENTS, M49_REGIONS
 from resolvekit.builder.sqlite.context import connect_sqlite
-from resolvekit.core.util.normalization import TextNormalizer
 
 logger = logging.getLogger(__name__)
 

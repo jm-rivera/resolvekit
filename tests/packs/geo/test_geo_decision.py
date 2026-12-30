@@ -7,8 +7,8 @@ from threading import Event
 
 import pytest
 
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     NormalizedText,
     Query,
@@ -16,12 +16,12 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
-from resolvekit.packs.geo.decision import GeoDecisionPolicy
-from resolvekit.packs.geo.features import GeoFeaturesV1
+from resolvekit._packs.geo.decision import GeoDecisionPolicy
+from resolvekit._packs.geo.features import GeoFeaturesV1
 
 
 def _fuzzy_candidate(entity_id: str = "geo/X", score: float = 0.85):
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         Candidate,
         CandidateEvidence,
         MatchTier,
@@ -47,15 +47,15 @@ def _fuzzy_candidate(entity_id: str = "geo/X", score: float = 0.85):
 class TestGeoResolvedReason:
     def test_fuzzy_tier_win_returns_fuzzy_match(self) -> None:
         """FUZZY evidence resolves to FUZZY_MATCH via the base tier-map."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -71,8 +71,8 @@ class TestGeoResolvedReason:
 
     def test_geo_fuzzy_reranker_source_returns_fuzzy_match(self) -> None:
         """Both geo fuzzy sources (geo_fuzzy and geo_fuzzy_retrieval) report FUZZY_MATCH."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -84,7 +84,7 @@ class TestGeoResolvedReason:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         score = 0.85
         entity_id = "geo/X"
@@ -112,14 +112,14 @@ class TestGeoResolvedReason:
         assert result.reasons == (ReasonCode.FUZZY_MATCH,)
 
     def test_fuzzy_tier_win_is_resolved(self) -> None:
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -214,8 +214,8 @@ def test_overlapping_geo_decisions_keep_their_own_reason(
 
 
 def test_unrated_local_alias_cannot_displace_canonical_name():
-    from resolvekit.core.explain import NullTraceSink
-    from resolvekit.core.model import (
+    from resolvekit._core.explain import NullTraceSink
+    from resolvekit._core.model import (
         Candidate,
         CandidateEvidence,
         MatchTier,
@@ -226,8 +226,8 @@ def test_unrated_local_alias_cannot_displace_canonical_name():
         RetrievalSummary,
         ScoreSummary,
     )
-    from resolvekit.packs.geo.decision import GeoDecisionPolicy
-    from resolvekit.packs.geo.features import GeoFeaturesV1
+    from resolvekit._packs.geo.decision import GeoDecisionPolicy
+    from resolvekit._packs.geo.features import GeoFeaturesV1
 
     def candidate(key, field, score, prominence):
         return Candidate(

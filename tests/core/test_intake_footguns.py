@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from resolvekit.core.byod.intake import RecordSchema
+from resolvekit._core.byod.intake import RecordSchema
 
 
 class TestRaggedLinkColPresentInRow0AbsentLater:

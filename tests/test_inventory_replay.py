@@ -134,8 +134,8 @@ def test_dropped_link_preserves_other_edges(operation, dropped):
     import sqlite3
     from contextlib import closing
 
-    from resolvekit.core.util.normalization import TextNormalizer
-    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from resolvekit._core.util.normalization import TextNormalizer
+    from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
     from scripts.data_maintenance.reconcile_inventory import change
 
     norm = TextNormalizer(GEO_NORMALIZATION_PROFILE)
@@ -170,8 +170,8 @@ def test_additional_parent_requires_the_reviewed_parents():
     import sqlite3
     from contextlib import closing
 
-    from resolvekit.core.util.normalization import TextNormalizer
-    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from resolvekit._core.util.normalization import TextNormalizer
+    from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
     from scripts.data_maintenance.reconcile_inventory import change
 
     owners = {

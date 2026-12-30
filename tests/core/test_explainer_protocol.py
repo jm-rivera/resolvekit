@@ -4,7 +4,7 @@ Asserts that a live Resolver structurally satisfies Explainer via
 runtime_checkable isinstance, and that a bare object does not.
 """
 
-from resolvekit.core.explain.protocol import Explainer
+from resolvekit._core.explain.protocol import Explainer
 
 
 class TestExplainerProtocol:
@@ -33,7 +33,7 @@ class TestExplainerProtocol:
         """Live Resolver satisfies Explainer structurally (no pack load needed)."""
         from unittest.mock import MagicMock
 
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         runner = MagicMock()
         runner.available_packs.return_value = []

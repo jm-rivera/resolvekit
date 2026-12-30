@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
 
 def test_parse_happy_path(parse_geo_resolver: Resolver) -> None:
@@ -140,7 +140,7 @@ def test_parse_domain_pinning_restricts_to_pack(
 
 
 def test_parse_closed_resolver_raises(parse_geo_datapack: Any) -> None:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     r = Resolver.from_datapacks(datapack_paths=[parse_geo_datapack])
     r.close()
@@ -176,7 +176,7 @@ def test_parse_offsets_correct_after_casefold_expansion_token(
 
 
 def test_parse_finds_whole_names_of_institutions() -> None:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     text = (
         "The European Union funds the African Development Bank (AfDB)"

@@ -107,6 +107,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | The types `org.development_finance_provider` and `org.lending_entity` in `context=` or `entity_type=` | `org.institution` |
 | `Resolver.from_modules(domains=...)` | `module_ids=` with only the modules that you want |
 | `resolvekit.diagnostics` | `resolver.diagnostics` |
+| `from resolvekit.core.model import SuggestionResult`, or any other import from `resolvekit.core` | `from resolvekit.types import SuggestionResult`. Errors are in `resolvekit.errors` |
 
 ### Calls that now raise
 
@@ -173,6 +174,7 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 
 - Entity IDs: no country ID has changed. 365 IDs of organizations have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
 - Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
+- Pickled results: 1.0 does not open a pickle that 0.1 wrote. Store a `ResolutionResult` with its `to_dict()` or `to_json()`.
 - Saved evaluation datasets: a suggest case with an empty, blank or renamed `entity_type` no longer loads. Remove the field from the file, or use the new name, such as `org.institution` for `org.lending_entity`.
 - Review files of 0.1 still work, in `to_review()` and in `Corrections.from_csv()`. New files have `cand_1_score` in place of `cand_1_conf`, and start with a byte order mark. Read them in Python with `encoding="utf-8-sig"`.
 
@@ -180,7 +182,7 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 
 [`Capability`](write-your-own-capability.md) is the supported way to add your own matching. Write `match()` for answers that are certain, `search()` for scored candidates, and `rerank()` to put candidates in order.
 
-The names in `resolvekit.extensions`, such as `CandidateSource`, `Constraint` and `Scorer`, can change in any release. If you keep using them:
+`resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared` are gone, and an import from them raises an `ImportError`. Results, records, `TraceSink`, `TextNormalizer` and `NormalizationProfile` are in `resolvekit.types`. The names of the pipeline, such as `CandidateSource`, `Constraint`, `Scorer`, `EntityStore` and `register_pack_factory()`, are now [private](../reference/stability.md#private). They are in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, and can change in any release. If you keep using them:
 
 - A `CandidateSource` declares `tier`, and each `CandidateEvidence` has a `match_tier`. Remove `reason_code` and `supports()`.
 - Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`.

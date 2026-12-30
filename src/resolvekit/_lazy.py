@@ -8,6 +8,11 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from importlib import import_module
 
+# What to use instead of a package that is now private.
+PUBLIC_MODULES = (
+    "resolvekit, resolvekit.types, resolvekit.errors or resolvekit.capabilities"
+)
+
 
 def load_core() -> None:
     """Import the resolver, and with it most modules that lazy names come from.
@@ -15,7 +20,7 @@ def load_core() -> None:
     Those modules import each other. Threads that entered them at different points
     would wait for one another, so every public entry point starts here.
     """
-    import_module("resolvekit.core.api.resolver")
+    import_module("resolvekit._core.api.resolver")
 
 
 def lazy_exports(

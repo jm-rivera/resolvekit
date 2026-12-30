@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 
 from benchmarks.build.sources.geonames import COUNTRY_INFO_URL, GEONAMES_URL, build
-from resolvekit.core.model import EntityRecord
+from resolvekit._core.model import EntityRecord
 from tests.conftest import MockEntityStore
 
 

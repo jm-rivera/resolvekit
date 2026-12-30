@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.store.interface import EntityStore
-from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit._core.store.interface import EntityStore
+from resolvekit._core.store.sqlite import SQLiteEntityStore
 
 
 def _build_store(tmp_path: Path) -> SQLiteEntityStore:

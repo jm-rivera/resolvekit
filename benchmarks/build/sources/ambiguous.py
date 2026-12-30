@@ -9,7 +9,7 @@ from benchmarks.build.sources._geo_common import BENCHMARK_TYPE_BY_STORE
 from benchmarks.core.kernel import Query
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 logger = logging.getLogger(__name__)
 

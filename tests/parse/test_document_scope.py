@@ -8,9 +8,9 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import Resolver, ResolverSpec
+from resolvekit._core.model import ReasonCode
+from resolvekit._core.parse.automaton import PackAutomaton
 from resolvekit.capabilities import FuzzyMatching
-from resolvekit.core.model import ReasonCode
-from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column, EntityType, RecordSource
 

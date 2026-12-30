@@ -2,10 +2,10 @@
 conditions.
 """
 
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.model import MatchTier
-from resolvekit.packs.geo.decision import GeoDecisionPolicy
-from resolvekit.packs.org.decision import OrgDecisionPolicy
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.model import MatchTier
+from resolvekit._packs.geo.decision import GeoDecisionPolicy
+from resolvekit._packs.org.decision import OrgDecisionPolicy
 
 
 class TestDecisionPolicyInheritance:
@@ -17,7 +17,7 @@ class TestDecisionPolicyInheritance:
 
 
 def _make_candidate(entity_id: str, score: float, tier: MatchTier):
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         Candidate,
         CandidateEvidence,
         RetrievalSummary,
@@ -40,7 +40,7 @@ def _make_candidate(entity_id: str, score: float, tier: MatchTier):
 
 
 def _geo_query(text: str = "United States"):
-    from resolvekit.core.model import NormalizedText, Query
+    from resolvekit._core.model import NormalizedText, Query
 
     return Query(
         raw_text=text,
@@ -49,7 +49,7 @@ def _geo_query(text: str = "United States"):
 
 
 def _org_query(text: str = "World Bank"):
-    from resolvekit.core.model import NormalizedText, Query
+    from resolvekit._core.model import NormalizedText, Query
 
     return Query(
         raw_text=text,
@@ -59,8 +59,8 @@ def _org_query(text: str = "World Bank"):
 
 class TestGeoDecisionPolicyOutcomes:
     def test_resolves_single_candidate_above_threshold(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
@@ -77,8 +77,8 @@ class TestGeoDecisionPolicyOutcomes:
         assert ReasonCode.EXACT_NAME_MATCH in result.reasons
 
     def test_no_match_below_threshold(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
@@ -94,8 +94,8 @@ class TestGeoDecisionPolicyOutcomes:
         assert ReasonCode.BELOW_THRESHOLD in result.reasons
 
     def test_ambiguous_when_gap_too_small(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
@@ -115,8 +115,8 @@ class TestGeoDecisionPolicyOutcomes:
         assert ReasonCode.AMBIGUOUS_LOW_GAP in result.reasons
 
     def test_resolves_with_clear_gap(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import ResolutionContext, ResolutionStatus
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import ResolutionContext, ResolutionStatus
 
         policy = GeoDecisionPolicy()
         # gap = 0.20 > DEFAULT_MIN_GAP (0.07)
@@ -133,8 +133,8 @@ class TestGeoDecisionPolicyOutcomes:
 
     def test_early_accept_exact_code(self):
         """Exact-code evidence with score >= 0.9 triggers early accept."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -188,8 +188,8 @@ class TestGeoDecisionPolicyOutcomes:
         assert ReasonCode.EXACT_CODE_MATCH in result.reasons
 
     def test_no_candidates_returns_no_match(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
@@ -204,8 +204,8 @@ class TestGeoDecisionPolicyOutcomes:
 
 class TestOrgDecisionPolicyOutcomes:
     def test_resolves_single_candidate_above_threshold(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import ResolutionContext, ResolutionStatus
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import ResolutionContext, ResolutionStatus
 
         policy = OrgDecisionPolicy()
         candidates = [_make_candidate("org/WorldBank", 0.85, MatchTier.EXACT_NAME)]
@@ -217,8 +217,8 @@ class TestOrgDecisionPolicyOutcomes:
         assert result.entity_id == "org/WorldBank"
 
     def test_no_match_below_threshold(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
@@ -234,8 +234,8 @@ class TestOrgDecisionPolicyOutcomes:
         assert ReasonCode.BELOW_THRESHOLD in result.reasons
 
     def test_ambiguous_non_acronym_small_gap(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
@@ -255,8 +255,8 @@ class TestOrgDecisionPolicyOutcomes:
         assert ReasonCode.AMBIGUOUS_LOW_GAP in result.reasons
 
     def test_acronym_ambiguous_uses_acronym_reason_code(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ReasonCode,
@@ -280,8 +280,8 @@ class TestOrgDecisionPolicyOutcomes:
         assert ReasonCode.ACRONYM_MATCH_AMBIGUOUS in result.reasons
 
     def test_resolves_with_clear_gap(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import ResolutionContext, ResolutionStatus
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import ResolutionContext, ResolutionStatus
 
         policy = OrgDecisionPolicy()
         # gap = 0.20 > DEFAULT_MIN_GAP (0.10)
@@ -297,8 +297,8 @@ class TestOrgDecisionPolicyOutcomes:
         assert result.entity_id == "org/WorldBank"
 
     def test_no_candidates_returns_no_match(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
@@ -320,8 +320,8 @@ class TestGapInclusiveBoundary:
     """
 
     def test_geo_resolves_when_gap_exactly_equals_min_gap(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import ResolutionContext, ResolutionStatus
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import ResolutionContext, ResolutionStatus
 
         top, second = 0.90, 0.80
         exact_gap = top - second  # same arithmetic the policy uses internally
@@ -338,8 +338,8 @@ class TestGapInclusiveBoundary:
         assert result.entity_id == "country/USA"
 
     def test_org_resolves_when_gap_exactly_equals_min_gap(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import ResolutionContext, ResolutionStatus
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import ResolutionContext, ResolutionStatus
 
         top, second = 0.90, 0.80
         exact_gap = top - second

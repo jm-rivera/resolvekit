@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from resolvekit.core.linking.base_linker import BaseLinker
-from resolvekit.core.model import EntityRecord
-from resolvekit.core.store.interface import EntityStore
+from resolvekit._core.linking.base_linker import BaseLinker
+from resolvekit._core.model import EntityRecord
+from resolvekit._core.store.interface import EntityStore
 
 
 class _MockStore(EntityStore):

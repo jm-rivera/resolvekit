@@ -15,8 +15,8 @@ pytest.importorskip("symspellpy")
 
 from symspellpy import SymSpell, Verbosity
 
-from resolvekit.shared.sources import _symspell_index
-from resolvekit.shared.sources._symspell_index import SymSpellIndex
+from resolvekit._shared.sources import _symspell_index
+from resolvekit._shared.sources._symspell_index import SymSpellIndex
 
 ALPHABET = "abcdeinorst é中'-"
 # Small alphabets give repeated letters, short words and equal counts.

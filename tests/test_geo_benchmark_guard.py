@@ -15,9 +15,9 @@ from statistics import median
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.model import ResolutionStatus
+from resolvekit._core.api import Resolver
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.model import ResolutionStatus
 
 _DATAPACK_SCHEMA = """
     CREATE TABLE entities (
@@ -153,7 +153,7 @@ def test_geo_latency_p50_within_15pct_of_no_flag_baseline(
 
     The datapack has two entities, so the gate measures relative overhead only.
     """
-    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
 
     # The geo profile with markdown stripping and entity decoding off
     no_flag_profile = GEO_NORMALIZATION_PROFILE.model_copy(
@@ -167,7 +167,7 @@ def test_geo_latency_p50_within_15pct_of_no_flag_baseline(
     # Updating the facade afterwards leaves both runners on the same settings.
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
-            "resolvekit.packs.geo.pack.GEO_NORMALIZATION_PROFILE", no_flag_profile
+            "resolvekit._packs.geo.pack.GEO_NORMALIZATION_PROFILE", no_flag_profile
         )
         flag_off = Resolver.from_datapacks(datapack_paths=[guard_datapack])
     with (

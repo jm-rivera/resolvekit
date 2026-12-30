@@ -8,14 +8,14 @@ from dataclasses import dataclass
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.model import ResolutionStatus
+from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit.calibration.dataset import (
     LabeledExample,
     label_examples,
     load_examples_jsonl,
     save_examples_jsonl,
 )
-from resolvekit.core.model import ResolutionStatus
-from resolvekit.core.store.sqlite import SQLiteEntityStore
 
 
 @dataclass

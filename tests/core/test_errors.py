@@ -9,7 +9,7 @@ from datetime import date
 
 import pytest
 
-from resolvekit.core import (
+from resolvekit._core import (
     AmbiguousLinkError,
     AmbiguousResolutionError,
     DataModuleNotFoundError,
@@ -25,8 +25,8 @@ from resolvekit.core import (
     UnknownDomainError,
     UnsupportedStoreError,
 )
-from resolvekit.core.errors_base import ResolverError
-from resolvekit.core.model import CandidateSummary, ResolutionStatus
+from resolvekit._core.errors_base import ResolverError
+from resolvekit._core.model import CandidateSummary, ResolutionStatus
 from resolvekit.types import RecordProblem
 
 _ERROR_MODULES = ["resolvekit.errors", "resolvekit.evals"]

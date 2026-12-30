@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.model import ReasonCode, ResolutionStatus
 
 MINISTRY = "Ministry of Industry and Trade"
 CZECH_MINISTRY = "org/oecd:agency:CZE:9"

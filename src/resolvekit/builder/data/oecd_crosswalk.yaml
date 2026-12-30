@@ -20,7 +20,7 @@
 version: 1
 providers:           # OECD provider code (multilateral, no iso3) -> entity_id
   # Every other donor is its own record, org/oecd:provider:<code>. The records that
-  # other sources have for it are in core/linking/data/retired_ids.json.
+  # other sources have for it are in _core/linking/data/retired_ids.json.
   "918": EuropeanUnion         # EU Institutions (geo.continental_union)
 channels: {}         # OECD channel code -> entity_id
                      # Channels are entities of their own (org.channel). A channel that

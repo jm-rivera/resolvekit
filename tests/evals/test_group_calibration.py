@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.model import ReasonCode
 from resolvekit.calibration.models import PlattCalibrator, save_calibrator
-from resolvekit.core.model import ReasonCode
 from resolvekit.evals import Case, Dataset, Resolved
 
 

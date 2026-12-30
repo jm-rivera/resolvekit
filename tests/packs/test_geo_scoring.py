@@ -1,6 +1,6 @@
 """Tests for geo scoring and decision."""
 
-from resolvekit.core.model import RetrievalSummary
+from resolvekit._core.model import RetrievalSummary
 
 # The heuristic scorer ignores retrieval, and Scorer.score requires it.
 _STUB_RETRIEVAL = RetrievalSummary(best_source="test")
@@ -8,8 +8,8 @@ _STUB_RETRIEVAL = RetrievalSummary(best_source="test")
 
 class TestGeoScorer:
     def test_heuristic_exact_code(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = GeoFeaturesV1(exact_code_hit=True)
@@ -18,8 +18,8 @@ class TestGeoScorer:
         assert score >= 0.95
 
     def test_heuristic_exact_name(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = GeoFeaturesV1(exact_name_hit=True)
@@ -28,8 +28,8 @@ class TestGeoScorer:
         assert score >= 0.90
 
     def test_heuristic_fts(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = GeoFeaturesV1(fts_bm25_norm=0.8)
@@ -38,8 +38,8 @@ class TestGeoScorer:
         assert 0.5 <= score <= 0.9
 
     def test_heuristic_fuzzy(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = GeoFeaturesV1(fuzzy_edit_sim=0.9, fuzzy_token_sim=0.85, query_len=10)
@@ -50,8 +50,8 @@ class TestGeoScorer:
     def test_fuzzy_short_query_penalized_when_similarity_low(self):
         # When fuzzy_edit_sim is below the trust threshold, short noisy queries
         # get a length-based discount. Long queries do not.
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         short = GeoFeaturesV1(fuzzy_edit_sim=0.6, fuzzy_token_sim=0.6, query_len=3)
@@ -66,8 +66,8 @@ class TestGeoScorer:
     def test_fuzzy_high_similarity_trusted_regardless_of_length(self):
         # The length penalty must not sink strong fuzzy matches such as "Italiy"
         # for "Italy". Short country names are valid.
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         short = GeoFeaturesV1(fuzzy_edit_sim=0.9, fuzzy_token_sim=0.85, query_len=4)
@@ -78,8 +78,8 @@ class TestGeoScorer:
         )
 
     def test_fuzzy_cap_allows_high_scores(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = GeoFeaturesV1(fuzzy_edit_sim=1.0, fuzzy_token_sim=1.0, query_len=15)
@@ -88,8 +88,8 @@ class TestGeoScorer:
         assert 0.85 < score < 0.90
 
     def test_fuzzy_constraint_penalty(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         no_constraint = GeoFeaturesV1(fuzzy_edit_sim=0.8, query_len=10)
@@ -102,8 +102,8 @@ class TestGeoScorer:
         )
 
     def test_fuzzy_constraint_none_no_penalty(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         none_constraint = GeoFeaturesV1(
@@ -117,8 +117,8 @@ class TestGeoScorer:
 
     def test_fuzzy_monotonicity(self):
         """Scores are non-decreasing with both edit_sim and query_len."""
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
 
@@ -149,8 +149,8 @@ class TestGeoScorer:
                 prev_score = score
 
     def test_hierarchy_tiebreak_prefers_higher_rank(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         # Country (0.85) and city (0.4) have the same FTS score.
@@ -163,8 +163,8 @@ class TestGeoScorer:
         assert country_score > city_score
 
     def test_hierarchy_tiebreak_none_no_bonus(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         with_rank = GeoFeaturesV1(fts_bm25_norm=0.8, hierarchy_rank=0.85)
@@ -175,7 +175,7 @@ class TestGeoScorer:
         )
 
     def test_calibrate_returns_raw(self):
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         # calibrate() returns the raw score.
@@ -183,7 +183,7 @@ class TestGeoScorer:
         assert calibrated == 0.85
 
     def test_decision_thresholds_heuristic_defaults(self):
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         t = scorer.decision_thresholds
@@ -192,7 +192,7 @@ class TestGeoScorer:
         assert t.exact_code_min_score == 0.9
 
     def test_decision_thresholds_model_with_thresholds(self):
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         class _MockModel:
             confidence_threshold = 0.6
@@ -209,7 +209,7 @@ class TestGeoScorer:
         assert t.exact_code_min_score == 0.8
 
     def test_decision_thresholds_model_without_threshold_fields(self):
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         class _MockModel:
             def predict(self, features):
@@ -222,7 +222,7 @@ class TestGeoScorer:
         assert t.exact_code_min_score == 0.75
 
     def test_decision_thresholds_calibrator(self):
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         class _MockCalibrator:
             def predict(self, raw_score, query_len=None):
@@ -235,8 +235,8 @@ class TestGeoScorer:
         assert t.exact_code_min_score == 0.75
 
     def test_prominence_none_is_no_op(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         baseline = GeoFeaturesV1(exact_name_hit=True)
@@ -247,8 +247,8 @@ class TestGeoScorer:
         )
 
     def test_prominence_one_vs_zero_gap_is_factor(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR, GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR, GeoScorer
 
         scorer = GeoScorer()
         high = GeoFeaturesV1(exact_name_hit=True, candidate_prominence=1.0)
@@ -261,8 +261,8 @@ class TestGeoScorer:
         # Exact-name + max prominence (0.90 + 0.025 = ~0.925) must not
         # exceed exact-code + min prominence (0.95 - 0.025 = ~0.925).
         # Verify the full case: exact_code+prominence=1.0 beats exact_name+prominence=1.0.
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         exact_code = GeoFeaturesV1(
@@ -280,8 +280,8 @@ class TestGeoScorer:
         # A prominence=1.0 fuzzy match (~0.889 + 0.025 = ~0.914) can outscore
         # a weak exact-name hit (0.90 with no prominence bonus). This is deliberate:
         # a highly prominent fuzzy match should beat a bare exact-name on an obscure entity.
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         # Perfect fuzzy (capped at FUZZY_MAX_SCORE=0.889) + max prominence
@@ -310,7 +310,7 @@ class TestAcronymAdminBlock:
         query_len: int,
         hierarchy_rank: float | None,
     ):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.features import GeoFeaturesV1
 
         return GeoFeaturesV1(
             fuzzy_edit_sim=fuzzy_edit_sim,
@@ -323,7 +323,7 @@ class TestAcronymAdminBlock:
 
     def test_fuzzy_admin4_blocked_on_uppercase_acronym(self):
         # "NASA" must not fuzzy-match the geo.admin4 "Nasa".
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -337,7 +337,7 @@ class TestAcronymAdminBlock:
 
     def test_fuzzy_city_blocked_on_uppercase_acronym(self):
         # "SWIFT" must not fuzzy-match the geo.city "Swift".
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -351,7 +351,7 @@ class TestAcronymAdminBlock:
 
     def test_fuzzy_region_blocked_on_uppercase_acronym(self):
         # "FIFA" must not fuzzy-match the geo.region IFAD.
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -365,7 +365,7 @@ class TestAcronymAdminBlock:
 
     def test_exact_name_region_allowed_on_uppercase_acronym(self):
         # "MENA" may match a geo.region (world_region) by exact name.
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -379,7 +379,7 @@ class TestAcronymAdminBlock:
 
     def test_exact_name_admin_blocked_on_uppercase_acronym(self):
         # "NASA" must not match the geo.admin4 "Nasa" by exact name.
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -393,7 +393,7 @@ class TestAcronymAdminBlock:
 
     def test_exact_name_city_blocked_on_uppercase_acronym(self):
         # "SWIFT" must not match the geo.city "Swift" by exact name.
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -407,7 +407,7 @@ class TestAcronymAdminBlock:
 
     def test_fuzzy_organization_allowed_on_uppercase_acronym(self):
         # geo.organization candidates are allowed for "NATO" or "ASEAN".
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -421,7 +421,7 @@ class TestAcronymAdminBlock:
 
     def test_exact_name_organization_allowed_on_uppercase_acronym(self):
         # Exact-name hits on geo.organization must not be suppressed.
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -435,7 +435,7 @@ class TestAcronymAdminBlock:
 
     def test_exact_code_always_exempt_from_block(self):
         # Exact-code matches are never suppressed regardless of hierarchy rank.
-        from resolvekit.packs.geo.scoring import EXACT_CODE_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import EXACT_CODE_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -449,7 +449,7 @@ class TestAcronymAdminBlock:
 
     def test_lowercase_query_not_blocked(self):
         # The block fires only on all-uppercase queries.
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -463,7 +463,7 @@ class TestAcronymAdminBlock:
 
     def test_short_query_below_range_not_blocked(self):
         # 3-character queries are below the acronym range.
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -477,7 +477,7 @@ class TestAcronymAdminBlock:
 
     def test_long_query_above_range_not_blocked(self):
         # Queries longer than 10 characters are above the acronym range.
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -492,7 +492,7 @@ class TestAcronymAdminBlock:
     def test_exact_name_subregion_allowed_on_uppercase_acronym(self):
         # An exact name on geo.subregion (rank 0.78) is allowed. It is in the
         # region tier (0.75-0.80), which allows exact names and blocks fuzzy ones.
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -507,7 +507,7 @@ class TestAcronymAdminBlock:
     def test_fuzzy_subregion_blocked_on_uppercase_acronym(self):
         # A fuzzy match to geo.subregion (rank 0.78) is suppressed, as for
         # geo.region.
-        from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
+        from resolvekit._packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
         features = self._features(
@@ -522,8 +522,8 @@ class TestAcronymAdminBlock:
 
 class TestGeoDecisionPolicy:
     def test_resolves_high_score(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -534,7 +534,7 @@ class TestGeoDecisionPolicy:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -564,8 +564,8 @@ class TestGeoDecisionPolicy:
         assert result.entity_id == "country/USA"
 
     def test_ambiguous_when_close_scores(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -576,7 +576,7 @@ class TestGeoDecisionPolicy:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -619,14 +619,14 @@ class TestGeoDecisionPolicy:
         assert result.status == ResolutionStatus.AMBIGUOUS
 
     def _ranked_candidate(self, entity_id, calibrated, hierarchy_rank):
-        from resolvekit.core.model import (
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.features import GeoFeaturesV1
 
         return Candidate(
             entity_id=entity_id,
@@ -649,15 +649,15 @@ class TestGeoDecisionPolicy:
         "Antarctica" matches a continent (rank 1.0) and a UN region of the same
         name (rank 0.75) within min_gap.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ReasonCode,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -677,14 +677,14 @@ class TestGeoDecisionPolicy:
 
     def test_hierarchy_tiebreak_skipped_for_equal_ranks(self):
         """Near-ties of equal rank stay AMBIGUOUS."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -701,14 +701,14 @@ class TestGeoDecisionPolicy:
         assert result.status == ResolutionStatus.AMBIGUOUS
 
     def test_no_match_when_empty_candidates(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -721,8 +721,8 @@ class TestGeoDecisionPolicy:
         assert result.status == ResolutionStatus.NO_MATCH
 
     def test_exact_code_min_score_custom(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -733,7 +733,7 @@ class TestGeoDecisionPolicy:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         # With default (0.9), a score of 0.8 should NOT early-accept
         policy_default = GeoDecisionPolicy()
@@ -773,8 +773,8 @@ class TestGeoDecisionPolicy:
         assert result_low.status == ResolutionStatus.RESOLVED
 
     def test_no_match_below_threshold(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -785,7 +785,7 @@ class TestGeoDecisionPolicy:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -821,8 +821,8 @@ class TestGeoDecisionPolicy:
         The threshold check runs before the gap check, so two tied candidates
         below it are NO_MATCH with BELOW_THRESHOLD.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -834,7 +834,7 @@ class TestGeoDecisionPolicy:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.decision import (
+        from resolvekit._packs.geo.decision import (
             DEFAULT_SCORE_THRESHOLD,
             GeoDecisionPolicy,
         )

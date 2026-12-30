@@ -10,15 +10,15 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from resolvekit.core import datapack
-from resolvekit.core.datapack import (
+from resolvekit._core import datapack
+from resolvekit._core.datapack import (
     NORMALIZER_VERSION,
     DataPackLoader,
     DataPackMetadata,
     LoadedDataPack,
     _is_version_below,
 )
-from resolvekit.core.errors import (
+from resolvekit._core.errors import (
     DataPackRuntimeVersionError,
     IncompatibleVersionError,
 )
@@ -213,7 +213,7 @@ class TestDataPackLoader:
         assert pack.db_path == sqlite_path
 
     def test_auxiliary_digest_with_unreliable_ctime(self, tmp_path, monkeypatch):
-        from resolvekit.core import sqlite_snapshot
+        from resolvekit._core import sqlite_snapshot
 
         monkeypatch.setattr(sqlite_snapshot, "_RELIABLE_CTIME", False)
         _write_sqlite(tmp_path / "entities.sqlite")
@@ -395,7 +395,7 @@ class TestPep440VersionCompare:
 def test_recorded_digest_is_reused_only_for_the_observed_file(tmp_path, monkeypatch):
     import hashlib
 
-    from resolvekit.core.datapack import ArtifactFile
+    from resolvekit._core.datapack import ArtifactFile
 
     path = tmp_path / "symspell.dict"
     path.write_text("france\t100\n")

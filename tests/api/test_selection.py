@@ -161,7 +161,7 @@ def test_child_queries_and_closes_an_inherited_resolver():
 def test_draining_pool_opens_spare_connections_but_never_waits():
     import sqlite3
 
-    from resolvekit.core.store._sqlite_pool import SQLitePool
+    from resolvekit._core.store._sqlite_pool import SQLitePool
 
     pool = SQLitePool(1, lambda: sqlite3.connect(":memory:"))
     pool._reset_after_fork()
@@ -177,7 +177,7 @@ def test_close_cancels_wait_for_sole_connection_and_drains_iterator(monkeypatch)
     from concurrent.futures import ThreadPoolExecutor
     from contextlib import closing
 
-    from resolvekit.core.store.sqlite import SQLiteTuning
+    from resolvekit._core.store.sqlite import SQLiteTuning
 
     with Resolver.from_records(
         [{"name": "North", "sku": "CF17"}, {"name": "South", "sku": "BW20"}],
@@ -213,7 +213,7 @@ def test_close_cancels_wait_for_sole_connection_and_drains_iterator(monkeypatch)
 
 
 def test_close_releases_private_store_even_if_cache_eviction_fails(monkeypatch):
-    from resolvekit.core.parse import automaton
+    from resolvekit._core.parse import automaton
 
     resolver = Resolver.from_records(
         [{"name": "North"}], name="name", cache=False, warm=False
@@ -230,8 +230,8 @@ def test_close_releases_private_store_even_if_cache_eviction_fails(monkeypatch):
 
 
 def test_directory_without_readers_is_released_on_close(tmp_path):
-    from resolvekit.core.api.loading.selection import SharedDirectory
-    from resolvekit.core.catalogue.opened import OpenedCatalogue
+    from resolvekit._core.api.loading.selection import SharedDirectory
+    from resolvekit._core.catalogue.opened import OpenedCatalogue
 
     private = tmp_path / "private"
     private.mkdir()

@@ -12,13 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.store import SQLiteEntityStore
-from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.linking import BaseNormalizer
+from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.store import SQLiteEntityStore
+from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
+from resolvekit._shared import BaseDataPackBuilder
 
 
 def _write_geo_base(path: Path) -> Path:
@@ -254,7 +254,7 @@ class TestAugmentComposeReturnReport:
             cache=False,
         )
 
-        from resolvekit.core.byod.result import AugmentResult
+        from resolvekit._core.byod.result import AugmentResult
 
         assert isinstance(report, AugmentResult)
         # Only the two rows from this augment are tallied (not from r1's overlay).

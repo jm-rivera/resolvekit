@@ -2,7 +2,7 @@
 
 import pytest
 
-from resolvekit.core.util.normalization import (
+from resolvekit._core.util.normalization import (
     fold_for_match,
     fold_to_ascii,
     without_accents,
@@ -38,14 +38,14 @@ class TestTextNormalizer:
     """Tests for core text normalization."""
 
     def test_unicode_normalization(self):
-        from resolvekit.core.util.normalization import TextNormalizer
+        from resolvekit._core.util.normalization import TextNormalizer
 
         normalizer = TextNormalizer()
 
         assert normalizer.normalize("cafe\u0301") == "café"
 
     def test_casefolding(self):
-        from resolvekit.core.util.normalization import TextNormalizer
+        from resolvekit._core.util.normalization import TextNormalizer
 
         normalizer = TextNormalizer()
 
@@ -53,7 +53,7 @@ class TestTextNormalizer:
         assert result == "united states"
 
     def test_whitespace_normalization(self):
-        from resolvekit.core.util.normalization import TextNormalizer
+        from resolvekit._core.util.normalization import TextNormalizer
 
         normalizer = TextNormalizer()
 
@@ -61,7 +61,7 @@ class TestTextNormalizer:
         assert result == "united states"
 
     def test_preserves_original(self):
-        from resolvekit.core.util.normalization import TextNormalizer
+        from resolvekit._core.util.normalization import TextNormalizer
 
         normalizer = TextNormalizer()
 
@@ -76,14 +76,14 @@ class TestNormalizationProfile:
     """Tests for normalization profiles."""
 
     def test_default_profile(self):
-        from resolvekit.core.util.normalization import NormalizationProfile
+        from resolvekit._core.util.normalization import NormalizationProfile
 
         profile = NormalizationProfile()
         assert profile.casefold is True
         assert profile.unicode_nfc is True
 
     def test_custom_profile(self):
-        from resolvekit.core.util.normalization import NormalizationProfile
+        from resolvekit._core.util.normalization import NormalizationProfile
 
         profile = NormalizationProfile(
             casefold=False,

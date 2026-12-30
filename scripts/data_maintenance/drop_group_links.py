@@ -11,9 +11,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from resolvekit._core.datapack import DataPackMetadata
 from resolvekit.builder.groups import country_links_to_groups
 from resolvekit.builder.pipeline.contribution import GraphContribution
-from resolvekit.core.datapack import DataPackMetadata
 from scripts.data_maintenance._pack_update import update_pack
 
 

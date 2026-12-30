@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from resolvekit.core.util.normalization import NormalizationProfile
+    from resolvekit._core.util.normalization import NormalizationProfile
 
 type Availability = Literal[
     "available", "unavailable", "conditional", "unknown", "partial"

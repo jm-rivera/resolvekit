@@ -2,7 +2,7 @@
 
 import pytest
 
-from resolvekit.core.engine.tier_utils import (
+from resolvekit._core.engine.tier_utils import (
     DEFAULT_BUDGET,
     DEFAULT_FALLBACK_SCORE,
     DEFAULT_TOP_K_RESULTS,
@@ -15,7 +15,7 @@ from resolvekit.core.engine.tier_utils import (
     reason_to_match_tier,
     truncation_blocks_decision,
 )
-from resolvekit.core.model import (
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     MatchTier,
@@ -34,12 +34,12 @@ class TestTierUtilsImports:
         assert isinstance(DEFAULT_TOP_K_RESULTS, int)
 
     def test_also_importable_from_engine_package(self):
-        from resolvekit.core.engine import build_candidate_summary as bcs
+        from resolvekit._core.engine import build_candidate_summary as bcs
 
         assert bcs is build_candidate_summary
 
     def test_also_importable_from_tier_utils_directly(self):
-        from resolvekit.core.engine.tier_utils import match_tier_rank as mtr
+        from resolvekit._core.engine.tier_utils import match_tier_rank as mtr
 
         assert mtr is match_tier_rank
 

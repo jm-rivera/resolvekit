@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.api.bulk.native import _detect_input_kind
-from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.api.bulk import _bulk_dispatch
+from resolvekit._core.api.bulk.native import _detect_input_kind
+from resolvekit._core.model.bulk_result import BulkResult
+from resolvekit._core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver
 
 
@@ -27,7 +27,7 @@ def _make_result(
 
 
 def _make_entity(entity_id: str = "country/USA", iso3: str = "USA") -> MagicMock:
-    from resolvekit.core.model.entity import CodeRecord, EntityRecord
+    from resolvekit._core.model.entity import CodeRecord, EntityRecord
 
     return EntityRecord(
         entity_id=entity_id,
@@ -300,7 +300,7 @@ def test_fill_value_fills_rows_without_a_match():
 
 
 def test_not_found_raise():
-    from resolvekit.core.errors import ResolutionError
+    from resolvekit._core.errors import ResolutionError
 
     resolver = _mock_resolver({"X": _make_result(ResolutionStatus.NO_MATCH, None)})
     with pytest.raises(ResolutionError):
@@ -342,7 +342,7 @@ def test_options_that_cannot_apply_raise_before_any_row(options):
 
 
 def test_on_ambiguous_null_returns_none():
-    from resolvekit.core.model.result import CandidateSummary
+    from resolvekit._core.model.result import CandidateSummary
 
     candidates = [
         CandidateSummary(entity_id="country/USA"),
@@ -369,8 +369,8 @@ def test_on_ambiguous_null_returns_none():
 
 
 def test_on_ambiguous_raise():
-    from resolvekit.core.errors import AmbiguousResolutionError
-    from resolvekit.core.model.result import CandidateSummary
+    from resolvekit._core.errors import AmbiguousResolutionError
+    from resolvekit._core.model.result import CandidateSummary
 
     candidates = [
         CandidateSummary(entity_id="country/USA"),

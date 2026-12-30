@@ -14,10 +14,10 @@ from typing import Any, BinaryIO
 
 import pytest
 
-from resolvekit.core import remote, sqlite_snapshot
-from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader, LoadedDataPack
-from resolvekit.core.store import composed_sqlite
-from resolvekit.core.store.composed_sqlite import (
+from resolvekit._core import remote, sqlite_snapshot
+from resolvekit._core.datapack import NORMALIZER_VERSION, DataPackLoader, LoadedDataPack
+from resolvekit._core.store import composed_sqlite
+from resolvekit._core.store.composed_sqlite import (
     PersistentSQLiteEntityStore,
     compose_base_module_store,
 )

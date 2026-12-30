@@ -15,8 +15,8 @@ from resolvekit.calibration.adapters._wikidata_client import (
 )
 
 if TYPE_CHECKING:
+    from resolvekit._core.store import EntityStore
     from resolvekit.calibration.dataset import LabeledExample
-    from resolvekit.core.store import EntityStore
 
 USER_AGENT = "ResolveKit/1.0 (calibration; https://github.com/jm-rivera/resolvekit)"
 REQUEST_DELAY = 1.0  # seconds between requests

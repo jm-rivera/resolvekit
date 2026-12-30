@@ -17,14 +17,14 @@ from resolvekit import (
     Resolver,
     UnknownCodeSystemError,
 )
-from resolvekit.core.model import (
+from resolvekit._core.model import (
     CandidateSummary,
     MatchTier,
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
 )
-from resolvekit.core.util.sentinel import SentinelBlocklist
+from resolvekit._core.util.sentinel import SentinelBlocklist
 
 
 @pytest.fixture(scope="module")

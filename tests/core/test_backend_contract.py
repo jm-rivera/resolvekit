@@ -11,10 +11,10 @@ from datetime import date
 
 import pytest
 
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import PipelineResult, ResolverBackend
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.model import (
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.interfaces import PipelineResult, ResolverBackend
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.model import (
     EntityRecord,
     NormalizedText,
     Query,
@@ -320,8 +320,8 @@ class _OrgStore(MockEntityStore):
 
 @pytest.fixture()
 def two_pack_runner() -> MultiPackRunner:
-    from resolvekit.packs.geo import GeoPack
-    from resolvekit.packs.org import OrgPack
+    from resolvekit._packs.geo import GeoPack
+    from resolvekit._packs.org import OrgPack
 
     return MultiPackRunner(
         packs={"geo": GeoPack(), "org": OrgPack()},
@@ -454,7 +454,7 @@ class TestMultiPackRunnerResolveSplit:
     def test_resolve_returns_resolution_result(
         self, two_pack_runner: MultiPackRunner
     ) -> None:
-        from resolvekit.core.model import ResolutionResult
+        from resolvekit._core.model import ResolutionResult
 
         query = Query(
             raw_text="US",
@@ -537,10 +537,10 @@ class TestMultiPackNormalizeCodeValue:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Only the org normalizer strips the dash from a DUNS number."""
-        from resolvekit.packs.geo import GeoPack
-        from resolvekit.packs.geo.normalizer import GeoNormalizer
-        from resolvekit.packs.org import OrgPack
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.geo import GeoPack
+        from resolvekit._packs.geo.normalizer import GeoNormalizer
+        from resolvekit._packs.org import OrgPack
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         packs = {"geo": GeoPack(), "org": OrgPack()}
         stores = {"geo": _GeoStore(), "org": _OrgStore()}

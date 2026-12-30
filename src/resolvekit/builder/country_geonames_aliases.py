@@ -29,6 +29,7 @@ import zipfile
 from io import TextIOWrapper
 from pathlib import Path
 
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.sqlite.context import connect_sqlite
 from resolvekit.calibration.adapters.geonames import (
@@ -37,7 +38,6 @@ from resolvekit.calibration.adapters.geonames import (
     download_geonames,
     read_country_info,
 )
-from resolvekit.core.util.normalization import TextNormalizer
 
 logger = logging.getLogger(__name__)
 

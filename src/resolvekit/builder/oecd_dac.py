@@ -18,9 +18,9 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Literal
 
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.sqlite.context import connect_sqlite
-from resolvekit.core.util.normalization import TextNormalizer
 
 try:
     import yaml as _yaml

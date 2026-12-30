@@ -5,9 +5,9 @@ from dataclasses import replace
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.registry import register_pack_factory
-from resolvekit.packs.custom import GenericPack
-from resolvekit.packs.org import OrgNormalizer, OrgPack
+from resolvekit._core.registry import register_pack_factory
+from resolvekit._packs.custom import GenericPack
+from resolvekit._packs.org import OrgNormalizer, OrgPack
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +18,7 @@ def _clean_registry():
     registration path, not any factory registered by another module's autouse
     fixture (e.g. test_generic_pack.py's ``register_pack_factory`` call).
     """
-    from resolvekit.core import registry as reg
+    from resolvekit._core import registry as reg
 
     saved = dict(reg._pack_factories)
     reg._pack_factories.clear()
@@ -33,15 +33,18 @@ class TestCustomFactoryRegistration:
     """_ensure_builtin_factories registers ``custom`` as GenericPack."""
 
     def test_get_pack_factory_returns_generic_pack_after_ensure(self):
-        from resolvekit.core.registry import _ensure_builtin_factories, get_pack_factory
-        from resolvekit.packs.custom import GenericPack
+        from resolvekit._core.registry import (
+            _ensure_builtin_factories,
+            get_pack_factory,
+        )
+        from resolvekit._packs.custom import GenericPack
 
         _ensure_builtin_factories()
 
         assert get_pack_factory("custom") is GenericPack
 
     def test_pre_registered_custom_factory_not_overwritten(self):
-        from resolvekit.core.registry import (
+        from resolvekit._core.registry import (
             _ensure_builtin_factories,
             get_pack_factory,
             register_pack_factory,
@@ -56,8 +59,11 @@ class TestCustomFactoryRegistration:
         assert get_pack_factory("custom") is MyCustomPack
 
     def test_geo_and_org_also_registered(self):
-        from resolvekit.core.registry import _ensure_builtin_factories, get_pack_factory
-        from resolvekit.packs.custom import GenericPack
+        from resolvekit._core.registry import (
+            _ensure_builtin_factories,
+            get_pack_factory,
+        )
+        from resolvekit._packs.custom import GenericPack
 
         _ensure_builtin_factories()
 
@@ -66,7 +72,7 @@ class TestCustomFactoryRegistration:
         assert get_pack_factory("custom") is GenericPack
 
     def test_default_registry_includes_custom_pack(self):
-        from resolvekit.core.registry import default_registry
+        from resolvekit._core.registry import default_registry
 
         registry = default_registry()
 

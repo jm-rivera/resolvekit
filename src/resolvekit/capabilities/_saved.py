@@ -7,6 +7,7 @@ from dataclasses import is_dataclass
 
 from pydantic import TypeAdapter, ValidationError
 
+from resolvekit._core.errors_base import CapabilityBindingError
 from resolvekit.capabilities._corrections import Corrections
 from resolvekit.capabilities._declarations import (
     Capability,
@@ -14,7 +15,6 @@ from resolvekit.capabilities._declarations import (
     SavedCapability,
     class_name,
 )
-from resolvekit.core.errors_base import CapabilityBindingError
 
 # The attributes outside the settings that change answers. The batch size does not.
 _COMPARED = ("version", "hint_keys", "overrides_stored", "candidate_limit")

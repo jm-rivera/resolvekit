@@ -5,8 +5,8 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import MatchTier, ReasonCode
-from resolvekit.shared.sources.symspell_base import corrects_to_abbreviation
+from resolvekit._core.model import MatchTier, ReasonCode
+from resolvekit._shared.sources.symspell_base import corrects_to_abbreviation
 
 USAID = "org/oecd:agency:USA:1"
 

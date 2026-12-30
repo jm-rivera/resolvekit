@@ -1,13 +1,13 @@
 # Entity-level temporal validity (valid_from / valid_until) for geo entities.
 #
 # Curated source of truth for `EntityRecord.valid_from` / `valid_until`
-# (src/resolvekit/core/model/entity.py). Every builder currently hardcodes
+# (src/resolvekit/_core/model/entity.py). Every builder currently hardcodes
 # these to None; an enricher applies this file so the (soft) TemporalConstraint
 # can annotate candidates as "not yet valid" / "no longer valid".
 #
 # HALF-OPEN INTERVAL CONVENTION  [valid_from, valid_until)
 # --------------------------------------------------------
-# TemporalConstraint (src/resolvekit/shared/constraints/temporal_constraint.py)
+# TemporalConstraint (src/resolvekit/_shared/constraints/temporal_constraint.py)
 # marks an entity invalid when:
 #     as_of < valid_from        (not yet valid)
 #     as_of >= valid_until      (no longer valid)

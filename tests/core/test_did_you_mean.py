@@ -7,10 +7,10 @@ The integration smoke-test uses a real geo install if available.
 
 from pathlib import Path
 
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import CandidateSource, Constraint
-from resolvekit.core.engine.runner import PipelineRunner
-from resolvekit.core.model import (
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.interfaces import CandidateSource, Constraint
+from resolvekit._core.engine.runner import PipelineRunner
+from resolvekit._core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
@@ -19,7 +19,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.model.entity import EntityRecord
+from resolvekit._core.model.entity import EntityRecord
 from tests.conftest import MockEntityStore, make_query, single_pack_runner
 
 
@@ -247,7 +247,7 @@ def test_no_match_with_typo_emits_did_you_mean_candidates(
     sources.
     """
 
-    from resolvekit.core.api import Resolver
+    from resolvekit._core.api import Resolver
 
     with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
         result = resolver.resolve("Untied Stats")

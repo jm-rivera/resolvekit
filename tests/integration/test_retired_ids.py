@@ -10,10 +10,10 @@ import pytest
 
 import resolvekit
 from resolvekit import EntityRecord, Resolver
+from resolvekit._core.errors import DataModuleNotFoundError, GroupNotFoundError
+from resolvekit._core.linking.retired import retired_ids
+from resolvekit._core.module_registry import get_module_path
 from resolvekit.capabilities import Capability, Corrections, Match, Question, Reject
-from resolvekit.core.errors import DataModuleNotFoundError, GroupNotFoundError
-from resolvekit.core.linking.retired import retired_ids
-from resolvekit.core.module_registry import get_module_path
 from resolvekit.evals import Case, Dataset
 
 DATA = Path(resolvekit.__file__).parent / "_data"

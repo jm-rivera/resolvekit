@@ -273,7 +273,7 @@ Resolution produces the same output for the same input, every time, without a ne
 This makes resolvekit suitable for reproducible pipelines: the same CSV processed today and next month produces identical entity IDs as long as the data version doesn't change. The data version is available at `rk.default().info.data_version`.
 
 ??? abstract "Under the hood"
-    The pipeline is implemented in `resolvekit.core.engine`. For each domain pack, a `PipelineRunner` runs candidate generation, constraint application, feature extraction, scoring, and the decision. `ThresholdDecisionPolicy` implements the threshold + gap decision. The scorer gives each pack's candidates a score. For geographic data, coefficients fitted on labelled resolution outcomes put it on its final scale.
+    For each domain pack, a `PipelineRunner` runs candidate generation, constraint application, feature extraction, scoring, and the decision. `ThresholdDecisionPolicy` implements the threshold + gap decision. The scorer gives each pack's candidates a score. For geographic data, coefficients fitted on labelled resolution outcomes put it on its final scale.
 
     `MultiPackRunner` holds the pipelines of a resolver, also when it has one pack. It runs each one independently and merges their results. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins. If the pipeline of any pack that ran fails, the merged result has the status `error` and the reasons of the failed pack, because that pack could have held a better match.
 

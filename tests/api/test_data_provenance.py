@@ -18,10 +18,10 @@ from resolvekit import (
     Resolver,
     UnknownOutputError,
 )
-from resolvekit.core import module_registry
-from resolvekit.core.byod.build import build_byod_pack
-from resolvekit.core.byod.intake import RecordSchema
-from resolvekit.core.module_registry import get_module_path
+from resolvekit._core import module_registry
+from resolvekit._core.byod.build import build_byod_pack
+from resolvekit._core.byod.intake import RecordSchema
+from resolvekit._core.module_registry import get_module_path
 
 # Codes outside iso2/iso3, or with a named reason to differ from the sweep.
 _EXTRA_CODES = {"AC": "country/ATG"}  # FIPS code for Antigua and Barbuda

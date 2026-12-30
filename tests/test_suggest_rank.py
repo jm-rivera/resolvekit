@@ -152,8 +152,8 @@ def _make_suggest_db_org(db_path: Path) -> None:
 
 def _make_runner(db_path: Path, pack_id: str = "geo"):
     """Build a backend with one pack, backed by a SQLiteEntityStore."""
-    from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
     from tests.conftest import single_pack_runner
 
     store = SQLiteEntityStore(db_path, shipped=True)
@@ -168,7 +168,7 @@ def _make_runner(db_path: Path, pack_id: str = "geo"):
 
 class TestSuggestCandidateDataclass:
     def test_frozen_enforcement(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass, SuggestCandidate
+        from resolvekit._core.engine.suggest_rank import MatchClass, SuggestCandidate
 
         c = SuggestCandidate(
             entity_id="country/USA",
@@ -188,7 +188,7 @@ class TestSuggestCandidateDataclass:
             c.entity_id = "country/FRA"  # type: ignore[misc]
 
     def test_fields_accessible(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass, SuggestCandidate
+        from resolvekit._core.engine.suggest_rank import MatchClass, SuggestCandidate
 
         c = SuggestCandidate(
             entity_id="x",
@@ -210,7 +210,7 @@ class TestSuggestCandidateDataclass:
 
 class TestMatchClassRank:
     def test_exact_prefix_lowest_rank(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MATCH_CLASS_RANK, MatchClass
+        from resolvekit._core.engine.suggest_rank import MATCH_CLASS_RANK, MatchClass
 
         assert (
             MATCH_CLASS_RANK[MatchClass.EXACT_PREFIX]
@@ -239,7 +239,7 @@ class TestSortKey:
         matched_value_norm: str = "abc",
         ranked: bool = True,
     ):
-        from resolvekit.core.engine.suggest_rank import MatchClass, SuggestCandidate
+        from resolvekit._core.engine.suggest_rank import MatchClass, SuggestCandidate
 
         if match_class is None:
             match_class = MatchClass.EXACT_PREFIX
@@ -260,21 +260,21 @@ class TestSortKey:
         )
 
     def test_exact_prefix_before_fuzzy(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass, sort_key
+        from resolvekit._core.engine.suggest_rank import MatchClass, sort_key
 
         exact = self._make_candidate(match_class=MatchClass.EXACT_PREFIX)
         fuzzy = self._make_candidate(match_class=MatchClass.FUZZY)
         assert sort_key(exact) < sort_key(fuzzy)
 
     def test_higher_prominence_sorts_earlier(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass, sort_key
+        from resolvekit._core.engine.suggest_rank import MatchClass, sort_key
 
         high = self._make_candidate(match_class=MatchClass.EXACT_PREFIX, prominence=0.9)
         low = self._make_candidate(match_class=MatchClass.EXACT_PREFIX, prominence=0.1)
         assert sort_key(high) < sort_key(low)
 
     def test_absent_prominence_sorts_last_within_class(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass, sort_key
+        from resolvekit._core.engine.suggest_rank import MatchClass, sort_key
 
         with_prom = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX, prominence=0.5
@@ -287,7 +287,7 @@ class TestSortKey:
     def test_obscure_ranked_exact_match_loses_to_famous_prefix(self) -> None:
         """A low-prominence ranked-tier exact match ('Germ', a French commune)
         must not outrank a maximally prominent prefix completion ('Germany')."""
-        from resolvekit.core.engine.suggest_rank import MatchClass, sort_key
+        from resolvekit._core.engine.suggest_rank import MatchClass, sort_key
 
         obscure_exact = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX,
@@ -304,7 +304,7 @@ class TestSortKey:
     def test_prominent_ranked_exact_match_keeps_lift(self) -> None:
         """A prominent ranked-tier exact match ('EU') keeps its lift over an
         even more prominent prefix completion."""
-        from resolvekit.core.engine.suggest_rank import MatchClass, sort_key
+        from resolvekit._core.engine.suggest_rank import MatchClass, sort_key
 
         prominent_exact = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX,
@@ -321,7 +321,7 @@ class TestSortKey:
     def test_unranked_exact_match_always_keeps_lift(self) -> None:
         """An exact match from an unranked tier (orgs carry no prominence
         data) keeps its lift regardless of its zero prominence."""
-        from resolvekit.core.engine.suggest_rank import MatchClass, sort_key
+        from resolvekit._core.engine.suggest_rank import MatchClass, sort_key
 
         org_exact = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX,
@@ -337,7 +337,7 @@ class TestSortKey:
         assert sort_key(org_exact) < sort_key(famous_prefix)
 
     def test_preferred_name_before_alias(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass, sort_key
+        from resolvekit._core.engine.suggest_rank import MatchClass, sort_key
 
         preferred = self._make_candidate(
             match_class=MatchClass.EXACT_PREFIX, name_kind_rank=0
@@ -348,7 +348,7 @@ class TestSortKey:
         assert sort_key(preferred) < sort_key(alias)
 
     def test_entity_id_final_tiebreak_determinism(self) -> None:
-        from resolvekit.core.engine.suggest_rank import sort_key
+        from resolvekit._core.engine.suggest_rank import sort_key
 
         a = self._make_candidate(entity_id="aaa")
         b = self._make_candidate(entity_id="bbb")
@@ -356,7 +356,7 @@ class TestSortKey:
         assert sort_key(a) == sort_key(a)
 
     def test_sorted_list_is_deterministic(self) -> None:
-        from resolvekit.core.engine.suggest_rank import sort_key
+        from resolvekit._core.engine.suggest_rank import sort_key
 
         cands = [
             self._make_candidate(entity_id="bbb", prominence=0.5),
@@ -443,17 +443,17 @@ class TestTypeRules:
 
 class TestNameKindRank:
     def test_canonical_is_best(self) -> None:
-        from resolvekit.core.engine.suggest_rank import name_kind_rank
+        from resolvekit._core.engine.suggest_rank import name_kind_rank
 
         assert name_kind_rank("canonical", is_preferred=False) == 0
 
     def test_is_preferred_overrides_kind(self) -> None:
-        from resolvekit.core.engine.suggest_rank import name_kind_rank
+        from resolvekit._core.engine.suggest_rank import name_kind_rank
 
         assert name_kind_rank("alias", is_preferred=True) == 0
 
     def test_acronym_better_than_alias(self) -> None:
-        from resolvekit.core.engine.suggest_rank import name_kind_rank
+        from resolvekit._core.engine.suggest_rank import name_kind_rank
 
         acronym_rank = name_kind_rank("acronym", is_preferred=False)
         alias_rank = name_kind_rank("alias", is_preferred=False)
@@ -462,7 +462,7 @@ class TestNameKindRank:
         )
 
     def test_abbr_better_than_alias(self) -> None:
-        from resolvekit.core.engine.suggest_rank import name_kind_rank
+        from resolvekit._core.engine.suggest_rank import name_kind_rank
 
         abbr_rank = name_kind_rank("abbr", is_preferred=False)
         alias_rank = name_kind_rank("alias", is_preferred=False)
@@ -471,7 +471,7 @@ class TestNameKindRank:
         )
 
     def test_unknown_kind_is_worst(self) -> None:
-        from resolvekit.core.engine.suggest_rank import name_kind_rank
+        from resolvekit._core.engine.suggest_rank import name_kind_rank
 
         unknown_rank = name_kind_rank("endonym", is_preferred=False)
         alias_rank = name_kind_rank("alias", is_preferred=False)
@@ -490,7 +490,7 @@ class TestExactMatchSortKey:
         name_kind_rank: int = 2,
         matched_value_norm: str = "abc",
     ):
-        from resolvekit.core.engine.suggest_rank import MatchClass, SuggestCandidate
+        from resolvekit._core.engine.suggest_rank import MatchClass, SuggestCandidate
 
         return SuggestCandidate(
             entity_id=entity_id,
@@ -508,7 +508,7 @@ class TestExactMatchSortKey:
         )
 
     def test_exact_match_beats_high_prominence_prefix(self) -> None:
-        from resolvekit.core.engine.suggest_rank import sort_key
+        from resolvekit._core.engine.suggest_rank import sort_key
 
         acronym_org = self._make_candidate(
             entity_id="org/EU",
@@ -525,14 +525,14 @@ class TestExactMatchSortKey:
         )
 
     def test_within_exact_match_prominence_still_applies(self) -> None:
-        from resolvekit.core.engine.suggest_rank import sort_key
+        from resolvekit._core.engine.suggest_rank import sort_key
 
         high = self._make_candidate(entity_id="a", exact_match=True, prominence=0.9)
         low = self._make_candidate(entity_id="b", exact_match=True, prominence=0.1)
         assert sort_key(high) < sort_key(low)
 
     def test_exact_match_false_candidates_still_sorted_by_prominence(self) -> None:
-        from resolvekit.core.engine.suggest_rank import sort_key
+        from resolvekit._core.engine.suggest_rank import sort_key
 
         high = self._make_candidate(entity_id="a", exact_match=False, prominence=0.9)
         low = self._make_candidate(entity_id="b", exact_match=False, prominence=0.1)
@@ -541,7 +541,7 @@ class TestExactMatchSortKey:
 
 class TestFuzzyCandidates:
     def test_returns_list(self) -> None:
-        from resolvekit.core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
 
         names = [
             ("united states", "country/USA", "canonical", True, "United States"),
@@ -551,7 +551,7 @@ class TestFuzzyCandidates:
         assert isinstance(result, list)
 
     def test_typo_surfaces_usa(self) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass, fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import MatchClass, fuzzy_candidates
 
         names = [
             ("united states", "country/USA", "canonical", True, "United States"),
@@ -567,18 +567,18 @@ class TestFuzzyCandidates:
         assert usa_cand.typo_count > 0
 
     def test_empty_query_returns_empty(self) -> None:
-        from resolvekit.core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
 
         names = [("france", "country/FRA", "canonical", True, "France")]
         assert fuzzy_candidates("", names, top_k=5) == []
 
     def test_empty_names_returns_empty(self) -> None:
-        from resolvekit.core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
 
         assert fuzzy_candidates("united", [], top_k=5) == []
 
     def test_match_score_populated(self) -> None:
-        from resolvekit.core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
 
         names = [("united states", "country/USA", "canonical", True, "United States")]
         result = fuzzy_candidates("united", names, top_k=5)
@@ -650,7 +650,7 @@ class TestSinglePackSuggestPrefix:
             runner.close()
 
     def test_fuzzy_never_skips_fuzzy(self, tmp_path: Path) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass
+        from resolvekit._core.engine.suggest_rank import MatchClass
 
         db = tmp_path / "test.db"
         _make_suggest_db(db)
@@ -667,7 +667,7 @@ class TestSinglePackSuggestPrefix:
             runner.close()
 
     def test_fuzzy_always_finds_typo(self, tmp_path: Path) -> None:
-        from resolvekit.core.engine.suggest_rank import MatchClass
+        from resolvekit._core.engine.suggest_rank import MatchClass
 
         db = tmp_path / "test.db"
         _make_suggest_db(db)
@@ -808,8 +808,8 @@ def _make_multi_runner(geo_db: Path, org_db: Path):
     import json
 
     # We need real DomainPack objects.  Build minimal ones via from_datapacks.
-    from resolvekit.core.api import Resolver
-    from resolvekit.core.datapack import NORMALIZER_VERSION
+    from resolvekit._core.api import Resolver
+    from resolvekit._core.datapack import NORMALIZER_VERSION
 
     geo_path = geo_db.parent / "geo_pack"
     org_path = geo_db.parent / "org_pack"

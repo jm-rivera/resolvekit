@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from resolvekit._packs.org.normalizer import OrgNormalizer
 from resolvekit.builder.inspection import DiscoveredEntityFacts
 from resolvekit.builder.sources.datacommons import DataCommonsDomainProfile
 from resolvekit.builder.sources.datacommons.constants import DATACOMMONS_SOURCE
@@ -21,7 +22,6 @@ from resolvekit.builder.sources.datacommons.org.mappings import (
     to_org_entity_type,
 )
 from resolvekit.builder.sources.datacommons.specs import DataCommonsDomainSpec
-from resolvekit.packs.org.normalizer import OrgNormalizer
 
 _ORG_CODE_SYSTEM_MAPPING = {
     "wikidataid": "wikidata",

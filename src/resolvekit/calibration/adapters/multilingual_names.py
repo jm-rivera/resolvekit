@@ -17,8 +17,8 @@ from resolvekit.calibration.adapters._cldr_source import (
 )
 
 if TYPE_CHECKING:
+    from resolvekit._core.store import EntityStore
     from resolvekit.calibration.dataset import LabeledExample
-    from resolvekit.core.store import EntityStore
 
 # Six UN official languages plus Portuguese, Italian, Japanese, German and Swahili.
 # CLDR ships authoritative names for all of these.
@@ -58,7 +58,7 @@ _ISO2_TO_ISO3_FALLBACK: dict[str, str] = {
 
 def _normalize_text(value: str) -> str:
     """Apply the same normalization as the rest of the build pipeline."""
-    from resolvekit.core.util.normalization import TextNormalizer
+    from resolvekit._core.util.normalization import TextNormalizer
 
     return TextNormalizer().normalize(value)
 

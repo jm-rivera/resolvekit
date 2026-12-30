@@ -86,7 +86,7 @@ def test_resolve_valid_call_returns_string_column():
 def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
     import resolvekit as rk
     import resolvekit.polars
-    from resolvekit.core.errors import (
+    from resolvekit._core.errors import (
         UnknownContextKeyError,
         UnknownOutputError,
     )
@@ -123,7 +123,7 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
 def test_resolve_bad_to_raises_unknown_output():
     """resolve(to='iso33') must raise UnknownOutputError, not all-None."""
     import resolvekit.polars
-    from resolvekit.core.errors import UnknownOutputError
+    from resolvekit._core.errors import UnknownOutputError
 
     df = pl.DataFrame({"country": ["France"]})
     with pytest.raises(UnknownOutputError):
@@ -134,7 +134,7 @@ def test_resolve_bad_to_raises_unknown_output():
 
 def test_resolve_validates_policy_before_pivot_before_domain_and_context():
     import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownDomainError, UnknownOutputError
+    from resolvekit._core.errors import UnknownDomainError, UnknownOutputError
 
     resolve = pl.col("country").resolvekit.resolve
     options = {"domain": "bad_xyz", "context": {"unknown_key": True}}
@@ -153,7 +153,7 @@ def test_resolve_validates_policy_before_pivot_before_domain_and_context():
 def test_resolve_bad_domain_raises_unknown_domain():
     """resolve(domain='bad_xyz') must raise UnknownDomainError, not all-None."""
     import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownDomainError
+    from resolvekit._core.errors import UnknownDomainError
 
     df = pl.DataFrame({"country": ["France"]})
     with pytest.raises(UnknownDomainError):
@@ -180,7 +180,7 @@ def test_resolve_bad_on_ambiguous_raises_value_error():
 def test_resolve_on_error_null_returns_none_rows():
     """Row errors can return null while configuration errors still raise."""
     import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownCodeSystemError
+    from resolvekit._core.errors import UnknownCodeSystemError
 
     df = pl.DataFrame({"country": [True]})
     result = df.with_columns(
@@ -207,7 +207,7 @@ def test_resolve_on_error_keep_preserves_expression_string_dtype():
 def test_resolve_on_error_default_is_raise():
     """resolve() must default on_error='raise', not 'null'."""
     import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownOutputError
+    from resolvekit._core.errors import UnknownOutputError
 
     df = pl.DataFrame({"country": ["France"]})
     with pytest.raises(UnknownOutputError):
@@ -249,7 +249,7 @@ def test_lazy_expression_captures_context_and_domains(mode, monkeypatch):
 
 def test_lazy_policy_hint_and_unknown_context_are_eager():
     import resolvekit.polars  # noqa: F401
-    from resolvekit.core.errors import UnknownContextKeyError
+    from resolvekit._core.errors import UnknownContextKeyError
 
     resolve = pl.col("country").resolvekit.resolve
     with pytest.raises(ValueError, match="on_error=None"):

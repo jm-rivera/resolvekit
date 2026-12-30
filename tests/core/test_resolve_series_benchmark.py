@@ -21,7 +21,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from resolvekit.core.api import Resolver
+from resolvekit._core.api import Resolver
 
 pytestmark = pytest.mark.benchmark(disable_gc=True)
 

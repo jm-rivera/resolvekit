@@ -1,7 +1,7 @@
 """Tests for GeoFeatureExtractor."""
 
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     MatchTier,
@@ -11,9 +11,9 @@ from resolvekit.core.model import (
     RetrievalSummary,
     ScoreSummary,
 )
-from resolvekit.core.model.entity import EntityRecord
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.extractor import GeoFeatureExtractor
+from resolvekit._core.model.entity import EntityRecord
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.geo.extractor import GeoFeatureExtractor
 
 
 def _make_store(entity: EntityRecord | None) -> EntityStore:
@@ -61,14 +61,14 @@ def _make_query(text: str = "USA") -> Query:
 
 class TestGeoFeatureExtractor:
     def test_schema_version(self):
-        from resolvekit.packs.geo.extractor import GeoFeatureExtractor
+        from resolvekit._packs.geo.extractor import GeoFeatureExtractor
 
         extractor = GeoFeatureExtractor()
         assert extractor.schema_version == "geo.features.v1"
 
     def test_extracts_exact_code_feature(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -78,8 +78,8 @@ class TestGeoFeatureExtractor:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.extractor import GeoFeatureExtractor
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.extractor import GeoFeatureExtractor
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -125,8 +125,8 @@ class TestGeoFeatureExtractor:
         assert features.query_is_upper is True
 
     def test_extracts_fts_features(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -136,8 +136,8 @@ class TestGeoFeatureExtractor:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.extractor import GeoFeatureExtractor
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.extractor import GeoFeatureExtractor
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):

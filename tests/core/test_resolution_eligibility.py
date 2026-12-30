@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine import CandidateSource, Constraint
-from resolvekit.core.engine._stages import retrieval_scope
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.model import (
+from resolvekit._core.engine import CandidateSource, Constraint
+from resolvekit._core.engine._stages import retrieval_scope
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.model import (
     CandidateEvidence,
     CandidateSummary,
     EntityRecord,
@@ -20,12 +20,12 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
-from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
-from resolvekit.packs.org import OrgPack
+from resolvekit._core.store import EntityStore
+from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
+from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
+from resolvekit._packs.org import OrgPack
 from resolvekit.specs import Column
 from tests.conftest import single_pack_runner
 

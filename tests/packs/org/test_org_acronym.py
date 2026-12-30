@@ -7,21 +7,21 @@ from typing import ClassVar
 
 class TestOrgAcronymSource:
     def test_source_properties(self):
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         source = OrgAcronymSource()
         assert source.name == "org_acronym"
 
     def test_finds_eu_acronym(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -61,7 +61,7 @@ class TestOrgAcronymSource:
         assert evidence[0].matched_field == "name.acronym"
 
     def test_detects_acronym_like_query(self):
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         source = OrgAcronymSource()
 
@@ -72,15 +72,15 @@ class TestOrgAcronymSource:
         assert source._is_acronym_like("World Bank") is False
 
     def test_all_uppercase_boosts_score(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -132,9 +132,9 @@ class TestOrgAcronymSource:
 
 
 def _resolution_side_predicates():
-    from resolvekit.packs.org.decision import OrgDecisionPolicy
-    from resolvekit.packs.org.feature_extractor import OrgFeatureExtractor
-    from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+    from resolvekit._packs.org.decision import OrgDecisionPolicy
+    from resolvekit._packs.org.feature_extractor import OrgFeatureExtractor
+    from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
     return [
         OrgDecisionPolicy()._is_acronym_like,

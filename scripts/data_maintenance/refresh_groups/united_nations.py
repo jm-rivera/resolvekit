@@ -20,12 +20,12 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TypedDict
 
+from resolvekit._core.groups import Reuse
 from resolvekit.builder.group_snapshots import (
     GroupSnapshot,
     ListSnapshot,
     MemberSnapshot,
 )
-from resolvekit.core.groups import Reuse
 from scripts.data_maintenance.refresh_groups.packs import Packs
 from scripts.data_maintenance.refresh_groups.population_prospects import (
     WORKBOOK,

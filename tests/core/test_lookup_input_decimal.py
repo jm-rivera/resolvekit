@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 
 @pytest.mark.parametrize(

@@ -15,16 +15,16 @@ from threading import Barrier
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from resolvekit.core.model import (
+from resolvekit._core.model import (
     CodeRecord,
     EntityRecord,
     NameRecord,
     RelationRecord,
     entity,
 )
-from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.shared.build.schema import SCHEMA_SQL
+from resolvekit._core.sqlite_snapshot import SQLiteSnapshot
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._shared.build.schema import SCHEMA_SQL
 
 _EXPECTED = EntityRecord(
     entity_id="place/a",

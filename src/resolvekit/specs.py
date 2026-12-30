@@ -13,7 +13,7 @@ from pydantic import (
     field_validator,
 )
 
-from resolvekit.core.api._spec_fields import (
+from resolvekit._core.api._spec_fields import (
     Items,
     NonBlankText,
     OrderedText,

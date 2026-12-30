@@ -7,19 +7,19 @@ constructed synthetically, so no datapack files are required.
 
 import pytest
 
-from resolvekit.core.api.entities.groups import GroupAPI
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.errors import ResolutionError
-from resolvekit.core.model.entity import EntityRecord
-from resolvekit.core.model.result import (
+from resolvekit._core.api.entities.groups import GroupAPI
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.errors import ResolutionError
+from resolvekit._core.model.entity import EntityRecord
+from resolvekit._core.model.result import (
     CandidateSummary,
     MatchTier,
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.packs.geo.pack import GeoPack
-from resolvekit.packs.org.pack import OrgPack
+from resolvekit._packs.geo.pack import GeoPack
+from resolvekit._packs.org.pack import OrgPack
 
 
 class _StubBackend:

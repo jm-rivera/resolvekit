@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 class TestConstraintRole:
     def test_all_members_present(self):
-        from resolvekit.core.model.candidate import ConstraintRole
+        from resolvekit._core.model.candidate import ConstraintRole
 
         expected = {
             "PARENT_SCOPE",
@@ -26,18 +26,18 @@ class TestConstraintRole:
         assert {m.name for m in ConstraintRole} == expected
 
     def test_str_enum_values(self):
-        from resolvekit.core.model.candidate import ConstraintRole
+        from resolvekit._core.model.candidate import ConstraintRole
 
         assert ConstraintRole.PARENT_SCOPE == "parent_scope"
         assert ConstraintRole.COUNTRY_SCOPE == "country_scope"
 
     def test_exported_from_model_init(self):
-        from resolvekit.core.model import ConstraintRole  # noqa: F401 (import check)
+        from resolvekit._core.model import ConstraintRole  # noqa: F401 (import check)
 
 
 class TestConstraintOutcomeRole:
     def _make_outcome(self, **kwargs):
-        from resolvekit.core.model.candidate import ConstraintOutcome
+        from resolvekit._core.model.candidate import ConstraintOutcome
 
         return ConstraintOutcome(constraint_name="test_constraint", **kwargs)
 
@@ -46,7 +46,7 @@ class TestConstraintOutcomeRole:
         assert outcome.role is None
 
     def test_role_accepts_constraint_role(self):
-        from resolvekit.core.model.candidate import ConstraintOutcome, ConstraintRole
+        from resolvekit._core.model.candidate import ConstraintOutcome, ConstraintRole
 
         outcome = ConstraintOutcome(
             constraint_name="org_parent_constraint",
@@ -55,7 +55,7 @@ class TestConstraintOutcomeRole:
         assert outcome.role is ConstraintRole.PARENT_SCOPE
 
     def test_role_accepts_country_scope(self):
-        from resolvekit.core.model.candidate import ConstraintOutcome, ConstraintRole
+        from resolvekit._core.model.candidate import ConstraintOutcome, ConstraintRole
 
         outcome = ConstraintOutcome(
             constraint_name="org_country_relevance",
@@ -69,7 +69,7 @@ class TestConstraintOutcomeRole:
             outcome.role = "mutated"  # type: ignore[assignment]
 
     def test_existing_fields_unchanged(self):
-        from resolvekit.core.model.candidate import ConstraintOutcome, Severity
+        from resolvekit._core.model.candidate import ConstraintOutcome, Severity
 
         outcome = ConstraintOutcome(
             constraint_name="some_constraint",
@@ -86,7 +86,7 @@ class TestConstraintOutcomeRole:
 
 class TestCandidateEvidenceMatchTier:
     def _make_evidence(self, **kwargs):
-        from resolvekit.core.model.candidate import CandidateEvidence
+        from resolvekit._core.model.candidate import CandidateEvidence
 
         return CandidateEvidence(entity_id="country/USA", source_name="fts", **kwargs)
 
@@ -95,13 +95,13 @@ class TestCandidateEvidenceMatchTier:
             self._make_evidence()
 
     def test_match_tier_accepts_match_tier(self):
-        from resolvekit.core.model.result import MatchTier
+        from resolvekit._core.model.result import MatchTier
 
         ev = self._make_evidence(match_tier=MatchTier.EXACT_NAME)
         assert ev.match_tier is MatchTier.EXACT_NAME
 
     def test_match_tier_accepts_fuzzy(self):
-        from resolvekit.core.model.result import MatchTier
+        from resolvekit._core.model.result import MatchTier
 
         ev = self._make_evidence(match_tier=MatchTier.FUZZY)
         assert ev.match_tier == "fuzzy"

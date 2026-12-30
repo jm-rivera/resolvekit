@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, cast
 
-from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.api.query.match_policy import MinTier, TypePreference
+from resolvekit._core.api.output_spec import UNSET
+from resolvekit._core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.evals._inputs.resolution import (
     Ambiguous,
     Blocked,

@@ -102,7 +102,7 @@ _CONTINENTS_DIR = (
 def continents_resolver():
     if not (_CONTINENTS_DIR / "entities.sqlite").exists():
         pytest.skip("geo.continents datapack not built yet")
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     r = Resolver.from_datapacks(datapack_paths=[_CONTINENTS_DIR])
     yield r

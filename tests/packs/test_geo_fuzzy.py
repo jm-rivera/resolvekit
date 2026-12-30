@@ -3,16 +3,16 @@
 
 class TestGeoFuzzySource:
     def test_source_properties(self):
-        from resolvekit.extensions import SourcePhase
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._core.engine.interfaces import SourcePhase
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         source = GeoFuzzySource()
         assert source.name == "geo_fuzzy"
         assert source.phase is SourcePhase.RERANK
 
     def test_reranks_candidates_with_fuzzy_scores(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -24,8 +24,8 @@ class TestGeoFuzzySource:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -93,15 +93,15 @@ class TestGeoFuzzySource:
         assert evidence[0].raw_score > 0
 
     def test_returns_empty_without_existing_candidates(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -137,8 +137,8 @@ class TestGeoFuzzySource:
         assert len(evidence) == 0
 
     def test_fuzzy_score_higher_for_closer_match(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -150,8 +150,8 @@ class TestGeoFuzzySource:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -241,8 +241,8 @@ class TestGeoFuzzySource:
         assert usa_score > gbr_score
 
     def test_scores_against_all_name_variants(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -255,8 +255,8 @@ class TestGeoFuzzySource:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -337,8 +337,8 @@ class TestGeoFuzzySource:
     def test_identical_name_wins_over_names_with_the_same_words(self):
         from unittest.mock import Mock
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             EntityRecord,
             GenerationContext,
             NameRecord,
@@ -346,7 +346,7 @@ class TestGeoFuzzySource:
             Query,
             ResolutionContext,
         )
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         entity = EntityRecord(
             entity_id="country/COD",

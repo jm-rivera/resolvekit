@@ -7,14 +7,14 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver, ResolverSpec
+from resolvekit._core import overlay_loader
+from resolvekit._core.errors import UnknownOutputError
+from resolvekit._shared import BaseDataPackBuilder
 from resolvekit.capabilities import (
     ExactMatching,
     FuzzyMatching,
 )
-from resolvekit.core import overlay_loader
-from resolvekit.core.errors import UnknownOutputError
 from resolvekit.errors import ResolvekitWarning
-from resolvekit.shared import BaseDataPackBuilder
 from resolvekit.specs import Datapacks, Modules, Overlay, RecordSource
 
 

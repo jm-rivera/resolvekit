@@ -32,7 +32,7 @@ from benchmarks.core.kernel import Query
 from resolvekit.calibration.adapters._cldr_source import CLDR_URL, CLDR_VERSION
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 logger = logging.getLogger(__name__)
 

@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit._core.store.sqlite_helpers import ensure_sqlite_schema
 from resolvekit.builder.models import EntityFilter, ModuleRecipe
 from resolvekit.builder.module_catalog import module_entry, module_recipe
 from resolvekit.builder.pipeline.packaging import (
     export_domain_datapack,
     validate_packaged_artifacts,
 )
-from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema
 
 
 def _minimal_source_db(tmp_path: Path) -> Path:

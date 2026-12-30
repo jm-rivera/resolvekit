@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.api.bulk.rows import _typed_key
+from resolvekit._core.api.bulk.rows import _typed_key
 
 
 @pytest.fixture(scope="module")

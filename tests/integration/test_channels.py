@@ -9,11 +9,11 @@ import pytest
 
 import resolvekit
 from resolvekit import Resolver
+from resolvekit._core.api.loading.module_catalog import ON_REQUEST_MODULE_IDS
+from resolvekit._core.errors import UnknownCodeSystemError
+from resolvekit._core.linking.record_links import shared_code_owners
+from resolvekit._core.model import ResolutionStatus
 from resolvekit.builder.oecd_dac import load_workbook_channels
-from resolvekit.core.api.loading.module_catalog import ON_REQUEST_MODULE_IDS
-from resolvekit.core.errors import UnknownCodeSystemError
-from resolvekit.core.linking.record_links import shared_code_owners
-from resolvekit.core.model import ResolutionStatus
 
 PACK = Path(resolvekit.__file__).parent / "_data" / "org" / "channels"
 WORKBOOK = {row["code"]: row for row in load_workbook_channels()}

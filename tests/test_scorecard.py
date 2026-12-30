@@ -6,7 +6,7 @@ import re
 import pytest
 from pydantic import ValidationError
 
-from resolvekit.core.explain import (
+from resolvekit._core.explain import (
     CandidateScorecard,
     ConstraintSummary,
     JSONRenderer,
@@ -20,8 +20,8 @@ from resolvekit.core.explain import (
     Verbosity,
     get_renderer,
 )
-from resolvekit.core.explain.events import EventType, TraceEvent
-from resolvekit.core.model import (
+from resolvekit._core.explain.events import EventType, TraceEvent
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     CandidateEvidenceSummary,

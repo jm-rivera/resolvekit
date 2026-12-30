@@ -8,15 +8,15 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api._pivot import apply_to_pivot
-from resolvekit.core.api.output_spec import compile_output_spec
-from resolvekit.core.model import (
+from resolvekit._core.api._pivot import apply_to_pivot
+from resolvekit._core.api.output_spec import compile_output_spec
+from resolvekit._core.model import (
     EntityRecord,
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.parse.engine import coerce_to_str_list
-from resolvekit.core.parse.result import ParsedEntity
+from resolvekit._core.parse.engine import coerce_to_str_list
+from resolvekit._core.parse.result import ParsedEntity
 
 
 @dataclass
@@ -86,7 +86,7 @@ def _make_entity(
     canonical_name: str = "United States",
     iso3: str = "USA",
 ) -> EntityRecord:
-    from resolvekit.core.model.entity import CodeRecord
+    from resolvekit._core.model.entity import CodeRecord
 
     return EntityRecord(
         entity_id=entity_id,

@@ -16,21 +16,21 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
-from resolvekit.core.errors import ResolverError
+from resolvekit._core.api.output_spec import UNSET
+from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit._core.errors import ResolverError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from resolvekit.core.api.policies import (
+    from resolvekit._core.api.policies import (
         OnAmbiguous,
         OnError,
         OnNoMatch,
         OnNoValue,
     )
-    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.model import ResolutionContext
 
 _REGISTERED: bool = False
 
@@ -158,20 +158,20 @@ def register() -> None:
                 Polars ``Expr`` of pivot values.
             """
             from resolvekit._convenience import _get_default
-            from resolvekit.core.api.bulk.native import (
+            from resolvekit._core.api.bulk.native import (
                 _is_per_row_value,
                 _RowValues,
                 _to_plain_list,
             )
-            from resolvekit.core.api.bulk.rows import check_bulk_context
-            from resolvekit.core.api.output_spec import list_output_error
-            from resolvekit.core.api.policies import check_row_policies
-            from resolvekit.core.api.query.match_policy import (
+            from resolvekit._core.api.bulk.rows import check_bulk_context
+            from resolvekit._core.api.output_spec import list_output_error
+            from resolvekit._core.api.policies import check_row_policies
+            from resolvekit._core.api.query.match_policy import (
                 CallSite,
                 match_policy_options,
                 warnings_at,
             )
-            from resolvekit.core.catalogue.options import check_timeout
+            from resolvekit._core.catalogue.options import check_timeout
 
             # Raise configuration errors directly, before Polars can wrap them.
             check_row_policies(

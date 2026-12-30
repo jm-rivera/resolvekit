@@ -2,19 +2,19 @@
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.api import Resolver
+from resolvekit._core.engine import CandidateSource
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     CandidateEvidence,
     EntityRecord,
     GenerationContext,
     MatchTier,
 )
-from resolvekit.core.model.entity import CodeRecord
-from resolvekit.core.model.inspection import InspectionReport, InspectMatch
-from resolvekit.core.util import TextNormalizer
+from resolvekit._core.model.entity import CodeRecord
+from resolvekit._core.model.inspection import InspectionReport, InspectMatch
+from resolvekit._core.util import TextNormalizer
 from tests.conftest import MockEntityStore, single_pack_runner
 
 

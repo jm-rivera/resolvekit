@@ -1,7 +1,7 @@
 """Regenerate the bundled module manifest from the on-disk datapacks.
 
 The aggregate manifest at ``src/resolvekit/_data/manifest.json`` is the
-authoritative, wheel-shipped index that ``resolvekit.core.module_registry``
+authoritative, wheel-shipped index that ``resolvekit._core.module_registry``
 loads and that ``scripts.release.verify_bundled_data`` checks SQLite checksums
 against. A rebuild changes every pack's SQLite content, so the manifest's
 ``checksums.sqlite`` and ``size_mb`` go stale. This script rebuilds the manifest
@@ -47,13 +47,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.datapack import DataPackMetadata
 from resolvekit.builder.datapack_layout import module_pack_dir
 from resolvekit.builder.module_catalog import (
     DistributionStrategy,
     catalog_entries,
 )
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.datapack import DataPackMetadata
 from scripts.release._common import PROJECT_ROOT
 
 logger = logging.getLogger(__name__)

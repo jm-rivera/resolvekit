@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
 
 def test_sqlite_tuning_default_values() -> None:

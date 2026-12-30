@@ -14,10 +14,10 @@ from typing import Any
 
 import pandas as pd
 
-from resolvekit.core.api.cache import CacheInfo, _QueryCache
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.engine.interfaces import PipelineResult
-from resolvekit.core.model import (
+from resolvekit._core.api.cache import CacheInfo, _QueryCache
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.model import (
     EntityRecord,
     Query,
     ReasonCode,

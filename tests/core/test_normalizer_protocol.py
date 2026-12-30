@@ -1,6 +1,6 @@
 """Tests for Normalizer protocol."""
 
-from resolvekit.core.linking import Normalizer
+from resolvekit._core.linking import Normalizer
 
 
 class TestNormalizerProtocol:

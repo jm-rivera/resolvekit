@@ -18,8 +18,8 @@ from pydantic import (
 from pydantic.functional_validators import ModelWrapValidatorHandler
 from pydantic_core import to_jsonable_python
 
-from resolvekit.core.errors_base import ResolverError
-from resolvekit.core.util.saved_format import check_format_version
+from resolvekit._core.errors_base import ResolverError
+from resolvekit._core.util.saved_format import check_format_version
 from resolvekit.evals._inputs.collections import ParseExpectation, SuggestExpectation
 from resolvekit.evals._inputs.resolution import CaseId, Expectation, Resolved
 from resolvekit.evals._inputs.values import Scalar, identity, restore

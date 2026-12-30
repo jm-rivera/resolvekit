@@ -181,7 +181,7 @@ A question is an ordinary object, so a test needs no resolver:
 
 ```python
 from resolvekit.capabilities import Question
-from resolvekit.core.model import CandidateSummary, MatchTier
+from resolvekit.types import CandidateSummary, MatchTier
 
 names = ["country/COG", "country/COD"]
 found = [CandidateSummary(entity_id=i, match_tier=MatchTier.EXACT_NAME) for i in names]

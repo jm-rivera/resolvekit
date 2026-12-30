@@ -3,8 +3,8 @@
 
 class TestCountryRelevanceConstraint:
     def test_boosts_matching_country(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -15,14 +15,14 @@ class TestCountryRelevanceConstraint:
             ScoreSummary,
             Severity,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.constraints.country_relevance import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.constraints.country_relevance import (
             CountryRelevanceConstraint,
         )
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
-                from resolvekit.core.model import EntityRecord
+                from resolvekit._core.model import EntityRecord
 
                 return EntityRecord(
                     entity_id=entity_id,
@@ -103,8 +103,8 @@ class TestCountryRelevanceConstraint:
         assert de_country.severity == Severity.SOFT
 
     def test_alpha3_hint_matches_alpha2_country_code(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -114,14 +114,14 @@ class TestCountryRelevanceConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.constraints.country_relevance import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.constraints.country_relevance import (
             CountryRelevanceConstraint,
         )
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
-                from resolvekit.core.model import EntityRecord
+                from resolvekit._core.model import EntityRecord
 
                 return EntityRecord(
                     entity_id=entity_id,
@@ -202,8 +202,8 @@ class TestCountryRelevanceConstraint:
         assert de_country.passed is False
 
     def test_no_filter_without_context(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -213,8 +213,8 @@ class TestCountryRelevanceConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.constraints.country_relevance import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.constraints.country_relevance import (
             CountryRelevanceConstraint,
         )
 

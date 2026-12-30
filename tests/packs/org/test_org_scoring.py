@@ -5,8 +5,8 @@ import pytest
 
 class TestOrgScorer:
     def test_wrong_feature_type_raises(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.org.scoring import OrgScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.org.scoring import OrgScorer
 
         scorer = OrgScorer()
 

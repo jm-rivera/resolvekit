@@ -9,6 +9,8 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import ResolutionContext, Resolver, ResolverSpec
+from resolvekit._core.catalogue import bundle
+from resolvekit._core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.capabilities import (
     DefaultMatching,
     ExactMatching,
@@ -16,8 +18,6 @@ from resolvekit.capabilities import (
     FuzzyMatching,
     PreferTypes,
 )
-from resolvekit.core.catalogue import bundle
-from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.errors import BundleError
 from resolvekit.evals import (
     Blocked,

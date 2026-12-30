@@ -14,8 +14,8 @@ from resolvekit.calibration.adapters._cldr_source import (
 )
 
 if TYPE_CHECKING:
+    from resolvekit._core.store import EntityStore
     from resolvekit.calibration.dataset import LabeledExample
-    from resolvekit.core.store import EntityStore
 
 # Tests patch ``adapters.cldr._download``, so calls go through this name.
 _download = download_cldr_zip

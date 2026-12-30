@@ -92,7 +92,7 @@ build-backend = "uv_build"
 #    every build and not read at runtime.
 # 2. Remote-distribution module assets — the sqlite + symspell.dict for the
 #    admin1..5 and cities geo tiers. These ship from the GitHub Release and
-#    are fetched on first use by ``resolvekit.core.remote``; the wheel only
+#    are fetched on first use by ``resolvekit._core.remote``; the wheel only
 #    carries each remote module's ``metadata.json`` so the client knows what
 #    to download. Local copies (when produced by a build) are also kept out
 #    by .gitignore.
@@ -262,9 +262,9 @@ include = [
     "src/resolvekit/capabilities",
     "src/resolvekit/evals",
     "src/resolvekit/specs.py",
-    "src/resolvekit/core",
-    "src/resolvekit/packs",
-    "src/resolvekit/shared",
+    "src/resolvekit/_core",
+    "src/resolvekit/_packs",
+    "src/resolvekit/_shared",
     "scripts",
     "tests/typing",
 ]

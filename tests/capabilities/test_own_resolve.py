@@ -17,6 +17,21 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import Resolver
+from resolvekit._core.errors import (
+    AmbiguousResolutionError,
+    ResolutionError,
+    UnknownCodeSystemError,
+    UnknownDomainError,
+)
+from resolvekit._core.errors_base import FingerprintError
+from resolvekit._core.model import (
+    MatchTier,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionStatus,
+)
+from resolvekit._core.model.bulk_result import BulkResult
+from resolvekit._core.model.capability_answers import Answer, RowAnswers
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -29,21 +44,6 @@ from resolvekit.capabilities import (
     Question,
     Reject,
 )
-from resolvekit.core.errors import (
-    AmbiguousResolutionError,
-    ResolutionError,
-    UnknownCodeSystemError,
-    UnknownDomainError,
-)
-from resolvekit.core.errors_base import FingerprintError
-from resolvekit.core.model import (
-    MatchTier,
-    ReasonCode,
-    ResolutionContext,
-    ResolutionStatus,
-)
-from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.capability_answers import Answer, RowAnswers
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Inexact, fixed, near
 

@@ -41,7 +41,7 @@ Existing code does not meet all of these. New code should.
 - Add an extension point only for a specific use case.
 - Avoid registration calls, `hasattr` checks, and logic that depends on parts of a string name.
 - Fix the cause of a bug, including when that means changing the design.
-- Look in `core/util/` and `shared/` before writing a helper.
+- Look in `_core/util/` and `_shared/` before writing a helper.
 
 ## Code style
 
@@ -67,15 +67,15 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 | --- | --- | --- |
 | `__init__.py`, `_convenience.py`, dataframe accessors | module-level functions over the default resolver | decide a match |
 | `evals/` | labelled cases, reports and release checks | be imported by the rest of the package |
-| `core/api/` | `Resolver`, opening data, bulk, review and output | hold the rules of one domain |
+| `_core/api/` | `Resolver`, opening data, bulk, review and output | hold the rules of one domain |
 | `capabilities/` | matching declarations and their compiled plan | open data |
-| `packs/` | the rules for one domain (`geo`, `org`, `custom`) | import another pack or `core/api/` |
-| `shared/` | stages and builders used by several packs | import a pack |
-| `core/engine/` | the pipeline, merging across domains and the decision | import a pack or `core/api/` |
-| `core/groups/` | country groups as their publishers define them | import a pack or `core/api/` |
-| `core/store/` | reading entities from SQLite | score or decide |
-| `core/model/` | results, entities, evidence and the cells of review files | query a store |
-| `calibration/` | fitting and applying the curves behind scores | import `core/api/` |
+| `_packs/` | the rules for one domain (`geo`, `org`, `custom`) | import another pack or `_core/api/` |
+| `_shared/` | stages and builders used by several packs | import a pack |
+| `_core/engine/` | the pipeline, merging across domains and the decision | import a pack or `_core/api/` |
+| `_core/groups/` | country groups as their publishers define them | import a pack or `_core/api/` |
+| `_core/store/` | reading entities from SQLite | score or decide |
+| `_core/model/` | results, entities, evidence and the cells of review files | query a store |
+| `calibration/` | fitting and applying the curves behind scores | import `_core/api/` |
 | `builder/` | tools that build the data packs | be imported by any other part |
 
 ## Data
@@ -120,5 +120,7 @@ A pull request needs:
 - for a matching change, the number of names gained and lost, with examples
 
 ## Changing the public API
+
+[docs/reference/stability.md](docs/reference/stability.md) lists the public modules. Users import from those, so export there the class of each value that a public call returns or takes.
 
 Before 1.0, public names can be removed or renamed without a deprecation period. Add a changelog entry and an error that names the replacement. Before adding a public name, check that no existing one covers the need.

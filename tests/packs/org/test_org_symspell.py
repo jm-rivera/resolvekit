@@ -7,23 +7,23 @@ import pytest
 
 class TestOrgSymSpellSource:
     def test_source_properties(self):
-        from resolvekit.packs.org.sources.symspell import OrgSymSpellSource
+        from resolvekit._packs.org.sources.symspell import OrgSymSpellSource
 
         source = OrgSymSpellSource(dictionary_path=None)
         assert source.name == "org_symspell"
 
     def test_corrects_typo_in_org_name(self, tmp_path):
         pytest.importorskip("symspellpy")
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             EntityRecord,
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.symspell import OrgSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.symspell import OrgSymSpellSource
 
         dict_path = tmp_path / "org_dict.txt"
         dict_path.write_text("world bank\nword bank\neuropean union\n")
@@ -82,15 +82,15 @@ class TestOrgSymSpellSource:
 
     def test_no_symspell_returns_empty(self):
         """Without a dictionary path the source returns nothing."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.symspell import OrgSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.symspell import OrgSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):

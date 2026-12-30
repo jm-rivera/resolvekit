@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.model import ReasonCode, ResolutionStatus
 
 
 @pytest.mark.parametrize(
@@ -51,7 +51,7 @@ def test_pandas_bulk_preserves_shape_and_decisions(values, dtype, from_system, i
 def test_accessor_keeps_its_resolver_open_during_a_batch(library, monkeypatch):
     import importlib
 
-    from resolvekit.core.api import bulk
+    from resolvekit._core.api import bulk
 
     frame = pytest.importorskip(library)
     importlib.import_module(f"resolvekit._{library}_integration").register()

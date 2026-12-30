@@ -8,9 +8,8 @@ from dataclasses import replace
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.capabilities import ExactMatching
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     EntityRecord,
     GenerationContext,
     MatchTier,
@@ -19,10 +18,11 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
-from resolvekit.packs.geo.sources.folded_name import GeoFoldedNameSource
-from resolvekit.packs.geo.sources.optional_phrase import GeoOptionalPhraseSource
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
+from resolvekit._packs.geo.sources.folded_name import GeoFoldedNameSource
+from resolvekit._packs.geo.sources.optional_phrase import GeoOptionalPhraseSource
+from resolvekit.capabilities import ExactMatching
 
 
 def _make_entity(

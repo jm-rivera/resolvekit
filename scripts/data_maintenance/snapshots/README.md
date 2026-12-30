@@ -128,7 +128,7 @@ release using the retention check before publishing.
 
 ## Name collisions
 
-The wheel includes `packs/geo/data/name_redirects.json`. Its 947 pairs are
+The wheel includes `_packs/geo/data/name_redirects.json`. Its 947 pairs are
 verified Wikidata redirects (owl:sameAs) whose current destination
 already owns the same normalized name. They include the historical ID
 Q12712755 for Yoko, now Q2600586. If both match a query, exact name search prefers the active destination
@@ -173,7 +173,7 @@ python -m scripts.release.sync_manifest
 ## Organization records
 
 `scripts.build.build_organizations` applies the OECD lists, `oecd_curation.yaml`,
-`institutions.yaml` and `core/linking/data/retired_ids.json` to the packaged
+`institutions.yaml` and `_core/linking/data/retired_ids.json` to the packaged
 organizations and regions. The sources are in the comments of the YAML files. It
 writes only the packs whose rows change, and a second run changes nothing.
 
@@ -249,7 +249,7 @@ statements are CC0. See the package notice for Data Commons attribution.
 `build_optional_phrases.py` finds before country names in `geo.countries`, such
 as "republic of", with a reason for each rejection. Claude decided them on
 23 December 2026 and no person has checked them yet. The script writes
-`src/resolvekit/packs/geo/data/optional_phrases.json`.
+`src/resolvekit/_packs/geo/data/optional_phrases.json`.
 
 ## Spelling exclusions
 

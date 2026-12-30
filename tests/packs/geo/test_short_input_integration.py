@@ -7,7 +7,7 @@ through any source.
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ResolutionContext
+from resolvekit._core.model import ResolutionContext
 
 
 @pytest.fixture(scope="module")

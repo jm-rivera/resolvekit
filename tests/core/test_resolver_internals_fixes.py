@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.api.query.context import _normalize_domain
-from resolvekit.core.errors import UnknownCodeSystemError, UnknownOutputError
-from resolvekit.core.model import ResolutionContext, ResolutionStatus
+from resolvekit._core.api import Resolver
+from resolvekit._core.api.query.context import _normalize_domain
+from resolvekit._core.errors import UnknownCodeSystemError, UnknownOutputError
+from resolvekit._core.model import ResolutionContext, ResolutionStatus
 
 
 class TestFromSystemValidation:
@@ -52,7 +52,7 @@ class TestCodeLookupExplainability:
         assert result.query_text == "US"
 
     def test_code_lookup_result_explain_does_not_raise(self, geo_test_datapack):
-        from resolvekit.core.explain.scorecard import Scorecard
+        from resolvekit._core.explain.scorecard import Scorecard
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
@@ -76,7 +76,7 @@ class TestExplainPreservesOptions:
     """result.explain() reproduces the original context and domain."""
 
     def test_explain_with_context_does_not_raise(self, geo_test_datapack):
-        from resolvekit.core.explain.scorecard import Scorecard
+        from resolvekit._core.explain.scorecard import Scorecard
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         ctx = ResolutionContext()

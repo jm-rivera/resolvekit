@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
-from resolvekit.core.parse.result import DroppedSpan, ParsedEntity, ParseResult
+from resolvekit._core.model.result import ResolutionResult, ResolutionStatus
+from resolvekit._core.parse.result import DroppedSpan, ParsedEntity, ParseResult
 
 
 def _nil_resolution() -> ResolutionResult:
@@ -324,7 +324,7 @@ class TestCollectionProtocol:
         assert self.result[:] == [self.e1, self.e2]
 
     def test_import_from_barrel(self):
-        from resolvekit.core.parse import DroppedSpan, ParsedEntity, ParseResult
+        from resolvekit._core.parse import DroppedSpan, ParsedEntity, ParseResult
 
         assert ParsedEntity is not None
         assert ParseResult is not None

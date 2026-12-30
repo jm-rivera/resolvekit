@@ -17,7 +17,7 @@ def test_bundle_replay_does_not_consult_installed_manifest(tmp_path, monkeypatch
         raise AssertionError("bundle replay must use only verified local metadata")
 
     monkeypatch.setattr(
-        "resolvekit.core.module_registry.get_canonical_manifest_paths", fail_discovery
+        "resolvekit._core.module_registry.get_canonical_manifest_paths", fail_discovery
     )
     with Resolver.from_bundle(bundle) as replay:
         assert replay.fingerprint() == expected

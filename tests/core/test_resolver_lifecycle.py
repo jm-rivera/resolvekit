@@ -2,11 +2,11 @@
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import ResolutionStatus
-from resolvekit.core.util import TextNormalizer
+from resolvekit._core.api import Resolver
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import ResolutionStatus
+from resolvekit._core.util import TextNormalizer
 from resolvekit.errors import ResolverClosedError
 from tests.conftest import MockEntityStore, single_pack_runner
 

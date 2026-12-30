@@ -1,7 +1,7 @@
 """Regression tests for name retrieval and the ranked resolution paths."""
 
 from resolvekit import Resolver
-from resolvekit.core.model import MatchClass
+from resolvekit._core.model import MatchClass
 from resolvekit.specs import Column
 
 
@@ -130,8 +130,8 @@ def test_scoped_snap_does_not_replace_shared_fuzzy_name_pool():
 
 
 def test_scoped_overlay_prefix_uses_first_visible_type():
-    from resolvekit.core.linking import BaseNormalizer
-    from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+    from resolvekit._core.linking import BaseNormalizer
+    from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
 
     with (
         Resolver.from_records(
@@ -182,8 +182,8 @@ def test_legacy_and_new_fts_name_scores_are_independent_of_identifier_matches(tm
     import sqlite3
     from contextlib import closing
 
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
-    from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
 
     def scores(*, legacy):
         path = tmp_path / ("legacy.sqlite" if legacy else "new.sqlite")
@@ -235,11 +235,11 @@ def test_leading_name_prefix_enters_pool_before_better_bm25_token_hits():
 
 
 def test_snap_keeps_pack_qualification_from_resolved_labels():
-    from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.core.model import EntityRecord, NameRecord
-    from resolvekit.core.store import EntityStore
-    from resolvekit.packs.geo.pack import GeoPack
-    from resolvekit.packs.org.pack import OrgPack
+    from resolvekit._core.engine.multi_runner import MultiPackRunner
+    from resolvekit._core.model import EntityRecord, NameRecord
+    from resolvekit._core.store import EntityStore
+    from resolvekit._packs.geo.pack import GeoPack
+    from resolvekit._packs.org.pack import OrgPack
 
     class SingleRecordStore(EntityStore):
         def __init__(self, value: str, kind: str) -> None:
@@ -304,8 +304,8 @@ def test_snap_keeps_pack_qualification_from_resolved_labels():
 
 
 def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():
-    from resolvekit.core.linking import BaseNormalizer
-    from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+    from resolvekit._core.linking import BaseNormalizer
+    from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
 
     with (
         Resolver.from_records(

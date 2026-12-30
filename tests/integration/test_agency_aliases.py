@@ -21,7 +21,7 @@ def test_agency_abbreviation_must_match_country_or_parent() -> None:
 
 
 def test_explicit_overlay_aliases_are_not_scoped_as_agency_codes() -> None:
-    from resolvekit.core.model import MatchTier
+    from resolvekit._core.model import MatchTier
 
     with (
         Resolver.from_modules(module_ids=["org.governments"]) as base,

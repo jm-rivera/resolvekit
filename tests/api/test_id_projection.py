@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from resolvekit import ResolutionContext, Resolver
-from resolvekit.core.api import cache
+from resolvekit._core.api import cache
 
 
 def test_id_is_projected_before_materializing_public_candidates():

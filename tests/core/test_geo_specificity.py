@@ -1,6 +1,6 @@
 """Tests for geo candidate re-ordering (specificity ranking)."""
 
-from resolvekit.packs.geo._specificity import (
+from resolvekit._packs.geo._specificity import (
     _GEO_SPECIFICITY,
     geo_candidate_ordering_key,
 )
@@ -40,7 +40,7 @@ class TestGeoSpecificityRanks:
 
 class TestOrgPackReturnsNoneOrdering:
     def test_org_pack_returns_none_ordering(self):
-        from resolvekit.packs.org.pack import OrgPack
+        from resolvekit._packs.org.pack import OrgPack
 
         pack = OrgPack()
         assert pack.candidate_ordering_key("org.ngo") is None
@@ -52,9 +52,9 @@ class TestRunnerReordering:
     """Integration tests for the sort inside ResultEnricher._enrich_result_candidates."""
 
     def _make_runner(self, entities_by_id: dict, ordering_key=None):
-        from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-        from resolvekit.core.engine.runner import PipelineRunner
-        from resolvekit.core.explain import NullTraceSink
+        from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+        from resolvekit._core.engine.runner import PipelineRunner
+        from resolvekit._core.explain import NullTraceSink
         from tests.conftest import MockEntityStore
 
         store = MockEntityStore(entities=entities_by_id)
@@ -68,12 +68,12 @@ class TestRunnerReordering:
         )
 
     def _make_summary(self, entity_id: str, score: float):
-        from resolvekit.core.model.result import CandidateSummary
+        from resolvekit._core.model.result import CandidateSummary
 
         return CandidateSummary(entity_id=entity_id, score=score)
 
     def _make_result(self, candidates):
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             ReasonCode,
             ResolutionResult,
             ResolutionStatus,
@@ -87,7 +87,7 @@ class TestRunnerReordering:
 
     def test_runner_reorders_when_mixed_types_present(self):
         """Country precedes region when score is tied."""
-        from resolvekit.core.model import EntityRecord
+        from resolvekit._core.model import EntityRecord
 
         entities = {
             "region/A": EntityRecord(
@@ -117,7 +117,7 @@ class TestRunnerReordering:
 
     def test_runner_no_reorder_when_only_specific(self):
         """No reorder when all candidates are specific types (rank <= 1)."""
-        from resolvekit.core.model import EntityRecord
+        from resolvekit._core.model import EntityRecord
 
         entities = {
             "country/A": EntityRecord(
@@ -147,7 +147,7 @@ class TestRunnerReordering:
 
     def test_runner_no_reorder_when_only_aggregating(self):
         """No reorder when all candidates are aggregating types only."""
-        from resolvekit.core.model import EntityRecord
+        from resolvekit._core.model import EntityRecord
 
         entities = {
             "region/A": EntityRecord(
@@ -177,7 +177,7 @@ class TestRunnerReordering:
 
     def test_runner_no_reorder_when_no_ordering_key(self):
         """When no candidate_ordering_key is set, order is unchanged."""
-        from resolvekit.core.model import EntityRecord
+        from resolvekit._core.model import EntityRecord
 
         entities = {
             "region/A": EntityRecord(
@@ -208,7 +208,7 @@ class TestRunnerReordering:
     def test_runner_reorders_preserves_score_order_across_buckets(self):
         """Score difference dominates: higher-score region stays above
         lower-score country; lowest-score entity is always last."""
-        from resolvekit.core.model import EntityRecord
+        from resolvekit._core.model import EntityRecord
 
         entities = {
             "region/X": EntityRecord(

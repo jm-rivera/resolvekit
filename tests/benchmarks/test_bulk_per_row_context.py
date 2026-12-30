@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ResolutionContext, ResolutionResult, ResolutionStatus
+from resolvekit._core.model import ResolutionContext, ResolutionResult, ResolutionStatus
 
 
 @pytest.fixture

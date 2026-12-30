@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING, Any
 
 from benchmarks.core.kernel import Query
 from resolvekit.calibration.adapters.synthetic import synthetic_generate_geo_pairs
-from resolvekit.core.model import EntityRecord
+from resolvekit._core.model import EntityRecord
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 logger = logging.getLogger(__name__)
 

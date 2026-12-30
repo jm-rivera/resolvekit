@@ -10,8 +10,8 @@ import re
 
 import pytest
 
-from resolvekit.core.model.bulk_result import BulkResult, ResolutionSummary
-from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
+from resolvekit._core.model.bulk_result import BulkResult, ResolutionSummary
+from resolvekit._core.model.result import ResolutionResult, ResolutionStatus
 
 
 def _resolved_result(*, query_text: str = "United States") -> ResolutionResult:

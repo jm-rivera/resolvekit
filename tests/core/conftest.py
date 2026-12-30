@@ -12,7 +12,7 @@ from collections.abc import Generator
 
 import pytest
 
-from resolvekit.core.module_registry import _reset_manifest_cache
+from resolvekit._core.module_registry import _reset_manifest_cache
 
 
 @pytest.fixture(autouse=True)
@@ -30,11 +30,11 @@ def empty_manifest(
         _reset_manifest_cache()
     else:
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._iter_manifest_modules",
+            "resolvekit._core.module_registry._iter_manifest_modules",
             lambda: iter(()),
         )
         monkeypatch.setattr(
-            "resolvekit.core.module_registry.iter_manifest_entries",
+            "resolvekit._core.module_registry.iter_manifest_entries",
             lambda: iter(()),
         )
     yield

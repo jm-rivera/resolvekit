@@ -95,7 +95,7 @@ def test_db(tmp_path):
 
 class TestSQLiteEntityStore:
     def test_get_entity(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(test_db)
         entity = store.get_entity("country/USA")
@@ -106,7 +106,7 @@ class TestSQLiteEntityStore:
         assert entity.canonical_name == "United States of America"
 
     def test_get_entity_not_found(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(test_db)
         entity = store.get_entity("country/NONEXISTENT")
@@ -114,7 +114,7 @@ class TestSQLiteEntityStore:
         assert entity is None
 
     def test_lookup_code(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(test_db)
 
@@ -128,7 +128,7 @@ class TestSQLiteEntityStore:
         assert ids == []
 
     def test_lookup_name_exact(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(test_db)
 
@@ -142,7 +142,7 @@ class TestSQLiteEntityStore:
         assert ids == []  # USA is an alias, not canonical
 
     def test_search_fulltext(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(test_db)
 
@@ -151,7 +151,7 @@ class TestSQLiteEntityStore:
         assert results[0][0] == "country/USA"  # entity_id
 
     def test_bulk_get_entities(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(test_db)
 
@@ -162,7 +162,7 @@ class TestSQLiteEntityStore:
     def test_get_entity_loads_attrs_json(self, test_db):
         import json
 
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         conn = sqlite3.connect(test_db)
         attrs = {"country_code": "DE", "population": 83000000, "is_eu_member": True}
@@ -191,7 +191,7 @@ class TestSQLiteEntityStore:
         assert entity.attributes["is_eu_member"] is True
 
     def test_get_entity_handles_null_attrs_json(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         # USA entity already has NULL attrs_json from fixture
         store = SQLiteEntityStore(test_db)
@@ -201,7 +201,7 @@ class TestSQLiteEntityStore:
         assert entity.attributes == {}
 
     def test_get_entity_handles_invalid_attrs_json(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         conn = sqlite3.connect(test_db)
         conn.execute(
@@ -227,26 +227,26 @@ class TestSQLiteEntityStore:
         assert entity.attributes == {}
 
     def test_pool_size_zero_raises(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteTuning
+        from resolvekit._core.store.sqlite import SQLiteTuning
 
         with pytest.raises(ValueError, match="pool_size must be >= 1"):
             SQLiteTuning(pool_size=0)
 
     def test_pool_size_negative_raises(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteTuning
+        from resolvekit._core.store.sqlite import SQLiteTuning
 
         with pytest.raises(ValueError, match="pool_size must be >= 1"):
             SQLiteTuning(pool_size=-1)
 
     def test_pool_size_valid(self, test_db):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+        from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
         store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
         entity = store.get_entity("country/USA")
         assert entity is not None
 
     def test_read_only_datapack_opens_without_wal(self, tmp_path):
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "readonly.db"
         conn = sqlite3.connect(db_path)
@@ -302,7 +302,7 @@ class TestSQLiteEntityStore:
 
     def test_operations_after_close_raise(self, test_db):
         """Closed stores should fail fast instead of blocking."""
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(test_db)
         store.close()
@@ -314,7 +314,7 @@ class TestSQLiteEntityStore:
         """Word-reordered query should match via AND-token fallback."""
         import sqlite3
 
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "and_fallback.db"
         conn = sqlite3.connect(db_path)
@@ -370,7 +370,7 @@ class TestSQLiteEntityStore:
     def test_search_fulltext_partial_no_false_positive(self, tmp_path):
         import sqlite3
 
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "partial_match.db"
         conn = sqlite3.connect(db_path)
@@ -425,7 +425,7 @@ class TestSQLiteEntityStore:
     def test_search_fulltext_single_word_no_extra_fallback(self, tmp_path):
         import sqlite3
 
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "single_word.db"
         conn = sqlite3.connect(db_path)
@@ -480,7 +480,7 @@ class TestSQLiteEntityStore:
     def test_relation_types_returns_distinct_set(self, tmp_path):
         import sqlite3
 
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "rel_types.db"
         conn = sqlite3.connect(db_path)
@@ -538,7 +538,7 @@ class TestSQLiteEntityStore:
     def test_relation_types_returns_empty_frozenset_when_table_absent(self, tmp_path):
         import sqlite3
 
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "no_relations.db"
         conn = sqlite3.connect(db_path)
@@ -583,7 +583,7 @@ class TestSQLiteEntityStore:
 def test_configuration_failure_closes_current_and_previous_connections(
     test_db, monkeypatch
 ):
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     opened = []
 
@@ -607,7 +607,7 @@ def test_temp_cleanup_after_stream_close(test_db, monkeypatch, kind):
     from collections.abc import Generator
     from pathlib import Path
 
-    from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
+    from resolvekit._core.store.composed_sqlite import TemporarySQLiteEntityStore
 
     directory = test_db.parent / "temporary"
     directory.mkdir()
@@ -648,7 +648,7 @@ def test_pool_closes_idle_and_late_returns_once(test_db, return_first):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+    from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
     store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
     acquired, resume = Event(), Event()
@@ -679,7 +679,7 @@ def test_closing_wakes_blocked_reader_without_waiting_for_lease(test_db, monkeyp
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+    from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
     store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
     blocked = Event()
@@ -703,7 +703,7 @@ def test_pool_hands_out_the_connection_returned_last(test_db):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+    from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
     threads = 3
     store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=threads))
@@ -738,7 +738,7 @@ def test_abandoned_temporary_store_removes_database(test_db):
     import gc
     import weakref
 
-    from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
+    from resolvekit._core.store.composed_sqlite import TemporarySQLiteEntityStore
 
     directory = test_db.parent / "temporary"
     directory.mkdir()
@@ -753,8 +753,8 @@ def test_abandoned_temporary_store_removes_database(test_db):
 
 
 def test_child_does_not_touch_parent_pool_or_cleanup(test_db):
-    from resolvekit.core.store import _sqlite_pool
-    from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
+    from resolvekit._core.store import _sqlite_pool
+    from resolvekit._core.store.composed_sqlite import TemporarySQLiteEntityStore
 
     directory = test_db.parent / "temporary"
     directory.mkdir()
@@ -793,7 +793,7 @@ def test_child_does_not_touch_parent_pool_or_cleanup(test_db):
 
 
 def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     with closing(sqlite3.connect(test_db)) as conn, conn:
         conn.execute("INSERT INTO codes VALUES ('other','iso2','AA','aa')")
@@ -813,8 +813,8 @@ def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
 
 
 def test_snapshot_code_inventory_seeks_and_caches(test_db):
-    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
-    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+    from resolvekit._core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
     with closing(sqlite3.connect(test_db)) as conn:
         conn.executemany(
@@ -843,8 +843,8 @@ def test_snapshot_code_inventory_seeks_and_caches(test_db):
 
 
 def test_snapshot_code_inventory_without_leading_index(test_db):
-    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     with closing(sqlite3.connect(test_db)) as conn:
         conn.execute("DROP INDEX idx_codes_lookup")
@@ -857,7 +857,7 @@ def test_snapshot_code_inventory_without_leading_index(test_db):
 
 
 def test_writable_code_inventory_reflects_new_rows(test_db):
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     store = SQLiteEntityStore(test_db)
     try:
@@ -873,7 +873,7 @@ def test_writable_code_inventory_reflects_new_rows(test_db):
 
 
 def test_bounded_name_count_stops_without_reading_all_names(test_db):
-    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+    from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
     with closing(sqlite3.connect(test_db)) as conn:
         conn.executemany(
@@ -891,7 +891,7 @@ def test_bounded_name_count_stops_without_reading_all_names(test_db):
 
 
 def test_lease_attached_after_the_pool_drained_is_released_at_once(test_db):
-    from resolvekit.core.store import SQLiteEntityStore
+    from resolvekit._core.store import SQLiteEntityStore
 
     released = []
     store = SQLiteEntityStore(test_db)

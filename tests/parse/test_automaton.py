@@ -19,20 +19,20 @@ from typing import Any, cast
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.parse.automaton import PackAutomaton
-from resolvekit.core.parse.offsets import normalize_aligned
-from resolvekit.core.store.interface import EntityStore
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.core.util.normalization import NormalizationProfile
-from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
-from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.parse.automaton import PackAutomaton
+from resolvekit._core.parse.offsets import normalize_aligned
+from resolvekit._core.store.interface import EntityStore
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._core.util.normalization import NormalizationProfile
+from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
+from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE
 
 
 @pytest.fixture
 def countries_automaton(countries_store: SQLiteEntityStore) -> PackAutomaton:
     """Build a SMALL geo automaton over the bundled countries data."""
-    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit._packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     return PackAutomaton(
         store=countries_store,
@@ -731,7 +731,7 @@ def test_small_gating_reduces_patterns(
     countries_store: SQLiteEntityStore,
 ) -> None:
     """SMALL build enumerates fewer (or equal) patterns than the full build."""
-    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit._packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     small_automaton = PackAutomaton(
         store=countries_store,
@@ -793,8 +793,8 @@ def test_build_or_get_automaton_caches(
     countries_store: SQLiteEntityStore,
 ) -> None:
     """build_or_get_automaton returns the same object on repeated calls."""
-    from resolvekit.core.parse.automaton import build_or_get_automaton, invalidate
-    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit._core.parse.automaton import build_or_get_automaton, invalidate
+    from resolvekit._packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     a1 = build_or_get_automaton(
         store=countries_store,
@@ -828,7 +828,7 @@ def test_build_or_get_automaton_caches(
 
 
 def test_automaton_cache_uses_effective_index_inputs(tmp_path: Path) -> None:
-    from resolvekit.core.parse.automaton import build_or_get_automaton, invalidate
+    from resolvekit._core.parse.automaton import build_or_get_automaton, invalidate
 
     class CustomProfile(NormalizationProfile):
         labels: list[str]
@@ -872,7 +872,7 @@ def test_automaton_cache_uses_effective_index_inputs(tmp_path: Path) -> None:
 
 
 def test_automaton_cache_bounds_scoped_entries_per_store(tmp_path: Path) -> None:
-    from resolvekit.core.parse.automaton import (
+    from resolvekit._core.parse.automaton import (
         _AUTOMATON_CACHE,
         _MAX_SCOPED_AUTOMATA,
         build_or_get_automaton,
@@ -937,7 +937,7 @@ class _SlottedStore:
 
 @pytest.mark.parametrize("kind", [_EqualStore, _SlottedStore])
 def test_each_custom_store_gets_its_own_automaton(kind: Callable[[str], Any]) -> None:
-    from resolvekit.core.parse.automaton import build_or_get_automaton, invalidate
+    from resolvekit._core.parse.automaton import build_or_get_automaton, invalidate
 
     def names_found(store: Any) -> list[str]:
         automaton = build_or_get_automaton(
@@ -968,8 +968,11 @@ def test_resolver_close_evicts_automaton_cache(tmp_path: Path) -> None:
     Verifies the `invalidate()` seam — the same call Resolver.close() makes —
     removes the entry and does not strong-ref the store indefinitely.
     """
-    from resolvekit.core.parse.automaton import _AUTOMATON_CACHE, build_or_get_automaton
-    from resolvekit.packs._places import _SMALL_ENTITY_TYPE_PREFIXES
+    from resolvekit._core.parse.automaton import (
+        _AUTOMATON_CACHE,
+        build_or_get_automaton,
+    )
+    from resolvekit._packs._places import _SMALL_ENTITY_TYPE_PREFIXES
 
     store = _build_synthetic_store(tmp_path)
 
@@ -985,7 +988,7 @@ def test_resolver_close_evicts_automaton_cache(tmp_path: Path) -> None:
     before_size = len(_AUTOMATON_CACHE)
     assert id(store) in _AUTOMATON_CACHE, "Cache should contain an entry for this store"
 
-    from resolvekit.core.parse.automaton import invalidate
+    from resolvekit._core.parse.automaton import invalidate
 
     invalidate(store)
     after_size = len(_AUTOMATON_CACHE)
@@ -1006,7 +1009,7 @@ def test_resolver_close_evicts_via_resolver(tmp_path: Path) -> None:
     import json
     import sqlite3
 
-    from resolvekit.core.parse.automaton import _AUTOMATON_CACHE
+    from resolvekit._core.parse.automaton import _AUTOMATON_CACHE
 
     # Build a minimal datapack.
     db_path = tmp_path / "entities.sqlite"
@@ -1054,7 +1057,7 @@ def test_resolver_close_evicts_via_resolver(tmp_path: Path) -> None:
         )
     )
 
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     # A running warm-up would own the cleanup, so close() would return first.
     resolver = Resolver.from_datapacks(datapack_paths=[tmp_path], warm=False)

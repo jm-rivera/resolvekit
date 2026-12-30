@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from resolvekit.core.api.diagnostics import _CacheNamespace, _DiagnosticsNamespace
-from resolvekit.core.api.resolver import Resolver
+from resolvekit._core.api.diagnostics import _CacheNamespace, _DiagnosticsNamespace
+from resolvekit._core.api.resolver import Resolver
 
 
 def _make_resolver(cache_size: int = 64) -> Resolver:
@@ -51,7 +51,7 @@ def test_diagnostics_cache_is_namespace() -> None:
 
 
 def test_diagnostics_cache_info_returns_cache_info() -> None:
-    from resolvekit.core.api.cache import CacheInfo
+    from resolvekit._core.api.cache import CacheInfo
 
     r = _make_resolver(cache_size=64)
     info = r.diagnostics.cache.info()
@@ -76,7 +76,7 @@ def test_diagnostics_cache_clear_noop_when_disabled() -> None:
 def test_diagnostics_inspect_delegates() -> None:
     """``resolver.diagnostics.inspect(text)`` calls ``_run_inspection``."""
     r = _make_resolver()
-    with patch("resolvekit.core.api.search.inspect._run_inspection") as mock_inspect:
+    with patch("resolvekit._core.api.search.inspect._run_inspection") as mock_inspect:
         mock_inspect.return_value = MagicMock()
         r.diagnostics.inspect("United States")
         mock_inspect.assert_called_once()

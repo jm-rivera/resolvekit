@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from resolvekit import OutputMissingError, Resolver
-from resolvekit.core.errors import UnknownOutputError
-from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
+from resolvekit._core.errors import UnknownOutputError
+from resolvekit._core.model.entity import CodeRecord, EntityRecord, NameRecord
 
 
 @pytest.fixture(scope="module")

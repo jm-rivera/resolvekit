@@ -27,6 +27,10 @@ from resolvekit import (
     UnknownCodeSystemError,
     UnknownGroupSourceError,
 )
+from resolvekit._core.api import group_columns, group_values, groups
+from resolvekit._core.groups import catalogue, lookup
+from resolvekit._core.module_registry import get_module_path
+from resolvekit._core.store import sqlite as sqlite_store
 from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
@@ -34,10 +38,6 @@ from resolvekit.capabilities import (
     Question,
     Reject,
 )
-from resolvekit.core.api import group_columns, group_values, groups
-from resolvekit.core.groups import catalogue, lookup
-from resolvekit.core.module_registry import get_module_path
-from resolvekit.core.store import sqlite as sqlite_store
 from tests.capabilities.helpers import Exact
 
 GEO = ["geo.countries", "geo.regions", "geo.continents", "geo.continental_unions"]

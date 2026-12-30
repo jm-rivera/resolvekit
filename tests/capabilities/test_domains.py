@@ -4,6 +4,8 @@ from itertools import permutations
 
 import pytest
 
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.org import OrgPack
 from resolvekit.capabilities import (
     DefaultMatching,
     ExactMatching,
@@ -13,8 +15,6 @@ from resolvekit.capabilities import (
     PreferTypes,
 )
 from resolvekit.capabilities._compiler import DomainAvailability, compile_capabilities
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.org import OrgPack
 
 _DOMAINS = {
     pack.artifact_rules.domain: DomainAvailability(
