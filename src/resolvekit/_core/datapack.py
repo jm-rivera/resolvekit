@@ -458,7 +458,8 @@ class ArtifactFile:
     path: Path
     generation: FileGeneration
     _unverifiable: bool = field(init=False, default=False, repr=False, compare=False)
-    _hashed_ctime: int | None = field(
+    # The ctime and digest of the last read.
+    _hashed: tuple[int, str] | None = field(
         init=False, default=None, repr=False, compare=False
     )
 
@@ -491,21 +492,22 @@ class ArtifactFile:
 
     def _has_known_content(self) -> bool:
         """Read a hashed file again if its ctime moved, as in ``SQLiteSnapshot``."""
-        if self._hashed_ctime is None:
+        if self._hashed is None:
             return True
+        hashed_ctime, digest = self._hashed
         ctime = self.path.stat().st_ctime_ns
-        if ctime != self._hashed_ctime:
+        if ctime != hashed_ctime:
             with self.path.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != self.digest:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                     return False
-            self._hashed_ctime = ctime
+            self._hashed = (ctime, digest)
         return True
 
     def record_digest(self, digest: str) -> None:
         """Keep a digest the loader has already verified for this generation."""
         self.assert_unchanged()
         self.digest = digest
-        self._hashed_ctime = self.path.stat().st_ctime_ns
+        self._hashed = (self.path.stat().st_ctime_ns, digest)
 
     @cached_property
     def digest(self) -> str:
@@ -520,7 +522,7 @@ class ArtifactFile:
             if file_generation(os.fstat(stream.fileno())) != opened:
                 raise ValueError(f"Datapack artifact changed: {self.path}")
         self.assert_unchanged()
-        self._hashed_ctime = ctime
+        self._hashed = (ctime, digest)
         return digest
 
 
