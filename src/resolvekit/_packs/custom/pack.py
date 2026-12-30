@@ -68,9 +68,9 @@ class GenericPack:
     Sources (in pipeline order):
     1. CustomExactCodeSource          catch-all ``lookup_code_any``; raw 1.0
     2. CustomExactNameSource          canonical raw 1.0, alias raw 0.95
-    3. CustomFTSSource                BM25 ranked FTS
-    4. CustomFoldedNameSource         the owners of a name that ``parse()`` found
-                                      without its accents; idle elsewhere
+    3. CustomFoldedNameSource         the owners of a name typed without its
+                                      accents
+    4. CustomFTSSource                BM25 ranked FTS
     5. CustomFuzzyRetrievalSource     generating brute-force RapidFuzz over the
                                       store's materialized name list; emits
                                       FUZZY-tier evidence so typo'd queries that
@@ -105,12 +105,8 @@ class GenericPack:
         def fuzzy() -> list[CandidateSource]:
             # Retrieval is off when the catalogue has too many names to compare.
             if plan is None or plan.fuzzy_retrieval:
-                return [
-                    CustomFoldedNameSource(),
-                    CustomFuzzyRetrievalSource(),
-                    CustomFuzzySource(),
-                ]
-            return [CustomFoldedNameSource(), CustomFuzzySource()]
+                return [CustomFuzzyRetrievalSource(), CustomFuzzySource()]
+            return [CustomFuzzySource()]
 
         self._sources = select_sources(
             [
@@ -118,6 +114,7 @@ class GenericPack:
                     ExactMatching,
                     lambda: (CustomExactCodeSource(), CustomExactNameSource()),
                 ),
+                (FuzzyMatching, lambda: (CustomFoldedNameSource(),)),
                 (FullTextSearch, lambda: (CustomFTSSource(),)),
                 (FuzzyMatching, fuzzy),
             ],
