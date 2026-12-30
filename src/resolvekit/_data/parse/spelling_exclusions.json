@@ -6222,9 +6222,6 @@
       "networks": [
         "org/oecd:channel:32000"
       ],
-      "none": [
-        "politicalParty/None"
-      ],
       "nonpartisan": [
         "politicalParty/Nonpartisan"
       ],
@@ -6240,8 +6237,7 @@
         "org/oecd:agency:ECU:99",
         "org/oecd:agency:LVA:2",
         "org/oecd:agency:MEX:25",
-        "org/oecd:channel:90000",
-        "politicalParty/Other"
+        "org/oecd:channel:90000"
       ],
       "others": [
         "org/oecd:agency:BRA:99",
@@ -6304,9 +6300,6 @@
       ],
       "universities": [
         "org/oecd:agency:CZE:13"
-      ],
-      "unknown": [
-        "politicalParty/Unknown"
       ],
       "wag": [
         "org/oecd:agency:GBR:22"

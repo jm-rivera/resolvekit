@@ -1,6 +1,7 @@
 """Find losses across a pair of unpacked ResolveKit releases, including tier moves.
 
-An ID that is gone needs a row in ``_core/linking/data/retired_ids.json``. With
+An ID that is gone needs a row in ``_core/linking/data/retired_ids.json``, or a place in
+``REMOVED_ENTITY_IDS`` of ``builder/module_catalog.py`` if it stood for no entity. With
 ``--bundled-ids`` this is all that the check looks at, in the modules that ship with
 the package, so that it runs without a download of the other modules.
 """
@@ -12,7 +13,7 @@ import json
 import sqlite3
 import sys
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import closing
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from resolvekit._core.linking.retired import RetiredId, retired_ids
 from resolvekit._core.module_registry import load_module_metadata
 from resolvekit._core.remote import cached_module_path
 from resolvekit.builder.datapack_layout import module_pack_dir
-from resolvekit.builder.module_catalog import catalog_entries
+from resolvekit.builder.module_catalog import REMOVED_ENTITY_IDS, catalog_entries
 from resolvekit.builder.utils import sha256_file
 
 
@@ -160,6 +161,7 @@ def losses(
     after: dict[str, Path],
     *,
     retired: Mapping[str, RetiredId] | None = None,
+    removed: Collection[str] = REMOVED_ENTITY_IDS,
     ids_only: bool = False,
 ) -> Iterator[dict[str, object]]:
     """Compare stable IDs on disk without loading all names into Python memory.
@@ -168,6 +170,7 @@ def losses(
         before: The packs of the earlier release, by module.
         after: The packs to check.
         retired: The replacement of each retired ID. The shipped table by default.
+        removed: IDs that may be gone without a replacement.
         ids_only: Report only IDs that nothing stands for, and the codes of a retired
             record that no longer lead to its replacement.
     """
@@ -205,6 +208,8 @@ def losses(
         db.execute("CREATE INDEX temp.now_id ON now(id)")
         query = _LOST_IDS if ids_only else _LOST_IDS + _LOST_CONTENT
         for issue, eid, old, new, previous in db.execute(query + "ORDER BY 1, 2, 5"):
+            if issue == "removed" and eid in removed:
+                continue
             yield {
                 "issue": issue,
                 "entity_id": eid,

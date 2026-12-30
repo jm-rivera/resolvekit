@@ -256,12 +256,12 @@ def test_an_overriding_answer_wins_over_the_blocklist(base):
 
 @pytest.mark.parametrize("domains", [["geo"], ["geo", "org"]])
 def test_an_overriding_answer_wins_over_the_blocklist_in_parse(domains):
-    text = "Kenya, France, Ghana, Uganda, unknown, other"
+    text = "Kenya, France, Ghana, Uganda, other, others"
     blocklist = SentinelBlocklist(extra={"Kenya", "France", "Ghana"})
     answers = {
         "Kenya": Match(id=FRANCE),
         "France": Reject(),
-        "unknown": Match(id=KENYA),
+        "other": Match(id=KENYA),
     }
     reviewed = Reviewed(answers)
     # Only the organization data has names such as "Other".
@@ -279,12 +279,12 @@ def test_an_overriding_answer_wins_over_the_blocklist_in_parse(domains):
             parsed = resolver.parse(text, include_nil=include_nil)
             linked = {one.surface: one.entity_id for one in parsed.entities}
             expected = {"Kenya": FRANCE, "Uganda": "country/UGA"}
-            assert linked == expected | ({"unknown": KENYA} if several else {})
+            assert linked == expected | ({"other": KENYA} if several else {})
             dropped = {(one.surface, one.reason) for one in parsed.dropped_spans}
             assert dropped == {
                 ("France", "capability_rejected"),
                 ("Ghana", "sentinel"),
-                *([("other", "sentinel")] if several else []),
+                *([("others", "sentinel")] if several else []),
             }
         assert set(ordinary.asked) == {"Uganda"}
         assert not search.asked

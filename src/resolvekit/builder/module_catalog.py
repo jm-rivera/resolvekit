@@ -66,6 +66,17 @@ UN_STATISTICS_INSTITUTIONS: tuple[str, ...] = (
 )
 
 
+# IDs of a released package that stand for no entity and have no replacement. The
+# build leaves them out, and scripts.release.check_retention accepts that they are
+# gone. An ID that moved or that another record replaces does not belong here.
+REMOVED_ENTITY_IDS: tuple[str, ...] = (
+    # Values for a missing party in the FEC code list.
+    "politicalParty/None",
+    "politicalParty/Other",
+    "politicalParty/Unknown",
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ModuleCatalogEntry:
     """One installable module family owned by the repo."""
@@ -79,7 +90,7 @@ class ModuleCatalogEntry:
     include_calibrator: bool = False
     source_datasets: tuple[str, ...] = ("datacommons",)
     description: str | None = None
-    # Entity IDs to drop at packaging, besides the retired ones.
+    # Entity IDs to drop at packaging, besides the retired and removed ones.
     exclude_entity_ids: tuple[str, ...] = ()
 
     @property
@@ -170,6 +181,7 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
             domain="org",
             include_entity_types=("org.political_party",),
             include_in_org=True,
+            source_datasets=("datacommons", "fec"),
         ),
         ModuleCatalogEntry(
             module_id="org.companies",
@@ -249,7 +261,9 @@ def module_recipe(entry: ModuleCatalogEntry) -> ModuleRecipe:
         domain=entry.domain,
         entity_filter=EntityFilter(
             include_entity_types=list(entry.include_entity_types),
-            exclude_entity_ids=sorted({*entry.exclude_entity_ids, *retired_ids()}),
+            exclude_entity_ids=sorted(
+                {*entry.exclude_entity_ids, *REMOVED_ENTITY_IDS, *retired_ids()}
+            ),
             include_relation_targets=False,
         ),
         module_dependencies=[],

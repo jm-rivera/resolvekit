@@ -60,14 +60,16 @@ def test_a_replaced_id_needs_its_row_and_its_codes(tmp_path: Path) -> None:
     old = {"m": _store(tmp_path / "old.sqlite")}
     new = {"m": _store(tmp_path / "new.sqlite", changed=True)}
 
-    def issues(**retired: RetiredId) -> list[tuple[object, object]]:
-        found = losses(old, new, retired=retired, ids_only=True)
+    def issues(*removed: str, **retired: RetiredId) -> list[tuple[object, object]]:
+        found = losses(old, new, retired=retired, removed=removed, ids_only=True)
         return [(row["issue"], row["entity_id"]) for row in found]
 
     assert issues() == [("removed", "b")]
     assert issues(b=RetiredId("gone", {})) == [("removed", "b")]
     assert issues(b=RetiredId("c", {})) == [("lost_code", "b")]
     assert issues(b=RetiredId("c", {"dcid": "B1"})) == []
+    assert issues("b") == []
+    assert issues("a") == [("removed", "b")]
 
 
 def test_a_row_of_the_table_is_never_removed(tmp_path: Path) -> None:
