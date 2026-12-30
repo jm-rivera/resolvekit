@@ -11,7 +11,10 @@ import pytest
 from resolvekit._core.engine import _stages
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.interfaces import CandidateSource, Constraint, SourcePhase
-from resolvekit._core.engine.tier_utils import DEFAULT_FALLBACK_SCORE
+from resolvekit._core.engine.tier_utils import (
+    DEFAULT_FALLBACK_SCORE,
+    SPELLING_EDITS_SIGNAL,
+)
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import (
     Candidate,
