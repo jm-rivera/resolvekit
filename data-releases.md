@@ -224,8 +224,9 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     uv run python -m scripts.release.sync_manifest
     ```
 
-    Regenerates `src/resolvekit/_data/manifest.json` from each pack's
-    `metadata.json`. This file IS tracked and ships in the wheel — the
+    Regenerates `src/resolvekit/_data/manifest.json` from the module
+    catalogue, the bundled databases, and the release details in the
+    `metadata.json` of the remote packs. This file IS tracked and ships in the wheel — the
     runtime reads it to know what modules exist and where to download
     remote ones from.
 

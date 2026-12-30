@@ -218,9 +218,7 @@
       "distribution": "bundled",
       "domain": "org",
       "entity_types": [
-        "org.company",
-        "org.corporation",
-        "org.subsidiary"
+        "org.company"
       ],
       "size_mb": 0.55,
       "checksums": {
