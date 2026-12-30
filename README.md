@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/resolvekit.svg)](https://pypi.org/project/resolvekit/)
 [![conda-forge version](https://img.shields.io/conda/vn/conda-forge/resolvekit.svg)](https://anaconda.org/conda-forge/resolvekit)
 [![Python versions](https://img.shields.io/pypi/pyversions/resolvekit.svg)](https://pypi.org/project/resolvekit/)
-[![License: MIT](https://img.shields.io/pypi/l/resolvekit.svg)](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE)
+[![Code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue.svg)](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE)
 [![Tests](https://github.com/jm-rivera/resolvekit/actions/workflows/test.yml/badge.svg)](https://github.com/jm-rivera/resolvekit/actions/workflows/test.yml)
 [![Docs](https://img.shields.io/badge/docs-jm--rivera.github.io-blue.svg)](https://jm-rivera.github.io/resolvekit/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -130,9 +130,11 @@ import resolvekit as rk
 
 with rk.catalogues.development_finance() as finance:
     finance.resolve("AfDB", to="dac")                # "913"
-    finance.entity(dac="915").canonical_name        # "Asian Development Bank"
+    finance.entity("915", from_system="dac").canonical_name  # "Asian Development Bank"
     finance.resolve("World Bank").is_ambiguous  # True
-    imf = finance.entity(**{"undata:org": "undata/INTERNATIONAL_ORGANIZATION-ORG200010"})
+    imf = finance.entity(
+        "undata/INTERNATIONAL_ORGANIZATION-ORG200010", from_system="undata:org"
+    )
     imf.codes_dict["dcid"]                          # "InternationalMonetaryFund"
 
 rk.resolve("France", to="undata:coo")  # "undata/COO-G00001060"
@@ -153,7 +155,7 @@ rk.resolve("COM", from_system="fec:party").entity_id  # politicalParty/Communist
 rk.resolve("948", from_system="wb:ids:counterpart").entity_id  # Entente_Council
 
 with rk.catalogues.china_statistical_areas_2023() as areas:
-    area = areas.entity(**{"cn:nbs:2023": "150702008008"})
+    area = areas.entity("150702008008", from_system="cn:nbs:2023")
     print(area.canonical_name, area.attributes["parent_name"])  # 望海社区 东山街道
 ```
 
@@ -192,7 +194,7 @@ r = Resolver.from_records(
     domain="custom", name="label", id="id", codes=["sku"],
 )
 r.resolve("Widget").entity_id   # "custom/w1"
-r.entity(sku="abc").entity_id   # "custom/w1"
+r.entity("abc", from_system="sku").entity_id   # "custom/w1"
 ```
 
 `Resolver.augment()` joins your own columns onto an existing resolver's entities by code, attaching attributes without a rebuild and reporting what linked, what was minted, and what was skipped.
@@ -242,4 +244,4 @@ Full documentation — tutorial, how-to guides, API reference, and design notes 
 
 ## License
 
-MIT — see [LICENSE](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE). Bundled data is covered under multiple licenses; see [NOTICE.md](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/NOTICE.md) for third-party data attributions.
+The code is under the [MIT licence](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE). The bundled data comes from sources with other terms, and a few lists of country groups ask for permission for some use. [NOTICE.md](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/NOTICE.md) gives the terms and attribution of each source.

@@ -103,4 +103,4 @@ Bundled packs cover countries, UN M.49 regions and sub-regions, continents, cont
 
 ---
 
-MIT — see [LICENSE](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE).
+The code is under the [MIT licence](https://github.com/jm-rivera/resolvekit/blob/main/LICENSE). The bundled data has the terms of its sources, given in [NOTICE.md](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/NOTICE.md).

@@ -821,8 +821,8 @@ def _available_hint(name: str, available: Sequence[str]) -> str:
 class UnknownCodeSystemError(ValueError, ResolverError):
     """The requested code system is not available.
 
-    Raised by ``from_system=``, by a code kwarg of ``entity()``, and by
-    ``EntityRecord.to()`` for a name that the entity lacks.
+    Raised by ``from_system=``, and by ``EntityRecord.to()`` for a name that the
+    entity lacks.
 
     Attributes:
         system: The requested code system name.
@@ -913,7 +913,7 @@ _PROBLEM_NOUNS = {
     "missing_id": "missing IDs",
     "repeated_id": "repeated IDs",
     "empty_name": "empty names",
-    "invalid_value": "values that cannot be stored",
+    "invalid_value": "invalid values or rows",
     "not_found": "records that match no entity",
     "ambiguous": "records that match several entities",
     "invalid_key": "records without a usable link key",

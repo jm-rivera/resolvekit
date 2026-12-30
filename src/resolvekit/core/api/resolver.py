@@ -109,7 +109,11 @@ from resolvekit.core.api.resolver_spec import (
     ResolverSpec,
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
-from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit.core.arguments import (
+    REMOVED_BULK_ARGUMENTS,
+    refuse_arguments,
+    refuse_code_arguments,
+)
 from resolvekit.core.catalogue.opened import OpenedCatalogue
 from resolvekit.core.catalogue.options import (
     REMOVED_OPTIONS,
@@ -1693,61 +1697,51 @@ class Resolver:
             warm=warm,
         )
 
+    @refuse_code_arguments
     def entity(
         self,
-        text_or_id: str | None = None,
+        text_or_id: _LookupText | None,
         *,
-        alpha_2: str | None = None,
-        alpha_3: str | None = None,
-        numeric: str | None = None,
-        iso2: str | None = None,
-        iso3: str | None = None,
-        dcid: str | None = None,
         domain: str | list[str] | None = None,
-        **code_kwargs: str,
+        from_system: str | None = None,
     ) -> EntityRecord | None:
         """Look up a fully hydrated entity by text, ID, or code.
 
-        Pass ``text_or_id`` or one code-system kwarg, not both.
-
         Resolution order:
-        1. If any code-system kwarg is set (``alpha_2``, ``iso2``, etc.),
-           look up via that code system.
+        1. If ``from_system`` is set, look up ``text_or_id`` as a code in that
+           system.
         2. Else if ``text_or_id`` looks like an entity ID
            (e.g. ``"country/USA"``), look up that exact ID.
-        3. Else resolve ``text_or_id`` as free text and return the entity.
+        3. Else resolve ``text_or_id`` as free text and return the entity. If the
+           text is ambiguous and is the ID of one candidate, such as the retired
+           ID ``"OSCE"``, return that one.
+
+        With ``from_system``, the entity is the one that :meth:`resolve` finds for
+        the same code. ``PreferTypes`` breaks no ties here.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
         path (code-lookup and free-text alike) — there's no silent path that
         masks ambiguity behind ``None``.
 
         Args:
-            text_or_id: Entity text or ID (e.g. ``"United States"`` or
-                ``"country/USA"``).  Positional-or-keyword (no ``/`` marker).
-            alpha_2: ISO 3166-1 alpha-2 code (pycountry-compat alias for
-                ``iso2``).
-            alpha_3: ISO 3166-1 alpha-3 code (pycountry-compat alias for
-                ``iso3``).
-            numeric: ISO 3166-1 numeric code.
-            iso2: ISO 3166-1 alpha-2 code (alias for ``alpha_2``).
-            iso3: ISO 3166-1 alpha-3 code (alias for ``alpha_3``).
-            dcid: Data Commons ID.
+            text_or_id: Entity text, ID or code (e.g. ``"United States"``,
+                ``"country/USA"`` or ``"US"``). A number is read as in
+                :meth:`resolve`. ``None`` and blank text match nothing.
             domain: Optional domain filter. A record from another domain is not
                 returned.
-            **code_kwargs: Any other code system by name (e.g.
-                ``wikidata="Q30"``).
+            from_system: Match only this exact code system, such as ``"iso2"`` or
+                ``"wikidata"``.
 
         Returns:
             EntityRecord if found, None otherwise.
 
         Raises:
-            ValueError: If more than one code-system kwarg is provided, or
-                both ``text_or_id`` and a code-system kwarg.
-            UnknownCodeSystemError: If no loaded pack has the code system of
-                the kwarg. A code that matches nothing returns ``None``.
+            TypeError: If ``text_or_id`` is neither text nor a number.
+            UnknownCodeSystemError: If no loaded pack has ``from_system``. A code
+                that matches nothing returns ``None``.
             UnknownDomainError: If ``domain`` names a domain that is not loaded.
             AmbiguousResolutionError: If the lookup matches multiple entities.
-            ResolutionError: If the lookup of a free text failed, for example
+            ResolutionError: If the lookup of a text or code failed, for example
                 because a capability raised an error.
             ResolverClosedError: If the resolver has been closed.
         """
@@ -1757,14 +1751,8 @@ class Resolver:
             return _entity_dispatch(
                 resolver=self,
                 text_or_id=text_or_id,
-                alpha_2=alpha_2,
-                alpha_3=alpha_3,
-                numeric=numeric,
-                iso2=iso2,
-                iso3=iso3,
-                dcid=dcid,
                 domain=domain,
-                code_kwargs=code_kwargs,
+                from_system=from_system,
             )
 
     def _resolve_entity_arg(self, entity_or_id: "str | EntityRecord") -> EntityRecord:
@@ -3316,13 +3304,15 @@ class Resolver:
 
         Raises:
             RecordsError: If records have no name, a repeated ID, or a value
-                that cannot be stored. It lists all of them.
+                that cannot be stored. It lists all of them. Also if a CSV row
+                has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
                 in the records.
             ValueError: If a listed code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
         """
         from resolvekit.core.api._spec_inputs import RecordTable, open_sources
 
@@ -3450,8 +3440,9 @@ class Resolver:
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
-                ID of a loaded one, or give one new entity different names. It
-                lists all of them.
+                ID of a loaded one, or give one new entity names, codes or
+                attributes that would be lost. It lists all of them. Also if a
+                CSV row has more filled cells than the header.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
@@ -3459,7 +3450,8 @@ class Resolver:
                 *add_aliases* or *add_attrs*, or one that *columns* maps to.
                 *columns* does not apply to *add_attrs*.
             ValueError: If an added code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.

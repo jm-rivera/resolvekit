@@ -13,7 +13,7 @@ Resolution and lookup:
 - `resolve()` / `resolve_id()` — scalar resolution returning a result or a pivoted value.
 - `bulk()` — vectorized batch resolution over list, pandas Series, polars Series, ndarray, or dict, with deduplication and per-row error/ambiguity policies.
 - `snap()` — closest match against a caller-supplied candidate list with a score floor.
-- `entity()` — direct lookup by free text, entity ID, or explicit code (iso2, iso3, numeric, dcid, and arbitrary code kwargs).
+- `entity()` — direct lookup by free text, entity ID, or explicit code in any loaded code system.
 - `parse()` / `parse_bulk()` — entity-mention extraction from free text via a dictionary pass, with offsets and per-span resolution.
 - `Resolver.suggest()` — typo-tolerant typeahead returning ranked suggestions with match class and highlight ranges; fuzzy mode auto-enables on the bundled tiers.
 

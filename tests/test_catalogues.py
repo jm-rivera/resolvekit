@@ -39,9 +39,11 @@ def test_catalogue_codes_round_trip(development_finance: resolvekit.Resolver) ->
     for record in records:
         entity_id = f"dfo_graph/{record['id']}"
         if "dcid" in record:
-            entity = development_finance.entity(dcid=record["dcid"])
+            entity = development_finance.entity(record["dcid"], from_system="dcid")
         else:
-            entity = development_finance.entity(**{"undata:org": record["undata_org"]})
+            entity = development_finance.entity(
+                record["undata_org"], from_system="undata:org"
+            )
         assert entity is not None, record["id"]
         assert entity.entity_id == entity_id
         assert entity.canonical_name == record["name"]
@@ -59,17 +61,17 @@ def test_catalogue_codes_round_trip(development_finance: resolvekit.Resolver) ->
         }
         if "undata_org" in record:
             un_entity = development_finance.entity(
-                **{"undata:org": record["undata_org"]}
+                record["undata_org"], from_system="undata:org"
             )
             assert un_entity is not None
             assert un_entity.entity_id == entity_id
 
     imf = development_finance.entity(
-        **{"undata:org": "undata/INTERNATIONAL_ORGANIZATION-ORG200010"}
+        "undata/INTERNATIONAL_ORGANIZATION-ORG200010", from_system="undata:org"
     )
     assert imf is not None
     assert imf.entity_id == "dfo_graph/InternationalMonetaryFund"
-    adb = development_finance.entity(dac="915")
+    adb = development_finance.entity("915", from_system="dac")
     assert adb is not None
     assert adb.entity_id == "dfo_graph/AsianDevelopmentBank"
 
@@ -123,7 +125,7 @@ def test_statistical_areas_offline(tmp_path, monkeypatch):
     assert len(records) == 1326
     with resolvekit.catalogues.china_statistical_areas_2023() as resolver:
         for record in records:
-            area = resolver.entity(**{"cn:nbs:2023": record["code"]})
+            area = resolver.entity(record["code"], from_system="cn:nbs:2023")
             assert area is not None
             assert area.entity_id == "cn_nbs_2023/" + record["code"]
             assert area.codes_dict["dcid"] == record["dcid"]
@@ -178,7 +180,7 @@ def test_existing_short_cik_keys_stay_addressable():
         cache=False,
     ) as resolver:
         for code, expected in [("52988", "Short key"), ("0000052988", "Padded key")]:
-            entity = resolver.entity(**{"sec:cik": code})
+            entity = resolver.entity(code, from_system="sec:cik")
             assert entity is not None and entity.canonical_name == expected
             assert resolver.resolve_id(code, from_system="sec:cik") == entity.entity_id
 

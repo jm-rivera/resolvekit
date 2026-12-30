@@ -6,7 +6,8 @@ and renamed into place. On a cache hit the pre-built file is opened directly.
 The composed DB holds the rows of the packs in a smaller layout than theirs: see
 ``_create_tables``.
 
-Cache entries are keyed by verified source content in canonical module order.
+Cache entries are keyed by the version of SQLite and by verified source content in
+canonical module order.
 A cache-format version keeps older entries available for rollback.
 """
 
@@ -155,7 +156,7 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
 
 
 def _compose_cache_key(domain: str, loaded_packs: list[LoadedDataPack]) -> str:
-    """Key the physical composition by verified content in copy order.
+    """Key the physical composition by SQLite version and content in copy order.
 
     A shipped pack and a user's pack with the same content are copied differently.
     """
@@ -164,6 +165,8 @@ def _compose_cache_key(domain: str, loaded_packs: list[LoadedDataPack]) -> str:
         {
             "domain": domain,
             "version": CACHE_FORMAT_VERSION,
+            # Each version of SQLite writes other bytes, which a snapshot compares.
+            "sqlite": sqlite3.sqlite_version,
             "packs": [pack.content.model_dump(mode="json") for pack in ordered],
             "shipped": [pack.is_shipped for pack in ordered],
         },
@@ -543,7 +546,7 @@ def compose_base_module_store(
     """Compose multiple same-domain base modules into one SQLite store.
 
     On the first call the composed DB is built in the resolvekit cache directory.
-    Subsequent calls with the same verified source contents return a
+    Later calls with the same source contents and version of SQLite return a
     ``PersistentSQLiteEntityStore`` backed by the cached file. When the cache
     cannot hold the DB, it is built in the system temporary directory and removed
     when the store closes.
