@@ -162,19 +162,19 @@ class Capability:
         self, questions: Sequence[Question], /
     ) -> Mapping[Question, Match | Reject | Fail | None]:
         """Answer many questions at once. The default calls :meth:`match` for each."""
-        return _each(self.match, questions)
+        return _each("match", self.match, questions)
 
     def search_bulk(
         self, questions: Sequence[Question], /
     ) -> Mapping[Question, Sequence[Candidate] | Fail | None]:
         """Answer many questions at once. The default calls :meth:`search` for each."""
-        return _each(self.search, questions)
+        return _each("search", self.search, questions)
 
     def rerank_bulk(
         self, questions: Sequence[Question], /
     ) -> Mapping[Question, Iterable[float | None] | Match | Reject | Fail | None]:
         """Answer many questions at once. The default calls :meth:`rerank` for each."""
-        return _each(self.rerank, questions)
+        return _each("rerank", self.rerank, questions)
 
     @classmethod
     def __get_pydantic_core_schema__(
@@ -191,8 +191,22 @@ class Capability:
         return schema
 
 
+def signature_fault(name: str, method: Callable[..., object]) -> str | None:
+    """Say why a method cannot be called with one argument, or return None."""
+    try:
+        signature(method).bind(None)
+    except TypeError as error:
+        return (
+            f"{name}() must take one argument after self, and no other that is "
+            f"required: {error}"
+        )
+    except ValueError:  # Python cannot read the signature of every callable.
+        pass
+    return None
+
+
 def _each[T](
-    method: Callable[[Question], T], questions: Sequence[Question]
+    name: str, method: Callable[[Question], T], questions: Sequence[Question]
 ) -> dict[Question, T | Fail]:
     """Answer the questions one by one. An exception fails only its own question."""
     answers: dict[Question, T | Fail] = {}
@@ -200,7 +214,8 @@ def _each[T](
         try:
             answers[question] = method(question)
         except Exception as error:  # The method is the user's code.
-            answers[question] = Raised(type(error).__name__, error)
+            fault = signature_fault(name, method)
+            answers[question] = Raised(fault or type(error).__name__, error)
     return answers
 
 

@@ -115,6 +115,67 @@ def test_a_csv_row_with_more_cells_than_the_header_is_reported(
         assert empty.resolve("Aster", to="name") is None
 
 
+@pytest.mark.parametrize("separator", [";", "\t"])
+def test_a_csv_file_can_have_another_separator(
+    base: Resolver, tmp_path: Path, separator: str
+) -> None:
+    path = tmp_path / "firms.csv"
+    # The comma in the header does not make it a file with commas.
+    path.write_text(
+        f'label{separator}"city, main"\n"Aster, Ltd"{separator}Bonn\n',
+        encoding="utf-8",
+    )
+    recipe = {"sources": [RecordSource("firms", name="label", cache=False)]}
+    options = {"columns": {"name": "label"}, "on_miss": "mint", "cache": False}
+    for load in (
+        lambda: base.augment(path, link_on=["name"], **options),
+        lambda: Resolver.from_records(path, name="label", cache=False),
+        lambda: Resolver.from_spec(recipe, inputs={"firms": path}),
+    ):
+        with load() as own:
+            assert own.resolve("Aster, Ltd", to="name") == "Aster, Ltd"
+
+
+@pytest.mark.parametrize(
+    ("options", "named"),
+    [
+        ({"add_aliases": "aka"}, True),
+        ({"add_codes": {"ref": "aka"}}, True),
+        ({"add_codes": ["aka"]}, True),
+        # Nothing names the row, so it is left out.
+        ({"add_attrs": ["aka"]}, False),
+    ],
+)
+@pytest.mark.filterwarnings("ignore::resolvekit.ResolvekitWarning")
+def test_any_column_that_the_call_names_finds_the_separator(
+    base: Resolver, tmp_path: Path, options: dict[str, Any], named: bool
+) -> None:
+    path = tmp_path / "firms.csv"
+    path.write_text("aka;city\nQuince;Bonn\n")
+    with base.augment(
+        path, link_on=["name"], on_miss="mint", cache=False, **options
+    ) as own:
+        assert own.resolve("Quince").is_resolved is named
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("firms.csv", "label\nCôte\n"),
+        ("firms.json", '[{"label": "Côte"}]'),
+        ("firms.jsonl", '{"label": "Côte"}\n'),
+    ],
+)
+def test_a_file_that_is_not_utf_8_is_named(
+    tmp_path: Path, name: str, text: str
+) -> None:
+    path = tmp_path / name
+    path.write_text(text, encoding="cp1252")
+    with pytest.raises(ValueError, match=name) as caught:
+        Resolver.from_records(path, name="label", cache=False)
+    assert not isinstance(caught.value, UnicodeError)
+
+
 @pytest.mark.parametrize(
     ("text", "said"),
     [

@@ -78,31 +78,31 @@ def _restored(
     kind = by_name.get(saved.name)
     if kind is None:
         raise CapabilityBindingError(
-            f"The saved selection uses the capability {saved.name!r}. Pass its class "
-            "in capability_types=[...]"
+            f"The selection names the capability {saved.name!r}, and does not hold its "
+            "code. Pass its class in capability_types=[...]"
         )
     if is_dataclass(kind):
         try:
             restored = TypeAdapter(kind).validate_python(saved.settings)
         except ValidationError as error:
             raise CapabilityBindingError(
-                f"The class of {saved.name!r} does not accept the saved settings: {error}"
+                f"The class of {saved.name!r} does not accept the settings in the selection: {error}"
             ) from error
     elif saved.settings:
         raise CapabilityBindingError(
-            f"The class of {saved.name!r} has no fields for the saved settings "
+            f"The class of {saved.name!r} has no fields for the settings "
             f"{', '.join(saved.settings)}"
         )
     else:
         restored = kind()
     differences = [
-        f"{field} is {given!r}, saved as {expected!r}"
+        f"{field} is {given!r}, in the selection {expected!r}"
         for field in _COMPARED
         if (given := getattr(restored, field)) != (expected := getattr(saved, field))
     ]
     if differences:
         raise CapabilityBindingError(
-            f"The class of {saved.name!r} differs from the saved one: "
+            f"The class of {saved.name!r} differs from the one in the selection: "
             f"{'; '.join(differences)}"
         )
     return restored

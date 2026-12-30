@@ -219,7 +219,9 @@ or to pick up.
 - A `polars.DataFrame` (requires `resolvekit[polars]`)
 
 A CSV row with more filled cells than the header raises `RecordsError`. Put quotation
-marks around a value that holds a comma.
+marks around a value that holds the separator. Semicolons or tabs can separate the columns
+instead, as in a file that Excel saves where the comma is the decimal mark. The file must
+be UTF-8.
 
 With `attrs="rest"`, a column whose name is a number, such as a year in a dataframe,
 becomes an attribute with the number as text, so `to="2020"` reads it. A recipe takes

@@ -1,10 +1,17 @@
 """Static assertions exercised by the project's ty check."""
 
+from datetime import date
 from fractions import Fraction
 from typing import Literal, assert_type
 
 import resolvekit as rk
-from resolvekit import EntityRecord, ResolutionResult, Resolver, resolve
+from resolvekit import (
+    EntityRecord,
+    ResolutionContext,
+    ResolutionResult,
+    Resolver,
+    resolve,
+)
 from resolvekit.types import BulkResult, SuggestionResult
 
 
@@ -81,6 +88,23 @@ def check_facade(target: str) -> None:
         str | int | float | bool | list[str] | None,
     )
     assert_type(resolve("USA"), ResolutionResult)
+
+
+def check_context() -> None:
+    context = ResolutionContext(
+        as_of="2020-01-01",
+        entity_types={"geo.country"},
+        attributes={"level": ["primary", "secondary"]},
+    )
+    assert_type(context.as_of, date | None)
+    assert_type(context.entity_types, frozenset[str] | None)
+
+
+def check_lists(resolver: Resolver, target: str) -> None:
+    for method in (resolver.within, resolver.related):
+        assert_type(method("Africa"), list[EntityRecord])
+        assert_type(method("Africa", to="iso3"), list[str | None])
+        assert_type(method("Africa", to=target), list[str | int | float | bool | None])
 
 
 def check_view(resolver: Resolver) -> None:

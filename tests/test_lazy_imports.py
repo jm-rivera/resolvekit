@@ -160,6 +160,11 @@ def test_private_packages_name_the_public_modules(statement: str) -> None:
         exec(statement, {})
 
 
+def test_the_error_for_a_pickle_of_an_earlier_version_names_the_pickle() -> None:
+    with pytest.raises(ImportError, match="pickle"):
+        pickle.loads(b"cresolvekit.core.model.result\nResolutionResult\n.")
+
+
 @pytest.mark.parametrize("package", LAZY_PACKAGES)
 def test_every_lazy_name_resolves(package: str) -> None:
     module = importlib.import_module(package)

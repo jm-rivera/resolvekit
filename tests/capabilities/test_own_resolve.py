@@ -1044,6 +1044,39 @@ def test_the_log_says_why_a_method_that_misreads_the_interface_fails(
     assert cause in caplog.text
 
 
+class _NoQuestion(Capability):
+    name = "register"
+
+    def match(self):
+        return None
+
+
+class _TwoArguments(Capability):
+    name = "register"
+
+    def match_bulk(self, questions, limit):
+        return {}
+
+
+@pytest.mark.parametrize(
+    ("capability", "method"),
+    [
+        (_Listed(), "match_bulk()"),
+        (_NoQuestion(), "match()"),
+        (_TwoArguments(), "match_bulk()"),
+    ],
+)
+def test_a_method_with_the_wrong_form_is_named(world, capability, method):
+    with world.base.variant(
+        capabilities=[*world.base.capabilities, capability]
+    ) as resolver:
+        assert method in resolver.resolve(UNKNOWN).explain().as_text()
+        with pytest.raises(ResolutionError) as raised:
+            resolver.resolve_id(UNKNOWN)
+    assert "register" in str(raised.value)
+    assert method in (raised.value.hint or "")
+
+
 def test_one_text_can_fail_with_a_reason(world):
     """The reason is where the user looks, and the other texts keep their answers."""
 

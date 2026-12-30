@@ -1,9 +1,10 @@
 """Query and Context models for resolution requests."""
 
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from datetime import date
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -141,6 +142,19 @@ class ResolutionContext(BaseModel):
         default_factory=dict,
         description="Values that only capabilities of your own read",
     )
+
+    if TYPE_CHECKING:
+        # What the validators accept. The annotations of the fields say what they hold.
+        def __init__(
+            self,
+            *,
+            as_of: date | str | None = None,
+            entity_types: AbstractSet[str] | list[str] | tuple[str, ...] | None = None,
+            parent_ids: AbstractSet[str] | list[str] | tuple[str, ...] | None = None,
+            country: str | None = None,
+            attributes: Mapping[str, AttributeValue | Sequence[AttributeValue]] = ...,
+            hints: Mapping[str, AttributeValue | None] = ...,
+        ) -> None: ...
 
     @field_validator("as_of", mode="before")
     @classmethod

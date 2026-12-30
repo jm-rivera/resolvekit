@@ -58,7 +58,7 @@ Atlantis,no_match,,,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,
 
 `match_tier` says how a resolved value was matched, and its first candidate is the current match. A value with no match lists the closest names. For an ambiguous value, candidates that cannot be the answer, such as one whose name holds more words than the text, come after the others whatever their score. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
 
-The file opens in Excel with its accents. Save it there as "CSV UTF-8". To read it with Python's `csv` module, use `encoding="utf-8-sig"`.
+The file opens in Excel with its accents. Save it there as "CSV UTF-8". `from_csv` reads commas, semicolons and tabs between the columns, and raises `ValueError` for a file that is not UTF-8. To read it with Python's `csv` module, use `encoding="utf-8-sig"`.
 
 ### 3. Fill in the `chosen` column
 

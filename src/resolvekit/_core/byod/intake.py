@@ -26,6 +26,7 @@ from typing import Any, Literal, TextIO, cast
 
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
+from resolvekit._core.util.decision_csv import SEPARATORS, refuse_other_encodings
 from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
 
 #: Accepted ``data`` shapes for ``read_records``.
@@ -227,8 +228,21 @@ def _dict_to_rows(mapping: dict) -> list[dict[str, Any]]:
     return [{**row, "__id__": key} for key, row in zip(mapping, rows, strict=True)]
 
 
+def named_columns(*given: str | list[str] | dict[str, str] | None) -> list[str]:
+    """Return the columns in arguments that take a name, a list or ``{system: column}``."""
+    columns: list[str] = []
+    for one in given:
+        if isinstance(one, str):
+            columns.append(one)
+        elif isinstance(one, dict):
+            columns.extend(one.values())
+        else:
+            columns.extend(one or ())
+    return columns
+
+
 def read_records(
-    data: ByodData, *, strict_columns: bool = False
+    data: ByodData, *, columns: Sequence[str] = (), strict_columns: bool = False
 ) -> list[dict[str, Any]]:
     """Read records from any supported source into a list of row dicts.
 
@@ -238,7 +252,8 @@ def read_records(
     - ``dict`` (id to record mapping): each value becomes a row. The key is
       injected as ``"__id__"`` so callers can promote it to the id column.
     - CSV / JSON / JSONL file path (``str`` or ``pathlib.Path``):
-        - ``.csv``: parsed with ``csv.DictReader``.
+        - ``.csv``: parsed with ``csv.DictReader``. Commas, semicolons or tabs may
+          separate the columns.
         - ``.json``: loaded as a JSON array or object (same dict-of-dicts rule).
         - ``.jsonl``: one JSON object per line.
     - Pandas DataFrame: detected via ``hasattr(data, "to_dict")``;
@@ -250,6 +265,8 @@ def read_records(
 
     Args:
         data: Any of the supported source shapes.
+        columns: Names of columns that the caller will read. The separator of a CSV
+            file is the first one that finds any of them in the header.
         strict_columns: Reject duplicate columns before mapping file records.
 
     Returns:
@@ -274,7 +291,7 @@ def read_records(
     if isinstance(data, dict):
         return _dict_to_rows(data)
 
-    return _read_file(Path(data), strict_columns=strict_columns)
+    return _read_file(Path(data), columns=columns, strict_columns=strict_columns)
 
 
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -296,30 +313,44 @@ def _check_row_lengths(rows: list[dict[Any, Any]], header: Sequence[str]) -> Non
         if any(cell.strip() for cell in extra):
             message = (
                 f"the row has {len(header) + len(extra)} cells and the header has "
-                f"{len(header)}. A value that holds a comma needs quotation marks"
+                f"{len(header)}. A value that holds a separator needs quotation marks"
             )
             problems.append(RecordProblem(index, None, "invalid_value", message))
     if problems:
         raise RecordsError(problems)
 
 
+def _separator(file: TextIO, columns: Sequence[str]) -> str:
+    """Return the separator that finds any of *columns* in the header, or a comma."""
+    for separator in SEPARATORS:
+        file.seek(0)
+        with contextlib.suppress(csv.Error):
+            header = next(csv.reader(file, delimiter=separator, strict=True), [])
+            if any(column in header for column in columns):
+                return separator
+    return ","
+
+
 def _read_csv(
-    path: Path, *, encoding: str
+    path: Path, *, encoding: str, columns: Sequence[str]
 ) -> tuple[list[dict[Any, Any]], Sequence[str]]:
     """Return the rows and the header of a CSV file.
 
     Raises:
-        ValueError: If a quotation mark is out of place, or two columns have a name.
+        ValueError: If the file is not UTF-8, a quotation mark is out of place, or two
+            columns have a name.
             One that is never closed would make the rest of the file one value.
     """
-    with path.open(newline="", encoding=encoding) as fh:
-        reader = csv.DictReader(fh, strict=True)
+    with refuse_other_encodings(path), path.open(newline="", encoding=encoding) as fh:
+        separator = _separator(fh, columns)
+        fh.seek(0)
+        reader = csv.DictReader(fh, delimiter=separator, strict=True)
         try:
             header = reader.fieldnames or ()
             rows: list[dict[Any, Any]] = list(reader)
         except csv.Error as exc:
             fh.seek(0)
-            line = _unreadable_line(fh)
+            line = _unreadable_line(fh, separator)
             raise ValueError(
                 f"{path.name}: the record that starts on line {line} cannot be read "
                 f"({exc}). Check its quotation marks; one inside a value is written twice"
@@ -334,10 +365,10 @@ def _read_csv(
     return rows, header
 
 
-def _unreadable_line(file: TextIO) -> int:
+def _unreadable_line(file: TextIO, separator: str) -> int:
     """Return the line on which the first record that is not valid CSV starts."""
     # DictReader passes over empty lines without saying so.
-    reader = csv.reader(file, strict=True)
+    reader = csv.reader(file, delimiter=separator, strict=True)
     line = 1
     with contextlib.suppress(csv.Error):
         for _ in reader:
@@ -345,14 +376,16 @@ def _unreadable_line(file: TextIO) -> int:
     return line
 
 
-def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
+def _read_file(
+    path: Path, *, columns: Sequence[str], strict_columns: bool
+) -> list[dict[str, Any]]:
     """Read a CSV, JSON, or JSONL file into a list of row dicts."""
     suffix = path.suffix.lower()
     # Excel starts a "CSV UTF-8" file with a byte order mark.
     encoding = "utf-8-sig"
 
     if suffix == ".csv":
-        rows, header = _read_csv(path, encoding=encoding)
+        rows, header = _read_csv(path, encoding=encoding, columns=columns)
         if strict_columns and len(header) != len(set(header)):
             raise ValueError("CSV file contains duplicate column names")
         _check_row_lengths(rows, header)
@@ -361,7 +394,9 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     hook = _unique_fields if strict_columns else None
 
     if suffix == ".json":
-        raw = json.loads(path.read_text(encoding=encoding), object_pairs_hook=hook)
+        with refuse_other_encodings(path):
+            text = path.read_text(encoding=encoding)
+        raw = json.loads(text, object_pairs_hook=hook)
         if isinstance(raw, list):
             return _record_rows(raw)
         if isinstance(raw, dict):
@@ -371,9 +406,11 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
         )
 
     if suffix == ".jsonl":
+        with refuse_other_encodings(path):
+            text = path.read_text(encoding=encoding)
         rows = []
         # str.splitlines() also splits at characters that a JSON string may hold.
-        for index, line in enumerate(path.read_text(encoding=encoding).split("\n")):
+        for index, line in enumerate(text.split("\n")):
             if not (stripped := line.strip()):
                 continue
             try:

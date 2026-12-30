@@ -42,6 +42,68 @@ def read(path: Path, text: str, **options: bool) -> Corrections:
     return Corrections.from_csv(file, **options)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "value\tchosen\tnote\nCongo\tcountry/COG\ta river\n",
+        "Value,Chosen, NOTE\nCongo,country/COG,a river\n",
+        "Value;ENTITY_ID;note\nCongo;country/COG;a river\n",
+    ],
+)
+def test_a_file_as_a_spreadsheet_or_a_person_writes_it(tmp_path, text):
+    [row] = read(tmp_path, text).rows
+    assert (row["value"], row["chosen"]) == ("Congo", COG)
+
+
+def test_capitals_in_the_names_of_context_columns_do_not_count(tmp_path):
+    header = "VALUE,From_System,Context.Country,Context.Attributes.Level,Chosen"
+    [row] = read(tmp_path, f"{header}\nCongo,iso3,FR,2,country/COG\n").rows
+    assert row == {
+        "value": "Congo",
+        "from_system": "iso3",
+        "context.country": "FR",
+        "context.attributes.Level": "2",
+        "chosen": COG,
+    }
+
+
+def test_a_review_file_with_capitals_keeps_an_answer_with_its_context(base, tmp_path):
+    path = tmp_path / "review.csv"
+    rows = base.bulk(["zzqx"], context={"country": "FR"}, on_no_match="null")
+    rows.to_review(path)
+    columns = path.read_text(encoding="utf-8-sig").splitlines()[0].split(",")
+    cells = {"value": "zzqx", "context.country": "FR", "chosen": COG, "Status": "done"}
+    # A column that a person added keeps its name beside the one of the format.
+    header = [*map(str.capitalize, columns), "status"]
+    line = [cells.get(name, "") for name in [*columns, "Status"]]
+    path.write_text(f"{','.join(header)}\n{','.join(line)}\n", encoding="utf-8")
+
+    rows.to_review(path)
+    with path.open(newline="", encoding="utf-8-sig") as file:
+        [row] = csv.DictReader(file)
+    assert set(row) == {*columns, "Status"}
+    [answer] = Corrections.from_csv(path).rows
+    assert answer == {"value": "zzqx", "context.country": "FR", "chosen": COG}
+
+
+def test_a_column_of_a_file_written_by_hand_keeps_its_cells(base, tmp_path):
+    path = tmp_path / "answers.csv"
+    path.write_text("Value,chosen,Status\nzzqx,IGNORE,checked by Ann\n")
+    base.bulk(["zzqx"], on_no_match="null").to_review(path)
+    with path.open(newline="", encoding="utf-8-sig") as file:
+        [row] = csv.DictReader(file)
+    assert row["Status"] == "checked by Ann"
+    assert row["status"] == "no_match"
+
+
+def test_a_file_that_is_not_utf_8_is_named(tmp_path):
+    path = tmp_path / "answers.csv"
+    path.write_text("value,chosen\nCôte,country/CIV\n", encoding="cp1252")
+    with pytest.raises(ValueError, match=r"answers\.csv") as raised:
+        Corrections.from_csv(path)
+    assert not isinstance(raised.value, UnicodeError)
+
+
 def test_every_method_follows_the_answers(base):
     corrections = Corrections(
         {"Congo": COG, "France": KENYA, "Kenya": Reject("a river"), "n/a": FRANCE}
@@ -231,7 +293,10 @@ def test_unknown_ids_raise_when_the_resolver_opens(base, tmp_path):
         ("value,chosen\n ,a/1\n", ["row 2"]),
         # The number is the one that a spreadsheet shows.
         ("value,chosen\n\nY,a/1\n\n ,a/1\n", ["row 5"]),
-        ("value,Context.country,chosen\nX,FR,a/1\n", ["Context.country"]),
+        (
+            "value,context.country,Context.country,chosen\nX,FR,,a/1\n",
+            ["context.country"],
+        ),
         ("name,chosen\nX,a/1\n", ["value"]),
     ],
 )

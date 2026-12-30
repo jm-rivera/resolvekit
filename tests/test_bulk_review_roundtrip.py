@@ -303,7 +303,7 @@ def test_to_review_zero_hard_cases_header_only(tmp_path: pathlib.Path) -> None:
     assert "chosen" in lines[0]
 
 
-@pytest.mark.parametrize("delimiter", [",", ";"])
+@pytest.mark.parametrize("delimiter", [",", ";", "\t"])
 def test_to_review_updates_a_file_that_a_person_filled_in(
     tmp_path: pathlib.Path, delimiter: str
 ) -> None:
