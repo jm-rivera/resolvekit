@@ -10,6 +10,7 @@ import pytest
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import (
     Candidate,
+    MatchTier,
     NormalizedText,
     Query,
     ReasonCode,
@@ -310,3 +311,23 @@ def test_unrated_local_alias_cannot_displace_canonical_name():
     ]
     result = policy.decide(query, ResolutionContext(), weak, NullTraceSink())
     assert result.status == ResolutionStatus.NO_MATCH
+
+
+def test_a_similar_place_does_not_beat_the_owners_of_a_name() -> None:
+    def named(entity_id: str, score: float) -> Candidate:
+        near = _fuzzy_candidate(entity_id, score)
+        exact = near.sources[0].model_copy(update={"match_tier": MatchTier.EXACT_NAME})
+        return near.model_copy(update={"sources": [exact]})
+
+    query = Query(
+        raw_text="Merlin",
+        normalized=NormalizedText(original="Merlin", normalized="merlin"),
+    )
+    berlin = _fuzzy_candidate("geo/Berlin", 0.94)
+    mersin = _fuzzy_candidate("geo/Mersin", 0.84)
+    candidates = [berlin, named("geo/1", 0.85), named("geo/2", 0.85), mersin]
+    result = GeoDecisionPolicy().decide(
+        query, ResolutionContext(), candidates, NullTraceSink()
+    )
+    assert result.is_ambiguous
+    assert [c.entity_id for c in result.candidates] == ["geo/1", "geo/2", "geo/Mersin"]

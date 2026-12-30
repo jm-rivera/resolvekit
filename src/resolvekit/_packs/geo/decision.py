@@ -37,6 +37,25 @@ def _unaccented_hit(c: Candidate) -> bool:
     return any(e.source_name == FOLDED_NAME_SOURCE for e in c.sources)
 
 
+def _without_similar_leaders(candidates: list[Candidate]) -> list[Candidate]:
+    """Drop those that outrank every owner of the text without being one.
+
+    A similar place that ranks below an owner stays, because it can show that the
+    text is ambiguous: "Middle East" is a region and part of the name of a group.
+    """
+    best = max(
+        (c.scores.calibrated_score for c in candidates if is_literal_exact(c)),
+        default=None,
+    )
+    if best is None:
+        return candidates
+    return [
+        c
+        for c in candidates
+        if c.scores.calibrated_score < best or is_literal_exact(c) or _unaccented_hit(c)
+    ]
+
+
 def _hierarchy_rank(candidate: Candidate) -> float | None:
     """Geo hierarchy rank of a candidate, or None when unavailable."""
     features = candidate.features
@@ -146,7 +165,11 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         ISO codes in their standard form first, so "076" is Brazil. An owner that
         ranks above the others in the hierarchy wins, so "ALA" is the country and
         not the Finnish region with the same code.
+
+        A place that is only close to the text gives way to those that have it as a
+        name or code, so "Merlin" is not Berlin where several places are Merlin.
         """
+        candidates = _without_similar_leaders(candidates)
         refused = self._refused_place(query, candidates)
         if refused is not None:
             emit_decision(trace, refused.status)
