@@ -101,8 +101,8 @@ class TestGenericPackProtocol:
         assert names == [
             "custom_exact_code",
             "custom_exact_name",
-            "custom_fts",
             "custom_folded_exact_name",
+            "custom_fts",
             "custom_fuzzy_retrieval",
             "custom_fuzzy",
         ]

@@ -61,6 +61,7 @@ from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import DomainPack
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.store_view import StoreView
+from resolvekit._core.util.name_forms import other_forms
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 
 # Cross-pack ambiguity threshold - when top results from different packs
@@ -96,6 +97,52 @@ def _matched_id(result: ResolutionResult) -> str | None:
 def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
     """Whether the query as typed is a code, name or acronym of the match."""
     return match.match_tier in LITERAL_TIERS and not match.is_spelling_correction
+
+
+def _names_literally(result: ResolutionResult) -> bool:
+    """Whether the query as typed is a code, name or acronym of any candidate."""
+    return _is_literal(result) or any(map(_is_literal, result.candidates))
+
+
+def _is_candidate(resolved: PipelineResult, other: PipelineResult) -> bool:
+    """Whether the entity of *resolved* is a candidate of *other*."""
+    return resolved.result.entity_id in {
+        other.result.entity_id,
+        *(candidate.entity_id for candidate in other.candidates or ()),
+    }
+
+
+def _one_or_ambiguous(found: Sequence[PipelineResult]) -> PipelineResult:
+    """Return the result that *found* agree on, or one with the candidates of all."""
+    first = found[0]
+    entity_ids = {one.result.entity_id for one in found}
+    if len(found) == 1 or (len(entity_ids) == 1 and None not in entity_ids):
+        return first
+    # One reading can find the record of another as a near miss, so the literal
+    # match of a record counts.
+    listed: dict[str, CandidateSummary] = {}
+    kept: dict[str, Candidate] = {}
+    for one in found:
+        for summary in one.result.candidates:
+            if summary.entity_id not in listed or _is_literal(summary):
+                listed[summary.entity_id] = summary
+        for candidate in one.candidates or ():
+            if candidate.entity_id not in kept or _is_literal(
+                build_candidate_summary(candidate)
+            ):
+                kept[candidate.entity_id] = candidate
+    return PipelineResult(
+        result=first.result.model_copy(
+            update={
+                "status": ResolutionStatus.AMBIGUOUS,
+                "entity_id": None,
+                "score": None,
+                "reasons": (ReasonCode.AMBIGUOUS_MULTIPLE_EXACT,),
+                "candidates": tuple(listed.values())[:MAX_AMBIGUOUS_CANDIDATES],
+            }
+        ),
+        candidates=list(kept.values()),
+    )
 
 
 # A place in capitals ranks behind a name, code or acronym in another pack and
@@ -416,6 +463,7 @@ class MultiPackRunner:
         *,
         trace_sink: TraceSink | None = None,
         deadline: float | None = None,
+        _is_blocked: Callable[[str], bool] = lambda text: False,
     ) -> ResolutionResult:
         """Resolve query across domain packs.
 
@@ -432,7 +480,11 @@ class MultiPackRunner:
             other packs found.
         """
         return self._run(
-            query, context, trace_sink=trace_sink, deadline=deadline
+            query,
+            context,
+            trace_sink=trace_sink,
+            deadline=deadline,
+            _is_blocked=_is_blocked,
         ).result
 
     def resolve_detailed(
@@ -445,6 +497,7 @@ class MultiPackRunner:
         _ranked: bool = False,
         _allowed: frozenset[tuple[str | None, str]] | None = None,
         _budget: int = 0,
+        _is_blocked: Callable[[str], bool] = lambda text: False,
     ) -> PipelineResult:
         """Resolve query across domain packs, returning full pipeline data.
 
@@ -466,6 +519,7 @@ class MultiPackRunner:
             _ranked=_ranked,
             _allowed=_allowed,
             _budget=_budget,
+            _is_blocked=_is_blocked,
         )
 
     def _run(
@@ -479,7 +533,8 @@ class MultiPackRunner:
         _allowed: frozenset[tuple[str | None, str]] | None = None,
         _names_in: frozenset[str] | None = None,
         _budget: int = 0,
-        _corrected: bool = False,
+        _as_typed: bool = False,
+        _is_blocked: Callable[[str], bool] = lambda text: False,
     ) -> PipelineResult:
         """Internal implementation: run resolution and return a PipelineResult.
 
@@ -487,8 +542,9 @@ class MultiPackRunner:
         with None for any pack. *_budget* raises the number of candidates that a
         *_ranked* search takes from each source.
         *_names_in* looks the text up as a stored name in exactly these packs.
-        *_corrected* says that the text is a corrected word, which is not corrected
-        again.
+        *_as_typed* reads the text only as it is: the word behind a match is not
+        looked up by itself, and no other form of the name is tried.
+        *_is_blocked* says which texts name nothing.
         """
         trace = trace_sink if trace_sink is not None else self._trace
         tracing = trace_enabled(trace)
@@ -635,7 +691,7 @@ class MultiPackRunner:
                 results, trace, context
             )
 
-            if merged_result.is_resolved and _names_in is None and not _corrected:
+            if merged_result.is_resolved and _names_in is None and not _as_typed:
                 word = _word_corrected_to(
                     merged_result, candidates_by_pack.get(winning_pack_id or "", ())
                 )
@@ -652,6 +708,19 @@ class MultiPackRunner:
                         emit_decision(
                             trace, merged_result.status, reason=merged_result.reasons[0]
                         )
+
+            if (
+                _names_in is None
+                and _allowed is None
+                and not _as_typed
+                and not failures
+                and not _names_literally(merged_result)
+            ):
+                named = self._as_written_elsewhere(
+                    query, context, deadline=deadline, is_blocked=_is_blocked
+                )
+                if named is not None:
+                    return named
 
             if failures:
                 merged_result = merged_result.model_copy()
@@ -709,7 +778,7 @@ class MultiPackRunner:
             trace_sink=NullTraceSink(),
             deadline=deadline,
             _allowed=allowed,
-            _corrected=True,
+            _as_typed=True,
         ).result
         if found.status is ResolutionStatus.ERROR:
             return found
@@ -746,6 +815,69 @@ class MultiPackRunner:
                 "candidates": tuple(candidates[:MAX_AMBIGUOUS_CANDIDATES]),
             }
         )
+
+    def _as_written_elsewhere(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> PipelineResult | None:
+        """Return the result of a stored name that *query* writes in another form.
+
+        "Korea (Republic of)" is the stored "Republic of Korea", and "The World Bank"
+        is "World Bank". The result is the one of the stored name, so it can be
+        ambiguous. Returns None when no form is a stored name.
+        """
+        packs = frozenset(
+            pack
+            for pack in self.packs_in_scope(query, context)
+            if self._runners[pack]._finds_names
+        )
+        for readings in other_forms(query.raw_text):
+            named = []
+            for form in readings:
+                if is_blocked(form):
+                    continue
+                other = query.model_copy(
+                    update={
+                        "raw_text": form,
+                        "normalized": NormalizedText(
+                            original=form, normalized=form.casefold()
+                        ),
+                    }
+                )
+                # Most forms are no name, which a lookup shows without a search.
+                owned = found = self._run(
+                    other,
+                    context,
+                    trace_sink=NullTraceSink(),
+                    deadline=deadline,
+                    _names_in=packs,
+                )
+                if found.result.is_resolved or found.result.is_ambiguous:
+                    found = self._run(
+                        other,
+                        context,
+                        trace_sink=NullTraceSink(),
+                        deadline=deadline,
+                        _as_typed=True,
+                    )
+                if found.result.status is ResolutionStatus.ERROR:
+                    return found
+                if (
+                    found.result.is_resolved
+                    and _is_literal(found.result)
+                    and not _is_candidate(found, owned)
+                ):
+                    # "the AU" can be the name "AU" or the code of Australia.
+                    named.append(owned)
+                if _names_literally(found.result):
+                    named.append(found)
+            if named:
+                return _one_or_ambiguous(named)
+        return None
 
     def _query_for_pack(self, pack_id: str, query: Query) -> Query:
         """Normalize *query* the way *pack_id* stores its names."""

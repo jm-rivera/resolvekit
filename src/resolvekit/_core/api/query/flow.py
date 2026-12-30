@@ -20,6 +20,7 @@ from resolvekit._core.api.query.context import (
 )
 from resolvekit._core.catalogue.options import check_timeout
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
+from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.engine.settle import settle_reranking
 from resolvekit._core.errors import UnknownCodeSystemError
 from resolvekit._core.errors_base import ResolverClosedError
@@ -58,6 +59,13 @@ class ResolveFlow:
         self._cache = resolver._query_cache
         self._max_query_length = resolver._max_query_length
         self._sentinel_blocklist = resolver._sentinel_blocklist
+        # Any other backend knows only the public signature.
+        self._runner_options: dict[str, Any] = (
+            {"_is_blocked": self._sentinel_blocklist.is_blocked}
+            if self._sentinel_blocklist is not None
+            and isinstance(self._runner, MultiPackRunner)
+            else {}
+        )
         self._default_timeout = resolver._default_timeout
         # Set once, by the loader, when the selection holds custom capabilities.
         self.capabilities: CapabilityStep | None = None
@@ -616,10 +624,16 @@ class ResolveFlow:
             return self._query_preparer.invalid_query_result()
 
         if on_detailed is None:
-            result = self._runner.resolve(query, ctx, deadline=deadline)
+            result = self._runner.resolve(
+                query, ctx, deadline=deadline, **self._runner_options
+            )
         else:
             details = self._runner.resolve_detailed(
-                query, ctx, deadline=deadline, trace_sink=trace_sink
+                query,
+                ctx,
+                deadline=deadline,
+                trace_sink=trace_sink,
+                **self._runner_options,
             )
             on_detailed(query, details)
             result = details.result
