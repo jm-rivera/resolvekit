@@ -198,7 +198,8 @@ def _check_rows(rows: Iterable[Any]) -> None:
             f"expected a dict of column names and values, got {type(row).__name__}",
         )
         for index, row in enumerate(rows)
-        if not isinstance(row, Mapping)
+        # As dict() does, take any object with keys(), such as a pandas Series.
+        if not (isinstance(row, (dict, Mapping)) or hasattr(row, "keys"))
     ]
     if problems:
         raise RecordsError(problems)
@@ -319,14 +320,16 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     if suffix == ".jsonl":
         rows = []
         # str.splitlines() also splits at characters that a JSON string may hold.
-        with path.open(encoding=encoding) as fh:
-            for number, line in enumerate(fh, start=1):
-                if not line.strip():
-                    continue
-                try:
-                    rows.append(json.loads(line, object_pairs_hook=hook))
-                except ValueError as exc:
-                    raise ValueError(f"line {number} of {path.name}: {exc}") from exc
+        for index, line in enumerate(path.read_text(encoding=encoding).split("\n")):
+            if not (stripped := line.strip()):
+                continue
+            try:
+                rows.append(json.loads(stripped, object_pairs_hook=hook))
+            except json.JSONDecodeError as exc:
+                # The empty lines give the error the line number in the file.
+                raise json.JSONDecodeError(
+                    exc.msg, "\n" * index + line, index + line.index(stripped) + exc.pos
+                ) from None
         _check_rows(rows)
         return rows
 
