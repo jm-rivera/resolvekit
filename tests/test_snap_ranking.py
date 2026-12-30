@@ -63,6 +63,9 @@ def test_snap_returns_the_candidate_that_the_query_equals():
             ("France", ["France"], {"context": {"country": "DE"}}, None),
             ("France", ["France"], {"domain": "org"}, None),
             ("Other", ["Other"], {"context": {"country": "DE"}}, "Other"),
+            # Organization records are called "Other".
+            ("Other", ["Germany", "Other"], {"domain": "geo"}, "Other"),
+            ("NA", ["NA"], {"domain": "org"}, None),
             # Agencies hold the word "General" in a longer name.
             ("General", ["Germany", "General"], {"domain": "geo"}, "General"),
             ("country/FRA", ["country/FRA"], {"domain": "org"}, None),

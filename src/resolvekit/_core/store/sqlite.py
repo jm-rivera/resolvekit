@@ -63,7 +63,8 @@ _MAX_SCOPED_FTS_WINDOW = 256
 # costs less than walking the matches again.
 _SUGGEST_MATCH_JOIN_MAX = 2000
 _NAME_COLUMNS = "n.value_norm, n.entity_id, n.name_kind, n.value"
-_ARABIC_BLOCK = "\u0600", "\u0700"
+# Written against a digit, as in "6أكتوبر", an Arabic word is part of a longer one.
+_ARABIC_WORD = "*[\u0600-\u06ff]*"
 # A word of the index. A vowel sign of Arabic separates two of them.
 _WORD = re.compile(r"[^\W_]+")
 _ASCII_ALNUM = re.compile(r"[a-z0-9]", re.IGNORECASE | re.ASCII)
@@ -253,8 +254,7 @@ class _ArabicWords:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._spellings: dict[str, list[str]] = defaultdict(list)
         for (word,) in conn.execute(
-            "SELECT term FROM temp.name_words WHERE term >= ? AND term < ?",
-            _ARABIC_BLOCK,
+            "SELECT term FROM temp.name_words WHERE term GLOB ?", (_ARABIC_WORD,)
         ):
             self._spellings[fold_for_match(word)].append(word)
         self._folded = sorted(self._spellings)

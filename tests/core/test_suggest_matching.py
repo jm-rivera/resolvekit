@@ -80,6 +80,8 @@ def test_suggest_ignores_punctuation_and_spacing(name, query, fuzzy):
             "\u0627\u0644\u062c\u0632\u0627\u064a",
         ),
         ("\u0645\u0624\u062a\u0645\u0631", "\u0645\u0648\u062a"),
+        # A word written against a digit.
+        ("6\u0623\u0643\u062a\u0648\u0628\u0631", "6\u0627\u0643\u062a"),
     ],
 )
 def test_suggest_and_resolve_read_arabic_as_people_type_it(name, query):

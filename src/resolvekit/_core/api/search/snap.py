@@ -72,6 +72,30 @@ def _entity_for_hit(
     return resolver._runner.get_entity(entity_id)
 
 
+def _from_iso2(
+    resolver: Resolver,
+    label: str,
+    *,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> ResolutionResult | None:
+    """Read a label as an ISO two-letter code, or return None if it cannot be one.
+
+    "NA" stands for a missing value in a column, and for Namibia in a list that the
+    caller wrote.
+    """
+    if not _ISO2.fullmatch(label) or "iso2" not in resolver.code_systems():
+        return None
+    return resolver._code_lookup.resolve(
+        label,
+        "iso2",
+        domains=domains,
+        context=resolver._query_preparer.effective_context(context),
+        deadline=deadline,
+    )
+
+
 def _named(
     resolver: Resolver,
     label: str,
@@ -80,9 +104,14 @@ def _named(
     context: ResolutionContext | None,
     deadline: float | None,
 ) -> list[_Identity]:
-    """Return every entity that has *label* as its name or code."""
+    """Return every entity that has *label* as its name or code.
+
+    A blocked label such as "Other" names nothing, even if a record is called so.
+    """
     runner = resolver._runner
-    if not isinstance(runner, MultiPackRunner):
+    if not isinstance(runner, MultiPackRunner) or resolver._resolve_flow.is_blocked(
+        label
+    ):
         return []
     try:
         query, effective = resolver._query_preparer.prepare_query(
@@ -91,7 +120,19 @@ def _named(
     except NormalizationError:
         return []
     stored = runner.stored_text(query, effective, deadline=deadline)
-    return [(owner.pack_id, owner.entity_id) for owner in stored.owners]
+    owners: list[_Identity] = [
+        (owner.pack_id, owner.entity_id) for owner in stored.owners
+    ]
+    if owners:
+        return owners
+    coded = _from_iso2(
+        resolver, label, domains=domains, context=context, deadline=deadline
+    )
+    if coded is not None and coded.status is ResolutionStatus.ERROR:
+        raise _resolution_error(label, coded)
+    if coded is None or coded.entity_id is None:
+        return []
+    return [(coded.pack_id, coded.entity_id)]
 
 
 def _read_label(
@@ -110,20 +151,12 @@ def _read_label(
     result = flow.resolve_label(
         label, normalized_domain=domains, context=context, deadline=deadline
     )
-    if (
-        result.status is ResolutionStatus.NO_MATCH
-        and _ISO2.fullmatch(label)
-        and "iso2" in resolver.code_systems()
-        and not flow.is_blocked(label)
-    ):
-        # "NA" stands for a missing value in a column, and for Namibia in a list that
-        # the caller wrote.
-        result = resolver._code_lookup.resolve(
-            label,
-            "iso2",
-            domains=domains,
-            context=resolver._query_preparer.effective_context(context),
-            deadline=deadline,
+    if result.status is ResolutionStatus.NO_MATCH and not flow.is_blocked(label):
+        result = (
+            _from_iso2(
+                resolver, label, domains=domains, context=context, deadline=deadline
+            )
+            or result
         )
     if result.status is ResolutionStatus.ERROR:
         raise _resolution_error(label, result)

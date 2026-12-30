@@ -702,7 +702,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `context` | Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`. |
-| `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
+| `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. The first text in Arabic letters reads the Arabic words of the data, which can overrun the budget: about two seconds with 100,000 Arabic names. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
