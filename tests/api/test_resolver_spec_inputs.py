@@ -560,6 +560,11 @@ def test_empty_overlay_rows_have_no_columns_to_check():
         assert resolver.resolve_id("Copper Finch") == "custom/0"
 
 
+def test_a_recipe_asks_whether_the_type_is_a_column():
+    with pytest.raises(ValueError, match=r"Column\('kind'\).*EntityType\('kind'\)"):
+        RecordSource("firms", name="name", entity_type="kind")  # type: ignore[arg-type]  # invalid
+
+
 def test_from_records_rejects_a_missing_entity_type_column():
     with pytest.raises(ValueError, match="'knd' is missing"):
         Resolver.from_records(

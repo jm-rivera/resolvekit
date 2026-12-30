@@ -412,6 +412,21 @@ class Fail:
 
 
 @dataclass(frozen=True, slots=True)
+class NoOpinion:
+    """What ``Corrections`` returns instead of None to say why it gives no answer.
+
+    Attributes:
+        reason: The reason, which ``explain()`` shows.
+    """
+
+    reason: str
+
+    def __bool__(self) -> bool:
+        """Count as no answer, as None does."""
+        return False
+
+
+@dataclass(frozen=True, slots=True)
 class Raised(Fail):
     """What the default ``_bulk`` methods return for a question that raised.
 

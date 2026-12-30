@@ -124,6 +124,7 @@ class RowAnswers:
         exact: Whether a match() spoke, and no search() gave a candidate.
         answers: The entities named, in the order of the capabilities.
         rejections: The rejections, in the order of the capabilities.
+        notes: Why a capability that could answer did not.
         failed: The name of the capability that failed, or None.
         failure: What went wrong, for a failed capability.
         unreadable: Why the loaded data could not be read for this row, so that
@@ -141,6 +142,7 @@ class RowAnswers:
     exact: bool = False
     answers: tuple[Answer, ...] = ()
     rejections: tuple[Rejection, ...] = ()
+    notes: tuple[str, ...] = ()
     failed: str | None = None
     failure: str = ""
     unreadable: Cause | None = None
@@ -185,9 +187,12 @@ class RowAnswers:
 
     def after_rejections(self, earlier: RowAnswers | None) -> RowAnswers:
         """Return these answers of search() with the *earlier* rejections."""
-        if earlier is None or not earlier.rejections:
+        if earlier is None:
             return self
-        return replace(self, rejections=earlier.rejections, exact=not self.answers)
+        noted = replace(self, notes=(*earlier.notes, *self.notes))
+        if not earlier.rejections:
+            return noted
+        return replace(noted, rejections=earlier.rejections, exact=not self.answers)
 
     def describe(self) -> list[str]:
         """Return each reply as text, or the failure, with the capability's name."""
@@ -204,6 +209,7 @@ class RowAnswers:
             _said(f"{reply.capability}: rejected", reply.reason)
             for reply in self.rejections
         ]
+        lines += self.notes
         if self.reranking is not None:
             lines += [f"{name}: {what}" for name, what in self.reranking.said]
         return lines

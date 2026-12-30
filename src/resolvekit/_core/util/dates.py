@@ -17,12 +17,17 @@ _ISO_WEEK = re.compile(r"\d{4}-?W\d\d(?!-?\d)")
 _UNITS_IN_A_DAY = {"Y": 0, "M": 0, "W": 0, "D": 1, "h": 24, "m": 1440, "s": 86_400}
 
 
-def coerce_as_of(value: date | str | None) -> date | None:
+def coerce_as_of(value: date | str | None, *, of_groups: bool = False) -> date | None:
     """Coerce an ``as_of`` argument to ``datetime.date``.
 
     ISO strings such as ``"2020-01-01"``, ``datetime`` and ``numpy.datetime64`` lose
     their time, and ``date`` passes through. A year, a month or a week raises
     ``ValueError``, because the caller has to choose the day.
+
+    Args:
+        value: The argument.
+        of_groups: Whether the date chooses the members of a group. The error for a
+            year then says which day the World Bank uses for it.
 
     Raises:
         TypeError: If *value* is of another type.
@@ -40,12 +45,16 @@ def coerce_as_of(value: date | str | None) -> date | None:
     if isinstance(value, (str, Real)) and not isinstance(value, bool):
         text = coerce_lookup_input(value) or ""
         if len(text) == _YEAR_DIGITS and text.isdecimal():
-            raise ValueError(
-                f"as_of={value!r} is a year, and members change during a year. "
-                f'Choose a day: as_of="{text}-12-31" is the end of {text}. The '
-                "World Bank's table of income groups by data year gives for "
-                f'{text} the groups in force on as_of="{int(text) + 1}-07-01".'
+            message = (
+                f"as_of={value!r} is a year. Choose a day in it, because the answer can "
+                f'change during a year: as_of="{text}-12-31" is the end of {text}.'
             )
+            if of_groups:
+                message += (
+                    " The World Bank's table of income groups by data year gives for "
+                    f'{text} the groups in force on as_of="{int(text) + 1}-07-01".'
+                )
+            raise ValueError(message)
     if isinstance(value, str):
         if _ISO_WEEK.match(value):
             raise _too_long(value)
@@ -58,7 +67,7 @@ def coerce_as_of(value: date | str | None) -> date | None:
             ) from e
     numpy = sys.modules.get("numpy")
     if numpy is not None and isinstance(value, numpy.datetime64):
-        check_day_unit(value)
+        check_day_unit(value, of_groups=of_groups)
         day = value.astype("datetime64[D]").tolist()
         if not isinstance(day, date):  # NaT, or a year that Python has no date for.
             raise ValueError(f"as_of={value!r} is not a date")
@@ -68,7 +77,7 @@ def coerce_as_of(value: date | str | None) -> date | None:
     )
 
 
-def check_day_unit(values: Any) -> None:
+def check_day_unit(values: Any, *, of_groups: bool = False) -> None:
     """Refuse a NumPy ``datetime64`` scalar or array whose unit is longer than a day.
 
     NumPy would turn a year into 1 January. NaT stands for no date in any unit.
@@ -86,12 +95,13 @@ def check_day_unit(values: Any) -> None:
     if not held.size:
         return
     if unit == "Y":
-        coerce_as_of(str(held[0]))  # Raises the error of a year in text.
+        # Raises the error of a year in text.
+        coerce_as_of(str(held[0]), of_groups=of_groups)
     raise _too_long(held[0])
 
 
 def _too_long(value: Any) -> ValueError:
     return ValueError(
-        f"as_of={value!r} is longer than a day, and members change during it. "
-        "Choose a day, such as '2020-01-31'"
+        f"as_of={value!r} is longer than a day, and the answer can change during "
+        "it. Choose a day, such as '2020-01-31'"
     )

@@ -152,7 +152,8 @@ and of the donor "EU Institutions".
 `org.channels` has the entity type `org.channel` and the code system
 `oecd:channel`. `Resolver.auto()` leaves it out, because a channel often has the
 same name as an institution or an agency. "UNDP" names a channel and an institution. Name it in
-`from_modules()` to load it. See
+`from_modules()` to load it, and pass `prefer_types="org.institution"` to `resolve()` or
+`bulk()` to get the institution for such a name. See
 [Look up CRS channel codes](../how-to/convert-between-code-systems.md#look-up-crs-channel-codes).
 
 The org domain is bundled and usable offline; examples in these docs lead with

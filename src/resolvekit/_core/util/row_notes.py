@@ -5,6 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable
 from itertools import islice
 
+# What a table without an ID column means for the IDs that somebody keeps.
+UNSTABLE_IDS = (
+    "entity IDs follow the row order. Saved IDs can point to other entities when the "
+    "table changes"
+)
 # How many examples a warning gives.
 LISTED = 3
 

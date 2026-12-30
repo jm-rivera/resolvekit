@@ -43,7 +43,7 @@ from resolvekit._core.api.query.context import (
     check_context_keys,
     coerce_context,
 )
-from resolvekit._core.api.query.match_policy import MatchPolicy
+from resolvekit._core.api.query.match_policy import MatchPolicy, warn_caller
 from resolvekit._core.errors import (
     GroupCoverageError,
     ResolutionError,
@@ -70,7 +70,9 @@ from resolvekit._core.model.row_outcome import (
     matched_tier,
     was_asked,
 )
-from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.dates import coerce_as_of
+from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
+from resolvekit._core.util.row_notes import counted
 
 if TYPE_CHECKING:
     from resolvekit._core.model import EntityRecord
@@ -169,6 +171,56 @@ def _context_columns(
             # Row memoization assumes one stable set of fixed hints per call.
             fixed[key] = value.copy() if isinstance(value, (dict, set, list)) else value
     return fixed, columns
+
+
+def _read_dates(columns: dict[str, list[Any]], items: list[Any], on_error: str) -> None:
+    """Check the dates of the rows that have a text, before the first of them.
+
+    A blank date becomes None, as does the date of a row without a text, and one warning
+    counts the texts without a date. With another *on_error*, a date that cannot be read
+    is the error of its row.
+
+    Raises:
+        ValueError: If a date cannot be read and *on_error* is ``"raise"``.
+    """
+    if (days := columns.get("as_of")) is None:
+        return
+    days = columns["as_of"] = [
+        None if _is_blank(day) or _is_blank(item) else day
+        for day, item in zip(days, items, strict=True)
+    ]
+    asked = [position for position, item in enumerate(items) if not _is_blank(item)]
+    if undated := sum(days[position] is None for position in asked):
+        warn_caller(
+            f"context['as_of'] has no date in {counted(undated)}, and no date filter "
+            "applies to them. Leave these rows out, or give them a date"
+        )
+    if on_error != "raise":
+        return
+    faults: dict[Any, Exception | None] = {}
+    bad: list[tuple[int, Exception]] = []
+    for position in asked:
+        day = days[position]
+        key = _typed_key(day)
+        if key not in faults:
+            try:
+                coerce_as_of(day)
+            except (TypeError, ValueError) as error:
+                faults[key] = error
+            else:
+                faults[key] = None
+        if (fault := faults[key]) is not None:
+            bad.append((position, fault))
+    if bad:
+        [(first, fault), *_] = bad
+        raise ValueError(
+            f"context['as_of'] cannot be read in {counted(len(bad))}, the first at "
+            f"position {first}: {fault}"
+        ) from None
+
+
+def _is_blank(cell: object) -> bool:
+    return not cell.strip() if isinstance(cell, str) else is_missing(cell)
 
 
 def _typed_key(value: Any) -> Any:
@@ -780,6 +832,7 @@ def _bulk_dispatch(
     # Before any row, so that on_error cannot hide a key that has no effect.
     if check_bulk_context(context, resolver=resolver, domains=domains):
         context, columns = _context_columns(context, len(batch.items), batch.index)
+        _read_dates(columns, batch.items, on_error)
 
     decisions, originals, indexer = _resolve_rows(
         resolver=resolver,
@@ -810,6 +863,7 @@ def _bulk_dispatch(
             values=_build_native([answers[i] for i in indexer], batch),
             source=[decisions[i] for i in indexer],
             kind=batch.kind,
+            _ids_follow_rows=resolver._ids_follow_rows,
             _resolver=decisions[0]._explainer,
         )
 

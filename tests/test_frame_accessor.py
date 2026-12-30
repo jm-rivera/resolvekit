@@ -188,6 +188,9 @@ def test_only_columns_take_the_outputs_of_the_match(frame: Any) -> None:
             with pytest.raises(UnknownOutputError) as caught:
                 call()
             assert "add_columns()" in (caught.value.hint or "")
+            assert ("resolve_id()" in (caught.value.hint or "")) == (
+                name == "entity_id"
+            )
 
 
 def test_loaded_data_comes_before_the_outputs_of_the_match() -> None:

@@ -345,7 +345,9 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
         ("Côte", "", "", "Ana"),
         ("Mali", "", "", ""),
     ]
-    assert updated[0]["cand_1_id"] == "country/COD"
+    # The choice keeps its place in the file, with the name that it had.
+    assert updated[0]["cand_1_id"] == "country/COG"
+    assert updated[0]["cand_1_name"] == "Congo-Brazzaville"
     assert updated[0]["reason"] == "a river too"
     assert "cand_1_conf" not in updated[0]
     assert "cand_2_id" not in updated[0]

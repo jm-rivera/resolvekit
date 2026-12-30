@@ -601,6 +601,7 @@ class BaseDataPackBuilder:
             mint_canonical_name=mint_canonical_name,
             mint_canonical_name_norm=mint_canonical_name_norm,
             mint_entity_type=mint_entity_type,
+            period=(valid_from, valid_until),
         )
         if write is not None:
             assert result.entity_id is not None
@@ -639,6 +640,7 @@ class BaseDataPackBuilder:
         mint_canonical_name: str | None,
         mint_canonical_name_norm: str | None,
         mint_entity_type: str | None,
+        period: tuple[str | None, str | None],
     ) -> tuple[LinkResult, _RowWrite | None]:
         """Resolve the row and prepare its write without persisting anything."""
         verified = mode == "verified"
@@ -665,6 +667,7 @@ class BaseDataPackBuilder:
                     valid_systems=valid_systems,
                     name_value_norm=name_value_norm,
                     normalize_code=self._normalizer.normalize_code,
+                    period=period,
                 ),
             )
 

@@ -1,6 +1,7 @@
 """Base linker with common link resolution logic."""
 
 from collections.abc import Callable
+from datetime import date
 from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit._core.linking.exact_code import lookup_exact_code
@@ -12,6 +13,9 @@ from resolvekit._core.util.lookup_input import coerce_lookup_input
 if TYPE_CHECKING:
     from resolvekit._core.model import EntityRecord
     from resolvekit._core.store import EntityStore
+
+
+_SHOWN_IDS = 3
 
 
 class NameLinkKey(NamedTuple):
@@ -75,6 +79,28 @@ def _replaced_owner(system: str, value: str, base_store: "EntityStore") -> list[
     return [entity_id]
 
 
+def _holding_in(
+    matches: list[str], period: tuple[str | None, str | None], store: "EntityStore"
+) -> list[str]:
+    """Return the entities that hold on some day of *period*, as ISO dates.
+
+    The end of a period is the first day on which it no longer holds.
+    """
+    start, end = (None if day is None else date.fromisoformat(day) for day in period)
+    if not matches or (start is None and end is None):
+        return matches
+    entities = store.bulk_get_entities(matches)
+    return [
+        entity_id
+        for entity_id in matches
+        if (entity := entities.get(entity_id)) is None
+        or not (
+            (start and entity.valid_until and entity.valid_until <= start)
+            or (end and entity.valid_from and end <= entity.valid_from)
+        )
+    ]
+
+
 class BaseLinker:
     """Links an overlay row to an entity of the base, in any domain.
 
@@ -93,6 +119,7 @@ class BaseLinker:
         valid_systems: frozenset[str] | None = None,
         name_value_norm: str | tuple[str, ...] | NameLinkKey | None = None,
         normalize_code: Callable[[str, str], str] | None = None,
+        period: tuple[str | None, str | None] = (None, None),
     ) -> LinkResult:
         """Attempt to link an overlay row to a base entity.
 
@@ -111,6 +138,9 @@ class BaseLinker:
                 key. Without a name, the key is skipped.
             normalize_code: Pack normalizer for raw input values. It can be
                 omitted when the values are normalized strings.
+            period: The first day on which the row holds, and the first on which it no
+                longer does. A name does not link to an entity that holds on none of
+                these days. A code does, because it names one record over time.
 
         Returns:
             LinkResult with status linked/not_found/ambiguous/invalid_key.
@@ -120,6 +150,7 @@ class BaseLinker:
         )
 
         evaluated = False
+        reason = "No match for any link key"
         for key in link_keys:
             is_name_key = key == "name"
 
@@ -151,6 +182,13 @@ class BaseLinker:
                             for form in forms
                             for entity_id in base_store.lookup_name_exact(form)
                         )
+                    )
+                named = matches
+                matches = _holding_in(named, period, base_store)
+                if named and not matches:
+                    reason += (
+                        f". The name belongs to {_listed(named)}, whose dates do not "
+                        "overlap with those of the row"
                     )
             else:
                 if normalize_code is not None:
@@ -189,7 +227,13 @@ class BaseLinker:
 
         if not evaluated and normalize_code is not None:
             return LinkResult.invalid_key("No usable link key")
-        return LinkResult.not_found("No match for any link key")
+        return LinkResult.not_found(reason)
+
+
+def _listed(entity_ids: list[str]) -> str:
+    more = len(entity_ids) - _SHOWN_IDS
+    shown = ", ".join(entity_ids[:_SHOWN_IDS])
+    return f"{shown} and {more} more" if more > 0 else shown
 
 
 def _identity_code(_system: str, value: str) -> str:

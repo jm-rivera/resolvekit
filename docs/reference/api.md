@@ -159,7 +159,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `to` | Pivot each resolved entity. `None` (default) returns a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; rows without a value become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. A Polars column of text has the type `String`. |
 | `on_no_match`, `on_ambiguous`, `on_no_value`, `on_error` | What happens to a row without a value, by cause. See [Policies](#bulk-policies). `on_no_value` needs `to`. Any other value raises `ValueError`. |
 | `domain` | Domain filter, broadcast to every row. |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A list is one value for every row, as in `resolve()`, and a list for a key that takes one value, such as `country`, raises `ValueError`. When `as_of` is a column, a row before the first date of a group in `parent_ids` has no match and follows `on_no_match`. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A list is one value for every row, as in `resolve()`, and a list for a key that takes one value, such as `country`, raises `ValueError`. When `as_of` is a column, a row without a date gets no date filter, and a warning counts such rows. A date that cannot be read raises `ValueError` with the number of such rows and the position of the first, or follows `on_error`. A row before the first date of a group in `parent_ids` has no match and follows `on_no_match`. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat every value as a code in this system. |
 | `fill_value` | Text for every row that has an input and would give `None`, whatever the cause, such as `"UNKNOWN"`. Empty inputs, and texts that [`Corrections`](#corrections) ignores, stay `None`. A filled row is still counted in the warning. Needs `to`. |
 | `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `on_no_match`. |
@@ -1139,7 +1139,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
-| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. A value resolved under several contexts has a row for each. If no value needs a decision, a new file holds only the header. If `path` is a review file already, its rows with a choice, a note, or text in an added column are kept. `Added in v0.1.` |
+| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. A value resolved under several contexts has a row for each. If no value needs a decision, a new file holds only the header. If `path` is a review file already, its rows with a choice, a note, or text in an added column are kept, and the chosen entity stays among the candidates with the name that it had. Candidates with the same name have their country, parent or type in brackets after it. A cell that starts with `=`, `+`, `-` or `@` gets an apostrophe before it, which `to_review()` and `Corrections.from_csv()` remove. Warns for records from `from_records()` without `id=`, whose IDs follow the row order. `Added in v0.1.` |
 | `.explain(verbosity="standard")` | `list[Scorecard | None]` | Scorecards for every row; `None` for detached rows. |
 
 `BulkResult` supports `len()`, iteration, and integer/slice indexing (over `source`).
@@ -1379,7 +1379,7 @@ These codes appear in `ResolutionResult.reasons`:
 | `capability_match` | `resolved` | `match()` named the entity. |
 | `capability_suggestion` | `resolved` | `search()` accepted the entity, or `rerank()` chose it. |
 | `capability_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
-| `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data, or not in the domain of its `ForDomain`. |
+| `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data, or not in the domain of its `ForDomain`. In a file from `to_review()`, two names after the code mean that the ID now belongs to an entity without the name in the file. The candidates of such a row are what matching finds without the answer. |
 | `capability_rejected` | `no_match` | `match()` or `rerank()` returned `Reject`, or `rerank()` took out the answer or every candidate. |
 | `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid. |
 
@@ -1396,12 +1396,12 @@ A [`Capability`](#capability) that holds the answers a person has checked. Its a
 | Member | Meaning |
 |---|---|
 | `Corrections(answers, *, strict=True)` | Takes a dictionary from each text to an entity ID, or to [`Reject(reason)`](#reject) for a text that names no entity. |
-| `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError` for a file that it cannot follow, and names the row or the column. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
+| `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError` for a file that it cannot follow, and names the row or the column. Warns with the number of rows that have a note or text in an added column but no choice. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
 | `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. |
 | `.rows` | The answers, as dictionaries with the columns of the file. |
 | `len(corrections)` | The number of answers. |
 
-With `strict=True`, an ID that the loaded data does not have raises [`CorrectionsError`](#correctionserror) when the resolver opens. With `strict=False`, its text has no match.
+With `strict=True`, an ID that the loaded data does not have raises [`CorrectionsError`](#correctionserror) when the resolver opens. With `strict=False`, its text has no match. An ID that now belongs to an entity without the name in the file gives a warning when the resolver opens, and its answer still applies. Capitals, accents and punctuation do not count. A label in brackets, such as "(Kenya)", must still be a name of the country or parent, or the type.
 
 `from_csv` reads these columns and ignores the others:
 
@@ -1410,10 +1410,13 @@ With `strict=True`, an ID that the loaded data does not have raises [`Correction
 | `value` | The text. Required. |
 | `chosen` | The entity ID, or `IGNORE` for a text that names no entity. Required. A row with an empty cell is skipped. |
 | `note` | The reason, which `explain()` shows. |
+| `cand_1_id`, `cand_1_name` and so on | The name that the chosen entity had when it was chosen. |
 | `from_system` | The code system that the call must give. |
 | `context.country`, `context.as_of`, `context.entity_types`, `context.parent_ids`, `context.attributes.<name>`, `context.hints.<name>` | What the context of the call must have. An empty cell asks for nothing. Separate several values with <code>&#124;</code>. |
 
-A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the" or quotation marks around it, and then the row with the most context wins. A row also applies to its text with a full stop at the end, unless another row has that text. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
+A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the" or quotation marks around it, and then the row with the most context wins. A row also applies to its text with a full stop at the end, unless another row has that text. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`. If they disagree about other spellings of the text, such as "Congo" and "congo" for "CONGO", neither applies, and `explain()` names them.
+
+[`snap()`](#snap) and [`suggest()`](#suggest) do not use the answers.
 
 ```python
 >>> from resolvekit.capabilities import Corrections, Reject
@@ -1856,7 +1859,7 @@ from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors impo
 | `.system` | `str` | The requested code system name. |
 | `.available` | `list[str]` | Code system, attribute and pivot names available in the relevant scope. |
 
-Carries `.hint` with difflib did-you-mean suggestions, which ignore letter case: `"ISO3"` suggests `iso3`.
+Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. If a bundled module that is not loaded has the system, the hint names the module, such as `org.channels` for `from_system="oecd:channel"`.
 
 ### `OutputMissingError(ResolverError)` { #outputmissingerror }
 
@@ -1906,7 +1909,7 @@ except UnknownContextKeyError as e:
 
 ### `CorrectionsError(ValueError, ResolverError)` { #correctionserror }
 
-Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the row and the nearest ID of the first ten, and `offenders` lists every ID.
+Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the file and the first ten rows, with the entity that a text names by its code or its exact name, and `offenders` lists every ID.
 
 | Attribute | Type | Meaning |
 |---|---|---|

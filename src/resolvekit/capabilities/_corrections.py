@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import difflib
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -13,30 +12,42 @@ from typing import Annotated, NamedTuple
 
 from pydantic import Field
 
+from resolvekit._core.engine.enrichment import new_name
 from resolvekit._core.errors import CorrectionsError
 from resolvekit._core.linking.retired import replacement_of
+from resolvekit._core.model.entity import EntityRecord
 from resolvekit._core.model.review_cells import (
     CONTEXT,
     IGNORE,
+    as_text_cells,
+    chosen_name,
     folded,
+    has_own_text,
     is_question_column,
+    plain_cells,
     question_cells,
     read_cells,
     standard_columns,
 )
 from resolvekit._core.util.decision_csv import CsvTable, read_csv_table, write_csv_table
 from resolvekit._core.util.name_forms import plain_text, without_end_stop
+from resolvekit._core.util.row_notes import counted
+from resolvekit._core.util.user_warnings import warn_user
 from resolvekit.capabilities._declarations import (
     Capability,
     Catalogue,
     Fail,
     Match,
+    NoOpinion,
     Question,
     Reject,
 )
 
 _READ_AT_ONCE = 500
 _SHOWN = 10
+# The codes that people know countries by. Another system can give one of them to
+# another country.
+_COUNTRY_CODES = ("iso2", "iso3")
 
 
 @dataclass(frozen=True, slots=True, init=False, repr=False)
@@ -52,7 +63,9 @@ class Corrections(Capability):
     the rows that apply, the exact text goes before the same text with other capitals
     or spaces, that goes before a text that differs by a leading "the" or quotation marks, and then
     the row with the most context wins. A row also applies to its text with a full stop
-    at the end, unless the file has a row for that. ``group_of()`` and ``Group.contains()`` read a text without
+    at the end, unless the file has a row for that. If rows that differ only in this way
+    disagree, none of them applies to a third spelling, and ``explain()`` names
+    them. ``group_of()`` and ``Group.contains()`` read a text without
     its date, so they use only the rows without a context.
 
     Attributes:
@@ -68,6 +81,7 @@ class Corrections(Capability):
     strict: bool = True
     # Where the rows were read, for errors. A recipe does not keep it.
     _numbers: tuple[int, ...] = field(default=(), init=False, compare=False)
+    _file: str = field(default="", init=False, compare=False)
 
     def __init__(
         self, answers: Mapping[str, str | Reject], *, strict: bool = True
@@ -101,7 +115,9 @@ class Corrections(Capability):
         *,
         strict: bool,
         numbers: tuple[int, ...] = (),
+        file: str = "",
     ) -> None:
+        object.__setattr__(self, "_file", file)
         object.__setattr__(self, "rows", tuple(rows))
         object.__setattr__(self, "strict", strict)
         object.__setattr__(self, "_numbers", numbers)
@@ -110,6 +126,7 @@ class Corrections(Capability):
     def __post_init__(self) -> None:
         numbers = getattr(self, "_numbers", ())
         object.__setattr__(self, "_numbers", numbers)
+        object.__setattr__(self, "_file", getattr(self, "_file", ""))
         rows = tuple(map(_kept, self.rows))
         object.__setattr__(self, "rows", rows)
         _index(_read(rows, numbers))
@@ -127,6 +144,13 @@ class Corrections(Capability):
         - ``from_system``: the code system that the call must name.
         - ``context.country``, ``context.as_of`` and the other context fields: what
           the context of the call must have. An empty cell asks for nothing.
+        - ``cand_1_id``, ``cand_1_name`` and so on: the name that the chosen entity had.
+          If it no longer has that name, a warning names the row when the resolver
+          opens.
+
+        The apostrophe that ``to_review()`` puts before ``=``, ``+``, ``-`` and ``@``
+        at the start of a cell is removed. Rows that have a note or text in another
+        column but no choice are counted in a warning.
 
         A file that ``Crosswalk.to_csv()`` wrote can be read too.
 
@@ -138,13 +162,25 @@ class Corrections(Capability):
             ValueError: If a column is missing, a context column or its value cannot be
                 read, or two rows give one text and context different answers.
         """
-        rows, numbers = [], []
-        for number, row in _answers(Path(path)):
+        path = Path(path)
+        rows, numbers, open_rows = [], [], []
+        for number, row in _answers(path):
             if row["chosen"].strip():
                 rows.append(row)
                 numbers.append(number)
+            elif has_own_text(row):
+                open_rows.append(number)
+        if open_rows:
+            shown = ", ".join(map(str, open_rows[:_SHOWN]))
+            if len(open_rows) > _SHOWN:
+                shown += ", ..."
+            warn_user(
+                f"{path.name}: {counted(len(open_rows))} skipped, with a note or an "
+                f"added column filled in but nothing in 'chosen' (row {shown}). Only an "
+                "entity ID or IGNORE in 'chosen' is an answer"
+            )
         found = cls.__new__(cls)
-        found._fill(rows, strict=strict, numbers=tuple(numbers))
+        found._fill(rows, strict=strict, numbers=tuple(numbers), file=path.name)
         return found
 
     def to_csv(self, path: str | Path) -> None:
@@ -157,7 +193,7 @@ class Corrections(Capability):
         columns = ["value", *sorted(used - {"value", "chosen", "note"})]
         write_csv_table(
             Path(path),
-            CsvTable([*columns, "chosen", "note"], list(self.rows), ","),
+            as_text_cells(CsvTable([*columns, "chosen", "note"], list(self.rows), ",")),
         )
 
     def __len__(self) -> int:
@@ -184,7 +220,8 @@ class Corrections(Capability):
         """Look the IDs up, and index the rows by their text."""
         rows = _read(self.rows, self._numbers)
         if self.strict:
-            _check_ids(rows, catalogue)
+            _check_ids(rows, catalogue, self._file)
+        _warn_renamed(rows, catalogue, self._file)
         yield _OpenCorrections(_index(rows))
 
 
@@ -196,6 +233,8 @@ class _Row(NamedTuple):
     note: str
     context: dict[str, object]
     place: str
+    # The name of the entity when a person chose it, if the file says so.
+    entity_name: str = ""
 
     @property
     def answer(self) -> Match | Reject:
@@ -210,7 +249,9 @@ class _OpenCorrections(Capability):
 
     _rows: Mapping[str, Sequence[_Row]]
 
-    def match(self, question: Question, /) -> Match | Reject | Fail | None:
+    def match(  # ty: ignore[invalid-method-override]  # NoOpinion counts as None
+        self, question: Question, /
+    ) -> Match | Reject | Fail | NoOpinion | None:
         rows = self._applying(question)
         if not rows:
             return None
@@ -222,9 +263,12 @@ class _OpenCorrections(Capability):
         rows = [row for row in rows if len(row.context) == most]
         if len({row.entity_id for row in rows}) == 1:
             return rows[0].answer
+        places = " and ".join(dict.fromkeys(row.place for row in rows))
         if not exact:  # Nobody decided this spelling.
-            return None
-        places = " and ".join(row.place for row in rows)
+            return NoOpinion(
+                f"{places} give different answers for other spellings of "
+                f"{question.text!r}, so none applies. Add a row for this spelling"
+            )
         return Fail(
             f"corrections: {places} both apply to {question.text!r}, and give "
             "different answers"
@@ -255,11 +299,13 @@ def _answers(path: Path) -> Iterator[tuple[int, dict[str, str]]]:
     Raises:
         ValueError: If the file has the columns of neither, or cannot be read.
     """
-    table = read_csv_table(
-        path,
-        kind="corrections",
-        required=("value",),
-        spell=standard_columns,
+    table = plain_cells(
+        read_csv_table(
+            path,
+            kind="corrections",
+            required=("value",),
+            spell=standard_columns,
+        )
     )
     if "chosen" in table.columns:
         yield from zip(table.numbers, table.rows, strict=True)
@@ -279,7 +325,9 @@ def _kept(row: Mapping[str, str]) -> dict[str, str]:
     """Return the cells of a row that a later run needs."""
     chosen = row.get("chosen", "").strip()
     row = {**row, "chosen": IGNORE if chosen.upper() == IGNORE else chosen}
-    return {
+    name_then = chosen_name(row)
+    kept = {"cand_1_id": chosen, "cand_1_name": name_then} if name_then else {}
+    return kept | {
         name: cell if name == "value" else cell.strip()
         for name, cell in row.items()
         if name in ("value", "chosen")
@@ -313,6 +361,7 @@ def _read(rows: Sequence[dict[str, str]], numbers: Sequence[int]) -> list[_Row]:
                 row.get("note", ""),
                 context,
                 place,
+                chosen_name(row),
             )
         )
     return read
@@ -338,7 +387,44 @@ def _index(rows: Sequence[_Row]) -> dict[str, list[_Row]]:
     return dict(index)
 
 
-def _check_ids(rows: Sequence[_Row], catalogue: Catalogue) -> None:
+def _warn_renamed(rows: Sequence[_Row], catalogue: Catalogue, file: str) -> None:
+    """Warn about the answers whose ID no longer has the name that was chosen."""
+    named = [row for row in rows if row.entity_name and row.entity_id is not None]
+    ids = {str(row.entity_id) for row in named}
+    entities = {
+        entity_id: entity
+        for some in batched(ids, _READ_AT_ONCE)
+        for entity_id, entity in catalogue.get(some).items()
+    }
+
+    def read(entity_id: str) -> EntityRecord | None:
+        return catalogue.get([entity_id]).get(entity_id)
+
+    lines = [
+        f"  {row.place}: {row.entity_id} was {row.entity_name!r} and is {now!r}"
+        for row in named
+        if (entity := entities.get(str(row.entity_id))) is not None
+        and (now := new_name(entity, row.entity_name, read))
+    ]
+    if not lines:
+        return
+    if (left := len(lines) - _SHOWN) > 0:
+        lines = [*lines[:_SHOWN], f"  and {left} more"]
+    where = f"{file}: " if file else ""
+    warn_user(
+        "\n".join(
+            [
+                f"{where}the ID of these answers has another name than when it was "
+                "chosen, so it may belong to another entity:",
+                *lines,
+                "Choose the entity again. If it is the same one, write its new name in "
+                "the cell of the candidate, or empty that cell.",
+            ]
+        )
+    )
+
+
+def _check_ids(rows: Sequence[_Row], catalogue: Catalogue, file: str) -> None:
     """Raise ``CorrectionsError`` if the loaded data lacks an ID."""
     ids = {row.entity_id for row in rows if row.entity_id is not None}
     unknown = ids - _loaded(ids, catalogue)
@@ -348,14 +434,16 @@ def _check_ids(rows: Sequence[_Row], catalogue: Catalogue) -> None:
     if not unknown:
         return
     wrong = [row for row in rows if row.entity_id in unknown]
-    nearest = _nearest([str(row.entity_id) for row in wrong[:_SHOWN]], catalogue)
+    meant = _meant([str(row.entity_id) for row in wrong[:_SHOWN]], catalogue)
     lines = []
     for row in wrong[:_SHOWN]:
         line = f"{row.place}: no loaded entity has the ID {row.entity_id!r}"
-        if close := nearest.get(str(row.entity_id)):
-            line += f". Did you mean {close!r}?"
+        if found := meant.get(folded(str(row.entity_id))):
+            line += f". Did you mean {found!r}?"
         lines.append(line)
-    raise CorrectionsError([str(row.entity_id) for row in wrong], lines=lines)
+    raise CorrectionsError(
+        [str(row.entity_id) for row in wrong], lines=lines, file=file
+    )
 
 
 def _loaded(ids: Iterable[str], catalogue: Catalogue) -> set[str]:
@@ -366,33 +454,30 @@ def _loaded(ids: Iterable[str], catalogue: Catalogue) -> set[str]:
     }
 
 
-def _nearest(wrong: Sequence[str], catalogue: Catalogue) -> dict[str, str]:
-    """Return the ID that a person most likely meant, from a code, a name or a typo."""
-    left = {folded(text): text for text in wrong}
-    # A match at the end of an ID goes before a name, and a name before a code.
-    ranked: dict[str, tuple[int, str]] = {}
-    ids: list[str] = []
+def _meant(wrong: Sequence[str], catalogue: Catalogue) -> dict[str, str]:
+    """Return the entity that each folded text names by a code, a name or part of its ID.
+
+    A text that could mean several entities, or that is only similar to a name, is
+    left out.
+    """
+    given = set(map(folded, wrong))
+    owners: dict[str, dict[int, set[str]]] = defaultdict(lambda: defaultdict(set))
     for entity in catalogue.entities():
-        entity_id = entity.entity_id
-        ids.append(entity_id)
+        entity_id, codes = entity.entity_id, entity.codes_dict
         held = [
             (0, entity_id),
-            (0, entity_id.rpartition("/")[2]),
-            (1, entity.canonical_name),
-            *((2, code) for code in entity.codes_dict.values()),
+            (1, entity_id.rpartition("/")[2]),
+            *((1, code) for name in _COUNTRY_CODES if (code := codes.get(name))),
+            (2, entity.canonical_name),
+            *((2, name.value) for name in entity.names),
+            *((3, code) for code in codes.values()),
         ]
         for rank, text in held:
-            if (given := left.get(folded(text))) is not None:
-                ranked[given] = min(ranked.get(given, (3, "")), (rank, entity_id))
-    found = {text: entity_id for text, (_, entity_id) in ranked.items()}
-    for text in wrong:
-        if text not in found and (close := _closest(text, ids)):
-            found[text] = close
+            if (asked := folded(text)) in given:
+                owners[asked][rank].add(entity_id)
+    found = {}
+    for text, by_rank in owners.items():
+        first = by_rank[min(by_rank)]
+        if len(first) == 1:
+            [found[text]] = first
     return found
-
-
-def _closest(text: str, ids: Sequence[str]) -> str | None:
-    """Return the ID spelt most like *text*, unless two are equally close."""
-    close = difflib.get_close_matches(text, ids, n=2, cutoff=0.8)
-    likeness = [difflib.SequenceMatcher(None, one, text).ratio() for one in close]
-    return close[0] if close and len(set(likeness)) == len(close) else None

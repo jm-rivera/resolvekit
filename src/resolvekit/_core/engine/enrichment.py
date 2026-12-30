@@ -7,6 +7,7 @@ once per `PipelineRunner`.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -33,11 +34,20 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.model.result import LISTED_CANDIDATES
 from resolvekit._core.store import EntityStore
+from resolvekit._core.util.normalization import (
+    NormalizationError,
+    NormalizationProfile,
+    TextNormalizer,
+)
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.interfaces import CandidateSource
 
 logger = logging.getLogger(__name__)
+
+_NAMES = TextNormalizer(
+    NormalizationProfile(strip_punctuation=True, strip_diacritics=True)
+)
 
 PARENT_RELATION_TYPES = frozenset(
     {"contained_in", "part_of", "member_of", "subsidiary_of"}
@@ -105,6 +115,91 @@ def derive_parent_context(
             if parent_country is not None:
                 break
     return parent_name, parent_country
+
+
+def namesake_labels(
+    entity: EntityRecord, get_entity: Callable[[str], EntityRecord | None]
+) -> tuple[str, ...]:
+    """Return what can tell *entity* from another one of its name, best first.
+
+    These are its country, its parent and its type. A label that is not known is empty.
+    """
+    name, country = derive_parent_context(entity, get_entity)
+    above = next(
+        (
+            relation.target_id
+            for relation in entity.relations
+            if relation.relation_type in PARENT_RELATION_TYPES
+        ),
+        "",
+    )
+    # The country of an organization may not be loaded. Its ID still tells it apart.
+    parent = get_entity(above) if above else None
+    return (
+        name or country or "",
+        above if parent is None else parent.canonical_name,
+        entity.entity_type,
+    )
+
+
+def new_name(
+    entity: EntityRecord,
+    name: str,
+    get_entity: Callable[[str], EntityRecord | None],
+) -> str | None:
+    """Return the name of *entity* now, or None if *name* is still one of its names.
+
+    *name* comes from a review file and can have one of the labels of
+    :func:`namesake_labels` in brackets after it. Accents, punctuation and capitals do
+    not count. If only the label is wrong, the new name has the country or parent too.
+    """
+    held = set(map(_compared, _all_names(entity)))
+    if _compared(name) in held:
+        return None
+    labels = [
+        name[bracket.end() : -1]
+        for bracket in re.finditer(r" \(", name)
+        if name.endswith(")") and _compared(name[: bracket.start()]) in held
+    ]
+    if not labels:
+        return entity.canonical_name
+    if any(_is_label(label, entity, get_entity) for label in labels):
+        return None
+    country, parent, _ = namesake_labels(entity, get_entity)
+    label = country or parent
+    return f"{entity.canonical_name} ({label})" if label else entity.canonical_name
+
+
+def _is_label(
+    text: str,
+    entity: EntityRecord,
+    get_entity: Callable[[str], EntityRecord | None],
+) -> bool:
+    """Whether *text* tells the entity apart, under any name of what is above it."""
+    codes = filter(None, (entity.iso2, entity.country_code))
+    above = [
+        relation.target_id
+        for relation in entity.relations
+        if relation.relation_type in PARENT_RELATION_TYPES
+    ]
+    parents = [parent for one in above if (parent := get_entity(one)) is not None]
+    labels = {entity.entity_type, *map(_country_code, codes), *above}
+    labels.update(name for parent in parents for name in _all_names(parent))
+    if _compared(text) in map(_compared, labels):
+        return True
+    # Without the names of any parent, nothing shows that the label is wrong.
+    return bool(above) and not parents
+
+
+def _all_names(entity: EntityRecord) -> list[str]:
+    return [entity.canonical_name, *(name.value for name in entity.names)]
+
+
+def _compared(name: str) -> str:
+    try:
+        return _NAMES.normalize(name)
+    except NormalizationError:  # Nothing but punctuation.
+        return name
 
 
 def _evidence_tier(

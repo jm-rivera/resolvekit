@@ -99,7 +99,7 @@ to_check = df[df["status"] == "ambiguous"]
 | `"match_tier"` | the kind of match, such as `"exact_name"` or `"fuzzy"` |
 | `"is_spelling_correction"` | whether the spelling was corrected |
 
-All but `"status"` are missing in a row that gives no entity, and `fill_value` does not fill them. A code found with `from_system=` has no `"score"`, unless [`Corrections`](reconcile-a-column-with-review.md) or a capability with `overrides_stored` gave the answer. With `on_ambiguous="best"` they describe the first candidate, and the status stays `"ambiguous"`. If the loaded data has a code or attribute with one of these names, you get that. They cannot be part of a fallback list, and `rk.bulk(to=)` does not take them.
+All but `"status"` are missing in a row that gives no entity, and `fill_value` does not fill them. A code found with `from_system=` has no `"score"`, unless [`Corrections`](reconcile-a-column-with-review.md) or a capability with `overrides_stored` gave the answer. With `on_ambiguous="best"` they describe the first candidate, and the status stays `"ambiguous"`. If the loaded data has a code or attribute with one of these names, you get that. They cannot be part of a fallback list, and `rk.bulk(to=)` does not take them. For a list of entity IDs, use `[row.entity_id for row in rk.bulk(values)]`.
 
 It takes the policies, `context=` and `resolver=` too. A `LazyFrame` has no `add_columns()`, so use the expression there.
 

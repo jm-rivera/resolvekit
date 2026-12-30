@@ -256,10 +256,11 @@ r.resolve("41114", from_system="oecd:channel", to="oecd:provider")   # "959"
 ```
 
 A channel can have the same name as an institution, which makes the name
-ambiguous. `prefer_types` picks the channel:
+ambiguous. `prefer_types` picks the institution or the channel:
 
 ```python
-r.resolve("UNDP", to="oecd:channel", prefer_types="org.channel")     # "41114"
+r.resolve("UNDP", to="oecd:provider", prefer_types="org.institution")  # "959"
+r.resolve("UNDP", to="oecd:channel", prefer_types="org.channel")       # "41114"
 ```
 
 Each channel points to its parent category with a `part_of` relation:

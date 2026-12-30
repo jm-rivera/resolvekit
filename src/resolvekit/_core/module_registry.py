@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import closing
 from functools import lru_cache
 from importlib import metadata as importlib_metadata
 from importlib import resources
@@ -214,6 +216,22 @@ def _load_manifest_entries() -> tuple[tuple[str, Path, dict[str, Any]], ...]:
         resolved.append((module_id, data_root / domain / suffix, entry))
 
     return tuple(resolved)
+
+
+def modules_with_code_system(system: str) -> list[str]:
+    """Return the shipped modules on this computer that have codes of *system*."""
+    found = []
+    for module_id, path, _entry in iter_manifest_entries():
+        database = path / "entities.sqlite"
+        if not database.is_file():
+            continue
+        uri = f"{database.as_uri()}?mode=ro&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            if connection.execute(
+                "SELECT 1 FROM codes WHERE system = ? LIMIT 1", (system,)
+            ).fetchone():
+                found.append(module_id)
+    return found
 
 
 def get_manifest_overrides() -> dict[str, dict[str, Any]]:

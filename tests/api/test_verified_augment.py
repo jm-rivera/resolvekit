@@ -537,3 +537,45 @@ def test_dates_apply_to_new_entities_and_not_to_linked_ones(
         with pytest.raises(RecordsError) as caught:
             base.augment([*rows[1:], other], **options)
         assert [(p.row, p.code) for p in caught.value.problems] == [(2, "repeated_id")]
+
+
+def test_a_name_links_only_to_an_entity_of_the_same_time() -> None:
+    options = {"link_on": ["name"], "valid_from": "start", "cache": False}
+    with Resolver.from_records(
+        [{"name": "Uhuru Clinic", "key": "c", "end": "2019-01-01", "sku": "U1"}],
+        name="name",
+        id="key",
+        codes=["sku"],
+        valid_until="end",
+        cache=False,
+        warm=False,
+    ) as base:
+        # The end is the first day on which the old clinic does not hold.
+        for start, linked in {"2018-12-31": 1, None: 1, "2019-01-01": 0}.items():
+            row = {"name": "Uhuru Clinic", "key": "n", "start": start}
+            report = base.augment(
+                [row],
+                columns={"id": "key"},
+                on_miss="mint",
+                return_report=True,
+                **options,
+            )
+            with report.resolver as grown:
+                assert (report.linked, report.minted) == (linked, 1 - linked)
+                later = {"as_of": "2020-01-01"}
+                found = grown.resolve_id("Uhuru Clinic", context=later)
+                assert found == (None if linked else "custom/n")
+        # The report says why a known name did not link.
+        row = {"name": "Uhuru Clinic", "key": "n", "start": "2019-01-01"}
+        report = base.augment(
+            [row], columns={"id": "key"}, return_report=True, **options
+        )
+        with report.resolver:
+            assert "custom/c" in str(report.errors)
+        # A code names one record over time, also under another name.
+        row = {"name": "Jamhuri Clinic", "sku": "U1", "start": "2019-01-01"}
+        report = base.augment(
+            [row], **(options | {"link_on": ["sku"]}), return_report=True
+        )
+        with report.resolver:
+            assert report.linked == 1

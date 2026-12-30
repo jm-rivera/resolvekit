@@ -35,12 +35,15 @@ class Snapshot:
         retained: RetainedCatalogue,
         directory: SharedDirectory,
         options: OpenOptions,
+        *,
+        ids_follow_rows: bool = False,
     ) -> None:
         self._resolver_type = resolver_type
         self._id = identity
         self._retained = retained
         self._directory = directory
         self._options = options
+        self._ids_follow_rows = ids_follow_rows
         self._pid = os.getpid()
         self._lock = threading.Lock()
         self._release = weakref.finalize(self, directory.acquire())
@@ -79,7 +82,14 @@ class Snapshot:
                 raise FingerprintError(
                     f"Cannot retain the effective catalogue: {exc}"
                 ) from exc
-            return cls(type(resolver), identity, retained, directory, options)
+            return cls(
+                type(resolver),
+                identity,
+                retained,
+                directory,
+                options,
+                ids_follow_rows=resolver._ids_follow_rows,
+            )
 
     def _acquire(self) -> Callable[[], None]:
         """Keep the bytes live while an open or export is in flight."""
@@ -103,6 +113,7 @@ class Snapshot:
                 cache=self._directory.path / "composed",
                 original=self._retained.selection,
                 expected_id=self.id,
+                ids_follow_rows=self._ids_follow_rows,
             )
         except (OSError, ValueError) as exc:
             raise FingerprintError(
