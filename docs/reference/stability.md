@@ -22,7 +22,7 @@ These can change in any release:
 
 - Scores. Compare them only within one result.
 - The wording of messages, `repr()` and `explain()` text. To react to an error, use its class or its `code`.
-- Pickles. Read one with the version that wrote it. To store a result, use `to_dict()` or `to_json()`.
+- Pickles. Read one with the version that wrote it. To store a `ResolutionResult`, use its `to_dict()` or `to_json()`.
 - The answer to a name, when the data or the matching improves. To keep answers fixed, [deploy a verified bundle](../how-to/deploy-a-resolver.md) with a pinned version of ResolveKit.
 
 An entity ID that is retired keeps working in `entity()`, which returns the record that replaced it.
