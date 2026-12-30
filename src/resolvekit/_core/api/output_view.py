@@ -26,7 +26,7 @@ from resolvekit._core.model import ResolutionContext
 
 @dataclass(frozen=True, slots=True)
 class OutputView:
-    """A resolver bound to a fixed :class:`~resolvekit._core.api.output_spec.OutputSpec`.
+    """A resolver bound to one output.
 
     Forwards ``resolve`` / ``bulk`` / ``snap`` applying the compiled spec;
     ``resolve_id`` always returns the ``entity_id`` regardless of the bound

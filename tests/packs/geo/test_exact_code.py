@@ -2,7 +2,6 @@ import pytest
 
 from resolvekit import AmbiguousResolutionError, Resolver
 from resolvekit._core.model import ResolutionStatus
-from resolvekit._packs.geo.sources import GeoExactCodeSource
 
 
 @pytest.fixture(scope="module")
@@ -79,13 +78,3 @@ def test_no_system_is_named_for_a_rival_found_by_name():
         result = resolver.resolve("KX7")
         assert result.is_ambiguous
         assert "from_system" not in repr(result)
-
-
-class TestGeoExactCodeSourceName:
-    def test_source_name_endswith_exact_code(self):
-        source = GeoExactCodeSource()
-        assert source.name.endswith("exact_code")
-
-    def test_source_name_contains_exact_code(self):
-        source = GeoExactCodeSource()
-        assert "exact_code" in source.name

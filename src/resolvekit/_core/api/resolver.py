@@ -369,13 +369,12 @@ class Resolver:
                 ``parse()`` and ``parse_bulk()`` do not use it.
             sentinel_blocklist: Set of normalized forms that are treated as
                 placeholder / junk input and returned as NO_MATCH without
-                consulting the pipeline.  Defaults to
-                :data:`~resolvekit._core.util.sentinel.DEFAULT_BLOCKLIST`
+                consulting the pipeline.  Defaults to ``SentinelBlocklist()``
                 (covers "unknown", "n/a", "null", "999", etc.).
 
                 To extend the defaults::
 
-                    from resolvekit._core.util.sentinel import SentinelBlocklist
+                    from resolvekit import SentinelBlocklist
                     blocklist = SentinelBlocklist(extra={"lorem", "ipsum"})
                     resolver = Resolver.auto(sentinel_blocklist=blocklist)
 
@@ -2347,7 +2346,7 @@ class Resolver:
         return ``[]`` without touching the store.
 
         The result type is ``list[SuggestionResult]`` (importable from
-        :mod:`resolvekit._core.model`).  ``SuggestionResult`` is a frozen
+        :mod:`resolvekit.types`).  ``SuggestionResult`` is a frozen
         Pydantic model with:
 
         - ``entity_id``, ``canonical_name``, ``entity_type``, ``pack_id``
@@ -2916,11 +2915,6 @@ class Resolver:
         timeout: float | None = None,
     ) -> _OutputValue:
         """Return the closest match among *candidates*.
-
-        Delegates to the shared
-        :func:`~resolvekit._core.api.search.snap._snap_dispatch` with ``self`` pinned
-        as the resolver — the same dispatch the convenience-layer
-        :func:`resolvekit.snap` uses.
 
         Args:
             query: The query string to match.

@@ -10,7 +10,7 @@
 
 **Removed.** `resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared`. An import from them raises an `ImportError` that names the public modules. The code is in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, which can change in any release. [Stability](docs/reference/stability.md) lists what is stable, provisional and private.
 
-**Added.** `resolvekit.types` has `SuggestionResult`, `MatchClass`, `ResolutionSummary`, `OutputView`, `CodeRecord`, `NameRecord`, `RelationRecord`, `TraceSink`, `TraceEvent`, `TextNormalizer` and `NormalizationProfile`.
+**Added.** `resolvekit.types` has `SuggestionResult`, `MatchClass`, `ResolutionSummary`, `OutputView`, `CodeRecord`, `NameRecord`, `RelationRecord`, `CandidateScorecard`, `CandidateEvidenceSummary`, `PipelineTiming`, `TraceSink`, `TraceEvent`, `EventType`, `TextNormalizer`, `NormalizationProfile` and `NormalizedText`.
 
 **Changed.** The package metadata names the licences of the bundled data beside the MIT licence of the code, and a wheel carries `NOTICE.md` with its licence files. A tool that allows only MIT will now report resolvekit. The terms themselves are unchanged.
 
@@ -59,6 +59,8 @@
 **Fixed.** The name of a column in your own data no longer changes matching. Columns called `prominence` and `country_code` used to change scores, the order of suggestions and the country of a candidate, and `snapshot` made a group ignore `as_of`. They are now attributes like any other.
 
 **Fixed.** `Snapshot.open()` and `Resolver.from_bundle()` no longer raise an error when the cache holds data that another version of SQLite wrote, for example after a Python upgrade. The cache now keeps a file for each version of SQLite.
+
+**Fixed.** `Resolver.from_records()` and `augment()` build cached data again for a new version of SQLite. After an upgrade, a resolver with cached data and one with `cache=False` could have different fingerprints for the same records.
 
 **Fixed.** `country` in `context=` chooses between national agencies with the same name, as the documentation said. `resolve("Ministry of Finance", context={"country": "CZ"})` used to be ambiguous between 19 donors, and returns the Czech ministry. In the bundled data, 427 pairs of an agency name and its donor now resolve. A country without an agency of that name changes nothing. The result stays ambiguous when another organization, such as one of your own, has the name too.
 
@@ -168,11 +170,14 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - The reason codes `MODEL_MISSING_FALLBACK_USED`, `CONTEXT_PARENT_NOT_FOUND` and `CONTEXT_TYPE_MISMATCH`, which no result had.
 - `Scorer.fallback_score()` and `ScoringModel.model_version`. A custom scorer or model can drop them.
 - `get_source()` on the domain packs. Look the source up by name in `pack.sources`.
-- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
+- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`.
 - `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
 - The methods and attributes of `resolvekit._core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
-- The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
+
+**Changed behaviour.** The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
+
+**Changed behaviour.** The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 
@@ -294,7 +299,7 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 
-**Changed behaviour.** A custom `CandidateSource` must now declare `tier`, such as `tier = MatchTier.FTS`, and every `CandidateEvidence` needs a `match_tier`, usually `self.tier`. ResolveKit no longer works out a tier from the name of a source. Remove `reason_code`, because the reason follows from the tier of the evidence. Remove `supports()` too, which nothing called. Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`, imported from `resolvekit.extensions`. A class that still sets it, or `reason_code`, raises `TypeError`. Override `should_skip(found)` to leave a source out when earlier evidence is enough, and `should_stop(found)` to leave out the sources after it. A source with the tier `fuzzy` is no longer skipped automatically. `PipelineConfig`, `DEFAULT_PACK_PIPELINE_CONFIG`, `StopCondition` and the `config` property of a domain pack are removed, and `should_stop()` replaces them. Results from the bundled packs do not change.
+**Changed behaviour.** A custom `CandidateSource` must now declare `tier`, such as `tier = MatchTier.FTS`, and every `CandidateEvidence` needs a `match_tier`, usually `self.tier`. ResolveKit no longer works out a tier from the name of a source. Remove `reason_code`, because the reason follows from the tier of the evidence. Remove `supports()` too, which nothing called. Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`. A class that still sets it, or `reason_code`, raises `TypeError`. Override `should_skip(found)` to leave a source out when earlier evidence is enough, and `should_stop(found)` to leave out the sources after it. A source with the tier `fuzzy` is no longer skipped automatically. `PipelineConfig`, `DEFAULT_PACK_PIPELINE_CONFIG`, `StopCondition` and the `config` property of a domain pack are removed, and `should_stop()` replaces them. Results from the bundled packs do not change.
 
 **Added.** `Capability` in `resolvekit.capabilities` adds your own matching to a resolver. Write a class with one or more methods. `match(question)` says which entity a text names, or returns `Reject()` if it names none. `search(question)` lists scored candidates for a text that has no exact match. `rerank(question)` puts the candidates in order. Each has a `_bulk` form that answers many questions in one call. The resolver looks every answer up in the loaded data and applies the filters of the row. An answer from `match()` that contradicts a stored name gives an ambiguous result, unless the class sets `overrides_stored = True`. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. When its answer names an entity that the call allows, the built-in matching is skipped, and `candidates` lists only that answer. An accepted candidate has the tier `suggested`, scores at most 0.89 and always goes to review. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them ask capabilities, and so do `Group.contains()` and `group_of()`.
 
