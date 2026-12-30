@@ -9,7 +9,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.store import EntityStore
 from resolvekit._packs._places import small_place_scope
-from resolvekit._packs.geo.sources._short_input import short_input_blocked
+from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import (
     is_geo_code_like_query,
     is_subdivision_code_query,
@@ -159,10 +159,10 @@ class GeoSymSpellSource(SymSpellSource):
         """
         if self._large_tier and _is_small_only_entity_types(ctx.context.entity_types):
             return []
+        if stops_source(ctx, self.name):
+            return []
         if is_geo_code_like_query(ctx.query.raw_text, ctx.text_norm):
             return []
         if is_subdivision_code_query(ctx.text_norm, ctx.store):
-            return []
-        if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
             return []
         return super().generate(ctx)

@@ -333,8 +333,6 @@ class TestResolverFromDatapacks:
         if timing is not None:
             for value in (
                 timing.generation_ms,
-                timing.features_ms,
-                timing.scoring_ms,
                 timing.total_ms,
             ):
                 assert value is None or value >= 0.0

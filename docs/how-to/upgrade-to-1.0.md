@@ -99,6 +99,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | `resolver.known_groups()` | `[group.name for group in resolver.groups()]` |
 | `resolver.resolve_explained(text)` | `result = resolver.resolve(text)`, then `result.explain()` |
 | `resolver.resolve_detailed(text)` | `resolver.resolve(text)`, with the candidates in `result.candidates` and their evidence in `result.explain()` |
+| `features_ms`, `scoring_ms`, `constraints_ms` and `decision_ms` in `scorecard.timing` | Leave them out. They did not measure those steps |
 | `resolver.available_packs` | `resolver.domains`, a sorted list |
 | `resolver.data_version_summary()` | `resolver.info.data_version`, which is `None` without loaded modules |
 | `entity(iso3="FRA")`, `entity(wikidata="Q142")` | `entity("FRA", from_system="iso3")`, `entity("Q142", from_system="wikidata")` |

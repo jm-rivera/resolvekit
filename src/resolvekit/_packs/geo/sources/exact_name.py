@@ -17,7 +17,7 @@ from resolvekit._core.util.normalization import straighten_punctuation
 from resolvekit._packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit._packs.geo.constraints.redirects import name_redirects, prefer_active
 from resolvekit._packs.geo.constraints.type_constraint import GeoTypeConstraint
-from resolvekit._packs.geo.sources._short_input import short_input_blocked
+from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._shared.sources.short_input import is_degenerate_token
 
 
@@ -46,11 +46,7 @@ class GeoExactNameSource(CandidateSource):
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         # Gating canonical names and aliases together prevents canonical
         # matches from hiding alias matches.
-        gated = short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context)
-        if gated and not names_short_place(ctx):
-            emit_candidate_evidence(
-                ctx.trace, self.name, (), query=ctx.text_norm, reason="short_input"
-            )
+        if not names_short_place(ctx) and stops_source(ctx, self.name):
             return []
         return evidence_for_names(ctx, [ctx.text_norm], source_name=self.name)
 

@@ -12,6 +12,8 @@ from resolvekit._core.errors import (
     UnknownCodeSystemError,
     _ambiguous_error,
 )
+from resolvekit._core.explain.helpers import filter_rules
+from resolvekit._core.explain.sink import MemoryTraceSink
 from resolvekit._core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit._core.linking.record_links import drop_shared_codes
 from resolvekit._core.model import (
@@ -26,6 +28,7 @@ from resolvekit._core.model import (
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.interfaces import ResolverBackend
+    from resolvekit._core.explain import TraceSink
 
 
 def code_collision_error(
@@ -76,9 +79,15 @@ class CodeLookup:
         *,
         domains: frozenset[str] | None,
         deadline: float | None,
+        trace: TraceSink | None = None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
         matches, filtered = self._all_matches(
-            system, value, context, domains=domains, deadline=deadline
+            system,
+            value,
+            context,
+            domains=domains,
+            deadline=deadline,
+            trace=trace,
         )
         if len(matches) > 1:
             entities = {}
@@ -98,13 +107,19 @@ class CodeLookup:
         *,
         domains: frozenset[str] | None,
         deadline: float | None,
+        trace: TraceSink | None = None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
         from resolvekit._core.engine.multi_runner import MultiPackRunner
 
         runner = self._runner
         if isinstance(runner, MultiPackRunner):
             return runner._exact_code_matches(
-                system, value, context, pack_filter=domains, deadline=deadline
+                system,
+                value,
+                context,
+                pack_filter=domains,
+                deadline=deadline,
+                trace=trace,
             )
 
         # A caller-supplied backend can expose pack-attributed literal lookup
@@ -160,6 +175,10 @@ class CodeLookup:
                     ),
                     query_text=value,
                 )
+                if filtered:
+                    result._applied_rules = self._filter_rules(
+                        value, system, domains=domains, context=context
+                    )
             elif len(matches) == 1:
                 pack_id, entity_id = matches[0]
                 check_deadline(deadline)
@@ -187,6 +206,24 @@ class CodeLookup:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
 
         return result
+
+    def _filter_rules(
+        self,
+        value: str,
+        system: str,
+        *,
+        domains: frozenset[str] | None,
+        context: ResolutionContext,
+    ) -> tuple[str, ...]:
+        """Name the filters that removed every owner of a code.
+
+        The code is looked up again, so that other lookups need no trace.
+        """
+        trace = MemoryTraceSink()
+        self._matches(
+            system, value, context, domains=domains, deadline=None, trace=trace
+        )
+        return tuple(filter_rules(trace.get_events(), removed="candidates"))
 
     def get_entity(self, pack_id: str | None, entity_id: str) -> EntityRecord | None:
         from resolvekit._core.engine.multi_runner import MultiPackRunner

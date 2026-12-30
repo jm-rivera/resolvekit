@@ -5,7 +5,10 @@ import time
 from typing import override
 
 from resolvekit._core.model import CandidateEvidence, GenerationContext
-from resolvekit._packs.geo.sources._short_input import short_input_blocked
+from resolvekit._packs.geo.sources._short_input import (
+    short_input_blocked,
+    stops_source,
+)
 from resolvekit._packs.geo.sources.query_shapes import (
     has_rep_word,
     is_geo_code_like_query,
@@ -39,11 +42,11 @@ class GeoFTSSource(FTSSource):
         """Skip expensive FTS for obvious code-like inputs and degenerate
         short/noise inputs.
         """
+        if not _is_abbreviation(ctx.query.raw_text) and stops_source(ctx, self.name):
+            return []
         if is_geo_code_like_query(ctx.query.raw_text, ctx.text_norm):
             return []
         if is_subdivision_code_query(ctx.text_norm, ctx.store):
-            return []
-        if _is_blocked(ctx) and not _is_abbreviation(ctx.query.raw_text):
             return []
         return super().generate(ctx)
 
