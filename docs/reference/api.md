@@ -837,7 +837,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose), or `"fallback"`. |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places and organizations, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
-| `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
+| `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. The answer comes first in a resolved result. In an ambiguous one, the candidates that may be the answer come first. A later candidate can therefore have a higher score. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
 | `query_text` | `str | None` | The original input text as seen by the resolver. For a mention from `parse()` with other apostrophes or dashes than the stored name, it can differ from `surface`, which has the text of the document: `Guinea–Bissau` is looked up as `Guinea-Bissau`. |
 
@@ -859,7 +859,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by score. |
+| `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | The first *n* of `candidates`. |
 | `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: [`"minimal"`, `"standard"`, `"full"`](../explanation/scores.md#inspecting-a-decision), not case-sensitive. Raises `ExplainNotAvailableError` on detached results. |
 | `.to_dict()` | `dict` | A dict of JSON values, with dates as ISO 8601 text. |
 | `.to_json(indent=None)` | `str` | JSON string. |
@@ -1405,7 +1405,7 @@ With `strict=True`, an ID that the loaded data does not have raises [`Correction
 | `from_system` | The code system that the call must give. |
 | `context.country`, `context.as_of`, `context.entity_types`, `context.parent_ids`, `context.attributes.<name>`, `context.hints.<name>` | What the context of the call must have. An empty cell asks for nothing. Separate several values with <code>&#124;</code>. |
 
-A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the", and then the row with the most context wins. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
+A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the" or quotation marks around it, and then the row with the most context wins. A row also applies to its text with a full stop at the end, unless another row has that text. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
 
 ```python
 >>> from resolvekit.capabilities import Corrections, Reject
@@ -1423,11 +1423,11 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `text` | `str` | The text to match. |
+| `text` | `str` | The text to match, as typed. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
 | `from_system` | `str \| None` | The code system given with `from_system=`. Only a class with `overrides_stored` is asked about such a text. |
-| `candidates` | `tuple[CandidateSummary, ...]` | For `rerank()`: what was found, best first. Empty for the other methods. |
+| `candidates` | `tuple[CandidateSummary, ...]` | For `rerank()`: what was found, in the order of `ResolutionResult.candidates`. Empty for the other methods. |
 | `answer` | `CandidateSummary \| None` | For `rerank()`: the candidate that is the answer so far. |
 | `is_prefix` | `bool` | Whether the question comes from `suggest()`, where the text may be half typed. |
 | `exact_matches` | `tuple[CandidateSummary, ...]` | The candidates that have the text as a full name, ignoring case, accents and punctuation. |

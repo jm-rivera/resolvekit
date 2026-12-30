@@ -731,7 +731,7 @@ class ResolutionResult(BaseModel):
         return self.candidates[0] if self.candidates else None
 
     def top_candidates(self, n: int = 3) -> tuple[CandidateSummary, ...]:
-        """Return the top *n* candidates by score."""
+        """Return the first *n* candidates, in the order of ``candidates``."""
         return self.candidates[:n]
 
     def _repr_html_(self) -> str:

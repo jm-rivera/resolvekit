@@ -255,7 +255,7 @@ def test_a_whole_name_comes_before_a_partial_one(
     resolvers: dict[str, Resolver],
 ) -> None:
     """The DAC group is called "Eastern Africa, Total", and the M49 region is not."""
-    result = resolvers["geo"].resolve("Eastern Africa,")
+    result = resolvers["geo"].resolve("Eastern Africa -")
     assert result.entity_id == "m49/014"
     assert "groups/OECD.DAC.Region.EasternAfrica" in {
         c.entity_id for c in result.candidates

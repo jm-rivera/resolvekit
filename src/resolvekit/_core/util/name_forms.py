@@ -2,8 +2,32 @@
 
 import re
 from collections.abc import Iterator
-from itertools import product
+from itertools import chain, product
 from typing import Final
+
+from resolvekit._core.util.name_words import in_other_numerals
+
+# Characters that are not seen: control characters, marks of the direction of text, and
+# the byte order mark that a CSV file can begin with.
+_UNSEEN: Final = dict.fromkeys(
+    code
+    for code in (
+        *(*range(0x20), 0x7F, 0xAD, 0x061C, 0x200B, 0x200E, 0x200F, 0xFEFF),
+        *(*range(0x202A, 0x202F), *range(0x2060, 0x206A)),
+    )
+    if not chr(code).isspace()
+)
+# These shape letters in Persian and in Indian scripts, so they count within a text.
+_JOINERS: Final = " \u200c\u200d"
+# Full-width characters, as Chinese and Japanese keyboards give.
+_NARROW: Final = {code: chr(code - 0xFEE0) for code in range(0xFF01, 0xFF5F)}
+_QUOTES: Final = (
+    '"\uff02\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f'
+)
+_STOPS: Final = ".,;:\u3001\u3002\uff0c\uff0e\uff1a\uff1b"
+_QUOTED: Final = re.compile(rf"[{_QUOTES}]([^{_QUOTES}]+)[{_QUOTES}][{_STOPS}]*")
+_SINGLE_QUOTED: Final = re.compile(rf"['\u2018\u201a](.*\S.*)['\u2019][{_STOPS}]*")
+_END_STOP: Final = re.compile(rf"(?<=[^\s{_STOPS}])\s*[{_STOPS}]+$")
 
 _ARTICLE: Final = re.compile(r"the\s+(?=\S)", re.IGNORECASE)
 _ARTICLE_AT_END: Final = re.compile(
@@ -41,25 +65,50 @@ _ABBREVIATION: Final = re.compile(
 _MOST_ABBREVIATIONS: Final = 3
 
 
+def unwrapped(text: str) -> str:
+    """Return *text* without quotation marks around the whole and unseen characters."""
+    shown = " ".join(text.translate(_UNSEEN).split()).strip(_JOINERS)
+    quoted = _QUOTED.fullmatch(shown) or _SINGLE_QUOTED.fullmatch(shown)
+    return quoted[1].strip() if quoted else shown
+
+
+def plain_text(text: str) -> str:
+    """Return *text* without what a file or keyboard put around it.
+
+    That is what :func:`unwrapped` leaves out, and the width of full-width letters.
+    """
+    return unwrapped(text).translate(_NARROW)
+
+
+def without_end_stop(text: str) -> str:
+    """Return *text* without a full stop, comma, colon or semicolon at its end."""
+    return _END_STOP.sub("", text)
+
+
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """Yield *text* as the same name is written elsewhere, the closest form first.
 
     The forms differ in the article "the", in the order of a name such as "Korea
-    (Republic of)", in "&" for "and", in the full stops of initials, and in common
-    abbreviations with a full stop. Each item holds the readings of one form, which
-    are several for an abbreviation such as "S.", south or southern. A form is only
-    worth something when it is a stored name.
+    (Republic of)", in "&" for "and", in a Roman numeral for a number, in the full stops
+    of initials or at the end, and in common abbreviations with a full stop. Each item
+    holds the readings of one form, which are several for an abbreviation such as "S.",
+    south or southern. A form is only worth something when it is a stored name.
     """
     given = " ".join(text.split())
     seen = {given}
-    for ordered in _orders(given):
+    texts = dict.fromkeys((given, without_end_stop(given)))
+    for ordered in chain.from_iterable(map(_orders, texts)):
         closed = _SPACED_INITIALS.sub("", ordered)
         for words in (ordered, closed, _INITIALS.sub(_without_stops, closed)):
             for readings in ((words,), _written_out(words)):
+                # The same text without its full stop comes later.
+                ended = words == without_end_stop(words)
+                numerals = map(in_other_numerals, readings if ended else ())
                 for joined in (
                     readings,
                     tuple(_AND.sub(" and ", reading) for reading in readings),
                     tuple(_AND.sub(" & ", reading) for reading in readings),
+                    *zip(*numerals, strict=True),
                 ):
                     new = tuple(form for form in joined if form not in seen)
                     if new:
@@ -101,4 +150,4 @@ def _written_out(text: str) -> tuple[str, ...]:
     return tuple("".join(reading) for reading in product(*choices))
 
 
-__all__ = ["other_forms"]
+__all__ = ["other_forms", "plain_text", "unwrapped", "without_end_stop"]

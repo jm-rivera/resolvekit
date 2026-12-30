@@ -39,6 +39,8 @@ EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
 # Tiers that name an entity by its own code, name or acronym, as typed.
 LITERAL_TIERS = EXACT_TIERS | {MatchTier.ACRONYM}
 
+SEARCH_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
+
 
 def match_tier_rank(tier: MatchTier | None) -> int:
     """Return an ordinal rank for match tiers."""
@@ -255,6 +257,18 @@ def is_literal_exact(candidate: Candidate) -> bool:
     return candidate_reported_tier(candidate) in EXACT_TIERS
 
 
+def sole_exact_match(candidates: Sequence[Candidate]) -> Candidate | None:
+    """Return the one exact match among *candidates* when all others are search hits."""
+    tiers = [derive_candidate_match_tier(c) for c in candidates]
+    exact = [
+        c for c, tier in zip(candidates, tiers, strict=True) if tier in EXACT_TIERS
+    ]
+    searched = sum(tier in SEARCH_TIERS for tier in tiers)
+    if len(exact) != 1 or searched != len(candidates) - 1:
+        return None
+    return exact[0]
+
+
 def build_candidate_summary(
     candidate: Candidate,
     max_evidence: int = 3,
@@ -313,6 +327,7 @@ __all__ = [
     "LITERAL_TIERS",
     "MATCH_TIER_PRIORITY",
     "MAX_RESULT_CANDIDATES",
+    "SEARCH_TIERS",
     "SPELLING_EDITS_SIGNAL",
     "SpellingCorrection",
     "build_candidate_summary",
@@ -328,6 +343,7 @@ __all__ = [
     "one_entity_named",
     "only_lacks_letters",
     "reported_tier",
+    "sole_exact_match",
     "spelling_correction",
     "truncation_blocks_decision",
 ]

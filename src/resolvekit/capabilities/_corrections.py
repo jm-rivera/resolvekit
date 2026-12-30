@@ -24,6 +24,7 @@ from resolvekit._core.model.review_cells import (
     read_cells,
 )
 from resolvekit._core.util.decision_csv import CsvTable, read_csv_table, write_csv_table
+from resolvekit._core.util.name_forms import plain_text, without_end_stop
 from resolvekit.capabilities._declarations import (
     Capability,
     Catalogue,
@@ -48,8 +49,9 @@ class Corrections(Capability):
 
     A row with a context applies to the calls that have at least that context. Among
     the rows that apply, the exact text goes before the same text with other capitals
-    or spaces, that goes before a text that differs by a leading "the", and then the row
-    with the most context wins. ``group_of()`` and ``Group.contains()`` read a text without
+    or spaces, that goes before a text that differs by a leading "the" or quotation marks, and then
+    the row with the most context wins. A row also applies to its text with a full stop
+    at the end, unless the file has a row for that. ``group_of()`` and ``Group.contains()`` read a text without
     its date, so they use only the rows without a context.
 
     Attributes:
@@ -229,7 +231,8 @@ class _OpenCorrections(Capability):
 
     def _applying(self, question: Question) -> Sequence[_Row]:
         """Return the rows of the text whose context the call has."""
-        rows = self._rows.get(_without_article(question.text), ())
+        key = _without_article(question.text)
+        rows = self._rows.get(key) or self._rows.get(without_end_stop(key), ())
         if not any(row.context for row in rows):
             return rows
         cells = question_cells(question.context, question.from_system)
@@ -238,8 +241,11 @@ class _OpenCorrections(Capability):
 
 
 def _without_article(text: str) -> str:
-    """Return the folded text without a leading "the", which parse() keeps."""
-    return folded(text).removeprefix("the ")
+    """Return the folded text without a leading "the", which parse() keeps.
+
+    Quotation marks around the text and unseen characters are left out too.
+    """
+    return folded(plain_text(text) or text).removeprefix("the ")
 
 
 def _answers(path: Path) -> Iterator[tuple[int, dict[str, str]]]:

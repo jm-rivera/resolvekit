@@ -600,7 +600,7 @@ class CapabilityStep:
 
         def question_about(index: int, domains: frozenset[str]) -> Question:
             query, context = rows[index]
-            return Question(query.raw_text, context, domains, from_system)
+            return Question(query._typed_text, context, domains, from_system)
 
         def put(open_scopes: dict[int, frozenset[str]], *, exact: bool) -> None:
             questions = [
@@ -799,7 +799,7 @@ class CapabilityStep:
             None,
         )
         question = Question(
-            one.row[0].raw_text,
+            one.row[0]._typed_text,
             one.context,
             one.answers.open_domains(one.domains),
             candidates=candidates,

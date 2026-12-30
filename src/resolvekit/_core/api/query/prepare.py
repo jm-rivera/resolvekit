@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
+from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.errors import UnknownDomainError
 from resolvekit._core.model import (
     NormalizedText,
@@ -14,6 +16,11 @@ from resolvekit._core.model import (
     ResolutionStatus,
 )
 from resolvekit._core.util.lookup_input import without_lone_surrogates
+from resolvekit._core.util.name_forms import (
+    plain_text,
+    unwrapped,
+    without_end_stop,
+)
 from resolvekit._core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
@@ -72,8 +79,9 @@ class QueryPreparer:
         """Validate and prepare query for resolution.
 
         Performs domain validation, query-length truncation, and normalization.
-        The length limit applies to what a user typed. Without *cut*, the text is
-        used in full, as a stored name must be.
+        Quotation marks around the text, unseen characters and full-width letters are
+        left out, unless the text is stored with them. All of this applies to what a
+        user typed. Without *cut*, the text is used as it is, as a stored name must be.
 
         Raises:
             UnknownDomainError: When a domain name is not registered.
@@ -83,16 +91,31 @@ class QueryPreparer:
         text = without_lone_surrogates(text)
         if cut:
             text = text[: self._max_query_length]
-        normalized = self.normalize(text)
-        if normalized.original != text:
-            normalized = normalized.model_copy(update={"original": text})
-
-        query = Query(
-            raw_text=text,
-            normalized=normalized,
-            domains=domains,
-        )
+        plain = self._without_wrapping(text, domains) if cut else text
+        normalized = self.normalize(plain)
+        if normalized.original != plain:
+            normalized = normalized.model_copy(update={"original": plain})
+        query = Query(raw_text=plain, normalized=normalized, domains=domains)
+        query._typed = text
         return query, effective_context
+
+    def _without_wrapping(self, text: str, domains: frozenset[str] | None) -> str:
+        """Return the plain text, or as much of it as a name or code is stored with."""
+        plain = plain_text(text)
+        if plain in {"", " ".join(text.split())}:
+            return text
+        within = unwrapped(text)
+        if isinstance(self._runner, MultiPackRunner):
+            forms = {text: plain, within: plain}
+            forms[without_end_stop(within)] = without_end_stop(plain)
+            for form, plain_form in forms.items():
+                # The search reads the same data next, and reports a failure.
+                with suppress(Exception):
+                    if form != plain_form and self._runner.stores_apart(
+                        form, plain_form, domains
+                    ):
+                        return form
+        return plain
 
     @staticmethod
     def invalid_query_result(

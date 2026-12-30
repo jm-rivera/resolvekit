@@ -6,7 +6,7 @@ from datetime import date
 from typing import Annotated, Any
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 from resolvekit._core.entity_types import check_entity_types
 from resolvekit._core.util.dates import coerce_as_of
@@ -51,6 +51,12 @@ class Query(BaseModel):
         default_factory=lambda: str(uuid4()),
         description="Unique query identifier for tracing",
     )
+    # The text before quotation marks around it and unseen characters were left out.
+    _typed: str | None = PrivateAttr(default=None)
+
+    @property
+    def _typed_text(self) -> str:
+        return self.raw_text if self._typed is None else self._typed
 
 
 def _plain(value: Any) -> Any:

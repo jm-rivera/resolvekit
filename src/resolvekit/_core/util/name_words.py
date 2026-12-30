@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Collection
-from itertools import dropwhile
+from itertools import dropwhile, product
 from typing import Final
 
 from rapidfuzz import fuzz
@@ -79,6 +79,9 @@ _NUMBER: Final = re.compile(
     re.IGNORECASE,
 )
 _ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
+_ROMAN_ONES: Final = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
+_HIGHEST_ROMAN: Final = 39
+_MOST_REWRITTEN: Final = 2
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
 _CUT_WORD_LETTERS: Final = 3
@@ -155,6 +158,42 @@ def _number(text: str) -> float:
         -value if value < after else value
         for value, after in zip(letters, following, strict=True)
     )
+
+
+def _in_other_numeral(text: str) -> str:
+    """Return a number in digits as a Roman numeral, and the other way round."""
+    value = _number(text)
+    if not text[-1].isdecimal():
+        return str(value)
+    if not text.isdecimal() or not 1 <= value <= _HIGHEST_ROMAN:
+        return text
+    tens, ones = divmod(int(value), 10)
+    return "X" * tens + _ROMAN_ONES[ones]
+
+
+def in_other_numerals(text: str) -> list[str]:
+    """Return *text* with some or all of its numbers in the other numerals.
+
+    "Phase 2 Block 4" gives "Phase II Block 4", "Phase 2 Block IV" and "Phase II Block
+    IV". The "1" of "A1" and a number that begins the text stay, and so does a text with
+    more than two numbers.
+    """
+    numbers = [
+        found
+        for found in _NUMBER.finditer(text)
+        if found.start()
+        and not text[found.start() - 1].isalnum()
+        and not text[found.end() :][:1].isalnum()
+    ]
+    if len(numbers) > _MOST_REWRITTEN:
+        return []
+    ends = [0, *(number.end() for number in numbers)]
+    choices = [
+        [text[end : number.start()] + form for form in (number[0], other)]
+        for end, number in zip(ends, numbers, strict=False)
+        for other in [_in_other_numeral(number[0])]
+    ]
+    return ["".join((*parts, text[ends[-1] :])) for parts in product(*choices)][1:]
 
 
 def has_number(text: str) -> bool:
@@ -249,6 +288,7 @@ __all__ = [
     "has_number",
     "has_other_number",
     "identifies_owner",
+    "in_other_numerals",
     "legal_forms",
     "starts_name",
     "without_end_bracket",
