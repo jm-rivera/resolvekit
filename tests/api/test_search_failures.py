@@ -174,7 +174,7 @@ def test_a_failure_when_a_corrected_word_is_looked_up(monkeypatch):
     fault = OSError("disk")
 
     with Resolver.auto(domains=["geo"], warm=False) as resolver:
-        store = resolver.store_for("geo")
+        store = resolver._runner.store_for_domain("geo")
         search = store.search_fulltext
         searched = []
 
