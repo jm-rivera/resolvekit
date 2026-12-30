@@ -58,7 +58,7 @@ from resolvekit._core.model import (
 from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit._core.model.min_tier import winning_match
 from resolvekit._core.model.result import Cause, ReasonCode
-from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
+from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit._core.model import EntityRecord
@@ -135,7 +135,7 @@ def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
 
     Raises ``ValueError`` when the length differs from *n*.
     """
-    values = [None if is_missing(value) else value for value in _to_plain_list(v)]
+    values = _to_plain_list(v)
     if len(values) != n:
         raise ValueError(f"context[{key!r}] length {len(values)} != {n}")
     return values

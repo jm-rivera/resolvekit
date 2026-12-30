@@ -24,7 +24,7 @@ from resolvekit._core.api.bulk.native import (
     _validate_numpy_column,
 )
 from resolvekit._core.api.query.context import check_day_unit, coerce_as_of
-from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
+from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.row_notes import counted
 
 # Rows that an array operation reads at a time. The buffers of NumPy and pandas grow
@@ -322,8 +322,8 @@ def read_date(value: Any) -> date | None:
         TypeError: If the value is something else, such as a pandas ``Period``.
         ValueError: If the text is no date, or the value is longer than a day.
     """
-    [value] = _to_plain_list([value])  # Converts a NumPy datetime.
-    return None if is_missing(value) else coerce_as_of(value)
+    [value] = _to_plain_list([value])
+    return coerce_as_of(value)
 
 
 def _texts(items: Collection[Any]) -> Collection[str | None]:

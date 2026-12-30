@@ -1,5 +1,7 @@
 """Snap acceptance and the ranked search path it shares with diagnostics."""
 
+from decimal import Decimal
+
 from resolvekit import Resolver
 from resolvekit.capabilities import PreferTypes
 
@@ -26,10 +28,15 @@ def test_default_snap_rejects_one_shared_word():
         )
 
 
-def test_snap_skips_missing_candidates_and_reads_numbers():
+def test_snap_skips_missing_values_and_reads_numbers():
     with Resolver.auto(warm=False) as resolver:
-        candidates = [None, float("nan"), 404, "France"]
-        for query, found in (("France", "France"), ("Kenya", 404)):
+        candidates = [None, Decimal("sNaN"), 404, "France"]
+        for query, found in (
+            ("France", "France"),
+            ("Kenya", 404),
+            (404, 404),
+            (None, None),
+        ):
             assert resolver.snap(query=query, candidates=candidates) == found
 
 

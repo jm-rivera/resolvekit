@@ -33,7 +33,6 @@ from resolvekit._core.util.lookup_input import coerce_lookup_input
         (np.float64(4.0), "4"),
         (np.float64("nan"), None),
         (np.datetime64("NaT"), None),
-        (np.timedelta64("NaT"), None),
         (pd.NA, None),
         (pd.NaT, None),
         (float("inf"), "inf"),

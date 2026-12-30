@@ -19,7 +19,7 @@ from resolvekit._core.config import UNSET
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.model import MatchTier, ResolutionStatus
-from resolvekit._core.util.lookup_input import _LookupText, coerce_lookup_input
+from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -52,7 +52,7 @@ def _entity_for_hit(
 
 def _candidate_identity(
     resolver: Resolver,
-    candidate: _LookupText | None,
+    candidate: str,
     *,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
@@ -60,25 +60,21 @@ def _candidate_identity(
 ) -> tuple[str | None, str] | None:
     """Return the candidate's ID and the pack selected for a label.
 
-    A missing value has no identity, and a number is read as its text.
     Strings containing ``"/"`` are treated as entity IDs. A retired ID becomes the
     ID that replaced it. The caller's filter discards an ID that no store has.
     Plain strings use ordinary label resolution; labels without a single
     resolved entity are skipped.
     """
-    text = coerce_lookup_input(candidate)
-    if text is None:
-        return None
-    if "/" in text:
-        if replacement_of(text) is not None:
-            entity = resolver._runner.get_entity(text)
-            text = text if entity is None else entity.entity_id
-        return None, text
+    if "/" in candidate:
+        if replacement_of(candidate) is not None:
+            entity = resolver._runner.get_entity(candidate)
+            candidate = candidate if entity is None else entity.entity_id
+        return None, candidate
     result = resolver._resolve_flow.resolve_label(
-        text, normalized_domain=domains, context=context, deadline=deadline
+        candidate, normalized_domain=domains, context=context, deadline=deadline
     )
     if result.status == ResolutionStatus.ERROR:
-        raise _resolution_error(text, result)
+        raise _resolution_error(candidate, result)
     if result.is_resolved and result.entity_id is not None:
         return result.pack_id, result.entity_id
     return None
@@ -147,6 +143,30 @@ def _names_several(
         and _is_named(resolver, query, best)
         and any(_is_named(resolver, query, hit) for hit in rivals)
     )
+
+
+def _identities(
+    resolver: Resolver,
+    candidates: list[str],
+    *,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> dict[tuple[str | None, str], str]:
+    """Return each identity with the first candidate that has it, as written."""
+    written: dict[tuple[str | None, str], str] = {}
+    labels: set[str] = set()
+    for candidate in candidates:
+        label = coerce_lookup_input(candidate)
+        if label is None or label in labels:
+            continue
+        labels.add(label)
+        identity = _candidate_identity(
+            resolver, label, domains=domains, context=context, deadline=deadline
+        )
+        if identity is not None:
+            written.setdefault(identity, candidate)
+    return written
 
 
 def _decide_as_resolve(
@@ -240,7 +260,8 @@ def _snap_dispatch(
         resolver: The resolver instance to search and fetch entities from.
         query: The query string to match.
         candidates: Entity IDs or free-text labels to constrain the match to.
-            Labels are resolved to entity IDs; unresolvable labels are skipped.
+            Labels are resolved to entity IDs; unresolvable labels and missing
+            values are skipped. A number is read as its text.
         max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match must also pass
             :func:`_is_plausible`.
@@ -260,18 +281,18 @@ def _snap_dispatch(
             if nothing matches and part of the search failed.
         TimeoutError: If a search passes *deadline*.
     """
-    # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
-    # Unresolvable labels are silently dropped; an empty result returns None early.
-    domains = _normalize_domain(domain)
-    written: dict[tuple[str | None, str], str] = {}
-    for candidate in dict.fromkeys(candidates):
-        identity = _candidate_identity(
-            resolver, candidate, domains=domains, context=context, deadline=deadline
+    text = coerce_lookup_input(query)
+    if text is None or not (
+        written := _identities(
+            resolver,
+            candidates,
+            domains=_normalize_domain(domain),
+            context=context,
+            deadline=deadline,
         )
-        if identity is not None:
-            written.setdefault(identity, candidate)
-    if not written:
+    ):
         return None
+    query = text
     candidate_set = frozenset(written)
 
     min_score = 1.0 - max_distance

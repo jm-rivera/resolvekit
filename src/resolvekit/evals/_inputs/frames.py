@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from resolvekit._core.api.output_spec import UNSET
 from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+from resolvekit._core.util.lookup_input import is_missing
 from resolvekit.evals._inputs.resolution import (
     Ambiguous,
     Blocked,
@@ -19,7 +20,7 @@ from resolvekit.evals._inputs.resolution import (
     validate_case_id,
     validate_pack_id,
 )
-from resolvekit.evals._inputs.values import Scalar, is_missing
+from resolvekit.evals._inputs.values import Scalar
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -186,7 +187,7 @@ def cases_from_dataframe(
                 if not is_missing(row[col])
             }
             raw_input = row[input]
-            # NA/NaT are pandas-specific missing scalars without a Python counterpart.
+            # Only None and a float NaN can be saved with a case.
             if is_missing(raw_input) and not isinstance(raw_input, float):
                 raw_input = None
             raw_status = row[status] if status is not None else "resolved"

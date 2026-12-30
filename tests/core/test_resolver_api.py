@@ -840,15 +840,12 @@ class TestEmptyInputGuard:
         assert result.status == ResolutionStatus.NO_MATCH
         assert result.reasons == (ReasonCode.INVALID_QUERY,)
 
-    @pytest.mark.parametrize(
-        ("value", "reason"),
-        [(None, ReasonCode.INVALID_QUERY), ("", ReasonCode.INVALID_QUERY)],
-    )
-    def test_text_that_cannot_match_is_explained(self, value, reason):
+    @pytest.mark.parametrize("value", [None, ""])
+    def test_text_that_cannot_match_is_explained(self, value):
         resolver = _make_simple_resolver()
         card = resolver.resolve(value).explain()
         assert card.status == ResolutionStatus.NO_MATCH
-        assert tuple(card.reasons) == (reason,)
+        assert tuple(card.reasons) == (ReasonCode.INVALID_QUERY,)
 
     @pytest.mark.parametrize("value", [float("nan"), 840, 3.14])
     def test_resolve_numeric_coerces_to_no_match(self, value):

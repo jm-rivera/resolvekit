@@ -2635,6 +2635,7 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
+            TypeError: If ``text`` is neither text nor a number.
             ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -2817,7 +2818,8 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
-            TypeError: If ``values`` is an unsupported type.
+            TypeError: If ``values`` is an unsupported type, or holds a value that
+                is neither text nor a number.
             ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -2923,7 +2925,8 @@ class Resolver:
             ResolutionTimeoutError: If ``timeout`` runs out.
             ResolutionError: If the lookup of a candidate label fails, or if no
                 candidate is accepted and part of the search failed.
-            TypeError: If *to* is of an unsupported type.
+            TypeError: If *to* is of an unsupported type, or *query* or a candidate
+                is neither text nor a number.
             UnknownOutputError: If nothing loaded has an output named in *to*.
             ValueError: If *domain* is an empty list.
         """
