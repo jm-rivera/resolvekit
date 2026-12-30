@@ -254,7 +254,7 @@ class TestGenericPackResolution:
                 profile=CUSTOM_NORMALIZATION_PROFILE,
                 index_prefixes=lambda types: frozenset() if types else None,
                 blocks_short_input=lambda _surface, context: (
-                    context.entity_types == frozenset({"custom.item"})
+                    context.detected_types == frozenset({"custom.item"})
                 ),
             )
 

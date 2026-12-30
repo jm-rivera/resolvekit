@@ -257,6 +257,14 @@ class _SpanContext(ResolutionContext):
     detected_packs: frozenset[str] = Field(exclude=True)
     # The stored names, normalized, that the text spells without their accents.
     detected_names: tuple[str, ...] = Field(default=(), exclude=True)
+    # The types of the entities with the detected name. They show that short text is
+    # a name, and do not filter the candidates as ``entity_types`` does.
+    detected_types: frozenset[str] = Field(default=frozenset(), exclude=True)
 
     def _cache_key(self) -> tuple:
-        return (*super()._cache_key(), self.detected_packs, self.detected_names)
+        return (
+            *super()._cache_key(),
+            self.detected_packs,
+            self.detected_names,
+            self.detected_types,
+        )

@@ -151,19 +151,19 @@ def test_expired_timeout_drops_the_unfinished_mentions(nil):
 
         def slow_second(text, **kwargs):
             result = decide(text, **kwargs)
-            if text == "Alps Xavier":
+            if text == "Amber Field":
                 time.sleep(max(0.0, kwargs["deadline"] - time.monotonic()) + 0.01)
             return result
 
         with patch.object(resolver._resolve_flow, "decide", slow_second):
             parsed = resolver.parse(
-                "Amber Field and Alps Xavier. Amber Field North.",
+                "Alps Xavier and Amber Field. Amber Field North.",
                 timeout=0.5,
                 include_nil=nil,
             )
-        assert [hit.entity_id for hit in parsed.entities] == ["custom/0"]
+        assert [hit.entity_id for hit in parsed.entities] == ["custom/2"]
         assert [(hit.surface, hit.reason) for hit in parsed.dropped_spans] == [
-            ("Alps Xavier", "lookup_failed"),
+            ("Amber Field", "lookup_failed"),
             ("Amber Field North", "lookup_failed"),
         ]
         assert parsed.timed_out

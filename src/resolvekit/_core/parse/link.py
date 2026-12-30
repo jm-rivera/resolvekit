@@ -2,8 +2,8 @@
 
 1. ``gate_span`` rejects ordinary words, wrongly cased codes and short input as a
    ``DroppedSpan``. Any other hit gets a ``ResolutionContext`` that pins the pack
-   domain and supplies entity_types, which lets short input pass the short-input
-   gate.
+   domain and holds the types of the hit's entities, which lets short input pass
+   the short-input gate.
 2. The engine matches the span with ``backend._resolve_one(...)``, which runs the
    full pipeline and returns a ``ResolutionResult`` with a live ``_explainer``
    weakref.
@@ -149,8 +149,7 @@ def gate_span(
     Args:
         hit: Raw detection from ``PackAutomaton.find()``.
         backend: The resolver, as a ``ParseBackend``.
-        base_context: Caller-supplied ``context=`` arg; country/as_of/parent_ids
-            are preserved alongside the eligible automaton types.
+        base_context: Caller-supplied ``context=`` arg, whose fields are kept.
         ctx_cache: Intern map of the call. Same-typed spans share one context.
         policy: The parse policy of the hit's pack.
         entity_types: Types of the hit's entities. They let short input pass the
@@ -165,7 +164,7 @@ def gate_span(
         return dropped_span(hit, reason)
     ctx = _intern_context(
         base_context=base_context,
-        entity_types=entity_types,
+        detected_types=entity_types,
         ctx_cache=ctx_cache,
         pack_ids=frozenset({hit.pack_id}),
         detected_names=hit.stored_names,
@@ -202,7 +201,7 @@ def shared_context(
     spans = [context for context in contexts if isinstance(context, _SpanContext)]
     return _intern_context(
         base_context=spans[0],
-        entity_types=frozenset().union(*(span.entity_types or () for span in spans)),
+        detected_types=frozenset().union(*(span.detected_types for span in spans)),
         ctx_cache=ctx_cache,
         pack_ids=frozenset().union(*(span.detected_packs for span in spans)),
     )
@@ -384,29 +383,26 @@ def _record_failures(
 def _intern_context(
     *,
     base_context: ResolutionContext | None,
-    entity_types: frozenset[str],
+    detected_types: frozenset[str],
     ctx_cache: dict,
-    pack_ids: frozenset[str] = frozenset(),
+    pack_ids: frozenset[str],
     detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
     """Reuse the validated scope of repeated mentions within one call."""
-    from resolvekit._core.model.query import ResolutionContext, _SpanContext
+    from resolvekit._core.model.query import _SpanContext
 
     key = (
         pack_ids,
         detected_names,
-        entity_types,
+        detected_types,
         base_context._cache_key() if base_context else None,
     )
     if key not in ctx_cache:
-        values = base_context.model_dump() if base_context else {}
-        values["entity_types"] = entity_types
-        ctx_cache[key] = (
-            _SpanContext(
-                detected_packs=pack_ids, detected_names=detected_names, **values
-            )
-            if pack_ids
-            else ResolutionContext(**values)
+        ctx_cache[key] = _SpanContext(
+            detected_packs=pack_ids,
+            detected_names=detected_names,
+            detected_types=detected_types,
+            **(base_context.model_dump() if base_context else {}),
         )
     return ctx_cache[key]
 

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import override
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.tier_utils import is_literal_exact
 from resolvekit._core.explain import TraceSink
 from resolvekit._core.explain.helpers import emit_decision
 from resolvekit._core.model import (
@@ -231,19 +232,21 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
     def _refused_place(
         self, query: Query, candidates: list[Candidate]
     ) -> ResolutionResult | None:
-        """Return NO_MATCH when capitals rule out every name found without accents.
+        """Return NO_MATCH when capitals rule out every place with the name.
 
         "ALMERIA" is refused as Almería, since it may be an acronym. That does
-        not make it a mistyped Algeria, so the places are listed first.
+        not make it a mistyped Algeria, so the places are listed first. The same
+        holds for names that need no accents: "AMMAN" is no mistyped Ajman.
         """
         if not is_acronym_shaped(query.normalized.original):
             return None
-        places = [c for c in candidates if _unaccented_hit(c)]
+        places = [c for c in candidates if _unaccented_hit(c) or is_literal_exact(c)]
         if not places or any(
             c.scores.calibrated_score >= self._score_threshold for c in places
         ):
             return None
-        others = [c for c in candidates if not _unaccented_hit(c)]
+        refused = {c.entity_id for c in places}
+        others = [c for c in candidates if c.entity_id not in refused]
         return ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
             score=places[0].scores.calibrated_score,

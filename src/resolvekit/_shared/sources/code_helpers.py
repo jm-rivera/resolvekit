@@ -48,7 +48,7 @@ def evidence_from_code_hits(
         matched_value: Display value for the match (typically raw user input)
         ctx: Query context, which sets the scope and the budget
     """
-    eligible = set(ctx.limit_exact(ctx.retain_eligible(eid for eid, _ in hits)))
+    eligible = set(ctx.limit_exact(ctx.retain_code_owners(eid for eid, _ in hits)))
     hits = [(eid, system) for eid, system in hits if eid in eligible]
     return [
         CandidateEvidence(

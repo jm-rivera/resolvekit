@@ -84,6 +84,19 @@ class GenerationContext:
         ids = [eid for eid in entity_ids if allowed is None or eid in allowed]
         return self._retain_eligible(ids) if self._retain_eligible is not None else ids
 
+    def retain_code_owners(self, entity_ids: Iterable[str]) -> list[str]:
+        """Keep the eligible owners of a code, in retrieval order.
+
+        ``parse()`` finds text by the names and codes it looks for, and leaves out
+        codes such as "AU" for Australia. A code counts for a mention only if its
+        owner has the type of an entity that ``parse()`` found there.
+        """
+        ids = self.retain_eligible(entity_ids)
+        if not ids or not isinstance(self.context, _SpanContext):
+            return ids
+        types = self.store.entity_types_by_id(set(ids))
+        return [eid for eid in ids if types.get(eid) in self.context.detected_types]
+
     def limit_exact(self, entity_ids: list[str]) -> list[str]:
         """Bound eligible exact owners and report which lookups were truncated."""
         distinct = list(dict.fromkeys(entity_ids))

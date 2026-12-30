@@ -297,16 +297,18 @@ def test_context_interning_same_typed_spans() -> None:
 
     ctx1 = _intern_context(
         base_context=base,
-        entity_types=entity_types,
+        detected_types=entity_types,
         ctx_cache=ctx_cache,
+        pack_ids=frozenset({"geo"}),
     )
     ctx2 = _intern_context(
         base_context=base,
-        entity_types=entity_types,
+        detected_types=entity_types,
         ctx_cache=ctx_cache,
+        pack_ids=frozenset({"geo"}),
     )
     assert ctx1 is ctx2, (
-        "Same entity_types + base_context should return identical context object"
+        "Same types and base_context should return identical context object"
     )
     assert id(ctx1) == id(ctx2)
 
@@ -317,13 +319,15 @@ def test_context_interning_different_types_different_objects() -> None:
     ctx_cache: dict = {}
     ctx_geo = _intern_context(
         base_context=None,
-        entity_types=frozenset({"geo.country"}),
+        detected_types=frozenset({"geo.country"}),
         ctx_cache=ctx_cache,
+        pack_ids=frozenset({"geo"}),
     )
     ctx_org = _intern_context(
         base_context=None,
-        entity_types=frozenset({"org.igo"}),
+        detected_types=frozenset({"org.igo"}),
         ctx_cache=ctx_cache,
+        pack_ids=frozenset({"geo"}),
     )
     assert ctx_geo is not ctx_org
 
@@ -336,13 +340,15 @@ def test_context_interning_different_country_different_objects() -> None:
 
     ctx_us = _intern_context(
         base_context=ResolutionContext(country="US"),
-        entity_types=entity_types,
+        detected_types=entity_types,
         ctx_cache=ctx_cache,
+        pack_ids=frozenset({"geo"}),
     )
     ctx_gb = _intern_context(
         base_context=ResolutionContext(country="GB"),
-        entity_types=entity_types,
+        detected_types=entity_types,
         ctx_cache=ctx_cache,
+        pack_ids=frozenset({"geo"}),
     )
     assert ctx_us is not ctx_gb
 
