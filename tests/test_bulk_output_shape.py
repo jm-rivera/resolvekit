@@ -388,3 +388,37 @@ def test_bulk_numpy_keeps_nested_values_in_single_cells():
         result = resolver.bulk(values=values, to="aliases")
         assert result.shape == values.shape
         assert result.tolist() == [resolver.resolve("France", to="aliases")] * 2
+
+
+def test_unnest_has_its_columns_for_an_empty_column(birds: Resolver) -> None:
+    empty = pd.Series([], dtype=str), pl.Series([], dtype=pl.String)
+    full = pd.Series(["Twin"]), pl.Series(["Twin"])
+    for nothing, something in zip(empty, full, strict=True):
+        frame = birds.bulk(values=nothing).unnest()
+        assert list(frame.columns) == list(
+            birds.bulk(values=something).unnest().columns
+        )
+        assert len(frame) == 0
+
+
+def test_a_character_that_cannot_be_encoded_affects_only_its_row(
+    birds: Resolver,
+) -> None:
+    broken = "Copper\udcff Finch"
+    rows = birds.bulk(values=["Copper Finch", broken, "Copper Finch"])
+    assert [row.status for row in rows][::2] == ["resolved", "resolved"]
+    read = "Copper\N{REPLACEMENT CHARACTER} Finch"
+    assert birds.resolve(broken) == birds.resolve(read) == rows[1]
+    assert birds.suggest(broken) == birds.suggest(read)
+    assert birds.snap(query=broken, candidates=["Copper Finch"]) == birds.snap(
+        query=read, candidates=["Copper Finch"]
+    )
+
+
+def test_failures_can_be_joined_back_to_the_column(birds: Resolver) -> None:
+    values = pd.Series(["Copper Finch", "Nobody", "Nothing"], index=["x", "y", "z"])
+    failures = birds.bulk(values=values).failures
+    assert failures.values.index.tolist() == ["y", "z"]
+    assert failures.unnest()["query_text"].to_dict() == {"y": "Nobody", "z": "Nothing"}
+    rows = birds.bulk(values=pl.Series("q", values.to_list())).failures
+    assert rows.unnest()["query_text"].to_list() == ["Nobody", "Nothing"]

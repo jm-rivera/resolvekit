@@ -4,6 +4,7 @@ Checks that src/resolvekit/_data/manifest.json lists every catalogue module, exc
 those in ``UNBUILT_MODULE_IDS``, and that every bundled module has:
 - Its SQLite file present at the expected path.
 - A SHA-256 checksum matching checksums["sqlite"] in the manifest.
+- Artifact files, such as a calibrator, that match the checksums in metadata.json.
 - Attribute JSON that is strict, so without NaN or Infinity.
 
 Remote modules are checked for the presence of metadata.json and a populated
@@ -135,6 +136,17 @@ def _verify_bundled(module_id: str, entry: dict) -> list[str]:
         if sqlite_path is None:
             errors.append(f"[{module_id}] SQLite not found in {module_dir}")
             return errors
+
+    meta_path = module_dir / "metadata.json"
+    if meta_path.exists():
+        metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+        recorded = metadata.get("checksums") or {}
+        for artifact, filename in (metadata.get("artifacts") or {}).items():
+            path = module_dir / filename
+            if not path.exists():
+                errors.append(f"[{module_id}] {artifact} not found: {path}")
+            elif artifact in recorded and sha256_file(path) != recorded[artifact]:
+                errors.append(f"[{module_id}] SHA-256 mismatch for {filename}")
 
     if not sqlite_path.exists():
         errors.append(f"[{module_id}] SQLite not found: {sqlite_path}")

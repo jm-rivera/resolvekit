@@ -1,8 +1,13 @@
 """Convert public lookup values and numeric catalogue codes to consistent text."""
 
+import re
 from decimal import Decimal
 from numbers import Real
 from typing import SupportsInt, cast
+
+# Half of a surrogate pair, which JSON escapes and undecoded bytes can put in a str.
+# It has no UTF-8 form, so neither SQLite nor Pydantic takes it.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 type _LookupText = str | int | float | Real
 
@@ -17,6 +22,13 @@ def _numeric_to_str(value: Real | Decimal | int | float) -> str:
         # Infinity or an extended float beyond Python's integer digit limit.
         pass
     return str(value)
+
+
+def without_lone_surrogates(text: str) -> str:
+    """Replace each half of a surrogate pair with U+FFFD, for an unreadable character."""
+    if text.isascii():
+        return text
+    return _LONE_SURROGATE.sub("\N{REPLACEMENT CHARACTER}", text)
 
 
 def is_missing(value: object) -> bool:
@@ -43,11 +55,13 @@ def is_missing(value: object) -> bool:
 def coerce_lookup_input(value: object) -> str | None:
     """Return the text to look up, or None for a missing value.
 
+    Half of a surrogate pair becomes U+FFFD.
+
     Raises:
         TypeError: If the value is neither text nor a number.
     """
     if isinstance(value, str):
-        return value
+        return without_lone_surrogates(value)
     if is_missing(value):
         return None
     is_number = isinstance(value, (Real, Decimal)) and not isinstance(value, bool)

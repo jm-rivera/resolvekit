@@ -303,6 +303,37 @@ def _check_row_lengths(rows: list[dict[Any, Any]], header: Sequence[str]) -> Non
         raise RecordsError(problems)
 
 
+def _read_csv(
+    path: Path, *, encoding: str
+) -> tuple[list[dict[Any, Any]], Sequence[str]]:
+    """Return the rows and the header of a CSV file.
+
+    Raises:
+        ValueError: If a quotation mark is out of place, or two columns have a name.
+            One that is never closed would make the rest of the file one value.
+    """
+    rows: list[dict[Any, Any]] = []
+    with path.open(newline="", encoding=encoding) as fh:
+        reader = csv.DictReader(fh, strict=True)
+        line = 1
+        try:
+            header = reader.fieldnames or ()
+            line = reader.line_num + 1
+            for row in reader:
+                rows.append(row)
+                line = reader.line_num + 1
+        except csv.Error as exc:
+            raise ValueError(
+                f"{path.name}: the record that starts on line {line} cannot be read "
+                f"({exc}). Check its quotation marks; one inside a value is written twice"
+            ) from exc
+    repeated = sorted({name for name in header if name and header.count(name) > 1})
+    if repeated:
+        names = ", ".join(map(repr, repeated))
+        raise ValueError(f"{path.name}: duplicate column names: {names}")
+    return rows, header
+
+
 def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
     """Read a CSV, JSON, or JSONL file into a list of row dicts."""
     suffix = path.suffix.lower()
@@ -310,12 +341,9 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     encoding = "utf-8-sig"
 
     if suffix == ".csv":
-        with path.open(newline="", encoding=encoding) as fh:
-            reader = csv.DictReader(fh)
-            header = reader.fieldnames or ()
-            if strict_columns and len(header) != len(set(header)):
-                raise ValueError("CSV file contains duplicate column names")
-            rows = list(reader)
+        rows, header = _read_csv(path, encoding=encoding)
+        if strict_columns and len(header) != len(set(header)):
+            raise ValueError("CSV file contains duplicate column names")
         _check_row_lengths(rows, header)
         return rows
 
@@ -733,8 +761,8 @@ class RecordSchema:
 
         seed: str | None = None
         val = get(self._seed_column)
-        if type(val) is str and val.strip():
-            seed = val
+        if type(val) is str and (text := val.strip()):
+            seed = text
         elif not is_missing_record_value(val):
             seed = _stored(
                 _cell_text,

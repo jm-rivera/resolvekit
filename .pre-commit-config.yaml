@@ -94,13 +94,14 @@ repos:
       # Check JSON syntax
       - id: check-json
 
-      # Pretty-format JSON files
+      # Pretty-format JSON files, except those that a script writes. The checksum of
+      # some of them is recorded.
       - id: pretty-format-json
         args: [--autofix, --indent=2, --no-sort-keys]
         exclude: |
           (?x)^(
-              src/resolvekit/_data/groups/groups\.json|
-              tests/fixtures/saved/bundle/.*|
+              src/resolvekit/(_data|catalogues/data|_core/linking/data)/.*|
+              tests/fixtures/(saved/bundle|recorded_answers)/.*|
               \.vscode/.*|
               \.claude/.*
           )$

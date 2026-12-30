@@ -87,7 +87,8 @@ example, if any row supplies ID `0`, the first row without an ID receives `1`.
 record has no name, repeats an ID, or has a value that its column cannot store, such
 as a dict in a name column or a list in an attribute column. The error lists every
 such record. Once you correct a record, its ID counts again, so a later record with
-that ID can be reported next. Rows are counted from 0, as in a list or
+that ID can be reported next. CSV rows with more filled cells than the header are
+reported before all others, because their values are in the wrong columns. Rows are counted from 0, as in a list or
 `DataFrame.iloc`:
 
 ```python

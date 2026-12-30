@@ -859,7 +859,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 |---|---|---|
 | `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by score. |
 | `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: [`"minimal"`, `"standard"`, `"full"`](../explanation/scores.md#inspecting-a-decision), not case-sensitive. Raises `ExplainNotAvailableError` on detached results. |
-| `.to_dict()` | `dict` | JSON-serializable dict (delegates to `model_dump()`). |
+| `.to_dict()` | `dict` | A dict of JSON values, with dates as ISO 8601 text. |
 | `.to_json(indent=None)` | `str` | JSON string. |
 
 **Example**
@@ -1123,7 +1123,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 | Method | Returns | Meaning |
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Per-status counts: `total`, `resolved`, `ambiguous`, `no_match`, `error`. |
-| `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. |
+| `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. A pandas column keeps its index. |
 | `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
 | `.to(target, *, on_no_value="warn", fill_value=None)` | native shape | The column that `bulk(to=target)` gives, without resolving again. `target` is a name or a fallback list. The policies given to `bulk()` hold, so a row that `on_ambiguous="best"` settled gives its value. The warning counts only matches without a value. Raises [`ResolverClosedError`](#resolverclosederror) when the resolver is closed or gone, as after unpickling. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |

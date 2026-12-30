@@ -400,9 +400,7 @@ def _resolve_rows(
         checking_context = False
         uncovered = None
         try:
-            text = (
-                original if isinstance(original, str) else coerce_lookup_input(original)
-            )
+            text = coerce_lookup_input(original)
             if text is None:
                 indexer.append(0)
                 continue

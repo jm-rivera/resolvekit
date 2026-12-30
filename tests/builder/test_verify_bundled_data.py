@@ -131,6 +131,20 @@ def test_run_fails_for_attributes_with_nan(
     assert "attrs_json" in capsys.readouterr().err
 
 
+def test_run_fails_for_a_changed_artifact(entry: dict[str, Any]) -> None:
+    calibrator = mod.DATA_ROOT / "geo" / "countries" / "calibrator.json"
+    calibrator.write_text("{}", encoding="utf-8")
+    metadata = {
+        "artifacts": {"calibrator": calibrator.name},
+        "checksums": {"calibrator": sha256_file(calibrator)},
+    }
+    calibrator.with_name("metadata.json").write_text(json.dumps(metadata))
+    _write_manifest(entry)
+    run(settings=VerifySettings(strict=False))
+    calibrator.write_text("{ }", encoding="utf-8")
+    assert _exit_code() == 1
+
+
 def test_run_fails_when_a_catalogue_module_is_missing(
     entry: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,

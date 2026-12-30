@@ -89,7 +89,8 @@ def _expected(text: str, *, code: str, lookup: object, attr: object) -> dict[str
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        (" a ", _expected(" a ", code=" a ", lookup=" a ", attr=" a ")),
+        # An ID with a space after it is the same ID.
+        (" a ", _expected(" a ", code=" a ", lookup=" a ", attr=" a ") | {"id": "a"}),
         (1.0, _expected("1", code="1", lookup="1", attr=1.0)),
         (1.5, _expected("1.5", code="1.5", lookup="1.5", attr=1.5)),
         (7, _expected("7", code="7", lookup="7", attr=7)),
