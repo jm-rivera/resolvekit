@@ -34,7 +34,6 @@ _LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 # Codes without a record under the OECD's code: the entity they stand for, or None.
 _EXCEPTIONS = {
-    "4EU001": "DAC/EUInstitutions",
     "EAC": "EastAfricanCommunity",
     "INDUS": None,
     "MKNG": None,

@@ -12,7 +12,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-29T17:27:10.045841+00:00",
+  "build_timestamp": "2026-12-30T13:31:37.971871+00:00",
   "source_datasets": [
     "oecd_dfo"
   ],
@@ -21,7 +21,7 @@
   },
   "description": "OECD CRS channels of delivery. Loads only on request.",
   "checksums": {
-    "sqlite": "98363bdd0d1189dcabe9963b3bb0edbfd4c8377e6ec64a849c4cc52a12ab8ee8",
+    "sqlite": "a710a36ee79c50db48071df9a8522f3eefb976349d2f66861980dd15bb756fa5",
     "symspell": "2fe873a4518b8fe4ad8c4ea46855bb403e72e0a1194c4ffc5af690fb0192b6ea"
   },
   "distribution": "bundled",
@@ -39,9 +39,9 @@
     "names_count": 1689,
     "canonical_placeholder_count": 0,
     "codes_count": 472,
-    "relations_count": 466,
+    "relations_count": 465,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.0448430493273542
+    "relations_density": 1.0426008968609866
   }
 }

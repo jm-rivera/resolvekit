@@ -113,7 +113,6 @@ def test_curation_file_names_every_known_section() -> None:
     curation = yaml.safe_load(oecd_curation._CURATION_YAML.read_text(encoding="utf-8"))
     assert set(curation) == {
         "version",
-        "provider_codes",
         "agencies",
         "recipients",
         "recipient_continents",

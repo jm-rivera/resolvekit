@@ -1,18 +1,9 @@
 # Hand-kept additions to the OECD code lists in oecd_dac.yaml.
 #
 # oecd_dac.yaml is a copy of what the OECD publishes. This file holds what the
-# OECD lists leave out: the provider code of a record that came from another
-# source, former names of agencies, and agencies that were replaced.
+# OECD lists leave out: former names of agencies, and agencies that were replaced.
 # Every fact has its source beside it.
 version: 1
-
-# OECD provider code -> record that is the same donor but came without the code.
-#
-# The code belongs to another record, the entity in oecd_crosswalk.yaml. The record
-# here shares it (see _core/linking/record_links.py), so a lookup by code still
-# returns the owner.
-provider_codes:
-  "918": DAC/EUInstitutions       # a member of the DAC, not the European Union
 
 # "<donor ISO3>:<agency code>" -> what the OECD agency list does not record.
 #

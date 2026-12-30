@@ -50,7 +50,7 @@ groups:
   - {iso3: SVN}
   - {iso3: SWE}
   - {iso3: USA}
-  - {entity: DAC/EUInstitutions, code: 4EU001}
+  - {entity: EuropeanUnion}
 - id: groups/OECD.DAC.Countries
   code: DAC
   name: DAC countries

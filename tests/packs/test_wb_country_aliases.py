@@ -1,5 +1,5 @@
 """Aliases for World Bank short names, the Kingdom of the Netherlands, Taiwan,
-EU Institutions, World, DAC and Euro aggregates.
+World, DAC and Euro aggregates.
 
 The enricher tests call builder functions on a minimal SQLite database. The pack
 tests resolve against the bundled geo packs.
@@ -241,30 +241,7 @@ def test_taiwan_province_of_china_single_candidate(countries_resolver) -> None:
     )
 
 
-def test_eu_institutions_resolves_to_dac_entity(lite_resolver) -> None:
-    """``EU Institutions`` resolves to DAC/EUInstitutions at EXACT_NAME tier.
-
-    oecd_dac.py does not add the alias to EuropeanUnion. The test checks the
-    tier because an FTS match could hide a second owner.
-    """
-    from resolvekit._core.model import MatchTier
-
-    result = lite_resolver.resolve("EU Institutions")
-    assert result.is_resolved, (
-        f"Expected RESOLVED, got status={result.status} "
-        f"candidates={[c.entity_id for c in result.candidates[:3]]}"
-    )
-    assert result.entity_id == "DAC/EUInstitutions", (
-        f"Expected DAC/EUInstitutions, got {result.entity_id!r}"
-    )
-    assert result.match_tier == MatchTier.EXACT_NAME, (
-        f"Expected EXACT_NAME, got {result.match_tier!r} "
-        "(FTS could mask an incomplete fix — tier assertion is load-bearing)"
-    )
-
-
 def test_european_union_resolves_unchanged(lite_resolver) -> None:
-    """Suppressing the EU Institutions alias leaves ``European Union`` unaffected."""
     result = lite_resolver.resolve("European Union")
     assert result.is_resolved, f"Expected RESOLVED, got status={result.status}"
     assert result.entity_id == "EuropeanUnion"

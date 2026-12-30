@@ -127,12 +127,7 @@ def test_channel_links_to_the_organization_with_its_provider_code(
     assert entity is not None
     assert entity.code("oecd:provider") == provider
     owners = shared_code_owners(entity, "oecd:provider")
-    if provider == "918":
-        # Both owners are records of the geo domain, so org has no answer.
-        assert owners == {"DAC/EUInstitutions", "EuropeanUnion"}
-    else:
-        found = auto.resolve_id(provider, from_system="oecd:provider", domain="org")
-        assert found in owners
+    assert owners == {auto.resolve_id(provider, from_system="oecd:provider")}
 
 
 def test_provider_codes_keep_their_answer_beside_the_channels(

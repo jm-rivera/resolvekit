@@ -12,6 +12,10 @@ EXPLICIT_CODE_SYSTEMS = frozenset(
 )
 
 
+# Systems whose codes are the identifiers of records, looked up as typed.
+_IDENTIFIER_SYSTEMS = ("dcid", "undata")
+
+
 def identifier_hits(text: str, store: EntityStore) -> list[tuple[str, str]]:
     """Return the records with *text* as an identifier, and its code system.
 
@@ -19,17 +23,19 @@ def identifier_hits(text: str, store: EntityStore) -> list[tuple[str, str]]:
     ``dc/s/WorldBank``, so they are looked up as typed.
     """
     identifier = text.strip().lower()
-    for system in ("dcid", "undata"):
+    for system in _IDENTIFIER_SYSTEMS:
         if owners := store.lookup_code(system, identifier):
             return [(entity_id, system) for entity_id in owners]
     return []
 
 
 def retired_identifier_hits(ctx: GenerationContext) -> list[tuple[str, str]]:
-    """Return the record that replaced the one with the query as its Data Commons ID."""
+    """Return the record that replaced the one with the query as an identifier."""
     identifier = ctx.query.raw_text.strip().lower()
     return [
-        (entity_id, "dcid") for entity_id in ctx._replaced_owners("dcid", identifier)
+        (entity_id, system)
+        for system in _IDENTIFIER_SYSTEMS
+        for entity_id in ctx._replaced_owners(system, identifier)
     ]
 
 

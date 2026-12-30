@@ -180,58 +180,6 @@ def _query_one(db: Path, sql: str, params: tuple = ()) -> tuple | None:
 
 
 @pytest.mark.unit
-def test_eu_institutions_donor_label_deleted_from_european_union(
-    tmp_path: Path,
-) -> None:
-    """'EU Institutions' is dropped as a EuropeanUnion alias, so it names the DAC entity.
-
-    A reused staging store can already hold the alias row, so the enricher deletes it
-    as well as not inserting it. The oecd:provider code stays on EuropeanUnion.
-    """
-    geo_db = _build_geo_db(tmp_path)
-    conn = sqlite3.connect(geo_db)
-    conn.execute(
-        "INSERT OR IGNORE INTO entities VALUES "
-        "('EuropeanUnion','geo.continental_union','European Union','european union',NULL,NULL,'{}')"
-    )
-    conn.execute(
-        "INSERT OR IGNORE INTO names VALUES "
-        "('EuropeanUnion','alias','EU Institutions','eu institutions','en','',0)"
-    )
-    conn.commit()
-    conn.close()
-
-    yaml_path = _minimal_oecd_yaml(
-        tmp_path,
-        providers=[
-            {
-                "code": "918",
-                "name_en": "EU Institutions",
-                "name_fr": "Institutions de l'UE",
-                "iso3": None,
-                "type": "Multilateral",
-            }
-        ],
-    )
-    cw_path = _minimal_crosswalk_yaml(tmp_path, providers={"918": "EuropeanUnion"})
-    _run_enricher(geo_db, None, yaml_path, cw_path)
-
-    assert (
-        _query_one(
-            geo_db,
-            "SELECT 1 FROM names WHERE entity_id='EuropeanUnion' "
-            "AND value_norm='eu institutions'",
-        )
-        is None
-    )
-    assert _query_one(
-        geo_db,
-        "SELECT value FROM codes WHERE entity_id='EuropeanUnion' "
-        "AND system='oecd:provider'",
-    ) == ("918",)
-
-
-@pytest.mark.unit
 def test_recipient_country_attaches_code(tmp_path: Path) -> None:
     geo_db = _build_geo_db(tmp_path)
     org_db = _build_org_db(tmp_path)
@@ -1232,10 +1180,7 @@ def test_multilateral_provider_dotstat_via_crosswalk_geo(tmp_path: Path) -> None
 
 
 @pytest.mark.unit
-def test_eu_institutions_dotstat_attached_despite_name_suppression(
-    tmp_path: Path,
-) -> None:
-    """EuropeanUnion takes the oecd:dotstat code though its name is suppressed."""
+def test_eu_institutions_are_the_european_union(tmp_path: Path) -> None:
     geo_db = _build_geo_db(tmp_path)
     conn = sqlite3.connect(geo_db)
     conn.execute(
@@ -1266,7 +1211,7 @@ def test_eu_institutions_dotstat_attached_despite_name_suppression(
         "SELECT 1 FROM names WHERE entity_id='EuropeanUnion' "
         "AND value_norm='eu institutions'",
     )
-    assert name_row is None
+    assert name_row is not None
 
     provider_code = _query_one(
         geo_db,

@@ -144,6 +144,11 @@ for statistical aggregates.
 the code of a donor and `wb:ids:counterpart` that of a lender in the World Bank's debt
 statistics.
 
+The World Bank and its four institutions with a donor code, IBRD, IDA, IFC and MIGA, are
+separate records. The four point to the World Bank with `subsidiary_of`. The European
+Union is in `geo.continental_unions`, and is also the record of the European Commission
+and of the donor "EU Institutions".
+
 `org.channels` has the entity type `org.channel` and the code system
 `oecd:channel`. `Resolver.auto()` leaves it out, because a channel often has the
 same name as an institution or an agency. "UNDP" names a channel and an institution. Name it in

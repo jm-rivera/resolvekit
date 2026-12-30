@@ -30,9 +30,25 @@ def org() -> Iterator[Resolver]:
         yield resolver
 
 
-def test_eu_institutions_carry_the_provider_code(auto: Resolver) -> None:
-    assert auto.resolve_id("EU Institutions") == "DAC/EUInstitutions"
-    assert auto.resolve("EU Institutions", to="oecd:provider") == "918"
+def test_the_european_union_has_one_record(auto: Resolver) -> None:
+    for name in ("EU", "European Union", "EU Institutions", "European Commission"):
+        assert auto.resolve_id(name) == "EuropeanUnion"
+        assert auto.resolve(name, to="oecd:provider") == "918"
+    for code, system in (("918", "oecd:provider"), ("918:1", "oecd:agency")):
+        assert auto.resolve_id(code, from_system=system) == "EuropeanUnion"
+    for retired in ("DAC/EUInstitutions", "org/oecd:agency:918:1"):
+        entity = auto.entity(retired)
+        assert entity is not None
+        assert entity.entity_id == "EuropeanUnion"
+
+
+def test_the_world_bank_has_its_institutions(auto: Resolver) -> None:
+    bank = "undata-geo/G00700300"
+    assert auto.resolve_id("World Bank") == bank
+    for name in ("IBRD", "IDA", "IFC", "MIGA"):
+        assert auto.resolve_id(name) != bank
+        parents = auto.related(name, relation="subsidiary_of")
+        assert [parent.entity_id for parent in parents] == [bank]
 
 
 def test_shared_code_does_not_match_bare_text(auto: Resolver, org: Resolver) -> None:
@@ -69,13 +85,6 @@ def test_drop_shared_codes_needs_the_owner_and_the_system() -> None:
     assert drop_shared_codes("dcid", ["a", "b"], records) == ["b"]
     assert drop_shared_codes("dcid", ["a", "c"], records) == ["a", "c"]
     assert drop_shared_codes("other", ["a", "b"], records) == ["a", "b"]
-
-
-def test_the_european_union_owns_the_code_of_its_institutions(auto: Resolver) -> None:
-    institutions = auto.entity("DAC/EUInstitutions")
-    assert institutions is not None
-    assert institutions.code("oecd:provider") == "918"
-    assert auto.resolve_id("918", from_system="oecd:provider") == "EuropeanUnion"
 
 
 def test_records_that_point_at_each_other_keep_the_code() -> None:

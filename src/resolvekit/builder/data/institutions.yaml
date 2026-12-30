@@ -1,4 +1,8 @@
-# Names in common use that no source gives, by record of org.institutions.
+# What no source gives about the records of org.institutions.
+#
+# names: names in common use.
+# parts: the records that an institution consists of. Each gets a subsidiary_of link
+#     to it.
 version: 1
 names:
   org/oecd:provider:1023:       # World Tourism Organisation
@@ -24,3 +28,11 @@ names:
     - United Nations Human Settlements Programme
   undata-geo/G00700300:         # World Bank
     - World Bank Group
+parts:
+  # The OECD gives a donor code to each institution of the World Bank Group and none to
+  # the group. https://www.usgovernmentmanual.gov (World Bank Group)
+  undata-geo/G00700300:
+    - org/oecd:provider:901     # IBRD
+    - org/oecd:provider:902     # MIGA
+    - org/oecd:provider:903     # IFC
+    - org/oecd:provider:905     # IDA

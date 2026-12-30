@@ -89,6 +89,10 @@ def test_an_old_id_finds_the_record_that_replaced_it(
     assert auto.resolve_id(old_id, from_system="dcid") == entity_id
 
 
+def test_an_old_code_of_un_statistics_finds_the_record(auto: Resolver) -> None:
+    assert auto.resolve_id("undata-geo:G00500360") == "EuropeanUnion"
+
+
 def test_an_old_id_settles_a_name_with_the_same_text(auto: Resolver) -> None:
     assert auto.resolve("OSCE").is_ambiguous  # An agency in Peru has the name.
     for domain in (None, "org"):
