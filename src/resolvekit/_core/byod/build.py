@@ -430,7 +430,7 @@ def _run_build(
             if verified and canonical_name is None and len(record.aliases) == 1:
                 canonical_name = record.aliases[0]
             forms = name_forms(canonical_name) if canonical_name is not None else ()
-            # Older org packs store names under the build normalizer's key, so
+            # Older packs store names under the build normalizer's key, so
             # a name link tries the current key before that legacy key.
             name_value_norm: tuple[str, ...] | NameLinkKey = forms
             if canonical_name is not None and len(forms) == 2:

@@ -36,6 +36,10 @@
 
 **Fixed.** A misspelt place in records of your own reports `is_spelling_correction`, as other corrections do. Missing punctuation no longer counts as a wrong letter, so "HP Inmc." finds HP Inc.
 
+**Fixed.** `from_records(domain="geo")` and `augment()` store the names of places under the key that queries use. A place of your own with a character such as "№", "™" or "…" in its name, such as "Zuri Ward №5", could give no match. `augment()` with `link_on=["name"]` also links more names to places: names with "ß", such as "Weißrussland", with Markdown marks, such as "*France*", and with HTML entities.
+
+**Changed behaviour.** A place of your own is found by its name as you stored it. "Tokyo Annex" for a place stored in full-width letters, or "Wijk IV" for "Wijk Ⅳ", is no longer an exact match and can give no match. A row of `augment()` with the other form no longer links to it. Your own organizations work in the same way.
+
 **Fixed.** Misspelt names in organization records of your own are corrected, as those of the bundled organizations are. This covers `from_records(domain="org")`, and the names and aliases that `augment()` adds to organizations and places. "Horizonn Logistics" gave no match for a record called Horizon Logistics. The tier is `fuzzy` and `is_spelling_correction` is true, so `min_tier="fts"` leaves these matches out.
 
 **Changed.** `errors` in the report of `augment()` has a message for each skipped and ambiguous row, with its position and the reason. It was always empty.

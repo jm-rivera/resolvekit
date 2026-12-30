@@ -75,19 +75,41 @@ class TestEmptyNameCell:
 
 
 class TestNfkcCompatibilityRoundtrip:
-    def test_trademark_symbol_exact_label_resolves(self) -> None:
-        """Resolver built with 'Acme™ Corp' resolves the exact stored label."""
+    @pytest.mark.parametrize("domain", ["custom", "geo", "org"])
+    @pytest.mark.parametrize("label", ["Acme™ Corp", "Zuri Ward №5", "Zuri Post…"])
+    def test_exact_label_resolves(self, domain: str, label: str) -> None:
         r = Resolver.from_records(
-            [{"id": "w1", "label": "Acme™ Corp"}],
-            domain="custom",
+            [{"id": "w1", "label": label}],
+            domain=domain,
             name="label",
             id="id",
             cache=False,
         )
-        result = r.resolve("Acme™ Corp")
-        assert result.entity_id == "custom/w1", (
+        result = r.resolve(label)
+        assert result.entity_id == f"{domain}/w1", (
             f"exact stored label should resolve; status={result.status}"
         )
+
+    def test_place_links_under_the_key_of_queries(self) -> None:
+        base = Resolver.from_records(
+            [
+                {"id": "b", "label": "Belmora"},
+                {"id": "sign", "label": "Ward №5"},
+                {"id": "letters", "label": "Ward No5"},
+            ],
+            domain="geo",
+            name="label",
+            id="id",
+            cache=False,
+        )
+        rows = [
+            {"name": "*Belmora*", "tag": "b"},
+            {"name": "Ward №5", "tag": "sign"},
+            {"name": "Ward No5", "tag": "letters"},
+        ]
+        linked = base.augment(rows, link_on=["name"], add_attrs=["tag"], cache=False)
+        for tag in ("b", "sign", "letters"):
+            assert linked.entity(f"geo/{tag}").attributes["tag"] == tag
 
     def test_service_mark_symbol_resolves(self) -> None:
         """'Widget℠' stored label is reachable by its exact form."""
