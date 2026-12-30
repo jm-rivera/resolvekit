@@ -121,7 +121,7 @@ class Ranking:
         others = tuple(c for c in self.candidates if c.pack_id not in question.domains)
         if question.answer is not None or not others:
             self._withdraw(name, reply.reason)
-        else:
+        elif not question.is_prefix:
             # The other domains can still hold the answer.
             self.candidates = others
 
