@@ -17,7 +17,7 @@ def test_mutating_one_record_cannot_change_a_later_projection(route: str) -> Non
         elif route == "id":
             record = r.entity("country/FRA")
         elif route == "code":
-            record = r.entity(iso2="FR")
+            record = r.entity("FR", from_system="iso2")
         elif route == "batch":
             record = r.bulk(values=["France"], to=EntityRecord)[0]
         else:

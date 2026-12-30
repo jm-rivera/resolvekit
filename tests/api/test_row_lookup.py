@@ -188,6 +188,10 @@ def test_explicit_code_collision_honors_scalar_and_bulk_policy(
         ] == expected_ids
         assert "This exact code has no ranked winner." in str(direct.value.hint)
 
+        with pytest.raises(AmbiguousResolutionError) as looked_up:
+            resolver.entity("CF", from_system="sku")
+        assert looked_up.value.candidates == direct.value.candidates
+
         assert resolver.resolve_id("CF", from_system="sku", on_ambiguous="null") is None
         result = resolver.bulk(
             values=["CF", "CF"], from_system="sku", on_ambiguous="null"

@@ -88,15 +88,14 @@ e.aliases[:5]
 You can look up an entity by any code system, not just by name:
 
 ```python
-rk.entity(iso2="DE")             # same record
-rk.entity(dcid="country/TZA")   # Tanzania
-rk.entity(wikidata="Q30")        # United States
+rk.entity("DE", from_system="iso2")            # same record
+rk.entity("country/TZA", from_system="dcid")   # Tanzania
+rk.entity("Q30", from_system="wikidata")       # United States
 ```
 
 !!! warning "Heads up"
-    `rk.entity()` takes one lookup key: a name, an ID or one code kwarg.
-    Passing two raises `ValueError`. A code system that no loaded pack has,
-    such as `is03=`, raises `UnknownCodeSystemError`.
+    A code system that no loaded pack has, such as `from_system="is03"`, raises
+    `UnknownCodeSystemError`.
 
 ## Modules and domains
 

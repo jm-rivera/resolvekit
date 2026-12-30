@@ -31,7 +31,7 @@ r = Resolver.from_records(
     codes=["sku"],       # code columns (list → system name == column name)
 )
 r.resolve("Widget").entity_id      # 'custom/w1'
-r.entity(sku="abc").entity_id      # 'custom/w1'
+r.entity("abc", from_system="sku").entity_id      # 'custom/w1'
 ```
 
 ### Name the domain
@@ -137,18 +137,18 @@ Resolver.from_records(rows, name="name", id="id", aliases="other")
 name you want to query by:
 
 ```python
-codes=["sku"]           # r.entity(sku="abc")
+codes=["sku"]           # r.entity("abc", from_system="sku")
 ```
 
 Pass a dict to map an external system name onto a different column:
 
 ```python
-codes={"iso3": "country_code"}   # r.entity(iso3="KEN")
+codes={"iso3": "country_code"}   # r.entity("KEN", from_system="iso3")
 ```
 
 !!! note
-    Code lookup via `entity()` is case-insensitive — `r.entity(sku="ABC")` and
-    `r.entity(sku="abc")` both match. Store code values in whatever case your data
+    Code lookup via `entity()` is case-insensitive: `"ABC"` and `"abc"` both
+    match. Store code values in whatever case your data
     uses; resolvekit casefolds on lookup.
 
 **Names that `to=` already uses.** Your `flag` and `numeric` columns come first. The
