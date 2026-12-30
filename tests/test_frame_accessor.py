@@ -46,10 +46,11 @@ def test_several_outputs_match_bulk_and_share_one_warning(frame: Any) -> None:
 
 
 def test_a_new_column_can_have_any_name() -> None:
-    frame = pd.DataFrame({0: ["Brasil"]})
+    frame = pd.DataFrame({0: ["Brasil"], "value": [1]})
     result = frame.resolvekit.add_columns(0, {0: "name", "self": "iso3"})
-    assert result.to_dict("list") == {0: ["Brazil"], "self": ["BRA"]}
-    assert frame.to_dict("list") == {0: ["Brasil"]}
+    assert result.to_dict("list") == {0: ["Brazil"], "value": [1], "self": ["BRA"]}
+    result.loc[0, "value"] = 2
+    assert frame.to_dict("list") == {0: ["Brasil"], "value": [1]}
     frame = pl.DataFrame({"country": ["Brasil"]})
     assert frame.resolvekit.add_columns("country", {"self": "iso3"})["self"][0] == "BRA"
 

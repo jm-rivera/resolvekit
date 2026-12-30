@@ -23,7 +23,8 @@ def register() -> None:
     class PandasFrameAccessor(FrameAccessor):
         def _with_columns(self, columns: dict[str, Any]) -> pd.DataFrame:
             # assign() takes only text as names, and a pandas label can be anything.
-            frame = self._frame.copy(deep=False)
+            # Without names it copies the frame as each version of pandas needs.
+            frame = self._frame.assign()
             for name, values in columns.items():
                 frame[name] = values
             return frame
