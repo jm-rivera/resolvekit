@@ -85,11 +85,10 @@ def _retrieve_truncated(
     words = text_norm.split()
     if len(words) < 2 or len(words[-1]) < _MIN_TRUNCATED_WORD_LENGTH:
         return []
-    # A closed candidate list needs no guess at an unfinished word.
-    if ctx.allowed_entity_ids is not None or _expired(ctx):
+    if _expired(ctx):
         return []
     hits = ctx.store.search_prefix(text_norm, "name", ctx.budget)
-    if not ctx.has_retrieval_scope:
+    if not ctx.has_retrieval_scope and ctx.allowed_entity_ids is None:
         return hits
     if len(hits) >= ctx.budget:
         ctx.mark_incomplete()

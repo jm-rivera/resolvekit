@@ -126,6 +126,26 @@ def test_snap_searches_without_restriction_only_for_inexact_hits(monkeypatch):
         assert restricted == [True, False]
 
 
+def test_default_snap_rejects_text_that_resembles_no_name():
+    countries = ["Cook Islands", "Singapore", "Dominican Republic", "Montserrat"]
+    with Resolver.auto(warm=False) as resolver:
+        for query in ("Insulin", "RSG", "doing", "JMS"):
+            assert resolver.snap(query=query, candidates=countries) is None
+        for query, candidate in (
+            ("Central African Rep.", "country/CAF"),
+            ("Cayman Is.", "country/CYM"),
+        ):
+            assert resolver.snap(query=query, candidates=[candidate]) == candidate
+
+
+def test_snap_does_not_choose_by_the_order_of_the_catalogue():
+    names = ["Kawempe Clinic North", "Kawempe Clinic South"]
+    for stored in (names, names[::-1]):
+        with Resolver.from_records([{"name": n} for n in stored], name="name") as own:
+            assert own.snap(query="Kawempe Clinic", candidates=names) is None
+            assert own.snap(query="Kawempe Clinic Nroth", candidates=names) == names[0]
+
+
 def test_default_snap_accepts_similar_names_beyond_the_fts_budget():
     from resolvekit.capabilities import FullTextSearch
 
