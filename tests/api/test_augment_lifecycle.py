@@ -74,6 +74,10 @@ def test_reopen_chained_augmentation_without_runtime_defaults(tmp_path, monkeypa
         ) as second,
     ):
         assert second.info.cache is None
+        assert [
+            len(resolver.info.data_versions["custom"])
+            for resolver in (parent, first, second)
+        ] == [1, 2, 3]
         assert second.resolve("Sunbird", to="sku") == "CF17"
         paths = [
             p.base_path
@@ -211,17 +215,23 @@ def test_legacy_overlay_migration_requires_original_rows(tmp_path, monkeypatch, 
         assert metadata_path.read_bytes() == saved
 
 
-def test_failed_standalone_open_discards_private_pack(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [("default_timeout", 0), ("max_query_length", 0), ("max_query_length", -5)],
+)
+def test_failed_standalone_open_discards_private_pack(
+    tmp_path, monkeypatch, option, value
+):
     import tempfile
 
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    with pytest.raises(ValueError, match="default_timeout"):
+    with pytest.raises(ValueError, match=option):
         Resolver.from_records(
             [{"name": "Finch"}],
             name="name",
             cache=False,
-            default_timeout=0,
             warm=False,
+            **{option: value},
         )
     assert not list(tmp_path.glob("resolvekit-byod-*"))
 

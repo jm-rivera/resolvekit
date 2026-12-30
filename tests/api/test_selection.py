@@ -7,6 +7,8 @@ import warnings
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.store._sqlite_pool import SQLitePool
+from resolvekit.capabilities import Candidate, Capability, DefaultMatching
 from resolvekit.errors import ResolverClosedError
 
 
@@ -92,6 +94,40 @@ def test_last_streaming_reader_retains_private_directory():
     assert not path.exists()
 
 
+@pytest.mark.parametrize("augmented", [False, True])
+def test_unread_names_leave_the_resolver_usable(augmented):
+    """Each iterator used to hold one of the two connections."""
+    rows = [{"id": f"{i:04}", "name": f"Depot {i:04}"} for i in range(2000)]
+    expected = [(row["name"], f"custom/{row['id']}") for row in rows]
+    with Resolver.from_records(
+        rows, id="id", name="name", cache=False, warm=False
+    ) as base:
+        resolver = base
+        if augmented:
+            resolver = base.augment(
+                [{"name": "Depot 0007", "alias": "Lucky"}],
+                link_on=["name"],
+                add_aliases="alias",
+                cache=False,
+            )
+            expected.append(("Lucky", "custom/0007"))
+        unread = [resolver.names() for _ in range(3)]
+        found: list[object] = []
+
+        def read_and_query() -> None:
+            found.extend(next(names) for names in unread)
+            found.append(resolver.resolve_id("Depot 1999"))
+
+        # A daemon thread, so that a failure does not keep the test run waiting.
+        reader = threading.Thread(target=read_and_query, daemon=True)
+        reader.start()
+        reader.join(10)
+        assert found == [expected[0]] * 3 + ["custom/1999"]
+        assert list(resolver.names()) == expected
+        if augmented:
+            resolver.close()
+
+
 def test_private_reopen_reserves_parent_data_before_open(monkeypatch):
     parent = Resolver.from_records(
         [{"name": "North", "sku": "018"}],
@@ -160,8 +196,6 @@ def test_child_queries_and_closes_an_inherited_resolver():
 
 def test_draining_pool_opens_spare_connections_but_never_waits():
     import sqlite3
-
-    from resolvekit._core.store._sqlite_pool import SQLitePool
 
     pool = SQLitePool(1, lambda: sqlite3.connect(":memory:"))
     pool._reset_after_fork()
@@ -244,3 +278,72 @@ def test_directory_without_readers_is_released_on_close(tmp_path):
     assert private.is_dir()
     resolver.close()
     assert not private.exists()
+
+
+class _Own(Capability):
+    """Suggests France for every text, and is asked to order what was found."""
+
+    def search(self, question):
+        return [Candidate(id="country/FRA", score=0.6)]
+
+    def rerank(self, question):
+        return None
+
+
+def _open_bundled(*own):
+    return Resolver.auto(warm=False, capabilities=[DefaultMatching(), *own])
+
+
+def _open_records():
+    return Resolver.from_records(
+        [{"name": "Aster Marine Works"}], name="name", cache=False, warm=False
+    )
+
+
+@pytest.mark.parametrize(
+    ("open_resolver", "lookup"),
+    [
+        (_open_bundled, lambda r: r.resolve("Frnace")),
+        (_open_bundled, lambda r: r.resolve("who")),
+        (_open_bundled, lambda r: r.resolve("Russia", context={"country": "FR"})),
+        (_open_bundled, lambda r: r.resolve("Germny Republic")),
+        (
+            _open_bundled,
+            lambda r: r.resolve("Newe Zealandd", context={"country": "FR"}),
+        ),
+        (_open_bundled, lambda r: r.bulk(values=["Frnace"], on_error="null")),
+        (_open_bundled, lambda r: r.bulk(values=["FRA"], from_system="iso3")),
+        (_open_bundled, lambda r: r.parse("Knya and WHO")),
+        (lambda: _open_bundled(_Own()), lambda r: r.resolve("Frnace")),
+        (
+            lambda: _open_bundled(_Own()),
+            lambda r: r.bulk(values=["Frnace"], on_error="null"),
+        ),
+        (_open_records, lambda r: r.resolve("Aster Marin Works")),
+    ],
+)
+def test_a_lookup_that_close_interrupts_raises(monkeypatch, open_resolver, lookup):
+    """close() cancels the wait for a connection, at any read of a lookup."""
+    acquire = SQLitePool.acquire
+    reads, interrupted = 0, 0
+
+    def acquire_or_cancel(pool):
+        nonlocal reads
+        reads += 1
+        if reads == interrupted:
+            raise ResolverClosedError("closed")
+        return acquire(pool)
+
+    # A new resolver for each, because the stores keep what they have read.
+    while True:
+        interrupted += 1
+        with open_resolver() as resolver, monkeypatch.context() as patch:
+            reads = 0
+            patch.setattr(SQLitePool, "acquire", acquire_or_cancel)
+            try:
+                lookup(resolver)
+            except ResolverClosedError:
+                continue
+            assert reads < interrupted, "the error was lost"
+            break
+    assert interrupted > 1

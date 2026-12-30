@@ -33,7 +33,7 @@ from resolvekit._core.datapack import ArtifactFile
 from resolvekit._core.engine import CandidateSource
 from resolvekit._core.engine.name_lookup import without_replaced_names
 from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
-from resolvekit._core.errors_base import ResolvekitWarning
+from resolvekit._core.errors_base import ResolvekitWarning, ResolverClosedError
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.model import (
     CandidateEvidence,
@@ -1070,6 +1070,8 @@ class SymSpellSource(CandidateSource):
                             scoped=scoped,
                         )
                         evidence.extend(compound_ev)
+                    except ResolverClosedError:
+                        raise
                     except Exception as e:
                         record_retrieval_failure(error=e)
                         logger.debug(
@@ -1080,6 +1082,8 @@ class SymSpellSource(CandidateSource):
 
             return evidence
 
+        except ResolverClosedError:
+            raise
         except Exception as e:
             record_retrieval_failure(error=e)
             logger.warning(

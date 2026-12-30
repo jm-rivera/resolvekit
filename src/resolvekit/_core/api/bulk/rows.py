@@ -49,6 +49,7 @@ from resolvekit._core.errors import (
     _capability_hint,
     _resolution_error,
 )
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.model import (
     ResolutionResult,
@@ -461,8 +462,8 @@ def _resolve_rows(
                     policy=policy,
                     capability_answers=asked.get(key),
                 )
-        except GroupCoverageError:
-            raise  # The call has one date. No row is at fault.
+        except (GroupCoverageError, ResolverClosedError):
+            raise  # No row is at fault.
         except Exception as exc:
             if ask_capabilities is not None and isinstance(exc, UnknownCodeSystemError):
                 raise  # The capability names a code system that no domain has.

@@ -34,6 +34,7 @@ from resolvekit._core.engine.tier_utils import (
     match_tier_rank,
     truncation_blocks_decision,
 )
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import NullTraceSink, TraceSink
 from resolvekit._core.explain.events import EventType, TraceEvent
 from resolvekit._core.explain.helpers import (
@@ -660,6 +661,8 @@ class MultiPackRunner:
             details._set_pack_normalizations(tuple(pack_normalizations))
             return details
 
+        except ResolverClosedError:
+            raise
         except Exception as e:
             emit_pipeline_error(trace, e)
             return PipelineResult(
@@ -800,6 +803,8 @@ class MultiPackRunner:
             )
         except NormalizationError:
             return False
+        except ResolverClosedError:
+            raise
         except Exception:
             return True  # The pack's own pipeline reports the failing store.
 

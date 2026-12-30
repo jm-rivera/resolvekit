@@ -40,6 +40,7 @@ from resolvekit._core.engine.settle import (
 )
 from resolvekit._core.engine.tier_utils import EXACT_TIERS, build_candidate_summary
 from resolvekit._core.errors import UnknownCodeSystemError
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain.events import EventType, TraceEvent
 from resolvekit._core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit._core.explain.sink import NullTraceSink
@@ -569,7 +570,7 @@ class CapabilityStep:
         def read[T](into: dict[int, T], index: int, lookup: Callable[[], T]) -> None:
             try:
                 into[index] = lookup()
-            except TimeoutError:
+            except (ResolverClosedError, TimeoutError):
                 raise
             except Exception as error:
                 # A failing store is an error result for its row, as in the runner.
@@ -678,7 +679,7 @@ class CapabilityStep:
                 known = replace(answer, preferred=preferred)
                 try:
                     details = self.decide(row, known, deadline=deadline)
-                except TimeoutError:
+                except (ResolverClosedError, TimeoutError):
                     raise
                 except UnknownCodeSystemError:
                     continue  # The row is matched again, which raises it.
@@ -743,7 +744,7 @@ class CapabilityStep:
                 try:
                     ranking = self._ranking(one, deadline=deadline)
                     open_rows += 1
-                except TimeoutError:
+                except (ResolverClosedError, TimeoutError):
                     raise
                 except Exception as error:
                     emit_pipeline_error(self.trace_sink, error)

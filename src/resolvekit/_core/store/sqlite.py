@@ -42,6 +42,7 @@ _BULK_CHUNK_SIZE = 500
 _NARROW_CHUNK_SIZE = 900
 # From this many IDs on, reading a column of the whole table takes less time.
 _SCAN_FROM_IDS = 50_000
+_NAME_PAGE_SIZE = 1000
 # Calls this small usually ask for one query's candidates, which later stages
 # read again, or for the countries of a region. Larger ones would only push those
 # out of the cache.
@@ -683,7 +684,9 @@ class SQLiteEntityStore(EntityStore):
 
         When ``with_name_meta=True``, selects two extra columns (``name_kind``
         and the original-cased ``value``) and yields 4-tuples instead of
-        2-tuples.
+        2-tuples. Without a type filter these are read in pages, and no connection
+        is held while the caller has a row, so the caller can query the store then.
+        The other forms hold a connection until the iterator ends.
         """
         if with_name_meta:
             yield from self._iter_names_meta(entity_type_prefixes=entity_type_prefixes)
@@ -722,25 +725,43 @@ class SQLiteEntityStore(EntityStore):
         Andorra's ISO alias). The automaton builder uses it to identify
         code-shaped patterns.
         """
+        if not entity_type_prefixes:
+            yield from self._iter_name_pages()
+            return
         with self._connection() as conn:
             cur = conn.cursor()
             cur.row_factory = None  # plain tuples are cheaper to read
-            if entity_type_prefixes:
-                predicates = " OR ".join(
-                    "e.entity_type LIKE ?" for _ in entity_type_prefixes
-                )
-                params = tuple(f"{prefix}%" for prefix in entity_type_prefixes)
-                cur.execute(
-                    f"SELECT n.value_norm, n.entity_id, n.name_kind, n.value"
-                    f" FROM names n"
-                    f" JOIN entities e ON n.entity_id = e.entity_id"
-                    f" WHERE {predicates}",
-                    params,
-                )
-            else:
-                cur.execute("SELECT value_norm, entity_id, name_kind, value FROM names")
+            predicates = " OR ".join(
+                "e.entity_type LIKE ?" for _ in entity_type_prefixes
+            )
+            params = tuple(f"{prefix}%" for prefix in entity_type_prefixes)
+            cur.execute(
+                f"SELECT n.value_norm, n.entity_id, n.name_kind, n.value"
+                f" FROM names n"
+                f" JOIN entities e ON n.entity_id = e.entity_id"
+                f" WHERE {predicates}",
+                params,
+            )
             with contextlib.closing(cur):
                 yield from cur
+
+    def _iter_name_pages(self) -> Iterator[tuple[str, str, str, str]]:
+        """Yield the rows of ``_iter_names_meta`` without holding a connection."""
+        last = 0  # SQLite numbers rows from 1.
+        while True:
+            with self._connection() as conn:
+                cur = conn.cursor()
+                cur.row_factory = None  # plain tuples are cheaper to read
+                page = cur.execute(
+                    "SELECT value_norm, entity_id, name_kind, value, rowid FROM names"
+                    " WHERE rowid > ? ORDER BY rowid LIMIT ?",
+                    (last, _NAME_PAGE_SIZE),
+                ).fetchall()
+            for value_norm, entity_id, name_kind, value, _ in page:
+                yield value_norm, entity_id, name_kind, value
+            if len(page) < _NAME_PAGE_SIZE:
+                return
+            last = page[-1][-1]
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         self._require_open()

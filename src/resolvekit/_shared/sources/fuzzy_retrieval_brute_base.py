@@ -33,6 +33,7 @@ from resolvekit._core.engine.tier_utils import (
     SPELLING_EDITS_SIGNAL,
     one_entity_named,
 )
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.model import (
     CandidateEvidence,
@@ -133,6 +134,8 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 if names is not None:
                     self._names_cache = names
                     self._choices_cache = [row[0] for row in names]
+            except ResolverClosedError:
+                raise
             except Exception as exc:
                 record_retrieval_failure(error=exc)
                 logger.debug(
@@ -156,6 +159,8 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         """
         try:
             return self._generate_inner(ctx)
+        except ResolverClosedError:
+            raise
         except Exception as exc:
             record_retrieval_failure(error=exc)
             logger.debug(
