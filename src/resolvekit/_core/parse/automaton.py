@@ -20,7 +20,7 @@ from contextlib import suppress
 from typing import NamedTuple, cast
 
 from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
-from resolvekit._core.parse.offsets import normalize_aligned
+from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.store.interface import EntityStore
 from resolvekit._core.util.normalization import (
@@ -282,15 +282,23 @@ class PackAutomaton:
             # Many heads have the same lengths. They share one integer.
             shared: dict[int, int] = {}
             last_id: str | None = None
-            for value_norm, entity_id, name_kind, value in cast(
+            strips_punctuation = self._profile.strip_punctuation
+            for stored_norm, entity_id, name_kind, value in cast(
                 Iterator[tuple[str, str, str, str]],
                 store.iter_names(
                     entity_type_prefixes=small_prefixes,
                     with_name_meta=True,
                 ),
             ):
-                if not value_norm:
+                if not stored_norm:
                     continue
+                value_norm = stored_norm
+                # Older packs keep the punctuation that the profile strips from text.
+                if strips_punctuation and PUNCTUATION.search(value_norm):
+                    key = normalize_aligned(value_norm, self._profile)[0]
+                    # Without its sign, "ASAP+" would match an ordinary word.
+                    if " " in key:
+                        value_norm = key
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
                 # Stores list the names of an entity together, so this drops most

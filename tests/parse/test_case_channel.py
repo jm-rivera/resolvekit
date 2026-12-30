@@ -420,6 +420,18 @@ def test_ordinary_word_is_reported_and_still_resolves(
     assert default_resolver.bulk(values=["found"], to="oecd:agency") == ["DEU:17"]
 
 
+def test_organization_names_with_punctuation_are_found(
+    default_resolver: Resolver,
+) -> None:
+    result = default_resolver.parse(
+        "Tesla, Inc. and Becton, Dickinson and Company replied asap to AT&T Corp."
+    )
+    assert [(e.surface, e.entity_id) for e in result] == [
+        ("Tesla, Inc", "figi/BBG001SQKGD7"),
+        ("Becton, Dickinson and Company", "figi/BBG001S5P374"),
+    ]
+
+
 def test_ordinary_word_from_the_callers_data_links_in_any_capitals() -> None:
     with Resolver.from_records(
         [{"name": "Found"}], name="name", domain="org", warm=False, cache=False
