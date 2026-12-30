@@ -26,7 +26,7 @@
 
 **Fixed.** `available_entity_types()` and the warnings about unknown entity types read the types from the loaded records, for resolvekit's own modules too. `org.corporation` and `org.subsidiary`, which no record has, are no longer in `available_entity_types()` or `modules()`. Filtering by them gives the warning for an unknown type.
 
-**Changed behaviour.** The name of a place is no longer corrected to a similar country when several places share it. With a city and a district that are both called Lagos, `resolve("Lagos")` used to give Laos, and now gives one of the two places or lists both. A name with one owner already worked this way.
+**Changed behaviour.** A country with a similar name no longer beats places that share the name in the query. With a city and a district that are both called Lagos, `resolve("Lagos")` used to give Laos, and with two places called Philippine it gave the Philippines. It now gives one of the places or lists them. A name with one owner already worked this way. "Guiana" still lists Guyana and French Guiana, and no longer Suriname.
 
 **Changed behaviour.** With a backend of your own whose `available_packs` is empty, `domain=` raises `UnknownDomainError` in every call, as it did in `names()`. `resolve()` and `bulk()` used to ignore it, and `parse()` and `snap()` returned nothing.
 

@@ -1,15 +1,11 @@
 """Fuzzy retrieval source for geo entities."""
 
-from collections.abc import Mapping, Sequence
 from typing import override
 
 from resolvekit._core.model import CandidateEvidence, GenerationContext
 from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
-from resolvekit._packs.geo.sources.symspell import (
-    _is_small_only_entity_types,
-    is_stored_name,
-)
+from resolvekit._packs.geo.sources.symspell import _is_small_only_entity_types
 from resolvekit._shared.sources.fuzzy_retrieval_base import FuzzyRetrievalSource
 
 
@@ -48,10 +44,6 @@ class GeoFuzzyRetrievalSource(FuzzyRetrievalSource):
         if self._large_tier:
             return
         super().warm()
-
-    @override
-    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
-        return super().should_skip(found) or is_stored_name(found)
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Skip retrieval for degenerate inputs that should never match a geo
