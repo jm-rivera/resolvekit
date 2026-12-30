@@ -1,8 +1,7 @@
 import pytest
 
 from resolvekit import AmbiguousResolutionError, Resolver
-from resolvekit.core.model import ResolutionStatus
-from resolvekit.packs.geo.sources import GeoExactCodeSource
+from resolvekit._core.model import ResolutionStatus
 
 
 @pytest.fixture(scope="module")
@@ -55,7 +54,7 @@ class TestSharedCodes:
 
     @pytest.mark.parametrize("candidates", [["Brazil", "Norway"], ["Norway"]])
     def test_snap_picks_only_a_sole_owner(self, countries, candidates):
-        expected = "country/NOR" if len(candidates) == 1 else None
+        expected = "Norway" if len(candidates) == 1 else None
         assert countries.snap(query="76", candidates=candidates) == expected
 
     def test_hints_name_the_system_that_settles_it(self, countries):
@@ -79,13 +78,3 @@ def test_no_system_is_named_for_a_rival_found_by_name():
         result = resolver.resolve("KX7")
         assert result.is_ambiguous
         assert "from_system" not in repr(result)
-
-
-class TestGeoExactCodeSourceName:
-    def test_source_name_endswith_exact_code(self):
-        source = GeoExactCodeSource()
-        assert source.name.endswith("exact_code")
-
-    def test_source_name_contains_exact_code(self):
-        source = GeoExactCodeSource()
-        assert "exact_code" in source.name

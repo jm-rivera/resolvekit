@@ -2,7 +2,7 @@
 
 import pytest
 
-from resolvekit.core.linking import Linker, LinkResult
+from resolvekit._core.linking import Linker, LinkResult
 
 
 class TestLinkResult:

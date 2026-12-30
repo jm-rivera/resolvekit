@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import MatchClass, SuggestionResult
+from resolvekit._core.model import MatchClass, SuggestionResult
 
 
 @pytest.fixture(scope="module")
@@ -138,7 +138,7 @@ def test_suggest_highlight_ranges_correct_for_prefix_hit(resolver: Resolver) -> 
         start, end = r.highlight_ranges[0]
         assert r.display is not None
         snippet = r.display[start:end]
-        from resolvekit.core.util.normalization import fold_for_match
+        from resolvekit._core.util.normalization import fold_for_match
 
         assert fold_for_match(snippet).startswith(fold_for_match("unit")), (
             f"highlight span {snippet!r} does not fold to start of 'unit'; "
@@ -287,6 +287,34 @@ def test_suggest_domain_org_returns_no_geo_entities(resolver: Resolver) -> None:
     assert geo_results == [], (
         f"domain='org' leaked geo entities: {[(r.entity_id, r.entity_type) for r in geo_results]}"
     )
+
+
+@pytest.mark.parametrize("domain", ["geo", "org"])
+def test_suggest_domain_gives_what_that_domain_alone_gives(
+    resolver: Resolver, domain: str
+) -> None:
+    with Resolver.auto(domains=[domain]) as alone:
+        for prefix in ("b", "c", "e", "ministry", "germny"):
+            assert resolver.suggest(prefix, domain=domain) == alone.suggest(prefix)
+
+
+@pytest.mark.parametrize(
+    ("domain", "typo", "expected"),
+    [
+        (None, "Easten Europe", "Eastern Europe"),
+        (None, "Eatern Asia", "Eastern Asia"),
+        # Names that a user is still typing.
+        ("geo", "Soouth", "South Asia"),
+        ("geo", "Centrl", "Central Asia"),
+    ],
+)
+def test_suggest_first_correction_does_not_depend_on_top_k(
+    resolver: Resolver, domain: str | None, typo: str, expected: str
+) -> None:
+    longest = resolver.suggest(typo, top_k=10, domain=domain)
+    assert longest[0].canonical_name == expected
+    for top_k in range(1, 10):
+        assert resolver.suggest(typo, top_k=top_k, domain=domain) == longest[:top_k]
 
 
 def test_suggest_eu_surfaces_european_union_at_rank1(resolver: Resolver) -> None:

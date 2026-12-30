@@ -15,8 +15,8 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import EntityRecord, OutputMissingError, ResolutionResult, Resolver
-from resolvekit.core.errors import UnknownOutputError
-from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit._core.errors import UnknownOutputError
+from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit.errors import ResolvekitWarning
 
 UNKNOWN = "zzz_not_a_place_xyzzy"
@@ -321,3 +321,22 @@ def test_as_result_is_refused(r: Resolver) -> None:
             resolve("France", as_result=True)
     with pytest.raises(TypeError, match=r"resolve\(\)"):
         r.to("iso3").resolve("France", as_result=False)
+
+
+@pytest.mark.parametrize(
+    ("keyword", "system"),
+    [
+        ("iso3", "iso3"),
+        ("alpha_2", "iso2"),
+        ("alpha_3", "iso3"),
+        ("numeric", "iso_numeric"),
+        ("undata:coo", "undata:coo"),
+    ],
+)
+def test_code_keywords_of_entity_are_refused(
+    r: Resolver, keyword: str, system: str
+) -> None:
+    for entity in (r.entity, rk.entity):
+        for args in ((), ("France",)):
+            with pytest.raises(TypeError, match=f'from_system="{system}"'):
+                entity(*args, **{keyword: "FRA"})

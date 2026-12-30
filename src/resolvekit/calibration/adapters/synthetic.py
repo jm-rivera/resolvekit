@@ -11,12 +11,12 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
+from resolvekit._core.model import EntityRecord
 from resolvekit.calibration.adapters._latin_filter import is_latin_recoverable
 from resolvekit.calibration.dataset import LabeledExample
-from resolvekit.core.model import EntityRecord
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 logger = logging.getLogger(__name__)
 

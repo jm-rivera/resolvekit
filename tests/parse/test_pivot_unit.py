@@ -1,22 +1,20 @@
-"""Unit tests for apply_to_pivot and coerce_to_str_list, without a Resolver."""
+"""Unit tests for apply_to_pivot, without a Resolver."""
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 
-from resolvekit.core.api._pivot import apply_to_pivot
-from resolvekit.core.api.output_spec import compile_output_spec
-from resolvekit.core.model import (
+from resolvekit._core.api._pivot import apply_to_pivot
+from resolvekit._core.api.output_spec import compile_output_spec
+from resolvekit._core.model import (
     EntityRecord,
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.parse.engine import coerce_to_str_list
-from resolvekit.core.parse.result import ParsedEntity
+from resolvekit._core.parse.result import ParsedEntity
 
 
 @dataclass
@@ -86,7 +84,7 @@ def _make_entity(
     canonical_name: str = "United States",
     iso3: str = "USA",
 ) -> EntityRecord:
-    from resolvekit.core.model.entity import CodeRecord
+    from resolvekit._core.model.entity import CodeRecord
 
     return EntityRecord(
         entity_id=entity_id,
@@ -201,14 +199,11 @@ class TestApplyToPivotFallback:
         assert result[3] is entities[3]
         assert calls == [("other", [shared_id]), ("geo", [shared_id, missing_id])]
 
-    @pytest.mark.parametrize("seam_error", [ValueError, AttributeError])
-    def test_missing_pack_falls_back_to_unqualified_lookup(
-        self, seam_error: type[Exception]
-    ) -> None:
+    def test_missing_pack_falls_back_to_unqualified_lookup(self) -> None:
         class _UnavailableRunner(_MockRunner):
             def store_for_domain(self, domain: str) -> Any:
                 assert domain == ""
-                raise seam_error
+                raise ValueError
 
         entity = _make_entity()
         runner = _UnavailableRunner(entities={entity.entity_id: entity})
@@ -218,32 +213,23 @@ class TestApplyToPivotFallback:
 
         assert result[0].output == "USA"
 
+    @pytest.mark.parametrize("error", [ValueError, AttributeError])
+    def test_an_error_of_the_store_is_raised(self, error: type[Exception]) -> None:
+        class _FailingStore:
+            def bulk_get_entities(self, entity_ids: list[str]) -> Any:
+                raise error
+
+        class _FailingRunner(_MockRunner):
+            def store_for_domain(self, domain: str) -> _FailingStore:
+                return _FailingStore()
+
+        entity = _make_entity()
+        runner = _FailingRunner(entities={entity.entity_id: entity})
+        with pytest.raises(error):
+            apply_to_pivot([_make_parsed_entity()], _ISO3, runner=runner)
+
     def test_to_none_returns_unchanged(self) -> None:
         runner = _MockRunner()
         entities = [_make_parsed_entity()]
         result = apply_to_pivot(entities, None, runner=runner)
         assert result is entities
-
-
-class TestCoerceToStrList:
-    @pytest.mark.parametrize(
-        "value, expected",
-        [
-            (None, ""),
-            (float("nan"), ""),
-            (3, "3"),
-            ("x", "x"),
-            (0, "0"),
-            (math.nan, ""),
-        ],
-    )
-    def test_coerce_parametrized(self, value: Any, expected: str) -> None:
-        result = coerce_to_str_list([value])
-        assert result == [expected]
-
-    def test_empty_input(self) -> None:
-        assert coerce_to_str_list([]) == []
-
-    def test_mixed_list(self) -> None:
-        result = coerce_to_str_list([None, float("nan"), 3, "x"])
-        assert result == ["", "", "3", "x"]

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit._core.datapack import NORMALIZER_VERSION
 
 
 class TestOverlayLoader:
@@ -69,7 +69,7 @@ class TestOverlayLoader:
         return pack_dir
 
     def test_load_base_module(self, tmp_path):
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
 
@@ -80,8 +80,8 @@ class TestOverlayLoader:
         assert loaded.metadata.module_id == "geo.base"
 
     def test_load_overlay_validates_base_exists(self, tmp_path):
-        from resolvekit.core import MissingModuleDependencyError
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core import MissingModuleDependencyError
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         overlay_dir = self._create_overlay_pack(tmp_path, base_module_id="geo.missing")
 
@@ -95,7 +95,7 @@ class TestOverlayLoader:
 
     def test_load_overlay_with_base_module(self, tmp_path):
         """OverlayLoader loads overlay when a base module is provided."""
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
         overlay_dir = self._create_overlay_pack(tmp_path)
@@ -113,8 +113,8 @@ class TestOverlayLoader:
 
     def test_load_overlay_version_mismatch_major_raises(self, tmp_path):
         """OverlayLoader raises on major version mismatch."""
-        from resolvekit.core import IncompatibleVersionError
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core import IncompatibleVersionError
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
         overlay_dir = self._create_overlay_pack(
@@ -138,7 +138,7 @@ class TestOverlayLoader:
         """OverlayLoader warns on minor version mismatch."""
         import logging
 
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
         overlay_dir = self._create_overlay_pack(
@@ -163,7 +163,7 @@ class TestOverlayLoader:
         """OverlayLoader doesn't warn when versions match."""
         import logging
 
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
         overlay_dir = self._create_overlay_pack(tmp_path, entity_schema_version="1.0.0")
@@ -182,7 +182,7 @@ class TestOverlayLoader:
 
     def test_load_base_pack_skips_version_check(self, tmp_path):
         """OverlayLoader skips version check for base packs."""
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
 
@@ -194,7 +194,7 @@ class TestOverlayLoader:
 
     def test_load_overlay_stores_base_reference(self, tmp_path):
         """OverlayLoader includes base reference in loaded overlay."""
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
         overlay_dir = self._create_overlay_pack(tmp_path)
@@ -211,8 +211,8 @@ class TestOverlayLoader:
 
     def test_load_overlay_feature_schema_mismatch_raises(self, tmp_path):
         """OverlayLoader requires exact feature schema matches."""
-        from resolvekit.core import IncompatibleFeatureSchemaError
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core import IncompatibleFeatureSchemaError
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = self._create_base_module(tmp_path)
         overlay_dir = self._create_overlay_pack(tmp_path)

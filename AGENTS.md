@@ -17,7 +17,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 ## Matching changes
 
 - Compare results before and after for exact names, one- and two-letter typos, abbreviations, names in capitals, and names missing from the catalogue.
-- Test resolvers with one domain and with several. `core/engine/multi_runner.py` merges results across domains.
+- Test resolvers with one domain and with several. `_core/engine/multi_runner.py` merges results across domains.
 - Test `resolve`, `bulk`, `parse`, `suggest` and `snap` separately, because their rules differ.
 
 ## Writing

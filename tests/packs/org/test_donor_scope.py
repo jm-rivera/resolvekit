@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.model import ReasonCode, ResolutionStatus
 
 MINISTRY = "Ministry of Industry and Trade"
 CZECH_MINISTRY = "org/oecd:agency:CZE:9"
@@ -123,7 +123,10 @@ def test_scope_applies_to_explicit_codes_and_bulk_rows(org):
     system = "oecd:agency"
     assert org.resolve_id(code, from_system=system) == CZECH_MINISTRY
     scope = {"parent_ids": ["country/KEN"]}
-    assert org.resolve_id(code, from_system=system, context=scope) is None
+    scoped = org.resolve(code, from_system=system, context=scope)
+    assert scoped.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+    [rule] = scoped.explain().applied_rules
+    assert "org_donor_scope_constraint" in rule
     rows = org.bulk(
         values=[MINISTRY, MINISTRY],
         context={"parent_ids": pd.Series([["country/KEN"], ["country/CZE"]])},

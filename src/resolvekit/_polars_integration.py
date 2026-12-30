@@ -1,11 +1,8 @@
-"""Polars Expr namespace registration — opt-in via ``import resolvekit.polars``.
+"""The ``resolvekit`` namespace of Polars expressions.
 
-Call :func:`register` once (idempotent) to attach the ``resolvekit``
-expression namespace to Polars.
+``import resolvekit.polars`` registers it::
 
-Call site::
-
-    import resolvekit.polars                           # registers the namespace
+    import resolvekit.polars
     df.with_columns(
         pl.col("country").resolvekit.resolve(to="iso3")
     )
@@ -16,21 +13,21 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
-from resolvekit.core.errors import ResolverError
+from resolvekit._core.api.output_spec import UNSET
+from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit._core.errors import ResolverError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from resolvekit.core.api.policies import (
+    from resolvekit._core.api.policies import (
         OnAmbiguous,
         OnError,
         OnNoMatch,
         OnNoValue,
     )
-    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.model import ResolutionContext
 
 _REGISTERED: bool = False
 
@@ -122,7 +119,7 @@ def register() -> None:
         ) -> pl.Expr:
             """Resolve column values and pivot to a code or attribute.
 
-            Evaluates the expression via ``map_batches`` (batched, not per-element)
+            Evaluates the expression in batches with ``map_batches``
             and returns an expression of the same shape.  For large batches, prefer
             ``rk.bulk(values=series, to=to)`` directly. The arguments are those of
             :meth:`Resolver.bulk`. Each batch issues its own warning, at the line that
@@ -158,20 +155,20 @@ def register() -> None:
                 Polars ``Expr`` of pivot values.
             """
             from resolvekit._convenience import _get_default
-            from resolvekit.core.api.bulk.native import (
+            from resolvekit._core.api.bulk.native import (
                 _is_per_row_value,
                 _RowValues,
                 _to_plain_list,
             )
-            from resolvekit.core.api.bulk.rows import check_bulk_context
-            from resolvekit.core.api.output_spec import list_output_error
-            from resolvekit.core.api.policies import check_row_policies
-            from resolvekit.core.api.query.match_policy import (
+            from resolvekit._core.api.bulk.rows import check_bulk_context
+            from resolvekit._core.api.output_spec import list_output_error
+            from resolvekit._core.api.policies import check_row_policies
+            from resolvekit._core.api.query.match_policy import (
                 CallSite,
                 match_policy_options,
                 warnings_at,
             )
-            from resolvekit.core.catalogue.options import check_timeout
+            from resolvekit._core.catalogue.options import check_timeout
 
             # Raise configuration errors directly, before Polars can wrap them.
             check_row_policies(
@@ -192,7 +189,7 @@ def register() -> None:
             if to == "aliases":
                 raise list_output_error(to)
             domains = list(domain) if isinstance(domain, list) else domain
-            searched = resolver._validate_lookup_options(domains, from_system)
+            searched = resolver._resolve_flow.check_options(domains, from_system)
 
             # Capture bindings now. Country lookups and row validation stay
             # inside bulk dispatch at collection time.

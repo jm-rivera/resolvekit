@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 import resolvekit
-from resolvekit.core.config import _reset_config
-from resolvekit.core.errors import UnknownCodeSystemError, UnknownOutputError
-from resolvekit.core.model.name_grammar import parse_name_grammar
+from resolvekit._core.config import _reset_config
+from resolvekit._core.errors import UnknownCodeSystemError, UnknownOutputError
+from resolvekit._core.model.name_grammar import parse_name_grammar
 
 
 @pytest.fixture(autouse=True)
@@ -22,25 +22,25 @@ def _reset_after_each() -> None:  # type: ignore[return]
 
 class TestResolutionContextCountry:
     def test_iso2_accepted(self) -> None:
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(country="US")
         assert ctx.country == "US"
 
     def test_iso2_lowercase_normalised(self) -> None:
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(country="us")
         assert ctx.country == "US"
 
     def test_none_accepted(self) -> None:
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(country=None)
         assert ctx.country is None
 
     def test_iso3_accepted_and_uppercased(self) -> None:
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         assert ResolutionContext(country="USA").country == "USA"
         assert ResolutionContext(country="usa").country == "USA"
@@ -48,7 +48,7 @@ class TestResolutionContextCountry:
     def test_single_char_rejected(self) -> None:
         from pydantic import ValidationError
 
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="U")
@@ -56,7 +56,7 @@ class TestResolutionContextCountry:
     def test_empty_string_rejected(self) -> None:
         from pydantic import ValidationError
 
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="")
@@ -64,7 +64,7 @@ class TestResolutionContextCountry:
     def test_non_alpha_rejected(self) -> None:
         from pydantic import ValidationError
 
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="1!")
@@ -72,13 +72,13 @@ class TestResolutionContextCountry:
     def test_four_char_alpha_rejected(self) -> None:
         from pydantic import ValidationError
 
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="USAA")
 
     def test_alpha2_accepted_and_uppercased(self) -> None:
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         assert ResolutionContext(country="us").country == "US"
 
@@ -138,7 +138,7 @@ class TestParseNameGrammarLangShape:
 
 class TestDispatchPivotDidYouMean:
     def _make_entity(self) -> EntityRecord:  # type: ignore[name-defined]  # noqa: F821
-        from resolvekit.core.model.entity import CodeRecord, EntityRecord
+        from resolvekit._core.model.entity import CodeRecord, EntityRecord
 
         return EntityRecord(
             entity_id="country/FRA",
@@ -153,14 +153,14 @@ class TestDispatchPivotDidYouMean:
         )
 
     def test_typo_raises_unknown_code_system_error(self) -> None:
-        from resolvekit.core.model.entity_attributes import dispatch_pivot
+        from resolvekit._core.model.entity_attributes import dispatch_pivot
 
         entity = self._make_entity()
         with pytest.raises(UnknownCodeSystemError):
             dispatch_pivot(entity, "iso33")
 
     def test_typo_hint_contains_did_you_mean(self) -> None:
-        from resolvekit.core.model.entity_attributes import dispatch_pivot
+        from resolvekit._core.model.entity_attributes import dispatch_pivot
 
         entity = self._make_entity()
         with pytest.raises(UnknownCodeSystemError) as exc_info:
@@ -170,7 +170,7 @@ class TestDispatchPivotDidYouMean:
         assert "did you mean" in err.hint.lower()
 
     def test_typo_hint_suggests_iso3(self) -> None:
-        from resolvekit.core.model.entity_attributes import dispatch_pivot
+        from resolvekit._core.model.entity_attributes import dispatch_pivot
 
         entity = self._make_entity()
         with pytest.raises(UnknownCodeSystemError) as exc_info:
@@ -180,7 +180,7 @@ class TestDispatchPivotDidYouMean:
 
     def test_available_list_no_duplicates(self) -> None:
         """The available list passed to the error must not contain duplicates."""
-        from resolvekit.core.model.entity_attributes import dispatch_pivot
+        from resolvekit._core.model.entity_attributes import dispatch_pivot
 
         entity = self._make_entity()
         with pytest.raises(UnknownCodeSystemError) as exc_info:
@@ -191,7 +191,7 @@ class TestDispatchPivotDidYouMean:
 
 class TestConfigureCacheDirReset:
     def test_cache_dir_none_resets_to_default(self) -> None:
-        from resolvekit.core.config import _default_cache_dir, get_cache_dir
+        from resolvekit._core.config import _default_cache_dir, get_cache_dir
 
         resolvekit.configure(cache_dir="/tmp/rk-test-custom")
         assert get_cache_dir() == Path("/tmp/rk-test-custom")
@@ -200,7 +200,7 @@ class TestConfigureCacheDirReset:
         assert get_cache_dir() == _default_cache_dir()
 
     def test_omitting_cache_dir_preserves_custom(self) -> None:
-        from resolvekit.core.config import get_cache_dir
+        from resolvekit._core.config import get_cache_dir
 
         resolvekit.configure(cache_dir="/tmp/rk-test-preserve")
         assert get_cache_dir() == Path("/tmp/rk-test-preserve")

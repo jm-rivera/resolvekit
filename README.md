@@ -130,9 +130,11 @@ import resolvekit as rk
 
 with rk.catalogues.development_finance() as finance:
     finance.resolve("AfDB", to="dac")                # "913"
-    finance.entity(dac="915").canonical_name        # "Asian Development Bank"
+    finance.entity("915", from_system="dac").canonical_name  # "Asian Development Bank"
     finance.resolve("World Bank").is_ambiguous  # True
-    imf = finance.entity(**{"undata:org": "undata/INTERNATIONAL_ORGANIZATION-ORG200010"})
+    imf = finance.entity(
+        "undata/INTERNATIONAL_ORGANIZATION-ORG200010", from_system="undata:org"
+    )
     imf.codes_dict["dcid"]                          # "InternationalMonetaryFund"
 
 rk.resolve("France", to="undata:coo")  # "undata/COO-G00001060"
@@ -153,7 +155,7 @@ rk.resolve("COM", from_system="fec:party").entity_id  # politicalParty/Communist
 rk.resolve("948", from_system="wb:ids:counterpart").entity_id  # Entente_Council
 
 with rk.catalogues.china_statistical_areas_2023() as areas:
-    area = areas.entity(**{"cn:nbs:2023": "150702008008"})
+    area = areas.entity("150702008008", from_system="cn:nbs:2023")
     print(area.canonical_name, area.attributes["parent_name"])  # 望海社区 东山街道
 ```
 
@@ -192,7 +194,7 @@ r = Resolver.from_records(
     domain="custom", name="label", id="id", codes=["sku"],
 )
 r.resolve("Widget").entity_id   # "custom/w1"
-r.entity(sku="abc").entity_id   # "custom/w1"
+r.entity("abc", from_system="sku").entity_id   # "custom/w1"
 ```
 
 `Resolver.augment()` joins your own columns onto an existing resolver's entities by code, attaching attributes without a rebuild and reporting what linked, what was minted, and what was skipped.

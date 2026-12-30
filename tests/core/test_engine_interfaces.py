@@ -3,21 +3,21 @@
 
 class TestCandidateSourceInterface:
     def test_interface_defines_required_methods(self):
-        from resolvekit.core.engine.interfaces import CandidateSource
+        from resolvekit._core.engine.interfaces import CandidateSource
 
         assert hasattr(CandidateSource, "name")
         assert hasattr(CandidateSource, "generate")
 
     def test_mock_source_implements_interface(self):
-        from resolvekit.core.engine.interfaces import CandidateSource
-        from resolvekit.core.explain import TraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.engine.interfaces import CandidateSource
+        from resolvekit._core.explain import TraceSink
+        from resolvekit._core.model import (
             CandidateEvidence,
             MatchTier,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.store import EntityStore
 
         class MockCodeSource(CandidateSource):
             tier = MatchTier.EXACT_CODE
@@ -53,7 +53,7 @@ class TestCandidateSourceInterface:
 
 class TestConstraintInterface:
     def test_interface_defines_required_methods(self):
-        from resolvekit.core.engine.interfaces import Constraint
+        from resolvekit._core.engine.interfaces import Constraint
 
         assert hasattr(Constraint, "name")
         assert hasattr(Constraint, "apply")
@@ -61,6 +61,6 @@ class TestConstraintInterface:
 
 class TestDecisionPolicyInterface:
     def test_interface_defines_required_methods(self):
-        from resolvekit.core.engine.interfaces import DecisionPolicy
+        from resolvekit._core.engine.interfaces import DecisionPolicy
 
         assert hasattr(DecisionPolicy, "decide")

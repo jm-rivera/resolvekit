@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from resolvekit._packs.geo.features import GeoFeaturesV1
 from resolvekit.calibration.vectorize import (
     GEO_FEATURE_NAMES,
     ORG_FEATURE_NAMES,
@@ -11,7 +12,6 @@ from resolvekit.calibration.vectorize import (
     features_dict_to_vector,
     vectorize_geo_features,
 )
-from resolvekit.packs.geo.features import GeoFeaturesV1
 
 pytestmark = pytest.mark.calibration
 
@@ -174,7 +174,7 @@ class TestFeaturesDictToVector:
 
 class TestOrgFeatureNames:
     def test_feature_names_match_model_dump_keys(self):
-        from resolvekit.packs.org.features import OrgFeaturesV1
+        from resolvekit._packs.org.features import OrgFeaturesV1
 
         features = OrgFeaturesV1()
         model_keys = list(features.model_dump().keys())

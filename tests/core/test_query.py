@@ -8,14 +8,14 @@ from pydantic import ValidationError
 
 class TestNormalizedText:
     def test_create_normalized_text(self):
-        from resolvekit.core.model.query import NormalizedText
+        from resolvekit._core.model.query import NormalizedText
 
         nt = NormalizedText(original="United States", normalized="united states")
         assert nt.original == "United States"
         assert nt.normalized == "united states"
 
     def test_normalized_text_immutable(self):
-        from resolvekit.core.model.query import NormalizedText
+        from resolvekit._core.model.query import NormalizedText
 
         nt = NormalizedText(original="Test", normalized="test")
         with pytest.raises(ValidationError):
@@ -24,7 +24,7 @@ class TestNormalizedText:
 
 class TestQuery:
     def test_create_query_minimal(self):
-        from resolvekit.core.model.query import NormalizedText, Query
+        from resolvekit._core.model.query import NormalizedText, Query
 
         q = Query(
             raw_text="USA",
@@ -36,7 +36,7 @@ class TestQuery:
         assert q.domains is None
 
     def test_create_query_with_types(self):
-        from resolvekit.core.model.query import NormalizedText, Query
+        from resolvekit._core.model.query import NormalizedText, Query
 
         q = Query(
             raw_text="Paris",
@@ -46,7 +46,7 @@ class TestQuery:
         assert q.domains == {"geo"}
 
     def test_query_id_is_unique(self):
-        from resolvekit.core.model.query import NormalizedText, Query
+        from resolvekit._core.model.query import NormalizedText, Query
 
         q1 = Query(
             raw_text="A",
@@ -61,7 +61,7 @@ class TestQuery:
 
 class TestContext:
     def test_create_context_empty(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext()
         assert ctx.as_of is None
@@ -71,7 +71,7 @@ class TestContext:
         assert ctx.attributes == {}
 
     def test_create_context_with_values(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(
             as_of=date(2024, 1, 15),
@@ -87,7 +87,7 @@ class TestContext:
         assert ctx.attributes == {"custom_key": "custom_value"}
 
     def test_context_attributes_type_restricted(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(
             attributes={
@@ -100,20 +100,20 @@ class TestContext:
         assert ctx.attributes["int_val"] == 42
 
     def test_entity_types_is_frozenset(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(entity_types={"geo.country", "geo.state"})
         assert isinstance(ctx.entity_types, frozenset)
         assert "geo.country" in ctx.entity_types
 
     def test_entity_types_coerced_from_set(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(entity_types={"a", "b"})
         assert isinstance(ctx.entity_types, frozenset)
 
     def test_replace_returns_new_instance(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(country="US")
         ctx2 = ctx.replace(country="GB")
@@ -121,14 +121,14 @@ class TestContext:
         assert ctx.country == "US"
 
     def test_replace_preserves_other_fields(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(country="US", parent_ids=["Earth"])
         ctx2 = ctx.replace(country="GB")
         assert ctx2.parent_ids == ["Earth"]
 
     def test_replace_with_entity_types(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext()
         ctx2 = ctx.replace(entity_types={"geo.country"})
@@ -136,27 +136,27 @@ class TestContext:
         assert "geo.country" in ctx2.entity_types
 
     def test_replace_rejects_invalid_types(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext()
         with pytest.raises(ValidationError):
             ctx.replace(country=123)
 
     def test_replace_rejects_bare_string_entity_types(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext()
         with pytest.raises(ValidationError):
             ctx.replace(entity_types="geo.country")
 
     def test_context_constructor_rejects_bare_string_entity_types(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(entity_types="geo.country")
 
     def test_replace_deep_copies_mutable_fields(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(
             parent_ids=["country/USA"],
@@ -172,19 +172,19 @@ class TestContext:
         assert ctx.attributes == {"source": "crm"}
 
     def test_country_alpha2_accepted(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(country="US")
         assert ctx.country == "US"
 
     def test_country_alpha3_accepted(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx = ResolutionContext(country="USA")
         assert ctx.country == "USA"
 
     def test_country_lowercase_normalised_to_upper(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         ctx2 = ResolutionContext(country="us")
         assert ctx2.country == "US"
@@ -192,25 +192,25 @@ class TestContext:
         assert ctx3.country == "USA"
 
     def test_country_single_char_rejected(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="U")
 
     def test_country_empty_string_rejected(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="")
 
     def test_country_nonalpha_rejected(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="1!")
 
     def test_country_four_char_rejected(self):
-        from resolvekit.core.model.query import ResolutionContext
+        from resolvekit._core.model.query import ResolutionContext
 
         with pytest.raises(ValidationError):
             ResolutionContext(country="USAA")

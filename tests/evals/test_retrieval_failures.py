@@ -141,7 +141,7 @@ def test_geo_spelling_lookup_errors_remain_visible_to_the_gate(monkeypatch):
 def test_expired_deadline_does_not_skip_an_already_disabled_fuzzy_pool(monkeypatch):
     from types import SimpleNamespace
 
-    from resolvekit.core.engine import runner, suggest_rank
+    from resolvekit._core.engine import runner, suggest_rank
     from resolvekit.evals import SuggestCase
 
     monkeypatch.setattr(suggest_rank, "FUZZY_AUTO_MAX_NAMES", 0)

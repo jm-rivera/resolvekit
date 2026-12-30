@@ -6,9 +6,8 @@ resolve to their expected entity IDs in the geo pack.
 
 import pytest
 
+from resolvekit._core.model.result import ReasonCode, ResolutionStatus
 from resolvekit.capabilities import Corrections
-from resolvekit.core.api.resolver import ExplainedResolution
-from resolvekit.core.model.result import ReasonCode, ResolutionStatus
 
 _RESOLUTION_CASES = [
     # (input_string, expected_entity_id)
@@ -78,15 +77,11 @@ def test_g7_exact_name_and_hydration(group_resolver) -> None:  # type: ignore[no
 
 
 @pytest.mark.integration
-def test_g7_via_resolve_explained(group_resolver) -> None:  # type: ignore[no-untyped-def]
-    explained = group_resolver.resolve_explained("G7")
-    assert isinstance(explained, ExplainedResolution)
-    assert explained.result.is_resolved, (
-        f"expected result.is_resolved but got {explained.result.status.value!r}"
-    )
-    assert explained.result.entity_id == "groups/G7"
-    assert ReasonCode.EXACT_NAME_MATCH in explained.result.reasons
-    assert explained.scorecard.status == ResolutionStatus.RESOLVED
+def test_g7_is_explained_as_resolved(group_resolver) -> None:  # type: ignore[no-untyped-def]
+    card = group_resolver.resolve("G7").explain()
+    assert card.status == ResolutionStatus.RESOLVED
+    assert card.entity_id == "groups/G7"
+    assert ReasonCode.EXACT_NAME_MATCH in card.reasons
 
 
 @pytest.mark.integration

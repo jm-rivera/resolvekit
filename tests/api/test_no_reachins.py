@@ -11,7 +11,7 @@ from typing import NamedTuple
 import pytest
 
 _SRC = Path(__file__).parents[2] / "src"
-_API_DIR = _SRC / "resolvekit" / "core" / "api"
+_API_DIR = _SRC / "resolvekit" / "_core" / "api"
 _PATTERN = re.compile(r'getattr\([^,]+,\s*"_(packs|stores|pack_id)"')
 
 
@@ -33,7 +33,7 @@ def test_no_private_runner_reachins() -> None:
 
 def test_query_collaborators_do_not_import_api_consumers() -> None:
     """Reject runtime dependencies including deferred imports in functions."""
-    api = "resolvekit.core.api"
+    api = "resolvekit._core.api"
     consumers = {
         f"{api}.{name}"
         for name in ("bulk", "entities", "loading", "resolver", "search")
@@ -79,17 +79,17 @@ class _Rule(NamedTuple):
 
 
 _PACKS = tuple(
-    f"resolvekit.packs.{init.parent.name}"
-    for init in sorted((_SRC / "resolvekit" / "packs").glob("*/__init__.py"))
+    f"resolvekit._packs.{init.parent.name}"
+    for init in sorted((_SRC / "resolvekit" / "_packs").glob("*/__init__.py"))
 )
 
 # The "Must not" import limits of the layout table in CONTRIBUTING.md.
 _IMPORT_RULES = {
     "evals": _Rule("resolvekit", ("resolvekit.evals",)),
-    "packs": _Rule("resolvekit.packs", (*_PACKS, "resolvekit.core.api")),
-    "shared": _Rule("resolvekit.shared", _PACKS),
-    "core-engine": _Rule("resolvekit.core.engine", (*_PACKS, "resolvekit.core.api")),
-    "calibration": _Rule("resolvekit.calibration", ("resolvekit.core.api",)),
+    "packs": _Rule("resolvekit._packs", (*_PACKS, "resolvekit._core.api")),
+    "shared": _Rule("resolvekit._shared", _PACKS),
+    "core-engine": _Rule("resolvekit._core.engine", (*_PACKS, "resolvekit._core.api")),
+    "calibration": _Rule("resolvekit.calibration", ("resolvekit._core.api",)),
     "builder": _Rule("resolvekit", ("resolvekit.builder",)),
 }
 
@@ -177,44 +177,44 @@ def test_import_limits_catch_forbidden_imports() -> None:
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from resolvekit.packs.geo import GeoPack
+    from resolvekit._packs.geo import GeoPack
 
-import resolvekit.packs.org.pack
+import resolvekit._packs.org.pack
 
 
 def load():
-    from ..packs import custom
+    from .._packs import custom
 """
     found = _forbidden_imports(
         ast.parse(source),
-        module="resolvekit.shared.example",
+        module="resolvekit._shared.example",
         is_package=False,
         rule=_IMPORT_RULES["shared"],
     )
     assert sorted(found) == [
-        (7, "resolvekit.packs.org.pack"),
-        (11, "resolvekit.packs.custom"),
+        (7, "resolvekit._packs.org.pack"),
+        (11, "resolvekit._packs.custom"),
     ]
 
 
 # A string that is a domain, a dotted type or module of one, or the path of a pack.
 _DOMAIN_STRING = re.compile(
     rf"(?:{'|'.join(part.rpartition('.')[2] for part in _PACKS)})(?:\.\S*)?"
-    r"|resolvekit\.packs(?:\.\S*)?"
+    r"|resolvekit\._packs(?:\.\S*)?"
 )
-_DOMAIN_FREE = ("core", "shared", "capabilities")
+_DOMAIN_FREE = ("_core", "_shared", "capabilities")
 # The files that still name a domain or import a pack.
 _NAMES_DOMAINS = {
     # "custom" is also a kind of capability.
     "capabilities/_declarations.py",
-    "core/api/loading/module_catalog.py",
-    "core/api/query/context.py",
-    "core/api/resolver.py",
-    "core/catalogue/identity.py",
-    "core/linking/containment.py",
-    "core/registry/__init__.py",
-    "core/renamed.py",
-    "shared/build/base_builder.py",
+    "_core/api/loading/module_catalog.py",
+    "_core/api/query/context.py",
+    "_core/api/resolver.py",
+    "_core/catalogue/identity.py",
+    "_core/linking/containment.py",
+    "_core/registry/__init__.py",
+    "_core/renamed.py",
+    "_shared/build/base_builder.py",
 }
 
 
@@ -231,7 +231,7 @@ def _domain_mentions(
             and _DOMAIN_STRING.fullmatch(node.value)
         ):
             yield node.lineno, repr(node.value)
-    rule = _Rule(module, ("resolvekit.packs",))
+    rule = _Rule(module, ("resolvekit._packs",))
     yield from _forbidden_imports(tree, module=module, is_package=is_package, rule=rule)
 
 
@@ -263,7 +263,7 @@ def test_domain_mentions_are_found_outside_docstrings_and_type_imports() -> None
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from resolvekit.packs.geo import GeoPack
+    from resolvekit._packs.geo import GeoPack
 
 RANK = {"geo": 0}
 PREFIX = f"org.{RANK}"
@@ -271,15 +271,15 @@ OTHER = ("a custom rule", "geography")
 
 
 def load():
-    from resolvekit.packs import _places
-    return import_module("resolvekit.packs.org")
+    from resolvekit._packs import _places
+    return import_module("resolvekit._packs.org")
 """
     found = _domain_mentions(
-        ast.parse(source), module="resolvekit.core.example", is_package=False
+        ast.parse(source), module="resolvekit._core.example", is_package=False
     )
     assert sorted(found) == [
         (8, "'geo'"),
         (9, "'org.'"),
-        (14, "resolvekit.packs"),
-        (15, "'resolvekit.packs.org'"),
+        (14, "resolvekit._packs"),
+        (15, "'resolvekit._packs.org'"),
     ]

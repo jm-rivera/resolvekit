@@ -17,36 +17,44 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
+from resolvekit._core.arguments import (
+    REMOVED_BULK_ARGUMENTS,
+    refuse_arguments,
+    refuse_code_arguments,
+)
+from resolvekit._core.config import UNSET
+from resolvekit._core.config import configure as _configure_core
 from resolvekit._lazy import load_core
-from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
-from resolvekit.core.config import UNSET
-from resolvekit.core.config import configure as _configure_core
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import date
 
-    from resolvekit.core.api.groups import Group, GroupList
-    from resolvekit.core.api.modules import ModuleInfo
-    from resolvekit.core.api.output_view import OutputView
-    from resolvekit.core.api.policies import (
+    from resolvekit._core.api.groups import Group, GroupList
+    from resolvekit._core.api.modules import ModuleInfo
+    from resolvekit._core.api.output_view import OutputView
+    from resolvekit._core.api.policies import (
         OnAmbiguous,
         OnError,
         OnNoMatch,
         OnNoValue,
         ViewOnNoValue,
     )
-    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-    from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
-    from resolvekit.core.model import EntityRecord, ResolutionContext
-    from resolvekit.core.parse.result import ParseResult
-    from resolvekit.core.util.lookup_input import _LookupText
+    from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.api.resolver import (
+        Resolver,
+        _OutputValue,
+        _ResolveTarget,
+        _ResolveValue,
+    )
+    from resolvekit._core.model import EntityRecord, ResolutionContext
+    from resolvekit._core.parse.result import ParseResult
+    from resolvekit._core.util.lookup_input import _LookupText
 
 logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _default: Resolver | None = None
-_default_pid: int | None = None
 _override: ContextVar[tuple[int, Resolver] | None] = ContextVar(
     "resolvekit_override", default=None
 )
@@ -63,10 +71,9 @@ def _reset_default_after_fork() -> None:
     resolver at once. Its connection pools then leave the connections of the
     parent open, and the parent closes them.
     """
-    global _default, _default_pid, _lock
+    global _default, _lock
     _lock = threading.Lock()
     _default = None
-    _default_pid = None
 
 
 if hasattr(os, "register_at_fork"):
@@ -79,7 +86,7 @@ def _get_default() -> Resolver:
     After a fork, ``os.register_at_fork(after_in_child=...)`` clears the
     inherited resolver so the child constructs its own.
     """
-    global _default, _default_pid
+    global _default
     scoped = _override.get()
     if scoped is not None:
         pid, resolver = scoped
@@ -95,11 +102,10 @@ def _get_default() -> Resolver:
     with _lock:
         if _default is not None:
             return _default
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         _default = Resolver.auto()
-        _default_pid = os.getpid()
-        logger.debug("Resolver initialized for pid %d", _default_pid)
+        logger.debug("Resolver initialized for pid %d", os.getpid())
         return _default
 
 
@@ -115,12 +121,12 @@ def override(resolver: Resolver) -> Iterator[Resolver]:
         TypeError: If ``resolver`` is not a :class:`Resolver`.
         ResolverClosedError: If ``resolver`` is closed.
     """
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     if not isinstance(resolver, Resolver):
         raise TypeError("resolver must be a Resolver")
     if resolver._closed:
-        from resolvekit.core.errors_base import ResolverClosedError
+        from resolvekit._core.errors_base import ResolverClosedError
 
         raise ResolverClosedError("Cannot override with a closed Resolver")
     token = _override.set((os.getpid(), resolver))
@@ -171,7 +177,8 @@ def configure(
             variable ``RESOLVEKIT_AUTO_DOWNLOAD``, and to disabled when it is unset.
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
-            ``None`` resets to the platform default (removes any custom path).
+            ``None`` removes a custom path, so ``RESOLVEKIT_CACHE_DIR`` or the
+            default applies.
             Omitting leaves the current setting unchanged.
 
     Raises:
@@ -186,9 +193,9 @@ def configure(
 
 def _take_default() -> Resolver | None:
     """Discard the process default without closing it, and return it."""
-    global _default, _default_pid
+    global _default
     with _lock:
-        taken, _default, _default_pid = _default, None, None
+        taken, _default = _default, None
     return taken
 
 
@@ -207,7 +214,7 @@ def to(
     *,
     on_no_value: ViewOnNoValue = "auto",
 ) -> OutputView:
-    """Return an :class:`~resolvekit.core.api.output_view.OutputView` from the active resolver.
+    """Return an :class:`~resolvekit.types.OutputView` from the active resolver.
 
     Convenience wrapper around :meth:`Resolver.to` on the active
     resolver.  The view binds *output* as a fixed output spec so every call
@@ -222,7 +229,7 @@ def to(
             ``None``.
 
     Returns:
-        An :class:`~resolvekit.core.api.output_view.OutputView` bound to
+        An :class:`~resolvekit.types.OutputView` bound to
         *output*.
     """
     return _get_default().to(output, on_no_value=on_no_value)
@@ -243,14 +250,14 @@ def resolve(
 ) -> _ResolveValue:
     """Resolve a single text string using the active resolver.
 
-    Module-level ``resolve()`` defaults ``include_entity=True`` so notebook
-    users get the rich entity object without an extra call.  Use
-    ``Resolver.resolve()`` (``include_entity=False`` default) for pipeline use.
+    Module-level ``resolve()`` defaults to ``include_entity=True``, so the
+    record is there without a second call.  Use ``Resolver.resolve()``
+    (``include_entity=False`` by default) for pipeline use.
 
     Args:
         text: The text or code to resolve.  ``str`` is used as-is.
-            ``int`` and ``float`` are coerced to string (``840`` → ``"840"``;
-            ``840.0`` → ``"840"``), matching the behaviour of :func:`bulk`
+            ``int`` and ``float`` are coerced to string (``840`` and
+            ``840.0`` both become ``"840"``), matching the behaviour of :func:`bulk`
             on numeric columns.  ``None`` is a text without a match.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
@@ -258,12 +265,12 @@ def resolve(
             A list of names is a fallback chain that returns the first value the
             entity has. An entity with no value raises
             :class:`~resolvekit.errors.OutputMissingError`.
-        domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+        domain: Optional domain pack(s), ``"geo"`` or ``["geo", "org"]``.
             Only these are searched.
         context: Optional resolution context.
         from_system: Force-disambiguate input as a specific code system.
         include_entity: Populate ``result.entity``. Defaults to ``True``
-            at the module level for notebook ergonomics.
+            at the module level.
         timeout: Maximum seconds to wait.
         min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
             names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
@@ -309,14 +316,15 @@ def resolve_id(
 
     Args:
         text: Text to resolve.  ``str`` is used as-is.  ``int`` and
-            ``float`` are coerced to string (``840`` → ``"840"``;
-            ``840.0`` → ``"840"``), matching the behaviour of :func:`bulk`
+            ``float`` are coerced to string (``840`` and ``840.0``
+            both become ``"840"``), matching the behaviour of :func:`bulk`
             on numeric columns.  ``None`` returns ``None`` silently.
             ``bool`` and all other types raise ``TypeError``.
         on_ambiguous: Behavior when multiple entities match.
             - ``"raise"`` (default): raises :class:`AmbiguousResolutionError`.
             - ``"null"``: returns ``None`` on ambiguity.
-            - ``"best"``: returns the top candidate's entity_id.
+            - ``"best"``: returns the top candidate's entity_id, or raises
+              on an explicit code collision or incomplete exact-match evidence.
         from_system: Force-disambiguate input as a specific code system
             (e.g. ``"iso2"``).
         domain: Optional domain(s) to route to.
@@ -340,7 +348,8 @@ def resolve_id(
         TypeError: If *text* is a ``bool``, ``bytes``, ``list``, or any
             other unsupported type.
         AmbiguousResolutionError: If ``on_ambiguous="raise"`` and the
-            resolution is ambiguous.
+            resolution is ambiguous, or if ``"best"`` meets an explicit code
+            collision or incomplete exact-match evidence.
     """
     return _get_default().resolve_id(
         text,
@@ -426,11 +435,11 @@ def snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = None,
+    to: _ResolveTarget = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     timeout: float | None = None,
-) -> Any:
+) -> _OutputValue:
     """Return the closest match from an explicit candidate list.
 
     Delegates to :meth:`Resolver.snap` with the active resolver.
@@ -444,7 +453,8 @@ def snap(
             must resemble one of those names or lead to the candidate in an
             unrestricted search, and must not exactly name an entity outside
             *candidates*. A larger value accepts looser matches.
-        to: Optional pivot, as in :func:`resolve`. Omit for the entity ID.
+        to: Optional pivot, as in :func:`resolve`. Omit for the candidate. For the
+            entity ID, pass ``EntityRecord`` and read ``entity_id``.
         domain: Optional domain filter.
         context: Optional resolution context.
         timeout: Time budget in seconds for the whole call, including the
@@ -454,8 +464,9 @@ def snap(
             not limit the search.
 
     Returns:
-        The entity ID of the closest matching candidate, or its output for
-        ``to``. ``None`` when no candidate is accepted.
+        The closest matching candidate as written in *candidates*, or its output
+        for ``to``. ``None`` when no candidate is accepted. If several candidates
+        name the matched entity, the first of them is returned.
         When the query is a name or code of several candidates, the answer is
         the one :func:`resolve` would choose if only the candidates existed, or
         ``None`` if it would find the query ambiguous.
@@ -475,42 +486,29 @@ def snap(
     )
 
 
+@refuse_code_arguments
 def entity(
-    text_or_id: str | None = None,
+    text_or_id: _LookupText | None,
     *,
-    alpha_2: str | None = None,
-    alpha_3: str | None = None,
-    numeric: str | None = None,
-    iso2: str | None = None,
-    iso3: str | None = None,
-    dcid: str | None = None,
     domain: str | list[str] | None = None,
-    **code_kwargs: str,
+    from_system: str | None = None,
 ) -> EntityRecord | None:
     """Look up a fully hydrated entity by text, ID, or code.
 
     Delegates to :meth:`Resolver.entity` with the active resolver.
 
+    Args:
+        text_or_id: Entity text, ID or code. ``None`` and blank text match nothing.
+        domain: Optional domain filter.
+        from_system: Match only this exact code system, such as ``"iso2"``.
+
     Returns:
         :class:`~resolvekit.EntityRecord` if found, ``None`` otherwise.
 
     Raises:
-        ValueError: If more than one code-system kwarg is provided, or both
-            ``text_or_id`` and a code-system kwarg.
-        UnknownCodeSystemError: If no loaded pack has the code system of the
-            kwarg.
+        UnknownCodeSystemError: If no loaded pack has ``from_system``.
     """
-    return _get_default().entity(
-        text_or_id,
-        alpha_2=alpha_2,
-        alpha_3=alpha_3,
-        numeric=numeric,
-        iso2=iso2,
-        iso3=iso3,
-        dcid=dcid,
-        domain=domain,
-        **code_kwargs,
-    )
+    return _get_default().entity(text_or_id, domain=domain, from_system=from_system)
 
 
 def group(
@@ -612,11 +610,11 @@ def modules() -> list[ModuleInfo]:
     in :meth:`Resolver.from_modules` to load them.
 
     Returns:
-        List of :class:`~resolvekit.core.api.modules.ModuleInfo`, sorted by
+        List of :class:`~resolvekit.types.ModuleInfo`, sorted by
         ``module_id``.
     """
     load_core()
-    from resolvekit.core.api.modules import modules as _modules
+    from resolvekit._core.api.modules import modules as _modules
 
     return _modules()
 
@@ -640,7 +638,7 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
         DownloadError: If the download fails for any reason.
     """
     load_core()
-    from resolvekit.core.download_api import download as _download
+    from resolvekit._core.download_api import download as _download
 
     return _download(target, force=force)
 
@@ -661,7 +659,7 @@ def download_all(*, force: bool = False) -> dict[str, Path]:
         DownloadError: If the download fails for any reason.
     """
     load_core()
-    from resolvekit.core.download_api import download_all as _download_all
+    from resolvekit._core.download_api import download_all as _download_all
 
     return _download_all(force=force)
 
@@ -673,7 +671,7 @@ def clear_cache(target: str | None = None) -> None:
         target: Module ID to clear, or None to clear all.
     """
     load_core()
-    from resolvekit.core.download_api import clear_cache as _clear_cache
+    from resolvekit._core.download_api import clear_cache as _clear_cache
 
     _clear_cache(target)
 
@@ -693,10 +691,10 @@ def parse(
     """Extract and link every pack-known entity mention in ``text``.
 
     Delegates to the active resolver's
-    :meth:`~resolvekit.core.api.resolver.Resolver.parse`.
+    :meth:`~resolvekit.Resolver.parse`.
 
-    Returns a :class:`~resolvekit.core.parse.result.ParseResult` of
-    :class:`~resolvekit.core.parse.result.ParsedEntity` objects with
+    Returns a :class:`~resolvekit.ParseResult` of
+    :class:`~resolvekit.ParsedEntity` objects with
     raw-input offsets, score, type, and full ``.resolution.explain()``,
     ordered by ascending start offset.
 
@@ -733,7 +731,7 @@ def parse(
             means no limit.
 
     Returns:
-        :class:`~resolvekit.core.parse.result.ParseResult` with entities
+        :class:`~resolvekit.ParseResult` with entities
         sorted by start offset and a ``dropped_spans`` debug channel.
     """
     return _get_default().parse(
@@ -762,14 +760,15 @@ def suggest(
     """Return a ranked typeahead suggestion list for *prefix*.
 
     Delegates to the active resolver's
-    :meth:`~resolvekit.core.api.resolver.Resolver.suggest`.
+    :meth:`~resolvekit.Resolver.suggest`.
 
     Args:
-        prefix: Partial query string (e.g. ``"unit"`` → United States, …).
+        prefix: Partial query string (``"unit"`` suggests United States).
         top_k: Maximum suggestions to return; clamped to [1, 100]. Default 10.
         domain: Domain pack filter (e.g. ``"geo"``).
-        entity_type: Sub-type filter within a domain (e.g. ``"geo.country"``).
-            Accepts a single string or list.
+        entity_type: Entity types to return (e.g. ``"geo.country"``), with their
+            subtypes. Accepts a single string or list. A type that no loaded
+            module has matches nothing, with a ``ResolvekitWarning``.
         to: Output code system, attribute or name variant for ``display`` (e.g.
             ``"iso3"``), or a fallback list. ``None`` (default) gives ``canonical_name``.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
@@ -822,10 +821,10 @@ def parse_bulk(
     """Parse a column of free-text values into a ragged ParseResult.
 
     Delegates to the active resolver's
-    :meth:`~resolvekit.core.api.resolver.Resolver.parse_bulk`.
+    :meth:`~resolvekit.Resolver.parse_bulk`.
 
     Each row produces zero or more
-    :class:`~resolvekit.core.parse.result.ParsedEntity` objects.
+    :class:`~resolvekit.ParsedEntity` objects.
     ``ParsedEntity.row_idx`` tags the source row (0-based).
     ``.to_dataframe()`` yields the exploded table with columns
     ``[row_idx, surface, entity_id, entity_type, pack_id, status,
@@ -841,7 +840,7 @@ def parse_bulk(
     ``None``/NaN rows contribute zero entities (no crash).
 
     Args:
-        values: Text column — ``list``, ``tuple``, ``pd.Series``,
+        values: Text column: ``list``, ``tuple``, ``pd.Series``,
             ``pl.Series``, or ``numpy.ndarray``.
         domain: Pack(s) to detect over.  ``None`` routes to all available.
         context: Resolution hints broadcast to every span in every row.
@@ -858,7 +857,7 @@ def parse_bulk(
             ``None`` means no limit.
 
     Returns:
-        :class:`~resolvekit.core.parse.result.ParseResult` with all rows
+        :class:`~resolvekit.ParseResult` with all rows
         concatenated.
 
     Raises:

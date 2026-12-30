@@ -8,6 +8,8 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver, ResolverSpec
+from resolvekit._core.errors import CorrectionsError
+from resolvekit._core.model import ReasonCode, ResolutionStatus
 from resolvekit.capabilities import (
     Capability,
     Corrections,
@@ -16,8 +18,6 @@ from resolvekit.capabilities import (
     Match,
     Reject,
 )
-from resolvekit.core.errors import CorrectionsError
-from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.specs import Modules
 
 COG, COD, FRANCE, KENYA = "country/COG", "country/COD", "country/FRA", "country/KEN"
@@ -54,6 +54,9 @@ def test_every_method_follows_the_answers(base):
             assert resolver.bulk(values=[text])[0].entity_id == entity_id
         assert resolver.resolve_id("FR", from_system="iso2") == FRANCE
         assert resolver.resolve_id("France", from_system="iso2") == KENYA
+        assert resolver.entity("France").entity_id == KENYA
+        assert resolver.entity("France", from_system="iso2").entity_id == KENYA
+        assert resolver.entity("Kenya", from_system="iso2") is None
 
         rejected = resolver.resolve("Kenya")
         assert (rejected.status, rejected.reasons) == (NO_MATCH, REJECTED)

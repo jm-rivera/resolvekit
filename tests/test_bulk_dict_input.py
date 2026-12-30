@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.api.bulk.native import _detect_input_kind
-from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.api.bulk import _bulk_dispatch
+from resolvekit._core.api.bulk.native import _detect_input_kind
+from resolvekit._core.model.bulk_result import BulkResult
+from resolvekit._core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver
 
 
@@ -25,7 +25,7 @@ def _make_result(
 
 
 def _make_entity(entity_id: str = "country/FRA", iso3: str = "FRA") -> MagicMock:
-    from resolvekit.core.model.entity import CodeRecord, EntityRecord
+    from resolvekit._core.model.entity import CodeRecord, EntityRecord
 
     return EntityRecord(
         entity_id=entity_id,
@@ -88,9 +88,9 @@ def test_dict_repeated_values_dedup():
 
     out = _dispatch(resolver, {"a": "France", "b": "France"}, to="iso3")
 
-    assert [call.args[0] for call in resolver._resolve_inner.call_args_list] == [
-        "France"
-    ]
+    assert [
+        call.args[0] for call in resolver._resolve_flow.resolve_row.call_args_list
+    ] == ["France"]
 
     assert isinstance(out, dict)
     assert out["a"] == "FRA"

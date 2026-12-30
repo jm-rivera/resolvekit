@@ -1,0 +1,604 @@
+"""Per-pack matcher for entity surface-form detection.
+
+``PackAutomaton`` builds lazily from ``EntityStore.iter_names()``, matches
+against the normalized form of free text, and maps normalized-string spans
+back to raw-string offsets via ``normalize_aligned``.  SMALL/LARGE tier gating
+ensures a country-only request never forces the city (LARGE) names resident.
+
+A match starts and ends at word boundaries of the raw text, so ``find`` looks up
+the text between each pair of boundaries in a table of names. It tries only
+the lengths that names with the same first characters have.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from array import array
+from bisect import bisect_left
+from collections.abc import Iterator, Sequence
+from contextlib import suppress
+from typing import NamedTuple, cast
+
+from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
+from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
+from resolvekit._core.parse.spelling import load_word_lists
+from resolvekit._core.store.interface import EntityStore
+from resolvekit._core.util.normalization import (
+    NormalizationProfile,
+    fold_to_ascii,
+    straighten_punctuation,
+)
+from resolvekit._core.util.string_table import PackedStrings, StringTable
+
+# The shared case-sensitive alias channel applies to short codes and acronyms.
+_SHORT_ALPHA_MAX_LEN = 3
+
+# How many first characters of a name select the lengths to try at an offset. A
+# name uses the longest of these that it has, or its first character alone.
+_LONG_HEAD = 5
+_SHORT_HEAD = 2
+
+
+# Unicode categories whose presence at a span boundary indicates the span
+# is glued to a word.  L* = letters, N* = numbers, Pc = connector punct.
+def _is_word_char(ch: str) -> bool | None:
+    cat = unicodedata.category(ch)
+    # An enclosing mark makes a symbol, such as the emoji of a key.
+    if cat in {"Mn", "Mc"}:
+        return None
+    return cat[0] in {"L", "N"} or cat == "Pc"
+
+
+class _WordChars(dict[str, bool | None]):
+    """Whether each character seen so far is a word character.
+
+    None stands for a combining mark, which belongs to the character before it.
+
+    Reading a dictionary costs less than a call, and text has few distinct
+    characters. The size limit bounds the memory that unusual text can take.
+    """
+
+    _MAX_SIZE = 4096
+
+    def __missing__(self, ch: str) -> bool | None:
+        is_word = _is_word_char(ch)
+        if len(self) < self._MAX_SIZE:
+            self[ch] = is_word
+        return is_word
+
+
+_WORD_CHARS = _WordChars()
+
+
+class _RawHit(NamedTuple):
+    """One surface-form detection in the raw input.
+
+    Attributes:
+        start: Start offset into the raw input string.
+        end: End offset (exclusive) into the raw input string.
+        surface: ``raw[start:end]``, the raw text at this span.
+        entity_ids: Entity IDs that share this normalized surface form.
+        pack_id: The pack this automaton was built from.
+        code_shaped: True when every name row contributing to this pattern
+            is a code-shaped alias, a single-case ASCII ``alias`` ("AND",
+            "per") whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
+            ``gate_span`` to gate the case-sensitive code channel.
+        ordinary_word: True when the pattern is also an ordinary word and the
+            surface has other capitals than every stored spelling of the name:
+            "found" where "Found" is stored.
+        stored_names: The normalized names that the surface spells without
+            their accents, or with other apostrophes and dashes. Empty when the
+            surface is a stored name itself.
+        lookup_text: The text to look up in place of the surface, when the two
+            differ only in the form of their apostrophes and dashes.
+    """
+
+    start: int
+    end: int
+    surface: str
+    entity_ids: list[str]
+    pack_id: str
+    code_shaped: bool = False
+    # Only mixed-case patterns need extra ownership information when scoped.
+    noncode_owners: frozenset[str] | None = None
+    ordinary_word: bool = False
+    stored_names: tuple[str, ...] = ()
+    lookup_text: str | None = None
+
+    @property
+    def folded(self) -> bool:
+        """Whether the surface is another spelling of the names in ``stored_names``."""
+        return bool(self.stored_names)
+
+
+# Scoped automata kept per store, data version, pack and profile. A pack's
+# index_prefixes callback picks the scopes, so the data does not bound them.
+_MAX_SCOPED_AUTOMATA = 4
+_AUTOMATON_CACHE: StoreCache[PackAutomaton] = {}
+
+
+def build_or_get_automaton(
+    *,
+    store: EntityStore,
+    profile: NormalizationProfile,
+    pack_id: str,
+    small_or_full: str,
+    small_prefixes: frozenset[str] | None,
+    data_version_summary: str,
+) -> PackAutomaton:
+    """Return a cached ``PackAutomaton`` or build and cache a new one.
+
+    Each store has its own entries, keyed by data version, pack and index
+    settings, so equivalent policies reuse the automaton across ``parse()``
+    calls. The entries go when the store is garbage collected. Call
+    ``invalidate(store)`` to force eviction when the store object is reused
+    after a data change.
+    Each store, pack and profile keeps its full automaton and up to
+    ``_MAX_SCOPED_AUTOMATA`` scoped ones, dropping the least recently used.
+
+    Args:
+        store: EntityStore to enumerate names from.
+        profile: Normalization profile for the pack.
+        pack_id: Pack identifier (e.g. ``"geo"``).
+        small_or_full: ``"small"`` or ``"full"``, included in the key.
+        small_prefixes: Entity-type prefixes for the SMALL tier, or
+            ``None`` for the full build.
+        data_version_summary: Opaque version string from the caller (e.g.
+            ``Resolver._summary_data_version()``); keyed as-is.
+
+    Returns:
+        A built (and cached) :class:`PackAutomaton`.
+    """
+    # Only the base profile flags affect aligned normalization. A pack may
+    # subclass the profile with unhashable fields for its own use.
+    profile_flags = tuple(
+        getattr(profile, name) for name in NormalizationProfile.model_fields
+    )
+    key = (
+        data_version_summary,
+        pack_id,
+        small_or_full,
+        small_prefixes,
+        profile_flags,
+    )
+    cache = entries_for(_AUTOMATON_CACHE, store)
+    cached = cache.get(key)
+    if cached is not None:
+        # Another thread may have evicted the key since the lookup.
+        with suppress(KeyError):
+            cache.move_to_end(key)
+        return cached
+    automaton = cache.setdefault(
+        key,
+        PackAutomaton(
+            store=store,
+            profile=profile,
+            pack_id=pack_id,
+            small_prefixes=small_prefixes,
+        ),
+    )
+    if small_prefixes is not None:
+        group = (key[0], key[1], key[4])
+        scoped = [
+            k for k in list(cache) if k[3] is not None and (k[0], k[1], k[4]) == group
+        ]
+        for k in scoped[:-_MAX_SCOPED_AUTOMATA]:
+            cache.pop(k, None)
+    return automaton
+
+
+def invalidate(store: EntityStore) -> None:
+    """Evict all cached automata keyed on *store*.
+
+    Useful when a remote-tier fetch replaces data within the same store
+    object without creating a new one.
+    """
+    drop_entries(_AUTOMATON_CACHE, store)
+
+
+def _head(name: str) -> str:
+    """Return the start of *name* under which its length is kept."""
+    length = len(name)
+    return name[: _LONG_HEAD if length >= _LONG_HEAD else _SHORT_HEAD]
+
+
+def unaccented_spelling(name: str) -> str | None:
+    """Return the normalized *name* as typed without its accents.
+
+    None when the name has no accents, cannot be written in ASCII, or is so short
+    that its unaccented form would read as a code.
+    """
+    if len(name) <= _SHORT_ALPHA_MAX_LEN or name.isascii():
+        return None
+    return fold_to_ascii(name)
+
+
+class PackAutomaton:
+    """Dictionary of surface forms + side-table for one pack (per tier group).
+
+    The dictionary is a table of the normalized names with one row for each name of
+    an entity, and a parallel side-table has the entity ID of each row. Built from
+    store.iter_names(); the build is cached and reused across parse() calls.
+    SMALL/LARGE gating mirrors SymSpell: a country-only request never forces the
+    city (LARGE) names resident.
+
+    Args:
+        store: Entity data store to enumerate surface forms from.
+        profile: Normalization profile for this pack; used both to build
+            the pattern set and to normalize query text at match time.
+        pack_id: Pack identifier carried through to ``_RawHit.pack_id``.
+        small_prefixes: When provided, only entity types starting with one
+            of these prefixes are enumerated (SMALL tier).  ``None``
+            enumerates all (full build).
+    """
+
+    def __init__(
+        self,
+        *,
+        store: EntityStore,
+        profile: NormalizationProfile,
+        pack_id: str,
+        small_prefixes: frozenset[str] | None,
+    ) -> None:
+        self._profile = profile
+        self._pack_id = pack_id
+        # For each head of the names, their lengths as a bit set.
+        self._lengths: dict[str, int] = {}
+        # For each name, its number of rows with an "&", for a profile that strips it.
+        self._ampersands: dict[str, int] = {}
+        # Same normalization, but capitals still differ.
+        self._cased_profile = profile.model_copy(update={"casefold": False})
+        self._build(store, small_prefixes)
+
+    def _build(self, store: EntityStore, small_prefixes: frozenset[str] | None) -> None:
+        """Enumerate names and build the table of names and side-tables.
+
+        No string of a row is kept. Many small objects take far more memory than
+        their text, and leave gaps that Python cannot give back to the system.
+        """
+        words = load_word_lists()
+        self._owner_ids = PackedStrings()
+        # The number of each row's entity ID.
+        self._row_owners = array("I")
+        spellings: dict[str, set[str]] = {}
+        # Track alias casing only for the short keys on which a code and a name
+        # could collide.
+        # Bundled data stores some ISO codes in lower case ("per" for Peru), so
+        # either single case marks a code; mixed case ("KfW") is a name.
+        code_keys: set[str] = set()
+        noncode: dict[str, set[str]] = {}
+        accented_rows = array("I")
+
+        def read_names() -> Iterator[str]:
+            owner_ids, row_owners = self._owner_ids, self._row_owners
+            lengths_of = self._lengths
+            # Many heads have the same lengths. They share one integer.
+            shared: dict[int, int] = {}
+            last_id: str | None = None
+            strips_punctuation = self._profile.strip_punctuation
+            ampersands = self._ampersands
+            for stored_norm, entity_id, name_kind, value in cast(
+                Iterator[tuple[str, str, str, str]],
+                store.iter_names(
+                    entity_type_prefixes=small_prefixes,
+                    with_name_meta=True,
+                ),
+            ):
+                if not stored_norm:
+                    continue
+                value_norm = stored_norm
+                # Older packs keep the punctuation that the profile strips from text.
+                if strips_punctuation:
+                    if PUNCTUATION.search(value_norm):
+                        straight = straighten_punctuation(value_norm)
+                        key = normalize_aligned(straight, self._profile)[0]
+                        # Without its sign, "ASAP+" would match an ordinary word.
+                        # A name with only a curly apostrophe or dash is left as it is.
+                        if " " in key and PUNCTUATION.search(straight):
+                            value_norm = key
+                    if "&" in value:
+                        ampersands[value_norm] = ampersands.get(value_norm, 0) + 1
+                if not value_norm.isascii():
+                    accented_rows.append(len(row_owners))
+                # Stores list the names of an entity together, so this drops most
+                # repeats.
+                if entity_id != last_id:
+                    last_id = entity_id
+                    owner_ids.append(entity_id)
+                row_owners.append(len(owner_ids) - 1)
+                if value_norm in words.name_words:
+                    spellings.setdefault(value_norm, set()).add(self._cased(value))
+                # Most names are longer, so test the length first.
+                row_is_code_shaped = (
+                    len(value) <= _SHORT_ALPHA_MAX_LEN
+                    and name_kind == "alias"
+                    and value.isascii()
+                    and value.isalpha()
+                    and value in (value.upper(), value.lower())
+                )
+                if row_is_code_shaped:
+                    code_keys.add(value_norm)
+                elif len(value_norm) <= _SHORT_ALPHA_MAX_LEN:
+                    noncode.setdefault(value_norm, set()).add(entity_id)
+                size = len(value_norm)
+                head = _head(value_norm)
+                known = lengths_of.get(head, 0)
+                if not known >> size & 1:
+                    known |= 1 << size
+                    lengths_of[head] = shared.setdefault(known, known)
+                yield value_norm
+
+        self._names = names = StringTable(read_names())
+
+        self._code_shaped = code_keys - noncode.keys()
+        # The owners of each short name that is also a code.
+        self._mixed = {
+            key: frozenset(noncode[key]) for key in code_keys & noncode.keys()
+        }
+        # The stored spellings of each name that is an ordinary word. An owner
+        # outside the list brought the name from other data, where any capitals link.
+        self._spellings = {
+            name: stored
+            for name, stored in spellings.items()
+            if words.name_words[name].issuperset(self._entity_ids(names.find(name)))
+        }
+
+        # Text often drops the accents of a name, or types its apostrophes and dashes
+        # as the keyboard has them. A spelling that is itself a stored name keeps its
+        # own owners, and an ordinary word is left alone.
+        # The rows from this one on are such spellings. For each, a row of the name
+        # that it stands for.
+        self._first_unaccented = len(names)
+        self._accented = array("I")
+
+        def typed() -> Iterator[str]:
+            for row in accented_rows:
+                name = names[row]
+                if names.first(name) != row:
+                    continue
+                # First with its accents ("Côte d'Or"), then without ("Cote d'Or").
+                straight = straighten_punctuation(name)
+                for spelling in dict.fromkeys((straight, unaccented_spelling(name))):
+                    if (
+                        spelling is not None
+                        and spelling not in words.unaccented
+                        and spelling not in names
+                    ):
+                        head = _head(spelling)
+                        self._lengths[head] = self._lengths.get(head, 0) | 1 << len(
+                            spelling
+                        )
+                        self._accented.append(row)
+                        yield spelling
+
+        names.extend(list(typed()))
+
+        # The length of the longest name. Bit n of a bit set stands for length n.
+        self._longest = max(map(int.bit_length, self._lengths.values()), default=1) - 1
+
+        # For each first character of the names, 2 if it is a name itself, otherwise 0.
+        self._first_chars = {head[0]: 0 for head in self._lengths}
+        for head in self._lengths:
+            if len(head) == 1:
+                self._first_chars[head] = 2
+
+    def _cased(self, text: str) -> str:
+        return normalize_aligned(text, self._cased_profile)[0]
+
+    def _accented_names(self, rows: list[int]) -> tuple[str, ...]:
+        """Return the names that the other spelling in *rows* stands for."""
+        first = self._first_unaccented
+        return tuple(self._names.at([self._accented[row - first] for row in rows]))
+
+    def _entity_ids(self, rows: list[int]) -> list[str]:
+        owners = self._row_owners
+        return self._owner_ids.at([owners[row] for row in rows])
+
+    @property
+    def pattern_count(self) -> int:
+        """Number of unique surface patterns, unaccented spellings included."""
+        return len(set(self._names))
+
+    def find(self, raw: str, *, overlapping: bool = False) -> list[_RawHit]:
+        """Detect surface forms in raw text, returning raw-offset hits.
+
+        Normalizes raw with this pack's profile (offset-aligned), looks up the
+        normalized spans whose RAW text starts and ends at a word boundary, and
+        maps each match back to raw offsets. Each hit carries
+        (start, end, surface=raw[start:end], entity_ids).
+
+        Args:
+            raw: Free-text input string in its original (un-normalized) form.
+            overlapping: Keep overlapping hits, so that the caller can filter by
+                type before leftmost-longest selection.
+
+        Returns:
+            List of :class:`_RawHit` instances ordered by match position.
+        """
+        if not raw or not self._names:
+            return []
+
+        glued = _glued(raw)
+        matches = self._matches(raw, glued)
+        as_typed = {match[:2] for match in matches}
+        straight = straighten_punctuation(raw)
+        if straight != raw:
+            # Each character stands for one of *raw*, so the offsets are the same.
+            # A name that is stored as typed keeps its own owners.
+            matches += [
+                match
+                for match in self._matches(straight, glued)
+                if match[:2] not in as_typed
+            ]
+
+        hits: list[_RawHit] = []
+        for start, neg_end, _, _, name, rows in sorted(matches):
+            end = -neg_end
+            # A name may be stored without the bracket that closes its acronym.
+            if raw[end : end + 1] == ")" and raw.rfind("(", start, end) > raw.rfind(
+                ")", start, end
+            ):
+                end += 1
+            surface = raw[start:end]
+            stored_names: tuple[str, ...] = ()
+            lookup_text: str | None = None
+            owner_rows = rows
+            if rows[0] < self._first_unaccented:
+                if (start, neg_end) not in as_typed:
+                    stored_names = (name,)
+                    lookup_text = straight[start:end]
+            else:
+                stored_names = self._accented_names(rows)
+                # Several stored names are looked up together, so none is preferred.
+                if [name] == [straighten_punctuation(n) for n in stored_names]:
+                    lookup_text = stored_names[0]
+                owner_rows = [
+                    row for stored in stored_names for row in self._names.find(stored)
+                ]
+            if (
+                self._ampersands
+                and PUNCTUATION.search(surface)
+                and "&" not in unicodedata.normalize("NFKC", surface)
+                and len(owner_rows)
+                == sum(self._ampersands.get(n, 0) for n in stored_names or (name,))
+            ):
+                # A comma does not stand for an "&": "Johnson, Johnson, and Smith".
+                continue
+            spellings = self._spellings.get(name)
+            hits.append(
+                _RawHit(
+                    start=start,
+                    end=end,
+                    surface=surface,
+                    entity_ids=self._entity_ids(owner_rows),
+                    pack_id=self._pack_id,
+                    code_shaped=name in self._code_shaped,
+                    noncode_owners=self._mixed.get(name),
+                    ordinary_word=spellings is not None
+                    and self._cased(surface) not in spellings,
+                    stored_names=stored_names,
+                    lookup_text=lookup_text,
+                )
+            )
+
+        return hits if overlapping else leftmost_longest(hits)
+
+    def _matches(
+        self, text: str, glued: Sequence[bool | None]
+    ) -> list[tuple[int, int, int, int, str, list[int]]]:
+        """Return the names in *text*, in no set order.
+
+        Each is ``(raw start, -raw end, normalized end, normalized start, name, rows)``,
+        so sorting puts the longest name at each raw offset first.
+        A span is dropped when the character before or after it is *glued*.
+        """
+        normalized, raw_starts, raw_ends = normalize_aligned(text, self._profile)
+        # Normalized characters can share a raw one ("ß" gives "ss"), so test
+        # every normalized offset, for starts and for ends.
+        lengths_of = self._lengths.get
+        first_chars = self._first_chars
+        starts = [
+            (ns, wanted)
+            for ns, ch in enumerate(normalized)
+            if ch in first_chars
+            and not glued[raw_starts[ns] - 1]
+            and (
+                wanted := first_chars[ch]
+                | lengths_of(normalized[ns : ns + _SHORT_HEAD], 0)
+                | lengths_of(normalized[ns : ns + _LONG_HEAD], 0)
+            )
+        ]
+        if not starts:
+            return []
+        ends = [ne for ne, end in enumerate(raw_ends, 1) if not glued[end]]
+
+        rows_of = self._names.find
+        matches: list[tuple[int, int, int, int, str, list[int]]] = []
+        # Bit n is set when a name of n characters from the current start would end
+        # at a word boundary. Longer names than any stored are left out. Going
+        # backwards, each start moves the bits up and adds the ends before them.
+        all_lengths = (2 << self._longest) - 1
+        reachable = 0
+        previous = len(normalized)
+        for ns, wanted in reversed(starts):
+            reachable = reachable << min(previous - ns, self._longest) & all_lengths
+            previous = ns
+            while ends and ends[-1] > ns:
+                if (length := ends.pop() - ns) <= self._longest:
+                    reachable |= 1 << length
+            lengths = wanted & reachable
+            while lengths:
+                lowest = lengths & -lengths
+                lengths ^= lowest
+                ne = ns + lowest.bit_length() - 1
+                name = normalized[ns:ne]
+                rows = rows_of(name)
+                if rows:
+                    matches.append(
+                        (raw_starts[ns], -raw_ends[ne - 1], ne, ns, name, rows)
+                    )
+        return matches
+
+
+def _glued(raw: str) -> list[bool | None]:
+    """Return whether each character of *raw* is part of a word.
+
+    These are letters, digits and connector punctuation. A combining mark counts as
+    the character that carries it.
+    """
+    glued = [*map(_WORD_CHARS.__getitem__, raw)]
+    if None in glued:
+        before: bool | None = False
+        for index, is_word in enumerate(glued):
+            if is_word is None:
+                glued[index] = before
+            else:
+                before = is_word
+    # The end of the text is a boundary. So is its start, read as glued[-1].
+    glued.append(False)
+    return glued
+
+
+def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
+    """Select non-overlapping mentions after all boundary and type checks."""
+    selected: list[_RawHit] = []
+    for hit in hits:
+        if not selected or hit.start >= selected[-1].end:
+            selected.append(hit)
+    return selected
+
+
+def hide_nested(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHit]:
+    """Drop mentions of the requested types that are part of another name.
+
+    "Ireland" inside "Northern Ireland" is part of another name, so it is left
+    out. A longer name that lists several eligible names, such as "Australia
+    and New Zealand", keeps them. Both lists are ordered by start offset.
+
+    An unaccented spelling of the wrong type is never linked, so it cannot hide
+    a stored name. It still hides the unaccented spellings inside it.
+    """
+    starts = [hit.start for hit in eligible]
+    hidden: set[tuple[int, int]] = set()
+    for outer in excluded:
+        first = bisect_left(starts, outer.start)
+        last = bisect_left(starts, outer.end)
+        inner = [hit for hit in eligible[first:last] if hit.end <= outer.end]
+        # "and" is also the code of Andorra, so codes do not count as names.
+        names = [hit for hit in inner if not hit.code_shaped]
+        stored = [hit for hit in names if not hit.folded]
+        if max(len(leftmost_longest(names)), len(leftmost_longest(stored))) < 2:
+            hidden.update(
+                (hit.start, hit.end) for hit in inner if hit.folded or not outer.folded
+            )
+    return [hit for hit in eligible if (hit.start, hit.end) not in hidden]
+
+
+__all__ = [
+    "PackAutomaton",
+    "_RawHit",
+    "build_or_get_automaton",
+    "hide_nested",
+    "invalidate",
+    "unaccented_spelling",
+]

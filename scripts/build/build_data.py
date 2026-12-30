@@ -170,7 +170,7 @@ def build_all_bundles(
     """Rebuild all curated packs AND geo.continents in one pass.
 
     ``run()`` does not build ``geo.continents``. Use this function whenever
-    ``ENTITY_SCHEMA_VERSION`` in ``resolvekit.core.datapack`` changes, so that
+    ``ENTITY_SCHEMA_VERSION`` in ``resolvekit._core.datapack`` changes, so that
     all packs have the same ``entity_schema_version``.
 
     The import of ``scripts.build.build_continents`` needs the repo root on

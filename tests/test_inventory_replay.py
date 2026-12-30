@@ -134,8 +134,8 @@ def test_dropped_link_preserves_other_edges(operation, dropped):
     import sqlite3
     from contextlib import closing
 
-    from resolvekit.core.util.normalization import TextNormalizer
-    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from resolvekit._core.util.normalization import TextNormalizer
+    from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
     from scripts.data_maintenance.reconcile_inventory import change
 
     norm = TextNormalizer(GEO_NORMALIZATION_PROFILE)
@@ -170,8 +170,8 @@ def test_additional_parent_requires_the_reviewed_parents():
     import sqlite3
     from contextlib import closing
 
-    from resolvekit.core.util.normalization import TextNormalizer
-    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from resolvekit._core.util.normalization import TextNormalizer
+    from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
     from scripts.data_maintenance.reconcile_inventory import change
 
     owners = {
@@ -213,6 +213,38 @@ def test_additional_parent_requires_the_reviewed_parents():
         ]
         with pytest.raises(ValueError, match="Unexpected parents"):
             change(db, "geo.admin1", row, norm)
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"op": "coordinates", "lat": float("nan"), "lon": 0.0},
+        {
+            "op": "org",
+            "name": "Office",
+            "lang": "en",
+            "source": "register",
+            "reference": "ref",
+            "attrs": {"budget": float("nan")},
+        },
+    ],
+    ids=["update", "insert"],
+)
+def test_replay_refuses_to_write_nan_attributes(row):
+    import sqlite3
+    from contextlib import closing
+
+    from resolvekit._core.util.normalization import TextNormalizer
+    from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from scripts.data_maintenance.reconcile_inventory import change
+
+    norm = TextNormalizer(GEO_NORMALIZATION_PROFILE)
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE entities(entity_id, a, b, c, d, e, attrs_json)")
+        db.execute("INSERT INTO entities(entity_id, attrs_json) VALUES('old', '{}')")
+        key = "old" if row["op"] == "coordinates" else "new"
+        with pytest.raises(ValueError, match="JSON compliant"):
+            change(db, "org.institutions", row | {"id": key}, norm)
 
 
 def test_replay_schema_matches_the_published_search_index(tmp_path):

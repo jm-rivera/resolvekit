@@ -10,19 +10,19 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.registry import register_pack_factory
-from resolvekit.packs.custom import GenericPack
-from resolvekit.packs.custom.extractor import _SCHEMA_VERSION, CustomFeatureExtractor
-from resolvekit.packs.custom.features import CustomFeaturesV1
-from resolvekit.packs.custom.normalizer import CustomNormalizer
-from resolvekit.packs.custom.pack import CUSTOM_NORMALIZATION_PROFILE
-from resolvekit.packs.custom.scoring import (
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.registry import register_pack_factory
+from resolvekit._packs.custom import GenericPack
+from resolvekit._packs.custom.extractor import _SCHEMA_VERSION, CustomFeatureExtractor
+from resolvekit._packs.custom.features import CustomFeaturesV1
+from resolvekit._packs.custom.normalizer import CustomNormalizer
+from resolvekit._packs.custom.pack import CUSTOM_NORMALIZATION_PROFILE
+from resolvekit._packs.custom.scoring import (
     EXACT_CODE_SCORE,
     EXACT_NAME_SCORE,
     CustomScorer,
 )
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._shared import BaseDataPackBuilder
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -135,15 +135,6 @@ class TestGenericPackProtocol:
         pack = GenericPack()
         assert pack.candidate_ordering_key("custom.item") is None
 
-    def test_ignored_init_kwargs(self) -> None:
-        # Accepts artifact paths without error (introspection by _create_pack_instance)
-        pack = GenericPack(
-            symspell_dict_path="/nonexistent",
-            calibrator_path="/nonexistent",
-            model_path="/nonexistent",
-        )
-        assert pack.pack_id == "custom"
-
 
 class TestCustomScorer:
     def _features(self, **kwargs: object) -> CustomFeaturesV1:
@@ -213,7 +204,7 @@ class TestGenericPackResolution:
 
     @pytest.fixture()
     def resolver(self, pack_dir: Path):  # type: ignore[no-untyped-def]
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         return Resolver.from_datapacks(datapack_paths=[pack_dir])
 
@@ -227,14 +218,14 @@ class TestGenericPackResolution:
         assert result.entity_id == "custom/w1"
 
     def test_near_miss_fuzzy_resolves(self, resolver) -> None:  # type: ignore[no-untyped-def]
-        from resolvekit.core.model import ResolutionStatus
+        from resolvekit._core.model import ResolutionStatus
 
         result = resolver.resolve("Gadget")
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "custom/g1"
 
     def test_unrelated_string_is_no_match(self, resolver) -> None:  # type: ignore[no-untyped-def]
-        from resolvekit.core.model import ResolutionStatus
+        from resolvekit._core.model import ResolutionStatus
 
         result = resolver.resolve("zzzunlikelyzzztoken9999")
         assert result.status == ResolutionStatus.NO_MATCH
@@ -242,9 +233,9 @@ class TestGenericPackResolution:
     def test_parse_uses_custom_pack_policy_and_profile(
         self, pack_dir: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from resolvekit.core.api.resolver import Resolver
-        from resolvekit.core.registry import ParsePolicy, _pack_factories
-        from resolvekit.core.util.normalization import (
+        from resolvekit._core.api.resolver import Resolver
+        from resolvekit._core.registry import ParsePolicy, _pack_factories
+        from resolvekit._core.util.normalization import (
             NormalizationProfile,
             TextNormalizer,
         )
@@ -263,7 +254,7 @@ class TestGenericPackResolution:
                 profile=CUSTOM_NORMALIZATION_PROFILE,
                 index_prefixes=lambda types: frozenset() if types else None,
                 blocks_short_input=lambda _surface, context: (
-                    context.entity_types == frozenset({"custom.item"})
+                    context.detected_types == frozenset({"custom.item"})
                 ),
             )
 
@@ -284,7 +275,7 @@ class TestGenericPackResolution:
                 "&#87;idget",
             )
             assert dropped.reason == "short_input"
-            resolver.pack_normalizers["custom"] = TextNormalizer(
+            resolver._pack_normalizers["custom"] = TextNormalizer(
                 CUSTOM_NORMALIZATION_PROFILE
             )
             assert not resolver.parse(text).dropped_spans
@@ -292,6 +283,6 @@ class TestGenericPackResolution:
     def test_feature_schema_version_matches(self, pack_dir: Path) -> None:
         """_validate_feature_schema must not raise IncompatibleFeatureSchemaError."""
         # The fixture loads the pack too. This test gives a clearer failure.
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         Resolver.from_datapacks(datapack_paths=[pack_dir])

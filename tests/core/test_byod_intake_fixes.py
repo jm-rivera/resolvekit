@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.byod.intake import RecordSchema
-from resolvekit.core.byod.result import AugmentResult
-from resolvekit.core.errors import RecordsError
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.byod.intake import RecordSchema
+from resolvekit._core.byod.result import AugmentResult
+from resolvekit._core.errors import RecordsError
 
 from .test_byod_integration import _write_geo_base
 

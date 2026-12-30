@@ -11,10 +11,10 @@ import warnings
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.api.output_spec import OutputSpec, compile_output_spec
-from resolvekit.core.errors import OutputMissingError, UnknownOutputError
-from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit._core.api.bulk import _bulk_dispatch
+from resolvekit._core.api.output_spec import OutputSpec, compile_output_spec
+from resolvekit._core.errors import OutputMissingError, UnknownOutputError
+from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit.errors import ResolvekitWarning
 
 

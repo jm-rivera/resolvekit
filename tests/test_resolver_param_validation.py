@@ -7,23 +7,9 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.resolver import (
-    _on_ambiguous_error,
-    _validate_min_score,
-    coerce_as_of,
-)
-from resolvekit.core.errors import UnknownDomainError
-
-
-class TestOnAmbiguousValidation:
-    def test_error_message_lists_valid_options(self) -> None:
-        msg = _on_ambiguous_error("Raise")
-        assert "'raise'" in msg
-        assert "'null'" in msg
-        assert "'best'" in msg
-
-    def test_error_message_suggests_close_match(self) -> None:
-        assert "did you mean 'raise'" in _on_ambiguous_error("Raise")
+from resolvekit._core.api.resolver import _validate_min_score
+from resolvekit._core.errors import UnknownDomainError
+from resolvekit._core.util.dates import coerce_as_of
 
 
 class TestCoerceAsOf:
@@ -82,15 +68,17 @@ class TestMinScoreValidation:
 class TestResolveIdOnAmbiguousValidation:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         yield r
         r.close()
 
     def test_typo_raises_before_resolution(self, resolver: Any) -> None:
-        with pytest.raises(ValueError, match="on_ambiguous='Raise'"):
+        with pytest.raises(ValueError, match="on_ambiguous='Raise'") as caught:
             resolver.resolve_id("United States", on_ambiguous="Raise")
+        for expected in ("'raise'", "'null'", "'best'", "did you mean 'raise'"):
+            assert expected in str(caught.value)
 
     def test_valid_values_do_not_raise_validation(self, resolver: Any) -> None:
         # "null" / "best" never raise the validation error.
@@ -101,24 +89,48 @@ class TestResolveIdOnAmbiguousValidation:
 class TestParseValidation:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         yield r
         r.close()
 
-    def test_parse_unknown_domain_raises(self, resolver: Any) -> None:
-        with pytest.raises(UnknownDomainError):
-            resolver.parse("United States", domain="xyz")
+    @pytest.mark.parametrize("text", ["United States", ""])
+    def test_unknown_or_empty_domain_raises(self, resolver: Any, text: str) -> None:
+        view = resolver.to("iso3")
+        candidates = ["United States"] if text else []
+        values = [text] if text else []
+        for call in (
+            resolver.resolve,
+            resolver.resolve_id,
+            resolver.entity,
+            lambda _, domain: resolver.names(domain=domain),
+            lambda _, domain: resolver.bulk(values=values, domain=domain),
+            lambda _, domain: resolver.parse_bulk(values=values, domain=domain),
+            view.resolve,
+            lambda _, domain: view.bulk(values=values, domain=domain),
+            resolver.parse,
+            resolver.suggest,
+            resolver.diagnostics.search,
+            resolver.diagnostics.inspect,
+            lambda _, domain: view.snap(
+                query="US", candidates=candidates, domain=domain
+            ),
+        ):
+            with pytest.raises(UnknownDomainError):
+                call(text, domain="xyz")
+            with pytest.raises(ValueError, match="domain must name at least one"):
+                call(text, domain=[])
+
+    @pytest.mark.parametrize("prefix", ["Uni", ""])
+    def test_suggest_unknown_fuzzy_raises(self, resolver: Any, prefix: str) -> None:
+        with pytest.raises(ValueError, match=r"fuzzy='alway'.*'always'"):
+            resolver.suggest(prefix, fuzzy="alway")
 
     def test_parse_bad_min_score_raises_eagerly(self, resolver: Any) -> None:
         # Eager: raises even when no span would resolve.
         with pytest.raises(ValueError, match="min_score"):
             resolver.parse("zzzz qqqq", min_score="0.9")
-
-    def test_parse_bulk_unknown_domain_raises(self, resolver: Any) -> None:
-        with pytest.raises(UnknownDomainError):
-            resolver.parse_bulk(values=["United States"], domain="xyz")
 
 
 def _bundled_geo_available() -> bool:
@@ -150,6 +162,16 @@ class TestAvailableEntityTypes:
             assert "geo" not in types
         finally:
             r.close()
+
+    def test_lists_only_types_that_a_record_has(self) -> None:
+        import resolvekit as rk
+
+        with rk.Resolver.from_modules(module_ids=["org.companies"]) as resolver:
+            assert resolver.available_entity_types() == {"org.company"}
+            with pytest.warns(UserWarning, match="org.corporation") as caught:
+                resolver.resolve("x", context={"entity_types": ["org.corporation"]})
+        # The type is in no module, so the warning must not name one to load.
+        assert "org.companies" not in str(caught[0].message)
 
     def test_values_accepted_by_entity_types_filter(self) -> None:
         from resolvekit import ResolutionContext, Resolver

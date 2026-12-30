@@ -12,6 +12,8 @@ import numpy as np
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.errors import AmbiguousResolutionError
+from resolvekit._core.model import CandidateSummary, MatchTier, ReasonCode
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -21,8 +23,6 @@ from resolvekit.capabilities import (
     Question,
     Reject,
 )
-from resolvekit.core.errors import AmbiguousResolutionError
-from resolvekit.core.model import CandidateSummary, MatchTier, ReasonCode
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Inexact, fixed
 
@@ -436,6 +436,10 @@ def test_suggest_applies_each_answer(base):
         assert len(found) == 5
         if expected is not None:
             assert found == expected
+    # In a resolver with two domains, both have a name that starts with "con".
+    reject = ForDomain("geo", [Rerank(lambda _: Reject())])
+    with base.variant(capabilities=[reject]) as resolver:
+        assert suggested(resolver, "con", top_k=5) == plain
     with base.variant(capabilities=[Rerank(without(*plain[:2]))]) as resolver:
         found = suggested(resolver, "con", top_k=5)
         assert found[:3] == plain[2:]
@@ -497,13 +501,24 @@ class Batches(Capability):
         return {q: Match(id=q.candidates[-1].entity_id) for q in questions}
 
 
+class SaysNothing(Capability):
+    batch_size = 3
+
+    def match_bulk(self, questions):
+        return {}
+
+
 def test_bulk_fills_the_batches_with_open_rows(base):
-    batches = Batches()
     values = ["Congo", "France", "Kenya", "Nigera", "Spain", "Zairre", "Congo"]
-    with base.variant(capabilities=[batches]) as resolver:
-        found = resolver.bulk(values=values, to="iso3")
-    assert batches.calls == [["Congo", "Nigera"], ["Zairre"]]
-    assert list(found) == ["COG", "FRA", "KEN", "NER", "ESP", "COD", "COG"]
+    values.append("Germny")
+    # The batches of another method do not split those of the reranker.
+    for others in ([], [SaysNothing()]):
+        batches = Batches()
+        with base.variant(capabilities=[*others, batches]) as resolver:
+            found = resolver.bulk(values=values, to="iso3")
+        assert batches.calls == [["Congo", "Nigera"], ["Zairre", "Germny"]]
+        expected = ["COG", "FRA", "KEN", "NER", "ESP", "COD", "COG", "DEU"]
+        assert list(found) == expected
 
 
 def test_a_question_can_be_built_for_a_test():

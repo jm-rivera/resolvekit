@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.util.lookup_input import _numeric_to_str, coerce_lookup_input
+from resolvekit._core.util.lookup_input import _numeric_to_str, coerce_lookup_input
 
 
 class TestNumericToStr:
@@ -101,7 +101,7 @@ def test_bulk_accepts_numpy_scalars_in_mixed_and_pandas_object_rows() -> None:
 class TestResolveTypeErrors:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         yield r
@@ -120,7 +120,7 @@ class TestResolveTypeErrors:
             resolver.resolve(b"US")
 
     def test_none_returns_no_match_result(self, resolver: Any) -> None:
-        from resolvekit.core.model import ResolutionStatus
+        from resolvekit._core.model import ResolutionStatus
 
         result = resolver.resolve(None, to=None)
         assert result.status == ResolutionStatus.NO_MATCH

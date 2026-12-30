@@ -56,7 +56,7 @@ def test_accessor_bulk_method_exists():
 def test_resolve_bad_to_raises_unknown_output():
     """resolve(to='iso33') must raise UnknownOutputError, not all-None."""
     import resolvekit.pandas  # noqa: F401
-    from resolvekit.core.errors import UnknownOutputError
+    from resolvekit._core.errors import UnknownOutputError
 
     s = pd.Series(["France"])
     with pytest.raises(UnknownOutputError):
@@ -66,7 +66,7 @@ def test_resolve_bad_to_raises_unknown_output():
 def test_resolve_bad_domain_raises_unknown_domain():
     """resolve(domain='bad_xyz') must raise UnknownDomainError, not all-None."""
     import resolvekit.pandas  # noqa: F401
-    from resolvekit.core.errors import UnknownDomainError
+    from resolvekit._core.errors import UnknownDomainError
 
     s = pd.Series(["France"])
     with pytest.raises(UnknownDomainError):
@@ -99,7 +99,7 @@ def test_resolve_valid_call_still_works():
 def test_resolve_on_error_null_returns_none_rows():
     """Row errors can return null while configuration errors still raise."""
     import resolvekit.pandas  # noqa: F401
-    from resolvekit.core.errors import UnknownCodeSystemError
+    from resolvekit._core.errors import UnknownCodeSystemError
 
     s = pd.Series(["France", True], dtype=object)
     result = s.resolvekit.resolve(to="iso3", on_error="null")
@@ -111,7 +111,7 @@ def test_resolve_on_error_null_returns_none_rows():
 def test_bulk_on_error_default_is_raise():
     """bulk() must default on_error='raise', not 'null'."""
     import resolvekit.pandas  # noqa: F401
-    from resolvekit.core.errors import UnknownOutputError
+    from resolvekit._core.errors import UnknownOutputError
 
     s = pd.Series(["France"])
     with pytest.raises(UnknownOutputError):
@@ -148,14 +148,14 @@ def test_accessor_admits_the_whole_batch_before_close(monkeypatch):
         rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
         rk.override(resolver),
     ):
-        resolve_inner = resolver._resolve_inner
+        resolve_inner = resolver._resolve_flow.resolve_row
 
         def close_on_first_row(text, **options):
             if text == "France":
                 resolver.close()
             return resolve_inner(text, **options)
 
-        monkeypatch.setattr(resolver, "_resolve_inner", close_on_first_row)
+        monkeypatch.setattr(resolver._resolve_flow, "resolve_row", close_on_first_row)
         series = pd.Series(["France", "Italy"])
         assert series.resolvekit.resolve(to="iso3").tolist() == ["FRA", "ITA"]
         for later in (series, pd.Series(["Germany"]), series.iloc[:0]):

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+import pandas as pd
 import pytest
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
 
 def test_parse_bulk_ragged_explode(parse_geo_resolver: Resolver) -> None:
@@ -71,30 +74,22 @@ def test_parse_bulk_accepts_pandas_series(parse_geo_resolver: Resolver) -> None:
     assert "Kenya" in surfaces
 
 
-def test_parse_bulk_nan_cell_no_crash(parse_geo_resolver: Resolver) -> None:
-    """None/NaN cells contribute zero entities and do not crash."""
-    pd = pytest.importorskip("pandas")
-
-    series = pd.Series(["Kenya", None, float("nan"), "Somalia"])
-    result = parse_geo_resolver.parse_bulk(values=series)
-
-    null_entities = [e for e in result if e.row_idx in (1, 2)]
-    assert len(null_entities) == 0, (
-        f"None/NaN rows should produce no entities, got: {null_entities}"
-    )
-
-    surfaces = {e.surface for e in result}
-    assert "Kenya" in surfaces
-    assert "Somalia" in surfaces
-
-
-def test_parse_bulk_none_list_cell_no_crash(parse_geo_resolver: Resolver) -> None:
-    """None in a plain list contributes zero entities and does not crash."""
-    result = parse_geo_resolver.parse_bulk(values=["Kenya", None, "Somalia"])
-    null_entities = [e for e in result if e.row_idx == 1]
-    assert len(null_entities) == 0
-    surfaces = {e.surface for e in result}
-    assert "Kenya" in surfaces
+def test_cells_are_read_as_in_bulk(parse_geo_resolver: Resolver) -> None:
+    missing = [None, float("nan"), pd.NaT, pd.NA, Decimal("sNaN")]
+    values = ["Kenya", *missing, 5, "Somalia"]
+    for column in (values, pd.Series(values, dtype=object)):
+        result = parse_geo_resolver.parse_bulk(values=column, include_nil=True)
+        assert [(e.surface, e.row_idx) for e in result] == [
+            ("Kenya", 0),
+            ("Somalia", 7),
+        ]
+    for value in [*missing, 5]:
+        assert not parse_geo_resolver.parse(value).entities  # type: ignore[arg-type]  # Not text.
+    days = np.array(["2020-01-31"], dtype="datetime64[ns]")
+    spans = np.array([250], dtype="timedelta64[ns]")
+    for wrong in ([True], [b"Kenya"], [["Kenya"]], days, spans):
+        with pytest.raises(TypeError):
+            parse_geo_resolver.parse_bulk(values=wrong)
 
 
 def test_parse_bulk_no_cross_row_dedup(parse_geo_resolver: Resolver) -> None:
@@ -109,7 +104,7 @@ def test_parse_bulk_no_cross_row_dedup(parse_geo_resolver: Resolver) -> None:
 
 
 def test_parse_bulk_closed_resolver_raises(parse_geo_datapack: Any) -> None:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     r = Resolver.from_datapacks(datapack_paths=[parse_geo_datapack])
     r.close()

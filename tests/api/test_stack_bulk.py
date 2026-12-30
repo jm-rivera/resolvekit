@@ -3,8 +3,8 @@ import csv
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.capabilities import Corrections, Reject
-from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
 
 
 def test_a_rejected_text_is_explained_but_not_queued_for_review(tmp_path):
@@ -48,7 +48,7 @@ def test_bulk_fixed_country_name_context_obeys_each_row_deadline():
 
 def test_bulk_retries_timed_out_country_name_before_reusing_context(monkeypatch):
     with Resolver.auto(warm=False, default_timeout=10.0) as resolver:
-        original_resolve = resolver._resolve_label
+        original_resolve = resolver._resolve_flow.resolve_label
         country_lookups = []
 
         def resolve_country(text, **kwargs):
@@ -59,7 +59,7 @@ def test_bulk_retries_timed_out_country_name_before_reusing_context(monkeypatch)
                 )
             return original_resolve(text, **kwargs)
 
-        monkeypatch.setattr(resolver, "_resolve_label", resolve_country)
+        monkeypatch.setattr(resolver._resolve_flow, "resolve_label", resolve_country)
         bulk = resolver.bulk(
             values=["Canada", "Canada", "Canada"],
             context={"country": "Canada", "entity_types": {"geo.country"}},

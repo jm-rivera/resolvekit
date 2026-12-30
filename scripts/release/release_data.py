@@ -29,6 +29,7 @@ import sys
 from pathlib import Path
 from typing import cast
 
+from resolvekit._core.datapack import DataPackMetadata, RemoteArtifactSpec
 from resolvekit.builder.datapack_layout import module_pack_dir
 from resolvekit.builder.models import BuildOptions, ReleaseRecord
 from resolvekit.builder.module_catalog import (
@@ -39,7 +40,6 @@ from resolvekit.builder.module_catalog import (
 )
 from resolvekit.builder.registry import append_releases
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.datapack import DataPackMetadata, RemoteArtifactSpec
 from scripts.release._common import PROJECT_ROOT
 from scripts.release.sync_manifest import UNBUILT_MODULE_IDS
 

@@ -57,7 +57,7 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
 
 
 def test_replays_of_the_bundled_data_give_its_answers(tmp_path, monkeypatch):
-    from resolvekit.core import module_registry
+    from resolvekit._core import module_registry
 
     texts = ["DEM", "REP", "LIB", "GRE", "in", "caf", "who", "ec", "France", "UNICEF"]
 
@@ -214,7 +214,7 @@ def test_bundle_rejects_outside_file_even_with_updated_metadata_digest(tmp_path)
 def test_export_does_not_replace_destination_created_during_staging(
     tmp_path, monkeypatch
 ):
-    from resolvekit.core.catalogue import bundle
+    from resolvekit._core.catalogue import bundle
 
     publish = bundle._publish
 
@@ -256,7 +256,7 @@ def test_a_deeply_nested_manifest_is_invalid(tmp_path):
 def test_import_hashes_each_private_database_once(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from resolvekit.core import sqlite_snapshot
+    from resolvekit._core import sqlite_snapshot
 
     if not sqlite_snapshot._RELIABLE_CTIME:
         pytest.skip("This platform must recheck the digest on each generation check")
@@ -337,7 +337,7 @@ def test_integer_timeout_survives_a_bundle(tmp_path):
 
 
 def test_publish_keeps_an_existing_bundle(tmp_path):
-    from resolvekit.core.catalogue import bundle
+    from resolvekit._core.catalogue import bundle
 
     first, second, target = (tmp_path / name for name in ("a", "b", "target"))
     for source in (first, second):
@@ -351,7 +351,7 @@ def test_publish_keeps_an_existing_bundle(tmp_path):
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows renames exclusively")
 def test_publish_keeps_files_written_after_the_name_is_reserved(tmp_path, monkeypatch):
-    from resolvekit.core.catalogue import bundle
+    from resolvekit._core.catalogue import bundle
 
     source, target = tmp_path / "source", tmp_path / "target"
     source.mkdir()

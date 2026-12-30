@@ -13,15 +13,15 @@ import resolvekit
 LAZY_PACKAGES = [
     "resolvekit",
     "resolvekit.calibration",
-    "resolvekit.core",
-    "resolvekit.core.api",
-    "resolvekit.core.api.groups",
-    "resolvekit.core.byod",
-    "resolvekit.core.catalogue",
-    "resolvekit.core.explain",
-    "resolvekit.core.parse",
-    "resolvekit.shared",
-    "resolvekit.shared.build",
+    "resolvekit._core",
+    "resolvekit._core.api",
+    "resolvekit._core.api.groups",
+    "resolvekit._core.byod",
+    "resolvekit._core.catalogue",
+    "resolvekit._core.explain",
+    "resolvekit._core.parse",
+    "resolvekit._shared",
+    "resolvekit._shared.build",
 ]
 
 
@@ -45,8 +45,8 @@ def test_import_loads_neither_pydantic_nor_the_engine() -> None:
         "print({'pydantic', 'importlib.metadata', 'sqlite3'} & sys.modules.keys())"
     )
     assert loaded.splitlines() == [
-        "resolvekit resolvekit._convenience resolvekit._lazy resolvekit.core"
-        " resolvekit.core.arguments resolvekit.core.config",
+        "resolvekit resolvekit._convenience resolvekit._core"
+        " resolvekit._core.arguments resolvekit._core.config resolvekit._lazy",
         "set()",
     ]
 
@@ -62,13 +62,13 @@ def test_first_resolve_skips_modules_it_does_not_use() -> None:
         "resolvekit.calibration.dataset",
         "resolvekit.calibration.evaluation",
         "resolvekit.catalogues",
-        "resolvekit.core.api.bulk",
-        "resolvekit.core.byod",
-        "resolvekit.core.catalogue.snapshot",
-        "resolvekit.core.explain.renderers",
-        "resolvekit.core.groups",
-        "resolvekit.core.parse",
-        "resolvekit.shared.build.base_builder",
+        "resolvekit._core.api.bulk",
+        "resolvekit._core.byod",
+        "resolvekit._core.catalogue.snapshot",
+        "resolvekit._core.explain.renderers",
+        "resolvekit._core.groups",
+        "resolvekit._core.parse",
+        "resolvekit._shared.build.base_builder",
     )
     assert not [module for module in loaded if module.startswith(unused)]
 
@@ -84,25 +84,38 @@ def test_a_place_as_parent_skips_what_only_groups_need() -> None:
         "print(*sys.modules)"
     ).split()
     unused = (
-        "resolvekit.core.api.bulk",
-        "resolvekit.core.api.group_columns",
-        "resolvekit.core.api.group_values",
-        "resolvekit.core.groups",
+        "resolvekit._core.api.bulk",
+        "resolvekit._core.api.group_columns",
+        "resolvekit._core.api.group_values",
+        "resolvekit._core.groups",
     )
     assert not [module for module in loaded if module.startswith(unused)]
-    assert "resolvekit.core.api.group" not in loaded
+    assert "resolvekit._core.api.group" not in loaded
 
 
 def test_submodules_need_no_import_statement() -> None:
     assert (
         _run(
             "import resolvekit as rk;"
-            "print(rk.core.api.resolver.Resolver is rk.Resolver,"
-            " rk.catalogues.__name__, rk.specs.Column.__name__,"
-            " rk.core.model.EntityRecord is rk.EntityRecord)"
+            "print(rk.catalogues.__name__, rk.specs.Column.__name__)"
         )
-        == "True resolvekit.catalogues Column True"
+        == "resolvekit.catalogues Column"
     )
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from resolvekit.core.model import SuggestionResult",
+        "from resolvekit.extensions import TraceSink",
+        "import resolvekit.packs.geo",
+        "from resolvekit import shared",
+        "import resolvekit; resolvekit.core.model",
+    ],
+)
+def test_private_packages_name_the_public_modules(statement: str) -> None:
+    with pytest.raises(ImportError, match=r"resolvekit\.types"):
+        exec(statement, {})
 
 
 @pytest.mark.parametrize("package", LAZY_PACKAGES)
@@ -165,8 +178,8 @@ print(errors)
 
 
 def test_lazy_exports_are_the_defining_objects() -> None:
-    from resolvekit.core.errors import ResolutionError
-    from resolvekit.core.model.result import ResolutionResult
+    from resolvekit._core.errors import ResolutionError
+    from resolvekit._core.model.result import ResolutionResult
 
     assert resolvekit.ResolutionError is ResolutionError
     assert resolvekit.ResolutionResult is ResolutionResult

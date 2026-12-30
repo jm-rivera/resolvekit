@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import CandidateSource
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.interfaces import CandidateSource
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     GenerationContext,

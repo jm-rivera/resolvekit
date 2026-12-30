@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.linking.exact_code import iso_numeric_lookup_value
-from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
+from resolvekit._core.linking.exact_code import iso_numeric_lookup_value
+from resolvekit._core.model.entity import CodeRecord, EntityRecord, NameRecord
 
 
 def _make_country(
@@ -103,7 +103,7 @@ class TestCodesDictIsoNumericPadding:
         assert entity.code("iso_numeric") == "004"
 
     def test_non_iso_numeric_systems_unaffected(self) -> None:
-        from resolvekit.core.model.entity import CodeRecord
+        from resolvekit._core.model.entity import CodeRecord
 
         entity = EntityRecord(
             entity_id="country/USA",
@@ -146,7 +146,7 @@ class TestEntityNumericProperty:
         assert entity.numeric is None
 
     def test_numeric_is_not_read_from_system_named_numeric(self) -> None:
-        from resolvekit.core.model.entity import CodeRecord
+        from resolvekit._core.model.entity import CodeRecord
 
         entity = EntityRecord(
             entity_id="country/XXX",
@@ -160,7 +160,7 @@ class TestEntityNumericProperty:
         assert entity.numeric is None
 
     def test_numeric_reads_iso_numeric_system(self) -> None:
-        from resolvekit.core.model.entity import CodeRecord
+        from resolvekit._core.model.entity import CodeRecord
 
         entity = EntityRecord(
             entity_id="country/FRA",
@@ -264,7 +264,7 @@ class TestEntityAliasesDedup:
 class TestLiveBundledData:
     @pytest.fixture(scope="class")
     def resolver(self):
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         return Resolver.from_modules(module_ids=["geo.countries"])
 

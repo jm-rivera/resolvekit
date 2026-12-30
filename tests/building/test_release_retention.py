@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit._core.datapack import DataPackMetadata, RemoteArtifactSpec
+from resolvekit._core.linking.retired import RetiredId
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.datapack import DataPackMetadata, RemoteArtifactSpec
-from resolvekit.core.linking.retired import RetiredId
 from scripts.release.check_retention import _packs, losses, lost_rows, main
 
 
@@ -230,7 +230,7 @@ def test_reads_a_cache_filled_by_the_downloader(
 ) -> None:
     import pooch
 
-    from resolvekit.core.remote import download_module_data
+    from resolvekit._core.remote import download_module_data
 
     store = _store(tmp_path / "wire.sqlite")
     meta = DataPackMetadata(

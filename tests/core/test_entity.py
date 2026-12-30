@@ -5,7 +5,7 @@ from datetime import date
 
 class TestNameRecord:
     def test_create_name_record(self):
-        from resolvekit.core.model.entity import NameRecord
+        from resolvekit._core.model.entity import NameRecord
 
         nr = NameRecord(
             value="United States of America",
@@ -21,7 +21,7 @@ class TestNameRecord:
         assert nr.is_preferred is True
 
     def test_name_record_minimal(self):
-        from resolvekit.core.model.entity import NameRecord
+        from resolvekit._core.model.entity import NameRecord
 
         nr = NameRecord(
             value="USA",
@@ -35,7 +35,7 @@ class TestNameRecord:
 
 class TestCodeRecord:
     def test_create_code_record(self):
-        from resolvekit.core.model.entity import CodeRecord
+        from resolvekit._core.model.entity import CodeRecord
 
         cr = CodeRecord(
             system="iso3166-1",
@@ -49,7 +49,7 @@ class TestCodeRecord:
 
 class TestRelationRecord:
     def test_create_relation_record(self):
-        from resolvekit.core.model.entity import RelationRecord
+        from resolvekit._core.model.entity import RelationRecord
 
         rr = RelationRecord(
             relation_type="contained_in",
@@ -61,7 +61,7 @@ class TestRelationRecord:
 
 class TestEntityRecord:
     def test_create_entity_record_minimal(self):
-        from resolvekit.core.model.entity import EntityRecord
+        from resolvekit._core.model.entity import EntityRecord
 
         er = EntityRecord(
             entity_id="country/USA",
@@ -78,7 +78,7 @@ class TestEntityRecord:
         assert er.attributes == {}
 
     def test_create_entity_record_full(self):
-        from resolvekit.core.model.entity import (
+        from resolvekit._core.model.entity import (
             CodeRecord,
             EntityRecord,
             NameRecord,
@@ -115,7 +115,7 @@ class TestEntityRecord:
 
 
 def test_language_subtags_survive_name_hydration() -> None:
-    from resolvekit.core.model.entity import NameRecord
+    from resolvekit._core.model.entity import NameRecord
 
     for lang in ("zh-cn", "tg-Cyrl", "be-tarask", "en-GB"):
         assert (

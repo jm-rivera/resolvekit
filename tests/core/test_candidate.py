@@ -3,8 +3,8 @@
 
 class TestCandidateEvidence:
     def test_create_evidence(self):
-        from resolvekit.core.model import MatchTier
-        from resolvekit.core.model.candidate import CandidateEvidence
+        from resolvekit._core.model import MatchTier
+        from resolvekit._core.model.candidate import CandidateEvidence
 
         ev = CandidateEvidence(
             entity_id="country/USA",
@@ -22,8 +22,8 @@ class TestCandidateEvidence:
         assert ev.matched_value == "US"
 
     def test_create_evidence_minimal(self):
-        from resolvekit.core.model import MatchTier
-        from resolvekit.core.model.candidate import CandidateEvidence
+        from resolvekit._core.model import MatchTier
+        from resolvekit._core.model.candidate import CandidateEvidence
 
         ev = CandidateEvidence(
             entity_id="country/USA", source_name="fts", match_tier=MatchTier.FTS
@@ -35,7 +35,7 @@ class TestCandidateEvidence:
 
 class TestRetrievalSummary:
     def test_create_retrieval_summary(self):
-        from resolvekit.core.model.candidate import RetrievalSummary
+        from resolvekit._core.model.candidate import RetrievalSummary
 
         rs = RetrievalSummary(
             best_source="exact_code",
@@ -50,7 +50,7 @@ class TestRetrievalSummary:
 
 class TestConstraintOutcome:
     def test_create_constraint_outcome_passed(self):
-        from resolvekit.core.model.candidate import ConstraintOutcome, Severity
+        from resolvekit._core.model.candidate import ConstraintOutcome, Severity
 
         co = ConstraintOutcome(
             constraint_name="type_constraint",
@@ -63,7 +63,7 @@ class TestConstraintOutcome:
         assert co.reason is None
 
     def test_create_constraint_outcome_failed(self):
-        from resolvekit.core.model.candidate import ConstraintOutcome, Severity
+        from resolvekit._core.model.candidate import ConstraintOutcome, Severity
 
         co = ConstraintOutcome(
             constraint_name="temporal_constraint",
@@ -77,7 +77,7 @@ class TestConstraintOutcome:
 
 class TestScoreSummary:
     def test_create_score_summary(self):
-        from resolvekit.core.model.candidate import ScoreSummary
+        from resolvekit._core.model.candidate import ScoreSummary
 
         ss = ScoreSummary(
             raw_score=0.85,
@@ -89,8 +89,8 @@ class TestScoreSummary:
 
 class TestCandidate:
     def test_create_candidate_minimal(self):
-        from resolvekit.core.model import MatchTier
-        from resolvekit.core.model.candidate import (
+        from resolvekit._core.model import MatchTier
+        from resolvekit._core.model.candidate import (
             Candidate,
             CandidateEvidence,
             RetrievalSummary,
@@ -118,8 +118,8 @@ class TestCandidate:
         assert c.constraint_outcomes == []
 
     def test_candidate_with_multiple_sources(self):
-        from resolvekit.core.model import MatchTier
-        from resolvekit.core.model.candidate import (
+        from resolvekit._core.model import MatchTier
+        from resolvekit._core.model.candidate import (
             Candidate,
             CandidateEvidence,
             RetrievalSummary,

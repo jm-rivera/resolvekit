@@ -9,14 +9,14 @@ from datetime import date
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.errors import (
+from resolvekit._core.errors import (
     AmbiguousGroupError,
     AmbiguousResolutionError,
     GroupCoverageError,
     GroupNotFoundError,
     UnknownGroupSourceError,
 )
-from resolvekit.core.groups import (
+from resolvekit._core.groups import (
     GroupDefinition,
     GroupIndex,
     PublishedList,

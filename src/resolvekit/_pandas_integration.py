@@ -1,30 +1,27 @@
-"""Pandas Series accessor registration — opt-in via ``import resolvekit.pandas``.
+"""The ``resolvekit`` accessor of ``pd.Series``.
 
-Importing ``resolvekit.pandas`` registers the ``resolvekit``
-accessor on ``pd.Series``.
+``import resolvekit.pandas`` registers it::
 
-Call site::
-
-    import resolvekit.pandas          # registers the accessor
-    s.resolvekit.resolve(to="iso3")   # → pd.Series[str]
+    import resolvekit.pandas
+    s.resolvekit.resolve(to="iso3")   # a pd.Series of strings
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit._core.api.output_spec import UNSET
+from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.policies import (
+    from resolvekit._core.api.policies import (
         OnAmbiguous,
         OnError,
         OnNoMatch,
         OnNoValue,
     )
-    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.model import ResolutionContext
 
 _REGISTERED: bool = False
 

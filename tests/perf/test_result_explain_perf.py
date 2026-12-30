@@ -37,7 +37,7 @@ MEASURED_RUNS = 50
 
 @pytest.mark.slow
 def test_result_explain_overhead() -> None:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     with Resolver.from_modules(
         module_ids=["geo.countries"], cache_size=0, warm=False

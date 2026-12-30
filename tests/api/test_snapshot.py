@@ -61,14 +61,14 @@ def test_concurrent_snapshot_opens_get_independent_stores():
             futures[0].result(timeout=5) as first,
             futures[1].result(timeout=5) as second,
         ):
-            assert first.store_for_domain("custom") is not second.store_for_domain(
+            assert first._runner.store_for_domain(
                 "custom"
-            )
+            ) is not second._runner.store_for_domain("custom")
             assert first.resolve_id("Copper Finch") == second.resolve_id("Copper Finch")
 
 
 def test_inherited_snapshot_does_not_acquire_parent_locks(monkeypatch):
-    from resolvekit.core.catalogue import snapshot as snapshot_module
+    from resolvekit._core.catalogue import snapshot as snapshot_module
 
     class InheritedLock:
         def __enter__(self):
@@ -108,7 +108,7 @@ def test_snapshot_capture_and_open_do_not_consult_installed_manifest(monkeypatch
         [{"name": "Copper Finch"}], name="name", cache=False, warm=False
     ) as original:
         monkeypatch.setattr(
-            "resolvekit.core.module_registry.get_canonical_manifest_paths",
+            "resolvekit._core.module_registry.get_canonical_manifest_paths",
             fail_discovery,
         )
         with original.snapshot() as snapshot, snapshot.open() as replay:

@@ -12,7 +12,7 @@ import time
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ResolutionStatus
+from resolvekit._core.model import ResolutionStatus
 
 _RECS = [
     {
@@ -58,6 +58,14 @@ class TestCustomFuzzyRetrieval:
                 f"Query {q!r} should not resolve to a real entity; got {r}"
             )
 
+    def test_explain_says_that_a_short_text_was_skipped(
+        self, resolver: Resolver
+    ) -> None:
+        events = resolver.resolve("a").explain(verbosity="full").trace_events
+        reasons = {event["source"]: event["data"].get("reason") for event in events}
+        assert reasons["custom_fts"] == "short_input"
+        assert reasons["custom_fuzzy_retrieval"] == "short_input"
+
     def test_code_only_not_displaced(self, resolver: Resolver) -> None:
         """'AWT' resolves by exact code at 0.9 or more, above the 0.89 FUZZY cap.
 
@@ -78,10 +86,10 @@ class TestCustomFuzzyRetrieval:
         assert r.score is not None and r.score >= 0.9, r
 
     def test_new_source_surfaces(self, resolver: Resolver) -> None:
-        """``custom_fuzzy_retrieval`` is among the sources of a candidate."""
-        det = resolver.resolve_detailed("Andean Watr Trust")
-        assert det.candidates is not None, "resolve_detailed returned no candidates"
-        source_names = {ev.source_name for c in det.candidates for ev in c.sources}
+        """``custom_fuzzy_retrieval`` is among the sources of the winner."""
+        card = resolver.resolve("Andean Watr Trust").explain()
+        assert card.winner is not None
+        source_names = {source.name for source in card.winner.sources}
         assert "custom_fuzzy_retrieval" in source_names, (
             f"Expected 'custom_fuzzy_retrieval' in sources; saw: {source_names}"
         )

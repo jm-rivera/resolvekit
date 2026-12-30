@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.inspection import DomainInspection
 from resolvekit.builder.sources.datacommons.client import DataCommons
 from resolvekit.builder.sources.datacommons.constants import (
@@ -15,7 +16,6 @@ from resolvekit.builder.sources.datacommons.constants import (
 from resolvekit.builder.sources.datacommons.models import NormalizedChunk, RawChunk
 from resolvekit.builder.sources.datacommons.rows import normalize_bundle_to_rows
 from resolvekit.builder.sources.datacommons.specs import DataCommonsDomainSpec
-from resolvekit.core.util.normalization import TextNormalizer
 
 
 class DataCommonsSourceAdapter:

@@ -1,8 +1,8 @@
 """Tests for GeoPack."""
 
-from resolvekit.core.model import GenerationContext, MatchTier
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
+from resolvekit._core.model import GenerationContext, MatchTier
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.geo.sources.exact_code import GeoExactCodeSource
 from tests.conftest import MockEntityStore, make_query
 from tests.packs.sources import find_source
 
@@ -240,7 +240,7 @@ class TestSymSpellLoadAdditionalDictionary:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         dict1 = tmp_path / "a.txt"
         dict1.write_text("nigeria\t100\n")
@@ -267,7 +267,7 @@ class TestSymSpellLoadAdditionalDictionary:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         dict1 = tmp_path / "real.txt"
         dict1.write_text("chad\t100\n")
@@ -289,7 +289,7 @@ class TestSymSpellLoadAdditionalDictionary:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         extra = tmp_path / "extra.txt"
         extra.write_text("senegal\t100\n")

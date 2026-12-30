@@ -1,0 +1,167 @@
+"""The object that the ``Resolver.info`` property returns, and its assembly."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel, ConfigDict
+
+from resolvekit._core.model._repr import escape, next_container_id
+
+if TYPE_CHECKING:
+    from resolvekit._core.datapack import LoadedDataPack
+
+
+class ResolverInfo(BaseModel):
+    """Structured information about a ``Resolver`` instance.
+
+    Returned by the ``Resolver.info`` property. Fields are read as attributes.
+
+    Attributes:
+        domains: Sorted tuple of loaded domain pack IDs.
+        max_query_length: Maximum query length before truncation.
+        closed: Whether the resolver has been closed.
+        resolvekit_version: Installed library version string.
+        data_versions: Nested mapping
+            ``{pack_id: {module_id: {datapack_id, data_version,
+            build_timestamp}}}`` of the loaded data, with the data that
+            ``augment()`` added.
+        data_version: Summary CalVer across all loaded modules (first
+            non-None found in alphabetical order), or ``None`` when no
+            modules are loaded.
+        cache: Cache statistics snapshot, or ``None`` when the query
+            cache is off.
+        modules: Catalog of all installed modules, populated from the
+            manifest on each ``info`` access.  Empty tuple when the manifest
+            cannot be read.  An available remote module is loaded only if the
+            resolver names it; ``data_versions`` has the loaded modules.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    domains: tuple[str, ...]
+    max_query_length: int
+    closed: bool
+    resolvekit_version: str
+    data_versions: dict[str, dict[str, dict[str, str | None]]]
+    data_version: str | None
+    cache: Any  # CacheInfo | None. Typed Any to avoid a circular import.
+    modules: tuple[Any, ...] = ()  # tuple[ModuleInfo, ...], for the same reason
+
+    def __repr__(self) -> str:
+        ver = self.data_version or "unknown"
+        return (
+            f"ResolverInfo(domains={list(self.domains)!r}, "
+            f"data_version={ver!r}, "
+            f"closed={self.closed})"
+        )
+
+    def _repr_html_(self) -> str:
+        """Rich HTML rendering for Jupyter notebooks with sklearn-scoped CSS.
+
+        User-supplied strings (``data_version``, ``resolvekit_version``,
+        domain ids) are HTML-escaped before interpolation.
+        """
+        container_id = next_container_id("rk-info")
+        scope = f"#{container_id} >"
+
+        rows: list[str] = []
+
+        def _row(key: str, val: str) -> str:
+            return f"<tr><th>{escape(key)}</th><td>{escape(val)}</td></tr>"
+
+        rows.append(_row("resolvekit_version", self.resolvekit_version))
+        rows.append(_row("data_version", self.data_version or "<none>"))
+        rows.append(_row("max_query_length", str(self.max_query_length)))
+        rows.append(_row("closed", str(self.closed).lower()))
+
+        if self.domains:
+            rows.append(_row("domains", ", ".join(self.domains)))
+
+        if self.cache is not None:
+            rows.append(
+                _row(
+                    "cache",
+                    f"hits={self.cache.hits} misses={self.cache.misses} "
+                    f"size={self.cache.currsize}/{self.cache.maxsize}",
+                )
+            )
+        else:
+            rows.append(_row("cache", "off"))
+
+        rows_html = "\n".join(rows)
+        return f"""
+<div id="{container_id}">
+<style>
+  {scope} table.rk-info {{
+    border-collapse: collapse;
+    font-family: monospace;
+    font-size: 0.9em;
+  }}
+  {scope} table.rk-info th {{
+    text-align: left;
+    padding: 2px 8px 2px 0;
+    color: #666;
+    font-weight: normal;
+  }}
+  {scope} table.rk-info td {{
+    padding: 2px 4px;
+  }}
+  {scope} table.rk-info tr:nth-child(even) td {{
+    background: #f7f7f7;
+  }}
+</style>
+<table class="rk-info">
+{rows_html}
+</table>
+</div>
+"""
+
+
+def build_resolver_info(
+    *,
+    domains: tuple[str, ...],
+    max_query_length: int,
+    closed: bool,
+    resolvekit_version: str,
+    packs: Iterable[LoadedDataPack],
+    data_version: str | None,
+    cache_info: Any,
+    modules_catalog: tuple[Any, ...],
+) -> ResolverInfo:
+    """Assemble a ``ResolverInfo`` from plain resolver state data.
+
+    It takes plain values, so tests need no ``Resolver``.
+
+    Args:
+        domains: Sorted tuple of loaded domain pack IDs.
+        max_query_length: Maximum query length before truncation.
+        closed: Whether the resolver has been closed.
+        resolvekit_version: Installed library version string.
+        packs: The loaded packs, overlays included, for ``data_versions``.
+        data_version: Summary CalVer across all loaded modules (or ``None``).
+        cache_info: ``CacheInfo`` snapshot, or ``None`` when cache is off.
+        modules_catalog: Tuple of ``ModuleInfo`` from the manifest, or empty.
+
+    Returns:
+        A fully constructed :class:`ResolverInfo`.
+    """
+    data_versions: dict[str, dict[str, dict[str, str | None]]] = {}
+    for pack in packs:
+        data_versions.setdefault(pack.pack_id, {})[pack.module_id] = {
+            "datapack_id": pack.metadata.datapack_id,
+            "data_version": pack.metadata.data_version,
+            "build_timestamp": pack.metadata.build_timestamp,
+        }
+
+    return ResolverInfo(
+        domains=domains,
+        max_query_length=max_query_length,
+        closed=closed,
+        resolvekit_version=resolvekit_version,
+        data_versions=data_versions,
+        data_version=data_version,
+        cache=cache_info,
+        modules=modules_catalog,
+    )

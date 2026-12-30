@@ -9,7 +9,7 @@ version: 1
 # OECD provider code -> record that is the same donor but came without the code.
 #
 # The code belongs to another record, the entity in oecd_crosswalk.yaml. The record
-# here shares it (see core/linking/record_links.py), so a lookup by code still
+# here shares it (see _core/linking/record_links.py), so a lookup by code still
 # returns the owner.
 provider_codes:
   "918": DAC/EUInstitutions       # a member of the DAC, not the European Union
@@ -33,6 +33,13 @@ agencies:
     former_names:
       - {value: IFU, kind: acronym}
       - {value: Investment Fund for Developing Countries, kind: alias}
+  "GBR:1":
+    # The Department for International Development (DFID) merged with the Foreign
+    # and Commonwealth Office into the Foreign, Commonwealth and Development
+    # Office (FCDO), which launched on 2020-09-02.
+    # https://www.gov.uk/government/publications/fcdo-annual-report-and-accounts-2020-to-2021/fcdo-annual-report-and-accounts-2020-to-2021-sections-11-to-21
+    valid_until: "2020-09-02"
+    succeeded_by: "GBR:17"
   "GBR:2":
     # CDC Group became British International Investment on 2022-04-04.
     # https://www.gov.uk/government/news/truss-revamps-british-development-finance-institution-to-deliver-jobs-and-clean-growth

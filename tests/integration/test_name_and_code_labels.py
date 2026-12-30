@@ -6,16 +6,16 @@ from collections.abc import Callable, Iterator
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     GenerationContext,
     NormalizedText,
     Query,
     ResolutionContext,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.sources import GeoFTSSource
-from resolvekit.shared.sources.fts_base import retrieve_labelled
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.geo.sources import GeoFTSSource
+from resolvekit._shared.sources.fts_base import retrieve_labelled
 
 
 @pytest.fixture(scope="module")

@@ -7,12 +7,12 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from resolvekit.builder.sqlite.context import connect_sqlite, transaction
-from resolvekit.builder.sqlite.specs import insert_prefix
-from resolvekit.core.store.sqlite_helpers import (
+from resolvekit._core.store.sqlite_helpers import (
     ensure_sqlite_schema,
     rebuild_fts,
 )
+from resolvekit.builder.sqlite.context import connect_sqlite, transaction
+from resolvekit.builder.sqlite.specs import insert_prefix
 
 __all__ = [
     "apply_name_rows",

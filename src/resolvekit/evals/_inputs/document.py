@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, TypeAdapter, model_validator
 
-from resolvekit.core.util.saved_format import check_format_version
+from resolvekit._core.util.saved_format import check_format_version
 from resolvekit.evals._execution.custom import EvaluationCase
 from resolvekit.evals._inputs.collections import ParseCase, Span, SuggestCase
 from resolvekit.evals._inputs.resolution import Case, Expectation, Resolved

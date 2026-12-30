@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit._packs.geo.features import GeoFeaturesV1
 from resolvekit.calibration.scoring_model import (
     LogisticScoringModel,
     load_scoring_model,
     save_scoring_model,
 )
 from resolvekit.calibration.vectorize import GEO_FEATURE_NAMES
-from resolvekit.packs.geo.features import GeoFeaturesV1
 
 pytestmark = pytest.mark.calibration
 

@@ -81,10 +81,10 @@ def test_normalize_bundle_to_rows_uses_injected_code_normalizer() -> None:
     """The write-side value_norm must match the query-side code normalizer.
 
     The DataCommons adapter passes OrgNormalizer, which strips DUNS dashes, as
-    ``code_normalize``, so ``entity(duns=...)`` finds a dashed DUNS.
+    ``code_normalize``, so ``from_system="duns"`` finds a dashed DUNS.
     """
-    from resolvekit.core.linking.base_normalizer import BaseNormalizer
-    from resolvekit.packs.org.normalizer import OrgNormalizer
+    from resolvekit._core.linking.base_normalizer import BaseNormalizer
+    from resolvekit._packs.org.normalizer import OrgNormalizer
 
     profile = DataCommonsDomainProfile(
         domain="demo",

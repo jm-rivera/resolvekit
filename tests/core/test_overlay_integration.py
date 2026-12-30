@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.model.entity import CodeRecord, EntityRecord, NameRecord
+from resolvekit._shared import BaseDataPackBuilder
 
 
 def _write_simple_metadata(
@@ -43,9 +43,9 @@ def _write_simple_metadata(
 
 class TestOverlayIntegration:
     def test_full_overlay_workflow(self, tmp_path: Path) -> None:
-        from resolvekit.core.overlay_loader import OverlayLoader
-        from resolvekit.core.store.merging import MergingCompositeStore
-        from resolvekit.packs.geo.normalizer import GeoNormalizer
+        from resolvekit._core.overlay_loader import OverlayLoader
+        from resolvekit._core.store.merging import MergingCompositeStore
+        from resolvekit._packs.geo.normalizer import GeoNormalizer
 
         base_dir = tmp_path / "geo.base"
         base_dir.mkdir()
@@ -180,8 +180,8 @@ class TestOverlayIntegration:
         assert len(merged.names) == 2
 
     def test_version_compatibility_enforced(self, tmp_path: Path) -> None:
-        from resolvekit.core import IncompatibleVersionError
-        from resolvekit.core.overlay_loader import OverlayLoader
+        from resolvekit._core import IncompatibleVersionError
+        from resolvekit._core.overlay_loader import OverlayLoader
 
         base_dir = tmp_path / "geo.base"
         base_dir.mkdir()
@@ -219,8 +219,8 @@ class TestOverlayIntegration:
             loader.load(overlay_dir, base_modules={"geo.base": base_loaded})
 
     def test_multiple_overlays_precedence(self) -> None:
-        from resolvekit.core.store.merging import MergingCompositeStore
-        from resolvekit.packs.geo.normalizer import GeoNormalizer
+        from resolvekit._core.store.merging import MergingCompositeStore
+        from resolvekit._packs.geo.normalizer import GeoNormalizer
 
         class MockStore:
             def __init__(self, entity: EntityRecord) -> None:
@@ -340,10 +340,10 @@ class TestResolverOverlayPrecedence:
         (path / "metadata.json").write_text(json.dumps(metadata))
 
     def test_resolver_from_datapacks_overlay_wins(self, tmp_path: Path) -> None:
-        from resolvekit.core.api.resolver import Resolver
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.core.store.merging import MergingCompositeStore
-        from resolvekit.packs.geo.normalizer import GeoNormalizer
+        from resolvekit._core.api.resolver import Resolver
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._core.store.merging import MergingCompositeStore
+        from resolvekit._packs.geo.normalizer import GeoNormalizer
 
         base_dir = tmp_path / "geo.base"
         self._create_datapack(
@@ -392,8 +392,8 @@ class TestResolverOverlayPrecedence:
         assert resolver.resolve("France").entity_id == "geo/FRA"
 
     def test_resolver_rejects_unsupported_store_type(self, tmp_path: Path) -> None:
-        from resolvekit.core import UnsupportedStoreError
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core import UnsupportedStoreError
+        from resolvekit._core.api.resolver import Resolver
 
         pack_dir = tmp_path / "bad_pack"
         self._create_datapack(

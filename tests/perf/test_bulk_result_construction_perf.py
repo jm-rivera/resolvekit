@@ -10,8 +10,8 @@ import time
 
 import pytest
 
-from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.model.bulk_result import BulkResult
+from resolvekit._core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 
 SIZES = [100, 10_000, 1_000_000]
 WARMUP_RUNS = 3

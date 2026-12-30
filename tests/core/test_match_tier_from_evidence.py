@@ -5,13 +5,11 @@ that every returned evidence record's match_tier matches the expected tier
 for that source.
 """
 
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
-from resolvekit.core.model import (
+from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
     NormalizedText,
     Query,
-    ReasonCode,
     ResolutionContext,
 )
 from tests.conftest import MockEntityStore
@@ -44,7 +42,7 @@ def _make_query(text: str, normalized: str | None = None) -> Query:
 
 class TestGeoExactCodeTier:
     def test_evidence_has_exact_code_tier(self, null_trace):
-        from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
+        from resolvekit._packs.geo.sources.exact_code import GeoExactCodeSource
 
         store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
         source = GeoExactCodeSource()
@@ -61,8 +59,8 @@ class TestGeoExactCodeTier:
 
 class TestGeoFTSTier:
     def test_evidence_has_fts_tier(self, null_trace):
-        from resolvekit.core.model import EntityRecord
-        from resolvekit.packs.geo.sources.fts import GeoFTSSource
+        from resolvekit._core.model import EntityRecord
+        from resolvekit._packs.geo.sources.fts import GeoFTSSource
 
         class FTSMockStore(MockEntityStore):
             def search_fulltext(self, query_norm, fields=None, limit=10):
@@ -82,7 +80,7 @@ class TestGeoFTSTier:
         evidence = source.generate(_ctx(query, FTSMockStore(), null_trace=null_trace))
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.FTS_MATCH)
+        expected_tier = MatchTier.FTS
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"
@@ -91,7 +89,7 @@ class TestGeoFTSTier:
 
 class TestGeoFuzzyTier:
     def test_evidence_has_fuzzy_tier(self, null_trace):
-        from resolvekit.core.model import (
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -99,7 +97,7 @@ class TestGeoFuzzyTier:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         class FuzzyMockStore(MockEntityStore):
             def get_entity(self, entity_id):
@@ -143,7 +141,7 @@ class TestGeoFuzzyTier:
         evidence = source.generate(ctx)
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.FUZZY_MATCH)
+        expected_tier = MatchTier.FUZZY
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"
@@ -152,7 +150,7 @@ class TestGeoFuzzyTier:
 
 class TestOrgAcronymTier:
     def test_evidence_has_acronym_tier(self, null_trace):
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         store = MockEntityStore(names={"eu": ["org/EU"]})
         source = OrgAcronymSource()
@@ -161,7 +159,7 @@ class TestOrgAcronymTier:
         evidence = source.generate(_ctx(query, store, null_trace=null_trace))
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.ACRONYM_MATCH)
+        expected_tier = MatchTier.ACRONYM
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"
@@ -170,8 +168,8 @@ class TestOrgAcronymTier:
 
 class TestOrgFTSTier:
     def test_evidence_has_fts_tier(self, null_trace):
-        from resolvekit.core.model import EntityRecord
-        from resolvekit.packs.org.sources.fts import OrgFTSSource
+        from resolvekit._core.model import EntityRecord
+        from resolvekit._packs.org.sources.fts import OrgFTSSource
 
         class OrgFTSMockStore(MockEntityStore):
             def search_fulltext(self, query_norm, fields=None, limit=10):
@@ -193,7 +191,7 @@ class TestOrgFTSTier:
         )
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.FTS_MATCH)
+        expected_tier = MatchTier.FTS
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"
@@ -210,8 +208,8 @@ class TestGeoSymSpellSyntheticExactNameTier:
         import os
         import tempfile
 
-        from resolvekit.core.model import EntityRecord
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.model import EntityRecord
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")

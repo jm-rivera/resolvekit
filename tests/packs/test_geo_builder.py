@@ -5,13 +5,13 @@ import sqlite3
 
 import pytest
 
-from resolvekit.packs.geo.normalizer import GeoNormalizer
+from resolvekit._packs.geo.normalizer import GeoNormalizer
 from tests.base_link import link_to_base
 
 
 class TestGeoDataPackBuilder:
     def test_builds_metadata(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_metadata(
@@ -31,7 +31,7 @@ class TestGeoDataPackBuilder:
         assert written["datapack_id"] == "geo_test_v1"
 
     def test_creates_sqlite_schema(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -54,7 +54,7 @@ class TestGeoDataPackBuilder:
         conn.close()
 
     def test_creates_indexes(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -72,7 +72,7 @@ class TestGeoDataPackBuilder:
         conn.close()
 
     def test_add_entity(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -97,7 +97,7 @@ class TestGeoDataPackBuilder:
         conn.close()
 
     def test_add_name(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -130,7 +130,7 @@ class TestGeoDataPackBuilder:
         conn.close()
 
     def test_add_code(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -162,7 +162,7 @@ class TestGeoDataPackBuilder:
         conn.close()
 
     def test_finalize_builds_fts(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -198,7 +198,7 @@ class TestGeoDataPackBuilder:
 
 class TestGeoOverlayMetadata:
     def test_builds_overlay_metadata_with_geo_defaults(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_overlay_metadata(
@@ -217,7 +217,7 @@ class TestGeoOverlayMetadata:
         assert metadata["allow_new_entities"] is False
 
     def test_overlay_metadata_writes_to_file(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         builder.build_overlay_metadata(
@@ -237,7 +237,7 @@ class TestGeoOverlayMetadata:
         assert written["base_module_ids"] == ["geo.base"]
 
     def test_overlay_metadata_rejects_empty_base_id(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path)
 
@@ -252,7 +252,7 @@ class TestGeoOverlayMetadata:
 
 class TestGeoLinkAndAdd:
     def _create_base_module(self, base_dir):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir.mkdir(parents=True, exist_ok=True)
         with GeoDataPackBuilder(output_dir=base_dir) as builder:
@@ -285,7 +285,7 @@ class TestGeoLinkAndAdd:
             builder.finalize()
 
     def test_link_and_add_end_to_end(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)

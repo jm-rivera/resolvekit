@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from resolvekit import OutputMissingError, Resolver
-from resolvekit.core.api.output_view import OutputView
-from resolvekit.core.model import ResolutionResult
-from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit._core.api.output_view import OutputView
+from resolvekit._core.model import ResolutionResult
+from resolvekit._core.model.bulk_result import BulkResult
 
 
 @pytest.fixture(scope="module")

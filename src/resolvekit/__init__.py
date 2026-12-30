@@ -30,6 +30,7 @@ With explanation::
 import pkgutil
 from typing import TYPE_CHECKING
 
+from resolvekit._lazy import PUBLIC_MODULES as _PUBLIC_MODULES
 from resolvekit._lazy import lazy_exports as _lazy_exports
 from resolvekit._lazy import load_core as _load_core
 
@@ -48,7 +49,6 @@ from resolvekit._convenience import (
     parse,
     parse_bulk,
     resolve_id,
-    snap,
     suggest,
     to,
     warm,
@@ -64,12 +64,11 @@ from resolvekit._convenience import reset as reset
 # Share the call types with Resolver while retaining the facade's runtime defaults.
 if TYPE_CHECKING:
     from resolvekit import catalogues as catalogues
-    from resolvekit._version import __version__ as __version__
-    from resolvekit.core.api import Resolver, ResolverSpec
-    from resolvekit.core.api.groups import Group, GroupList, Membership
-    from resolvekit.core.byod.result import AugmentResult
-    from resolvekit.core.catalogue import Snapshot
-    from resolvekit.core.errors import (
+    from resolvekit._core.api import Resolver, ResolverSpec
+    from resolvekit._core.api.groups import Group, GroupList, Membership
+    from resolvekit._core.byod.result import AugmentResult
+    from resolvekit._core.catalogue import Snapshot
+    from resolvekit._core.errors import (
         AmbiguousGroupError,
         AmbiguousResolutionError,
         CorrectionsError,
@@ -89,27 +88,30 @@ if TYPE_CHECKING:
         UnknownGroupSourceError,
         UnknownOutputError,
     )
-    from resolvekit.core.errors_base import (
+    from resolvekit._core.errors_base import (
         ExplainNotAvailableError,
         ResolvekitWarning,
         ResolverClosedError,
         ResolverError,
     )
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         BulkResult,
         EntityRecord,
         ResolutionContext,
         ResolutionResult,
         ResolutionStatus,
     )
-    from resolvekit.core.parse import DroppedSpan as DroppedSpan
-    from resolvekit.core.parse import ParsedEntity as ParsedEntity
-    from resolvekit.core.parse import ParseResult as ParseResult
-    from resolvekit.core.util.sentinel import SentinelBlocklist as SentinelBlocklist
+    from resolvekit._core.parse import DroppedSpan as DroppedSpan
+    from resolvekit._core.parse import ParsedEntity as ParsedEntity
+    from resolvekit._core.parse import ParseResult as ParseResult
+    from resolvekit._core.util.sentinel import SentinelBlocklist as SentinelBlocklist
+    from resolvekit._version import __version__ as __version__
 
     resolve = default().resolve
+    snap = default().snap
 else:
     from resolvekit._convenience import resolve as resolve
+    from resolvekit._convenience import snap as snap
 
     # Importing these loads pydantic and most of the package. The first call does
     # that anyway, so a program pays for it only when it resolves something.
@@ -117,12 +119,12 @@ else:
         __name__,
         {
             "resolvekit._version": ["__version__"],
-            "resolvekit.core.api.groups": ["Group", "GroupList", "Membership"],
-            "resolvekit.core.api.resolver": ["Resolver"],
-            "resolvekit.core.api.resolver_spec": ["ResolverSpec"],
-            "resolvekit.core.byod.result": ["AugmentResult"],
-            "resolvekit.core.catalogue.snapshot": ["Snapshot"],
-            "resolvekit.core.errors": [
+            "resolvekit._core.api.groups": ["Group", "GroupList", "Membership"],
+            "resolvekit._core.api.resolver": ["Resolver"],
+            "resolvekit._core.api.resolver_spec": ["ResolverSpec"],
+            "resolvekit._core.byod.result": ["AugmentResult"],
+            "resolvekit._core.catalogue.snapshot": ["Snapshot"],
+            "resolvekit._core.errors": [
                 "AmbiguousGroupError",
                 "AmbiguousResolutionError",
                 "CorrectionsError",
@@ -142,32 +144,36 @@ else:
                 "UnknownGroupSourceError",
                 "UnknownOutputError",
             ],
-            "resolvekit.core.errors_base": [
+            "resolvekit._core.errors_base": [
                 "ExplainNotAvailableError",
                 "ResolverClosedError",
                 "ResolverError",
                 "ResolvekitWarning",
             ],
-            "resolvekit.core.model": [
+            "resolvekit._core.model": [
                 "BulkResult",
                 "EntityRecord",
                 "ResolutionContext",
                 "ResolutionResult",
                 "ResolutionStatus",
             ],
-            "resolvekit.core.parse.result": [
+            "resolvekit._core.parse.result": [
                 "DroppedSpan",
                 "ParseResult",
                 "ParsedEntity",
             ],
-            "resolvekit.core.util.sentinel": ["SentinelBlocklist"],
+            "resolvekit._core.util.sentinel": ["SentinelBlocklist"],
         },
-        submodules=["capabilities", "catalogues", "core", "shared", "specs"],
+        submodules=["capabilities", "catalogues", "specs"],
         before=_load_core,
         removed={
             "Crosswalk": "resolvekit.capabilities.Corrections",
             "CrosswalkError": "resolvekit.CorrectionsError",
             "IGNORE": "resolvekit.capabilities.Reject()",
+            "core": _PUBLIC_MODULES,
+            "extensions": _PUBLIC_MODULES,
+            "packs": _PUBLIC_MODULES,
+            "shared": _PUBLIC_MODULES,
         },
     )
 

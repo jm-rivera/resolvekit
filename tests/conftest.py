@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit._core.datapack import NORMALIZER_VERSION
 
 # These suites require the optional calibration dependencies.
 if any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "sklearn")):
@@ -25,7 +25,7 @@ if any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "skl
         "parse/test_span_metrics.py",
         "release/test_verify_bundled_data_freshness.py",
     ]
-from resolvekit.core.engine import (
+from resolvekit._core.engine import (
     CandidateSource,
     Constraint,
     DecisionPolicy,
@@ -33,16 +33,16 @@ from resolvekit.core.engine import (
     MultiPackRunner,
     Scorer,
 )
-from resolvekit.core.explain import MemoryTraceSink, NullTraceSink, TraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import MemoryTraceSink, NullTraceSink, TraceSink
+from resolvekit._core.model import (
     EntityRecord,
     NormalizedText,
     Query,
     ResolutionContext,
 )
-from resolvekit.core.model.entity import CodeRecord
-from resolvekit.core.registry import RoutingHints
-from resolvekit.core.store import EntityStore
+from resolvekit._core.model.entity import CodeRecord
+from resolvekit._core.registry import RoutingHints
+from resolvekit._core.store import EntityStore
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

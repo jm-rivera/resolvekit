@@ -1,6 +1,8 @@
+from decimal import Decimal
+
 import pytest
 
-from resolvekit.core.api.output_spec import UNSET
+from resolvekit._core.api.output_spec import UNSET
 from resolvekit.evals import Dataset, InvalidInput, NoMatch, Resolved
 
 
@@ -31,7 +33,8 @@ def test_frame_backends_freeze_eager_labels_in_row_order():
         "system": ["reg", None, None],
         "language": ["en", "en", None],
     }
-    pandas_frame = pd.DataFrame(data, index=[10, 10, 4])
+    system = ["reg", Decimal("NaN"), None]
+    pandas_frame = pd.DataFrame(data | {"system": system}, index=[10, 10, 4])
     polars_frame = pl.DataFrame(data)
     pandas_dataset = ingest(pandas_frame)
     polars_dataset = ingest(polars_frame)

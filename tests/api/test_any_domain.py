@@ -85,12 +85,12 @@ def check_answers(resolver: Resolver) -> None:
     snapped = resolver.snap(
         query="Zeldish dolar", candidates=["Novarian crown", "Zeldish dollar"]
     )
-    assert snapped == "currency/ZLD"
+    assert snapped == "Zeldish dollar"
 
     entity = resolver.entity("currency/ZLD", domain="currency")
     assert entity is not None
     assert entity.entity_type == "currency"
-    assert resolver.entity(sign="Zd") == entity
+    assert resolver.entity("Zd", from_system="sign") == entity
 
 
 def test_every_verb_works_under_the_given_name(resolver: Resolver) -> None:
@@ -241,8 +241,8 @@ def check_countries_and_projects(resolver: Resolver) -> None:
     ]
     assert resolver.suggest("Harbour")[0].entity_id == "projects/P1"
     assert resolver.suggest("Keny")[0].entity_id == "country/KEN"
-    assert resolver.snap(query="kenya", candidates=names) == "country/KEN"
-    assert resolver.snap(query="upland schol", candidates=names) == "projects/P2"
+    assert resolver.snap(query="kenya", candidates=names) == "Kenya"
+    assert resolver.snap(query="upland schol", candidates=names) == "Upland school"
 
     types = resolver.available_entity_types()
     assert {"geo.country", "geo.port", "transport", "education"} <= types
@@ -266,7 +266,9 @@ def test_a_failing_table_does_not_stop_a_lookup_in_another_domain(
     table = RecordSource("t", name="n", id="id", domain="projects", cache=False)
     recipe = ResolverSpec(sources=[Modules("geo.countries"), table])
     with Resolver.from_spec(recipe, inputs={"t": [{"n": "Kenya", "id": 1}]}) as both:
-        monkeypatch.setattr(both.store_for_domain("projects"), "_connection", fail)
+        monkeypatch.setattr(
+            both._runner.store_for_domain("projects"), "_connection", fail
+        )
         for options in (
             {"prefer_types": "geo.country"},
             {"context": {"entity_types": ["geo.country"]}},

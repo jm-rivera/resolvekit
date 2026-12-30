@@ -1,6 +1,6 @@
 """Find losses across a pair of unpacked ResolveKit releases, including tier moves.
 
-An ID that is gone needs a row in ``core/linking/data/retired_ids.json``. With
+An ID that is gone needs a row in ``_core/linking/data/retired_ids.json``. With
 ``--bundled-ids`` this is all that the check looks at, in the modules that ship with
 the package, so that it runs without a download of the other modules.
 """
@@ -16,12 +16,12 @@ from collections.abc import Iterator, Mapping
 from contextlib import closing
 from pathlib import Path
 
+from resolvekit._core.linking.retired import RetiredId, retired_ids
+from resolvekit._core.module_registry import load_module_metadata
+from resolvekit._core.remote import cached_module_path
 from resolvekit.builder.datapack_layout import module_pack_dir
 from resolvekit.builder.module_catalog import catalog_entries
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.linking.retired import RetiredId, retired_ids
-from resolvekit.core.module_registry import load_module_metadata
-from resolvekit.core.remote import cached_module_path
 
 
 def _packs(
@@ -248,7 +248,7 @@ def main() -> int:
             build=args.after_build,
             bundled_only=args.bundled_ids,
         )
-        table = args.before.parent / "core" / "linking" / "data" / "retired_ids.json"
+        table = args.before.parent / "_core" / "linking" / "data" / "retired_ids.json"
         for entity_id in lost_rows(table):
             totals["removed_row"] += 1
             print(json.dumps({"issue": "removed_row", "entity_id": entity_id}))

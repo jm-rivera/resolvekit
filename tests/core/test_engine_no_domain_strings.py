@@ -18,7 +18,7 @@ FORBIDDEN_PATTERNS = [
     r"_fuzzy_retrieval",
 ]
 
-ENGINE_DIR = Path(__file__).parents[2] / "src" / "resolvekit" / "core" / "engine"
+ENGINE_DIR = Path(__file__).parents[2] / "src" / "resolvekit" / "_core" / "engine"
 
 CHECKED_FILES = [
     ENGINE_DIR / "runner.py",

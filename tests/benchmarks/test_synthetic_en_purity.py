@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 from benchmarks.build.sources.synthetic import _PrefixFilteredStore
 from benchmarks.core.kernel import Query
-from resolvekit.core.model.entity import EntityRecord, NameRecord
+from resolvekit._core.model.entity import EntityRecord, NameRecord
 
 
 def _make_name(value: str, lang: str | None, kind: str = "alias") -> NameRecord:

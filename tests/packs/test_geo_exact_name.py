@@ -8,9 +8,8 @@ from dataclasses import replace
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.capabilities import ExactMatching
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     EntityRecord,
     GenerationContext,
     MatchTier,
@@ -19,10 +18,11 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
-from resolvekit.packs.geo.sources.folded_name import GeoFoldedNameSource
-from resolvekit.packs.geo.sources.optional_phrase import GeoOptionalPhraseSource
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
+from resolvekit._packs.geo.sources.folded_name import GeoFoldedNameSource
+from resolvekit._packs.geo.sources.optional_phrase import GeoOptionalPhraseSource
+from resolvekit.capabilities import ExactMatching
 
 
 def _make_entity(
@@ -376,7 +376,7 @@ def places() -> Iterator[Resolver]:
 @pytest.fixture
 def listings(places: Resolver, monkeypatch) -> list[frozenset[str] | None]:
     """The type filter of each name listing, for a source with nothing cached."""
-    store = places.store_for("geo")
+    store = places._runner.store_for_domain("geo")
     read = store.iter_names
     calls = []
 
@@ -478,12 +478,12 @@ def test_alias_added_by_augment_is_found_without_accents(places):
 
 
 def test_accents_missing_from_the_stored_name_are_not_ignored(places):
-    ctx = _fold(places.store_for("geo"), "Märken")
+    ctx = _fold(places._runner.store_for_domain("geo"), "Märken")
     assert GeoFoldedNameSource().generate(ctx) == []
 
 
 def test_names_are_listed_once_and_only_when_needed(places, listings):
-    store = places.store_for("geo")
+    store = places._runner.store_for_domain("geo")
     source = GeoFoldedNameSource()
     expired = _fold(store, "Lodz", deadline=0.0)
     for unneeded in (_fold(store, "Łódź"), _fold(store, "Kallby"), expired):
@@ -504,14 +504,16 @@ def test_warm_reads_the_names_before_the_first_query(monkeypatch):
         def iter_names(**_):
             raise AssertionError("the names were read again")
 
-        monkeypatch.setattr(resolver.store_for("geo"), "iter_names", iter_names)
+        monkeypatch.setattr(
+            resolver._runner.store_for_domain("geo"), "iter_names", iter_names
+        )
         assert resolver.resolve_id("Lodz") == "geo/lodz"
         scope = {"entity_types": {"geo.admin1"}}
         assert resolver.resolve_id("Kucove", context=scope) == "geo/kucove"
 
 
 def test_caller_with_a_deadline_does_not_wait_for_another_read(places, monkeypatch):
-    store = places.store_for("geo")
+    store = places._runner.store_for_domain("geo")
     read = store.iter_names
     source = GeoFoldedNameSource()
     reading, resume = threading.Event(), threading.Event()
@@ -535,7 +537,7 @@ def test_caller_with_a_deadline_does_not_wait_for_another_read(places, monkeypat
 
 
 def test_country_scope_does_not_list_cities(places, listings):
-    store = places.store_for("geo")
+    store = places._runner.store_for_domain("geo")
     scope = ResolutionContext(entity_types=frozenset({"geo.admin1"}))
     [hit] = GeoFoldedNameSource().generate(_fold(store, "Kucove", context=scope))
     assert hit.entity_id == "geo/kucove"
@@ -545,7 +547,7 @@ def test_country_scope_does_not_list_cities(places, listings):
 
 
 def test_store_that_cannot_list_names_finds_nothing(places, monkeypatch):
-    store = places.store_for("geo")
+    store = places._runner.store_for_domain("geo")
 
     def iter_names(**_):
         raise NotImplementedError
@@ -803,6 +805,8 @@ def test_country_wins_over_a_city_of_the_same_name():
 def test_scope_can_only_refuse_the_country(republics, text, allowed, expected):
     source = GeoOptionalPhraseSource(GeoFoldedNameSource())
     ctx = _fold(
-        republics.store_for("geo"), text, allowed_entity_ids=frozenset({allowed})
+        republics._runner.store_for_domain("geo"),
+        text,
+        allowed_entity_ids=frozenset({allowed}),
     )
     assert [e.entity_id for e in source.generate(ctx)] == expected

@@ -6,19 +6,19 @@ from contextlib import closing
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core._retrieval_health import NO_FAILURES, retrieval_failures
-from resolvekit.core.engine import suggest_rank
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.engine.suggest_rank import match_text, name_match
-from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.model import MatchClass, ReasonCode
-from resolvekit.core.store import sqlite as sqlite_store
-from resolvekit.core.store.interface import EntityStore
-from resolvekit.core.store.merging import MergingCompositeStore
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
-from resolvekit.packs.org import OrgPack
+from resolvekit._core._retrieval_health import NO_FAILURES, retrieval_failures
+from resolvekit._core.engine import suggest_rank
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.engine.suggest_rank import match_text, name_match
+from resolvekit._core.linking import BaseNormalizer
+from resolvekit._core.model import MatchClass, ReasonCode
+from resolvekit._core.store import sqlite as sqlite_store
+from resolvekit._core.store.interface import EntityStore
+from resolvekit._core.store.merging import MergingCompositeStore
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
+from resolvekit._packs.org import OrgPack
 from resolvekit.specs import Column
 from tests.conftest import single_pack_runner
 
@@ -247,7 +247,7 @@ def test_overlay_narrow_read_agrees_with_merged_records():
             cache=False,
         ) as resolver,
     ):
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert isinstance(store, MergingCompositeStore)
         ids = sorted(store.all_entity_ids())
         assert len(ids) == 3
@@ -273,7 +273,7 @@ def test_one_pass_read_agrees_with_separate_reads(monkeypatch, query, types, joi
         for i in range(40)
     ]
     with _resolver(rows, entity_type=Column("kind"), aliases=["alias"]) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert isinstance(store, SQLiteEntityStore)
         for limit in (1, 5, 12, 100):
             hits = [hit[0] for hit in store._search_suggest_prefix(query, types, limit)]

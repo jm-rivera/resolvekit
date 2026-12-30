@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from importlib.resources import as_file, files
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -17,14 +18,14 @@ from resolvekit import (
     Resolver,
     UnknownCodeSystemError,
 )
-from resolvekit.core.model import (
+from resolvekit._core.model import (
     CandidateSummary,
     MatchTier,
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
 )
-from resolvekit.core.util.sentinel import SentinelBlocklist
+from resolvekit._core.util.sentinel import SentinelBlocklist
 
 
 @pytest.fixture(scope="module")
@@ -188,6 +189,10 @@ def test_explicit_code_collision_honors_scalar_and_bulk_policy(
         ] == expected_ids
         assert "This exact code has no ranked winner." in str(direct.value.hint)
 
+        with pytest.raises(AmbiguousResolutionError) as looked_up:
+            resolver.entity("CF", from_system="sku")
+        assert looked_up.value.candidates == direct.value.candidates
+
         assert resolver.resolve_id("CF", from_system="sku", on_ambiguous="null") is None
         result = resolver.bulk(
             values=["CF", "CF"], from_system="sku", on_ambiguous="null"
@@ -207,14 +212,14 @@ def test_explicit_code_collision_honors_scalar_and_bulk_policy(
                 assert error.candidates == direct.value.candidates
                 assert error.hint == direct.value.hint
 
-        resolve_inner = resolver._resolve_inner
+        resolve_inner = resolver._resolve_flow.resolve_row
 
         def resolve_row(text: str, **options: Any) -> ResolutionResult:
             if text == "backend error":
                 raise RuntimeError("later backend error")
             return resolve_inner(text, **options)
 
-        monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+        monkeypatch.setattr(resolver._resolve_flow, "resolve_row", resolve_row)
         with pytest.raises(RuntimeError, match="later backend error"):
             resolver.bulk(
                 values=["CF", "backend error"],
@@ -254,7 +259,9 @@ def test_ranked_best_preserves_the_bulk_raw_decision(
         match_tier=MatchTier.FTS,
     )
     monkeypatch.setattr(countries, "resolve", lambda *args, **kwargs: decision)
-    monkeypatch.setattr(countries, "_resolve_inner", lambda *args, **kwargs: decision)
+    monkeypatch.setattr(
+        countries._resolve_flow, "resolve_row", lambda *args, **kwargs: decision
+    )
     get_entity = countries._code_lookup.get_entity
     hydration: list[tuple[str | None, str]] = []
 
@@ -353,12 +360,10 @@ def test_diagnostics_respect_the_implicit_sentinel() -> None:
         sentinel_blocklist=SentinelBlocklist(extra={"France"}),
         warm=False,
     ) as resolver:
-        assert resolver.resolve("France").reasons == (ReasonCode.SENTINEL_BLOCKED,)
-        detailed = resolver.resolve_detailed("France").result
-        explained = resolver.resolve_explained("France").result
-        for result in (detailed, explained):
-            assert result.status is ResolutionStatus.NO_MATCH
-            assert result.reasons == (ReasonCode.SENTINEL_BLOCKED,)
+        result = resolver.resolve("France")
+        for shown in (result, result.explain()):
+            assert shown.status is ResolutionStatus.NO_MATCH
+            assert tuple(shown.reasons) == (ReasonCode.SENTINEL_BLOCKED,)
 
 
 def test_polars_keeps_invalid_values_with_their_type(countries: Resolver) -> None:
@@ -383,3 +388,13 @@ def test_nullable_pandas_context_matches_null_context(countries: Resolver) -> No
     )
     assert result.source[0].entity_id == "country/FRA"
     assert result.source[1].status is ResolutionStatus.ERROR
+
+
+@pytest.mark.parametrize("missing", [None, float("nan"), pd.NaT, pd.NA])
+def test_a_missing_value_in_an_array_gives_no_hint(countries, missing):
+    rows = countries.bulk(
+        values=["France", missing],
+        context={"country": np.array([missing, missing], dtype=object)},
+    ).source
+    assert rows[0].entity_id == "country/FRA"
+    assert rows[1].reasons == countries.resolve(missing).reasons

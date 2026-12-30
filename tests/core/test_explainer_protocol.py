@@ -4,7 +4,7 @@ Asserts that a live Resolver structurally satisfies Explainer via
 runtime_checkable isinstance, and that a bare object does not.
 """
 
-from resolvekit.core.explain.protocol import Explainer
+from resolvekit._core.explain.protocol import Explainer
 
 
 class TestExplainerProtocol:
@@ -13,7 +13,7 @@ class TestExplainerProtocol:
     def test_bare_object_does_not_satisfy_explainer(self):
         assert not isinstance(object(), Explainer)
 
-    def test_object_without_resolve_explained_does_not_satisfy(self):
+    def test_object_without_the_methods_does_not_satisfy(self):
         class NotAnExplainer:
             def resolve(self, text: str) -> None: ...
 
@@ -23,7 +23,7 @@ class TestExplainerProtocol:
         """Structural conformance: any object with the right methods qualifies."""
 
         class FakeExplainer:
-            def resolve_explained(self, text: str, **kwargs): ...
+            def _resolve_explained(self, text: str, **kwargs): ...
 
             def _read_entity(self, pack_id, entity_id): ...
 
@@ -33,7 +33,7 @@ class TestExplainerProtocol:
         """Live Resolver satisfies Explainer structurally (no pack load needed)."""
         from unittest.mock import MagicMock
 
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         runner = MagicMock()
         runner.available_packs.return_value = []

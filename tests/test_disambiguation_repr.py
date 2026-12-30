@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.model.result import (
+from resolvekit._core.model.result import (
     CandidateSummary,
     ReasonCode,
     ResolutionResult,
@@ -164,8 +164,8 @@ class TestTwoLevelEnrichmentParentName:
         return rel
 
     def test_two_level_parent_name_is_region_not_country(self) -> None:
-        from resolvekit.core.engine.enrichment import ResultEnricher
-        from resolvekit.core.model.result import CandidateSummary
+        from resolvekit._core.engine.enrichment import ResultEnricher
+        from resolvekit._core.model.result import CandidateSummary
 
         texas = self._make_mock_entity(
             iso2=None,
@@ -203,8 +203,8 @@ class TestTwoLevelEnrichmentParentName:
     def test_subdivision_iso2_is_normalized_to_alpha2(self) -> None:
         # A grandparent iso2 can be a subdivision code such as "US-VT".
         # parent_country must then be "US".
-        from resolvekit.core.engine.enrichment import ResultEnricher
-        from resolvekit.core.model.result import CandidateSummary
+        from resolvekit._core.engine.enrichment import ResultEnricher
+        from resolvekit._core.model.result import CandidateSummary
 
         vermont = self._make_mock_entity(
             iso2=None,

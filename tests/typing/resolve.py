@@ -42,6 +42,24 @@ def check_direct(
     )
 
 
+def check_snap(resolver: Resolver, target: str) -> None:
+    names = ["Tanzania", "Kenya"]
+    assert_type(resolver.snap(query="Kenia", candidates=names), str | None)
+    assert_type(resolver.snap(query="Kenia", candidates=names, to="iso3"), str | None)
+    assert_type(
+        resolver.snap(query="Kenia", candidates=names, to=["iso3", "name"]), str | None
+    )
+    assert_type(
+        resolver.snap(query="Kenia", candidates=names, to=EntityRecord),
+        EntityRecord | None,
+    )
+    assert_type(
+        resolver.snap(query="Kenia", candidates=names, to=target),
+        str | int | float | bool | list[str] | None,
+    )
+    assert_type(rk.snap(query="Kenia", candidates=names), str | None)
+
+
 def check_facade(target: str) -> None:
     assert_type(rk.resolve("USA", to=None), ResolutionResult)
     assert_type(rk.resolve(None, to="iso3"), str | None)

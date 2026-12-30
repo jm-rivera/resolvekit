@@ -7,21 +7,21 @@ from typing import ClassVar
 
 class TestOrgAcronymSource:
     def test_source_properties(self):
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         source = OrgAcronymSource()
         assert source.name == "org_acronym"
 
     def test_finds_eu_acronym(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -60,27 +60,16 @@ class TestOrgAcronymSource:
         assert evidence[0].source_name == "org_acronym"
         assert evidence[0].matched_field == "name.acronym"
 
-    def test_detects_acronym_like_query(self):
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
-
-        source = OrgAcronymSource()
-
-        assert source._is_acronym_like("EU") is True
-        assert source._is_acronym_like("NATO") is True
-        assert source._is_acronym_like("IMF") is True
-        assert source._is_acronym_like("European Union") is False
-        assert source._is_acronym_like("World Bank") is False
-
     def test_all_uppercase_boosts_score(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.acronym import OrgAcronymSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.acronym import OrgAcronymSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -131,24 +120,8 @@ class TestOrgAcronymSource:
         assert evidence_mixed[0].raw_score == 0.95
 
 
-def _resolution_side_predicates():
-    from resolvekit.packs.org.decision import OrgDecisionPolicy
-    from resolvekit.packs.org.feature_extractor import OrgFeatureExtractor
-    from resolvekit.packs.org.sources.acronym import OrgAcronymSource
-
-    return [
-        OrgDecisionPolicy()._is_acronym_like,
-        OrgFeatureExtractor()._is_acronym_like,
-        OrgAcronymSource()._is_acronym_like,
-    ]
-
-
 class TestAcronymPredicateTruthTable:
-    """Truth table of ``_is_acronym_like``.
-
-    The methods on the decision policy, the feature extractor and the acronym
-    source must give the same result on every row.
-    """
+    """Truth table of ``is_acronym_like``."""
 
     # (input, expected, reason)
     _TABLE: ClassVar[list[tuple[str, bool, str]]] = [
@@ -163,16 +136,15 @@ class TestAcronymPredicateTruthTable:
         ("a", False, "len 1 < 2"),
         ("ABCDEFGHIJK", False, "len 11 > 10"),
         ("European Union", False, "upper ratio low + len > 10"),
+        ("World Bank", False, "upper 0.22 < 0.5"),
     ]
 
     def test_loose_truth_table_resolution_side(self) -> None:
-        predicates = _resolution_side_predicates()
+        from resolvekit._packs.org._acronym import is_acronym_like
+
         failures: list[str] = []
         for text, expected, reason in self._TABLE:
-            for i, pred in enumerate(predicates):
-                got = pred(text)
-                if got is not expected:
-                    failures.append(
-                        f"predicate[{i}]({text!r}): expected {expected}, got {got} ({reason})"
-                    )
+            got = is_acronym_like(text)
+            if got is not expected:
+                failures.append(f"{text!r}: expected {expected}, got {got} ({reason})")
         assert not failures, "\n".join(failures)

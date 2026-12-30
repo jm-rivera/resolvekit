@@ -2,7 +2,7 @@
 
 import pytest
 
-from resolvekit.core.engine.name_lookup import without_replaced_names
+from resolvekit._core.engine.name_lookup import without_replaced_names
 from tests.conftest import MockEntityStore
 
 

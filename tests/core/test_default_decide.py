@@ -7,9 +7,9 @@ The evidence has the weakest tier, so the resolved reason is always ``FTS_MATCH`
 
 from __future__ import annotations
 
-from resolvekit.core.engine.decision import TIER_TO_REASON, ThresholdDecisionPolicy
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.engine.decision import TIER_TO_REASON, ThresholdDecisionPolicy
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     MatchTier,

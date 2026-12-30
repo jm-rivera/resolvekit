@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.api.cache import _detach_mutables, _QueryCache
-from resolvekit.core.model import (
+from resolvekit._core.api import Resolver
+from resolvekit._core.api.cache import _detach_mutables, _QueryCache
+from resolvekit._core.model import (
     CandidateSummary,
     ReasonCode,
     ResolutionResult,
@@ -91,7 +91,7 @@ class TestQueryCacheNoLeak:
 class TestResolverEndToEnd:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         yield r

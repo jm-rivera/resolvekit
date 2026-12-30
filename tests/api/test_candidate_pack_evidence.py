@@ -9,9 +9,9 @@ import pytest
 from pydantic.json_schema import GenerateJsonSchema
 
 from resolvekit import Resolver
-from resolvekit.core.engine import MultiPackRunner
-from resolvekit.core.engine.interfaces import PipelineResult
-from resolvekit.core.model import (
+from resolvekit._core.engine import MultiPackRunner
+from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.model import (
     Candidate,
     EntityRecord,
     MatchTier,
@@ -19,8 +19,8 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.org import OrgPack
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.org import OrgPack
 from tests.conftest import MockEntityStore
 
 
@@ -55,13 +55,26 @@ def _paris_runner(
     return _runner(order, stores)
 
 
+def _details(
+    resolver: Resolver,
+    text: str,
+    *,
+    context: ResolutionContext | None = None,
+    domain: str | None = None,
+) -> PipelineResult:
+    """Return the runner's result, which has the evidence of every candidate."""
+    domains = None if domain is None else frozenset({domain})
+    query, scope = resolver._prepare_query(text, context, domains)
+    return resolver._runner.resolve_detailed(query, scope)
+
+
 @pytest.mark.parametrize("order", [("geo", "org"), ("org", "geo")])
 @pytest.mark.parametrize("shared_id", [False, True])
 def test_ambiguous_evidence_follows_summary_order(order, shared_id):
     runner = _paris_runner(order, shared_id)
     context = ResolutionContext(entity_types={"geo.city", "org.agreement"})
     with Resolver(runner=runner, warm=False) as resolver:
-        details = resolver.resolve_detailed("Paris", context=context)
+        details = _details(resolver, "Paris", context=context)
         result = details.result
         summaries = result.candidates
         assert result.status == ResolutionStatus.AMBIGUOUS
@@ -85,8 +98,7 @@ def test_ambiguous_evidence_follows_summary_order(order, shared_id):
                 f"{summary.pack_id}_type_constraint",
             ]
 
-        direct = resolver.resolve_explained("Paris", context=context).scorecard
-        resolver.resolve("Paris", context=context, to=None)
+        direct = resolver.resolve("Paris", context=context, to=None).explain()
         cached = resolver.resolve("Paris", context=context, to=None)
         assert resolver.info.cache.hits == 1
         assert cached.explain() == direct
@@ -128,7 +140,7 @@ def test_exact_code_winner_gets_its_own_evidence(order, shared_id):
     )
     context = ResolutionContext(entity_types={"geo.country", "org.agreement"})
     with Resolver(runner=runner, warm=False) as resolver:
-        details = resolver.resolve_detailed("US", context=context)
+        details = _details(resolver, "US", context=context)
         assert details.result.status == ResolutionStatus.RESOLVED
         assert details.result.match_tier == MatchTier.EXACT_CODE
         assert details.result.reasons == (ReasonCode.EXACT_CODE_MATCH,)
@@ -139,8 +151,7 @@ def test_exact_code_winner_gets_its_own_evidence(order, shared_id):
         assert candidate.sources[0].source_name == "geo_exact_code"
         assert candidate.constraint_outcomes[0].constraint_name == "geo_type_constraint"
 
-        direct = resolver.resolve_explained("US", context=context).scorecard
-        resolver.resolve("US", context=context, to=None)
+        direct = resolver.resolve("US", context=context, to=None).explain()
         cached = resolver.resolve("US", context=context, to=None)
         assert resolver.info.cache.hits == 1
         assert cached.explain() == direct
@@ -175,7 +186,8 @@ def test_group_promotion_uses_final_pack_for_shared_id(
 
     monkeypatch.setattr(runner, "resolve_detailed", detailed)
     with Resolver(runner=runner, warm=False) as resolver:
-        result, scorecard = resolver.resolve_explained("Paris")
+        result = resolver.resolve("Paris", to=None)
+        scorecard = result.explain()
         assert result.pack_id == scorecard.pack_id == "geo"
         assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
         assert scorecard.primary_source == "geo_exact_name"
@@ -188,7 +200,6 @@ def test_group_promotion_uses_final_pack_for_shared_id(
         assert alternative.entity_id == scorecard.winner.entity_id
         assert alternative.sources[0].name == "org_exact_name"
         assert alternative.sources[0].score == 1.0
-        assert resolver.resolve("Paris", to=None).explain() == scorecard
 
 
 class _CandidateJsonSchema(GenerateJsonSchema):
@@ -200,7 +211,7 @@ class _CandidateJsonSchema(GenerateJsonSchema):
 def test_candidate_runtime_attribution_preserves_model_contract():
     runner = _paris_runner(("geo", "org"), shared_id=True)
     with Resolver(runner=runner, warm=False) as resolver:
-        pipeline = resolver.resolve_detailed("Paris")
+        pipeline = _details(resolver, "Paris")
         assert type(pipeline.candidates) is list
         assert pipeline.candidates is not None
         candidate = pipeline.candidates[0]
@@ -277,7 +288,7 @@ def test_search_ignores_policy_replacement_of_visible_summary(monkeypatch):
 
     monkeypatch.setattr(runner, "resolve_detailed", replace_fifth)
     with Resolver(runner=runner, warm=False) as resolver:
-        details = resolver.resolve_detailed("Paris", domain="org")
+        details = _details(resolver, "Paris", domain="org")
         assert details.result.candidates[-1].entity_id == "same/9"
         hits = resolver.diagnostics.search("Paris", domain="org", top_k=6)
         assert [hit.entity_id for hit in hits] == [f"same/{i}" for i in range(6)]
@@ -368,7 +379,7 @@ def test_single_routed_ambiguity_follows_summary_order_with_missing_details(
 
     monkeypatch.setattr(org_runner, "resolve_detailed", detailed)
     with Resolver(runner=runner, warm=False) as resolver:
-        details = resolver.resolve_detailed("Paris", domain="org")
+        details = _details(resolver, "Paris", domain="org")
         assert details.pack_id == "org"
         assert details.result.is_ambiguous
         assert [summary.entity_id for summary in details.result.candidates] == [
@@ -400,7 +411,7 @@ def test_interleaving_recovers_the_pack_of_an_unqualified_summary(monkeypatch):
 
     monkeypatch.setattr(geo_runner, "resolve_detailed", detailed)
     with Resolver(runner=runner, warm=False) as resolver:
-        details = resolver.resolve_detailed("Paris")
+        details = _details(resolver, "Paris")
         assert [summary.pack_id for summary in details.result.candidates] == [
             "org",
             "geo",

@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec
-from resolvekit.core.datapack import DataPackMetadata
+from resolvekit._core.datapack import DataPackMetadata
 from resolvekit.errors import RecordsError, ResolvekitWarning
 from resolvekit.specs import (
     Column,
@@ -171,14 +171,14 @@ def test_runtime_multi_domain_rejects_before_reading_rows(
         pack = custom._selection.bases[0]
         with (
             patch(
-                "resolvekit.core.api.loading.module_catalog.list_available_modules",
+                "resolvekit._core.api.loading.module_catalog.list_available_modules",
                 return_value={
                     "geo.countries": geo_test_datapack,
                     pack.module_id: pack.load_path,
                 },
             ),
             patch(
-                "resolvekit.core.api.loading.pack_loader._create_pack_instances"
+                "resolvekit._core.api.loading.pack_loader._create_pack_instances"
             ) as build,
             pytest.raises(ValueError, match=r"one domain.*'geo', 'custom'"),
         ):
@@ -273,7 +273,7 @@ def test_entity_type_column_and_literal_are_distinct(kind: Column | EntityType) 
     rows = [{"key": "0017", "name": "Lunar Supply", "category": "manufacturer"}]
     expected = "manufacturer" if isinstance(kind, Column) else "category"
     with Resolver.from_spec(spec, inputs={"companies": rows}) as resolver:
-        entity = resolver.store_for_domain("custom").get_entity("company/0017")
+        entity = resolver._runner.store_for_domain("custom").get_entity("company/0017")
         assert entity is not None
         assert entity.entity_type == expected
 
@@ -510,7 +510,7 @@ def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, kind: str):
     )
     with (
         patch(
-            "resolvekit.core.api.loading.module_catalog.list_available_modules",
+            "resolvekit._core.api.loading.module_catalog.list_available_modules",
             return_value={"geo.countries": geo_test_datapack},
         ),
         LocalResolver.from_spec(
@@ -568,3 +568,18 @@ def test_from_records_rejects_a_missing_entity_type_column():
             entity_type=Column("knd"),
             cache=False,
         )
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_blank_entity_type_is_refused_and_a_blank_cell_is_missing(blank):
+    rows = [{"name": "Acme", "kind": "firm"}, {"name": "Copper Finch", "kind": blank}]
+    for data in (rows, []):
+        with pytest.raises(ValueError, match="entity_type must not be blank"):
+            Resolver.from_records(data, name="name", entity_type=blank, cache=False)
+    for kind in (Column, EntityType):
+        with pytest.raises(ValueError, match="string_pattern_mismatch"):
+            RecordSource("firms", name="name", entity_type=kind(blank))
+    with Resolver.from_records(
+        rows, name="name", entity_type=Column("kind"), cache=False
+    ) as resolver:
+        assert resolver.available_entity_types() == {"firm", "custom"}

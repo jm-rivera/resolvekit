@@ -1,7 +1,7 @@
 """Regression tests for name retrieval and the ranked resolution paths."""
 
 from resolvekit import Resolver
-from resolvekit.core.model import MatchClass
+from resolvekit._core.model import MatchClass
 from resolvekit.specs import Column
 
 
@@ -13,7 +13,7 @@ def test_fts_name_search_excludes_identifier_tokens():
         cache=False,
         warm=False,
     ) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert store.search_fulltext("bramble") == []
         assert store.search_prefix("bram", "name") == []
         assert store.search_token_infix("bramble") == []
@@ -130,8 +130,8 @@ def test_scoped_snap_does_not_replace_shared_fuzzy_name_pool():
 
 
 def test_scoped_overlay_prefix_uses_first_visible_type():
-    from resolvekit.core.linking import BaseNormalizer
-    from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+    from resolvekit._core.linking import BaseNormalizer
+    from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
 
     with (
         Resolver.from_records(
@@ -158,7 +158,10 @@ def test_scoped_overlay_prefix_uses_first_visible_type():
         ) as overlay,
     ):
         store = MergingCompositeStore(
-            [base.store_for("custom"), overlay.store_for("custom")],
+            [
+                base._runner.store_for_domain("custom"),
+                overlay._runner.store_for_domain("custom"),
+            ],
             BaseNormalizer(),
             [None, OverlayPolicy(allow_new_entities=False)],
         )
@@ -179,8 +182,8 @@ def test_legacy_and_new_fts_name_scores_are_independent_of_identifier_matches(tm
     import sqlite3
     from contextlib import closing
 
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
-    from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
 
     def scores(*, legacy):
         path = tmp_path / ("legacy.sqlite" if legacy else "new.sqlite")
@@ -232,11 +235,11 @@ def test_leading_name_prefix_enters_pool_before_better_bm25_token_hits():
 
 
 def test_snap_keeps_pack_qualification_from_resolved_labels():
-    from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.core.model import EntityRecord, NameRecord
-    from resolvekit.core.store import EntityStore
-    from resolvekit.packs.geo.pack import GeoPack
-    from resolvekit.packs.org.pack import OrgPack
+    from resolvekit._core.engine.multi_runner import MultiPackRunner
+    from resolvekit._core.model import EntityRecord, NameRecord
+    from resolvekit._core.store import EntityStore
+    from resolvekit._packs.geo.pack import GeoPack
+    from resolvekit._packs.org.pack import OrgPack
 
     class SingleRecordStore(EntityStore):
         def __init__(self, value: str, kind: str) -> None:
@@ -290,11 +293,19 @@ def test_snap_keeps_pack_qualification_from_resolved_labels():
             resolver.snap(query="Example Fund", candidates=["shared/id"], to="name")
             == "Example Fund"
         )
+        # The label names the record of one pack, and the ID those of both.
+        for candidates, expected in (
+            (["Canada", "shared/id", "Example Fund"], "shared/id"),
+            (["Canada", "Example Fund", "shared/id"], "Example Fund"),
+        ):
+            assert (
+                resolver.snap(query="Example Fund", candidates=candidates) == expected
+            )
 
 
 def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():
-    from resolvekit.core.linking import BaseNormalizer
-    from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+    from resolvekit._core.linking import BaseNormalizer
+    from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
 
     with (
         Resolver.from_records(
@@ -316,7 +327,10 @@ def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():
         ) as overlay,
     ):
         store = MergingCompositeStore(
-            [base.store_for("custom"), overlay.store_for("custom")],
+            [
+                base._runner.store_for_domain("custom"),
+                overlay._runner.store_for_domain("custom"),
+            ],
             BaseNormalizer(),
             [None, OverlayPolicy(allow_new_entities=False)],
         )
@@ -334,7 +348,7 @@ def test_complete_interior_word_enters_pool_before_better_bm25_partial_hits():
     with Resolver.from_records(
         rows, name="name", id="id", cache=False, warm=False
     ) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert store._search_suggest_prefix("apple", None, 1)[0][0] == "custom/winner"
 
 

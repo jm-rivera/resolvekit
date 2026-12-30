@@ -9,15 +9,15 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api.loading import _resolve_datapack_path
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.errors import (
+from resolvekit._core.api.loading.module_catalog import _resolve_datapack_path
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.errors import (
     DataModuleNotFoundError,
     MissingModuleDependencyError,
     ModuleConflictError,
     UnknownDomainError,
 )
-from resolvekit.core.module_registry import (
+from resolvekit._core.module_registry import (
     _reset_registrations,
     register_module,
 )
@@ -538,11 +538,11 @@ class TestResolverFromDatapacks:
             entries.append((module_id, path, entry))
             paths.append(path)
         monkeypatch.setattr(
-            "resolvekit.core.module_registry.iter_manifest_entries",
+            "resolvekit._core.module_registry.iter_manifest_entries",
             lambda: iter(entries),
         )
-        monkeypatch.setattr("resolvekit.core.remote.is_cached", lambda _: False)
-        monkeypatch.setattr("resolvekit.core.config.get_offline", lambda: True)
+        monkeypatch.setattr("resolvekit._core.remote.is_cached", lambda _: False)
+        monkeypatch.setattr("resolvekit._core.config.get_offline", lambda: True)
         return paths
 
     def test_explicit_local_pack_keeps_its_distribution(
@@ -556,7 +556,7 @@ class TestResolverFromDatapacks:
             entity_rows=[("country/USA", "geo.country", "United States")],
         )
         monkeypatch.setattr(
-            "resolvekit.core.remote.is_cached",
+            "resolvekit._core.remote.is_cached",
             lambda _: pytest.fail("unexpected cache lookup"),
         )
         with Resolver.from_datapacks(datapack_paths=[local], warm=False) as resolver:
@@ -567,7 +567,7 @@ class TestResolverFromDatapacks:
         self, tmp_path: Path, remote_manifest, symlink: bool
     ):
         from resolvekit import Resolver
-        from resolvekit.core.errors import DataPackNotAvailableError
+        from resolvekit._core.errors import DataPackNotAvailableError
 
         if symlink:
             link = tmp_path / "link"

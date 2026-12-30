@@ -41,13 +41,13 @@ from resolvekit.builder.sqlite import (
 )
 from resolvekit.builder.un_geography import WORLD_COUNTERPART
 from resolvekit.builder.utils import sha256_file, utc_now_iso
-from resolvekit.core.datapack import (
+from resolvekit._core.datapack import (
     ENTITY_SCHEMA_VERSION,
     NORMALIZER_VERSION,
     DataPackMetadata,
 )
-from resolvekit.core.linking.base_normalizer import BaseNormalizer
-from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit._core.linking.base_normalizer import BaseNormalizer
+from resolvekit._core.util.normalization import TextNormalizer
 
 logger = logging.getLogger(__name__)
 

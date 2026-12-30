@@ -12,7 +12,6 @@ check_after: 2027-12-20
 groups:
 - id: groups/OECD
   name: Organisation for Economic Co-operation and Development
-  entities: [undata-geo/G00406000]
   members:
   - {iso3: AUS, from: 1971-06-07}
   - {iso3: AUT, from: 1961-09-29}

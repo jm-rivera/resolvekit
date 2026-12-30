@@ -8,13 +8,13 @@ from __future__ import annotations
 import threading
 from unittest.mock import MagicMock, patch
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import CandidateSource
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.engine.runner import PipelineRunner
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.interfaces import CandidateSource
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.engine.runner import PipelineRunner
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
@@ -81,7 +81,7 @@ def _make_resolver(
     *,
     warm: bool = False,
 ) -> Resolver:
-    from resolvekit.core.util import TextNormalizer
+    from resolvekit._core.util.normalization import TextNormalizer
 
     runner = single_pack_runner(
         store=MockEntityStore(), sources=sources, decision_policy=_DEFAULT_POLICY

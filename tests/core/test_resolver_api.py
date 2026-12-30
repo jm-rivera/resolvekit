@@ -5,16 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION, LoadedDataPack
-from resolvekit.core.engine import CandidateSource, PipelineRunner
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.errors import (
+from resolvekit._core.api import Resolver
+from resolvekit._core.datapack import NORMALIZER_VERSION, LoadedDataPack
+from resolvekit._core.engine import CandidateSource, PipelineRunner
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.errors import (
     AmbiguousResolutionError,
     ResolutionError,
 )
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     CandidateEvidence,
     EntityRecord,
     GenerationContext,
@@ -23,8 +23,8 @@ from resolvekit.core.model import (
     RelationRecord,
     ResolutionStatus,
 )
-from resolvekit.core.util import TextNormalizer
-from resolvekit.packs.geo.constraints import GeoContainmentConstraint
+from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit._packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore, single_pack_runner
 from tests.packs.sources import find_source
 
@@ -193,8 +193,8 @@ def test_blank_query_with_explanation_returns_scorecard():
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
-    explained = resolver.resolve_explained("   ")
-    result, scorecard = explained.result, explained.scorecard
+    result = resolver.resolve("   ")
+    scorecard = result.explain()
 
     assert result.status == ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.INVALID_QUERY,)
@@ -302,7 +302,7 @@ class TestResolverFromDatapacks:
     def test_resolve_with_context(self, geo_test_datapack):
         from datetime import date
 
-        from resolvekit.core.model import ResolutionContext
+        from resolvekit._core.model import ResolutionContext
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
@@ -321,24 +321,18 @@ class TestResolverFromDatapacks:
             "qzwxz-no-match-here",  # no match
         ],
     )
-    def test_resolve_explained_full_verbosity_does_not_crash(
-        self, geo_test_datapack, query
-    ):
-        """resolve_explained(verbosity=FULL) must not crash
+    def test_explain_with_full_verbosity_does_not_crash(self, geo_test_datapack, query):
+        """explain(verbosity=FULL) must not crash
         with PipelineTiming ValidationError when concurrent trace events
         produce slightly out-of-order timestamps."""
-        from resolvekit.core.explain import Verbosity
+        from resolvekit._core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
-        explained = resolver.resolve_explained(query, verbosity=Verbosity.FULL)
-
-        timing = explained.scorecard.timing
+        timing = resolver.resolve(query).explain(verbosity=Verbosity.FULL).timing
         if timing is not None:
             for value in (
                 timing.generation_ms,
-                timing.features_ms,
-                timing.scoring_ms,
                 timing.total_ms,
             ):
                 assert value is None or value >= 0.0
@@ -384,7 +378,7 @@ class TestResolverFromDatapacks:
 
         import pytest
 
-        from resolvekit.core import IncompatibleFeatureSchemaError
+        from resolvekit._core import IncompatibleFeatureSchemaError
 
         metadata_path = geo_test_datapack / "metadata.json"
         original = metadata_path.read_text()
@@ -404,24 +398,20 @@ class TestResolverFromDatapacks:
         )
 
         result = resolver.resolve("US", domain="geo")
-        explained = resolver.resolve_explained("US", domain="geo")
 
         assert result.status == ResolutionStatus.RESOLVED
-        assert explained.result.entity_id == result.entity_id
+        assert result.explain().entity_id == result.entity_id
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
-        from resolvekit.core.explain import Verbosity
+        from resolvekit._core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
             max_query_length=10,
         )
 
-        explained = resolver.resolve_explained(
-            "United States of America is a country",
-            verbosity=Verbosity.MINIMAL,
-        )
-        scorecard = explained.scorecard
+        result = resolver.resolve("United States of America is a country")
+        scorecard = result.explain(verbosity=Verbosity.MINIMAL)
 
         assert len(scorecard.query_text) == 10
         assert scorecard.query_text == "United Sta"
@@ -439,12 +429,12 @@ class TestResolverFromDatapacks:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.core.api.loading import (
-            _build_domain_stores,
-            _create_pack_instances,
+        from resolvekit._core.api.loading.module_catalog import (
             _load_and_separate_datapacks,
         )
-        from resolvekit.core.registry import _ensure_builtin_factories
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instances
+        from resolvekit._core.api.loading.store_builder import _build_domain_stores
+        from resolvekit._core.registry import _ensure_builtin_factories
 
         def _make_datapack(
             base: Path, module_id: str, symspell_terms: list[str], feature_version: str
@@ -632,15 +622,13 @@ class TestResolutionResultRepr:
 class TestScorecardRepr:
     def test_scorecard_repr(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
-        explained = resolver.resolve_explained("US")
-        r = repr(explained.scorecard)
+        r = repr(resolver.resolve("US").explain())
         assert "Scorecard" in r
         assert "resolved" in r
 
     def test_scorecard_repr_html(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
-        explained = resolver.resolve_explained("US")
-        html = explained.scorecard._repr_html_()
+        html = resolver.resolve("US").explain()._repr_html_()
         assert "<table" in html
         assert "resolved" in html
 
@@ -703,7 +691,7 @@ class TestGetEntity:
 class TestCreatePackInstanceCalibratorWiring:
     def _make_loaded(self, tmp_path, module_id: str, artifacts: dict) -> LoadedDataPack:
         """Build a minimal LoadedDataPack with given artifact filenames."""
-        from resolvekit.core.datapack import DataPackMetadata
+        from resolvekit._core.datapack import DataPackMetadata
 
         for filename in artifacts.values():
             (tmp_path / filename).write_text("{}")  # placeholder content
@@ -720,7 +708,7 @@ class TestCreatePackInstanceCalibratorWiring:
         return LoadedDataPack(metadata=metadata, base_path=tmp_path)
 
     def test_calibrator_wired_single_module(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -741,7 +729,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(cal_dir / "cal.json")
 
     def test_calibrator_wired_multi_module_primary_has_it(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -762,7 +750,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir1 / "cal.json")
 
     def test_calibrator_wired_multi_module_non_primary_has_it(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -784,7 +772,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir2 / "cal.json")
 
     def test_no_calibrator_backward_compat(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         call_kwargs: dict = {}
 
@@ -800,7 +788,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert call_kwargs.get("calibrator_path") is None
 
     def test_calibrator_skipped_when_factory_does_not_accept(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -838,7 +826,7 @@ class TestEmptyInputGuard:
         resolver = _make_simple_resolver()
         result = resolver.resolve(None)  # type: ignore[arg-type]
         assert result.status == ResolutionStatus.NO_MATCH
-        assert result.reasons == (ReasonCode.INVALID_INPUT_TYPE,)
+        assert result.reasons == (ReasonCode.INVALID_QUERY,)
 
     def test_resolve_empty_string_returns_no_match(self):
         resolver = _make_simple_resolver()
@@ -852,17 +840,12 @@ class TestEmptyInputGuard:
         assert result.status == ResolutionStatus.NO_MATCH
         assert result.reasons == (ReasonCode.INVALID_QUERY,)
 
-    def test_resolve_explained_none_returns_no_match(self):
+    @pytest.mark.parametrize("value", [None, ""])
+    def test_text_that_cannot_match_is_explained(self, value):
         resolver = _make_simple_resolver()
-        explained = resolver.resolve_explained(None)  # type: ignore[arg-type]
-        assert explained.result.status == ResolutionStatus.NO_MATCH
-        assert explained.result.reasons == (ReasonCode.INVALID_INPUT_TYPE,)
-
-    def test_resolve_explained_empty_returns_no_match(self):
-        resolver = _make_simple_resolver()
-        explained = resolver.resolve_explained("")
-        assert explained.result.status == ResolutionStatus.NO_MATCH
-        assert explained.result.reasons == (ReasonCode.INVALID_QUERY,)
+        card = resolver.resolve(value).explain()
+        assert card.status == ResolutionStatus.NO_MATCH
+        assert tuple(card.reasons) == (ReasonCode.INVALID_QUERY,)
 
     @pytest.mark.parametrize("value", [float("nan"), 840, 3.14])
     def test_resolve_numeric_coerces_to_no_match(self, value):
@@ -894,7 +877,7 @@ class TestResolveIdErrorRaise:
     def test_resolve_id_raises_on_error_status(self):
         from typing import ClassVar
 
-        from resolvekit.core.model import ResolutionResult
+        from resolvekit._core.model import ResolutionResult
 
         class ErrorRunner:
             available_packs: ClassVar[list] = []
@@ -961,7 +944,7 @@ class TestExplainedResolutionRepr:
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
         )
-        explained = resolver.resolve_explained("US")
+        explained = resolver._resolve_explained("US")
         r = repr(explained)
         assert "ExplainedResolution" in r
         assert "resolved" in r
@@ -972,7 +955,7 @@ class TestExplainedResolutionRepr:
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
         )
-        explained = resolver.resolve_explained("xyzzy_no_entity")
+        explained = resolver._resolve_explained("xyzzy_no_entity")
         r = repr(explained)
         assert "ExplainedResolution" in r
         assert "no_match" in r or "(no match)" in r
@@ -997,13 +980,6 @@ class TestTimeoutParam:
         resolver = _make_simple_resolver()
         result = resolver.resolve("US", timeout=5.0)
         assert result.status == ResolutionStatus.RESOLVED
-
-    def test_resolve_explained_rejects_nonpositive_timeout(self):
-        resolver = _make_simple_resolver()
-        with pytest.raises(
-            ValueError, match="timeout must be a positive finite number"
-        ):
-            resolver.resolve_explained("US", timeout=0)
 
 
 def test_a_pipeline_of_one_pack_is_no_backend():

@@ -8,10 +8,10 @@ as normal.
 
 import pytest
 
-from resolvekit.core.explain import MemoryTraceSink
-from resolvekit.core.model import GenerationContext, ResolutionContext
-from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
-from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
+from resolvekit._core.explain import MemoryTraceSink
+from resolvekit._core.model import GenerationContext, ResolutionContext
+from resolvekit._packs.geo.sources.exact_code import GeoExactCodeSource
+from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
 from tests.conftest import MockEntityStore, make_query
 
 
@@ -227,7 +227,7 @@ class TestNonShortInputsUnaffected:
 
 
 def test_local_parent_and_type_allow_short_names_only(null_trace):
-    from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
+    from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
 
     store = MockEntityStore(
         names={"ndu": ["place/1"], "na": ["place/2"]},

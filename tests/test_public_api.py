@@ -17,14 +17,14 @@ import pytest
 
 import resolvekit
 from resolvekit import _convenience
-from resolvekit.core.api import policies
-from resolvekit.core.api import resolver as resolver_module
-from resolvekit.core.api.groups import Group, GroupList
-from resolvekit.core.api.output_view import OutputView
-from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-from resolvekit.core.model import EntityRecord, ResolutionContext
-from resolvekit.core.parse.result import ParseResult
-from resolvekit.core.util.lookup_input import _LookupText
+from resolvekit._core.api import policies
+from resolvekit._core.api import resolver as resolver_module
+from resolvekit._core.api.groups import Group, GroupList
+from resolvekit._core.api.output_view import OutputView
+from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+from resolvekit._core.model import EntityRecord, ResolutionContext
+from resolvekit._core.parse.result import ParseResult
+from resolvekit._core.util.lookup_input import _LookupText
 
 _requires_calibration = pytest.mark.skipif(
     any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas")),
@@ -97,25 +97,74 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     "resolvekit.types": (
         "BulkResult",
         "CacheInfo",
+        "CandidateEvidenceSummary",
+        "CandidateScorecard",
         "CandidateSummary",
+        "CodeRecord",
         "EntityRecord",
+        "EventType",
         "Group",
         "GroupList",
         "InspectMatch",
         "InspectionReport",
         "LoggingTraceSink",
+        "MatchClass",
         "MatchTier",
         "Membership",
         "ModuleInfo",
+        "NameRecord",
+        "NormalizationProfile",
+        "NormalizedText",
+        "OutputView",
+        "PipelineTiming",
         "ReasonCode",
         "RecordProblem",
+        "RelationRecord",
         "ResolutionContext",
         "ResolutionResult",
         "ResolutionStatus",
+        "ResolutionSummary",
         "ResolverInfo",
         "SQLiteTuning",
         "Scorecard",
+        "SuggestionResult",
+        "TextNormalizer",
+        "TraceEvent",
+        "TraceSink",
         "Verbosity",
+    ),
+    "resolvekit.capabilities": (
+        "Candidate",
+        "Capability",
+        "CapabilityProfile",
+        "Catalogue",
+        "Corrections",
+        "DefaultMatching",
+        "DomainProfile",
+        "ExactMatching",
+        "Fail",
+        "Feature",
+        "ForDomain",
+        "FullTextSearch",
+        "FuzzyMatching",
+        "Match",
+        "PreferTypes",
+        "Question",
+        "Reject",
+        "ResolverProfile",
+        "ResolverSettings",
+    ),
+    "resolvekit.catalogues": (
+        "china_statistical_areas_2023",
+        "development_finance",
+    ),
+    "resolvekit.specs": (
+        "Column",
+        "Datapacks",
+        "EntityType",
+        "Modules",
+        "Overlay",
+        "RecordSource",
     ),
     "resolvekit.errors": (
         "AmbiguousGroupError",
@@ -161,59 +210,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownOutputError",
         "UnsupportedStoreError",
     ),
-    "resolvekit.core": (
-        "AmbiguousLinkError",
-        "AmbiguousResolutionError",
-        "Candidate",
-        "CandidateEvidence",
-        "CandidateSummary",
-        "ConstraintOutcome",
-        "DataModuleNotFoundError",
-        "DataPackError",
-        "DataPackLoader",
-        "DataPackMetadata",
-        "DataPackNormalizerVersionError",
-        "DataPackRuntimeVersionError",
-        "DomainPack",
-        "DomainRegistry",
-        "EntityRecord",
-        "EntityStore",
-        "ExplainedResolution",
-        "GenerationContext",
-        "IncompatibleFeatureSchemaError",
-        "IncompatibleVersionError",
-        "InvalidKeyError",
-        "LinkError",
-        "LoadedDataPack",
-        "MatchTier",
-        "MissingModuleDependencyError",
-        "ModuleConflictError",
-        "ModuleRegistryError",
-        "NoModulesInstalledError",
-        "NormalizationProfile",
-        "NormalizedText",
-        "Query",
-        "ReasonCode",
-        "RegistryError",
-        "ResolutionContext",
-        "ResolutionError",
-        "ResolutionResult",
-        "ResolutionStatus",
-        "RetrievalSummary",
-        "SQLiteEntityStore",
-        "ScoreSummary",
-        "Severity",
-        "TextNormalizer",
-        "UnknownDomainError",
-        "UnsupportedStoreError",
-        "default_registry",
-        "get_module_path",
-        "get_pack_factory",
-        "list_available_modules",
-        "register_module",
-        "register_pack_factory",
-        "unregister_module",
-    ),
     "resolvekit.builder": (
         "BuildOptions",
         "BuildOutcome",
@@ -232,22 +228,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "list_releases",
         "presets",
         "resume",
-    ),
-    "resolvekit.extensions": (
-        "CandidateEvidence",
-        "CandidateSource",
-        "Constraint",
-        "ConstraintRole",
-        "EntityRecord",
-        "EntityStore",
-        "FeatureExtractor",
-        "FeatureVector",
-        "FeaturesV1",
-        "GenerationContext",
-        "MatchTier",
-        "Scorer",
-        "SourcePhase",
-        "TraceSink",
     ),
     "resolvekit.builder.pipeline": (
         "ADAPTER_FACTORIES",
@@ -309,25 +289,39 @@ def test_resolvekit_all_excludes_removed_names() -> None:
     assert "default" not in resolvekit.__all__
 
 
-def test_resolvekit_types_all() -> None:
-    assert _all("resolvekit.types") == _EXPECTED["resolvekit.types"]
+@pytest.mark.parametrize("name", ["types", "capabilities", "catalogues", "specs"])
+def test_stable_module_all(name: str) -> None:
+    assert _all(f"resolvekit.{name}") == _EXPECTED[f"resolvekit.{name}"]
+
+
+def test_help_names_no_private_path() -> None:
+    documented = {
+        f"{module}.{name}": getattr(importlib.import_module(module), name)
+        for module in ("resolvekit", *(m for m in _EXPECTED if "builder" not in m))
+        for name in _all(module)
+    }
+    for path, value in list(documented.items()):
+        if isinstance(value, type):
+            documented |= {
+                f"{path}.{name}": member
+                for name, member in vars(value).items()
+                if name == "__init__" or not name.startswith("_")
+            }
+    private = [
+        path
+        for path, value in documented.items()
+        if "resolvekit._" in (inspect.getdoc(value) or "")
+    ]
+    assert documented and not private
 
 
 def test_resolvekit_errors_all() -> None:
     assert _all("resolvekit.errors") == _EXPECTED["resolvekit.errors"]
 
 
-def test_resolvekit_core_all() -> None:
-    assert _all("resolvekit.core") == _EXPECTED["resolvekit.core"]
-
-
 @_requires_calibration
 def test_resolvekit_builder_all() -> None:
     assert _all("resolvekit.builder") == _EXPECTED["resolvekit.builder"]
-
-
-def test_resolvekit_extensions_all() -> None:
-    assert _all("resolvekit.extensions") == _EXPECTED["resolvekit.extensions"]
 
 
 @_requires_calibration
@@ -431,6 +425,7 @@ _ANNOTATION_NAMES = {
     "Resolver": resolvekit.Resolver,
     "_LookupText": _LookupText,
     "TypePreference": TypePreference,
+    "_OutputValue": resolver_module._OutputValue,
     "_ResolveTarget": resolver_module._ResolveTarget,
     "_ResolveValue": resolver_module._ResolveValue,
     "date": date,

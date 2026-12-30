@@ -10,8 +10,9 @@ import re
 
 import pytest
 
-from resolvekit.core.model.bulk_result import BulkResult, ResolutionSummary
-from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
+from resolvekit import Resolver
+from resolvekit._core.model.bulk_result import BulkResult, ResolutionSummary
+from resolvekit._core.model.result import ResolutionResult, ResolutionStatus
 
 
 def _resolved_result(*, query_text: str = "United States") -> ResolutionResult:
@@ -146,6 +147,15 @@ def test_bulk_repr_html_counter_advances() -> None:
     ids2 = _extract_container_ids(html2)
     assert ids1 and ids2
     assert ids1[0] != ids2[0], "Two BulkResult renders must get distinct container IDs"
+
+
+def test_bulk_repr_html_shows_the_name_of_the_match() -> None:
+    with Resolver.auto(domains=["geo"], warm=False) as resolver:
+        typed = resolver.bulk(values=["KEN"])
+        coded = resolver.bulk(values=["KEN"], from_system="iso3")
+        for found in (typed, coded):
+            assert "<td>Kenya</td>" in found._repr_html_()
+    assert "<td>country/KEN</td>" in coded._repr_html_()
 
 
 def test_bulk_result_repr_html_includes_snap_hint_on_no_match() -> None:

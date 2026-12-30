@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.api.bulk.native import _detect_input_kind
-from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.entity import CodeRecord, EntityRecord
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.api.bulk import _bulk_dispatch
+from resolvekit._core.api.bulk.native import _detect_input_kind
+from resolvekit._core.model.bulk_result import BulkResult
+from resolvekit._core.model.entity import CodeRecord, EntityRecord
+from resolvekit._core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver
 
 
@@ -139,7 +139,7 @@ class TestFinding24Pickle:
         assert unpriv["_explainer"] is None
 
     def test_explain_on_unpickled_raises_gracefully(self) -> None:
-        from resolvekit.core.errors_base import ExplainNotAvailableError
+        from resolvekit._core.errors_base import ExplainNotAvailableError
 
         r = _make_resolved(query="France")
         unpickled = pickle.loads(pickle.dumps(r))

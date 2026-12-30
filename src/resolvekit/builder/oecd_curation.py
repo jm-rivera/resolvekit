@@ -12,6 +12,10 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.linking.record_links import (
+    SUCCEEDED_BY,
+    shares_code_relation,
+)
 from resolvekit.builder.oecd_dac import (
     _OECD_CROSSWALK_YAML,
     _load_yaml,
@@ -20,10 +24,6 @@ from resolvekit.builder.oecd_dac import (
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.sqlite.context import connect_sqlite
-from resolvekit.core.linking.record_links import (
-    SUCCEEDED_BY,
-    shares_code_relation,
-)
 
 _CURATION_YAML = Path(__file__).parent / "data" / "oecd_curation.yaml"
 

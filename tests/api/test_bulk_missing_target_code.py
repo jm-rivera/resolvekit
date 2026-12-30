@@ -21,9 +21,9 @@ from functools import partial
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.errors import (
+from resolvekit._core.api.bulk import _bulk_dispatch
+from resolvekit._core.api.output_spec import UNSET
+from resolvekit._core.errors import (
     OutputMissingError,
     UnknownOutputError,
 )

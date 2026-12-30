@@ -10,11 +10,11 @@ from __future__ import annotations
 import importlib.resources
 import json
 
-from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
+from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST
 
 
 def test_common_stopwords_are_denied() -> None:
-    from resolvekit.core.parse.denylist import is_denied
+    from resolvekit._core.parse.denylist import is_denied
 
     assert is_denied("of")
     assert is_denied("the")
@@ -31,7 +31,7 @@ def test_common_stopwords_are_denied() -> None:
 
 
 def test_multilingual_stopwords_are_denied() -> None:
-    from resolvekit.core.parse.denylist import is_denied
+    from resolvekit._core.parse.denylist import is_denied
 
     assert is_denied("et")  # French/Latin "and"
     assert is_denied("y")  # Spanish "and"
@@ -48,7 +48,7 @@ def test_common_noun_place_alias_homographs_are_denied() -> None:
     (country/ISL) at high score.  The bare noun must be denied so sentences
     like "a small island off Norway" do not produce a country/ISL entity.
     """
-    from resolvekit.core.parse.denylist import is_denied
+    from resolvekit._core.parse.denylist import is_denied
 
     assert is_denied("island")
     assert is_denied("islands")
@@ -63,7 +63,7 @@ def test_common_noun_place_alias_homographs_are_denied() -> None:
 
 
 def test_entity_names_are_not_denied() -> None:
-    from resolvekit.core.parse.denylist import is_denied
+    from resolvekit._core.parse.denylist import is_denied
 
     assert not is_denied("chad")
     assert not is_denied("kenya")
@@ -77,7 +77,7 @@ def test_iso_codes_are_not_denied() -> None:
     Matching is casefolded, so a term equal to a casefolded ISO code would also
     block the all-caps code.
     """
-    from resolvekit.core.parse.denylist import is_denied
+    from resolvekit._core.parse.denylist import is_denied
 
     assert not is_denied("and"), (
         "'and' must not be denied: its casefolded form matches the ISO alpha-3 "
@@ -90,7 +90,7 @@ def test_iso_codes_are_not_denied() -> None:
 
 
 def test_casefold_normalization() -> None:
-    from resolvekit.core.parse.denylist import is_denied
+    from resolvekit._core.parse.denylist import is_denied
 
     assert is_denied("The")
     assert is_denied("THE")
@@ -102,7 +102,7 @@ def test_casefold_normalization() -> None:
 
 def test_deny_set_module_constant_is_frozenset() -> None:
     """_DENY_SET is a frozenset of casefolded strings loaded at import."""
-    from resolvekit.core.parse.denylist import _DENY_SET
+    from resolvekit._core.parse.denylist import _DENY_SET
 
     assert isinstance(_DENY_SET, frozenset)
     assert len(_DENY_SET) > 0
@@ -133,9 +133,10 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
     'LA' and 'IN' are wanted codes, while 'la' and 'in' are deny-listed. Only the
     gate in link_span is case-aware. is_denied() ignores case.
     """
-    from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.denylist import is_denied
-    from resolvekit.core.parse.result import DroppedSpan
+    from resolvekit._core.parse.automaton import _RawHit
+    from resolvekit._core.parse.denylist import is_denied
+    from resolvekit._core.parse.result import DroppedSpan
+    from resolvekit._packs.geo import GeoPack
     from tests.parse.linking import link_span
 
     assert is_denied("la")
@@ -151,7 +152,7 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
         _sentinel_blocklist = DEFAULT_BLOCKLIST
 
         def _resolve_one(self, text, *, context=None):
-            from resolvekit.core.model.result import (
+            from resolvekit._core.model.result import (
                 ResolutionResult,
                 ResolutionStatus,
             )
@@ -164,19 +165,8 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
                 query_text=text,
             )
 
-        @property
-        def pack_normalizers(self):
-            return {}
-
-        @property
-        def available_packs(self):
-            return frozenset({"geo"})
-
-        def store_for(self, pack_id):
-            raise ValueError(pack_id)
-
-        def data_version_summary(self):
-            return ""
+        def _parse_policy_for(self, pack_id):
+            return GeoPack.parse_policy
 
     stub = _StubBackend()
 
@@ -254,47 +244,9 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
     The hit goes straight into link_span, so the test does not depend on the
     automaton detecting "of".
     """
-    from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.result import DroppedSpan
+    from resolvekit._core.parse.automaton import _RawHit
+    from resolvekit._core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
-
-    class _Adapter:
-        _sentinel_blocklist = DEFAULT_BLOCKLIST
-
-        def __init__(self, resolver) -> None:
-            self._resolver = resolver
-
-        def _resolve_one(self, text, *, context=None):
-            import weakref
-
-            from resolvekit.core.explain.protocol import Explainer
-
-            resolver_as_explainer: Explainer = self._resolver  # type: ignore[assignment]
-            ref = weakref.ref(resolver_as_explainer)
-            return self._resolver._resolve_inner(
-                text,
-                normalized_domain=None,
-                context=context,
-                include_entity=False,
-                timeout=None,
-                _self_ref=ref,
-            )
-
-        @property
-        def pack_normalizers(self):
-            return self._resolver._pack_normalizers
-
-        @property
-        def available_packs(self):
-            return self._resolver._runner.available_packs
-
-        def store_for(self, pack_id):
-            return self._resolver.store_for_domain(pack_id)
-
-        def data_version_summary(self):
-            return self._resolver._summary_data_version() or ""
-
-    adapter = _Adapter(parse_geo_resolver)
 
     hit = _RawHit(
         start=10,
@@ -306,7 +258,7 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
 
     outcome = link_span(
         hit,
-        backend=adapter,
+        backend=parse_geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -323,47 +275,9 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
 
 
 def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
-    from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.result import DroppedSpan
+    from resolvekit._core.parse.automaton import _RawHit
+    from resolvekit._core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
-
-    class _Adapter:
-        _sentinel_blocklist = DEFAULT_BLOCKLIST
-
-        def __init__(self, resolver) -> None:
-            self._resolver = resolver
-
-        def _resolve_one(self, text, *, context=None):
-            import weakref
-
-            from resolvekit.core.explain.protocol import Explainer
-
-            resolver_as_explainer: Explainer = self._resolver  # type: ignore[assignment]
-            ref = weakref.ref(resolver_as_explainer)
-            return self._resolver._resolve_inner(
-                text,
-                normalized_domain=None,
-                context=context,
-                include_entity=False,
-                timeout=None,
-                _self_ref=ref,
-            )
-
-        @property
-        def pack_normalizers(self):
-            return self._resolver._pack_normalizers
-
-        @property
-        def available_packs(self):
-            return self._resolver._runner.available_packs
-
-        def store_for(self, pack_id):
-            return self._resolver.store_for_domain(pack_id)
-
-        def data_version_summary(self):
-            return self._resolver._summary_data_version() or ""
-
-    adapter = _Adapter(parse_geo_resolver)
 
     hit = _RawHit(
         start=0,
@@ -375,7 +289,7 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
 
     outcome = link_span(
         hit,
-        backend=adapter,
+        backend=parse_geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -387,47 +301,9 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
 
 
 def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
-    from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.result import DroppedSpan
+    from resolvekit._core.parse.automaton import _RawHit
+    from resolvekit._core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
-
-    class _Adapter:
-        _sentinel_blocklist = DEFAULT_BLOCKLIST
-
-        def __init__(self, resolver) -> None:
-            self._resolver = resolver
-
-        def _resolve_one(self, text, *, context=None):
-            import weakref
-
-            from resolvekit.core.explain.protocol import Explainer
-
-            resolver_as_explainer: Explainer = self._resolver  # type: ignore[assignment]
-            ref = weakref.ref(resolver_as_explainer)
-            return self._resolver._resolve_inner(
-                text,
-                normalized_domain=None,
-                context=context,
-                include_entity=False,
-                timeout=None,
-                _self_ref=ref,
-            )
-
-        @property
-        def pack_normalizers(self):
-            return self._resolver._pack_normalizers
-
-        @property
-        def available_packs(self):
-            return self._resolver._runner.available_packs
-
-        def store_for(self, pack_id):
-            return self._resolver.store_for_domain(pack_id)
-
-        def data_version_summary(self):
-            return self._resolver._summary_data_version() or ""
-
-    adapter = _Adapter(parse_geo_resolver)
 
     for surface, entity_ids in [
         ("Kenya", ["country/KEN"]),
@@ -442,7 +318,7 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
         )
         outcome = link_span(
             hit,
-            backend=adapter,
+            backend=parse_geo_resolver,
             base_context=None,
             min_score=None,
             ctx_cache={},

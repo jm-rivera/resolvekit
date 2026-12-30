@@ -16,7 +16,7 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import _convenience
-from resolvekit.core.config import _reset_config
+from resolvekit._core.config import _reset_config
 from resolvekit.errors import ResolverClosedError
 
 

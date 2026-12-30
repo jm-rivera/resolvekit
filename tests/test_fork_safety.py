@@ -12,7 +12,7 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit._core.datapack import NORMALIZER_VERSION
 
 # The fixture records each connection of the parent that a child closes.
 from tests.core.test_fork_pools import (
@@ -109,7 +109,7 @@ def test_child_forked_while_accented_names_are_read(monkeypatch) -> None:
         cache=False,
         warm=False,
     ) as resolver:
-        store = resolver.store_for("geo")
+        store = resolver._runner.store_for_domain("geo")
         read = store.iter_names
         reading, forked = threading.Event(), threading.Event()
 

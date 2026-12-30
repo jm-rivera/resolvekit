@@ -6,14 +6,14 @@ from contextlib import closing
 
 import pytest
 
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.packs.geo.normalizer import GeoNormalizer
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._packs.geo.normalizer import GeoNormalizer
 from tests.base_link import link_to_base
 
 
 class TestBaseDataPackBuilderInit:
     def test_init_creates_output_directory(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         output_dir = tmp_path / "new_dir"
         BaseDataPackBuilder(output_dir=output_dir)
@@ -23,7 +23,7 @@ class TestBaseDataPackBuilderInit:
 
 class TestCreateDatabase:
     def test_create_database_returns_path(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -33,7 +33,7 @@ class TestCreateDatabase:
         assert db_path.name == "test.db"
 
     def test_create_database_creates_tables(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -54,7 +54,7 @@ class TestCreateDatabase:
         conn.close()
 
     def test_create_database_creates_indexes(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -74,7 +74,7 @@ class TestCreateDatabase:
 
 class TestAddEntity:
     def test_add_entity_without_database_raises(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
 
@@ -87,7 +87,7 @@ class TestAddEntity:
             )
 
     def test_add_entity_inserts_row(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -114,7 +114,7 @@ class TestAddEntity:
         conn.close()
 
     def test_add_entity_with_attrs(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -142,7 +142,7 @@ class TestAddEntity:
 
 class TestAddName:
     def test_add_name_without_database_raises(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
 
@@ -156,7 +156,7 @@ class TestAddName:
 
     def test_add_name_rejects_missing_entity(self, tmp_path):
         """The foreign key rejects a name for a missing entity."""
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         builder.create_database("test.db")
@@ -171,7 +171,7 @@ class TestAddName:
         builder.close()
 
     def test_add_name_inserts_row(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -208,7 +208,7 @@ class TestAddName:
 
 class TestAddCode:
     def test_add_code_without_database_raises(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
 
@@ -221,7 +221,7 @@ class TestAddCode:
             )
 
     def test_add_code_inserts_row(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -254,7 +254,7 @@ class TestAddCode:
         conn.close()
 
     def test_add_code_replaces_duplicate(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -295,7 +295,7 @@ class TestAddCode:
 
 class TestAddRelation:
     def test_add_relation_without_database_raises(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
 
@@ -307,7 +307,7 @@ class TestAddRelation:
             )
 
     def test_add_relation_inserts_row(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -347,7 +347,7 @@ class TestAddRelation:
 
 class TestFinalize:
     def test_finalize_without_database_raises(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
 
@@ -355,7 +355,7 @@ class TestFinalize:
             builder.finalize()
 
     def test_finalize_rebuilds_fts(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -390,7 +390,7 @@ class TestFinalize:
 
     def test_add_entity_inserts_canonical_name_into_names_table(self, tmp_path):
         """Canonical names are searchable without an add_name call."""
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
@@ -428,7 +428,7 @@ class TestFinalize:
 
 class TestBuildMetadata:
     def test_build_metadata_returns_dict(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_metadata(
@@ -444,7 +444,7 @@ class TestBuildMetadata:
         assert metadata["pack_type"] == "base"
 
     def test_build_metadata_writes_file(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         builder.build_metadata(
@@ -465,7 +465,7 @@ class TestBuildMetadata:
 
 class TestBuildOverlayMetadata:
     def test_build_overlay_metadata_returns_dict(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_overlay_metadata(
@@ -486,7 +486,7 @@ class TestBuildOverlayMetadata:
         assert metadata["source_datasets"] == ["custom_data"]
 
     def test_build_overlay_metadata_writes_file(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         builder.build_overlay_metadata(
@@ -508,7 +508,7 @@ class TestBuildOverlayMetadata:
         assert written["link_keys"] == ["iso3"]
 
     def test_build_overlay_metadata_rejects_empty_base_id(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
 
@@ -522,7 +522,7 @@ class TestBuildOverlayMetadata:
             )
 
     def test_build_overlay_metadata_allow_new_entities(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_overlay_metadata(
@@ -537,7 +537,7 @@ class TestBuildOverlayMetadata:
         assert metadata["allow_new_entities"] is True
 
     def test_build_overlay_metadata_multiple_link_keys(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_overlay_metadata(
@@ -553,7 +553,7 @@ class TestBuildOverlayMetadata:
 
 class TestLinkAndAdd:
     def _create_base_module(self, base_dir):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         base_dir.mkdir(parents=True, exist_ok=True)
         with BaseDataPackBuilder(output_dir=base_dir) as builder:
@@ -592,7 +592,7 @@ class TestLinkAndAdd:
             builder.finalize()
 
     def test_link_and_add_without_base_modules_raises(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         builder = GeoDataPackBuilder(output_dir=tmp_path / "overlay")
         builder.create_database()
@@ -603,7 +603,7 @@ class TestLinkAndAdd:
         builder.close()
 
     def test_link_and_add_resolves_entity(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)
@@ -637,7 +637,7 @@ class TestLinkAndAdd:
         assert json.loads(row[2])["gdp_usd"] == 2700000000000
 
     def test_link_and_add_not_found(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)
@@ -665,7 +665,7 @@ class TestLinkAndAdd:
         assert rows[0] == 0
 
     def test_link_and_add_with_additional_names(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)
@@ -706,7 +706,7 @@ class TestLinkAndAdd:
 
     def test_link_and_add_normalizes_codes(self, tmp_path):
         """ISO codes are casefolded by the normalizer at build time."""
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)
@@ -726,7 +726,7 @@ class TestLinkAndAdd:
         assert result.entity_id == "geo/FRA"
 
     def test_link_and_add_writes_codes_to_overlay(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+        from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)
@@ -755,7 +755,7 @@ class TestLinkAndAdd:
 
 class TestBatchTransactions:
     def test_context_manager_commits_on_exit(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         db_path = tmp_path / "entities.sqlite"
 
@@ -777,7 +777,7 @@ class TestBatchTransactions:
         assert row is not None
 
     def test_explicit_commit_persists_data(self, tmp_path):
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database()
@@ -803,7 +803,7 @@ class TestBatchTransactions:
         """Bulk inserts share one commit and finish quickly."""
         import time
 
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path)
         builder.create_database()
@@ -829,7 +829,7 @@ def _make_base_module(base_dir):
     import json
     import sqlite3
 
-    from resolvekit.shared.build.schema import SCHEMA_SQL
+    from resolvekit._shared.build.schema import SCHEMA_SQL
 
     base_dir.mkdir(parents=True, exist_ok=True)
     db_path = base_dir / "entities.sqlite"
@@ -889,7 +889,7 @@ class _MinimalNormalizer:
 class TestLinkAndAddMintOnMiss:
     def test_pure_mint_no_base_does_not_raise(self, tmp_path):
         """on_miss='mint' + empty link_keys mints without base modules."""
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         builder = BaseDataPackBuilder(output_dir=tmp_path / "pack")
         builder.create_database()
@@ -912,7 +912,7 @@ class TestLinkAndAddMintOnMiss:
     def test_pure_mint_writes_entity_to_db(self, tmp_path):
         import sqlite3
 
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
@@ -949,7 +949,7 @@ class TestLinkAndAddMintOnMiss:
     def test_pure_mint_with_names_writes_names(self, tmp_path):
         import sqlite3
 
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
@@ -978,7 +978,7 @@ class TestLinkAndAddMintOnMiss:
         conn.close()
 
     def test_on_miss_error_raises_value_error(self, tmp_path):
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         base_dir = tmp_path / "base"
         _make_base_module(base_dir)
@@ -1006,7 +1006,7 @@ class TestLinkAndAddMintOnMiss:
 
     def test_on_miss_skip_returns_failure_result(self, tmp_path):
         """on_miss='skip' (default) returns the failure LinkResult unchanged."""
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         base_dir = tmp_path / "base"
         _make_base_module(base_dir)
@@ -1035,7 +1035,7 @@ class TestLinkAndAddMintOnMiss:
     def test_on_miss_skip_does_not_write_entity(self, tmp_path):
         import sqlite3
 
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         base_dir = tmp_path / "base"
         _make_base_module(base_dir)
@@ -1064,7 +1064,7 @@ class TestLinkAndAddMintOnMiss:
         assert count == 0
 
     def test_null_base_with_nonempty_link_keys_raises(self, tmp_path):
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         pack_dir = tmp_path / "pack"
         builder = BaseDataPackBuilder(output_dir=pack_dir)
@@ -1086,7 +1086,7 @@ class TestLinkAndAddMintOnMiss:
     def test_on_miss_mint_with_base_creates_minted_entity(self, tmp_path):
         import sqlite3
 
-        from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+        from resolvekit._shared.build.base_builder import BaseDataPackBuilder
 
         base_dir = tmp_path / "base"
         _make_base_module(base_dir)
@@ -1125,8 +1125,8 @@ class TestLinkAndAddMintOnMiss:
 
 
 def test_link_and_add_preserves_verified_caller_policy(tmp_path):
-    from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-    from resolvekit.packs.geo.normalizer import GeoNormalizer
+    from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
+    from resolvekit._packs.geo.normalizer import GeoNormalizer
 
     base_dir = tmp_path / "base"
     _make_base_module(base_dir)
@@ -1187,8 +1187,8 @@ def test_link_and_add_preserves_verified_caller_policy(tmp_path):
 
 
 def test_byod_mode_is_fixed_for_the_build(tmp_path):
-    from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-    from resolvekit.packs.geo.normalizer import GeoNormalizer
+    from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
+    from resolvekit._packs.geo.normalizer import GeoNormalizer
 
     with GeoDataPackBuilder(output_dir=tmp_path) as builder:
         builder.configure_byod("verified", normalizer=GeoNormalizer())

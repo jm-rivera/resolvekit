@@ -36,8 +36,8 @@ resolvekit ships with two classes of modules:
 The wheel also includes an opt-in catalogue. Open it with
 `resolvekit.catalogues.development_finance()`. It builds a separate local index
 on first use. Pass `cache=False` to avoid reusing a cached index.
-Use `entity(dac="915")` for a DAC code or `entity(dcid="AsianDevelopmentBank")`
-for a DFO identifier. Both return the same organization. UN organization
+Use `entity("915", from_system="dac")` for a DAC code or
+`entity("AsianDevelopmentBank", from_system="dcid")` for a DFO identifier. Both return the same organization. UN organization
 identifiers use the separate `undata:org` code system.
 
 ## Check what's installed

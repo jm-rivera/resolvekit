@@ -10,7 +10,7 @@ import pytest
 
 import resolvekit
 from resolvekit._convenience import reset
-from resolvekit.core.model import ResolutionResult
+from resolvekit._core.model import ResolutionResult
 
 
 def _get_convenience_default() -> object:
@@ -25,13 +25,13 @@ class TestSingletonInvalidation:
         reset()
 
     def teardown_method(self) -> None:
-        from resolvekit.core.config import _reset_config
+        from resolvekit._core.config import _reset_config
 
         _reset_config()
         reset()
 
     def test_default_returns_resolver(self) -> None:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = resolvekit.default()
         assert isinstance(r, Resolver)
@@ -83,7 +83,7 @@ class TestSingletonInvalidation:
         resolvekit.configure(cache_dir=tmp_path)
         assert _get_convenience_default() is None
         r2 = resolvekit.default()
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         assert isinstance(r2, Resolver)
         assert r1 is not r2

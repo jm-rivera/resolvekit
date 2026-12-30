@@ -5,10 +5,9 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine import CandidateSource, Constraint
-from resolvekit.core.engine._stages import retrieval_scope
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.model import (
+from resolvekit._core.engine import CandidateSource, Constraint
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.model import (
     CandidateEvidence,
     CandidateSummary,
     EntityRecord,
@@ -20,12 +19,12 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
-from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
-from resolvekit.packs.org import OrgPack
+from resolvekit._core.store import EntityStore
+from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
+from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
+from resolvekit._packs.org import OrgPack
 from resolvekit.specs import Column
 from tests.conftest import single_pack_runner
 
@@ -285,10 +284,10 @@ def test_explained_uses_actual_pack_query_and_custom_transform(geo_test_datapack
     with Resolver.from_datapacks(
         datapack_paths=[geo_test_datapack], normalizer=AliasNormalizer(), warm=False
     ) as resolver:
-        explained = resolver.resolve_explained("private-name")
-        assert explained.result.entity_id == "country/USA"
-        assert explained.scorecard.query_text == "private-name"
-        assert explained.scorecard.normalized_text == "united states"
+        card = resolver.resolve("private-name").explain()
+        assert card.entity_id == "country/USA"
+        assert card.query_text == "private-name"
+        assert card.normalized_text == "united states"
         assert resolver.resolve_id("us", from_system="iso2") == "country/USA"
 
 
@@ -296,17 +295,17 @@ def test_scorecard_reports_pack_normalization_and_skips_empty_forms(geo_test_dat
     with Resolver.from_datapacks(
         datapack_paths=[geo_test_datapack], warm=False
     ) as resolver:
-        explained = resolver.resolve_explained("**United States**")
-        assert explained.result.entity_id == "country/USA"
-        assert explained.scorecard.normalized_text == "united states"
+        card = resolver.resolve("**United States**").explain()
+        assert card.entity_id == "country/USA"
+        assert card.normalized_text == "united states"
 
-        resolver.pack_normalizers["geo"] = TextNormalizer(
+        resolver._pack_normalizers["geo"] = TextNormalizer(
             NormalizationProfile(strip_punctuation=True)
         )
-        no_match = resolver.resolve_explained(".")
-        assert no_match.result.status == ResolutionStatus.NO_MATCH
-        assert no_match.result.reasons == (ReasonCode.NO_CANDIDATES,)
-        assert not no_match.scorecard.normalized_text
+        no_match = resolver.resolve(".").explain()
+        assert no_match.status == ResolutionStatus.NO_MATCH
+        assert tuple(no_match.reasons) == (ReasonCode.NO_CANDIDATES,)
+        assert not no_match.normalized_text
 
 
 def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
@@ -369,7 +368,7 @@ def test_built_in_constraints_let_sources_stop_early(pack):
     undeclared = [
         constraint.name
         for constraint in pack.constraints
-        if retrieval_scope(constraint, ResolutionContext()) is None
+        if constraint.retrieval_scope(ResolutionContext()) is None
     ]
     assert undeclared == []
 

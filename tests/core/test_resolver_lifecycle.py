@@ -2,11 +2,11 @@
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import ResolutionStatus
-from resolvekit.core.util import TextNormalizer
+from resolvekit._core.api import Resolver
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import ResolutionStatus
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.errors import ResolverClosedError
 from tests.conftest import MockEntityStore, single_pack_runner
 
@@ -38,12 +38,13 @@ class TestResolverClose:
         with pytest.raises(ResolverClosedError):
             resolver.resolve("US")
 
-    def test_resolve_explained_after_close_raises(self):
+    def test_explain_after_close_raises(self):
         resolver = _make_resolver()
+        result = resolver.resolve("US")
         resolver.close()
 
         with pytest.raises(ResolverClosedError):
-            resolver.resolve_explained("US")
+            result.explain()
 
     def test_context_manager_closes(self):
         with _make_resolver() as resolver:

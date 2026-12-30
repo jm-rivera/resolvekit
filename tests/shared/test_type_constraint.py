@@ -1,7 +1,7 @@
 """Tests for TypeConstraint compatibility-map expansion."""
 
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     EntityRecord,
@@ -12,8 +12,8 @@ from resolvekit.core.model import (
     RetrievalSummary,
     ScoreSummary,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.shared.constraints.type_constraint import TypeConstraint
+from resolvekit._core.store import EntityStore
+from resolvekit._shared.constraints.type_constraint import TypeConstraint
 
 
 def _make_store(entity_id: str, entity_type: str) -> EntityStore:
@@ -279,7 +279,7 @@ class TestTypeConstraintCompatibility:
 
 class TestGeoTypeConstraint:
     def test_geo_city_passes_admin1(self):
-        from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
+        from resolvekit._packs.geo.constraints.type_constraint import GeoTypeConstraint
 
         constraint = GeoTypeConstraint()
         candidate = _make_candidate("admin/Tokyo")
@@ -294,7 +294,7 @@ class TestGeoTypeConstraint:
         assert len(result) == 1
 
     def test_geo_country_does_not_pass_admin1(self):
-        from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
+        from resolvekit._packs.geo.constraints.type_constraint import GeoTypeConstraint
 
         constraint = GeoTypeConstraint()
         candidate = _make_candidate("admin/GeorgiaUS")
@@ -309,7 +309,7 @@ class TestGeoTypeConstraint:
         assert len(result) == 0
 
     def test_geo_continental_union_passes_organization(self):
-        from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
+        from resolvekit._packs.geo.constraints.type_constraint import GeoTypeConstraint
 
         constraint = GeoTypeConstraint()
         candidate = _make_candidate("org/AfricanUnion")
@@ -324,6 +324,6 @@ class TestGeoTypeConstraint:
         assert len(result) == 1
 
     def test_name_is_unchanged(self):
-        from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
+        from resolvekit._packs.geo.constraints.type_constraint import GeoTypeConstraint
 
         assert GeoTypeConstraint().name == "geo_type_constraint"

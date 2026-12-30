@@ -16,7 +16,22 @@ import numpy as np
 import pytest
 
 import resolvekit as rk
-from resolvekit import Resolver
+from resolvekit import Resolver, ResolverSpec
+from resolvekit._core.errors import (
+    AmbiguousResolutionError,
+    ResolutionError,
+    UnknownCodeSystemError,
+    UnknownDomainError,
+)
+from resolvekit._core.errors_base import FingerprintError
+from resolvekit._core.model import (
+    MatchTier,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionStatus,
+)
+from resolvekit._core.model.bulk_result import BulkResult
+from resolvekit._core.model.capability_answers import Answer, RowAnswers
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -29,22 +44,7 @@ from resolvekit.capabilities import (
     Question,
     Reject,
 )
-from resolvekit.core.errors import (
-    AmbiguousResolutionError,
-    ResolutionError,
-    UnknownCodeSystemError,
-    UnknownDomainError,
-)
-from resolvekit.core.errors_base import FingerprintError
-from resolvekit.core.model import (
-    MatchTier,
-    ReasonCode,
-    ResolutionContext,
-    ResolutionStatus,
-)
-from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.capability_answers import Answer, RowAnswers
-from resolvekit.specs import Column
+from resolvekit.specs import Column, RecordSource
 from tests.capabilities.helpers import Exact, Inexact, fixed, near
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -261,9 +261,17 @@ def test_exact_answer_in_no_loaded_domain_against_other_evidence(world):
 
 def test_exact_answer_that_the_filters_exclude(world):
     capability = exact(Match(id=world.other))
-    result = ask(world.base, UNKNOWN, capability, context=world.only)
-    assert result.status is NO_MATCH
-    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+    with world.base.variant(
+        capabilities=[*world.base.capabilities, capability]
+    ) as resolver:
+        # The second answer comes from the cache.
+        for _ in range(2):
+            result = resolver.resolve(UNKNOWN, context=world.only)
+            assert result.status is NO_MATCH
+            assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+            [rule] = result.explain().applied_rules
+            assert "type_constraint" in rule
+            assert capability.name in rule
     # A spelling correction is no reason to ignore a certain answer.
     result = ask(world.base, world.typo, capability, context=world.only)
     assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
@@ -276,9 +284,13 @@ def test_exact_answer_that_the_filters_exclude(world):
 
 def test_suggestion_that_the_filters_exclude(world):
     away = near(0.9, id=world.other)
-    result = ask(world.base, UNKNOWN, inexact(away), context=world.only)
-    assert result.status is NO_MATCH
-    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+    selection = [*world.base.capabilities, inexact(away)]
+    with world.base.variant(capabilities=selection) as resolver:
+        result = resolver.resolve(UNKNOWN, context=world.only)
+        assert result.status is NO_MATCH
+        assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        [rule] = result.explain().applied_rules
+        assert "type_constraint" in rule
 
     # The built-in match stands, and so does a suggestion that passes.
     result = ask(world.base, world.typo, inexact(away), context=world.only)
@@ -421,6 +433,22 @@ def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
         assert (everywhere.status, ids(everywhere)) == (AMBIGUOUS, [bank.id])
         unknown = ask(base, "Jersey", in_geo, exact(Match(id="nowhere/1")))
         assert unknown.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
+
+
+def test_many_owners_in_one_domain_hide_no_rival_in_another():
+    many = [{"key": str(n), "name": "Twin"} for n in range(12)]
+    recipe = ResolverSpec(
+        sources=[
+            RecordSource(domain, domain=domain, name="name", id="key", cache=False)
+            for domain in ("a", "b")
+        ]
+    )
+    with Resolver.from_spec(recipe, inputs={"a": many, "b": many[:1]}) as base:
+        unknown = exact(Match(id="nowhere/1"))
+        result = ask(base, "Twin", ForDomain("a", [rejects()]), unknown)
+        assert (result.status, ids(result)) == (AMBIGUOUS, ["b/0"])
+        named = ForDomain("a", [exact(Match(name="Twin"))])
+        assert "b/0" in ids(ask(base, "Twin", named))
 
 
 def test_the_hints_of_a_question_can_be_read():
@@ -623,7 +651,7 @@ def test_who_is_asked(world):
         ] == [world.stored[1]]
         assert (
             resolver.snap(query=world.typo, candidates=[world.stored[0]])
-            == world.stored[1]
+            == world.stored[0]
         )
 
         resolver.suggest(world.stored[0][:4])
@@ -1153,7 +1181,7 @@ def test_no_lookup_of_an_answer_starts_after_the_deadline(reference, monkeypatch
         capabilities=[DefaultMatching(), capability],
     ) as resolver:
         assert len(ids(resolver.resolve("zzqx"))) > 1
-        store = resolver.store_for_domain("custom")
+        store = resolver._runner.store_for_domain("custom")
         late = []
         deadline = None
 
@@ -1182,9 +1210,9 @@ def test_cache_keeps_decisions_apart(world):
     capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
         # snap() resolves the same text without the capability.
-        assert resolver.snap(query=world.typo, candidates=[text]) == owner
+        assert resolver.snap(query=world.typo, candidates=[text]) == text
         assert resolver.resolve(text).status is AMBIGUOUS
-        assert resolver.snap(query=world.typo, candidates=[text]) == owner
+        assert resolver.snap(query=world.typo, candidates=[text]) == text
         assert resolver.resolve(text).status is AMBIGUOUS
         assert len(calls) == 1
         assert world.base.resolve_id(text) == owner
@@ -1225,8 +1253,7 @@ def test_every_lookup_method_uses_capabilities(world):
         assert resolver.resolve_id(UNKNOWN) == world.other
         assert resolver.require_id(UNKNOWN) == world.other
         assert resolver.resolve(UNKNOWN, to="name") == name
-        assert resolver.resolve_detailed(UNKNOWN).result.entity_id == world.other
-        assert resolver.resolve_explained(UNKNOWN).result.entity_id == world.other
+        assert resolver.resolve(UNKNOWN).explain().entity_id == world.other
         assert resolver.entity(UNKNOWN).entity_id == world.other
         assert resolver.to("name").resolve(UNKNOWN) == name
         assert rk.resolve_id(UNKNOWN) == world.other

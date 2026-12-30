@@ -11,9 +11,9 @@ from typing import get_args
 
 import pytest
 
-from resolvekit.core.errors import UnknownCodeSystemError
-from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
-from resolvekit.core.model.entity_attributes import (
+from resolvekit._core.errors import UnknownCodeSystemError
+from resolvekit._core.model.entity import CodeRecord, EntityRecord, NameRecord
+from resolvekit._core.model.entity_attributes import (
     KNOWN_PIVOTS,
     _BundledCodeSystem,
     _flag_from_iso2,

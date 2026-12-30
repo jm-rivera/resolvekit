@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.engine.interfaces import ResolverBackend
-    from resolvekit.core.engine.runner import PipelineRunner
-    from resolvekit.core.model import Query, ResolutionContext
-    from resolvekit.core.store.interface import EntityStore
+    from resolvekit._core.api.resolver import Resolver
+    from resolvekit._core.engine.interfaces import ResolverBackend
+    from resolvekit._core.engine.runner import PipelineRunner
+    from resolvekit._core.model import Query, ResolutionContext
+    from resolvekit._core.store.interface import EntityStore
 
 
 class LabeledExample(BaseModel):
@@ -57,10 +57,10 @@ def _domain_backend(
     resolver: Resolver, domain: str
 ) -> tuple[PipelineRunner | ResolverBackend, EntityStore]:
     """Return the runner and the store that hold *domain*."""
-    from resolvekit.core.engine.multi_runner import MultiPackRunner
+    from resolvekit._core.engine.multi_runner import MultiPackRunner
 
-    store = resolver.store_for_domain(domain)
     runner = resolver._runner
+    store = runner.store_for_domain(domain)
     if isinstance(runner, MultiPackRunner):
         return runner._runners[domain], store
     return runner, store
@@ -70,7 +70,7 @@ def _describe_failure(
     runner: PipelineRunner | ResolverBackend, query: Query, context: ResolutionContext
 ) -> str:
     """Repeat a failed resolution with a trace and return the errors it caught."""
-    from resolvekit.core.explain import EventType, MemoryTraceSink
+    from resolvekit._core.explain import EventType, MemoryTraceSink
 
     trace = MemoryTraceSink()
     runner.resolve_detailed(query, context, trace_sink=trace)
@@ -162,7 +162,7 @@ def label_examples(
 
     # ``as_of`` makes temporal constraints run. The other context fields are caller
     # hints, which training does not have.
-    from resolvekit.core.model import ResolutionContext, ResolutionStatus
+    from resolvekit._core.model import ResolutionContext, ResolutionStatus
 
     default_context = ResolutionContext(as_of=date.today())
 

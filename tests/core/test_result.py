@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from resolvekit.core.model.result import (
+from resolvekit._core.model.result import (
     CandidateEvidenceSummary,
     CandidateSummary,
     ReasonCode,
@@ -14,7 +14,7 @@ from resolvekit.core.model.result import (
 
 class TestResolutionStatus:
     def test_status_values(self):
-        from resolvekit.core.model.result import ResolutionStatus
+        from resolvekit._core.model.result import ResolutionStatus
 
         assert ResolutionStatus.RESOLVED == "resolved"
         assert ResolutionStatus.AMBIGUOUS == "ambiguous"
@@ -24,7 +24,7 @@ class TestResolutionStatus:
 
 class TestReasonCode:
     def test_reason_code_values(self):
-        from resolvekit.core.model.result import ReasonCode
+        from resolvekit._core.model.result import ReasonCode
 
         assert ReasonCode.NO_CANDIDATES == "no_candidates"
         assert ReasonCode.EXACT_CODE_MATCH == "exact_code_match"
@@ -37,7 +37,7 @@ class TestReasonCode:
 
 class TestMatchTier:
     def test_match_tier_values(self):
-        from resolvekit.core.model.result import MatchTier
+        from resolvekit._core.model.result import MatchTier
 
         assert MatchTier.EXACT_CODE == "exact_code"
         assert MatchTier.EXACT_NAME == "exact_name"
@@ -49,7 +49,7 @@ class TestMatchTier:
 
 class TestCandidateSummary:
     def test_create_candidate_summary(self):
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             CandidateEvidenceSummary,
             CandidateSummary,
             MatchTier,
@@ -81,7 +81,7 @@ class TestCandidateSummary:
 
 class TestResolutionResult:
     def test_create_resolved_result(self):
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             CandidateSummary,
             MatchTier,
             ReasonCode,
@@ -108,7 +108,7 @@ class TestResolutionResult:
         assert ReasonCode.EXACT_CODE_MATCH in result.reasons
 
     def test_create_no_match_result(self):
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             ReasonCode,
             ResolutionResult,
             ResolutionStatus,
@@ -124,7 +124,7 @@ class TestResolutionResult:
         assert result.entity is None
 
     def test_create_ambiguous_result(self):
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             CandidateSummary,
             ReasonCode,
             ResolutionResult,
@@ -144,7 +144,7 @@ class TestResolutionResult:
         assert result.entity_id is None  # No single resolved entity
 
     def test_create_error_result(self):
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             ReasonCode,
             ResolutionResult,
             ResolutionStatus,

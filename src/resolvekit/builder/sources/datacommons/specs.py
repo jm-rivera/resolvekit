@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from resolvekit._core.linking.base_normalizer import BaseNormalizer
 from resolvekit.builder.inspection import (
     DiscoveredEntityFacts,
     DomainInspection,
@@ -17,7 +18,6 @@ from resolvekit.builder.sources.datacommons.models import (
     RawChunk,
 )
 from resolvekit.builder.sources.protocol import RetryFn
-from resolvekit.core.linking.base_normalizer import BaseNormalizer
 
 
 @dataclass(frozen=True, slots=True)

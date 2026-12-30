@@ -31,7 +31,7 @@ r = Resolver.from_records(
     codes=["sku"],       # code columns (list → system name == column name)
 )
 r.resolve("Widget").entity_id      # 'custom/w1'
-r.entity(sku="abc").entity_id      # 'custom/w1'
+r.entity("abc", from_system="sku").entity_id      # 'custom/w1'
 ```
 
 ### Name the domain
@@ -64,7 +64,7 @@ with Resolver.from_records(
 | `codes` | List of column names to expose as code systems, or a `{"system": "column"}` dict | No |
 | `aliases` | Column or list of columns holding extra resolvable aliases | No |
 | `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them) | No |
-| `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity (defaults to `domain`) | No |
+| `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity. Defaults to `domain`, also for a row with a blank cell in the column. A blank string raises `ValueError` | No |
 | `domain` | Name of the domain; `custom` if omitted | No |
 | `namespace` | Override the entity-ID prefix (defaults to `domain`) | No |
 
@@ -84,10 +84,11 @@ example, if any row supplies ID `0`, the first row without an ID receives `1`.
 ### Records that cannot be used
 
 `from_records` raises [`RecordsError`](../reference/api.md#recordserror) if a
-record has no name, repeats an ID, or has an attribute that cannot be stored. The
-error lists every such record. Once you correct a record, its ID counts again, so a
-later record with that ID can be reported next. Rows are counted from 0, as in a list
-or `DataFrame.iloc`:
+record has no name, repeats an ID, or has a value that its column cannot store, such
+as a dict in a name column or a list in an attribute column. The error lists every
+such record. Once you correct a record, its ID counts again, so a later record with
+that ID can be reported next. Rows are counted from 0, as in a list or
+`DataFrame.iloc`:
 
 ```python
 from resolvekit.errors import RecordsError
@@ -137,18 +138,18 @@ Resolver.from_records(rows, name="name", id="id", aliases="other")
 name you want to query by:
 
 ```python
-codes=["sku"]           # r.entity(sku="abc")
+codes=["sku"]           # r.entity("abc", from_system="sku")
 ```
 
 Pass a dict to map an external system name onto a different column:
 
 ```python
-codes={"iso3": "country_code"}   # r.entity(iso3="KEN")
+codes={"iso3": "country_code"}   # r.entity("KEN", from_system="iso3")
 ```
 
 !!! note
-    Code lookup via `entity()` is case-insensitive — `r.entity(sku="ABC")` and
-    `r.entity(sku="abc")` both match. Store code values in whatever case your data
+    Code lookup via `entity()` is case-insensitive: `"ABC"` and `"abc"` both
+    match. Store code values in whatever case your data
     uses; resolvekit casefolds on lookup.
 
 **Names that `to=` already uses.** Your `flag` and `numeric` columns come first. The
@@ -298,15 +299,16 @@ augmentations.
 With `on_miss="mint"`, a row can create an entity after a usable key was checked
 and no match was found. The row needs a name or a sole supplied alias for its
 label. Ambiguity stops key evaluation. Rows without a usable key are skipped
-with a diagnostic. Use `on_miss="error"` to raise
+with a diagnostic. A key that stands in for a missing name, such as a list in a code
+column, raises `RecordsError` if it cannot be stored. Use `on_miss="error"` to raise
 [`RecordsError`](../reference/api.md#recordserror) with every unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.
 Selected attribute values are validated before linking, even for rows that
 would otherwise be skipped. Encode a list or object as text before supplying
 it as an attribute.
 
-Supply numeric codes as text when the spelling matters. For example, numeric
-`4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
+Supply numeric IDs, names, and codes as text when the spelling matters. For
+example, numeric `4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
 Older packs may contain `"4.0"` for a numeric source column. Link to those
 packs using the stored string, or rebuild the base and its dependent layers
 from the source rows. Check matches before using `on_miss="mint"` to avoid
@@ -318,9 +320,7 @@ entity ID. Generated IDs stay stable for the same rows, options, and parents wit
 build identity version. Use explicit ID seeds to preserve minted IDs when
 rebuilding an older layer across versions.
 Within one `augment()` call, new rows that repeat an explicit ID refer to one
-entity. The first
-canonical name and the last value for each code system win. Two minted
-rows can therefore produce one entity. Use distinct IDs for distinct records.
+entity, so use distinct IDs for distinct records.
 
 !!! warning "Heads up"
     `augment` requires a **single-domain** base resolver — pass `Resolver.lite()`,

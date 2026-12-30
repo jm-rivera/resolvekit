@@ -9,14 +9,14 @@ import pytest
 
 # Snapshot the real manifest iterators at import time so individual tests
 # can opt back into them (see :func:`restore_real_manifest_iterators`).
-import resolvekit.core.module_registry as _registry_mod
+import resolvekit._core.module_registry as _registry_mod
 from resolvekit import Resolver
-from resolvekit.core.errors import (
+from resolvekit._core.errors import (
     DataModuleNotFoundError,
     IncompatibleVersionError,
     ModuleRegistryError,
 )
-from resolvekit.core.module_registry import (
+from resolvekit._core.module_registry import (
     _reset_registrations,
     get_module_path,
     list_available_modules,
@@ -51,11 +51,11 @@ def restore_real_manifest_iterators(monkeypatch: pytest.MonkeyPatch) -> None:
     ``_locate_data_root`` at a custom path actually see their fake payload.
     """
     monkeypatch.setattr(
-        "resolvekit.core.module_registry._iter_manifest_modules",
+        "resolvekit._core.module_registry._iter_manifest_modules",
         _REAL_ITER_MANIFEST_MODULES,
     )
     monkeypatch.setattr(
-        "resolvekit.core.module_registry.iter_manifest_entries",
+        "resolvekit._core.module_registry.iter_manifest_entries",
         _REAL_ITER_MANIFEST_ENTRIES,
     )
     _registry_mod._reset_manifest_cache()
@@ -173,7 +173,7 @@ class TestModuleRegistry:
                 return lambda: self._path
 
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._iter_module_entry_points",
+            "resolvekit._core.module_registry._iter_module_entry_points",
             lambda: [FakeEntryPoint("geo.admin1", module_dir)],
         )
 
@@ -196,7 +196,7 @@ class TestModuleRegistry:
                 return lambda: module_dir
 
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._iter_module_entry_points",
+            "resolvekit._core.module_registry._iter_module_entry_points",
             lambda: [FakeEntryPoint()],
         )
 
@@ -229,7 +229,7 @@ class TestManifestDiscovery:
         )
 
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._iter_manifest_modules",
+            "resolvekit._core.module_registry._iter_manifest_modules",
             lambda: iter([("geo.countries", module_dir)]),
         )
 
@@ -251,7 +251,7 @@ class TestManifestDiscovery:
         )
 
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._iter_manifest_modules",
+            "resolvekit._core.module_registry._iter_manifest_modules",
             lambda: iter([("geo.countries", manifest_dir)]),
         )
         register_module("geo.countries", registered_dir)
@@ -273,7 +273,7 @@ class TestManifestDiscovery:
         )
 
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._iter_manifest_modules",
+            "resolvekit._core.module_registry._iter_manifest_modules",
             lambda: iter([("geo.countries", manifest_dir)]),
         )
         register_module("geo.regions", registered_dir)
@@ -294,7 +294,7 @@ class TestManifestDiscovery:
         empty_root = tmp_path / "no_such_dir"
         empty_root.mkdir()
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._locate_data_root",
+            "resolvekit._core.module_registry._locate_data_root",
             lambda: empty_root,
         )
 
@@ -330,7 +330,7 @@ class TestManifestDiscovery:
         (data_root / "manifest.json").write_text(json.dumps(manifest))
 
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._locate_data_root",
+            "resolvekit._core.module_registry._locate_data_root",
             lambda: data_root,
         )
 
@@ -345,7 +345,7 @@ class TestManifestDiscovery:
         empty_root = tmp_path / "empty"
         empty_root.mkdir()
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._locate_data_root",
+            "resolvekit._core.module_registry._locate_data_root",
             lambda: empty_root,
         )
 
@@ -362,7 +362,7 @@ class TestIsModuleRemote:
         monkeypatch: pytest.MonkeyPatch,
         restore_real_manifest_iterators: None,
     ) -> None:
-        from resolvekit.core.module_registry import is_module_remote
+        from resolvekit._core.module_registry import is_module_remote
 
         data_root = tmp_path / "data_root"
         data_root.mkdir()
@@ -406,14 +406,14 @@ class TestIsModuleRemote:
             )
         )
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._locate_data_root",
+            "resolvekit._core.module_registry._locate_data_root",
             lambda: data_root,
         )
 
         assert is_module_remote("geo.cities") is True
 
     def test_unknown_module_returns_false(self) -> None:
-        from resolvekit.core.module_registry import is_module_remote
+        from resolvekit._core.module_registry import is_module_remote
 
         assert is_module_remote("nonexistent.module") is False
 
@@ -427,7 +427,7 @@ class TestLoadModuleMetadata:
         monkeypatch: pytest.MonkeyPatch,
         restore_real_manifest_iterators: None,
     ) -> None:
-        from resolvekit.core.module_registry import load_module_metadata
+        from resolvekit._core.module_registry import load_module_metadata
 
         data_root = tmp_path / "data_root"
         data_root.mkdir()
@@ -471,7 +471,7 @@ class TestLoadModuleMetadata:
             )
         )
         monkeypatch.setattr(
-            "resolvekit.core.module_registry._locate_data_root",
+            "resolvekit._core.module_registry._locate_data_root",
             lambda: data_root,
         )
 

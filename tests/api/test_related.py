@@ -7,6 +7,7 @@ Integration tests marked @pytest.mark.integration require the bundled geo pack.
 from __future__ import annotations
 
 import sqlite3
+import warnings
 from collections.abc import Iterator
 from datetime import date
 from typing import cast
@@ -14,25 +15,26 @@ from typing import cast
 import pytest
 
 import resolvekit
-from resolvekit.core.api import Resolver
-from resolvekit.core.engine import MultiPackRunner
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.errors import (
+from resolvekit._core.api import Resolver
+from resolvekit._core.engine import MultiPackRunner
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.errors import (
     AmbiguousGroupError,
     AmbiguousResolutionError,
     EntityNotFoundError,
     ResolutionError,
     UnknownOutputError,
 )
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     EntityRecord,
     RelationRecord,
     ResolutionStatus,
 )
-from resolvekit.core.model.entity import CodeRecord, NameRecord
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.org import OrgPack
+from resolvekit._core.model.entity import CodeRecord, NameRecord
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.org import OrgPack
+from resolvekit.errors import ResolvekitWarning
 from tests.conftest import MockEntityStore, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
@@ -91,7 +93,9 @@ def test_reference_and_date_error_order(monkeypatch: pytest.MonkeyPatch) -> None
     def get_entity(entity_id: str) -> None:
         reads.append(entity_id)
 
-    monkeypatch.setattr(resolver.store_for_domain("geo"), "get_entity", get_entity)
+    monkeypatch.setattr(
+        resolver._runner.store_for_domain("geo"), "get_entity", get_entity
+    )
 
     with pytest.raises(EntityNotFoundError, match="no entity found for id"):
         resolver.related("missing/id", as_of="invalid")
@@ -155,10 +159,11 @@ def test_reference_entry_points_use_subclass_overrides() -> None:
 def test_exact_alias_ambiguity_and_container_preference(
     hierarchy_types: frozenset[str],
     selected: str | None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class CustomResolver(Resolver):
-        _GEO_HIERARCHY_TYPES = hierarchy_types
-
+    monkeypatch.setattr(
+        "resolvekit._core.api.resolver.HIERARCHY_TYPES", hierarchy_types
+    )
     country = _country("country/parent", "Country")
     region = _region("region/parent", "Region")
     children = {
@@ -176,7 +181,6 @@ def test_exact_alias_ambiguity_and_container_preference(
     resolver = _make_resolver(
         {record.entity_id: record for record in (country, region, *children.values())},
         names=names,
-        resolver_type=CustomResolver,
     )
 
     for lookup in (resolver.related, resolver.diagnostics.unresolved_relations):
@@ -720,17 +724,28 @@ def bundled() -> Iterator[Resolver]:
 
 
 @pytest.mark.integration
+def test_unknown_relation_type_warns(bundled: Resolver) -> None:
+    for follow in (bundled.related, bundled.diagnostics.unresolved_relations):
+        with pytest.warns(ResolvekitWarning, match="did you mean 'contained_in'"):
+            assert follow("France", relation="containedin") == []
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            # Organizations have this type, and France does not.
+            assert follow("France", relation="succeeded_by") == []
+
+
+@pytest.mark.integration
 def test_every_id_without_a_slash_is_accepted(bundled: Resolver) -> None:
     ids = {
         entity_id
         for domain in bundled.domains
-        for _, entity_id in bundled.store_for_domain(domain).iter_names()
+        for _, entity_id in bundled._runner.store_for_domain(domain).iter_names()
         if "/" not in entity_id
     }
     assert {"European_Investment_Bank", "EuropeanUnion"} <= ids
 
     for entity_id in ids:
-        bundled.related(entity_id, relation="none")
+        bundled.related(entity_id, relation="succeeded_by")
         bundled.within(entity_id, recursive=False)
 
 

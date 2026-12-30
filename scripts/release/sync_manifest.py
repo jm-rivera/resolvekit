@@ -1,19 +1,21 @@
 """Regenerate the bundled module manifest from the on-disk datapacks.
 
 The aggregate manifest at ``src/resolvekit/_data/manifest.json`` is the
-authoritative, wheel-shipped index that ``resolvekit.core.module_registry``
+authoritative, wheel-shipped index that ``resolvekit._core.module_registry``
 loads and that ``scripts.release.verify_bundled_data`` checks SQLite checksums
 against. A rebuild changes every pack's SQLite content, so the manifest's
 ``checksums.sqlite`` and ``size_mb`` go stale. This script rebuilds the manifest
 deterministically, so do not edit it by hand.
 
 Source of truth per field:
-- ``distribution``, ``domain``, ``entity_types`` come from the **module catalog**
+- ``distribution``, ``domain`` come from the **module catalog**
   (``module_catalog.catalog_entries``), not from each pack's ``metadata.json``.
   A plain ``build()`` writes ``distribution="bundled"`` into every pack; the
   catalog (via ``REMOTE_MODULE_IDS``) decides what actually ships remotely.
-- For **bundled** modules, ``checksums.sqlite`` and ``size_mb`` are computed from
-  the built SQLite file (the local file is the shipped data).
+- For **bundled** modules, ``entity_types``, ``checksums.sqlite`` and ``size_mb``
+  are read from the built SQLite file (the local file is the shipped data). The
+  catalog can name types that the source has no records of.
+- For **remote** modules, ``entity_types`` comes from the module catalog.
 - For **remote** modules, the per-artifact spec lives in
   ``metadata.remote_artifacts`` (one entry per downloadable file: sqlite plus
   every key in ``artifacts``). ``release_data`` stamps it with the current
@@ -42,18 +44,20 @@ import difflib
 import json
 import logging
 import os
+import sqlite3
 import sys
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.datapack import DataPackMetadata
 from resolvekit.builder.datapack_layout import module_pack_dir
 from resolvekit.builder.module_catalog import (
     DistributionStrategy,
     catalog_entries,
 )
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.datapack import DataPackMetadata
 from scripts.release._common import PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
@@ -86,15 +90,22 @@ def _size_mb(path: Path) -> float:
     return round(path.stat().st_size / (1024 * 1024), 2)
 
 
-def _bundled_row(entry: Any, *, size_mb: float, sqlite_sha: str) -> dict[str, Any]:
+def _entity_types(path: Path) -> list[str]:
+    """Return the entity types of the records in a pack, sorted."""
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+        rows = db.execute("SELECT DISTINCT entity_type FROM entities ORDER BY 1")
+        return [kind for (kind,) in rows]
+
+
+def _bundled_row(entry: Any, sqlite_path: Path) -> dict[str, Any]:
     """Canonical-ordered manifest row for a bundled module."""
     return {
         "module_id": entry.module_id,
         "distribution": entry.distribution.value,
         "domain": entry.domain,
-        "entity_types": list(entry.include_entity_types),
-        "size_mb": size_mb,
-        "checksums": {"sqlite": sqlite_sha},
+        "entity_types": _entity_types(sqlite_path),
+        "size_mb": _size_mb(sqlite_path),
+        "checksums": {"sqlite": sha256_file(sqlite_path)},
     }
 
 
@@ -186,13 +197,7 @@ def build_manifest() -> tuple[dict[str, Any], list[str]]:
             raise FileNotFoundError(
                 f"{entry.module_id} has no SQLite data at {sqlite_path}"
             )
-        modules.append(
-            _bundled_row(
-                entry,
-                size_mb=_size_mb(sqlite_path),
-                sqlite_sha=sha256_file(sqlite_path),
-            )
-        )
+        modules.append(_bundled_row(entry, sqlite_path))
 
     return {"schema_version": SCHEMA_VERSION, "modules": modules}, stale_remote
 

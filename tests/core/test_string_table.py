@@ -1,6 +1,6 @@
 """Tests for the packed tables of strings."""
 
-from resolvekit.core.util.string_table import StringTable
+from resolvekit._core.util.string_table import StringTable
 
 
 def test_find_returns_every_place_of_a_string() -> None:

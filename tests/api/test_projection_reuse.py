@@ -9,7 +9,7 @@ from resolvekit import EntityRecord, Resolver
 
 def test_repeated_scalar_and_batch_exports_share_decisions():
     with Resolver.from_modules(module_ids=["geo.countries"]) as r:
-        store = r.store_for_domain("geo")
+        store = r._runner.store_for_domain("geo")
         with patch.object(r._runner, "resolve", wraps=r._runner.resolve) as decide:
             assert r.resolve("France", to=None).entity is None
             assert r.resolve("France", to="iso3") == "FRA"
@@ -31,7 +31,7 @@ def test_repeated_scalar_and_batch_exports_share_decisions():
 
 def test_explicit_and_implicit_decisions_never_share_entries():
     with Resolver.from_modules(module_ids=["geo.countries"]) as r:
-        store = r.store_for_domain("geo")
+        store = r._runner.store_for_domain("geo")
         assert r.resolve("NA").entity_id is None
         with patch.object(store, "lookup_code", wraps=store.lookup_code) as lookup:
             assert r.resolve("NA", from_system="iso2").entity_id == "country/NAM"
@@ -47,7 +47,7 @@ def test_export_reads_one_record_for_cached_aliases():
     with Resolver.from_modules(module_ids=["geo.countries"]) as r:
         names = ["France", "French Republic"]
         assert [r.resolve_id(s) for s in names] == ["country/FRA"] * 2
-        store = r.store_for_domain("geo")
+        store = r._runner.store_for_domain("geo")
         with patch.object(store, "get_entity", wraps=store.get_entity) as read:
             assert r.bulk(values=names * 8, to="iso3") == ["FRA"] * 16
             assert read.call_count == 1
@@ -84,7 +84,7 @@ def test_alias_rows_have_independent_record_containers():
 def test_explicit_hydration_respects_store_timeout():
     with Resolver.from_modules(module_ids=["geo.countries"]) as r:
         r.resolve("FR", from_system="iso2")
-        store = r.store_for_domain("geo")
+        store = r._runner.store_for_domain("geo")
         with patch.object(store, "get_entity", side_effect=TimeoutError):
             result = r.resolve("FR", from_system="iso2", include_entity=True)
             assert result.status.value == "error"
@@ -131,12 +131,12 @@ def test_pack_qualified_exports_for_shared_ids(tmp_path):
         ]
 
 
-@pytest.mark.parametrize("first", [None, []])
-def test_unscoped_and_empty_scope_keep_distinct_exact_decisions(first):
+@pytest.mark.parametrize("first", [None, "org"])
+def test_unscoped_and_scoped_calls_keep_distinct_exact_decisions(first):
     with Resolver.from_modules(
         module_ids=["geo.countries", "org.institutions"], warm=False
     ) as r:
-        for scope in (first, None, [], None):
+        for scope in (first, None, "org", None):
             expected = "country/DEU" if scope is None else None
             assert r.resolve_id("DEU", from_system="iso3", domain=scope) == expected
             assert (

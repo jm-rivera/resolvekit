@@ -9,6 +9,8 @@ from resolvekit import Resolver
 
 OPIC = "org/oecd:agency:USA:22"
 DFC = "org/oecd:agency:USA:34"
+DFID = "org/oecd:agency:GBR:1"
+FCDO = "org/oecd:agency:GBR:17"
 IFU = "org/oecd:agency:DNK:3"
 IFC = "org/oecd:provider:903"
 
@@ -19,17 +21,30 @@ def auto() -> Iterator[Resolver]:
         yield resolver
 
 
-@pytest.mark.parametrize("text", ["OPIC", "Overseas Private Investment Corporation"])
 @pytest.mark.parametrize(
-    ("as_of", "expected"),
+    ("text", "as_of", "expected"),
     [
-        (None, OPIC),
-        ("2019-12-19", OPIC),
-        ("2019-12-20", DFC),
-        ("2019-12-21", DFC),
+        (text, as_of, expected)
+        for texts, answers in (
+            (
+                ("OPIC", "Overseas Private Investment Corporation"),
+                (
+                    (None, OPIC),
+                    ("2019-12-19", OPIC),
+                    ("2019-12-20", DFC),
+                    ("2019-12-21", DFC),
+                ),
+            ),
+            (
+                ("DFID", "Department for International Development"),
+                ((None, DFID), ("2020-09-01", DFID), ("2020-09-02", FCDO)),
+            ),
+        )
+        for text in texts
+        for as_of, expected in answers
     ],
 )
-def test_opic_is_followed_by_dfc(
+def test_a_closed_agency_is_followed_by_its_successor(
     auto: Resolver, text: str, as_of: str | None, expected: str
 ) -> None:
     context = {"as_of": as_of} if as_of else None

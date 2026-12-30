@@ -9,18 +9,18 @@ from unittest.mock import patch
 
 import pytest
 
-from resolvekit.core.engine.suggest_rank import fuzzy_candidates
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.engine.suggest_rank import fuzzy_candidates
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
     NormalizedText,
     Query,
     ResolutionContext,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.shared.sources import fuzzy_retrieval_brute_base as brute_base
-from resolvekit.shared.sources.fuzzy_retrieval_brute_base import (
+from resolvekit._core.store import EntityStore
+from resolvekit._shared.sources import fuzzy_retrieval_brute_base as brute_base
+from resolvekit._shared.sources.fuzzy_retrieval_brute_base import (
     FuzzyRetrievalBruteSource,
 )
 
@@ -280,7 +280,7 @@ class TestStoreError:
         ctx = _make_ctx("andean watr trust", store)
 
         with patch(
-            "resolvekit.shared.sources.fuzzy_retrieval_brute_base.fuzzy_candidates",
+            "resolvekit._shared.sources.fuzzy_retrieval_brute_base.fuzzy_candidates",
             side_effect=RuntimeError("unexpected"),
         ):
             result = source.generate(ctx)

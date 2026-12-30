@@ -3,7 +3,7 @@
 A full build joins the records of each organization and packages every module. This
 script runs the same steps on the packs in ``src/resolvekit/_data``, without a Data
 Commons fetch. Use it after a change to the OECD lists, ``oecd_curation.yaml``,
-``institutions.yaml``, ``core/linking/data/retired_ids.json`` or the IDs that
+``institutions.yaml``, ``_core/linking/data/retired_ids.json`` or the IDs that
 ``builder/module_catalog.py`` excludes.
 
 It writes only the packs whose rows change, so a second run changes nothing. Run
@@ -38,8 +38,8 @@ from resolvekit.builder.sqlite import (
     ensure_sqlite_schema,
     transaction,
 )
-from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.linking.retired import retired_ids
+from resolvekit._core.datapack import DataPackMetadata
+from resolvekit._core.linking.retired import retired_ids
 
 logger = logging.getLogger(__name__)
 

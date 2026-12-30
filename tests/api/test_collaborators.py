@@ -8,12 +8,12 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from resolvekit.core.api.query.prepare import QueryPreparer
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.engine import PipelineResult
-from resolvekit.core.errors import UnknownDomainError
-from resolvekit.core.explain import MemoryTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.api.query.prepare import QueryPreparer
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.engine import PipelineResult
+from resolvekit._core.errors import UnknownDomainError
+from resolvekit._core.explain import MemoryTraceSink
+from resolvekit._core.model import (
     CandidateSummary,
     EntityRecord,
     MatchTier,
@@ -23,7 +23,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit._core.util.normalization import TextNormalizer
 
 
 @dataclass
@@ -238,22 +238,11 @@ class TestQueryDecisions:
                 {"text_or_id": "country/USA"},
                 {"text_or_id": "N/A"},
                 {"text_or_id": " "},
-                {"iso3": "USA"},
+                {"text_or_id": "USA", "from_system": "iso3"},
             ):
                 with pytest.raises(UnknownDomainError, match="geo"):
                     resolver.entity(**lookup, domain="geo")
         assert runner.call_count == 1
-
-    def test_empty_and_omitted_domain_have_separate_cache_entries(self) -> None:
-        with Resolver(runner=_StubRunner(), cache_size=8) as resolver:
-            for domain in (None, []):
-                for _ in range(2):
-                    assert resolver.resolve_id(
-                        "US", domain=domain, from_system="iso2"
-                    ) == ("country/USA")
-            cache = resolver.diagnostics.cache.info()
-            assert cache is not None
-            assert (cache.hits, cache.misses, cache.currsize) == (2, 2, 2)
 
     def test_snap_does_not_choose_between_two_owners_of_a_code(self) -> None:
         owners = tuple(
@@ -284,13 +273,13 @@ class TestQueryDecisions:
             assert resolver.resolve_id("France") == "country/FRA"
             assert aggregate.get_events() == events
 
-            explained = resolver.resolve_explained("France", verbosity="full")
-            assert explained.result.entity_id == "country/FRA"
-            assert explained.scorecard.trace_events
+            card = resolver.resolve("France").explain(verbosity="full")
+            assert card.entity_id == "country/FRA"
+            assert card.trace_events
             assert aggregate.get_events() == events
             cache = resolver.diagnostics.cache.info()
             assert cache is not None
-            assert (cache.hits, cache.misses, cache.currsize) == (1, 1, 1)
+            assert (cache.hits, cache.misses, cache.currsize) == (2, 1, 1)
 
     def test_detailed_callback_runs_before_group_preference(
         self, monkeypatch: pytest.MonkeyPatch
@@ -308,7 +297,7 @@ class TestQueryDecisions:
 
         with Resolver(runner=runner, cache_size=8) as resolver:
             monkeypatch.setattr(resolver._resolve_flow, "_prefer_group", prefer_group)
-            result = resolver._resolve_inner(
+            result = resolver._resolve_flow.resolve_row(
                 "France",
                 normalized_domain=None,
                 context=None,
@@ -351,7 +340,7 @@ class TestBulkResolution:
     ) -> None:
         runner = _StubRunner()
         with Resolver(runner=runner, cache_size=0, default_timeout=10.0) as resolver:
-            resolve_inner = resolver._resolve_inner
+            resolve_inner = resolver._resolve_flow.resolve_row
             attempts = 0
 
             def timeout_once(text: str, **options: Any) -> ResolutionResult:
@@ -365,7 +354,7 @@ class TestBulkResolution:
                     )
                 return resolve_inner(text, **options)
 
-            monkeypatch.setattr(resolver, "_resolve_inner", timeout_once)
+            monkeypatch.setattr(resolver._resolve_flow, "resolve_row", timeout_once)
             batch = resolver.bulk(values=["Italy"] * 3, to=None, on_error="null")
 
         assert attempts == 2

@@ -8,9 +8,9 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import Resolver, ResolverSpec
+from resolvekit._core.model import ReasonCode
+from resolvekit._core.parse.automaton import PackAutomaton
 from resolvekit.capabilities import FuzzyMatching
-from resolvekit.core.model import ReasonCode
-from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column, EntityType, RecordSource
 
@@ -78,7 +78,7 @@ def test_hidden_and_bulk_failures_are_kept(nil):
         capabilities=[FuzzyMatching()],
     ) as resolver:
         with patch.object(
-            resolver.store_for("custom"),
+            resolver._runner.store_for_domain("custom"),
             "iter_suggest_names",
             side_effect=OSError("unavailable"),
         ):
@@ -113,12 +113,15 @@ def test_default_timeout_does_not_limit_parsing():
         default_timeout=1e-13,
     ) as resolver:
         with patch.object(
-            resolver, "_resolve_inner", wraps=resolver._resolve_inner
+            resolver._resolve_flow,
+            "resolve_row",
+            wraps=resolver._resolve_flow.resolve_row,
         ) as observe:
             parsed = resolver.parse("Amber Field and France")
             batch = resolver.parse_bulk(values=["Amber Field", "France"])
         assert {call.kwargs["deadline"] for call in observe.call_args_list} == {None}
         assert [hit.entity_id for hit in parsed.entities] == ["custom/0", "custom/1"]
+        assert parsed.entities[0].resolution.explain().entity_id == "custom/0"
         assert [hit.row_idx for hit in batch.entities] == [0, 1]
         assert not parsed.timed_out
         assert not batch.timed_out
@@ -135,6 +138,9 @@ def test_default_timeout_does_not_limit_a_country_name_in_the_context():
         assert [hit.entity_id for hit in named.entities] == ["country/KEN"]
         assert named == coded
         assert not named.timed_out
+        # Without its accent, the name is found through another index.
+        unaccented = resolver.parse("Kenya", context={"country": "Turkiye"})
+        assert unaccented == resolver.parse("Kenya", context={"country": "TR"})
 
 
 @pytest.mark.parametrize("nil", [False, True])
@@ -145,19 +151,19 @@ def test_expired_timeout_drops_the_unfinished_mentions(nil):
 
         def slow_second(text, **kwargs):
             result = decide(text, **kwargs)
-            if text == "Alps Xavier":
+            if text == "Amber Field":
                 time.sleep(max(0.0, kwargs["deadline"] - time.monotonic()) + 0.01)
             return result
 
         with patch.object(resolver._resolve_flow, "decide", slow_second):
             parsed = resolver.parse(
-                "Amber Field and Alps Xavier. Amber Field North.",
+                "Alps Xavier and Amber Field. Amber Field North.",
                 timeout=0.5,
                 include_nil=nil,
             )
-        assert [hit.entity_id for hit in parsed.entities] == ["custom/0"]
+        assert [hit.entity_id for hit in parsed.entities] == ["custom/2"]
         assert [(hit.surface, hit.reason) for hit in parsed.dropped_spans] == [
-            ("Alps Xavier", "lookup_failed"),
+            ("Amber Field", "lookup_failed"),
             ("Amber Field North", "lookup_failed"),
         ]
         assert parsed.timed_out
@@ -175,7 +181,7 @@ def test_names_found_at_the_deadline_are_not_looked_up():
             time.sleep(0.6)
             return hits
 
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         with (
             patch.object(PackAutomaton, "find", slow_find),
             patch.object(store, "entity_types_by_id") as read,
@@ -199,7 +205,7 @@ def test_repeated_mentions_reuse_decisions_under_a_timeout():
 def test_numpy_scalar_timeouts(kind):
     timeout = getattr(pytest.importorskip("numpy"), kind)(60)
     with documents() as resolver:
-        assert type(resolver._lookup_timeout(timeout)) is float
+        assert type(resolver._resolve_flow.budget(timeout)) is float
         assert resolver.resolve("Alps Xavier", timeout=timeout).entity_id == "custom/2"
         assert len(resolver.parse("Amber Field", timeout=timeout).entities) == 1
         assert resolver.suggest("Amber", timeout=timeout)
@@ -250,7 +256,7 @@ def test_detector_pins_link_output_and_replay(fault):
                 assert hit.resolution.pack_id == domain
                 assert hit.resolution.explain().normalized_text == "france"
             with patch.object(
-                resolver.store_for("custom"),
+                resolver._runner.store_for_domain("custom"),
                 "entity_types_by_id",
                 side_effect=fault,
             ):
@@ -265,7 +271,7 @@ def test_detector_pins_link_output_and_replay(fault):
 @pytest.mark.parametrize(
     ("read", "fault"),
     [
-        ("store_for", AttributeError("typo")),
+        ("store_for_domain", AttributeError("typo")),
         ("iter_names", AttributeError("typo")),
         ("iter_names", sqlite3.DatabaseError("malformed")),
         ("iter_names", OSError("offline")),
@@ -274,7 +280,10 @@ def test_detector_pins_link_output_and_replay(fault):
 def test_a_fault_without_a_span_is_raised(read, fault):
     with Resolver.auto(domains=["geo"], warm=False) as resolver:
         assert resolver.parse("France").entities
-        broken = resolver if read == "store_for" else resolver.store_for("geo")
+        runner = resolver._runner
+        broken = (
+            runner if read == "store_for_domain" else runner.store_for_domain("geo")
+        )
         with (
             patch.object(broken, read, side_effect=fault),
             pytest.raises(type(fault)),
@@ -304,7 +313,9 @@ def test_bulk_parse_spans_share_deadline():
     with (
         documents() as resolver,
         patch.object(
-            resolver, "_resolve_inner", wraps=resolver._resolve_inner
+            resolver._resolve_flow,
+            "resolve_row",
+            wraps=resolver._resolve_flow.resolve_row,
         ) as observe,
     ):
         resolver.parse_bulk(values=["Amber Field", "Alps Xavier"], timeout=10)

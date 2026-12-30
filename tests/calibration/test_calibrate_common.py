@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 import resolvekit
+from resolvekit._core import module_registry
 from resolvekit.calibration.evaluation import CalibrationMetrics
 from resolvekit.calibration.models import Calibrator, PlattCalibrator
-from resolvekit.core import module_registry
 from scripts.calibrate.calibrate_common import (
     CalibrationMetricKey,
     build_countries_resolver,

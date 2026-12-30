@@ -6,9 +6,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.model.entity import CodeRecord, EntityRecord
-from resolvekit.core.model.result import (
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.model.entity import CodeRecord, EntityRecord
+from resolvekit._core.model.result import (
     CandidateSummary,
     ReasonCode,
     ResolutionResult,
@@ -46,7 +46,7 @@ def _make_resolver_with_result(result: ResolutionResult) -> Resolver:
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
-    resolver._resolve_inner = MagicMock(return_value=result)  # type: ignore[method-assign]
+    resolver._resolve_flow.resolve_row = MagicMock(return_value=result)  # type: ignore[method-assign]
     return resolver
 
 
@@ -95,7 +95,7 @@ def test_resolve_with_list_input_raises_typeerror_with_hint() -> None:
 
 
 def test_resolve_to_iso3_ambiguous_raises() -> None:
-    from resolvekit.core.errors import AmbiguousResolutionError
+    from resolvekit._core.errors import AmbiguousResolutionError
 
     ambiguous = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
@@ -141,21 +141,35 @@ def test_resolver_resolve_many_removed() -> None:
     )
 
 
-def test_resolver_resolve_explained_exists_and_backs_explainer() -> None:
-    runner = MagicMock()
-    resolver = Resolver(runner=runner, cache_size=0)
-    assert hasattr(resolver, "resolve_explained"), (
-        "resolve_explained must exist — result.explain() calls it internally"
-    )
-    doc = getattr(resolver.resolve_explained, "__doc__", "") or ""
-    # The docstring must tie the method to result.explain()
-    assert "result.explain()" in doc, (
-        "resolve_explained docstring must reference result.explain() — "
-        "callers should use that instead of calling this directly"
-    )
-    assert "Explainer" in doc, (
-        "resolve_explained docstring must acknowledge it satisfies the Explainer protocol"
-    )
+@pytest.mark.parametrize(
+    ("name", "advice"),
+    [
+        ("available_packs", "domains"),
+        ("data_version_summary", "info.data_version"),
+        ("pack_normalizers", "no replacement"),
+        ("resolve_detailed", "resolve()"),
+        ("resolve_explained", "resolve(...).explain()"),
+        ("store_for", "no replacement"),
+        ("store_for_domain", "no replacement"),
+    ],
+)
+def test_internal_names_are_removed_with_advice(name: str, advice: str) -> None:
+    resolver = Resolver(runner=MagicMock(), cache_size=0)
+    assert not hasattr(resolver, name)
+    assert name not in dir(resolver)
+    with pytest.raises(AttributeError) as caught:
+        getattr(resolver, name)
+    assert advice in str(caught.value)
+
+
+def test_a_subclass_property_with_a_removed_name_keeps_its_own_error() -> None:
+    class Local(Resolver):
+        @property
+        def available_packs(self) -> object:
+            return self._runner.missing
+
+    with pytest.raises(AttributeError, match="missing"):
+        _ = Local(runner=MagicMock(spec=["close"]), cache_size=0).available_packs
 
 
 def test_resolver_resolve_series_removed() -> None:
@@ -200,7 +214,7 @@ def test_resolve_id_on_ambiguous_best_returns_top_entity_id() -> None:
 
 
 def test_resolve_id_on_ambiguous_raise_default() -> None:
-    from resolvekit.core.errors import AmbiguousResolutionError
+    from resolvekit._core.errors import AmbiguousResolutionError
 
     ambiguous = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,

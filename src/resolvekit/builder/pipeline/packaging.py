@@ -7,6 +7,12 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from resolvekit._core.datapack import (
+    ENTITY_SCHEMA_VERSION,
+    NORMALIZER_VERSION,
+    DataPackLoader,
+    DataPackMetadata,
+)
 from resolvekit.builder.models import (
     EntityFilter,
     ModuleRecipe,
@@ -27,12 +33,6 @@ from resolvekit.builder.sqlite import (
 )
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
 from resolvekit.builder.utils import ensure_dir, sha256_file, utc_now_iso
-from resolvekit.core.datapack import (
-    ENTITY_SCHEMA_VERSION,
-    NORMALIZER_VERSION,
-    DataPackLoader,
-    DataPackMetadata,
-)
 
 if TYPE_CHECKING:
     from resolvekit.builder.pipeline.core import BuildContext

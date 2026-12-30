@@ -56,9 +56,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from resolvekit import Resolver
-from resolvekit.core.parse.automaton import unaccented_spelling
-from resolvekit.core.parse.spelling import SpellingIndex
-from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE, GeoPack
+from resolvekit._core.parse.automaton import unaccented_spelling
+from resolvekit._core.parse.spelling import SpellingIndex
+from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE, GeoPack
 
 _REPO_ROOT = Path(__file__).parents[2]
 _MANIFEST = _REPO_ROOT / "src/resolvekit/_data/manifest.json"
@@ -137,7 +137,7 @@ def country_index() -> SpellingIndex:
     policy = GeoPack.parse_policy
     with Resolver.from_modules(module_ids=["geo.countries"]) as resolver:
         return SpellingIndex(
-            store=resolver.store_for("geo"),
+            store=resolver._runner.store_for_domain("geo"),
             profile=GEO_NORMALIZATION_PROFILE,
             entity_types=policy.spelling_types,
             exclusions=(),
@@ -151,8 +151,8 @@ def unaccented_words(*, distribution: Literal["bundled", "remote"]) -> frozenset
     with Resolver.from_modules(module_ids=chosen, warm=False) as resolver:
         return frozenset(
             spelling
-            for pack_id in resolver.available_packs
-            for name, *_ in resolver.store_for(pack_id).iter_names()
+            for pack_id in resolver.domains
+            for name, *_ in resolver._runner.store_for_domain(pack_id).iter_names()
             if (spelling := unaccented_spelling(name)) and spelling.isalpha()
         )
 
@@ -268,7 +268,9 @@ def organization_names() -> dict[str, list[str]]:
     ]
     owners: defaultdict[str, set[str]] = defaultdict(set)
     with Resolver.from_modules(module_ids=modules) as resolver:
-        for name, entity_id, *_ in resolver.store_for("org").iter_names():
+        for name, entity_id, *_ in resolver._runner.store_for_domain(
+            "org"
+        ).iter_names():
             if name.isalpha():
                 owners[name].add(entity_id)
     return {name: sorted(ids) for name, ids in sorted(owners.items())}

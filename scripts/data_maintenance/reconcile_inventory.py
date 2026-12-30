@@ -11,10 +11,10 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.util.normalization import TextNormalizer
-from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
-from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
+from resolvekit._core.datapack import DataPackMetadata
+from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
+from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE
 
 SNAPSHOT = Path(__file__).with_name("snapshots") / "inventory-2026-12.json.gz"
 
@@ -184,7 +184,10 @@ def change(
         attrs.update(centroid_lat=row["lat"], centroid_lon=row["lon"])
         db.execute(
             "UPDATE entities SET attrs_json=? WHERE entity_id=?",
-            (json.dumps(attrs, sort_keys=True, ensure_ascii=False), key),
+            (
+                json.dumps(attrs, sort_keys=True, ensure_ascii=False, allow_nan=False),
+                key,
+            ),
         )
     if op == "recoded":
         old = row["old"]
@@ -255,7 +258,9 @@ def change(
                     row.get("entity_type", module),
                     name,
                     normalized,
-                    json.dumps(attrs, sort_keys=True, ensure_ascii=False),
+                    json.dumps(
+                        attrs, sort_keys=True, ensure_ascii=False, allow_nan=False
+                    ),
                 ),
             )
             db.execute(

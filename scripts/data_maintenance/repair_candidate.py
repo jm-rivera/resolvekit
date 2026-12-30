@@ -11,8 +11,8 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit._core.datapack import DataPackMetadata
+from resolvekit._core.util.normalization import TextNormalizer
 
 SNAPSHOTS = Path(__file__).with_name("snapshots")
 # Search keys only. The corrected French spelling is in the pack.

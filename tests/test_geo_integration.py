@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit._core.datapack import NORMALIZER_VERSION
 from tests.conftest import single_pack_runner
 
 
@@ -110,15 +110,15 @@ def geo_test_datapack(tmp_path):
 
 class TestGeoIntegration:
     def test_resolve_by_code(self, geo_test_datapack):
-        from resolvekit.core.explain import MemoryTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import MemoryTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -143,15 +143,15 @@ class TestGeoIntegration:
         assert result.entity_id == "country/USA"
 
     def test_resolve_by_numeric_code(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -175,15 +175,15 @@ class TestGeoIntegration:
         assert result.entity_id == "country/USA"
 
     def test_resolve_by_name(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -208,15 +208,15 @@ class TestGeoIntegration:
         assert result.entity_id == "country/GBR"
 
     def test_resolve_by_fts(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -245,15 +245,15 @@ class TestGeoIntegration:
         )
 
     def test_no_match_returns_explicit_status(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -278,15 +278,15 @@ class TestGeoIntegration:
         assert result.status in (ResolutionStatus.NO_MATCH, ResolutionStatus.AMBIGUOUS)
 
     def test_resolve_by_alias(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -309,14 +309,14 @@ class TestGeoIntegration:
         assert result.entity_id == "country/USA"
 
     def test_type_constraint_filters_wrong_type(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -342,10 +342,10 @@ class TestGeoIntegration:
             assert result.entity_id != "state/California"
 
     def test_containment_constraint_filters_outside_parent(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import NormalizedText, Query, ResolutionContext
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import NormalizedText, Query, ResolutionContext
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -371,15 +371,15 @@ class TestGeoIntegration:
             assert result.entity_id != "state/California"
 
     def test_containment_constraint_keeps_contained(self, geo_test_datapack):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
@@ -404,10 +404,10 @@ class TestGeoIntegration:
         assert result.entity_id == "state/California"
 
     def test_fuzzy_source_reranks_candidates(self, geo_test_datapack):
-        from resolvekit.core.explain import MemoryTraceSink
-        from resolvekit.core.model import NormalizedText, Query, ResolutionContext
-        from resolvekit.core.store import SQLiteEntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.explain import MemoryTraceSink
+        from resolvekit._core.model import NormalizedText, Query, ResolutionContext
+        from resolvekit._core.store import SQLiteEntityStore
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")

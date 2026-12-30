@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from resolvekit._core.errors_base import ResolverError
 from resolvekit.builder.models import ModuleRecipe
 from resolvekit.builder.utils import utc_now_iso
-from resolvekit.core.errors_base import ResolverError
 
 if TYPE_CHECKING:
     from resolvekit.builder.pipeline.core import BuildContext

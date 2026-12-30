@@ -1,13 +1,13 @@
 """Exact-match gazetteer baseline adapter.
 
 ``GazetteerAdapter`` builds an in-memory lookup table from
-:meth:`~resolvekit.core.store.EntityStore.iter_names` at construction time,
+:meth:`~resolvekit._core.store.EntityStore.iter_names` at construction time,
 then performs a longest-match scan over each document using normalized text.
 No heavy external dependencies are required.
 
 Tie-break for collisions (multiple entity IDs sharing the same
 ``value_norm``): pick the entity with the largest numeric ``population``
-attribute from :attr:`~resolvekit.core.model.EntityRecord.attributes`,
+attribute from :attr:`~resolvekit.EntityRecord.attributes`,
 falling back to lexicographic ``entity_id`` order for determinism.
 """
 
@@ -46,7 +46,7 @@ class GazetteerAdapter:
     """Parse adapter using an exact-match gazetteer built from the entity store.
 
     Constructs a ``value_norm`` to ``entity_id`` mapping once at adapter creation
-    by iterating :meth:`~resolvekit.core.store.EntityStore.iter_names`.
+    by iterating :meth:`~resolvekit._core.store.EntityStore.iter_names`.
     At predict time, normalizes the document text with the resolver's internal
     normalizer and performs a longest-match left-to-right scan.
 
@@ -62,7 +62,7 @@ class GazetteerAdapter:
         self._resolver = resolver
         self._domain = domain
 
-        store = resolver.store_for_domain(domain)
+        store = resolver._runner.store_for_domain(domain)
 
         raw: dict[str, list[str]] = {}
         for value_norm, entity_id in store.iter_names():

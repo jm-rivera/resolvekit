@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
+from resolvekit._core.api.resolver import Resolver
 
 _COUNTRIES = Path(__file__).parents[1] / "src/resolvekit/_data/geo/countries"
 
@@ -75,15 +75,11 @@ def test_resolver_resolve_uses_default_timeout() -> None:
     def spy(
         text,
         *,
-        normalized_domain,
-        context,
-        include_entity,
         timeout,
-        _self_ref=None,
-        deadline=None,
+        **options,
     ):
         calls.append(timeout)
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             ReasonCode,
             ResolutionResult,
             ResolutionStatus,
@@ -93,7 +89,7 @@ def test_resolver_resolve_uses_default_timeout() -> None:
             status=ResolutionStatus.NO_MATCH, reasons=[ReasonCode.INVALID_QUERY]
         )
 
-    r._resolve_inner = spy  # type: ignore[method-assign]
+    r._resolve_flow.resolve_row = spy  # type: ignore[method-assign]
     r.resolve("US")
     assert calls == [2.0]
 
@@ -105,15 +101,11 @@ def test_resolver_resolve_per_call_timeout_overrides_default() -> None:
     def spy(
         text,
         *,
-        normalized_domain,
-        context,
-        include_entity,
         timeout,
-        _self_ref=None,
-        deadline=None,
+        **options,
     ):
         calls.append(timeout)
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             ReasonCode,
             ResolutionResult,
             ResolutionStatus,
@@ -123,7 +115,7 @@ def test_resolver_resolve_per_call_timeout_overrides_default() -> None:
             status=ResolutionStatus.NO_MATCH, reasons=[ReasonCode.INVALID_QUERY]
         )
 
-    r._resolve_inner = spy  # type: ignore[method-assign]
+    r._resolve_flow.resolve_row = spy  # type: ignore[method-assign]
     r.resolve("US", timeout=1.0)
     assert calls == [1.0]
 

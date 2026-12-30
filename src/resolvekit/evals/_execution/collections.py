@@ -6,10 +6,10 @@ from collections import Counter
 from time import monotonic
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.query.context import _normalize_domain
-from resolvekit.core.errors import UnknownDomainError
-from resolvekit.core.linking.retired import replacement_of
-from resolvekit.core.model import ResolutionContext
+from resolvekit._core.api.query.context import _normalize_domain
+from resolvekit._core.errors import UnknownDomainError
+from resolvekit._core.linking.retired import replacement_of
+from resolvekit._core.model import ResolutionContext
 from resolvekit.evals._inputs.collections import (
     ParseCase,
     ParseExpectation,
@@ -106,7 +106,7 @@ def suggest_observation(resolver: Resolver, case: SuggestCase) -> Observation:
     assert isinstance(prefix, str)
     domain = case._call_domain
     scope = _normalize_domain(domain)
-    available = resolver.available_packs
+    available = resolver._runner.available_packs
     if scope is not None and (unknown := scope - available):
         error = UnknownDomainError(sorted(unknown), sorted(available))
         return Observation(

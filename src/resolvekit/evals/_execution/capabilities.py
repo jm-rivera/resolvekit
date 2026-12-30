@@ -11,35 +11,35 @@ from itertools import groupby
 from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.capabilities import Fail
-from resolvekit.core.api.loading.capabilities import data_identity
-from resolvekit.core.api.query.capabilities import (
+from resolvekit._core.api.loading.capabilities import data_identity
+from resolvekit._core.api.query.capabilities import (
     BoundMethod,
     CapabilityCall,
+    CapabilityStep,
     Reply,
-    question_key,
 )
-from resolvekit.core.api.query.context import _normalize_domain, coerce_context
-from resolvekit.core.api.query.match_policy import MatchPolicy, match_policy_options
-from resolvekit.core.api.query.mentions import ResolverMentionCapabilities
-from resolvekit.core.api.query.operation import Operation
-from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
-from resolvekit.core.parse.engine import (
+from resolvekit._core.api.query.context import coerce_context
+from resolvekit._core.api.query.match_policy import MatchPolicy, match_policy_options
+from resolvekit._core.api.query.mentions import ResolverMentionCapabilities
+from resolvekit._core.api.query.operation import Operation
+from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.parse.engine import (
     ParseCall,
     ParseScope,
     detect,
     link_documents,
     target_packs,
 )
-from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit.capabilities import Fail
 from resolvekit.evals._inputs.collections import ParseCase
 from resolvekit.evals._inputs.resolution import Case, CaseId
 from resolvekit.evals._results.report import CapabilityUse
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
+    from resolvekit._core.model.capability_answers import RowAnswers
     from resolvekit.capabilities import Capability, Question
-    from resolvekit.core.model.capability_answers import RowAnswers
     from resolvekit.evals._execution.custom import EvaluationCase
 
 # The replies of a method to each batch that it was sent.
@@ -81,7 +81,7 @@ class _Meter:
     seconds: float = 0.0
 
     def ask(self, questions: Sequence[Question]) -> list[Reply]:
-        batch = tuple(map(question_key, questions))
+        batch = tuple(question._key() for question in questions)
         if (known := self.batches.get(batch)) is not None:
             self.reused += len(batch)
             return known
@@ -173,7 +173,7 @@ def ask_capabilities(
                 replace(method, ask=ask)
                 for method, ask in zip(methods, asks, strict=True)
             ],
-            is_blocked=resolver._is_blocked,
+            is_blocked=resolver._resolve_flow.is_blocked,
         )
 
     call = start([meter.ask for meter in meters])
@@ -185,13 +185,14 @@ def ask_capabilities(
     asked = AskedCapabilities(call, timed, _meters=meters)
     untimed = [case for case in cases if case.id not in timed]
     with Operation(resolver):
-        _ask_about_lookups(resolver, untimed, call, asked)
+        _ask_about_lookups(resolver, step, untimed, call, asked)
         _ask_about_mentions(resolver, untimed, call, asked)
     return asked
 
 
 def _ask_about_lookups(
     resolver: Resolver,
+    step: CapabilityStep,
     cases: Sequence[EvaluationCase],
     call: CapabilityCall,
     asked: AskedCapabilities,
@@ -205,7 +206,7 @@ def _ask_about_lookups(
         with suppress(Exception):
             text = coerce_lookup_input(case.input)
             if text is not None:
-                domains = resolver._validate_lookup_options(
+                domains = resolver._resolve_flow.check_options(
                     case._call_domain, case.from_system
                 )
                 context = coerce_context(
@@ -219,7 +220,7 @@ def _ask_about_lookups(
                 chosen = rows.setdefault((rules.get("policy"), case.from_system), {})
                 chosen[case.id] = (text, context, domains)
     for (policy, from_system), chosen in rows.items():
-        replies = resolver._ask_capabilities(
+        replies = step.ask_ahead(
             list(chosen.values()),
             from_system=from_system,
             policy=policy,
@@ -251,13 +252,13 @@ def _ask_about_mentions(
             if isinstance(case, ParseCase):
                 text, domain = case.input, case._call_domain
                 assert isinstance(text, str)
-                resolver._validate_parse_domain(domain)
+                domains = resolver._resolve_flow.check_options(domain, None)
                 scope = ParseScope(
                     target_packs(domain, resolver),
                     coerce_context(
                         case.context,
                         resolver=resolver,
-                        domains=_normalize_domain(domain),
+                        domains=domains,
                         deadline=math.inf,
                     ),
                     case.min_score,

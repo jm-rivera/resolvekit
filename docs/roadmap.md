@@ -13,7 +13,7 @@ Resolution and lookup:
 - `resolve()` / `resolve_id()` — scalar resolution returning a result or a pivoted value.
 - `bulk()` — vectorized batch resolution over list, pandas Series, polars Series, ndarray, or dict, with deduplication and per-row error/ambiguity policies.
 - `snap()` — closest match against a caller-supplied candidate list with a score floor.
-- `entity()` — direct lookup by free text, entity ID, or explicit code (iso2, iso3, numeric, dcid, and arbitrary code kwargs).
+- `entity()` — direct lookup by free text, entity ID, or explicit code in any loaded code system.
 - `parse()` / `parse_bulk()` — entity-mention extraction from free text via a dictionary pass, with offsets and per-span resolution.
 - `Resolver.suggest()` — typo-tolerant typeahead returning ranked suggestions with match class and highlight ranges; fuzzy mode auto-enables on the bundled tiers.
 
@@ -47,7 +47,7 @@ Engineering surface:
 - Calibrated score on every result (Platt/isotonic calibrators).
 - pandas Series accessor and polars Expr namespace (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
-- `Capability` in `resolvekit.capabilities` is the supported way to add your own matching. The lower-level names in `resolvekit.extensions` have no stability guarantee and may change in any release.
+- `Capability` in `resolvekit.capabilities` is the supported way to add your own matching. [Stability](reference/stability.md) lists what can change in a release.
 - Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~9.5 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
 
 ## Next (0.2.x)

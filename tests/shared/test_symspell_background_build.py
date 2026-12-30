@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core._warmup import background_warmup, in_background_warmup
-from resolvekit.core.engine.multi_runner import MultiPackRunner
+from resolvekit._core._warmup import background_warmup, in_background_warmup
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._shared.sources import symspell_base
+from resolvekit._shared.sources.symspell_base import SymSpellSource
 from resolvekit.errors import ResolvekitWarning
-from resolvekit.shared.sources import symspell_base
-from resolvekit.shared.sources.symspell_base import SymSpellSource
 
 
 @pytest.fixture

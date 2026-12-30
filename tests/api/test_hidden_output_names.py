@@ -11,7 +11,7 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import EntityRecord, OutputMissingError, Resolver
-from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
+from resolvekit._core.model.entity_attributes import KNOWN_PIVOTS
 from resolvekit.errors import ResolvekitWarning
 
 READABLE = {

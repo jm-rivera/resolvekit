@@ -2,8 +2,8 @@
 
 import pytest
 
-from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
-from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
+from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
 
 
 class TestDecodeHtmlEntities:

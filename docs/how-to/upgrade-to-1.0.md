@@ -54,8 +54,9 @@ for name, old in before.items():
 | `context={"country": "RU"}` with "Russia" | No match | `country/RUS` |
 | `resolver.within("EU", entity_type="geo.country")` | An empty list | The 27 member states |
 | `resolver.within("Europe", entity_type="geo.country")` | 59 places, with former countries and overseas territories | 52 places that exist today. Pass `as_of=` for a past date |
-| `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
+| `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list with a warning, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
 | `snap(query="Congo", candidates=["Congo-Brazzaville", "Congo-Kinshasa"])` | One of them | `None`, because the query names both |
+| `snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` | `"country/TZA"` | `"Tanzania"`, as in your list. For the ID, pass `to=EntityRecord` and read `entity_id`. A candidate given as an ID still returns that ID, also when it is an old one |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |
 
 Every loaded domain is now searched, so a resolver with places and organizations can find a name that it missed before. Pass `domain="geo"` or `domain="org"` to search one domain.
@@ -96,10 +97,18 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | `resolver.members_of("EU", as_of=day, as_codes="iso3")` | `resolver.group("EU", as_of=day).countries(to="iso3")` |
 | `resolver.is_member("France", "EU")` | `resolver.group("EU").contains("France")` |
 | `resolver.known_groups()` | `[group.name for group in resolver.groups()]` |
+| `resolver.resolve_explained(text)` | `result = resolver.resolve(text)`, then `result.explain()` |
+| `resolver.resolve_detailed(text)` | `resolver.resolve(text)`, with the candidates in `result.candidates` and their evidence in `result.explain()` |
+| `features_ms`, `scoring_ms`, `constraints_ms` and `decision_ms` in `scorecard.timing` | Leave them out. They did not measure those steps |
+| `resolver.available_packs` | `resolver.domains`, a sorted list |
+| `resolver.data_version_summary()` | `resolver.info.data_version`, which is `None` without loaded modules |
+| `entity(iso3="FRA")`, `entity(wikidata="Q142")` | `entity("FRA", from_system="iso3")`, `entity("Q142", from_system="wikidata")` |
+| `entity(alpha_2=...)`, `entity(alpha_3=...)`, `entity(numeric=...)` | `from_system="iso2"`, `"iso3"` or `"iso_numeric"` |
 | The modules `org.providers` and `org.lenders` | `org.institutions` |
 | The types `org.development_finance_provider` and `org.lending_entity` in `context=` or `entity_type=` | `org.institution` |
 | `Resolver.from_modules(domains=...)` | `module_ids=` with only the modules that you want |
 | `resolvekit.diagnostics` | `resolver.diagnostics` |
+| `from resolvekit.core.model import SuggestionResult`, or any other import from `resolvekit.core` | `from resolvekit.types import SuggestionResult`. Errors are in `resolvekit.errors` |
 
 ### Calls that now raise
 
@@ -108,6 +117,11 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - `resolve(to=...)` raises `ResolutionError` when the lookup fails or runs out of time. It used to return `None`.
 - `bulk(context={"country": ["FR", "DE"]})` raises `ValueError`. A list is one value for every row, so in 0.1 nothing matched. Pass a pandas or polars `Series` to give each row its own country. In 0.1 that matched nothing either.
 - A context key that the searched data cannot apply raises `UnknownContextKeyError`. An unknown type or parent gives a warning.
+- `suggest(entity_type=[])` and `within(..., entity_type=[])` raise `ValueError`. They used to give an empty list. Leave the argument out to get every type. A type that nothing loaded has still gives an empty list, now with a warning.
+- An empty list in `domain=` raises `ValueError` in every call. In `resolve()`, `resolve_id()`, `bulk()`, `entity()` and `snap()` it used to mean every domain, and in `suggest()`, `parse()` and lookups with `from_system=` none. Leave the argument out to search every domain.
+- `suggest(domain=...)` raises `UnknownDomainError` for a domain that is not loaded, and `suggest(fuzzy=...)` raises `ValueError` for an unknown value. Load the module, or correct the name.
+- `resolve(None).reasons` has `invalid_query`, as for an empty text. It used to have `invalid_input_type`.
+- `parse_bulk()` raises `TypeError` for a cell that is neither text nor a number, such as a date, `True` or a list. It used to scan the printed form of the value. Missing values still have no mentions.
 - `rk.download()` raises `DownloadError` in place of the errors of `requests`.
 - `RESOLVEKIT_OFFLINE` and `RESOLVEKIT_AUTO_DOWNLOAD` raise `EnvironmentVariableError` for a value that is not a yes or a no. `RESOLVEKIT_OFFLINE=True` used to be ignored.
 
@@ -120,11 +134,14 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - An attribute column called `flag` or `numeric` in your data is what `to=` returns. It used to return the built-in value or `None`.
 - `attributes` in `context=` filters your own records. It used to be ignored.
 - A new entity from `augment()` gets another ID. With an ID column it is `my_data/<your ID>`, and without one `my_data/<hash>-0`. Both used to be `my_data/0`. Name an ID column if you store the IDs.
+- An ID that a dataframe holds as a float, such as `250.0`, gives `custom/250`. It used to give `custom/250.0`. Update the IDs that you saved. Names, aliases and types lose the ".0" too.
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
 
 ### Data to change
 
+- A blank `entity_type` in `from_records()` raises `ValueError`. An empty string used to give the domain as the type. Leave the argument out for that.
 - Two records with the same ID raise `RecordsError`. Put the aliases of one entity in a list, in one record.
+- A list, a dict, bytes or an infinite number in an ID, name, code or type column raises `RecordsError`. So does a dict, bytes or an infinite number in an alias column. Convert the value to text, or leave the column out.
 - A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds a comma.
 - A column named in `attrs`, `add_attrs` or `add_aliases` must be in the data.
 - A code or attribute cannot have the name of a built-in output, such as `name` or `aliases`, and a code cannot be called `numeric`. Rename it, for example with `codes={"my_name": "name"}`. An attribute also cannot have the name of a code that is read from another column.
@@ -162,22 +179,25 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 
 ## You store results or IDs
 
-- Entity IDs: no country ID has changed. 365 IDs of organizations have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
+- Entity IDs: no country ID has changed. 377 IDs of organizations, groups and UN statistics regions have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
 - `politicalParty/None`, `politicalParty/Other` and `politicalParty/Unknown` are gone, and have no replacement. They stood for a missing value. A review file that names one raises `CorrectionsError`.
 - Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
+- Pickled results: 1.0 does not open a pickle that 0.1 wrote. Store a `ResolutionResult` with its `to_dict()` or `to_json()`.
+- Saved evaluation datasets: a suggest case with an empty, blank or renamed `entity_type` no longer loads. Remove the field from the file, or use the new name, such as `org.institution` for `org.lending_entity`. A case with an empty list or a dotted name in `domain` does not load either.
 - Review files of 0.1 still work, in `to_review()` and in `Corrections.from_csv()`. New files have `cand_1_score` in place of `cand_1_conf`, and start with a byte order mark. Read them in Python with `encoding="utf-8-sig"`.
 
 ## You wrote your own matching
 
 [`Capability`](write-your-own-capability.md) is the supported way to add your own matching. Write `match()` for answers that are certain, `search()` for scored candidates, and `rerank()` to put candidates in order.
 
-The names in `resolvekit.extensions`, such as `CandidateSource`, `Constraint` and `Scorer`, can change in any release. If you keep using them:
+`resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared` are gone, and an import from them raises an `ImportError`. Results, records, `TraceSink`, `TextNormalizer` and `NormalizationProfile` are in `resolvekit.types`. The names of the pipeline, such as `CandidateSource`, `Constraint`, `Scorer`, `EntityStore` and `register_pack_factory()`, are now [private](../reference/stability.md#private). They are in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, and can change in any release. If you keep using them:
 
 - A `CandidateSource` declares `tier`, and each `CandidateEvidence` has a `match_tier`. Remove `reason_code` and `supports()`.
 - Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`.
 - Override `should_stop()` in place of `PipelineConfig`.
 - `confidence_band` is `score_band`, and `ConfidenceBand` is `ScoreBand`.
 - An `EntityStore` implements `code_systems()` and `attribute_names()`.
+- `Resolver` no longer has `store_for()`, `store_for_domain()` or `pack_normalizers`. Read the data with `entity()`, `names()`, `related()` and `within()`. `resolve_explained()`, `resolve_detailed()`, `available_packs` and `data_version_summary()` are gone too, with the replacements [above](#code-to-change). A subclass that overrides one of these gets no error, and its method is not called.
 
 The changelog lists the changes to `resolvekit.builder` and `resolvekit.calibration`.
 

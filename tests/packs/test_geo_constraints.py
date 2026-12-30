@@ -5,7 +5,7 @@ from datetime import date
 
 class TestTypeConstraint:
     def test_constraint_properties(self):
-        from resolvekit.packs.geo.constraints.type_constraint import (
+        from resolvekit._packs.geo.constraints.type_constraint import (
             GeoTypeConstraint,
         )
 
@@ -13,8 +13,8 @@ class TestTypeConstraint:
         assert constraint.name == "geo_type_constraint"
 
     def test_passes_when_no_entity_types(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -24,8 +24,8 @@ class TestTypeConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.type_constraint import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.type_constraint import (
             GeoTypeConstraint,
         )
 
@@ -75,8 +75,8 @@ class TestTypeConstraint:
         assert len(result) == 1
 
     def test_filters_wrong_type(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -87,8 +87,8 @@ class TestTypeConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.type_constraint import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.type_constraint import (
             GeoTypeConstraint,
         )
 
@@ -150,8 +150,8 @@ class TestTypeConstraint:
         assert len(result) == 0
 
     def test_keeps_correct_type(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -162,8 +162,8 @@ class TestTypeConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.type_constraint import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.type_constraint import (
             GeoTypeConstraint,
         )
 
@@ -227,7 +227,7 @@ class TestTypeConstraint:
 
 class TestTemporalConstraint:
     def test_constraint_properties(self):
-        from resolvekit.packs.geo.constraints.temporal import (
+        from resolvekit._packs.geo.constraints.temporal import (
             GeoTemporalConstraint,
         )
 
@@ -235,8 +235,8 @@ class TestTemporalConstraint:
         assert constraint.name == "geo_temporal_constraint"
 
     def test_passes_when_no_as_of(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -246,8 +246,8 @@ class TestTemporalConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.temporal import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.temporal import (
             GeoTemporalConstraint,
         )
 
@@ -299,8 +299,8 @@ class TestTemporalConstraint:
         assert len(result) == 1
 
     def test_drops_invalid_at_date(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -311,8 +311,8 @@ class TestTemporalConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.temporal import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.temporal import (
             GeoTemporalConstraint,
         )
 
@@ -377,8 +377,8 @@ class TestTemporalConstraint:
         assert len(result) == 0
 
     def test_marks_valid_at_date(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             EntityRecord,
@@ -389,8 +389,8 @@ class TestTemporalConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.temporal import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.temporal import (
             GeoTemporalConstraint,
         )
 
@@ -460,7 +460,7 @@ class TestTemporalConstraint:
 
 class TestContainmentConstraint:
     def test_constraint_properties(self):
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -468,8 +468,8 @@ class TestContainmentConstraint:
         assert constraint.name == "geo_containment_constraint"
 
     def test_passes_when_no_parent_ids(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -479,8 +479,8 @@ class TestContainmentConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -530,8 +530,8 @@ class TestContainmentConstraint:
         assert len(result) == 1
 
     def test_uses_country_as_parent_filter(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -541,8 +541,8 @@ class TestContainmentConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -620,8 +620,8 @@ class TestContainmentConstraint:
         )
 
     def test_uses_alpha3_country_as_parent_filter(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -631,8 +631,8 @@ class TestContainmentConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -705,8 +705,8 @@ class TestContainmentConstraint:
         assert result[0].entity_id == "city/ConcepcionGT"
 
     def test_country_without_match_does_not_filter(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -716,8 +716,8 @@ class TestContainmentConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -767,8 +767,8 @@ class TestContainmentConstraint:
         assert len(result[0].constraint_outcomes) == 0
 
     def test_filters_not_contained(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -778,8 +778,8 @@ class TestContainmentConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -835,8 +835,8 @@ class TestContainmentConstraint:
         assert len(result) == 0
 
     def test_keeps_contained(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -846,8 +846,8 @@ class TestContainmentConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -904,8 +904,8 @@ class TestContainmentConstraint:
 
     def test_multi_parent_bfs_traversal(self):
         """The search follows every parent path."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -915,8 +915,8 @@ class TestContainmentConstraint:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.constraints.containment import (
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.constraints.containment import (
             GeoContainmentConstraint,
         )
 
@@ -982,8 +982,8 @@ class TestContainmentConstraint:
 def test_deep_containment_obeys_explicit_limit_and_terminates_on_cycles():
     from unittest.mock import Mock
 
-    from resolvekit.core.store import EntityStore
-    from resolvekit.packs.geo.constraints.containment import GeoContainmentConstraint
+    from resolvekit._core.store import EntityStore
+    from resolvekit._packs.geo.constraints.containment import GeoContainmentConstraint
 
     edges = {
         "village": ["ward"],
@@ -1013,10 +1013,10 @@ def test_territory_does_not_inherit_the_regions_of_its_sovereign():
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from resolvekit.core.explain import NullTraceSink
-    from resolvekit.core.model import Candidate, ResolutionContext
-    from resolvekit.core.store import EntityStore
-    from resolvekit.packs.geo.constraints.containment import GeoContainmentConstraint
+    from resolvekit._core.explain import NullTraceSink
+    from resolvekit._core.model import Candidate, ResolutionContext
+    from resolvekit._core.store import EntityStore
+    from resolvekit._packs.geo.constraints.containment import GeoContainmentConstraint
 
     edges = {
         "hagatna": ["guam"],
@@ -1065,9 +1065,9 @@ def test_parent_name_keeps_only_descendants_that_share_it():
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from resolvekit.core.explain import NullTraceSink
-    from resolvekit.core.model import Candidate, ResolutionContext
-    from resolvekit.packs.geo.constraints.containment import GeoContainmentConstraint
+    from resolvekit._core.explain import NullTraceSink
+    from resolvekit._core.model import Candidate, ResolutionContext
+    from resolvekit._packs.geo.constraints.containment import GeoContainmentConstraint
 
     names = {"new york": ["state/ny", "city/nyc"], "york": ["city/york"]}
     children = {"city/nyc", "city/yorkville", "city/york"}
@@ -1098,10 +1098,10 @@ def test_parent_name_keeps_only_descendants_that_share_it():
 
 def test_constraints_read_a_shipped_group_from_the_catalogue():
     """The store has no link to the EU except those a user adds."""
-    from resolvekit.core.engine import PipelineRunner
-    from resolvekit.core.explain import NullTraceSink
-    from resolvekit.core.model import EntityRecord, RelationRecord, ResolutionContext
-    from resolvekit.packs.geo import GeoPack
+    from resolvekit._core.engine import PipelineRunner
+    from resolvekit._core.explain import NullTraceSink
+    from resolvekit._core.model import EntityRecord, RelationRecord, ResolutionContext
+    from resolvekit._packs.geo import GeoPack
     from tests.conftest import MockEntityStore, make_query
 
     def record(entity_id, *links):
@@ -1170,6 +1170,6 @@ def test_constraints_read_a_shipped_group_from_the_catalogue():
 
 
 def _scoped(entity_id):
-    from resolvekit.core.model import Candidate
+    from resolvekit._core.model import Candidate
 
     return Candidate.model_construct(entity_id=entity_id, constraint_outcomes=[])

@@ -35,11 +35,12 @@ from pydantic import (
 )
 from pydantic_core import CoreSchema, PydanticSerializationError
 
+from resolvekit._core.entity_types import check_entity_types
+
 # typing.get_type_hints(Question) reads this name.
-from resolvekit.core.model.entity import EntityRecord
-from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import CandidateSummary, MatchTier
-from resolvekit.core.renamed import reject_renamed_types
+from resolvekit._core.model.entity import EntityRecord
+from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.model.result import CandidateSummary, MatchTier
 
 
 class Capability:
@@ -258,31 +259,6 @@ def _unit_interval(value: float, name: str) -> float:
     return float(value) or 0.0
 
 
-def preferred_types(
-    value: str | Collection[str], *, name: str = "prefer_types"
-) -> frozenset[str]:
-    """Validate the entity types of a preference.
-
-    Args:
-        value: One entity type or a collection of them.
-        name: What the caller set, for the error message.
-
-    Raises:
-        ValueError: If there is no type, a blank one, or one that has a new name.
-        TypeError: If *value* is not a string or a collection of strings.
-    """
-    kinds = [value] if isinstance(value, str) else value
-    if not isinstance(kinds, Collection) or not all(isinstance(k, str) for k in kinds):
-        raise TypeError(
-            f"{name} must be an entity type or a collection of them, such as "
-            f"['org.institution']; got {value!r}"
-        )
-    if not kinds or not all(kind.strip() for kind in kinds):
-        raise ValueError(f"{name} must name at least one entity type, and none blank")
-    reject_renamed_types(kinds, argument=name)
-    return frozenset(kinds)
-
-
 def _ordered(value: object) -> object:
     is_ordered = isinstance(value, Sequence) and not isinstance(value, (str, bytes))
     return tuple(value) if is_ordered else value
@@ -321,7 +297,7 @@ class PreferTypes(Capability):
 
     def __post_init__(self) -> None:
         # The order has no meaning, so equal preferences are saved alike.
-        types = tuple(sorted(preferred_types(self.types, name="PreferTypes")))
+        types = tuple(sorted(check_entity_types(self.types, argument="PreferTypes")))
         object.__setattr__(self, "types", types)
 
 
@@ -361,7 +337,7 @@ class Question:
 
         Case, accents and punctuation do not count.
         """
-        from resolvekit.core.engine.suggest_rank import match_text
+        from resolvekit._core.engine.suggest_rank import match_text
 
         text = match_text(self.text)
         return tuple(

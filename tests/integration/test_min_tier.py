@@ -1,8 +1,9 @@
 """``min_tier`` and ``prefer_types`` hold on every call that returns a match.
 
-A type that no loaded module has, in ``prefer_types`` or ``context``, warns.
+A type that no loaded module has warns in every argument that takes types.
 """
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -23,16 +24,16 @@ from resolvekit import (
     ResolutionContext,
     Resolver,
 )
-from resolvekit.capabilities import Corrections, PreferTypes, Reject
-from resolvekit.core.api import modules as modules_catalogue
-from resolvekit.core.api.query.match_policy import match_policy_options
-from resolvekit.core.model import (
+from resolvekit._core.api import modules as modules_catalogue
+from resolvekit._core.api.query.match_policy import match_policy_options
+from resolvekit._core.model import (
     CandidateSummary,
     MatchTier,
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.capabilities import Corrections, PreferTypes, Reject
 from resolvekit.errors import ResolvekitWarning
 from tests.core.test_context_input import _build_country_datapack
 
@@ -717,15 +718,68 @@ def test_preference_settles_a_code_shared_across_types():
     ("value", "error"),
     [([], ValueError), ("", ValueError), ([1], TypeError), (3, TypeError)],
 )
-def test_invalid_preferred_types_raise(resolver, value, error):
-    with pytest.raises(error, match="prefer_types"):
-        resolver.resolve("France", prefer_types=value)
+def test_invalid_types_raise_the_same_error(resolver, value, error):
+    messages = set()
+    for argument, call in (
+        ("prefer_types", lambda: resolver.resolve("France", prefer_types=value)),
+        ("PreferTypes", lambda: PreferTypes(value)),
+        ("entity_type", lambda: resolver.suggest("Fra", entity_type=value)),
+        ("entity_type", lambda: resolver.suggest("", entity_type=value)),
+        ("entity_type", lambda: resolver.within("Europe", entity_type=value)),
+    ):
+        with pytest.raises(error, match=argument) as raised:
+            call()
+        messages.add(str(raised.value).removeprefix(argument))
+    assert len(messages) == 1
+
+
+def test_only_context_takes_an_empty_collection_of_types(resolver):
+    assert resolver.resolve_id("France", context={"entity_types": []}) == "country/FRA"
+    with pytest.raises(ValueError, match="entity_types"):
+        resolver.resolve("France", context={"entity_types": ["", "geo.country"]})
 
 
 def test_unknown_preferred_type_warns(resolver):
     with pytest.warns(UserWarning, match=f"did you mean '{PROVIDER}'"):
         result = resolver.resolve("OSCE", prefer_types=f"{PROVIDER}s")
     assert result.is_ambiguous
+
+
+def test_types_that_are_not_loaded_give_the_same_warning(countries):
+    def filtered(kind):
+        return countries.resolve("France", context={"entity_types": [kind]})
+
+    # Whether a prefix such as "geo" stands for its subtypes.
+    calls = (
+        ("prefer_types", True, lambda k: countries.resolve("France", prefer_types=k)),
+        ("entity_type", True, lambda k: countries.suggest("Fra", entity_type=k)),
+        ("entity_types", False, filtered),
+        ("entity_type", False, lambda k: countries.within("Europe", entity_type=k)),
+    )
+    for kind, named in (("geo.city", "geo.cities"), ("geo.countyr", "geo.country")):
+        messages = set()
+        for argument, _, call in calls:
+            (message,) = _context_warnings(lambda c=call, k=kind: c(k))
+            assert named in message
+            assert message.startswith(f"{argument}:")
+            messages.add(message.removeprefix(argument))
+        assert len(messages) == 1
+    for argument, takes_prefix, call in calls:
+        silent = _context_warnings(lambda c=call: c("geo")) == []
+        assert silent is takes_prefix, argument
+    # Nothing is looked up for these calls, and data without records has no types.
+    for text, timeout in ((" ", None), ("fra", 0), ("fra", 1e-12)):
+        call = lambda t=text, s=timeout: countries.suggest(  # noqa: E731 - one call
+            t, entity_type="x", timeout=s
+        )
+        assert _context_warnings(call) == []
+    with Resolver.from_records([], name="name", domain="fund", cache=False) as empty:
+        for call in (
+            lambda: empty.suggest("fra", entity_type="fund"),
+            lambda: empty.resolve("fra", prefer_types="fund"),
+            lambda: empty.resolve("fra", context={"entity_types": ["fund"]}),
+        ):
+            assert _context_warnings(call) == []
 
 
 @pytest.mark.filterwarnings("error::UserWarning")
@@ -884,7 +938,7 @@ class TestUnmatchableContext:
             raise sqlite3.OperationalError("disk I/O error")
 
         with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as broken:
-            store = broken.store_for_domain("geo")
+            store = broken._runner.store_for_domain("geo")
             with pytest.MonkeyPatch.context() as patch:
                 patch.setattr(store, "_connection", fail)
 
@@ -957,19 +1011,20 @@ class TestUnmatchableContext:
         }
         assert named - known == set()
 
-    def test_type_with_a_loaded_compatible_type_is_silent(self, tmp_path) -> None:
-        # The filter accepts admin areas for "geo.city".
+    # The filter accepts admin areas for "geo.city".
+    @pytest.mark.parametrize("kind", ["geo.city", "geo.admin1"])
+    def test_types_of_your_own_datapack_are_those_of_its_records(
+        self, tmp_path, kind
+    ) -> None:
         pack = _build_country_datapack(tmp_path)
-        metadata = pack / "metadata.json"
-        metadata.write_text(
-            metadata.read_text().replace('"geo.countries"', '"geo.admin1"')
-        )
+        assert '"geo.countries"' in (pack / "metadata.json").read_text()
+        with contextlib.closing(sqlite3.connect(pack / "entities.sqlite")) as db, db:
+            db.execute("UPDATE entities SET entity_type = ?", [kind])
         context = {"entity_types": {"geo.city"}}
-        with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as admin1:
-            assert admin1.available_entity_types() == {"geo.admin1"}
+        with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as own:
+            assert own.available_entity_types() == {kind}
             assert (
-                _context_warnings(lambda: admin1.resolve("France", context=context))
-                == []
+                _context_warnings(lambda: own.resolve("France", context=context)) == []
             )
 
     @pytest.mark.parametrize(
@@ -998,7 +1053,7 @@ class TestUnmatchableContext:
             default_timeout=1e-12 if surface in _SPENT else None,
         ) as fresh:
             reads = []
-            store = fresh.store_for_domain("geo")
+            store = fresh._runner.store_for_domain("geo")
             for method in ("get_entity", "get_reverse_relations", "lookup_code"):
                 monkeypatch.setattr(store, method, lambda *_, **__: reads.append(1))
             context = ResolutionContext(

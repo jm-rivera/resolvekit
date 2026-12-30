@@ -18,12 +18,11 @@ from typing import Any
 import pytest
 
 import resolvekit as rk
+from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.parse import engine, spelling
+from resolvekit._core.parse.automaton import PackAutomaton
+from resolvekit._core.parse.result import ParseResult
 from resolvekit.capabilities import ExactMatching
-from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.parse import engine, spelling
-from resolvekit.core.parse.automaton import PackAutomaton
-from resolvekit.core.parse.result import ParseResult
-from resolvekit.core.registry.parsing import parse_policy_for
 
 NEAR_MISS_WORDS = ("chifre", "australe", "malaria", "standards", "vienna")
 
@@ -147,8 +146,8 @@ def test_misspelt_word_inside_an_exact_name_is_left_alone() -> None:
 
 def test_name_of_another_type_blocks_a_correction(resolver: rk.Resolver) -> None:
     index = spelling.build_or_get_index(
-        store=resolver.store_for("geo"),
-        profile=parse_policy_for(resolver, "geo").profile,
+        store=resolver._runner.store_for_domain("geo"),
+        profile=resolver._parse_policy_for("geo").profile,
         pack_id="geo",
         entity_types=frozenset({"geo.country"}),
         data_version_summary="test",
@@ -235,7 +234,7 @@ def test_index_is_shared_and_released_on_close() -> None:
 def test_a_resolver_dropped_without_close_frees_its_store() -> None:
     opened = rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False)
     assert len(opened.parse("Kenya and Germny", correct_spelling=True)) == 2
-    store = weakref.ref(opened.store_for("geo"))
+    store = weakref.ref(opened._runner.store_for_domain("geo"))
     del opened
     gc.collect()
     assert store() is None
@@ -303,9 +302,9 @@ def test_exclusions_are_sorted_and_each_one_is_needed(resolver: rk.Resolver) -> 
     terms = json.loads(path.read_text(encoding="utf-8"))["terms"]
     assert terms == sorted(set(terms))
 
-    policy = parse_policy_for(resolver, "geo")
+    policy = resolver._parse_policy_for("geo")
     index = spelling.SpellingIndex(
-        store=resolver.store_for("geo"),
+        store=resolver._runner.store_for_domain("geo"),
         profile=policy.profile,
         entity_types=policy.spelling_types,
         exclusions=(),
@@ -650,6 +649,43 @@ def test_organization_names_are_found_without_accents(
     assert links(places_and_orgs.parse(text, domain="geo")) == [
         ("Lodz", "geo/lodz", True)
     ]
+
+
+def test_the_form_of_an_apostrophe_or_dash_is_no_misspelling() -> None:
+    names = [
+        "O\u2019Brien Holdings",
+        "Acme \u2013 North",
+        "Côte d\u2019Or",
+        "O'Neil Ltd",
+    ]
+    with rk.Resolver.from_records([{"name": n} for n in names], name="name") as own:
+        text = "O'Brien Holdings, Acme - North, Côte d'Or and Cote d'Or"
+        assert links(own.parse(text)) == [
+            ("O'Brien Holdings", "custom/0", False),
+            ("Acme - North", "custom/1", False),
+            ("Côte d'Or", "custom/2", False),
+            ("Cote d'Or", "custom/2", True),
+        ]
+        text = "O\u2019Neil Ltd, Acme \u2014 North and Cote d\u2019Or"
+        assert links(own.parse(text)) == [
+            ("O\u2019Neil Ltd", "custom/3", False),
+            ("Acme \u2014 North", "custom/1", False),
+            ("Cote d\u2019Or", "custom/2", True),
+        ]
+
+
+@pytest.mark.parametrize(
+    ("names", "text"),
+    [
+        (("Acme \u2013 North", "Acme \u2014 North"), "Acme - North"),
+        (("Côte d\u2019Or", "Cote d\u2019Or"), "Cote d'Or"),
+    ],
+)
+def test_names_that_differ_in_punctuation_are_ambiguous(
+    names: tuple[str, str], text: str
+) -> None:
+    with _open("geo", dict(zip("ab", names, strict=True))) as own:
+        assert [(e.surface, e.status) for e in own.parse(text)] == [(text, "ambiguous")]
 
 
 def test_stored_name_wins_over_an_unaccented_one(places_and_orgs: rk.Resolver) -> None:

@@ -40,7 +40,7 @@ Resolve a text string or code against all loaded modules.
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. `None` is a text without a match. |
 | `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. If loaded data has a code or attribute called `flag` or `numeric`, it replaces the built-in output for every entity. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_no_value="null")`](#to). |
-| `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
+| `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). Leave it out to search every domain. An empty list raises `ValueError`, here and in every other function. |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
@@ -57,6 +57,7 @@ Resolve a text string or code against all loaded modules.
 
 - [`OutputMissingError`](#outputmissingerror) when the entity has no value for the requested output.
 - [`UnknownOutputError`](#unknownoutputerror) when nothing loaded has a code system or attribute named in `to`. The name is checked before the lookup, so the text need not match.
+- [`AmbiguousResolutionError`](#ambiguousresolutionerror) when `to` is set and the result is ambiguous, and without `to` when several entities have the code in `from_system` and `prefer_types` does not choose one. `bulk()` gives such a row the status `ambiguous`.
 - [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed. Exceeding `timeout` raises its subclass [`ResolutionTimeoutError`](#resolutiontimeouterror).
 
 **Example — full result**
@@ -227,14 +228,14 @@ rk.snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = None,
+    to: str | list[str] | type[EntityRecord] | None = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
-) -> Any
+) -> str | None  # with to=: the output, or None
 ```
 
-Return the closest matching candidate from a caller-supplied list, or `None` when no candidate is accepted.
+Return the closest matching candidate from a caller-supplied list, as written there, or `None` when no candidate is accepted.
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
@@ -243,21 +244,26 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | Name | Meaning |
 |---|---|
 | `query` | The string to match. |
-| `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
+| `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). Missing values are skipped, and a number is read as its text. |
 | `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
-| `to` | Pivot the matched entity (same semantics as `resolve`). |
+| `to` | Output of the matched entity (same semantics as `resolve`). Omit it for the candidate. For the entity ID, pass [`EntityRecord`](#entityrecord) and read `entity_id`. |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
-**Returns** The best matching candidate (entity ID or pivot value). When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
+**Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
 
 **Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
 **Example**
 
 ```python
+>>> rk.snap(query="Tanzanya", candidates=["Tanzania", "Zambia", "Kenya"])
+'Tanzania'
 >>> rk.snap(query="Tanzanya", candidates=["country/TZA", "country/ZMB", "country/KEN"])
+'country/TZA'
+>>> match = rk.snap(query="Tanzanya", candidates=["Tanzania", "Kenya"], to=rk.EntityRecord)
+>>> match.entity_id  # match is None when no candidate is accepted
 'country/TZA'
 >>> rk.snap(query="Zzzzzzz", candidates=["country/TZA", "country/ZMB", "country/KEN"])
 None
@@ -272,16 +278,10 @@ None
 
 ```python
 rk.entity(
-    text_or_id: str | None = None,
+    text_or_id: str | int | float | None,
     *,
-    alpha_2: str | None = None,
-    alpha_3: str | None = None,
-    numeric: str | None = None,
-    iso2: str | None = None,
-    iso3: str | None = None,
-    dcid: str | None = None,
     domain: str | list[str] | None = None,
-    **code_kwargs: str,
+    from_system: str | None = None,
 ) -> EntityRecord | None
 ```
 
@@ -291,15 +291,11 @@ Look up a fully hydrated [`EntityRecord`](#entityrecord) by name, entity ID, or 
 
 | Name | Meaning |
 |---|---|
-| `text_or_id` | Name or entity ID (e.g. `"France"` or `"country/FRA"`). |
-| `iso2` | ISO 3166-1 alpha-2 code. |
-| `iso3` | ISO 3166-1 alpha-3 code. |
-| `dcid` | Data Commons entity ID. |
-| `alpha_2`, `alpha_3`, `numeric` | pycountry-compatible aliases for `iso2`, `iso3`, and the numeric code. |
-| `**code_kwargs` | Any other code system by name (e.g. `wikidata="Q30"`). |
+| `text_or_id` | Name, entity ID or code (e.g. `"France"`, `"country/FRA"` or `"FRA"`). Numbers are read as in [`resolve`](#resolve). `None` and blank text match nothing. |
 | `domain` | Domain filter. |
+| `from_system` | Treat `text_or_id` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). |
 
-Pass exactly one lookup: `text_or_id` or one code kwarg. Passing both, or two code kwargs, raises `ValueError`. A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`.
+A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`. With `from_system=`, the entity is the one that [`resolve()`](#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
 
 **Returns** [`EntityRecord`](#entityrecord) or `None`.
 
@@ -308,9 +304,9 @@ Pass exactly one lookup: `text_or_id` or one code kwarg. Passing both, or two co
 ```python
 >>> rk.entity("France").entity_id
 'country/FRA'
->>> rk.entity(iso2="JP").canonical_name
+>>> rk.entity("JP", from_system="iso2").canonical_name
 'Japan'
->>> rk.entity(wikidata="Q30").entity_id
+>>> rk.entity("Q30", from_system="wikidata").entity_id
 'country/USA'
 ```
 
@@ -695,7 +691,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `prefix` | Partial query string. Required. |
 | `top_k` | Maximum suggestions to return. Clamped to `[1, 100]`. Default `10`. |
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
-| `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
+| `entity_type` | Entity types to return, with their subtypes (`"geo.country"`, `["geo.country", "geo.region"]`, `"geo"`). A type that no loaded module has matches nothing and raises a `ResolvekitWarning`. An empty list, a blank type or a renamed type raises `ValueError`, also for an empty `prefix`. |
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `context` | Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`. |
@@ -703,7 +699,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
-A `context` with filters raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
+A domain that is not loaded raises `UnknownDomainError`, and an unknown `fuzzy` raises `ValueError`. A `context` with filters raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
 
 **Example**
 
@@ -748,6 +744,8 @@ Extract and link every pack-known entity mention in free text, returning charact
 | `timeout` | Soft per-call time budget in seconds. Mentions linked in time are kept and [`timed_out`](#parseresult) is set. `None` = no limit, whatever the resolver's `default_timeout`. |
 
 **Returns** [`ParseResult`](#parseresult).
+
+**Raises** `TypeError` when `text` is neither text nor a number. A missing value has no mentions.
 
 **Example**
 
@@ -794,7 +792,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 
 | Name | Meaning |
 |---|---|
-| `values` | Collection of text strings to scan. Accepts a list, tuple, pandas `Series`, or polars `Series`. |
+| `values` | Collection of text strings to scan. Accepts a list, tuple, NumPy array, pandas `Series`, or polars `Series`. |
 | `to` | Pivot each resolved entity, with the same names as in [`parse`](#parse). Stored in `ParsedEntity.output`. |
 | `include_nil` | Include below-threshold spans in the result. Default `False`. |
 | `domain` | Domain filter, broadcast to every row. |
@@ -807,7 +805,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 
 **Raises**
 
-- **`TypeError`** — When `values` is not a `list`, `tuple`, `pd.Series`, or `pl.Series`.
+- **`TypeError`** — When `values` is not a list, tuple, dict, NumPy array, pandas `Series` or polars `Series`, or holds a value that is neither text nor a number. A missing value (`None`, NaN, NaT or `pandas.NA`) has no mentions.
 
 **Example**
 
@@ -840,7 +838,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
-| `query_text` | `str | None` | The original input text as seen by the resolver. |
+| `query_text` | `str | None` | The original input text as seen by the resolver. For a mention from `parse()` with other apostrophes or dashes than the stored name, it can differ from `surface`, which has the text of the document: `Guinea–Bissau` is looked up as `Guinea-Bissau`. |
 
 **Convenience properties**
 
@@ -899,7 +897,7 @@ Match Tier: exact_name
 ...
 ```
 
-When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates of the built-in search. A lookup with `from_system=` names none, and neither does an answer of a capability that a filter removed. The list is empty when no rule or filter applied.
+When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates, also for a lookup with `from_system=`. If a filter removed the answer of a capability, it names the filter and the capability. The filter `domain` stands for the argument `domain=`. The list is empty when no rule or filter applied.
 
 ```python
 >>> r = rk.resolve("Frnace", min_tier="exact")
@@ -978,7 +976,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 
 The published groups of a country, such as NATO, are not relations. List them with [`groups(member="Germany")`](#groups).
 
-Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` (all duck-typed; `RelationRecord` is not a public import).
+Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until`. Its class, `RelationRecord`, is in `resolvekit.types`.
 
 **Traversing relations**
 
@@ -1066,7 +1064,7 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 | `.bulk(*, values, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value=None, on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape | Applies the bound spec to every row. `on_no_value=None` uses the policy of the view. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None, timeout=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
-`OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
+`OutputView` is the return type of `rk.to()` and `Resolver.to()`. For annotations, import it from `resolvekit.types`.
 
 ---
 
@@ -1082,8 +1080,8 @@ from resolvekit import ResolutionContext
 
 | Field | Type | Meaning |
 |---|---|---|
-| `as_of` | `date | None` | Resolve against entities valid at this date. |
-| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
+| `as_of` | `date | None` | Resolve against entities valid at this date. Give a `date`, a `datetime`, a `numpy.datetime64` or an ISO string. A time of day is left out. A number, a year, a month or a week raises `ValueError`. |
+| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection. A bare string, a blank type and a renamed type raise `ValueError`. An empty collection is no filter. A type that no loaded module has raises a `ResolvekitWarning`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |
@@ -1232,10 +1230,10 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 
 ### `SuggestionResult` { #suggestionresult }
 
-Frozen Pydantic model. One ranked suggestion returned by [`Resolver.suggest()`](resolver.md#resolversuggest). `suggest()` returns a `list[SuggestionResult]`, best-first. Not root-exported; import the type from `resolvekit.core.model`:
+Frozen Pydantic model. One ranked suggestion returned by [`Resolver.suggest()`](resolver.md#resolversuggest). `suggest()` returns a `list[SuggestionResult]`, best-first. Import the type from `resolvekit.types`:
 
 ```python
-from resolvekit.core.model import SuggestionResult, MatchClass
+from resolvekit.types import MatchClass, SuggestionResult
 ```
 
 **Fields**
@@ -1274,11 +1272,7 @@ from resolvekit.core.model import SuggestionResult, MatchClass
 
 ### `MatchClass` { #matchclass }
 
-`StrEnum`. Reports how a [`SuggestionResult`](#suggestionresult) candidate was matched. Not root-exported:
-
-```python
-from resolvekit.core.model import MatchClass
-```
+`StrEnum`. Reports how a [`SuggestionResult`](#suggestionresult) candidate was matched. Import it from `resolvekit.types`.
 
 The four values, in ranking order (best first):
 
@@ -1361,7 +1355,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 | `name` | `str` | The class name | Identifies the capability in results, profiles and saved files. |
 | `version` | `str \| None` | `None` | Identifies the rules, model or data. `fingerprint()` and `snapshot()` need it. |
 | `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
-| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. `suggest()` reads at most 500 names of each domain. |
+| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the 100 closest misspelt names. Records added with `augment()` have their own 500. |
 | `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
 | `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. |
 
@@ -1441,7 +1435,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 
 ### `CandidateSummary` { #candidatesummary }
 
-An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it from `resolvekit.core.model`.
+An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it from `resolvekit.types`.
 
 | Attribute | Type | Meaning |
 |---|---|---|
@@ -1819,11 +1813,11 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `missing_id` | The ID column has no value. Only recipes require one. |
 | `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
-| `invalid_value` | An attribute is not a finite scalar, or a CSV row has more filled cells than the header. |
+| `invalid_value` | A cell holds a value that its column cannot store, such as a list in a code column or an infinite number, a row is not a dict, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 
-Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others.
+Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others, except for rows that cannot be read.
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 
@@ -1842,7 +1836,7 @@ Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` sugg
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when `from_system=` or an `entity()` code kwarg names a code system that no loaded pack carries, and when `EntityRecord.to(system)` names a code system or attribute that the entity lacks. An unknown name in `to=` raises [`UnknownOutputError`](#unknownoutputerror).
+Raised when `from_system=` names a code system that no loaded pack carries, and when `EntityRecord.to(system)` names a code system or attribute that the entity lacks. An unknown name in `to=` raises [`UnknownOutputError`](#unknownoutputerror).
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError

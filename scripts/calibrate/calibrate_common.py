@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from resolvekit._core.api import Resolver
 from resolvekit.calibration.dataset import (
     LabeledExample,
     label_examples,
@@ -23,7 +24,6 @@ from resolvekit.calibration.train import (
     query_stratified_split,
     run_adapters,
 )
-from resolvekit.core.api import Resolver
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,7 @@ def run_calibration[M: StrEnum](
     domain_output_dir.mkdir(parents=True, exist_ok=True)
 
     resolver = config.build_resolver(datapacks_root=datapacks_root)
-    store = resolver.store_for_domain(config.domain)
+    store = resolver._runner.store_for_domain(config.domain)
 
     if config.examples_jsonl is not None:
         labeled: list[LabeledExample] = load_examples_jsonl(config.examples_jsonl)

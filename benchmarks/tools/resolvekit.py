@@ -108,7 +108,7 @@ class ResolvekitAdapter:
 
         context = None
         if self._pass_hints:
-            from resolvekit.core.model import ResolutionContext
+            from resolvekit._core.model import ResolutionContext
 
             internal_type = _ENTITY_TYPE_MAP.get(query.entity_type)
             context = ResolutionContext(

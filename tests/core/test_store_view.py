@@ -8,15 +8,15 @@ from __future__ import annotations
 
 from datetime import date
 
-from resolvekit.core.api.entities.containment import (
+from resolvekit._core.api.entities.containment import (
     ContainmentAPI,
     StartNode,
     output_values,
 )
-from resolvekit.core.api.output_spec import OutputTarget
-from resolvekit.core.model import EntityRecord
-from resolvekit.core.model.entity import CodeRecord
-from resolvekit.core.store.store_view import StoreView
+from resolvekit._core.api.output_spec import OutputTarget
+from resolvekit._core.model import EntityRecord
+from resolvekit._core.model.entity import CodeRecord
+from resolvekit._core.store.store_view import StoreView
 from tests.conftest import MockEntityStore
 
 _REGION = StartNode("region/R", "geo.region")

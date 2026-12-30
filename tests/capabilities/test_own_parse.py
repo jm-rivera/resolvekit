@@ -9,6 +9,14 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import Resolver
+from resolvekit._core.errors import UnknownCodeSystemError
+from resolvekit._core.model import (
+    MatchTier,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionStatus,
+)
+from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
@@ -16,13 +24,6 @@ from resolvekit.capabilities import (
     FuzzyMatching,
     Match,
     Reject,
-)
-from resolvekit.core.errors import UnknownCodeSystemError
-from resolvekit.core.model import (
-    MatchTier,
-    ReasonCode,
-    ResolutionContext,
-    ResolutionStatus,
 )
 from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column
@@ -321,9 +322,7 @@ def test_answers_outside_the_detected_domain_or_type(base):
         inexact({"FK": suggest(WORLD_BANK)}),
     ):
         [mention] = parse(base, "Sent by FK", capability, domain="org")
-        assert (mention.status, mention.entity_id) == (AMBIGUOUS, None)
-        listed = {candidate.entity_id for candidate in mention.resolution.candidates}
-        assert WORLD_BANK in listed
+        assert (mention.status, mention.entity_id) == (RESOLVED, WORLD_BANK)
 
     # The caller excludes the answer, so it says nothing about the mention.
     known = {"World Bank": Match(id=KENYA), "Kenya": Match(id=WORLD_BANK)}
@@ -549,7 +548,9 @@ def test_a_failure_of_the_built_in_lookup_is_recorded_once():
         warm=False,
         capabilities=[FullTextSearch(), capability],
     ) as resolver:
-        parsed = resolver.parse("The Cobalt Ferry sails")
+        parsed = resolver.parse(
+            "The Cobalt Ferry sails", context={"entity_types": {"firm"}}
+        )
     assert capability.function.asked == ["Cobalt Ferry"]
     reasons = (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
     assert parsed._pack_failures == (("custom", reasons),)
@@ -652,7 +653,7 @@ def test_an_explanation_reaches_the_same_decision_without_asking(base):
             RESOLVED,
             RESOLVED,
             RESOLVED,
-            AMBIGUOUS,
+            RESOLVED,
         ]
         calls = len(certain.function.calls), len(guess.function.calls)
         for mention in mentions:
@@ -683,3 +684,23 @@ def test_the_default_selection_takes_capabilities_too():
         domains=["geo"], warm=False, capabilities=[DefaultMatching(), capability]
     ) as resolver:
         assert links(resolver.parse("Aid to Congo")) == {"Congo": "country/COG"}
+
+
+def test_a_mention_without_a_normalized_form_is_explained():
+    class Refusing(TextNormalizer):
+        def normalize(self, text):
+            raise NormalizationError(text)
+
+    # The answer is combined with the match, so the outcome is not a recorded one.
+    capability = exact({"Kenya": Match(id=KENYA)})
+    with Resolver.from_modules(
+        module_ids=["geo.countries"],
+        normalizer=Refusing(),
+        capabilities=[DefaultMatching(), capability],
+        warm=False,
+    ) as resolver:
+        (hit,) = resolver.parse("Trip to Kenya", include_nil=True).entities
+        card = hit.resolution.explain(verbosity="full")
+    assert card.status is NO_MATCH
+    assert tuple(card.reasons) == (ReasonCode.INVALID_QUERY,)
+    assert not card.trace_events

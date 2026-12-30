@@ -8,11 +8,11 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
+from resolvekit._core.explain import MemoryTraceSink
+from resolvekit._core.model import ReasonCode
+from resolvekit._core.store.sqlite import SQLiteTuning
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.capabilities import ExactMatching
-from resolvekit.core.explain import MemoryTraceSink
-from resolvekit.core.model import ReasonCode
-from resolvekit.core.store.sqlite import SQLiteTuning
-from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.specs import Datapacks, Modules, RecordSource
 
 

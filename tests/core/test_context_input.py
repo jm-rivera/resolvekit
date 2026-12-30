@@ -18,17 +18,18 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api.query.context import (
+from resolvekit._core.api.query.context import (
     _VALID_CONTEXT_KEYS,
     _VALID_CONTEXT_KEYS_SORTED,
     coerce_context,
 )
-from resolvekit.core.errors import UnknownContextKeyError
-from resolvekit.core.model import ResolutionContext
+from resolvekit._core.errors import UnknownContextKeyError
+from resolvekit._core.model import ResolutionContext
 
 
 class _StoreReadError(RuntimeError):
@@ -52,10 +53,11 @@ class _StubResolver:
 
     def __init__(self) -> None:
         self._runner = _StubStore()
+        self._resolve_flow = self
 
-    def _resolve_label(self, text: str, **kwargs: object) -> object:
+    def resolve_label(self, text: str, **kwargs: object) -> object:
         raise _StoreReadError(
-            f"resolver._resolve_label called during key-typo test with {text!r}"
+            f"resolve_label called during key-typo test with {text!r}"
         )
 
 
@@ -88,6 +90,29 @@ class TestNoneAndEmptyDict:
         resolver = _StubResolver()  # type: ignore[arg-type]
         result = coerce_context(ctx, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         assert result is ctx
+
+
+class TestAsOf:
+    @pytest.mark.parametrize(
+        "day",
+        [
+            date(2020, 1, 31),
+            datetime(2020, 1, 31, 15, 30),
+            "2020-01-31",
+            "2020-01-31 00:00:00",
+            "2020-W05-5",
+        ],
+    )
+    def test_the_time_of_a_day_is_left_out(self, day: object) -> None:
+        context = ResolutionContext.model_validate({"as_of": day})
+        assert context.as_of == date(2020, 1, 31)
+
+    @pytest.mark.parametrize(
+        "value", [2020, 1577836800, "1577836800", "2020-W05", "2020W05"]
+    )
+    def test_a_value_that_is_no_day_is_refused(self, value: object) -> None:
+        with pytest.raises(ValueError):
+            ResolutionContext.model_validate({"as_of": value})
 
 
 class TestUnknownKeyError:
@@ -214,7 +239,7 @@ class TestSuggestExport:
 
 def _build_country_datapack(tmp_path: Path) -> Path:
     """Build a minimal geo datapack with France, Georgia, and both Koreas."""
-    from resolvekit.core.datapack import NORMALIZER_VERSION
+    from resolvekit._core.datapack import NORMALIZER_VERSION
 
     pack_dir = Path(tmp_path) / "country_name_pack"
     pack_dir.mkdir(parents=True, exist_ok=True)
@@ -309,7 +334,7 @@ def _build_country_datapack(tmp_path: Path) -> Path:
 @pytest.fixture(scope="module")
 def country_name_resolver(tmp_path_factory: pytest.TempPathFactory):
     """Resolver backed by a fixture datapack with France, Georgia, and both Koreas."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     tmp = tmp_path_factory.mktemp("country_name_resolver")
     pack_dir = _build_country_datapack(tmp)

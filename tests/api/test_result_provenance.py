@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 
 from resolvekit import ResolutionContext, Resolver
+from resolvekit._core.errors_base import ExplainNotAvailableError
+from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit._core.util.sentinel import SentinelBlocklist
 from resolvekit.capabilities import Corrections, Reject
-from resolvekit.core.errors_base import ExplainNotAvailableError
-from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
-from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
 @pytest.fixture(scope="module")
@@ -23,18 +23,12 @@ def _decision(result):
     return result.status, result.entity_id, tuple(result.reasons)
 
 
-def test_blocked_query_stays_blocked_in_detailed_and_explained():
+def test_blocked_query_stays_blocked_when_explained():
     with Resolver.auto(
         warm=False, sentinel_blocklist=SentinelBlocklist(extra={"France"})
     ) as resolver:
         ordinary = resolver.resolve("France")
         assert ordinary.reasons == (ReasonCode.SENTINEL_BLOCKED,)
-        detailed = resolver.resolve_detailed("France")
-        explained = resolver.resolve_explained("France")
-
-        assert _decision(detailed.result) == _decision(ordinary)
-        assert _decision(explained.result) == _decision(ordinary)
-        assert _decision(explained.scorecard) == _decision(ordinary)
         assert _decision(ordinary.explain()) == _decision(ordinary)
 
 
@@ -54,12 +48,6 @@ def test_explicit_code_explanation_uses_the_recorded_namespace(resolver):
     card = result.explain()
     assert _decision(card) == _decision(result)
     assert card.primary_source == "code.iso2"
-    assert _decision(
-        resolver.resolve_detailed("NA", from_system="iso2").result
-    ) == _decision(result)
-    assert _decision(
-        resolver.resolve_explained("NA", from_system="iso2").scorecard
-    ) == _decision(result)
     assert _decision(resolver.resolve("NA")) != _decision(result)
 
 
@@ -104,11 +92,11 @@ def test_timeout_explains_the_error_without_replaying(resolver):
 
 
 def test_typo_explanation_reports_the_correction_even_after_promotion(resolver):
-    explained = resolver.resolve_explained("Frnace")
+    card = resolver.resolve("Frnace").explain()
 
-    assert explained.result.entity_id == "country/FRA"
-    assert explained.scorecard.winner is not None
-    evidence = " ".join(explained.scorecard.winner.evidence_text).lower()
+    assert card.entity_id == "country/FRA"
+    assert card.winner is not None
+    evidence = " ".join(card.winner.evidence_text).lower()
     assert "correct" in evidence
     assert "france" in evidence
     assert "exactly" not in evidence
@@ -157,17 +145,18 @@ def test_each_verbosity_adds_detail_to_the_same_decision(resolver, level):
 def test_verbosity_is_accepted_in_any_case(resolver):
     result = resolver.resolve("France")
     assert result.explain(verbosity="FULL").trace_events
-    assert resolver.resolve_explained("France", verbosity="Full").scorecard.trace_events
+    assert result.explain(verbosity="Full").trace_events
     with pytest.raises(ValueError, match=r"minimal.*standard.*full"):
         result.explain(verbosity="verbose")
 
 
 def test_exact_name_is_not_explained_as_a_correction(resolver):
     # Spelling correction also finds this name, from the text without punctuation.
-    explained = resolver.resolve_explained("Delta Air Lines, Inc.")
-    assert not explained.result.is_spelling_correction
-    assert explained.scorecard.winner is not None
-    evidence = explained.scorecard.winner.evidence_text
+    result = resolver.resolve("Delta Air Lines, Inc.")
+    assert not result.is_spelling_correction
+    winner = result.explain().winner
+    assert winner is not None
+    evidence = winner.evidence_text
     assert any("name" in detail and "exactly" in detail for detail in evidence)
     assert not any("correct" in detail for detail in evidence)
 

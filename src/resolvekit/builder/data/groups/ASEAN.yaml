@@ -14,7 +14,6 @@ note: Membership and dates compared with https://asean.org/member-states/.
 groups:
 - id: groups/ASEAN
   name: Association of Southeast Asian Nations
-  entities: [undata-geo/G00500090]
   members:
   - {iso3: BRN, from: 1984-01-07}
   - {iso3: IDN, from: 1967-08-08}

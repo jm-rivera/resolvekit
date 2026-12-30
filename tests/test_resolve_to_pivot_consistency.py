@@ -6,11 +6,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from resolvekit.core.api.bulk import _bulk_dispatch
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.model.entity import CodeRecord, EntityRecord
-from resolvekit.core.model.entity_attributes import dispatch_pivot
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.api.bulk import _bulk_dispatch
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.model.entity import CodeRecord, EntityRecord
+from resolvekit._core.model.entity_attributes import dispatch_pivot
+from resolvekit._core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 
 
 def _make_entity(iso3: str = "USA", iso2: str = "US") -> EntityRecord:
@@ -44,7 +44,7 @@ def test_dispatch_pivot_unique_call_site() -> None:
 def test_entity_to_method_uses_dispatch_pivot() -> None:
     entity = _make_entity()
     with patch(
-        "resolvekit.core.model.entity_attributes.dispatch_pivot",
+        "resolvekit._core.model.entity_attributes.dispatch_pivot",
         wraps=dispatch_pivot,
     ) as mock_dp:
         value = entity.to("iso3")
@@ -59,7 +59,7 @@ def test_resolve_to_iso3_equals_entity_to_iso3() -> None:
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
-    resolver._resolve_inner = MagicMock(return_value=resolved_result)
+    resolver._resolve_flow.resolve_row = MagicMock(return_value=resolved_result)
 
     via_resolve = resolver.resolve("United States", to="iso3")
     via_entity = entity.to("iso3")
@@ -74,7 +74,7 @@ def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
-    resolver._resolve_inner = MagicMock(return_value=resolved_result)
+    resolver._resolve_flow.resolve_row = MagicMock(return_value=resolved_result)
 
     via_resolve = resolver.resolve("United States", to="iso3")
 
@@ -94,7 +94,7 @@ def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
 
 
 def test_dispatch_pivot_known_pivots_all_route() -> None:
-    from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
+    from resolvekit._core.model.entity_attributes import KNOWN_PIVOTS
 
     entity = _make_entity()
     for target in KNOWN_PIVOTS:
@@ -103,7 +103,7 @@ def test_dispatch_pivot_known_pivots_all_route() -> None:
 
 
 def test_dispatch_pivot_unknown_target_raises() -> None:
-    from resolvekit.core.errors import UnknownCodeSystemError
+    from resolvekit._core.errors import UnknownCodeSystemError
 
     entity = _make_entity()
     with pytest.raises(UnknownCodeSystemError):

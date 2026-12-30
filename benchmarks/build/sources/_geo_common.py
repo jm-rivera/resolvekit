@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 from benchmarks.core.kernel import Query
 
 if TYPE_CHECKING:
-    from resolvekit.core.model import EntityRecord
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.model import EntityRecord
+    from resolvekit._core.store import EntityStore
 
 SHARED_SQLITE_PATH = Path("data/build/shared/geo/entities.sqlite")
 

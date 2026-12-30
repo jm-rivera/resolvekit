@@ -8,6 +8,9 @@ from dataclasses import dataclass
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core._retrieval_health import record_retrieval_failure
+from resolvekit._core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.store import sqlite as sqlite_store
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -16,9 +19,6 @@ from resolvekit.capabilities import (
     Match,
     Reject,
 )
-from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.model import ReasonCode, ResolutionStatus
-from resolvekit.core.store import sqlite as sqlite_store
 from resolvekit.errors import ResolutionError
 
 UNKNOWN = "Weather balloon"
@@ -160,7 +160,9 @@ def test_a_failure_in_one_domain(monkeypatch):
     with Resolver.from_modules(
         module_ids=["geo.countries", "org.institutions"], warm=False
     ) as resolver:
-        monkeypatch.setattr(resolver.store_for("org"), "search_fulltext", interrupted)
+        monkeypatch.setattr(
+            resolver._runner.store_for_domain("org"), "search_fulltext", interrupted
+        )
         assert resolver.resolve_id("France") == "country/FRA"
         assert resolver.resolve("Zzyzx").reasons == (ReasonCode.STORE_ERROR,)
         with pytest.raises(ResolutionError) as raised:
@@ -172,7 +174,7 @@ def test_a_failure_when_a_corrected_word_is_looked_up(monkeypatch):
     fault = OSError("disk")
 
     with Resolver.auto(domains=["geo"], warm=False) as resolver:
-        store = resolver.store_for("geo")
+        store = resolver._runner.store_for_domain("geo")
         search = store.search_fulltext
         searched = []
 
@@ -218,7 +220,7 @@ def test_a_failed_search_in_a_document(monkeypatch, capability):
     register = {"Aster Marine": ASTER, "Beetle Tools": "company/none"}
     text = "Aster Marine and Beetle Tools"
     with _companies(capability(register), matching=FuzzyMatching()) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         monkeypatch.setattr(store, "iter_suggest_names", fail)
         parsed = resolver.parse(text, include_nil=True)
     assert [(hit.surface, hit.entity_id) for hit in parsed.entities] == [

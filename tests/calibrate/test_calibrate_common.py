@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit._core.datapack import NORMALIZER_VERSION
 from resolvekit.calibration.dataset import LabeledExample, save_examples_jsonl
 from resolvekit.calibration.evaluation import CalibrationMetrics
 from resolvekit.calibration.models import Calibrator, PlattCalibrator
-from resolvekit.core.datapack import NORMALIZER_VERSION
 from scripts.calibrate.calibrate_common import CalibrationRunConfig, run_calibration
 
 
@@ -138,7 +138,7 @@ def test_run_calibration_constructs_config(
     tmp_path: Path,
 ) -> None:
     """CalibrationRunConfig + run_calibration writes best-calibrator JSON."""
-    from resolvekit.core.api import Resolver
+    from resolvekit._core.api import Resolver
 
     output_dir = tmp_path / "output"
     examples_jsonl = _make_labeled_examples(20, tmp_path)
@@ -168,7 +168,7 @@ def test_run_calibration_constructs_config(
 def test_run_calibration_missing_examples_file_raises(
     geo_datapack: Path, tmp_path: Path
 ) -> None:
-    from resolvekit.core.api import Resolver
+    from resolvekit._core.api import Resolver
 
     config = CalibrationRunConfig(
         domain="geo",
