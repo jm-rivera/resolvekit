@@ -166,10 +166,12 @@ def test_an_object_with_a_text_of_its_own_is_stored_as_text(value: object) -> No
     assert record.entity_type == record.codes["code"] == str(value)
 
 
-def test_a_numpy_duration_is_stored_as_text() -> None:
+def test_a_numpy_duration_is_stored_as_text_and_an_array_is_refused() -> None:
     np = pytest.importorskip("numpy")
     record = _schema().row_to_record({"name": np.timedelta64(3, "D")})
     assert record.canonical_name == "3 days"
+    with pytest.raises(ValueError):
+        _schema().row_to_record({"name": "A", "code": np.array(["a", "b"])})
 
 
 def test_a_column_with_two_roles_is_reported_once() -> None:

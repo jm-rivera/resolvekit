@@ -809,8 +809,7 @@ class RecordSchema:
                 canonical_name = _stored(
                     _cell_text, col, val, faults if self.names_required else unused
                 )
-                if canonical_name is not None or self.names_required:
-                    break
+                break
         return seed, canonical_name
 
     def gives_name(self, row: dict[str, Any]) -> bool:

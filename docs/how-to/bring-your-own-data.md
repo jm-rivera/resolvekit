@@ -299,7 +299,8 @@ augmentations.
 With `on_miss="mint"`, a row can create an entity after a usable key was checked
 and no match was found. The row needs a name or a sole supplied alias for its
 label. Ambiguity stops key evaluation. Rows without a usable key are skipped
-with a diagnostic. Use `on_miss="error"` to raise
+with a diagnostic. A key that stands in for a missing name, such as a list in a code
+column, raises `RecordsError` if it cannot be stored. Use `on_miss="error"` to raise
 [`RecordsError`](../reference/api.md#recordserror) with every unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.
 Selected attribute values are validated before linking, even for rows that

@@ -190,13 +190,21 @@ def test_augment_ignores_a_name_that_it_does_not_need(base: Resolver) -> None:
         assert grown.resolve("Aster", to="unit") == "U1"
 
 
-def test_augment_reports_a_new_entity_whose_name_cannot_be_stored(
+def test_augment_reports_a_new_entity_whose_name_or_id_cannot_be_stored(
     base: Resolver,
 ) -> None:
-    rows = [{"sku": "S9", "name": {"common": "Cedar"}}]
+    rows = [
+        {"sku": "S8", "name": {"common": "Cedar"}, "key": "a"},
+        {"sku": "S9", "name": "Elder", "key": {"a": 1}},
+    ]
     with pytest.raises(RecordsError) as caught:
-        base.augment(rows, link_on=["sku"], on_miss="mint", cache=False)
-    assert _found(caught.value) == [(0, "name", "invalid_value")]
+        base.augment(
+            rows, link_on=["sku"], columns={"id": "key"}, on_miss="mint", cache=False
+        )
+    assert _found(caught.value) == [
+        (0, "name", "invalid_value"),
+        (1, "key", "invalid_value"),
+    ]
 
 
 def test_augment_reports_every_new_record_with_the_id_of_another(
