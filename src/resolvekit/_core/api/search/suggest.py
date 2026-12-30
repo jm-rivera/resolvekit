@@ -301,7 +301,8 @@ def _compute_highlight_ranges(
     if pos == -1:
         return []
     end = offsets[pos + len(query_text) - 1] + 1
-    # The accents of the last letter can be separate characters, which folding drops.
-    while end < len(display) and unicodedata.category(display[end]) == "Mn":
+    # The accents and vowel signs of the last letter can be separate characters,
+    # which matching leaves out.
+    while end < len(display) and unicodedata.category(display[end])[0] == "M":
         end += 1
     return [(offsets[pos], end)]

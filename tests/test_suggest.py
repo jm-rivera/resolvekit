@@ -159,6 +159,7 @@ def test_suggest_highlights_the_typed_letters() -> None:
             {"name": "Yyork York"},
             {"name": bogota},
             {"name": vinh},
+            {"name": "हिन्दी नगर"},
         ],
         name="name",
         cache=False,
@@ -171,6 +172,7 @@ def test_suggest_highlights_the_typed_letters() -> None:
             ("bogota", bogota[:7]),
             ("region", bogota[8:]),
             ("ha long", vinh[6:]),
+            ("हिन्दी", "हिन्दी"),
         ):
             (hit,) = resolver.suggest(query, fuzzy="never")
             ((start, end),) = hit.highlight_ranges

@@ -24,7 +24,7 @@
 
 **Changed behaviour.** `Resolver.from_records()` raises `ValueError` for a blank `entity_type`. An empty string used to give the domain as the type, and spaces were stored as the type. Leave the argument out to use the domain. A blank cell in a type column still gives the domain.
 
-**Fixed.** `highlight_ranges` in `suggest()` covers the right letters of a name of your own whose accents are stored as separate characters, as in file names from macOS. It used to be too far left, by one place for each accent before it. No name in the bundled data is stored this way.
+**Fixed.** `highlight_ranges` in `suggest()` covers the right letters of a name whose accents are stored as separate characters, as in file names from macOS. It used to be too far left, by one place for each accent before it. The range includes the accents and vowel signs of its last letter, also in Hindi, Thai and Arabic.
 
 **Fixed.** `available_entity_types()` and the warnings about unknown entity types read the types from the loaded records, for resolvekit's own modules too. `org.corporation` and `org.subsidiary`, which no record has, are no longer in `available_entity_types()` or `modules()`. Filtering by them gives the warning for an unknown type.
 
