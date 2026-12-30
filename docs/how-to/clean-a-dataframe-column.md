@@ -233,7 +233,7 @@ import polars as pl
 import resolvekit as rk
 
 city_ids = rk.bulk(
-    df["city"],                         # polars Series
+    df["city"],                                # polars Series
     context={"country": df["country"]},        # per-row country constraint
     to=None,
 ).unnest()["entity_id"]

@@ -728,7 +728,9 @@ def _bulk_dispatch(
                 corrected.append(position)
             if match.match_tier is not MatchTier.EXACT_CODE:
                 only_codes = False
-            elif decision.query_text != answer.entity_id:
+            elif decision.query_text != answer.entity_id and (
+                ReasonCode.CAPABILITY_MATCH not in answer.reasons
+            ):
                 codes.append(position)
     if from_system is not None:
         codes = []

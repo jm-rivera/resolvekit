@@ -140,6 +140,14 @@ def test_the_warning_counts_values_read_as_codes(birds: Resolver) -> None:
     assert not notes(["CF", "T1", None])
     assert not notes(["CF", "Indigo Wren"], from_system="code")
     assert not notes(["custom/finch", "Indigo Wren"])
+    corrections = Corrections({"finch": "custom/finch"})
+    with (
+        birds.variant(capabilities=[*birds.capabilities, corrections]) as corrected,
+        warnings.catch_warnings(),
+    ):
+        warnings.simplefilter("error")
+        found = corrected.bulk(["finch", "Indigo Wren"], to="name")
+    assert found == ["Copper Finch", "Indigo Wren"]
     with Resolver.lite() as places, pytest.warns(ResolvekitWarning) as caught:
         assert places.bulk([12, 36], to="iso3") == ["DZA", "AUS"]
     assert "2 rows read as a code: '12' read as Algeria" in _message(caught)

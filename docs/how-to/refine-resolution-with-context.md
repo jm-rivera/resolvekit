@@ -55,11 +55,11 @@ A value that nothing loaded can match raises a `ResolvekitWarning`. The warning 
 `context=` is accepted on these calls:
 
 ```python
-rk.resolve("...",     context={...})
+rk.resolve("...", context={...})
 rk.resolve_id("...", context={...})
-rk.bulk(...,  context={...})
+rk.bulk(..., context={...})
 rk.snap(query="...", context={...})
-rk.parse("...",      context={...})
+rk.parse("...", context={...})
 rk.parse_bulk(..., context={...})
 ```
 

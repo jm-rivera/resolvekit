@@ -239,7 +239,7 @@ as one without a code:
 
 ```python
 r = report.resolver
-r.resolve("Kenya", to="gdp_usd_bn")                      # 113.4
+r.resolve("Kenya", to="gdp_usd_bn")               # 113.4
 r.bulk(["Kenya", "France"], to="gdp_usd_bn")      # [113.4, None]
 ```
 
