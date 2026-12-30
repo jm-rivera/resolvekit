@@ -125,8 +125,8 @@ class OutputView:
     @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
         self,
-        *,
         values: Any,
+        *,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,

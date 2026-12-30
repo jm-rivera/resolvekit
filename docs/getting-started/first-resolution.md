@@ -161,7 +161,7 @@ import pandas as pd
 import resolvekit as rk
 
 series = pd.Series(["United States", "Cote dIvoire", "Brasil", "Republic of Korea", "XYZZY"])
-result = rk.bulk(values=series, to="iso3")
+result = rk.bulk(series, to="iso3")
 print(result)
 ```
 

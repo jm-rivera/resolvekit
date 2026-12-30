@@ -51,7 +51,7 @@ import pandas as pd
 import resolvekit as rk
 
 df = pd.DataFrame({"country": ["United States", "Brasil", "Cote dIvoire", "n/a"]})
-df["iso3"] = rk.bulk(values=df["country"], to="iso3")
+df["iso3"] = rk.bulk(df["country"], to="iso3")
 #       country  iso3
 # United States   USA
 #        Brasil   BRA

@@ -365,8 +365,8 @@ def resolve_id(
 
 @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
 def bulk(
-    *,
     values: Any,
+    *,
     to: Any = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
@@ -808,8 +808,8 @@ def warm() -> None:
 
 @refuse_arguments(confidence_threshold="use min_score=")
 def parse_bulk(
-    *,
     values: Any,
+    *,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,

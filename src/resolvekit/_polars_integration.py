@@ -121,7 +121,7 @@ def register() -> None:
 
             Evaluates the expression in batches with ``map_batches``
             and returns an expression of the same shape.  For large batches, prefer
-            ``rk.bulk(values=series, to=to)`` directly. The arguments are those of
+            ``rk.bulk(series, to=to)`` directly. The arguments are those of
             :meth:`Resolver.bulk`. Each batch issues its own warning, at the line that
             wrote the expression.
 

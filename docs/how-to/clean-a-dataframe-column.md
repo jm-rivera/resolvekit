@@ -41,7 +41,7 @@ df = pd.DataFrame({
     "country": ["United States", "Cote dIvoire", "Brasil", "Germany", "n/a"]
 })
 
-df["iso3"] = rk.bulk(values=df["country"], to="iso3")
+df["iso3"] = rk.bulk(df["country"], to="iso3")
 ```
 
 `to="iso3"` returns a `pd.Series` in the same order as the input, with `None` for any row that didn't resolve. Other valid pivots: `"iso2"`, `"name"`, `"flag"`, `"dcid"`, `"aliases"`.
@@ -52,7 +52,7 @@ Avoid `.apply` for country columns:
 
 ```python
 # ✅ Deduplicates automatically — resolves each unique value once
-df["iso3"] = rk.bulk(values=df["country"], to="iso3")
+df["iso3"] = rk.bulk(df["country"], to="iso3")
 
 # ❌ Resolves every row, including duplicates
 df["iso3"] = df["country"].apply(lambda x: rk.resolve_id(x, on_ambiguous="null"))
@@ -79,7 +79,7 @@ Each cause has its own policy: `on_no_match`, `on_ambiguous`, `on_no_value` (a m
 Use `fill_value` to write a string in every row without a value. Empty cells keep `None`:
 
 ```python
-df["iso3"] = rk.bulk(values=df["country"], to="iso3", fill_value="???")
+df["iso3"] = rk.bulk(df["country"], to="iso3", fill_value="???")
 # n/a -> "???" instead of None
 ```
 
@@ -90,7 +90,7 @@ Any string works, and the warning still counts the filled rows. `on_no_match="ra
 Some names match multiple entities. `Congo` is a name of both the Democratic Republic of the Congo and the Republic of the Congo. The default `on_ambiguous="warn"` returns `None` for these rows and counts them in the warning. Use `"best"` to take the top-ranked candidate:
 
 ```python
-df["iso3"] = rk.bulk(values=df["country"], to="iso3", on_ambiguous="best")
+df["iso3"] = rk.bulk(df["country"], to="iso3", on_ambiguous="best")
 # Congo -> "COD" (Democratic Republic of the Congo)
 ```
 
@@ -103,10 +103,10 @@ By default a column also accepts full-text matches and corrected typos. When a w
 ```python
 names = ["France", "Frnace", "Mali Republic"]
 
-rk.bulk(values=names, to="iso3")
+rk.bulk(names, to="iso3")
 # ['FRA', 'FRA', 'MLI']
 
-rk.bulk(values=names, to="iso3", min_tier="exact")
+rk.bulk(names, to="iso3", min_tier="exact")
 # ['FRA', None, None]
 ```
 
@@ -119,7 +119,7 @@ A national agency's abbreviation of up to three letters, such as `"KFW"`, matche
 `to="iso3"` gives you codes directly but hides per-row detail. Pass `to=None` to get a `BulkResult` with full diagnostics:
 
 ```python
-result = rk.bulk(values=df["country"], to=None)
+result = rk.bulk(df["country"], to=None)
 # <BulkResult total=5 resolved=4 no_match=1 ambiguous=0 error=0 kind='pandas'>
 
 summary = result.summary()
@@ -165,7 +165,7 @@ The accessor accepts the same parameters as `rk.bulk()`, including `timeout=`, e
 `timeout=` sets a budget in seconds for the whole column. Rows not reached in time are errors, so combine it with `on_error="null"` or `"keep"` to get the rows that were:
 
 ```python
-iso3 = rk.bulk(values=df["country"], to="iso3", timeout=30, on_error="null")
+iso3 = rk.bulk(df["country"], to="iso3", timeout=30, on_error="null")
 ```
 
 With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a polars expression the budget applies to each batch that Polars passes in: the whole column, or one group in a grouped or windowed expression.
@@ -204,7 +204,7 @@ df = pd.DataFrame({
 })
 
 df["city_id"] = rk.bulk(
-    values=df["city"],
+    df["city"],
     context={"country": df["country"]},   # per-row country constraint
     to=None,
 ).unnest()["entity_id"]
@@ -231,7 +231,7 @@ import polars as pl
 import resolvekit as rk
 
 city_ids = rk.bulk(
-    values=df["city"],                         # polars Series
+    df["city"],                         # polars Series
     context={"country": df["country"]},        # per-row country constraint
     to=None,
 ).unnest()["entity_id"]
@@ -246,7 +246,7 @@ Any column-like value works for a context value: a pandas `Series`, a polars `Se
 If your column already contains ISO 2-letter codes, skip fuzzy matching entirely:
 
 ```python
-df["iso3"] = rk.bulk(values=df["iso2_col"], to="iso3", from_system="iso2")
+df["iso3"] = rk.bulk(df["iso2_col"], to="iso3", from_system="iso2")
 # "US" -> "USA", "DE" -> "DEU", "FR" -> "FRA"
 ```
 

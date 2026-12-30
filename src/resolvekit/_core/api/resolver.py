@@ -2401,8 +2401,8 @@ class Resolver:
     @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
         self,
-        *,
         values: Any,
+        *,
         to: Any = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
@@ -2718,8 +2718,8 @@ class Resolver:
     @refuse_arguments(confidence_threshold="use min_score=")
     def parse_bulk(
         self,
-        *,
         values: Any,
+        *,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         to: str | list[str] | None = None,
