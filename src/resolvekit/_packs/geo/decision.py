@@ -94,9 +94,27 @@ CITY_ADMIN_MIN_GAP = 0.03
 
 # Groups and statistical aggregates, whose names consist of ordinary words such as
 # "Total" and "Developing".
-_WHOLE_NAME_TYPES = frozenset(
-    {"geo.organization", "geo.continental_union", "geo.region"}
-)
+_GROUP_TYPES = frozenset({"geo.organization", "geo.continental_union", "geo.region"})
+
+# Kinds of administrative area, without accents. People leave them out, as in
+# "Chernihiv" for Chernihiv Oblast. "City" and "island" are not here, because "Kansas"
+# is not Kansas City. Chosen from the first and last words of the names in geo.admin1
+# and geo.cities.
+_AREA_KINDS_BY_LANGUAGE = {
+    "en": "autonomous canton county department district division governorate "
+    "municipality parish prefecture province region state statistical territory "
+    "township voivodeship",
+    "es, pt": "autonoma autonomo comunidad condado departamento distrito estado "
+    "gobernacion municipalidad municipio parroquia prefectura provincia",
+    "fr": "comte departement gouvernorat municipalite",
+    "de": "bezirk gemeinde gespanschaft gouvernement kanton komitat kreis landkreis "
+    "munizip prafektur provinz woiwodschaft",
+    "sv, da": "distrikt lan",
+    "Slavic languages": "kraj krai oblast obcina okrug opstina raion rajon rayon",
+    "lv": "novads",
+}
+_AREA_KINDS = frozenset(" ".join(_AREA_KINDS_BY_LANGUAGE.values()).split())
+_WHOLE_NAME_TYPES = _GROUP_TYPES | {"geo.country"}
 
 
 def _exact_code_hit(candidate: Candidate) -> bool:
@@ -222,27 +240,23 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         entity_type: str,
         *,
         typed: str,
-        runner_up: bool,
     ) -> bool:
-        """Refuse part of a group's name, but not of a country's or place's.
-
-        "Czech" is the Czech Republic. "African" leads to the African Union first, so
-        it does not name the Central African Republic either.
+        """Refuse part of a name, such as the "Santa" of "Santa Sede".
 
         A bracket is part of the name, because the group "Middle East (DAC)" has
         other members than the region "Middle East". A legal form does not belong to
-        the name of a group.
+        the name of a group. The kind of a smaller area may be left out, so
+        "Chernihiv" is Chernihiv Oblast.
         """
-        if entity_type in _WHOLE_NAME_TYPES:
+        if entity_type in _GROUP_TYPES:
             # The "Asa" of "Southern Asa" is corrected to a word of the name, "Asia".
             names = [
                 name
                 for name in names
                 if not adds_legal_form(typed, name) or ends_in_name(text, name)
             ]
-        elif not runner_up:
-            return True
-        return any(identifies_owner(text, name) for name in names)
+        kinds = () if entity_type in _WHOLE_NAME_TYPES else _AREA_KINDS
+        return any(identifies_owner(text, name, kinds=kinds) for name in names)
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
         result = ResolutionResult(

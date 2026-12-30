@@ -2,6 +2,9 @@
 
 from typing import override
 
+from rapidfuzz.distance import OSA
+
+from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit._core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -74,15 +77,25 @@ class GeoSymSpellSource(SymSpellSource):
     def _generate_fallback(
         self, text_norm: str, store: EntityStore, budget: int
     ) -> list[CandidateEvidence]:
-        """Fallback: generate candidates using prefix search."""
+        """Find names that start as the text does, as corrections of the text.
+
+        Records of the caller's own have no dictionary, so this finds the misspelt
+        ones.
+        """
         evidence: list[CandidateEvidence] = []
 
         prefix = text_norm[:4] if len(text_norm) >= 4 else text_norm
 
         results = store.search_prefix(prefix, "name", limit=budget)
 
+        entities = store.bulk_get_entities([entity_id for entity_id, *_ in results])
+
         for entity_id, score, rank in results:
             edit_score = score * _PREFIX_SCORE_FACTOR
+            closest = min(
+                (name.value_norm for name in entities[entity_id].names),
+                key=lambda name: OSA.distance(text_norm, name),
+            )
 
             evidence.append(
                 CandidateEvidence(
@@ -91,7 +104,10 @@ class GeoSymSpellSource(SymSpellSource):
                     raw_score=edit_score,
                     rank=rank,
                     matched_field="symspell",
-                    matched_value=text_norm,
+                    matched_value=closest,
+                    signals={
+                        SPELLING_EDITS_SIGNAL: float(OSA.distance(text_norm, closest))
+                    },
                     match_tier=MatchTier.FALLBACK,
                 )
             )

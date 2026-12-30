@@ -44,6 +44,7 @@ from resolvekit._core.engine.tier_utils import (
     candidate_reported_tier,
     derive_candidate_match_tier,
     is_literal_exact,
+    is_spelling_correction,
     is_weak_correction,
     spelling_correction,
     truncation_blocks_decision,
@@ -1083,14 +1084,9 @@ class PipelineRunner:
         if result.is_resolved and candidate_reported_tier(leader) in LITERAL_TIERS:
             return result  # No caller can prefer a weaker match to it.
         typed = query.normalized.normalized
-        weak = {
-            c.entity_id
-            for c in candidates
-            if is_weak_correction(typed, c)
-            and not self._starts_a_name(typed, c.entity_id)
-        }
+        weak = {c.entity_id for c in candidates if is_weak_correction(typed, c)}
         partial = self._partial_names(
-            query, [c for c in candidates if c.entity_id not in weak], leader
+            query, [c for c in candidates if c.entity_id not in weak]
         )
         refused = partial | weak
         if not refused or (result.is_resolved and leader.entity_id not in refused):
@@ -1099,7 +1095,15 @@ class PipelineRunner:
             result._rejected_ids = frozenset(refused)
             return result
 
-        others = [c for c in candidates if c.entity_id not in refused]
+        # Words that are part of a name as typed are not misspelt, so the "Republic of
+        # Cabo" of "Republic of Cabo Verde" is not corrected to "Republic of Cuba".
+        misspelt = is_spelling_correction(leader)
+        others = [
+            c
+            for c in candidates
+            if c.entity_id not in refused
+            and (misspelt or not is_spelling_correction(c))
+        ]
         if result.entity_id in partial and others:
             found = self._verdict(
                 query, context, others, NullTraceSink(), truncated=truncated
@@ -1148,14 +1152,11 @@ class PipelineRunner:
         rejected._part_of_several = result.is_ambiguous and leader.entity_id in partial
         return rejected
 
-    def _partial_names(
-        self, query: Query, candidates: list[Candidate], leader: Candidate
-    ) -> set[str]:
+    def _partial_names(self, query: Query, candidates: list[Candidate]) -> set[str]:
         """Return the candidates that the text, or its correction, does not identify.
 
-        When *leader* is one of them, the policy judges the others as runners-up. A
-        candidate found by a complete name is not judged. It may be the successor of
-        the entity with that name.
+        A candidate found by a complete name is not judged. It may be the successor
+        of the entity with that name.
         """
         texts = {
             c.entity_id: correction.texts
@@ -1167,41 +1168,23 @@ class PipelineRunner:
         if not texts:
             return set()
         entities = self._require_store().bulk_get_entities(list(texts))
-
-        def refused(*, runner_up: bool) -> set[str]:
-            return {
-                entity_id
-                for entity_id, entity in entities.items()
-                if not any(
-                    self._decision_policy._text_identifies(
-                        text,
-                        (
-                            entity.canonical_name_norm,
-                            *(name.value_norm for name in entity.names),
-                            *(code.value_norm for code in entity.codes),
-                        ),
-                        entity.entity_type,
-                        typed=query.normalized.normalized,
-                        runner_up=runner_up,
-                    )
-                    for text in texts[entity_id]
+        return {
+            entity_id
+            for entity_id, entity in entities.items()
+            if not any(
+                self._decision_policy._text_identifies(
+                    text,
+                    (
+                        entity.canonical_name_norm,
+                        *(name.value_norm for name in entity.names),
+                        *(code.value_norm for code in entity.codes),
+                    ),
+                    entity.entity_type,
+                    typed=query.normalized.normalized,
                 )
-            }
-
-        partial = refused(runner_up=False)
-        return refused(runner_up=True) if leader.entity_id in partial else partial
-
-    def _starts_a_name(self, typed: str, entity_id: str) -> bool:
-        """Tell whether *typed* is the start of a name of the entity.
-
-        "swed" finds Sweden through its alias "swe", which hides that the text
-        only lacks letters of "sweden".
-        """
-        entity = self._require_store().get_entity(entity_id)
-        folded = fold_for_match(typed)
-        return entity is not None and any(
-            fold_for_match(name.value_norm).startswith(folded) for name in entity.names
-        )
+                for text in texts[entity_id]
+            )
+        }
 
     def _verdict(
         self,

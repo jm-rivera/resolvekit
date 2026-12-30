@@ -137,10 +137,6 @@ class SpellingCorrection(NamedTuple):
 # number of letters changed.
 SPELLING_EDITS_SIGNAL = "symspell_edit_distance"
 
-# Signal that marks a correction whose text is only part of a stored name, as
-# "atlantic" is of "atlantic/bermuda".
-PART_OF_NAME_SIGNAL = "corrected_part_of_name"
-
 
 def _wrong_letters(evidence: CandidateEvidence) -> int:
     return int(evidence.signals.get(SPELLING_EDITS_SIGNAL, 0))
@@ -174,19 +170,6 @@ def is_spelling_correction(candidate: Candidate) -> bool:
     return spelling_correction(candidate) is not None
 
 
-def corrected_part(candidate: Candidate) -> str | None:
-    """Return the corrected text if it is only part of a name of the candidate.
-
-    It is None for a candidate that rests on no correction, or on a whole name.
-    """
-    if spelling_correction(candidate) is None:
-        return None
-    corrections = [e for e in candidate.sources if _wrong_letters(e)]
-    if all(PART_OF_NAME_SIGNAL in e.signals for e in corrections):
-        return corrections[0].matched_value
-    return None
-
-
 def only_lacks_letters(text: str, name: str) -> bool:
     """Tell whether adding letters to *text*, and no other change, gives *name*."""
     rest = iter(name)
@@ -198,40 +181,40 @@ _ONE_EDIT_LETTERS = 5
 _TWO_EDIT_LETTERS = 9
 
 
+def _letters_and_digits(text: str) -> str:
+    """Return *text* without accents, spaces and punctuation."""
+    return "".join(
+        char for char in without_accents(text) if unicodedata.category(char)[0] in "LMN"
+    )
+
+
 @lru_cache(maxsize=16)
 def _typed_forms(typed: str) -> tuple[int, str]:
-    """Return the letter count of *typed* and its form without accents.
+    """Return the letter count of *typed* and its letters and digits.
 
     Cached because every candidate of one query is compared with the same text.
     """
     letters = sum(unicodedata.category(char)[0] in "LM" for char in typed)
-    return letters, without_accents(typed)
+    return letters, _letters_and_digits(typed)
 
 
 def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     """Return whether *candidate* corrects more letters than *typed* allows.
 
     One wrong letter is accepted in a text of five letters or more, and two in a
-    text of nine or more. Swapping two neighbouring letters counts as one, and a
-    missing or extra accent as none, also in letters such as "ł". The length is
-    the number of letters and combining marks in the whole of *typed*, the
-    normalized query. Spaces, digits and punctuation do not count.
-
-    A correction is never weak when *typed* only lacks letters of a corrected
-    text, as "taiw" does for "taiwan".
+    text of nine or more. A missing letter is a wrong one, so "male" is not Malta.
+    Swapping two neighbouring letters counts as one. Accents, spaces and punctuation
+    are not letters, also in letters such as "ł". The length is the number of letters
+    and combining marks in the whole of *typed*, the normalized query, without digits.
     """
     if not is_spelling_correction(candidate):
         return False
-    letters, unaccented = _typed_forms(typed)
+    letters, compared = _typed_forms(typed)
     allowed = (letters >= _ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
     for evidence in candidate.sources:
         if edits := _wrong_letters(evidence):
-            name = without_accents(evidence.matched_value or "")
-            if (
-                edits <= allowed
-                or only_lacks_letters(unaccented, name)
-                or OSA.distance(unaccented, name) <= allowed
-            ):
+            name = _letters_and_digits(evidence.matched_value or "")
+            if edits <= allowed or OSA.distance(compared, name) <= allowed:
                 return False
     return True
 

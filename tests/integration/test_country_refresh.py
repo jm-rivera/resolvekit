@@ -297,11 +297,11 @@ def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
         ("France", {"country": "FR"}, "country/FRA"),
         ("United States", {"country": "US"}, "country/USA"),
         ("Frnace", {"country": "FR"}, "country/FRA"),
-        ("Guyana", {"country": "FR"}, "country/GUF"),
+        ("Guyana", {"country": "FR"}, None),
         # Parents are outside their own scope.
         ("France", {"parent_ids": ["country/FRA"]}, None),
         ("United States", {"parent_ids": ["country/USA"]}, None),
-        ("Guyana", {"parent_ids": ["country/FRA"]}, "country/GUF"),
+        ("Guyana", {"parent_ids": ["country/FRA"]}, None),
     ],
 )
 def test_naming_the_scope_itself_does_not_resolve_to_one_of_its_parts(

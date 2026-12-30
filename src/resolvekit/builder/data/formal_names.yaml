@@ -13,6 +13,8 @@ short_names:
 # Manual additions for countries whose pycountry official_name
 # is blank or differs from the formal designation most
 # commonly used in resolvers. Keyed by ISO 3166-1 alpha-3.
+# "Short form" marks part of a longer name that is used alone. Matching refuses part of
+# a name unless it is stored, so list only a part that means this place.
 overrides:
   DDR:
   - East Germany
@@ -144,6 +146,8 @@ overrides:
   - Lao PDR
   STP:
   - Democratic Republic of São Tomé and Príncipe
+  # Short form
+  - São Tomé
   TLS:
   - Democratic Republic of Timor-Leste
   SLE:
@@ -157,12 +161,18 @@ overrides:
   - Republic of South Africa
   TTO:
   - Republic of Trinidad and Tobago
+  # Short form
+  - Trinidad
   KNA:
   - Federation of Saint Kitts and Nevis
   - Federation of Saint Christopher and Nevis
   - Saint Christopher and Nevis
   - St. Kitts and Nevis
   - St Kitts and Nevis
+  # Short form
+  - Saint Kitts
+  - St. Kitts
+  - St Kitts
   BHS:
   - Commonwealth of the Bahamas
   - Commonwealth of The Bahamas
@@ -181,6 +191,8 @@ overrides:
   - Slovak Republic
   CZE:
   - Czech Republic
+  # Short form
+  - Czech
   ITA:
   - Republic of Italy
   - Italian Republic
@@ -476,6 +488,8 @@ overrides:
   - Republic of Burkina Faso
   # Historical name (source: Wikidata CC0 skos:altLabel)
   - Upper Volta
+  # Short form
+  - Burkina
   XKS:
   - Republic of Kosovo
   # Netherlands Antilles historical names (source: Wikidata CC0 skos:altLabel)
@@ -492,6 +506,28 @@ overrides:
   - "Curaçao, Kingdom of the Netherlands"
   SXM:
   - Sint Maarten (Dutch part), Kingdom of the Netherlands
+  FLK:
+  # Short form
+  - Falkland
+  FRO:
+  # Short form
+  - Faroe
+  CYM:
+  # Short form
+  - Cayman
+  SLB:
+  # Short form (source: NAME in the Natural Earth country layer)
+  - Solomon Is.
+  VIR:
+  # Short form (source: NAME in the Natural Earth country layer)
+  - U.S. Virgin Is.
+  # Short form of two territories, so it is ambiguous
+  - Virgin Islands
+  VGB:
+  # Short form (source: NAME in the Natural Earth country layer)
+  - British Virgin Is.
+  # Short form of two territories, so it is ambiguous
+  - Virgin Islands
 
 multilingual_overrides:
   ERI:

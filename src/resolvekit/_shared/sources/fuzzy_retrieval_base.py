@@ -16,7 +16,6 @@ from rapidfuzz.distance import OSA
 from resolvekit._core._retrieval_health import record_retrieval_failure
 from resolvekit._core.engine.name_lookup import without_replaced_names
 from resolvekit._core.engine.tier_utils import (
-    PART_OF_NAME_SIGNAL,
     SPELLING_EDITS_SIGNAL,
     one_entity_named,
     only_lacks_letters,
@@ -205,7 +204,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                             rank=len(evidence) + 1,
                             matched_field="fuzzy_retrieval",
                             matched_value=corrected_phrase,
-                            signals={**signals, PART_OF_NAME_SIGNAL: 1.0},
+                            signals=signals,
                             match_tier=self.tier,
                         )
                     )

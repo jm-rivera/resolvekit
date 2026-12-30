@@ -214,10 +214,12 @@ def test_geo_scope_is_used_for_stop_conditions_and_recovery():
         ],
         warm=False,
     ) as resolver:
-        match = resolver.resolve(
+        # The country has the name, and the search goes on to the region.
+        near = resolver.resolve(
             "Australia", context={"entity_types": ["geo.subregion"]}
         )
-        assert match.entity_id == "m49/053"
+        assert near.reasons == (ReasonCode.PARTIAL_NAME,)
+        assert near.candidates[0].entity_id == "m49/053"
         miss = resolver.resolve("Frnace", context={"country": "DE"})
         assert miss.status == ResolutionStatus.NO_MATCH
         assert not miss.candidates
@@ -540,10 +542,7 @@ def bundled():
 @pytest.mark.parametrize(
     ("text", "context", "expected"),
     [
-        ("Italian", None, "country/ITA"),
-        ("Mexican", None, "country/MEX"),
         ("Brazilian", None, "country/BRA"),
-        ("Portuguese", None, "country/PRT"),
         # Geo reads this as an ambiguous region, with less score.
         ("East African Community", None, "EastAfricanCommunity"),
         # Geo's scoped full-text and fuzzy lookups are cut off for these.

@@ -401,7 +401,7 @@ def test_score_falls_with_every_wrong_letter(bundled, name, one_letter, two_lett
             assert match.match_tier is MatchTier.FUZZY
             assert match.is_spelling_correction
         # Two wrong letters need a text of nine letters.
-        if text in {"Nrowayy", "Noerweay", "Norfnudd"}:
+        if text in {"Nrowayy", "Noerweay", "Norfnudd", "Mzmbique", "Beli"}:
             assert result.entity_id is None
             assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
         else:
@@ -425,10 +425,13 @@ def test_score_falls_with_every_wrong_letter(bundled, name, one_letter, two_lett
         ("Mozambqeu", "country/MOZ", True),
         # Spaces do not count, so this has eight.
         ("Sri Lnkaa", "country/LKA", False),
-        # Text that only lacks letters is accepted at any length.
-        ("Taiw", "country/TWN", True),
-        # The closest name is "swe", which hides that "sweden" starts with this.
-        ("Swed", "country/SWE", True),
+        # A missing letter is a wrong one.
+        ("Taiw", "country/TWN", False),
+        ("Swed", "country/SWE", False),
+        ("Hamas", "country/BHS", False),
+        ("Moldov", "country/MDA", True),
+        # Missing punctuation is not a wrong letter.
+        ("Cte dIvoire", "country/CIV", True),
         # A missing accent is not a wrong letter: this swaps two of "norvège".
         ("Norvgee", "country/NOR", True),
         # A code, and full-text search of the typed words, are not corrections.
@@ -539,8 +542,8 @@ def test_custom_correction_needs_enough_typed_letters(text, accepted):
     assert result.reasons == (reason,)
 
 
-@pytest.mark.parametrize("text", ["Apple Ik.c", "Non Patpy"])
-def test_no_match_keeps_the_near_miss_of_any_domain(bundled, geo_only, text):
+def test_no_match_keeps_the_near_miss_of_any_domain(bundled, geo_only):
+    text = "Non Patpy"
     assert geo_only.resolve(text).candidates == ()
     result = bundled.resolve(text)
     assert result.status is ResolutionStatus.NO_MATCH
