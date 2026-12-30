@@ -186,7 +186,8 @@ class Dataset:
         Capabilities of your own are asked about the lookup and parse cases without a
         ``timeout`` first, in batches. A case with a ``timeout`` asks on its own,
         and its budget includes that time.
-        ``Report.capabilities`` has the calls and the time of each capability.
+        ``Report.capabilities`` has the calls and the time of each capability for
+        these cases. A suggest case asks only ``rerank()``, and is not counted.
         """
         return self._report(resolver, SharedReplies())
 

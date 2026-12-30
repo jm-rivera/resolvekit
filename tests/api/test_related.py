@@ -159,10 +159,11 @@ def test_reference_entry_points_use_subclass_overrides() -> None:
 def test_exact_alias_ambiguity_and_container_preference(
     hierarchy_types: frozenset[str],
     selected: str | None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class CustomResolver(Resolver):
-        _GEO_HIERARCHY_TYPES = hierarchy_types
-
+    monkeypatch.setattr(
+        "resolvekit._core.api.resolver.HIERARCHY_TYPES", hierarchy_types
+    )
     country = _country("country/parent", "Country")
     region = _region("region/parent", "Region")
     children = {
@@ -180,7 +181,6 @@ def test_exact_alias_ambiguity_and_container_preference(
     resolver = _make_resolver(
         {record.entity_id: record for record in (country, region, *children.values())},
         names=names,
-        resolver_type=CustomResolver,
     )
 
     for lookup in (resolver.related, resolver.diagnostics.unresolved_relations):

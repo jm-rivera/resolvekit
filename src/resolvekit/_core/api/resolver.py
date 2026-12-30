@@ -60,6 +60,7 @@ from resolvekit._core.api.output_spec import (
     resolved_entity,
 )
 from resolvekit._core.api.policies import (
+    IdOnAmbiguous,
     OnAmbiguous,
     OnError,
     OnNoMatch,
@@ -183,26 +184,6 @@ logger = logging.getLogger(__name__)
 
 # A query often follows at once, so the background warm-up lets it go first.
 _WARMUP_DELAY_SECONDS = 0.05
-
-# Accepted on_ambiguous policy values for resolve_id().
-_ON_AMBIGUOUS_VALUES = ("raise", "null", "best")
-
-
-def _on_ambiguous_error(value: object) -> str:
-    """Build the ValueError message for an invalid on_ambiguous value."""
-    import difflib
-
-    msg = (
-        f"on_ambiguous={value!r} is not valid; "
-        f"expected one of {', '.join(repr(v) for v in _ON_AMBIGUOUS_VALUES)}"
-    )
-    if isinstance(value, str):
-        close = difflib.get_close_matches(
-            value.lower(), _ON_AMBIGUOUS_VALUES, n=1, cutoff=0.5
-        )
-        if close:
-            msg += f"; did you mean {close[0]!r}?"
-    return msg
 
 
 def _validate_min_score(value: object) -> None:
@@ -1781,8 +1762,6 @@ class Resolver:
                 "list[_ScalarOutput]", [read_target(one, target) for one in records]
             )
 
-    _GEO_HIERARCHY_TYPES: frozenset[str] = HIERARCHY_TYPES
-
     def _resolve_container(self, container: "str | EntityRecord") -> EntityRecord:
         """Resolve a container by exact reference. See ``select_container``."""
         if isinstance(container, EntityRecord):
@@ -1793,7 +1772,7 @@ class Resolver:
             normalize=self._name_key,
             select_owner=lambda owners: select_container(
                 owners,
-                hierarchy_types=self._GEO_HIERARCHY_TYPES,
+                hierarchy_types=HIERARCHY_TYPES,
                 own=self._group_finder.own_records(container),
             ),
         )
@@ -2124,7 +2103,9 @@ class Resolver:
                 or any other unsupported type.  ``int`` and ``float`` are
                 accepted (coerced), and so is ``None``. Also if *to* is of an
                 unsupported type.
-            AmbiguousResolutionError: When pivoting and the result is ambiguous.
+            AmbiguousResolutionError: When pivoting and the result is ambiguous,
+                and also without ``to`` when several entities have the code in
+                ``from_system`` and ``prefer_types`` does not choose one.
             ResolutionError: When pivoting and the lookup failed.
             ResolutionTimeoutError: When pivoting and the time ran out.
             OutputMissingError: When the match has no value for ``to=``, or none
@@ -2168,7 +2149,7 @@ class Resolver:
         self,
         text: str,
         *,
-        on_ambiguous: "Literal['raise', 'null', 'best']" = "raise",
+        on_ambiguous: IdOnAmbiguous = "raise",
         from_system: str | None = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
@@ -2227,8 +2208,7 @@ class Resolver:
                 ``"raise"``, ``"null"``, or ``"best"``, ``min_tier`` is not
                 a known tier, or ``domain`` is an empty list.
         """
-        if on_ambiguous not in _ON_AMBIGUOUS_VALUES:
-            raise ValueError(_on_ambiguous_error(on_ambiguous))
+        check_policy("on_ambiguous", on_ambiguous, IdOnAmbiguous)
         policy = self._match_rules(min_tier, prefer_types)
         # Overridden scalar methods own their dispatch and result contract.
         if from_system is None and (

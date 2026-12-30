@@ -114,7 +114,7 @@ scalar assignments with verified calibrated probabilities.
 
 ## Evaluate your own capabilities
 
-An evaluation asks each [capability of your own](how-to/write-your-own-capability.md) about the lookup cases and the mentions in the parse cases in batches, before it grades any of them. `compare()` uses an answer for both resolvers when both have the same instance and the same data, and it is asked the same questions in one batch. `row.observed.capabilities` names the capabilities that answered a case, rejected it or failed on it. `report.capabilities` gives the calls, questions (`texts`), reused answers and seconds of each one. A case with a `timeout` asks on its own, so its budget covers the same work as the public call. Suggestion cases ask no capability.
+An evaluation asks each [capability of your own](how-to/write-your-own-capability.md) about the lookup cases and the mentions in the parse cases in batches, before it grades any of them. `compare()` uses an answer for both resolvers when both have the same instance and the same data, and it is asked the same questions in one batch. `row.observed.capabilities` names the capabilities that answered a case, rejected it or failed on it. `report.capabilities` gives the calls, questions (`texts`), reused answers and seconds of each one. A case with a `timeout` asks on its own, so its budget covers the same work as the public call. Suggestion cases ask only `rerank()`, each on its own. The report does not count those calls.
 
 Set a `version` on every class. A resolver with an unversioned capability has no fingerprint, so its report cannot pass.
 

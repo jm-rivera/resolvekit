@@ -38,6 +38,7 @@ from resolvekit._core.engine.settle import Owner, StoredText
 from resolvekit._core.engine.tier_utils import (
     DEFAULT_BUDGET,
     EXACT_TIERS,
+    LITERAL_TIERS,
     build_candidate_summary,
     candidate_reported_tier,
     derive_candidate_match_tier,
@@ -91,9 +92,6 @@ def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
         for prefix in prefixes
     )
 
-
-# Tiers of the sources that look up the text as typed.
-_LITERAL_TIERS = EXACT_TIERS | {MatchTier.ACRONYM}
 
 # Tiers of the matches that need enough of a stored name.
 _INEXACT_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY})
@@ -168,7 +166,7 @@ class PipelineRunner:
         ]
         empty_context = ResolutionContext()
         self._has_unchecked_scope = any(
-            _stages.retrieval_scope(constraint, empty_context) is None
+            constraint.retrieval_scope(empty_context) is None
             for constraint in self._constraints
         )
         # The IDs that the filters of a context admit, with the filters still to apply.
@@ -301,7 +299,7 @@ class PipelineRunner:
         return [
             constraint
             for constraint in self._constraints
-            if _stages.retrieval_scope(constraint, context) is not False
+            if constraint.retrieval_scope(context) is not False
         ]
 
     def _stored_text(
@@ -979,7 +977,7 @@ class PipelineRunner:
             return [
                 source
                 for source in self._sources
-                if source._links_detected_names or source.tier not in _LITERAL_TIERS
+                if source._links_detected_names or source.tier not in LITERAL_TIERS
             ]
         return self._sources
 
@@ -1019,7 +1017,7 @@ class PipelineRunner:
         leader = next(
             (c for c in candidates if c.entity_id == result.entity_id), candidates[0]
         )
-        if result.is_resolved and candidate_reported_tier(leader) in _LITERAL_TIERS:
+        if result.is_resolved and candidate_reported_tier(leader) in LITERAL_TIERS:
             return result  # No caller can prefer a weaker match to it.
         typed = query.normalized.normalized
         weak = {

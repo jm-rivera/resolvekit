@@ -16,8 +16,8 @@ from typing import Any, Final
 
 from resolvekit._core.config import _Unset
 from resolvekit._core.engine.tier_utils import (
-    EXACT_TIERS,
     MAX_RESULT_CANDIDATES,
+    is_exact,
     match_strength,
     match_tier_rank,
 )
@@ -115,7 +115,7 @@ class MatchPolicy:
         if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
             return result  # An entity type does not show which answer is right.
         exact = result._explicit_candidates or (
-            *filter(_is_exact, result.candidates),
+            *filter(is_exact, result.candidates),
             *result._unlisted_exact,
         )
         winners = [
@@ -187,7 +187,7 @@ class MatchPolicy:
                 (
                     preferred(c, c.pack_id or other.pack_id)
                     for c in other.candidates
-                    if _is_exact(c)
+                    if is_exact(c)
                 ),
             ),
             None,
@@ -323,10 +323,6 @@ _REFUSALS: Final = frozenset(
 )
 
 
-def _is_exact(candidate: CandidateSummary) -> bool:
-    return candidate.match_tier in EXACT_TIERS and not candidate.is_spelling_correction
-
-
 def _ids(candidates: Iterable[CandidateSummary], *, besides: str | None = None) -> str:
     """List the distinct entities of *candidates*, without the one in *besides*."""
     ids = [i for i in dict.fromkeys(c.entity_id for c in candidates) if i != besides]
@@ -340,7 +336,7 @@ def _preference(rule: str, chosen: ResolutionResult, over: ResolutionResult) -> 
     rivals = over.entity_id or _ids(over.candidates, besides=chosen.entity_id)
     if chosen.is_resolved:
         return f"{rule} chose {chosen.entity_id} over {rivals}."
-    tied = _ids(filter(_is_exact, chosen.candidates), besides=over.entity_id)
+    tied = _ids(filter(is_exact, chosen.candidates), besides=over.entity_id)
     return f"{rule} replaced {rivals} by a tie between {tied}."
 
 

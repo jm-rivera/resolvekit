@@ -24,11 +24,12 @@ from resolvekit._core.engine.runner import PipelineRunner
 from resolvekit._core.engine.settle import StoredText
 from resolvekit._core.engine.suggest_rank import SuggestCandidate
 from resolvekit._core.engine.tier_utils import (
-    EXACT_TIERS,
+    LITERAL_TIERS,
     MAX_RESULT_CANDIDATES,
     build_candidate_summary,
     candidate_reported_tier,
     corrected_part,
+    is_exact,
     is_spelling_correction,
     match_strength,
     match_tier_rank,
@@ -72,19 +73,10 @@ MAX_CANDIDATES_PER_PACK: Final[int] = 3
 # Maximum total candidates to return in ambiguous cross-pack results
 MAX_AMBIGUOUS_CANDIDATES: Final[int] = 5
 
-# Tiers that name an entity by its own code, name or acronym
-_LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
-
-
 # Reasons for refusing the best match
 _REJECTIONS: Final = frozenset(
     {ReasonCode.WEAK_SPELLING_CORRECTION, ReasonCode.PARTIAL_NAME}
 )
-
-
-def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
-    """Whether the query as typed is a code or name of the match."""
-    return match.match_tier in EXACT_TIERS and not match.is_spelling_correction
 
 
 def _is_rejected(result: ResolutionResult) -> bool:
@@ -103,7 +95,7 @@ def _matched_id(result: ResolutionResult) -> str | None:
 
 def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
     """Whether the query as typed is a code, name or acronym of the match."""
-    return match.match_tier in _LITERAL_TIERS and not match.is_spelling_correction
+    return match.match_tier in LITERAL_TIERS and not match.is_spelling_correction
 
 
 # A place in capitals ranks behind a name, code or acronym in another pack and
@@ -138,7 +130,7 @@ def _may_reuse_code(result: ResolutionResult) -> bool:
     """
     if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
         tier = result._incomplete_tier or MatchTier.EXACT_CODE
-        if tier in _LITERAL_TIERS:
+        if tier in LITERAL_TIERS:
             return True
     return _is_literal(result)
 
@@ -1000,7 +992,7 @@ class MultiPackRunner:
         return found + [
             (summary.pack_id or result.pack_id or "", summary.entity_id)
             for summary in (*result.candidates, *result._unlisted_exact)
-            if _is_exact(summary)
+            if is_exact(summary)
         ]
 
     def retain_in_scope(
@@ -1347,7 +1339,7 @@ class MultiPackRunner:
             for pack_id, result in beaten
             if pack_id != winner
             for summary in self._with_pack(pack_id, result.candidates)
-            if _is_exact(summary)
+            if is_exact(summary)
         ]
         if namesakes:
             merged = merged.model_copy(
@@ -1385,15 +1377,15 @@ class MultiPackRunner:
         if result._named_after is None:
             return False
         if other_id != result._named_after and not (
-            other._is_governed and _is_exact(other) and not other._place_in_capitals
+            other._is_governed and is_exact(other) and not other._place_in_capitals
         ):
             return False
         named = [
-            s for s in result.candidates if _is_exact(s) or s.is_spelling_correction
+            s for s in result.candidates if is_exact(s) or s.is_spelling_correction
         ]
         if any(self._has_user_alias_hit(pack_id, s) for s in named):
             return False  # The caller gave the agency this name on purpose.
-        if _is_exact(other):
+        if is_exact(other):
             return True
         owners = {s.entity_id for s in named}
         store = self._stores[pack_id]
@@ -1408,7 +1400,7 @@ class MultiPackRunner:
     def _may_yield(self, pack_id: str, matches: Iterable[CandidateSummary]) -> bool:
         """Whether no exact match rests on an alias the caller added on purpose."""
         return not any(
-            _is_exact(match) and self._has_user_alias_hit(pack_id, match)
+            is_exact(match) and self._has_user_alias_hit(pack_id, match)
             for match in matches
         )
 
@@ -1466,7 +1458,7 @@ class MultiPackRunner:
             other_tier, other_neg_score, _ = self._result_sort_key(item)
             # Negative when the other pack is the more confident one.
             gap = other_neg_score - neg_score
-            both_exact = _is_exact(result) and _is_exact(other)
+            both_exact = is_exact(result) and is_exact(other)
             if not result.is_ambiguous and (
                 other.is_ambiguous or other._part_of_several
             ):
@@ -1622,7 +1614,7 @@ class MultiPackRunner:
             for summary in self._with_pack(
                 pack_id, (*result.candidates, *result._unlisted_exact)
             )
-            if _is_exact(summary) and (summary.pack_id, summary.entity_id) not in listed
+            if is_exact(summary) and (summary.pack_id, summary.entity_id) not in listed
         )
         merged._incomplete_tier = max(
             (
@@ -1655,9 +1647,9 @@ class MultiPackRunner:
         others = []
         for pack_id, result in sorted_results:
             summaries = self._with_pack(pack_id, result.candidates)
-            exact.append([s for s in summaries if _is_exact(s)])
+            exact.append([s for s in summaries if is_exact(s)])
             others.append(
-                [s for s in summaries[:MAX_CANDIDATES_PER_PACK] if not _is_exact(s)]
+                [s for s in summaries[:MAX_CANDIDATES_PER_PACK] if not is_exact(s)]
             )
         for lists in (exact, others):
             for turn in zip_longest(*lists):
