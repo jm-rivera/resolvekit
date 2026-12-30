@@ -47,6 +47,7 @@ nav = [
         { "Resolver" = "reference/resolver.md" },
         { "Country group lists" = "reference/country-groups.md" },
         { "Advanced (builder, calibration)" = "reference/advanced.md" },
+        { "Stability" = "reference/stability.md" },
     ] },
     { "Explanation" = [
         { "How resolution works" = "explanation/how-resolution-works.md" },

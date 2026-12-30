@@ -121,4 +121,6 @@ A pull request needs:
 
 ## Changing the public API
 
+[docs/reference/stability.md](docs/reference/stability.md) lists the public modules. Users import from those, so export there the class of each value that a public call returns or takes.
+
 Before 1.0, public names can be removed or renamed without a deprecation period. Add a changelog entry and an error that names the replacement. Before adding a public name, check that no existing one covers the need.

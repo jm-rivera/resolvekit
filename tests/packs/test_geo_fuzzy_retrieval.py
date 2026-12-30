@@ -15,10 +15,10 @@ class TestGeoFuzzyRetrievalSource:
 
     def test_retrieves_candidates(self):
         """The source runs in the retrieval phase."""
+        from resolvekit._core.engine.interfaces import SourcePhase
         from resolvekit._packs.geo.sources.fuzzy_retrieval import (
             GeoFuzzyRetrievalSource,
         )
-        from resolvekit._core.engine.interfaces import SourcePhase
 
         source = GeoFuzzyRetrievalSource()
         assert source.phase is SourcePhase.RETRIEVE

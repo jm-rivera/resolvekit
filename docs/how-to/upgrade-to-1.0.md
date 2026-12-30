@@ -107,6 +107,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | The types `org.development_finance_provider` and `org.lending_entity` in `context=` or `entity_type=` | `org.institution` |
 | `Resolver.from_modules(domains=...)` | `module_ids=` with only the modules that you want |
 | `resolvekit.diagnostics` | `resolver.diagnostics` |
+| `from resolvekit.core.model import SuggestionResult`, or any other import from `resolvekit.core` | `from resolvekit.types import SuggestionResult`. Errors are in `resolvekit.errors` |
 
 ### Calls that now raise
 
@@ -180,7 +181,7 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 
 [`Capability`](write-your-own-capability.md) is the supported way to add your own matching. Write `match()` for answers that are certain, `search()` for scored candidates, and `rerank()` to put candidates in order.
 
-The names in `resolvekit.extensions`, such as `CandidateSource`, `Constraint` and `Scorer`, can change in any release. If you keep using them:
+`resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared` are gone, and an import from them raises an `ImportError`. Results, records, `TraceSink`, `TextNormalizer` and `NormalizationProfile` are in `resolvekit.types`. The names of the pipeline, such as `CandidateSource`, `Constraint`, `Scorer`, `EntityStore` and `register_pack_factory()`, are now [private](../reference/stability.md#private). They are in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, and can change in any release. If you keep using them:
 
 - A `CandidateSource` declares `tier`, and each `CandidateEvidence` has a `match_tier`. Remove `reason_code` and `supports()`.
 - Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`.

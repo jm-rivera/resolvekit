@@ -973,7 +973,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 
 The published groups of a country, such as NATO, are not relations. List them with [`groups(member="Germany")`](#groups).
 
-Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` (all duck-typed; `RelationRecord` is not a public import).
+Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until`. Its class, `RelationRecord`, is in `resolvekit.types`.
 
 **Traversing relations**
 
@@ -1061,7 +1061,7 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 | `.bulk(*, values, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value=None, on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape | Applies the bound spec to every row. `on_no_value=None` uses the policy of the view. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None, timeout=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
-`OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
+`OutputView` is the return type of `rk.to()` and `Resolver.to()`. For annotations, import it from `resolvekit.types`.
 
 ---
 
@@ -1227,10 +1227,10 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 
 ### `SuggestionResult` { #suggestionresult }
 
-Frozen Pydantic model. One ranked suggestion returned by [`Resolver.suggest()`](resolver.md#resolversuggest). `suggest()` returns a `list[SuggestionResult]`, best-first. Not root-exported; import the type from `resolvekit._core.model`:
+Frozen Pydantic model. One ranked suggestion returned by [`Resolver.suggest()`](resolver.md#resolversuggest). `suggest()` returns a `list[SuggestionResult]`, best-first. Import the type from `resolvekit.types`:
 
 ```python
-from resolvekit._core.model import SuggestionResult, MatchClass
+from resolvekit.types import MatchClass, SuggestionResult
 ```
 
 **Fields**
@@ -1269,11 +1269,7 @@ from resolvekit._core.model import SuggestionResult, MatchClass
 
 ### `MatchClass` { #matchclass }
 
-`StrEnum`. Reports how a [`SuggestionResult`](#suggestionresult) candidate was matched. Not root-exported:
-
-```python
-from resolvekit._core.model import MatchClass
-```
+`StrEnum`. Reports how a [`SuggestionResult`](#suggestionresult) candidate was matched. Import it from `resolvekit.types`.
 
 The four values, in ranking order (best first):
 
@@ -1436,7 +1432,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 
 ### `CandidateSummary` { #candidatesummary }
 
-An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it from `resolvekit._core.model`.
+An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it from `resolvekit.types`.
 
 | Attribute | Type | Meaning |
 |---|---|---|

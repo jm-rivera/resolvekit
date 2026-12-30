@@ -3,8 +3,8 @@
 
 class TestGeoFuzzySource:
     def test_source_properties(self):
-        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
         from resolvekit._core.engine.interfaces import SourcePhase
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
 
         source = GeoFuzzySource()
         assert source.name == "geo_fuzzy"

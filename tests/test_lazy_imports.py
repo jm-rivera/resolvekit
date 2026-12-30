@@ -45,8 +45,8 @@ def test_import_loads_neither_pydantic_nor_the_engine() -> None:
         "print({'pydantic', 'importlib.metadata', 'sqlite3'} & sys.modules.keys())"
     )
     assert loaded.splitlines() == [
-        "resolvekit resolvekit._convenience resolvekit._lazy resolvekit._core"
-        " resolvekit._core.arguments resolvekit._core.config",
+        "resolvekit resolvekit._convenience resolvekit._core"
+        " resolvekit._core.arguments resolvekit._core.config resolvekit._lazy",
         "set()",
     ]
 
@@ -101,6 +101,21 @@ def test_submodules_need_no_import_statement() -> None:
         )
         == "resolvekit.catalogues Column"
     )
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from resolvekit.core.model import SuggestionResult",
+        "from resolvekit.extensions import TraceSink",
+        "import resolvekit.packs.geo",
+        "from resolvekit import shared",
+        "import resolvekit; resolvekit.core.model",
+    ],
+)
+def test_private_packages_name_the_public_modules(statement: str) -> None:
+    with pytest.raises(ImportError, match=r"resolvekit\.types"):
+        exec(statement, {})
 
 
 @pytest.mark.parametrize("package", LAZY_PACKAGES)

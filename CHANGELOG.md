@@ -8,6 +8,10 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Removed.** `resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared`. An import from them raises an `ImportError` that names the public modules. The code is in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, which can change in any release. [Stability](docs/reference/stability.md) lists what is stable, provisional and private.
+
+**Added.** `resolvekit.types` has `SuggestionResult`, `MatchClass`, `ResolutionSummary`, `OutputView`, `CodeRecord`, `NameRecord`, `RelationRecord`, `TraceSink`, `TraceEvent`, `TextNormalizer` and `NormalizationProfile`.
+
 **Changed.** The package metadata names the licences of the bundled data beside the MIT licence of the code, and a wheel carries `NOTICE.md` with its licence files. A tool that allows only MIT will now report resolvekit. The terms themselves are unchanged.
 
 **Changed behaviour.** An unknown name in `to=` raises `UnknownOutputError` before any lookup, in every call that takes `to=`. `resolve()`, `bulk()` and `snap()` used to raise `UnknownCodeSystemError`, and only when something matched, so `resolve("Atlantis", to="is03")` returned `None`. `related()`, `within()` and the methods of `Group` raise the new type too. `from_system=` still raises `UnknownCodeSystemError`. Both are `ValueError`. The hint lists the nearest names only, and `available` has all of them.
@@ -161,7 +165,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
 - `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
-- The methods and attributes of `resolvekit.core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
+- The methods and attributes of `resolvekit._core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
 - The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
@@ -295,8 +299,6 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 **Settings of a capability.** The fields of a dataclass are its settings. A recipe or bundle stores them with the name and version of the class. Pass the classes to `Resolver.from_spec(spec, capability_types=[...])` or `Resolver.from_bundle(path, capability_types=[...])`. A missing class, or one with another `version`, `hint_keys`, `candidate_limit` or `overrides_stored`, raises `CapabilityBindingError`, also a `ValueError`. `fingerprint()` and `snapshot()` need every class to have a `version`, and raise `FingerprintError` otherwise. `resolver.profile.for_domain(domain).custom` lists your capabilities.
 
 **Hints for a capability.** `context={"hints": {...}}` passes values that only your own classes read. A class names its keys in `hint_keys`, and any other key raises `UnknownContextKeyError`. In `bulk()`, a `Series` or an array gives one value for each row.
-
-**Changed behaviour.** `resolvekit.extensions` no longer has a v1 stability guarantee. `Capability` is the supported way to add your own matching. The pipeline names in `resolvekit.extensions`, such as `CandidateSource`, `Constraint` and `Scorer`, may change or be removed in any release. The built-in domains also use parts that the module does not export.
 
 **Capabilities and call options.** If `match()` returns a `name` that several entities share, `PreferTypes` and `prefer_types` choose between them as they do for typed text. A call with `min_tier` does not ask `search()`, because no tier accepts a suggestion.
 
