@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import ConfigDict, StrictInt, with_config
 
+from resolvekit._core.api.query.context import _normalize_domain
 from resolvekit._core.api.query.match_policy import (
     MinTier,
     TypePreference,
@@ -150,6 +151,7 @@ class _CaseInput:
         domains = domain if isinstance(domain, str) or domain is None else tuple(domain)
         for pack in (domains,) if isinstance(domains, str) else domains or ():
             validate_pack_id(pack)
+        _normalize_domain(domains)
         supplied_context = (
             # A context field added later then leaves saved reports comparable.
             context.model_dump(exclude_defaults=True)

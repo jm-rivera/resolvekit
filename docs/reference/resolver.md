@@ -211,7 +211,7 @@ Resolves a single string.
 
 - **`text`** (`str | int | float | None`) — The text or code to resolve. `None` is a text without a match. Required.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `None`) — Controls the return type. `None` returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`, or one from your own data) returns that attribute in its stored type. A `flag` or `numeric` column in the loaded data takes the place of the built-in one. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned as text, and the chain takes the same names as [`to()`](#resolver-to).
-- **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`.
+- **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`, and an empty list raises `ValueError`. Leave it out to search every domain. The same holds for every query method that takes `domain`.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `attributes`, `as_of`). Unknown dict keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`. `parent_ids` takes the ID or the name of a group or region, by the [rule of `within()`](#what-the-name-of-a-region-means). An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `ResolvekitWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. Without it, `result.iso2`, `.iso3`, `.name` and `.flag` read the entity when you use them, so the resolver must still be open. It has no effect with `to=`. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
@@ -442,7 +442,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 **Raises**
 
 - **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
-- **`ValueError`** — When `fuzzy` is not one of its values, `domain` contains a dotted name, nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`), or `entity_type` is an empty list, a blank type or a renamed type.
+- **`ValueError`** — When `fuzzy` is not one of its values, `domain` is an empty list or contains a dotted name, nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`), or `entity_type` is an empty list, a blank type or a renamed type.
 - **`TypeError`** — When `context=` holds a filter, or `entity_type` is not a string or a collection of strings. Narrow the suggestions with `domain` or `entity_type`.
 - **`UnknownContextKeyError`** — When no capability reads a hint in `context`.
 - **`ResolverClosedError`** — When the resolver has been closed.
@@ -578,7 +578,7 @@ Follow an entity's relation edges and return the resolved target entities, dedup
 **Parameters**
 
 - **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"` or `"EuropeanUnion"`) then by exact name or alias, with no fuzzy matching. Names ignore case and follow each pack's normalization, so any stored name is accepted. A name or ID that several entities own raises `AmbiguousResolutionError`. Pass an `EntityRecord` to select one.
-- **`relation`** (`str | None`, default: `None`) — Filter to a specific edge type (`"contained_in"`, `"member_of"`, `"subsidiary_of"`, `"succeeded_by"`, `"shares_code:<system>"`). `None` follows all edge types.
+- **`relation`** (`str | None`, default: `None`) — Filter to a specific edge type (`"contained_in"`, `"member_of"`, `"subsidiary_of"`, `"succeeded_by"`, `"shares_code:<system>"`). `None` follows all edge types. A type that no loaded module has gives an empty list and a `ResolvekitWarning`.
 - **`as_of`** (`date | None`, default: `None`) — Hard point-in-time filter: only include edges whose validity window `[valid_from, valid_until)` contains this date. `None` returns all edges regardless of time.
 - **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownOutputError`. When set the return type changes to a list of values, with attributes in their stored type and `None` where one is missing.
 
@@ -701,7 +701,7 @@ This is a diagnostics method, not a traversal method. It surfaces dangling edges
 **Parameters**
 
 - **`entity_or_id`** (`str | EntityRecord`) — The entity to inspect. Resolved the same deterministic way as `related()`.
-- **`relation`** (`str | None`, default: `None`) — Restrict to a specific edge type. `None` returns all types.
+- **`relation`** (`str | None`, default: `None`) — Restrict to a specific edge type. `None` returns all types. A type that no loaded module has gives an empty list and a `ResolvekitWarning`.
 
 **Returns** — `list[dict[str, object]]`. Each dict has keys `"relation_type"`, `"target_id"`, `"valid_from"`, `"valid_until"`.
 
