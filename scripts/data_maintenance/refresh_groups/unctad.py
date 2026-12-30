@@ -28,7 +28,7 @@ _GROUPS = {
     "1500": ("Developed", "Developed economies"),
 }
 
-# Former economies that no pack has.
+# Former economies that the lists leave out. The packs have 720, 810 and 891.
 FORMER_ECONOMIES = {
     "230": "Ethiopia (...1991)",
     "280": "Federal Republic of Germany",
@@ -83,8 +83,8 @@ def parse_development_status(
             check_after=year_after(today),
             partition=True,
             note=(
-                "Former economies are included where the packs have them: "
-                "Czechoslovakia, East Germany, the Netherlands Antilles and Yugoslavia."
+                "Four former economies are included: Czechoslovakia, East Germany, the "
+                "Netherlands Antilles and Yugoslavia."
             ),
             groups=tuple(
                 GroupSnapshot(

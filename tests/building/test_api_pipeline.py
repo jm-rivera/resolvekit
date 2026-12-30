@@ -35,6 +35,7 @@ from resolvekit.builder.models import (
 )
 from resolvekit.builder.module_catalog import module_entry
 from resolvekit.builder.pipeline import validate_packaged_artifacts
+from resolvekit.builder.pipeline.enrich import ADDED_COUNTRIES
 from resolvekit.builder.pipeline.reconcile import _filter_payload_by_entity_ids
 from resolvekit.builder.sources.datacommons.models import (
     NormalizedChunk,
@@ -1063,8 +1064,9 @@ def test_geo_preset_builds_disjoint_module_outputs(monkeypatch, tmp_path: Path) 
     # adds as ``geo.region/oecd:*``, more than 170 IDs, so they are not listed.
     assert "region/NAM" in region_ids
     assert any(rid.startswith("geo.region/oecd:") for rid in region_ids)
-    # OECD adds codes and names to countries but creates none.
-    assert country_ids == {"country/USA"}
+    # OECD adds codes and names to countries but creates none. The enricher adds the
+    # former countries that Data Commons lacks.
+    assert country_ids == {"country/USA", *ADDED_COUNTRIES}
     assert admin1_ids == {"admin1/US-CA"}
     assert city_ids == {"city/US-CA-SF"}
 

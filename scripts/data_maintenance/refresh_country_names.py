@@ -1,7 +1,8 @@
 """Apply the builder's country names, codes and continents to a geo.countries pack.
 
-Adds and removes the names that ``builder/data/formal_names.yaml`` lists, sets the codes
-of ``builder/pipeline/enrich.py``, and sets the continent of each country. If a row
+Adds the countries and sets the codes of ``builder/pipeline/enrich.py``, adds and removes
+the names that ``builder/data/formal_names.yaml`` lists, and sets the dates, region and
+continent of each country. If a row
 changes, it rebuilds the search indexes and reissues ``metadata.json``. A name that you
 delete from the file stays in the pack: move it to ``removed_names``. Run
 ``scripts.release.sync_manifest`` afterwards.
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from resolvekit._core.datapack import DataPackMetadata
 from resolvekit.builder.containment import build_containment_contribution
+from resolvekit.builder.entity_validity import build_entity_validity_contribution
 from resolvekit.builder.formal_names import (
     build_formal_name_contribution,
     build_removed_name_contribution,
@@ -28,6 +30,7 @@ from resolvekit.builder.formal_names import (
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.pipeline.enrich import (
     COUNTRY_CODES,
+    build_added_country_contribution,
     build_country_code_contribution,
     build_multilingual_names_contribution,
 )
@@ -46,11 +49,19 @@ def apply(folder: Path, *, cldr: bool = False) -> None:
     ):
         raise ValueError(f"Not a geo.countries pack: {folder}")
     database = folder / "entities.sqlite"
+    # Each step reads the records, codes and dates that the ones before it wrote.
+    for build in (
+        build_added_country_contribution,
+        build_country_code_contribution,
+        build_entity_validity_contribution,
+    ):
+        update_pack(folder, build(database))
     with closing(sqlite3.connect(database)) as db:
         held = {row[0] for row in db.execute("SELECT entity_id FROM entities")}
     if unknown := (listed_countries() | COUNTRY_CODES.keys()) - held:
         raise ValueError(f"Not in {folder}: {', '.join(sorted(unknown))}")
     names = build_formal_name_contribution(database).names
+    containment = build_containment_contribution(database)
     if cldr:
         names += build_multilingual_names_contribution(database).names
     update_pack(
@@ -59,8 +70,11 @@ def apply(folder: Path, *, cldr: bool = False) -> None:
             names=names,
             names_to_delete=build_removed_name_contribution(database).names_to_delete,
             canonical_names=build_short_name_contribution(database).canonical_names,
-            corrected_codes=build_country_code_contribution(database).corrected_codes,
-            entity_attrs=build_containment_contribution(database).entity_attrs,
+            relations=[
+                row for row in containment.relations if row["entity_id"] in held
+            ],
+            relations_to_delete=containment.relations_to_delete,
+            entity_attrs=containment.entity_attrs,
         ),
     )
 

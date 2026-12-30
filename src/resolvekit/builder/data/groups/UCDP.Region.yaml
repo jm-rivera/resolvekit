@@ -1,13 +1,13 @@
 id: UCDP.Region
 publisher: UCDP
 name: Regions
-read: 2026-12-24
+read: 2026-12-30
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
 via: Our World in Data
 licence: CC BY 4.0
 reuse: open
 history_from: 2026-12-24
-check_after: 2027-12-24
+check_after: 2027-12-28
 partition: true
 note: UCDP calls the region Asia and Oceania 'Asia'.
 groups:
@@ -123,6 +123,7 @@ groups:
   - {iso3: SYR}
   - {iso3: TUR}
   - {iso3: YEM}
+  - {iso3: YMD}
 - id: groups/UCDP.Region.EUR
   name: Europe
   members:

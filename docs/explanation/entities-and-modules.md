@@ -110,7 +110,7 @@ resolvekit ships 16 modules across two domains:
 
 | Module | Entity types | Coverage |
 |---|---|---|
-| `geo.countries` | `geo.country` | Sovereign states and territories (currently 260 entities) |
+| `geo.countries` | `geo.country` | Sovereign states and territories (currently 263 entities) |
 | `geo.regions` | `geo.region`, `geo.subregion` | World Bank/UN **statistical** aggregates (LDCs, SIDS, development groups) and UN M.49 **geographic** sub-regions (Western Africa, Eastern Europe, …), IDs like `m49/155` |
 | `geo.continents` | `geo.continent` | Continental classifications |
 | `geo.continental_unions` | `geo.continental_union` | Unions with membership — EU, AU, ASEAN, and others |

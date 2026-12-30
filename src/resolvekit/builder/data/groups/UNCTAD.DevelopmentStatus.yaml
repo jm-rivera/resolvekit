@@ -9,7 +9,7 @@ reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true
-note: 'Former economies are included where the packs have them: Czechoslovakia, East Germany, the Netherlands Antilles and Yugoslavia.'
+note: 'Four former economies are included: Czechoslovakia, East Germany, the Netherlands Antilles and Yugoslavia.'
 groups:
 - id: groups/UNCTAD.DevelopmentStatus.Developing
   code: '1400'
@@ -272,5 +272,5 @@ groups:
   - {iso3: UMI, label: United States Minor Outlying Islands}
   - {iso3: USA, label: United States of America}
   - {iso3: VAT, label: Holy See}
-  - {iso3: XKX}
+  - {iso3: XKX, code: '412'}
   - {iso3: YUG, label: 'Yugoslavia, Soc. Fed. Rep. of'}

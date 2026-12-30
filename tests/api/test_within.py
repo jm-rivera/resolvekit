@@ -1603,10 +1603,14 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
     # within() leaves out because their link has ended.
     dissolved = {
         "m49/029": {"country/ANT"},
-        "m49/039": {"country/YUG"},
-        "m49/151": {"country/CSK", "country/DDR"},
+        "m49/039": {"country/SCG", "country/YUG"},
+        "m49/145": {"country/YMD"},
+        "m49/151": {"country/CSK", "country/DDR", "country/SUN"},
         "m49/419": {"country/ANT"},
-        "wikidataId/Q46": {"country/CSK", "country/DDR", "country/YUG"},
+        "wikidataId/Q46": {
+            *("country/CSK", "country/DDR", "country/SCG", "country/SUN", "country/YUG")
+        },
+        "wikidataId/Q48": {"country/YMD"},
         "wikidataId/Q828": {"country/ANT"},
     }
 

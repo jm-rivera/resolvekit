@@ -17,7 +17,7 @@ Resolution and lookup:
 
 Entity data:
 
-- Geo, bundled in the wheel: countries (260 entities), regions, continents, continental unions.
+- Geo, bundled in the wheel: countries (263 entities), regions, continents, continental unions.
 - Geo, remote on demand: admin1 through admin5 and cities, fetched from the pinned data release.
 - Org, all bundled: institutions, channels of delivery, political parties, companies, governments, data sources.
 
@@ -67,7 +67,7 @@ Multilingual country names:
 Highest-leverage deferred items:
 
 - Alias hygiene at data build — drop code-shaped aliases that upstream sources file as English names (ISO 3166-2 strings like `FR-MF`, duplicates of an entity's own ISO/IOC codes; ~4% of bundled country name rows) and re-tag endonyms mislabeled as English (`Moris` for Mauritius). Needs a shared filter at the builder's ingest choke point, with care to keep typed acronyms (`UK`, `USA`) in the `suggest()` surface.
-- ISO 3166-3 historic countries — add the missing dissolved states, such as the USSR, South Yemen, and Serbia and Montenegro; the validity schema and as-of filter already exist, so this is data, not engineering. Alpha-4 code lookup follows once the entities land.
+- ISO 3166-3 historic countries — add the other dissolved states, such as the Yemen Arab Republic; the validity schema and as-of filter already exist, so this is data, not engineering. Alpha-4 code lookup follows once the entities land.
 - Surface centroid lat/lon as typed fields and a `to=centroid` pivot — the coordinates are already stored on every geo entity.
 
 ## Later

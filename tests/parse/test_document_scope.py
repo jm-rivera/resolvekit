@@ -430,3 +430,44 @@ def test_shared_name_of_equal_score_belongs_to_the_built_in_domain():
         [entity] = resolver.parse("the Harbour Fund paid")
     assert entity.status == "ambiguous"
     assert entity.pack_id == "org"
+
+
+@pytest.mark.parametrize(
+    ("text", "as_of", "found"),
+    [
+        ("Trade with Serbia and Montenegro", None, ["SRB", "MNE"]),
+        ("The State Union of Serbia and Montenegro", "2023-01-01", ["SRB", "MNE"]),
+        ("Serbie et Montenegro", None, ["SRB", "MNE"]),
+        ("Trade with Serbia and Montenegro", "2004-06-30", ["SCG"]),
+        # These names hold one other name at most.
+        ("South Yemen and East Germany", None, ["YMD", "DDR"]),
+        ("South Yemen and East Germany", "2023-01-01", []),
+    ],
+)
+def test_name_of_an_ended_state_gives_way_to_the_names_it_lists(text, as_of, found):
+    with Resolver.auto(warm=False) as resolver:
+        parsed = resolver.parse(text, context={"as_of": as_of})
+    assert [entity.entity_id for entity in parsed] == [f"country/{c}" for c in found]
+
+
+def test_name_of_an_ended_record_stays_whole_around_its_other_names() -> None:
+    rows = [
+        {
+            "id": "c1",
+            "name": "Kitale Clinic (KC Centre)",
+            "other": ["Kitale Clinic", "KC Centre"],
+            "end": "2019-01-01",
+        },
+        {"id": "m1", "name": "Trade Office", "end": "2010-01-01"},
+        {"id": "m2", "name": "Labour Office", "end": "2010-01-01"},
+        {"id": "m3", "name": "Trade Office and Labour Office", "end": "2020-01-01"},
+    ]
+    with Resolver.from_records(
+        rows, name="name", id="id", aliases="other", valid_until="end", cache=False
+    ) as resolver:
+        for text, found in {
+            "The Kitale Clinic (KC Centre) paid": ["custom/c1"],
+            # The two parts ended before the whole did.
+            "The Trade Office and Labour Office paid": ["custom/m3"],
+        }.items():
+            assert [entity.entity_id for entity in resolver.parse(text)] == found

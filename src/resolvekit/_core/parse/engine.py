@@ -27,7 +27,8 @@ import warnings
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from datetime import date
+from functools import cache, cached_property, partial
 from itertools import repeat
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
     from resolvekit._core.parse.link import MentionCapabilities, ParseBackend
     from resolvekit._core.parse.result import DroppedSpan, ParsedEntity
     from resolvekit._core.registry import ParsePolicy
+    from resolvekit._core.store import EntityStore
 
 _PACKAGE = str(Path(__file__).parents[2])
 
@@ -63,6 +65,12 @@ class ParseScope:
     packs: list[str]
     context: ResolutionContext | None
     min_score: float | None
+
+    @cached_property
+    def day(self) -> date:
+        """The date of the documents: ``as_of``, or today."""
+        as_of = self.context.as_of if self.context else None
+        return as_of or date.today()
 
     @cached_property
     def for_capabilities(self) -> MentionScope:
@@ -226,7 +234,11 @@ def detect(
     the names typed without their accents against the stored ones.
     """
     from resolvekit._core.model.result import ReasonCode
-    from resolvekit._core.parse.automaton import build_or_get_automaton, hide_nested
+    from resolvekit._core.parse.automaton import (
+        build_or_get_automaton,
+        hide_nested,
+        without_ended_lists,
+    )
     from resolvekit._core.parse.link import dropped_span
 
     document = Document(raw or "", scope, row_idx)
@@ -301,6 +313,12 @@ def detect(
             hits = hide_nested(eligible, excluded)
         elif phrases:
             hits = hide_nested([hit for hit in hits if not hit.is_phrase], phrases)
+        try:
+            hits = without_ended_lists(
+                hits, cache(partial(_have_ended, store, scope.day))
+            )
+        except (OSError, sqlite3.Error):
+            call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
 
         def kinds(hit: _RawHit, types: dict[str, str] = types) -> frozenset[str]:
             return frozenset(types[eid] for eid in hit.entity_ids if eid in types)
@@ -310,6 +328,16 @@ def detect(
         document.unaccented[pack_id] = [(h, kinds(h)) for h in hits if h.folded]
     _share_names(document, call)
     return document
+
+
+def _have_ended(store: EntityStore, day: date, entity_ids: tuple[str, ...]) -> bool:
+    """Tell whether none of the entities exists on *day*."""
+    entities = store.bulk_get_entities(list(entity_ids))
+    return all(
+        (entity.valid_from is not None and day < entity.valid_from)
+        or (entity.valid_until is not None and day >= entity.valid_until)
+        for entity in entities.values()
+    )
 
 
 def _share_names(document: Document, call: ParseCall) -> None:

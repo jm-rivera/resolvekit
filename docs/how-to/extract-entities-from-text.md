@@ -221,6 +221,13 @@ When several domains hold the name found in the text, they decide it together, a
 
 A name that contains another one wins. "U.S. Department of Agriculture (USDA)" is one mention, and "U.S." inside it is not reported. To find the places inside the names of organizations, pass `domain="geo"`.
 
+The name of a former country that lists two others gives way to them. "Serbia and Montenegro" is Serbia, and Montenegro. For older text, pass the date, and it is the state of that name:
+
+```python
+rk.parse("Trade with Serbia and Montenegro", context={"as_of": "2004-06-30"}).entities[0].entity_id
+# 'country/SCG'
+```
+
 ## Find misspelt country names
 
 `parse()` skips other misspellings, such as "bangladseh". Pass `correct_spelling=True` to `parse()` or `parse_bulk()` to find misspelt country names too:

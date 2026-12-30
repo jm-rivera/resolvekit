@@ -58,7 +58,7 @@ class Packs:
             if entity_id is None:
                 return MemberSnapshot(code=code, label=label)
             iso3 = self.iso3.get(entity_id)
-            own_code = None if iso3 else code
+            own_code = None if iso3 == code else code
         else:
             entity_id = self.codes[system].get(code)
             if entity_id is None:

@@ -480,9 +480,8 @@ del	5
 delhi	1
 dell'africa	2
 della	1
-democratic	2
+democratic	1
 democratic people's republic of korea and republic of korea	1
-democratic yemen	1
 denmark,	1
 denmark, greenland, faeroe islands	1
 dependency	1
@@ -1241,7 +1240,7 @@ oecd: asia	1
 oecd: europe	1
 oecd: oceania	1
 oecd: western pacific	1
-of	53
+of	52
 office	1
 okhotsk	1
 okinawa	1
@@ -1320,7 +1319,6 @@ regional	28
 regionale	2
 regions	3
 republic	5
-republics	1
 river	1
 rodrigues	2
 rodrigues island	1
@@ -1365,7 +1363,6 @@ small island developing states (sids): africa	1
 small island developing states (sids): americas	1
 small island developing states (sids): asia	1
 small island developing states (sids): oceania	1
-socialist	1
 somali	1
 source	1
 source geographies without a corresponding geography in undata	1
@@ -1447,7 +1444,6 @@ southern europe: lower-middle income	1
 southern europe: middle income	1
 southern europe: upper-middle income	1
 southwest	2
-soviet	1
 specified	2
 spécifié	2
 staaten	1
@@ -1514,10 +1510,9 @@ umm al qaiwain	1
 unabhängiger	1
 unallocated	1
 undata	1
-union	11
+union	10
 union des arabischen maghreb	1
 union du maghreb arabe	1
-union of soviet socialist republics	1
 unione	1
 unione del maghreb arabo	1
 united	4
@@ -1612,7 +1607,6 @@ ya	5
 yaounde	1
 yaounde treaty states	1
 yellow	1
-yemen	1
 za	1
 zealand	6
 zealand:	12

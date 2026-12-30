@@ -55,6 +55,10 @@ HISTORICAL_ASSIGNMENTS = {
     # https://unstats.un.org/unsd/demographic-social/products/dyb/dybsets/1985%20DYB.pdf
     "country/DDR": "m49/151",
     "country/YUG": "m49/039",
+    # resolvekit's own assignments, the regions of Serbia, Russia and Yemen in M.49.
+    "country/SCG": "m49/039",
+    "country/SUN": "m49/151",
+    "country/YMD": "m49/145",
 }
 
 # Current places that M.49 does not list under a subregion. These are

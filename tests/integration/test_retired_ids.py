@@ -75,6 +75,8 @@ def test_no_undated_region_has_the_name_of_a_dated_record() -> None:
         ("East_African_Community", "EastAfricanCommunity"),
         ("UNAGENCIES", "org/oecd:provider:992"),
         ("undata-geo/G00001180", "country/DDR"),
+        ("undata-geo/G00003240", "country/SUN"),
+        ("undata-geo/G00000800", "country/YMD"),
         ("undata-geo/G00406000", "groups/OECD"),
     ],
 )
@@ -90,7 +92,12 @@ def test_an_old_id_finds_the_record_that_replaced_it(
 
 
 def test_an_old_code_of_un_statistics_finds_the_record(auto: Resolver) -> None:
-    assert auto.resolve_id("undata-geo:G00500360") == "EuropeanUnion"
+    for code, entity_id in {
+        "undata-geo:G00500360": "EuropeanUnion",
+        "undata-geo:G00003240": "country/SUN",
+        "undata-geo:G00000800": "country/YMD",
+    }.items():
+        assert auto.resolve_id(code) == entity_id
 
 
 def test_an_old_id_settles_a_name_with_the_same_text(auto: Resolver) -> None:

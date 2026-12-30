@@ -31,7 +31,7 @@ PUBLISHED_SCHEMA = SCHEMA_SQL.replace("entity_id UNINDEXED,", "entity_id,")
 # SHA-256 of the sorted, newline-joined entity IDs in the bundled databases that
 # inventory-2026-12.json.gz has as owners. The replay reads nothing else from them.
 IDS_SHA256 = {
-    "geo.countries": "9298dec7fbbb86345830df1d4a5d128b0e6885bd702e3cbec0bf6cebbbf7275b",
+    "geo.countries": "80f6e4973158431b154aa17c87b7bacdebec412c736c6cd212da6d2f1ebc1103",
     "geo.continental_unions": (
         "d78cfc98a4fcf6724ace4a0651adb7f1dae06c3baa40d3356707b84a01717825"
     ),

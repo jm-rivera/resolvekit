@@ -208,6 +208,7 @@ groups:
   - {iso3: VUT, from: 1981-09-15}
   - {iso3: WSM, from: 1976-12-15}
   - {iso3: YEM, from: 1947-09-30}
+  - {iso3: YMD, from: 1967-12-14, until: 1990-05-22}
   - {iso3: YUG, from: 1945-10-24, until: 1992-04-27}
   - {iso3: ZAF, from: 1945-11-07}
   - {iso3: ZMB, from: 1964-12-01}
