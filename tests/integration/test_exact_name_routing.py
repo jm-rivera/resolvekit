@@ -681,6 +681,12 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ),
         ("Korea (Republic of).", "country/KOR"),
         ('"Sweden".', "country/SWE"),
+        ("Kenya (1)", "country/KEN"),
+        ("Sweden[a]", "country/SWE"),
+        ("Netherlands (the) [1][2]", "country/NLD"),
+        ("Malta (1, 2)", "country/MLT"),
+        ("Cyprus (1)\u00a0\r\n", "country/CYP"),
+        ('"Russia" (1).', "country/RUS"),
         ("\u202aSweden\u202c", "country/SWE"),
         # The org domain ignores these marks, and has an agency with this name.
         ('"Russia"', "country/RUS"),
@@ -694,6 +700,27 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
     assert result.entity_id == expected
     assert result.match_tier is MatchTier.EXACT_NAME
     assert not result.is_spelling_correction
+
+
+def test_brackets_that_hold_no_footnote_mark_stay(bundled):
+    for text in ("Kenya (2019)", "Kenya (KE2)", "Hepatitis (B)", "(1)"):
+        assert bundled.resolve(text).match_tier is not MatchTier.EXACT_NAME
+
+
+def test_own_records_keep_a_number_in_brackets() -> None:
+    names = [{"name": "Kitale Clinic"}, {"name": "Voi Clinic (2)"}, {"name": "Kenya"}]
+    names.append({"name": "\uff3auri Depot"})
+    with (
+        Resolver.lite() as base,
+        base.augment(
+            names, link_on=["name"], on_miss="mint", add_aliases="name", cache=False
+        ) as own,
+    ):
+        for text in ("Kitale Clinic (2)", "Zuri Depot (2)"):
+            assert own.resolve(text).status is ResolutionStatus.NO_MATCH
+        assert own.resolve("Voi Clinic (2)").match_tier is MatchTier.EXACT_NAME
+        # A name that the rows add to a bundled record does not make it their own.
+        assert own.resolve("Kenya (2)").entity_id == "country/KEN"
 
 
 def test_quotation_marks_and_full_width_letters_do_not_hide_a_code(bundled):

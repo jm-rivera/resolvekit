@@ -29,6 +29,12 @@ _QUOTED: Final = re.compile(rf"[{_QUOTES}]([^{_QUOTES}]+)[{_QUOTES}][{_STOPS}]*"
 _SINGLE_QUOTED: Final = re.compile(rf"['\u2018\u201a](.*\S.*)['\u2019][{_STOPS}]*")
 _END_STOP: Final = re.compile(rf"(?<=[^\s{_STOPS}])\s*[{_STOPS}]+$")
 
+# "(1)", "[a]", "(1,2)" and "[1][2]", after a name in a published table.
+_NOTE: Final = r"(?:\d{1,2}|[a-z])"
+_NOTE_MARKS: Final = re.compile(
+    rf"(?<=\S)(?:\s*[(\[]\s*{_NOTE}(?:\s*,\s*{_NOTE})*\s*[)\]])+[\s{_STOPS}]*$"
+)
+
 _ARTICLE: Final = re.compile(r"the\s+(?=\S)", re.IGNORECASE)
 _ARTICLE_AT_END: Final = re.compile(
     r"(?<=\S)\s*(?:,\s*the|\(\s*the\s*\))$", re.IGNORECASE
@@ -83,6 +89,11 @@ def plain_text(text: str) -> str:
 def without_end_stop(text: str) -> str:
     """Return *text* without a full stop, comma, colon or semicolon at its end."""
     return _END_STOP.sub("", text)
+
+
+def without_note_marks(text: str) -> str:
+    """Return *text* without footnote marks in brackets at its end: "Kenya (1)"."""
+    return _NOTE_MARKS.sub("", text)
 
 
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
@@ -150,4 +161,10 @@ def _written_out(text: str) -> tuple[str, ...]:
     return tuple("".join(reading) for reading in product(*choices))
 
 
-__all__ = ["other_forms", "plain_text", "unwrapped", "without_end_stop"]
+__all__ = [
+    "other_forms",
+    "plain_text",
+    "unwrapped",
+    "without_end_stop",
+    "without_note_marks",
+]

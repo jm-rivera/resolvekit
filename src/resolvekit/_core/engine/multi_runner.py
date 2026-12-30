@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import date
 from functools import cached_property
-from itertools import islice, zip_longest
+from itertools import chain, islice, zip_longest
 from typing import Final, Literal
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
@@ -19,7 +19,11 @@ from resolvekit._core.engine.interfaces import (
     ScoreBand,
 )
 from resolvekit._core.engine.loaded_groups import LoadedGroups
-from resolvekit._core.engine.name_lookup import has_user_alias_hit, is_short_word
+from resolvekit._core.engine.name_lookup import (
+    has_user_alias_hit,
+    is_short_word,
+    name_keys,
+)
 from resolvekit._core.engine.runner import PipelineRunner
 from resolvekit._core.engine.settle import StoredText
 from resolvekit._core.engine.suggest_rank import SuggestCandidate
@@ -59,7 +63,12 @@ from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import DomainPack
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.store_view import StoreView
-from resolvekit._core.util.name_forms import other_forms, without_end_stop
+from resolvekit._core.util.name_forms import (
+    other_forms,
+    unwrapped,
+    without_end_stop,
+    without_note_marks,
+)
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 
 # Cross-pack ambiguity threshold - when top results from different packs
@@ -770,18 +779,31 @@ class MultiPackRunner:
         "Korea (Republic of)" is the stored "Republic of Korea", and "The World Bank"
         is "World Bank". The result is the one of the stored name, so it can be
         ambiguous. Returns None when no form is a stored name.
+
+        "Kenya (1)" is "Kenya" with a footnote mark. A number in brackets can tell two
+        of the caller's own records apart, so their names keep it.
         """
         packs = frozenset(
             pack
             for pack in self.packs_in_scope(query, context)
             if self._runners[pack]._finds_names
         )
-        for readings in other_forms(query.raw_text):
+        typed = query.raw_text
+        forms = ((form, False) for form in other_forms(typed))
+        if (name := without_note_marks(typed)) != typed:
+            name = unwrapped(name)
+            unmarked = chain([(name,)], other_forms(name))
+            forms = chain(forms, ((form, True) for form in unmarked))
+        for readings, had_marks in forms:
             named = []
             for form in readings:
                 if is_blocked(form):
                     continue
                 other = _with_text(query, form)
+                if had_marks and any(
+                    self._is_own_text(pack, other, records_only=True) for pack in packs
+                ):
+                    continue
                 # Most forms are no name, which a lookup shows without a search.
                 owned = found = self._run(
                     other,
@@ -866,17 +888,21 @@ class MultiPackRunner:
         hints = self._packs[pack_id].routing_hints
         if hints is None or not hints.abbreviations_in_capitals:
             return True
-        runner, store = self._runners[pack_id], self._stores[pack_id]
+        return self._is_own_text(pack_id, query)
+
+    def _is_own_text(
+        self, pack_id: str, query: Query, *, records_only: bool = False
+    ) -> bool:
+        """Whether the caller's own data has the text as a name or code in the pack.
+
+        With *records_only*, a name or code that the caller added to a bundled record
+        does not count.
+        """
         try:
-            key = self._query_for_pack(pack_id, query).normalized.normalized
-            return bool(store.lookup_user_name_exact(key)) or any(
-                lookup_exact_code(
-                    system,
-                    query.raw_text,
-                    normalize=runner._code_normalizer.normalize_code,
-                    lookup=store.lookup_user_code,
-                )[1]
-                for system in runner.available_code_systems
+            owners = self._own_owners(pack_id, query)
+            return any(
+                not records_only or self._is_own_record(pack_id, entity_id)
+                for entity_id in owners
             )
         except NormalizationError:
             return False
@@ -884,6 +910,27 @@ class MultiPackRunner:
             raise
         except Exception:
             return True  # The pack's own pipeline reports the failing store.
+
+    def _own_owners(self, pack_id: str, query: Query) -> Iterator[str]:
+        """Yield the entities that have the text as a name or code in the caller's data."""
+        runner, store = self._runners[pack_id], self._stores[pack_id]
+        for key in name_keys(self._query_for_pack(pack_id, query)):
+            yield from store.lookup_user_name_exact(key)
+        for system in runner.available_code_systems:
+            yield from lookup_exact_code(
+                system,
+                query.raw_text,
+                normalize=runner._code_normalizer.normalize_code,
+                lookup=store.lookup_user_code,
+            )[1]
+
+    def _is_own_record(self, pack_id: str, entity_id: str) -> bool:
+        """Whether the caller's data holds the displayed name of the entity."""
+        store = self._stores[pack_id]
+        record = store.get_entity(entity_id)
+        return record is not None and entity_id in store.lookup_user_name_exact(
+            record.canonical_name_norm, {"canonical"}
+        )
 
     def _stands_in(
         self,
