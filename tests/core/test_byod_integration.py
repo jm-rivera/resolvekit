@@ -101,7 +101,7 @@ class TestAugmentAddsAlias:
 
 class TestAugmentAddCodes:
     def test_added_code_queryable_via_entity(self, tmp_path: Path) -> None:
-        """After augment with add_codes, resolver.entity(internal_id=...) works."""
+        """After augment with add_codes, entity(from_system="internal_id") works."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir])
 
@@ -111,7 +111,7 @@ class TestAugmentAddCodes:
             add_codes=["internal_id"],
         )
 
-        rec = r1.entity(internal_id="x42")
+        rec = r1.entity("x42", from_system="internal_id")
         assert rec is not None, "entity() returned None for added code"
         assert rec.entity_id == "geo/FRA", f"expected geo/FRA, got {rec.entity_id!r}"
 
@@ -143,7 +143,7 @@ class TestFromRecordsStandalone:
             id="id",
             codes=["sku"],
         )
-        rec = r.entity(sku="abc")
+        rec = r.entity("abc", from_system="sku")
         assert rec is not None, "entity() returned None for code lookup"
         assert rec.entity_id == "custom/w1", (
             f"expected custom/w1, got {rec.entity_id!r}"
@@ -369,7 +369,7 @@ class TestFromRecordsGeoDomain:
         )
 
     def test_resolve_by_code(self) -> None:
-        """entity(iso3=...) resolves for geo BYOD packs, case-insensitively.
+        """entity(from_system="iso3") resolves for geo BYOD packs, case-insensitively.
 
         GeoNormalizer casefolds code values at build time, so iso3 is stored
         as "fra". The query side normalizes through the same GeoNormalizer,
@@ -384,19 +384,17 @@ class TestFromRecordsGeoDomain:
         expected = r.resolve("France").entity_id
         assert expected is not None
 
-        rec_upper = r.entity(iso3="FRA")
-        assert rec_upper is not None, "geo entity(iso3='FRA') returned None"
+        rec_upper = r.entity("FRA", from_system="iso3")
+        assert rec_upper is not None, "geo entity('FRA') returned None"
         assert rec_upper.entity_id == expected
 
-        rec_lower = r.entity(iso3="fra")
-        assert rec_lower is not None, "geo entity(iso3='fra') returned None"
+        rec_lower = r.entity("fra", from_system="iso3")
+        assert rec_lower is not None, "geo entity('fra') returned None"
         assert rec_lower.entity_id == expected
 
-        assert r.entity(iso3="ZZZ") is None
+        assert r.entity("ZZZ", from_system="iso3") is None
         with pytest.raises(UnknownCodeSystemError):
-            r.entity(is03="FRA")
-        with pytest.raises(ValueError):
-            r.entity("X", iso3="FRA")
+            r.entity("FRA", from_system="is03")
 
 
 class TestFromRecordsOrgDomain:
@@ -421,12 +419,12 @@ class TestFromRecordsOrgDomain:
             name="name",
             codes=["acronym"],
         )
-        rec = r.entity(acronym="who")
-        assert rec is not None, "entity(acronym=...) returned None for org domain"
+        rec = r.entity("who", from_system="acronym")
+        assert rec is not None, "entity() returned None for org domain"
         assert rec.entity_id is not None
         # An uppercase query form also matches the stored code.
-        assert r.entity(acronym="WHO") is not None
-        assert r.entity(acronym="WHO").entity_id == rec.entity_id
+        assert r.entity("WHO", from_system="acronym") is not None
+        assert r.entity("WHO", from_system="acronym").entity_id == rec.entity_id
 
     def test_exact_punctuated_names_and_short_aliases(self) -> None:
         canonical = "C&A Foundation"

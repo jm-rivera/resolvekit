@@ -4,8 +4,14 @@ version = "0.1.14"
 description = "Entity and place resolution system that maps messy place/entity strings and codes to canonical entities"
 requires-python = ">=3.12"
 
-license = "MIT"
-license-files = ["LICENSE"]
+# The code is MIT. The other terms are those of the bundled data. LicenseRef covers
+# the sources in NOTICE.md whose terms have no SPDX identifier.
+license = "MIT AND CC-BY-4.0 AND CC-BY-3.0-IGO AND CC0-1.0 AND Unicode-3.0 AND LicenseRef-resolvekit-NOTICE"
+license-files = [
+    "LICENSE",
+    "src/resolvekit/NOTICE.md",
+    "src/resolvekit/catalogues/data/DFO-LICENSE",
+]
 readme = "README.md"
 authors = [
     {name = "Jorge Rivera", email = "jorge.rivera@one.org"}

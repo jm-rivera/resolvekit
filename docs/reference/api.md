@@ -277,16 +277,10 @@ None
 
 ```python
 rk.entity(
-    text_or_id: str | None = None,
+    text_or_id: str | int | float | None,
     *,
-    alpha_2: str | None = None,
-    alpha_3: str | None = None,
-    numeric: str | None = None,
-    iso2: str | None = None,
-    iso3: str | None = None,
-    dcid: str | None = None,
     domain: str | list[str] | None = None,
-    **code_kwargs: str,
+    from_system: str | None = None,
 ) -> EntityRecord | None
 ```
 
@@ -296,15 +290,11 @@ Look up a fully hydrated [`EntityRecord`](#entityrecord) by name, entity ID, or 
 
 | Name | Meaning |
 |---|---|
-| `text_or_id` | Name or entity ID (e.g. `"France"` or `"country/FRA"`). |
-| `iso2` | ISO 3166-1 alpha-2 code. |
-| `iso3` | ISO 3166-1 alpha-3 code. |
-| `dcid` | Data Commons entity ID. |
-| `alpha_2`, `alpha_3`, `numeric` | pycountry-compatible aliases for `iso2`, `iso3`, and the numeric code. |
-| `**code_kwargs` | Any other code system by name (e.g. `wikidata="Q30"`). |
+| `text_or_id` | Name, entity ID or code (e.g. `"France"`, `"country/FRA"` or `"FRA"`). Numbers are read as in [`resolve`](#resolve). `None` and blank text match nothing. |
 | `domain` | Domain filter. |
+| `from_system` | Treat `text_or_id` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). |
 
-Pass exactly one lookup: `text_or_id` or one code kwarg. Passing both, or two code kwargs, raises `ValueError`. A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`.
+A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknowncodesystemerror). A code that matches nothing returns `None`. With `from_system=`, the entity is the one that [`resolve()`](#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
 
 **Returns** [`EntityRecord`](#entityrecord) or `None`.
 
@@ -313,9 +303,9 @@ Pass exactly one lookup: `text_or_id` or one code kwarg. Passing both, or two co
 ```python
 >>> rk.entity("France").entity_id
 'country/FRA'
->>> rk.entity(iso2="JP").canonical_name
+>>> rk.entity("JP", from_system="iso2").canonical_name
 'Japan'
->>> rk.entity(wikidata="Q30").entity_id
+>>> rk.entity("Q30", from_system="wikidata").entity_id
 'country/USA'
 ```
 
@@ -1147,7 +1137,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ```python
 >>> from resolvekit.capabilities import Corrections
 >>> result = rk.bulk(values=["France", "Congo", "Atlantis"])
->>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
+>>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no match)
 >>> # ... a human fills the `chosen` column ...
 >>> resolver = rk.Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
 >>> resolver.bulk(values=["France", "Congo", "Atlantis"], to="iso3")
@@ -1822,9 +1812,9 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `code` | Meaning |
 |---|---|
 | `missing_id` | The ID column has no value. Only recipes require one. |
-| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name that would be lost. |
+| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
-| `invalid_value` | An attribute is not a finite scalar. |
+| `invalid_value` | An attribute is not a finite scalar, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 
@@ -1847,7 +1837,7 @@ Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` sugg
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when `from_system=` or an `entity()` code kwarg names a code system that no loaded pack carries, and when `EntityRecord.to(system)` names a code system or attribute that the entity lacks. An unknown name in `to=` raises [`UnknownOutputError`](#unknownoutputerror).
+Raised when `from_system=` names a code system that no loaded pack carries, and when `EntityRecord.to(system)` names a code system or attribute that the entity lacks. An unknown name in `to=` raises [`UnknownOutputError`](#unknownoutputerror).
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError

@@ -238,7 +238,7 @@ class TestQueryDecisions:
                 {"text_or_id": "country/USA"},
                 {"text_or_id": "N/A"},
                 {"text_or_id": " "},
-                {"iso3": "USA"},
+                {"text_or_id": "USA", "from_system": "iso3"},
             ):
                 with pytest.raises(UnknownDomainError, match="geo"):
                     resolver.entity(**lookup, domain="geo")

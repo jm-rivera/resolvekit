@@ -153,7 +153,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 |---|---|---|---|
 | `cache_size` | `int` | `1024` | LRU result cache entries. `0` disables the cache. |
 | `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
-| `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. Zero, negative, infinite and NaN values raise `ValueError` when the resolver is built. `bulk()` applies it to each row, and `snap()` to each candidate label. `parse()` and `parse_bulk()` do not use it. |
+| `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. Zero, negative, infinite and NaN values raise `ValueError` when the resolver is built. `bulk()` applies it to each row, and `snap()` to each candidate label. `entity()`, `parse()` and `parse_bulk()` do not use it. |
 | `sentinel_blocklist` | `SentinelBlocklist | None` | `DEFAULT_BLOCKLIST` | Junk-input blocklist. `None` disables it. |
 | `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index and the list of accented place names). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
 
@@ -485,18 +485,18 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 ---
 
-### `entity(text_or_id=None, *, iso2=None, iso3=None, dcid=None, alpha_2=None, alpha_3=None, numeric=None, domain=None, **code_kwargs)`
+### `entity(text_or_id, *, domain=None, from_system=None)`
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one.
+Resolution order: (1) a code in the system that `from_system=` names, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. If the text is ambiguous and is the ID of one candidate, current or retired, that candidate is the answer. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one. With `from_system=`, the entity is the one that [`resolve()`](api.md#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
 
-**Returns** — `EntityRecord | None`.
+**Returns** — `EntityRecord | None`. `None` and blank text match nothing.
 
 **Raises**
 
-- **`ValueError`** — When more than one code-system kwarg is provided, or both `text_or_id` and a code kwarg.
-- **`UnknownCodeSystemError`** — When no loaded pack has the code system of the kwarg. A code that matches nothing returns `None`.
+- **`TypeError`** — When `text_or_id` is neither text nor a number.
+- **`UnknownCodeSystemError`** — When no loaded pack has `from_system`. A code that matches nothing returns `None`.
 - **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
 - **`AmbiguousResolutionError`** — When the lookup matches multiple entities.
 - **`ResolverClosedError`** — When the resolver has been closed.
@@ -504,10 +504,10 @@ Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` look
 **Example**
 
 ```python
-r.entity("France")            # by name
-r.entity("country/FRA")       # by entity ID
-r.entity(iso2="DE")           # by ISO 3166-1 alpha-2
-r.entity(wikidata="Q30")      # by any code system
+r.entity("France")                          # by name
+r.entity("country/FRA")                     # by entity ID
+r.entity("DE", from_system="iso2")          # by ISO 3166-1 alpha-2
+r.entity("Q30", from_system="wikidata")     # by any code system
 ```
 
 ---
