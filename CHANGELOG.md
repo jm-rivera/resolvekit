@@ -50,6 +50,22 @@
 
 **Changed.** The error of `RecordSource` for `entity_type="kind"` asks for `Column("kind")` or `EntityType("kind")`. `UnknownCodeSystemError` names the bundled module that has the code system, such as `org.channels` for `oecd:channel`. `UnknownOutputError` for `to="entity_id"` says where to read the ID.
 
+**Changed behaviour.** `parse()` links the longer form of a name. "N. Korea" and "N Korea" give North Korea, "Guinea Bissau" gives Guinea-Bissau, and "Eq. Guinea", "Papua N. Guinea", "S. Sudan", "N. Ireland", "Czech Rep.", "Dominican Rep.", "S. Africa" and "EE.UU." give the place that they stand for. "N. Korea" used to give South Korea, "Guinea Bissau" and "Eq. Guinea" gave Guinea, and "S. Sudan" gave Sudan. An abbreviation that stands for several names gives an ambiguous mention. After "N", "S", "E" or "W", with or without a full stop, and after "Eq.", a name that is not stored in full gives nothing, as in "N. Nigeria". "Korea, Dem. Rep." no longer gives South Korea.
+
+**Changed behaviour.** `parse()` links a code of two letters only where the text shows a code: beside a name of the same country, as in "Senegal (SN)", or in a list of at least three codes, as in "Members: FR, DE, IT". There it now finds every ISO 3166-1 code of two and three letters, so "France (FRA)" gives two links and "GBR, FRA and DEU" three. The exception is "NA", which gives Namibia only beside its name, because it mostly stands for a missing value. Codes that the data also stores as names, such as "KE", still link in a text without other words and alone in a table cell. "Chicago, IL" used to give Israel, and "our IT team" Italy. These two are now in `dropped_spans`, with the reason `deny_list`. "US", "UK", "EU" and "UN" link in a sentence as before, and so do short names in your own records. In a list of countries, "AU" is Australia and no longer the African Union.
+
+**Changed behaviour.** `parse()` no longer reports names that agencies of several countries share, such as "police", "central bank" and "Ministry of Health", unless `context=` leads to one of them. Most of them used to give ambiguous mentions. They are in `dropped_spans`, with the reason `deny_list`. It also no longer links an agency that is listed under the name of its country.
+
+**Fixed.** `parse()` finds nothing in web addresses, e-mail addresses, domain names and file paths, also in Cyrillic and Arabic script. "https://en.wikipedia.org/wiki/Chad" used to give Chad. An organization whose whole name is a domain name still links. Hashtags and handles work as before.
+
+**Fixed.** `parse()` finds names that hold a soft hyphen, a zero-width space or another character that is not seen, and names in full-width letters. `start`, `end` and `surface` refer to the text as you passed it.
+
+**Fixed.** `parse()` no longer finds a country in the Chinese and Japanese names of languages, such as "日本語" and "韩国语", or in "大日本".
+
+**Fixed.** `timeout=` in `parse()` also stops the search for names in a long text. A text of 4 million characters with a timeout of 0.2 seconds took about 26 seconds and now takes about one.
+
+**Fixed.** `dropped_spans` no longer lists a text that another domain linked, unless the lookup failed.
+
 **Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" and "CE" still match, as names. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
 
 **Changed.** `print()` of a result, a candidate or an `EntityRecord` gives a short text, as `repr()` of an `EntityRecord` now does. A result with its entity used to print about 7,000 characters. `model_dump()` still gives every field.

@@ -54,6 +54,7 @@ from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
 from resolvekit.capabilities._compiler import DomainPlan
 
 if TYPE_CHECKING:
+    from resolvekit._core.model import EntityRecord
     from resolvekit._core.model.query import ResolutionContext
 
 # Geo normalization profile: conservative, preserves diacritics.
@@ -74,6 +75,19 @@ def _parse_short_input_blocked(surface: str, context: ResolutionContext) -> bool
     return short_input_blocked(surface, surface.strip().casefold(), context)
 
 
+def _is_country_code(text: str, entity: EntityRecord) -> bool:
+    """Whether *text*, a short name of *entity*, is a code and not an abbreviation.
+
+    The names of two letters are codes, except those that people write for the
+    country. The data has these with full stops too: "U.S." and "U.K.".
+    """
+    return (
+        len(text) == 2
+        and entity.entity_type == "geo.country"
+        and all(name.value != f"{text[0]}.{text[1]}." for name in entity.names)
+    )
+
+
 _GEO_PARSE_POLICY = ParsePolicy(
     profile=GEO_NORMALIZATION_PROFILE,
     index_prefixes=small_place_scope,
@@ -90,6 +104,8 @@ _GEO_PARSE_POLICY = ParsePolicy(
         }
     ),
     excluded_types=UNREPORTED_PLACES,
+    code_systems=("iso2", "iso3"),
+    reads_as_code=_is_country_code,
     # Geo has a calibrator and org does not.
     tie_rank=0,
 )

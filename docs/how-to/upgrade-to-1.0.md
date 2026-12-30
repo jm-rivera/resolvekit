@@ -69,6 +69,8 @@ for name, old in before.items():
 | `snap(query="Congo", candidates=["Congo", "DR Congo"])` | "DR Congo" | `"Congo"`, because the query equals it |
 | `snap(query="Other", candidates=["Germany", "Other"])` | `None` | `"Other"`. With `to=` the answer is still `None`, because "Other" names no entity |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |
+| `parse()` on a code of two letters in a sentence, such as "IT" in "our IT team" | The country | No link, except for "US" and "UK". It still links [beside the name of the country, in a list, or alone](extract-entities-from-text.md#codes) |
+| `parse()` on a name that agencies of several countries share, such as "police" or "Ministry of Health" | An ambiguous mention or an agency | No link, unless `context=` leads to one of them, such as `{"country": "BR"}` |
 
 Every loaded domain is now searched, so a resolver with places and organizations can find a name that it missed before. Pass `domain="geo"` or `domain="org"` to search one domain.
 

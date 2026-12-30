@@ -6,12 +6,13 @@ that parse() works on a normally-constructed resolver.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import time
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
-if TYPE_CHECKING:
-    from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.api.resolver import Resolver
 
 
 def test_parse_happy_path(parse_geo_resolver: Resolver) -> None:
@@ -140,7 +141,6 @@ def test_parse_domain_pinning_restricts_to_pack(
 
 
 def test_parse_closed_resolver_raises(parse_geo_datapack: Any) -> None:
-    from resolvekit._core.api.resolver import Resolver
 
     r = Resolver.from_datapacks(datapack_paths=[parse_geo_datapack])
     r.close()
@@ -176,7 +176,6 @@ def test_parse_offsets_correct_after_casefold_expansion_token(
 
 
 def test_parse_finds_whole_names_of_institutions() -> None:
-    from resolvekit._core.api.resolver import Resolver
 
     text = (
         "The European Union funds the African Development Bank (AfDB)"
@@ -196,3 +195,138 @@ def test_parse_finds_whole_names_of_institutions() -> None:
             "org/oecd:agency:USA:32",
         ),
     ]
+
+
+@pytest.fixture(scope="module")
+def bundled() -> Iterator[Resolver]:
+    with Resolver.auto(warm=False) as resolver:
+        yield resolver
+
+
+_N_KOREA = {"N Korea": "PRK"}
+_U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("N. Korea and N.Korea", {"N. Korea": "PRK", "N.Korea": "PRK"}),
+        ("S Korea, N Korea", {"S Korea": "KOR", "N Korea": "PRK"}),
+        ("Eq. Guinea, S. Sudan", {"Eq. Guinea": "GNQ", "S. Sudan": "SSD"}),
+        ("Papua N. Guinea quake", {"Papua N. Guinea": "PNG"}),
+        (
+            "in Guinea Bissau, South-Sudan",
+            {"Guinea Bissau": "GNB", "South-Sudan": "SSD"},
+        ),
+        ("Korea-South Africa talks", {"Korea": "KOR", "South Africa": "ZAF"}),
+        ("Czech Rep. Haiti", {"Czech Rep.": "CZE", "Haiti": "HTI"}),
+        ("EE.UU. y S. Africa", {"EE.UU.": "USA", "S. Africa": "ZAF"}),
+        ("U.S. Jordan, N. Nigeria, N Nigeria", {"U.S.": "USA", "Jordan": "JOR"}),
+        ("Rep. Moldova, the Fed. China", {"Moldova": "MDA", "China": "CHN"}),
+        ("N KOREA, KENYA'S SUDAN", {"N KOREA": "PRK", "KENYA": "KEN", "SUDAN": "SDN"}),
+        ("BRASIL E CHINA", {"BRASIL": "BRA", "CHINA": "CHN"}),
+        ("U.S.-N. Korea, \u2018S. Sudan\u2019", _U_S_AND_NORTH_KOREA),
+        ("N.\nKorea, Japan-N Korea", {"N.\nKorea": "PRK", "Japan": "JPN", **_N_KOREA}),
+        ("Korea, Dem. Rep. or Dem. Rep. Korea", {}),
+        ("Korea (Dem. Rep. of)", {}),
+        ("China, Dem. Rep. Korea", {"China": "CHN"}),
+        ("the U. S. Korea policy", {"Korea": "KOR"}),
+        ("M. Peru\nin N. Kenya", {"Peru": "PER"}),
+        ("\u0131s. Kenya", {"Kenya": "KEN"}),
+        ("泰国语言", {"泰国": "THA"}),
+        ("D. Peru\nE. Egypt", {"Peru": "PER", "Egypt": "EGY"}),
+        ("in Bang\u00adladesh", {"Bang\u00adladesh": "BGD"}),
+        ("\uff2a\uff41\uff50\uff41\uff4e", {"\uff2a\uff41\uff50\uff41\uff4e": "JPN"}),
+        ("Mali\u00adbu", {}),
+        ("high income families", {}),
+        ("That is how it is.", {}),
+        ("日本語とフランス語、越南语、大日本印刷", {}),
+    ],
+)
+def test_the_longer_form_of_a_name_wins(
+    bundled: Resolver, text: str, expected: dict[str, str]
+) -> None:
+    result = bundled.parse(text)
+    assert {m.surface: m.entity_id for m in result} == {
+        surface: f"country/{code}" for surface, code in expected.items()
+    }
+    assert all(text[m.start : m.end] == m.surface for m in result)
+    assert not any(m.is_spelling_correction for m in result)
+
+
+def test_an_abbreviation_with_two_meanings_is_ambiguous_as_in_resolve() -> None:
+    names = ["North Hill", "Northern Hill", "South Hill", "UN-Habitat", "Hill"]
+    rows = [{"name": name, "id": name} for name in names]
+    for domain in ("custom", "org", "geo"):
+        with Resolver.from_records(
+            rows, name="name", id="id", domain=domain, warm=False, cache=False
+        ) as own:
+            assert own.resolve("N. Hill").is_ambiguous
+            found = own.parse(
+                "N. Hill, S. Hill, S Hill, W. Hill, UN Habitat, un habitat"
+            )
+            assert [m.surface for m in found] == [
+                *("N. Hill", "S. Hill", "S Hill", "UN Habitat")
+            ]
+            assert [m.entity_id is None for m in found] == [True, False, False, False]
+
+
+@pytest.mark.parametrize("domain", ["org", "geo"])
+def test_an_abbreviated_name_that_is_stored_keeps_its_owner(domain: str) -> None:
+    rows = [{"name": name} for name in ("N. Hill", "North Hill", "Marsh Island")]
+    with Resolver.from_records(
+        rows, name="name", domain=domain, warm=False, cache=False
+    ) as own:
+        found = own.parse("N Hill, N. Hill, North Hill, Marsh Is.")
+        assert [m.surface for m in found] == [
+            *("N Hill", "N. Hill", "North Hill", "Marsh Is.")
+        ]
+        hill, stored, north, _ = [m.entity_id for m in found]
+        assert hill == stored != north
+
+
+def test_the_search_for_names_stops_at_the_deadline(bundled: Resolver) -> None:
+    started = time.monotonic()
+    assert bundled.parse("Kenya and Peru met. " * 200_000, timeout=0.1).timed_out
+    assert time.monotonic() - started < 8
+
+
+def test_a_form_of_a_region_hides_the_country_in_it(bundled: Resolver) -> None:
+    [region] = bundled.parse("N. Ireland votes")
+    assert region.surface == "N. Ireland"
+    assert region.entity_type == "geo.region"
+    scope = {"entity_types": ["geo.country"]}
+    assert not bundled.parse("N. Ireland votes", context=scope).entities
+    assert not bundled.parse("N. Nigerai votes", correct_spelling=True).entities
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("https://en.wikipedia.org/wiki/Chad, Peru", ["Peru"]),
+        ("www.germany-travel.de press@japan.example.org", []),
+        (r"C:\Users\peru\iran.docx /home/kenya/x data/peru/iran-2.csv", []),
+        ("example.com/NATO?lang=en kenya.org", []),
+        ('<a href="https://x.org/kenya">Kenya</a>', ["Kenya"]),
+        ("https://ru.wikipedia.org/wiki/Россия, Peru", ["Peru"]),
+        ("https://ar.wikipedia.org/wiki/مصر www.россия.рф/peru", []),
+        ("见https://t.co/abc中国总统", ["中国"]),
+        ("#japan @peru Kenya/Uganda", ["japan", "peru", "Kenya", "Uganda"]),
+        ("U.S.-based. In Kenya.The end", ["U.S.", "Kenya"]),
+        ("https://x.org/bangladseh in bangladseh", ["bangladseh"]),
+    ],
+)
+def test_no_name_is_read_in_an_address(
+    bundled: Resolver, text: str, expected: list[str]
+) -> None:
+    found = bundled.parse(text, correct_spelling=True)
+    assert [m.surface for m in found] == expected
+
+
+def test_an_address_that_is_a_stored_name_links() -> None:
+    rows = [{"name": "Booking.com"}, {"name": "Booking"}]
+    with Resolver.from_records(rows, name="name", warm=False, cache=False) as own:
+        found = [
+            m.surface for m in own.parse("Booking.com, booking.com/kenya, Booking")
+        ]
+    assert found == ["Booking.com", "Booking"]

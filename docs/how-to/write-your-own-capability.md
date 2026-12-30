@@ -309,7 +309,7 @@ An error in `open()` is raised when the resolver opens.
 
 ## Use it in `parse()`
 
-`parse()` finds mentions from the stored names, so a capability cannot add any. `parse()` does not find `KEN-2024-17` in a sentence. A capability can link a mention that `parse()` finds but cannot place, choose between entities that share a name, or reject the mention. A mention includes its article, so the text can be "the UK" where a table has "UK".
+`parse()` finds mentions from the stored names, so a capability cannot add any. `parse()` does not find `KEN-2024-17` in a sentence. A capability can link a mention that `parse()` finds but cannot place, choose between entities that share a name, or reject the mention. That includes the [codes of two letters](extract-entities-from-text.md#codes) and the [names that agencies share](extract-entities-from-text.md#names-that-national-agencies-share), which `parse()` drops without an answer. A mention includes its article, so the text can be "the UK" where a table has "UK".
 
 To keep suggestions out, skip the entities whose `resolution.match_tier` is `"suggested"`. A `min_score=` on the call applies to suggestions too.
 
