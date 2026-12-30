@@ -838,7 +838,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
-| `query_text` | `str | None` | The original input text as seen by the resolver. |
+| `query_text` | `str | None` | The original input text as seen by the resolver. For a mention from `parse()` whose apostrophes or dashes differ from those of the stored name, it is the name that was looked up. `surface` has the text of the document. |
 
 **Convenience properties**
 
