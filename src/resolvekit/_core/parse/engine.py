@@ -260,10 +260,10 @@ def detect(
     source = SourceText(raw)
     document.addresses = address_spans(raw)
     backend = call.backend
-    entity_types_hint = scope.context.entity_types if scope.context else None
     for pack_id in scope.packs:
         if call.expired(pack_id):
             break
+        entity_types_hint = scope.context._types_in(pack_id) if scope.context else None
         try:
             store = backend._runner.store_for_domain(pack_id)
         except ValueError:  # The pack has no store.
@@ -446,8 +446,9 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
     backend, context = call.backend, document.scope.context
     policy = backend._parse_policy_for(pack_id)
     types = policy.spelling_types
-    if types and context is not None and context.entity_types:
-        types &= _with_compatible(context.entity_types, policy)
+    asked = context._types_in(pack_id) if context is not None else None
+    if types and asked:
+        types &= _with_compatible(asked, policy)
     if not types or not document.raw.strip() or call.expired(pack_id):
         return []
     try:
@@ -738,7 +739,7 @@ def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
             # Ignore suggestions below the caller's threshold.
             floor = mention.scope.min_score or 0.0
             kept = tuple(a for a in answers.answers if (a.score or 0.0) >= floor)
-            if kept or answers.failed is not None:
+            if kept or answers.failed is not None or answers.set_aside is not None:
                 _combine(mention, replace(answers, answers=kept), call, keep_link=True)
             done += 1
     except TimeoutError:

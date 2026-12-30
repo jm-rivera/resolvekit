@@ -875,10 +875,11 @@ def test_scope_of_a_capability():
             with base.variant(capabilities=selection) as resolver:
                 assert resolver.resolve(UNKNOWN).entity_id == entity_id
                 calls.clear()
-                # The row allows no domain in which the answer could be found.
                 away = "org" if scope == "geo" else "geo"
                 assert resolver.resolve(UNKNOWN, domain=away).status is NO_MATCH
-                assert calls == []
+                # The domain "org" has no country, but holds bodies with geo IDs, so
+                # the capability of "geo" can still have an answer.
+                assert calls == ([[UNKNOWN]] if away == "org" else [])
                 assert [
                     [m.name for m in resolver.profile.for_domain(d).custom]
                     for d in (scope, away)
@@ -889,6 +890,148 @@ def test_scope_of_a_capability():
         with base.variant(capabilities=[*base.capabilities, *both]) as resolver:
             assert resolver.resolve_id(UNKNOWN) == "country/KEN"
         assert len(calls) == 1
+
+
+@pytest.fixture(scope="module")
+def bundled():
+    with Resolver.auto(domains=["geo", "org"], warm=False) as resolver:
+        yield resolver
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        exact(Match(id="country/FRA")),
+        exact(Match(id="country/FRA"), overrides_stored=True),
+        exact(Match(id="none/1")),
+        inexact(near(0.89, id="country/FRA")),
+    ],
+)
+def test_org_ignores_what_geo_says_about_places(bundled, said):
+    said = ForDomain("geo", [said])
+    for text in ("WHO", "Asian Development Bnk", UNKNOWN):
+        built = bundled.resolve(text, domain="org")
+        assert same_decision(ask(bundled, text, said, domain="org"), built)
+
+
+class Unreachable(Capability):
+    name = "service"
+
+    def match(self, question):
+        return Fail("no service")
+
+
+class Unsearchable(Capability):
+    name = "service"
+
+    def search(self, question):
+        raise ConnectionError("no service")
+
+
+@pytest.mark.parametrize(
+    "failing", [[Unreachable()], [Unsearchable()], [Unreachable(), inexact()]]
+)
+def test_a_failure_in_geo_counts_unless_org_has_the_answer(bundled, failing):
+    texts = ["Asian Development Bnk", UNKNOWN]
+    selection = [*bundled.capabilities, ForDomain("geo", failing)]
+    with bundled.variant(capabilities=selection) as resolver:
+        one_by_one = [resolver.resolve(text, domain="org") for text in texts]
+        rows = resolver.bulk(texts, domain="org", on_error="keep").source
+        for found, missing in (one_by_one, rows):
+            assert found.entity_id == "org/oecd:provider:915"
+            assert missing.status is ERROR
+            assert missing.reasons == (ReasonCode.CAPABILITY_FAILED,)
+            for result in (found, missing):
+                [line] = result.explain().capability_answers
+                assert "service: failed" in line
+        # Agencies of several countries are called "Bulgaria".
+        parsed = resolver.parse("Gifts from Bulgaria to WHO", domain="org")
+    assert [one.entity_id for one in parsed.entities] == ["org/oecd:provider:928"]
+    [dropped] = parsed.dropped_spans
+    assert (dropped.surface, dropped.reason) == ("Bulgaria", "capability_failed")
+
+
+def test_a_failure_that_is_set_aside_is_asked_again(bundled):
+    answers = iter([Fail("no service"), Match(id="groups/UN")])
+
+    class Recovers(Capability):
+        def match(self, question):
+            return next(answers)
+
+    selection = [*bundled.capabilities, ForDomain("geo", [Recovers()])]
+    with bundled.variant(capabilities=selection) as resolver:
+        found = [
+            resolver.resolve_id("Asian Development Bnk", domain="org") for _ in range(2)
+        ]
+    assert found == ["org/oecd:provider:915", "groups/UN"]
+
+
+def test_a_reranker_that_withdraws_the_answer_leaves_the_failure(bundled):
+    asked = []
+
+    class Judge(Capability):
+        def rerank(self, question):
+            asked.append(question.text)
+            return Reject("not a bank")
+
+    # Agencies of several countries are called "Bulgaria".
+    texts = ["Asian Development Bnk", "Bulgaria"]
+    selection = [*bundled.capabilities, ForDomain("geo", [Unreachable()]), Judge()]
+    with bundled.variant(capabilities=selection) as resolver:
+        for text in texts:
+            assert resolver.resolve(text, domain="org").status is ERROR
+        rows = resolver.bulk(texts, domain="org", on_error="keep").source
+        assert [row.status for row in rows] == [ERROR, ERROR]
+    # The row that failed already is not asked about.
+    assert asked == [texts[0]] * 2
+
+
+def test_a_failure_counts_if_no_other_domain_is_loaded():
+    context = {"entity_types": ["org"]}
+    with Resolver.auto(
+        domains=["geo"], warm=False, capabilities=[DefaultMatching(), Unreachable()]
+    ) as places:
+        for text in ("NATO", UNKNOWN):
+            assert places.resolve(text, context=context).status is ERROR
+
+
+def test_org_counts_what_geo_says_about_a_body(bundled):
+    said = ForDomain("geo", [exact(Match(id="groups/UN"))])
+    with bundled.variant(capabilities=[*bundled.capabilities, said]) as resolver:
+        assert resolver.resolve_id(UNKNOWN, domain="org") == "groups/UN"
+        # The filter of the caller excludes the body. The domain does not.
+        result = resolver.resolve(UNKNOWN, domain="org", context={"country": "KEN"})
+        assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        rules = result.explain().applied_rules
+    assert rules
+    assert not [rule for rule in rules if "domain" in rule]
+    # A capability for every domain is told that the call leaves its answer out.
+    everywhere = exact(Match(id="country/FRA"))
+    selection = [*bundled.capabilities, everywhere]
+    with bundled.variant(capabilities=selection) as resolver:
+        result = resolver.resolve(UNKNOWN, domain="org")
+        [rule] = result.explain().applied_rules
+    assert "domain" in rule
+
+
+def test_org_stores_no_place_against_an_answer(bundled):
+    said = exact(Match(id="org/oecd:provider:928"))
+    result = ask(bundled, "France", said, domain="org")
+    assert result.entity_id == "org/oecd:provider:928"
+    assert ask(bundled, "France", said).status is AMBIGUOUS
+
+
+def test_a_capability_can_use_the_context_in_a_call_of_its_own(bundled):
+    def look_up(questions):
+        found = [
+            bundled.resolve_id(q.text, domain="geo", context=q.context)
+            for q in questions
+        ]
+        assert found == ["country/FRA"]
+        return [Match(id="org/oecd:provider:928")]
+
+    said = Exact("own", look_up)
+    assert ask(bundled, "France", said, domain="org").is_resolved
 
 
 # Policies and review
@@ -1102,6 +1245,12 @@ def test_one_text_can_fail_with_a_reason(world):
         with pytest.raises(ResolutionError) as raised:
             resolver.resolve_id("refused")
         assert "the model refused it" in (raised.value.hint or "")
+        assert "log" not in (raised.value.hint or "")
+        assert raised.value.__cause__ is None
+        with pytest.raises(ResolutionError, match="Service") as raised:
+            resolver.resolve_id("broken")
+        assert "log" in (raised.value.hint or "")
+        assert isinstance(raised.value.__cause__, KeyError)
 
 
 def test_errors_and_explanations_name_what_a_capability_said(world):

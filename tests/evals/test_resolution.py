@@ -8,7 +8,13 @@ import pytest
 from resolvekit import Resolver
 from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
-from resolvekit.capabilities import ExactMatching, PreferTypes
+from resolvekit.capabilities import (
+    Capability,
+    DefaultMatching,
+    ExactMatching,
+    Fail,
+    PreferTypes,
+)
 from resolvekit.evals import (
     Ambiguous,
     Blocked,
@@ -284,8 +290,31 @@ def test_missing_gold_and_engine_errors_are_independent():
     assert failed.rows[0].observed.status is Status.ERROR
     assert "private secret" in failed.to_json(full=True)
     assert "private secret" not in repr(failed)
-    with pytest.raises(IncompleteEvidenceError, match=r"error.*resolution error"):
+    with pytest.raises(IncompleteEvidenceError, match=r"error.*private secret"):
         failed.assert_passed()
+    comparison = Comparison(baseline=failed, candidate=failed)
+    assert "private secret" in str(comparison)
+    with pytest.raises(IncompleteEvidenceError, match=r"private secret"):
+        comparison.assert_no_regressions()
+
+
+def test_an_error_names_the_capability_that_failed():
+    class Service(Capability):
+        def match(self, question):
+            if question.text == "France":
+                return Fail("quota used up")
+            raise OSError("no connection")
+
+    with Resolver.auto(
+        domains=["geo"], capabilities=[DefaultMatching(), Service()], warm=False
+    ) as resolver:
+        cases = [
+            Case(text, id=text, expected=NoMatch()) for text in ("France", "Kenya")
+        ]
+        rows = Dataset(pack_id="geo", cases=cases).evaluate(resolver).rows
+    for row, said in zip(rows, ("quota used up", "no connection"), strict=True):
+        assert "'Service'" in row.reason
+        assert said in row.reason
 
 
 def test_failed_domain_leaves_the_case_unverified_despite_another_answer():

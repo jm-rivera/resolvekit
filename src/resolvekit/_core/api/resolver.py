@@ -49,7 +49,6 @@ from resolvekit._core.api.entities.containment import (
     output_values,
     select_container,
 )
-from resolvekit._core.api.entities.groups import GroupAPI
 from resolvekit._core.api.entities.lookup import resolve_exact_reference
 from resolvekit._core.api.entities.relations import related_entities
 from resolvekit._core.api.loading import (
@@ -89,6 +88,7 @@ from resolvekit._core.api.query.context import (
 )
 from resolvekit._core.api.query.context_checks import ContextChecks
 from resolvekit._core.api.query.flow import ResolveFlow
+from resolvekit._core.api.query.groups import apply_group_preference_tiebreak
 from resolvekit._core.api.query.match_policy import (
     MinTier,
     TypePreference,
@@ -126,6 +126,7 @@ from resolvekit._core.engine import (
     PipelineRunner,
 )
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
+from resolvekit._core.engine.multi_runner import scoped
 from resolvekit._core.entity_types import check_entity_types
 from resolvekit._core.errors import (
     _ambiguous_error,
@@ -424,7 +425,6 @@ class Resolver:
             default_context=_DEFAULT_CONTEXT,
         )
         self._code_lookup = CodeLookup(runner=runner)
-        self._group_api = GroupAPI(runner=runner)
         self._containment_api = ContainmentAPI(runner=runner)
         self._resolve_flow = ResolveFlow(self)
 
@@ -467,7 +467,9 @@ class Resolver:
                 methods=methods,
             )
             self._context_checks.warn_unknown(
-                {kind for _, kind in self._preferred_types}, "PreferTypes"
+                {kind for _, kind in self._preferred_types},
+                "PreferTypes",
+                of_domains=False,
             )
             # A subclass can change the other settings in its constructor.
             self._options = replace(
@@ -488,7 +490,7 @@ class Resolver:
             runner=runner,
             code_lookup=self._code_lookup,
             query_preparer=self._query_preparer,
-            prefer_group=self._group_api.apply_group_preference_tiebreak,
+            prefer_group=apply_group_preference_tiebreak,
             is_blocked=self._resolve_flow.is_blocked,
             overrides=any(bound.capability.overrides_stored for bound in declared),
         )
@@ -768,7 +770,9 @@ class Resolver:
         )
         if prefer_types is not None and not isinstance(prefer_types, _Unset):
             self._context_checks.warn_unknown(
-                {kind for _, kind in options["policy"].preferred}, "prefer_types"
+                {kind for _, kind in options["policy"].preferred},
+                "prefer_types",
+                of_domains=False,
             )
         return options
 
@@ -888,18 +892,23 @@ class Resolver:
         with Operation(self):
             domains = _normalize_domain(domain)
             self._query_preparer.validate_domains(domains)
-            return self._names_in(
-                self._runner.available_packs if domains is None else domains
-            )
+            packs, context = scoped(self._runner, domains, ResolutionContext())
+            return self._names_in(packs or self._runner.available_packs, context)
 
-    def _names_in(self, domains: Iterable[str]) -> Iterator[tuple[str, str]]:
-        stores = [self._runner.store_for_domain(pack) for pack in sorted(domains)]
+    def _names_in(
+        self, packs: Iterable[str], context: ResolutionContext
+    ) -> Iterator[tuple[str, str]]:
+        """Iterate over the names of the types that *context* has for each pack."""
+        stores = [
+            (self._runner.store_for_domain(pack), context._types_in(pack))
+            for pack in sorted(packs)
+        ]
         return (
             (value, entity_id)
-            for store in stores
+            for store, kinds in stores
             for _, entity_id, _, value in cast(
                 "Iterator[tuple[str, str, str, str]]",
-                store.iter_names(with_name_meta=True),
+                store.iter_names(entity_type_prefixes=kinds, with_name_meta=True),
             )
         )
 
@@ -1883,14 +1892,10 @@ class Resolver:
         names the terms, once for each call, also for a ``Group`` that is already open.
         A name that stands for a place in the packs uses no list and gives none.
 
-        **entity_type filter and statistical aggregates:**
-        ``entity_type="geo.region"`` returns *statistical* aggregates (LDCs, SIDS,
-        development groups).  For UN M.49 geographic sub-regions use
-        ``entity_type="geo.subregion"``.  Example:
         ``within("Africa", entity_type="geo.subregion")`` returns the six African
-        M.49 sub-regions (Western/Eastern/Northern/Middle/Southern Africa,
-        Sub-Saharan Africa); ``entity_type="geo.region"`` would return any same-named
-        statistical aggregates instead.  To fetch a specific sub-region node (e.g.
+        sub-regions of UN M.49 (Western/Eastern/Northern/Middle/Southern Africa,
+        Sub-Saharan Africa). ``"geo.region"`` is the type of other areas in published
+        statistics, few of which have a link to a region. To fetch a specific sub-region node (e.g.
         Western Europe / ``m49/155``) use ``entity("Western Europe")``, because
         ``within`` returns only the descendants of the container.
 
@@ -1913,15 +1918,14 @@ class Resolver:
                 area that a ``contained_in`` link puts a group in does not
                 contain the group's members.
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
-                ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
-                statistical aggregates). Intermediate regions are traversed
-                regardless. A territory is within its sovereign's country but
+                ``"geo.subregion"`` for UN M.49 sub-regions). Intermediate
+                regions are traversed regardless. A territory is within its sovereign's country but
                 does not inherit that country's regions, unions or statistical
                 groups. ``within("EU", entity_type="geo.country")`` returns the
                 27 member states.
-                Accepts a single string or a list of strings, each a full type. A
-                type that no loaded module has matches nothing, with a
-                ``ResolvekitWarning``.
+                Accepts a single string or a list of strings, each a full type or
+                the name of a domain. A type that no loaded module has matches
+                nothing, with a ``ResolvekitWarning``.
             recursive: Walk transitively (default). False gives direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
@@ -1965,9 +1969,9 @@ class Resolver:
             as_of = coerce_as_of(as_of, of_groups=True)
             start = self._group_finder.containment_start(container, as_of)
             if kinds:
-                self._context_checks.warn_unknown(
-                    kinds, "entity_type", allow_prefix=False
-                )
+                self._context_checks.warn_unknown(kinds, "entity_type")
+                if isinstance(self._runner, MultiPackRunner):
+                    kinds = self._runner.with_shared_types(kinds)
 
             if not recursive:
                 max_depth = 1 if max_depth is None else min(max_depth, 1)
@@ -2166,8 +2170,9 @@ class Resolver:
                 A chain takes the same names as :meth:`to`.
                 IDE-known canonical values: ``"iso3"``, ``"iso2"``, ``"numeric"``,
                 ``"name"``, ``"flag"``, ``"continent"``, ``"aliases"``.
-            domain: Optional domain pack(s), ``"geo"`` or ``["geo", "org"]``.
-                Only these are searched.
+            domain: Optional domain(s), ``"geo"`` or ``["geo", "org"]``. Only these
+                are searched. ``"org"`` includes bodies with member countries, such
+                as the UN, whose records are in ``geo``.
             context: Optional resolution context (as_of date, entity_types, etc.).
             from_system: Match only this exact code system. When omitted,
                 use the normal pack rules for the query, independent of output.
@@ -2856,7 +2861,16 @@ class Resolver:
                 correct_spelling=correct_spelling,
                 deadline=deadline,
             )
-            scope = ParseScope(target_packs(domain, self), context, min_score)
+            packs = target_packs(domain, self)
+            searched, scoped_context = scoped(
+                self._runner, domains, context or ResolutionContext()
+            )
+            packs += sorted((searched or frozenset()).difference(packs))
+            scope = ParseScope(
+                packs,
+                context if scoped_context._scopes is None else scoped_context,
+                min_score,
+            )
             entities, dropped = parse_documents(
                 rows, scope=scope, call=call, tag_rows=bulk
             )

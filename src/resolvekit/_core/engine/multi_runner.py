@@ -16,6 +16,7 @@ from resolvekit._core.engine.interfaces import (
     _TIMEOUT_RESULT,
     DecisionPolicy,
     PipelineResult,
+    ResolverBackend,
     ScoreBand,
 )
 from resolvekit._core.engine.loaded_groups import LoadedGroups
@@ -24,6 +25,7 @@ from resolvekit._core.engine.name_lookup import (
     is_short_word,
     name_keys,
 )
+from resolvekit._core.engine.pack_scopes import names_domain, scope_packs, types_from
 from resolvekit._core.engine.runner import PipelineRunner
 from resolvekit._core.engine.settle import Owner, StoredText
 from resolvekit._core.engine.suggest_rank import SuggestCandidate
@@ -61,7 +63,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.model.query import NormalizedText, _SpanContext
 from resolvekit._core.model.result import Cause
-from resolvekit._core.registry import DomainPack
+from resolvekit._core.registry import DomainPack, RoutingHints
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.interface import union_unless_unknown
 from resolvekit._core.store.store_view import StoreView
@@ -189,6 +191,17 @@ def _may_reuse_code(result: ResolutionResult) -> bool:
     return _is_literal(result)
 
 
+def scoped(
+    runner: ResolverBackend, domains: frozenset[str] | None, context: ResolutionContext
+) -> tuple[frozenset[str] | None, ResolutionContext]:
+    """Return what ``MultiPackRunner.scoped`` does, or the arguments for a backend
+    from outside the package.
+    """
+    if not isinstance(runner, MultiPackRunner):
+        return domains, context
+    return runner.scoped(domains, context)
+
+
 class MultiPackRunner:
     """Orchestrates multi-domain resolution.
 
@@ -235,6 +248,7 @@ class MultiPackRunner:
         self._use_prepared_normalization = use_prepared_normalization
         self._pack_code_normalizers: dict[str, Normalizer] = pack_code_normalizers or {}
         self._score_bands: dict[str, ScoreBand] = {}
+        self._shown_ids: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
 
         self.groups = LoadedGroups(stores, publishers=group_publishers)
         self._view = StoreView(list(stores.items()))
@@ -293,6 +307,84 @@ class MultiPackRunner:
 
     def _pack_definition(self, pack_id: str) -> DomainPack | None:
         return self._packs.get(pack_id)
+
+    @cached_property
+    def _hints(self) -> dict[str, RoutingHints | None]:
+        return {pack_id: pack.routing_hints for pack_id, pack in self._packs.items()}
+
+    def scoped(
+        self, domains: frozenset[str] | None, context: ResolutionContext
+    ) -> tuple[frozenset[str] | None, ResolutionContext]:
+        """Return the packs to search and the context to search them in.
+
+        A pack can declare that some of its types belong to another domain too. A call
+        for that domain searches those types in it, and the context keeps them to that.
+        A context that is scoped already comes back as it is.
+        """
+        if context._scopes is not None:
+            return domains, context
+        if domains is None and not context.entity_types:
+            return None, context
+        domains, scopes = scope_packs(domains, context.entity_types or (), self._hints)
+        return domains, context._with_scopes(scopes)
+
+    def with_shared_types(self, kinds: frozenset[str]) -> frozenset[str]:
+        """Add the types that belong to a domain which *kinds* names as a type."""
+        return kinds.union(
+            *(types_from(hints, kinds) for hints in self._hints.values())
+        )
+
+    def domain_names(self, kinds: Collection[str]) -> frozenset[str]:
+        """Return those of *kinds* that are domains with types in a loaded pack."""
+        return frozenset(
+            kind
+            for kind in kinds
+            if any(
+                names_domain(kind, hints) or types_from(hints, (kind,))
+                for hints in self._hints.values()
+            )
+        )
+
+    @staticmethod
+    def _context_in(pack_id: str, context: ResolutionContext) -> ResolutionContext:
+        """Return the context with the types that the call names in one pack.
+
+        A guest has none, because ``_shown`` limits it. The types of a call also say
+        how to read a short text and which filters to report, and those of a guest
+        come from its declaration.
+        """
+        if context._scopes is None:
+            return context
+        types = None if context._is_guest(pack_id) else context._types_in(pack_id)
+        return context.model_copy(update={"entity_types": types})
+
+    def _shown(self, pack_id: str, context: ResolutionContext) -> frozenset[str] | None:
+        """Return the only entities of a guest that exist for the call.
+
+        None is every entity, for a pack that is no guest.
+        """
+        if not context._is_guest(pack_id):
+            return None
+        types = context._types_in(pack_id) or frozenset()
+        shown = self._shown_ids.get((pack_id, types))
+        if shown is None:
+            store = self._stores[pack_id]
+            shown = frozenset(
+                record.entity_id
+                for kind in types
+                for record in store.list_entities_by_type(kind)
+            )
+            self._shown_ids[pack_id, types] = shown
+        return shown
+
+    def exists_for(self, hit: tuple[str, str], context: ResolutionContext) -> bool:
+        """Whether the pack and entity of *hit* are among those that a call searches.
+
+        The domains of the call are not checked.
+        """
+        pack_id, entity_id = hit
+        shown = self._shown(pack_id, context)
+        return shown is None or entity_id in shown
 
     def _with_retired_parents(self, context: ResolutionContext) -> ResolutionContext:
         """Return the context with the current ID of each parent and its retired ones.
@@ -436,7 +528,7 @@ class MultiPackRunner:
     ) -> tuple[list[tuple[str | None, str]], bool]:
         context = self._with_retired_parents(context)
         candidates = [
-            runner
+            (pack_id, runner)
             for pack_id, runner in sorted(self._runners.items())
             if (pack_filter is None or pack_id in pack_filter)
             and system in runner.available_code_systems
@@ -446,11 +538,12 @@ class MultiPackRunner:
         for pad in (False, True) if system == "sec:cik" else (True,):
             matches: dict[str, tuple[str | None, str]] = {}
             filtered = False
-            for runner in candidates:
+            for pack_id, runner in candidates:
                 hits, pack_filtered = runner._exact_code_matches(
                     system,
                     value,
-                    context,
+                    self._context_in(pack_id, context),
+                    shown=self._shown(pack_id, context),
                     pack_filter=pack_filter,
                     deadline=deadline,
                     pad=pad,
@@ -601,45 +694,54 @@ class MultiPackRunner:
                     )
 
                 runner = self._runners[pack_id]
-                allowed = None
+                try:
+                    shown = allowed = self._shown(pack_id, context)
+                except ResolverClosedError:
+                    raise
+                except Exception as error:
+                    emit_pipeline_error(trace, error)
+                    found = ResolutionResult._from_error(error)
+                    results[pack_id] = found.model_copy(update={"pack_id": pack_id})
+                    failures.append((pack_id, found.reasons))
+                    cause = cause or found._cause
+                    continue
                 if _allowed is not None:
                     ids = {
                         entity_id
                         for scope, entity_id in _allowed
                         if scope is None or scope == pack_id
                     }
+                    if shown is not None:
+                        ids &= shown
                     if not ids:
                         continue
                     store = self._stores[pack_id]
                     allowed = frozenset(store.entity_types_by_id(ids))
                     if not allowed:
                         continue
-                if _ranked or allowed is not None:
+                pack_context = self._context_in(pack_id, context)
+                if _ranked or allowed is not None or _names_in is not None:
                     run_result = runner.resolve_detailed(
                         pack_query,
-                        context,
+                        pack_context,
                         trace_sink=trace,
                         deadline=deadline,
                         _ranked=_ranked,
                         _allowed=allowed,
+                        _names_only=_names_in is not None,
                         _budget=_budget,
-                    )
-                elif _names_in is not None:
-                    run_result = runner.resolve_detailed(
-                        pack_query,
-                        context,
-                        trace_sink=trace,
-                        deadline=deadline,
-                        _names_only=True,
                     )
                 else:
                     run_result = runner.resolve_detailed(
                         pack_query,
-                        context,
+                        pack_context,
                         trace_sink=trace,
                         deadline=deadline,
                     )
                 results[pack_id] = found = run_result.result
+                if shown is not None:
+                    # The code can belong to an entity that the call does not search.
+                    found._code_out_of_scope = False
                 failed = found.status is ResolutionStatus.ERROR
                 # A pack without the requested types could not have held the answer.
                 if (failed or found._pack_failures) and self._may_hold_types(
@@ -1101,7 +1203,11 @@ class MultiPackRunner:
         for other, found in results.items():
             try:
                 key = self._query_for_pack(other, query).normalized.normalized
-                owners = self._stores[other].lookup_name_exact(key)
+                owners = [
+                    entity_id
+                    for entity_id in self._stores[other].lookup_name_exact(key)
+                    if self.exists_for((other, entity_id), context)
+                ]
             except Exception:
                 continue  # The pack's own pipeline reported the failing store.
             ruled_out = (
@@ -1164,7 +1270,10 @@ class MultiPackRunner:
                 continue
             found.append(
                 self._runners[pack_id]._stored_text(
-                    pack_query, context, deadline=deadline
+                    pack_query,
+                    self._context_in(pack_id, context),
+                    shown=self._shown(pack_id, context),
+                    deadline=deadline,
                 )
             )
         return StoredText(
@@ -1267,8 +1376,9 @@ class MultiPackRunner:
         """
         context = self._with_retired_parents(context)
         by_pack: dict[str, list[str]] = {}
-        for pack_id, entity_id in found:
-            by_pack.setdefault(pack_id, []).append(entity_id)
+        for hit in found:
+            if self.exists_for(hit, context):
+                by_pack.setdefault(hit[0], []).append(hit[1])
         kept: dict[str, str] = {}
         for pack_id, entity_ids in by_pack.items():
             try:
@@ -1276,7 +1386,11 @@ class MultiPackRunner:
             except NormalizationError:
                 pack_query = query
             for entity_id in self._runners[pack_id]._retain(
-                pack_query, context, entity_ids, deadline=deadline, trace=trace
+                pack_query,
+                self._context_in(pack_id, context),
+                entity_ids,
+                deadline=deadline,
+                trace=trace,
             ):
                 kept.setdefault(entity_id, pack_id)
         return [(pack_id, entity_id) for entity_id, pack_id in kept.items()]
@@ -1292,14 +1406,22 @@ class MultiPackRunner:
                 pack_query = self._query_for_pack(pack_id, query)
             except NormalizationError:
                 pack_query = query
-            admitted = self._runners[pack_id]._admitted(pack_query, context)
+            admitted = self._runners[pack_id]._admitted(
+                pack_query, self._context_in(pack_id, context)
+            )
+            if (shown := self._shown(pack_id, context)) is not None:
+                admitted &= shown
             found = found | admitted if found else admitted
         return found
 
     def admits_all(self, context: ResolutionContext, packs: Iterable[str]) -> bool:
         """Whether no filter can exclude an entity of these packs in *context*."""
         context = self._with_retired_parents(context)
-        return all(self._runners[pack_id]._admits_all(context) for pack_id in packs)
+        return all(
+            not context._is_guest(pack_id)
+            and self._runners[pack_id]._admits_all(self._context_in(pack_id, context))
+            for pack_id in packs
+        )
 
     # Autocomplete, which bypasses the resolution pipeline
 
@@ -1349,6 +1471,12 @@ class MultiPackRunner:
         """
         from resolvekit._core.engine.suggest_rank import sort_key
 
+        pack_filter, scopes = scope_packs(
+            pack_filter, entity_type_prefixes or (), self._hints
+        )
+        types = dict.fromkeys(self._runners, entity_type_prefixes)
+        if scopes is not None:
+            types.update(scopes.types)
         searched = {
             pack_id: runner
             for pack_id, runner in self._runners.items()
@@ -1357,7 +1485,7 @@ class MultiPackRunner:
         pool_per_pack = top_k if len(searched) == 1 else top_k * 3
 
         # Literal matches of all in-scope packs (load order preserved).
-        packs: list[tuple[PipelineRunner, str, dict[str, SuggestCandidate]]] = []
+        packs: list[tuple[str, str, dict[str, SuggestCandidate]]] = []
 
         for pack_id, runner in searched.items():
             if deadline is not None and time.monotonic() >= deadline:
@@ -1380,10 +1508,10 @@ class MultiPackRunner:
             literals = runner._suggest_literals(
                 query_norm=pack_query_norm,
                 top_k=pool_per_pack,
-                entity_type_prefixes=entity_type_prefixes,
+                entity_type_prefixes=types[pack_id],
                 deadline=deadline,
             )
-            packs.append((runner, pack_query_norm, literals))
+            packs.append((pack_id, pack_query_norm, literals))
 
         all_candidates: list[SuggestCandidate] = []
         literal_ids = {entity_id for _, _, found in packs for entity_id in found}
@@ -1391,13 +1519,13 @@ class MultiPackRunner:
             for _, _, literals in packs:
                 all_candidates.extend(literals.values())
         else:
-            for runner, pack_query_norm, literals in packs:
+            for pack_id, pack_query_norm, literals in packs:
                 all_candidates.extend(
-                    runner._suggest_fuzzy(
+                    self._runners[pack_id]._suggest_fuzzy(
                         literals,
                         query_norm=pack_query_norm,
                         top_k=pool_per_pack,
-                        entity_type_prefixes=entity_type_prefixes,
+                        entity_type_prefixes=types[pack_id],
                         fuzzy=fuzzy,
                         deadline=deadline,
                     )
@@ -1501,7 +1629,14 @@ class MultiPackRunner:
             pack_id = next(iter(results))
             return results[pack_id], pack_id
 
-        return self._merge_multiple_results(results)
+        merged, winner = self._merge_multiple_results(results)
+        if (
+            merged.status is ResolutionStatus.NO_MATCH
+            and merged.candidates
+            and winner is not None
+        ):
+            return self._with_near_misses(merged, winner, results, context)
+        return merged, winner
 
     def _may_hold_types(self, pack_id: str, context: ResolutionContext) -> bool:
         """Whether a pack can hold the requested entity types.
@@ -1509,6 +1644,8 @@ class MultiPackRunner:
         A type that no pack declares could be in any pack. A pack that declares no
         types, or that it holds others, could hold any type.
         """
+        if context._scopes is not None and pack_id in context._scopes.types:
+            return True
         hints = self._packs[pack_id].routing_hints
         if (
             not context.entity_types
@@ -1573,6 +1710,33 @@ class MultiPackRunner:
             others = [item for item in yielding if item not in places]
             merged = merged.model_copy()
             merged._before_yield, _ = self._settle(contenders, others)
+        return merged, winner
+
+    def _with_near_misses(
+        self,
+        merged: ResolutionResult,
+        winner: str,
+        results: dict[str, ResolutionResult],
+        context: ResolutionContext,
+    ) -> tuple[ResolutionResult, str]:
+        """List the candidates of a domain that the call names, then those of guests."""
+        guests = [pack_id for pack_id in results if context._is_guest(pack_id)]
+        named = [
+            item
+            for item in results.items()
+            if item[0] not in guests and item[1].candidates
+        ]
+        if winner in guests and named:
+            winner, merged = min(named, key=self._near_miss_sort_key)
+        others = [
+            summary
+            for pack_id in guests
+            if pack_id != winner
+            for summary in self._with_pack(pack_id, results[pack_id].candidates)
+        ]
+        if others:
+            candidates = (*merged.candidates, *others)[:MAX_RESULT_CANDIDATES]
+            merged = merged.model_copy(update={"candidates": candidates})
         return merged, winner
 
     def _settle(
@@ -2028,24 +2192,6 @@ class MultiPackRunner:
             entity_type: Entity type string to filter by (e.g. "org.institution").
         """
         return self._view.list_entities_by_type(entity_type=entity_type)
-
-    def get_pack_group_types(
-        self,
-        *,
-        pack_id: str,
-    ) -> frozenset[str]:
-        """Return the group entity types declared by the given pack.
-
-        Returns an empty frozenset when the pack is not loaded or declares none.
-
-        Args:
-            pack_id: Pack identifier (e.g. "geo", "org").
-        """
-        pack = self._packs.get(pack_id)
-        if pack is None:
-            return frozenset()
-        # No check at registration requires a pack to have this property.
-        return getattr(pack, "group_entity_types", frozenset())
 
     def lookup_pack_id(self) -> str | None:
         """Return None, since a multi-pack runner has no single pack ID."""

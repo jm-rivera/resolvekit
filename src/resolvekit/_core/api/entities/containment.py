@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 from resolvekit._core.api.entities.ownership import OwnedEntity, incoming_by_target
 from resolvekit._core.api.output_spec import OutputTarget, read_target
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.linking.containment import (
     COUNTRY_TYPE,
     counts_country_links,
@@ -108,8 +109,9 @@ class ContainmentAPI:
             start: Nodes to walk down from. They are not part of the result.
             members: Entities one level below the start nodes, besides those that a
                 link places there.
-            entity_type: Types to keep in the result. Every type is walked, except
-                that a search for countries alone skips branches without any.
+            entity_type: Types to keep in the result, with their subtypes. Every type
+                is walked, except that a search for countries alone skips branches
+                without any.
             max_depth: Number of levels to walk. None means all.
             as_of: Date on which a link must be active, in the half-open interval
                 ``[valid_from, valid_until)``. None means today.
@@ -174,7 +176,7 @@ class ContainmentAPI:
             found &= countries
         elif entity_type is not None:
             types = self._runner.entity_types_by_id(found)
-            found = {eid for eid, kind in types.items() if kind in entity_type}
+            found = {eid for eid, kind in types.items() if has_type(kind, entity_type)}
         return sorted(found)
 
     def _countries_among(self, entity_ids: set[str]) -> set[str]:

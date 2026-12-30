@@ -194,7 +194,7 @@ def test_confidence_names_its_replacement():
 
 
 def test_capabilities_cannot_be_none():
-    with pytest.raises(TypeError, match="capabilities"):
+    with pytest.raises(TypeError, match="DefaultMatching"):
         catalogue(capabilities=None)
 
 

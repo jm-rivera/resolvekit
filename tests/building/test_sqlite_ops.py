@@ -154,6 +154,19 @@ def test_recipe_filter_regions_and_countries(tmp_path: Path) -> None:
     assert selected == {"region/NAM", "country/USA", "country/CAN"}
 
 
+def test_recipe_filter_adds_and_drops_single_ids(tmp_path: Path) -> None:
+    selected = compute_selected_ids(
+        build_source_db(tmp_path),
+        EntityFilter(
+            include_entity_types=["geo.country"],
+            extra_entity_ids=["region/NAM"],
+            exclude_entity_ids=["country/USA"],
+            include_relation_targets=False,
+        ),
+    )
+    assert selected == {"region/NAM", "country/CAN"}
+
+
 def test_recipe_filter_geo_all_default(tmp_path: Path) -> None:
     source_db = build_source_db(tmp_path)
     selected = compute_selected_ids(source_db, EntityFilter())

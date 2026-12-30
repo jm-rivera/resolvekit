@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import difflib
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
@@ -415,7 +415,11 @@ class CorrectionsError(ValueError, ResolverError):
     ) -> None:
         self.offenders = list(offenders)
         count = len(self.offenders)
-        text = "answer names an ID" if count == 1 else "answers name IDs"
+        text = (
+            "answer names an ID that was not found"
+            if count == 1
+            else "answers name IDs that were not found"
+        )
         held = f"{file}: " if file else ""
         shown = [f"  {line}" for line in lines]
         if (left := count - len(shown)) > 0:
@@ -424,7 +428,7 @@ class CorrectionsError(ValueError, ResolverError):
             self,
             "\n".join(
                 [
-                    f"{held}{count} {text} that the loaded data does not have:",
+                    f"{held}{count} {text}:",
                     *shown,
                     "With strict=False the resolver opens, such a text has no match, "
                     "and to_review() lists the closest candidates of the loaded data.",
@@ -435,6 +439,17 @@ class CorrectionsError(ValueError, ResolverError):
                 "them"
             ),
         )
+
+    def _name_holders(self, holders: Mapping[str, str]) -> None:
+        """Say which domains have the IDs, if ``ForDomain`` named another one."""
+        if not holders:
+            return
+        entity_id, domain = next(iter(holders.items()))
+        self.hint = (
+            f"{entity_id!r} is an entity of the domain {domain!r}. Put Corrections in "
+            f"ForDomain({domain!r}, [...]), or leave ForDomain out"
+        )
+        self.__notes__ = [f"Hint: {self.hint}"]
 
 
 class ResolutionError(ResolverError):
@@ -1080,10 +1095,8 @@ def _capability_hint(result: ResolutionResult) -> str | None:
         return None
     if ReasonCode.CAPABILITY_FAILED in result.reasons:
         why = f" ({answers.failure})" if answers.failure else ""
-        return (
-            f"the capability {answers.failed!r} failed{why}; "
-            "an exception that it raised is in the log"
-        )
+        log = "; the exception that it raised is in the log" if answers.cause else ""
+        return f"the capability {answers.failed!r} failed{why}{log}"
     lines = answers.describe()
     said = ", ".join(lines[:3]) + (", ..." if len(lines) > 3 else "")
     if ReasonCode.CAPABILITY_UNKNOWN_ENTITY in result.reasons:

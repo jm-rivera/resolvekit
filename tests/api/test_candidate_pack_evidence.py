@@ -43,11 +43,11 @@ def _runner(
 
 
 def _paris_runner(
-    order: tuple[str, ...], shared_id: bool, geo_type: str = "geo.city"
+    order: tuple[str, ...], shared_id: bool, shared: str = "same/0"
 ) -> MultiPackRunner:
     stores = {}
-    for pack, kind in (("geo", geo_type), ("org", "org.agreement")):
-        entity_id = "same/0" if shared_id else f"{pack}/0"
+    for pack, kind in (("geo", "geo.city"), ("org", "org.agreement")):
+        entity_id = shared if shared_id else f"{pack}/0"
         stores[pack] = MockEntityStore(
             entities={entity_id: _entity(entity_id, kind, "Paris")},
             names={"paris": [entity_id]},
@@ -167,7 +167,7 @@ def test_exact_code_winner_gets_its_own_evidence(order, shared_id):
 def test_group_promotion_uses_final_pack_for_shared_id(
     monkeypatch, drop_winner_details
 ):
-    runner = _paris_runner(("org", "geo"), shared_id=True, geo_type="geo.organization")
+    runner = _paris_runner(("org", "geo"), shared_id=True, shared="groups/UN")
     resolve_detailed = runner.resolve_detailed
 
     def detailed(*args, **kwargs):
@@ -175,12 +175,12 @@ def test_group_promotion_uses_final_pack_for_shared_id(
         assert pipeline.result.is_ambiguous
         assert pipeline.candidates
         # The detailed callback runs before the public group promotion.
-        pipeline.pack_id = "org"
+        pipeline.pack_id = "geo"
         if drop_winner_details:
             pipeline.candidates = [
                 candidate
                 for candidate in pipeline.candidates
-                if candidate._origin_pack_id != "geo"
+                if candidate._origin_pack_id != "org"
             ]
         return pipeline
 
@@ -188,17 +188,17 @@ def test_group_promotion_uses_final_pack_for_shared_id(
     with Resolver(runner=runner, warm=False) as resolver:
         result = resolver.resolve("Paris", to=None)
         scorecard = result.explain()
-        assert result.pack_id == scorecard.pack_id == "geo"
+        assert result.pack_id == scorecard.pack_id == "org"
         assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
-        assert scorecard.primary_source == "geo_exact_name"
+        assert scorecard.primary_source == "org_exact_name"
         assert scorecard.winner is not None
-        assert scorecard.winner.sources[0].name == "geo_exact_name"
+        assert scorecard.winner.sources[0].name == "org_exact_name"
         assert scorecard.winner.sources[0].score == (
             None if drop_winner_details else 1.0
         )
         (alternative,) = scorecard.alternatives
         assert alternative.entity_id == scorecard.winner.entity_id
-        assert alternative.sources[0].name == "org_exact_name"
+        assert alternative.sources[0].name == "geo_exact_name"
         assert alternative.sources[0].score == 1.0
 
 

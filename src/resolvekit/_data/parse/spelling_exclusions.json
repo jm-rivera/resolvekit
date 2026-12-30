@@ -6293,6 +6293,9 @@
         "org/oecd:agency:LIE:2",
         "org/oecd:agency:PRT:3"
       ],
+      "nafta": [
+        "undata-geo/G00500440"
+      ],
       "network": [
         "org/oecd:channel:32000"
       ],
@@ -6384,6 +6387,7 @@
         "org/oecd:agency:FRA:91"
       ],
       "un": [
+        "groups/UN",
         "org/oecd:channel:41305"
       ],
       "unaffiliated": [

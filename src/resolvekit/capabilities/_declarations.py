@@ -39,7 +39,7 @@ from resolvekit._core.entity_types import check_entity_types
 
 # typing.get_type_hints(Question) reads this name.
 from resolvekit._core.model.entity import EntityRecord
-from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.model.query import PackScopes, ResolutionContext
 from resolvekit._core.model.result import CandidateSummary, MatchTier
 
 
@@ -328,7 +328,10 @@ class Question:
     Attributes:
         text: The text to match, as typed.
         context: The filters and hints of the row, or of the call. Do not change it.
-        domains: The domains in which the answer counts.
+        domains: The domains in which the answer counts. With ``domain="org"``, or the
+            type ``"org"``, ``geo`` is one of them for its bodies with member countries,
+            such as the UN. An answer that names a place then counts as no opinion, and
+            :meth:`Catalogue.allowed` leaves the places out.
         from_system: The code system that the caller says the text is from, or None.
             Only a class with ``overrides_stored`` is asked about such a text.
         candidates: What was found for the text. Those that may be the answer come
@@ -346,6 +349,9 @@ class Question:
     candidates: tuple[CandidateSummary, ...] = ()
     answer: CandidateSummary | None = None
     is_prefix: bool = False
+    # What the call searches in each domain. Catalogue.allowed() reads it. The context
+    # does not hold it, because an author can use that in a call of their own.
+    _scopes: PackScopes | None = field(default=None, repr=False)
 
     @property
     def exact_matches(self) -> tuple[CandidateSummary, ...]:
@@ -555,8 +561,9 @@ class Catalogue(Protocol):
         ...
 
     def allowed(self, question: Question, /) -> frozenset[str] | None:
-        """Return the IDs that pass the filters of the question, or None without any.
+        """Return the IDs that an answer can name, or None if it can name every one.
 
+        They pass the filters of the question and belong to the domains of the call.
         The resolver applies the filters to every answer in any case. Call this when
         a search has to skip the other entities before it picks the best. Questions
         with equal filters share the work.
@@ -828,7 +835,8 @@ def freeze_capabilities(capabilities: Sequence[Capability]) -> tuple[Capability,
         capabilities, (str, bytes, bytearray)
     ):
         raise TypeError(
-            "capabilities must be an ordered sequence of Capability objects"
+            "capabilities must be a list of Capability objects, such as "
+            f"[DefaultMatching()] for the default matching; got {capabilities!r}"
         )
     selection = tuple(capabilities)
     for index, declaration in enumerate(selection):

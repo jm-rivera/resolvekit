@@ -49,11 +49,16 @@ for name, old in before.items():
 | Part of an organization or group name, such as "Aviation" or "Developing countries" | An organization or group that has the word in its name | No match, with the names that contain the text in `candidates` |
 | Part of a country name, such as "Santa", "Sierra" or "Russian" | A country that has the word in one of its names | No match, with the countries in `candidates`. Common short forms, such as "Czech" and "Burkina", still match |
 | Part of the name of a region or town, such as "Phnom" or "Pasture" | A place that has the word in its name | No match, with the places in `candidates`. The kind of place can still be left out, as in "Chernihiv" for Chernihiv Oblast |
-| A short misspelt name, such as "Preu" | A country | No match. One wrong letter needs five letters, and two need nine. This includes missing letters, so "Swed" and "Male" match no country |
+| A short misspelt name, such as "Preu" | A country | No match. One wrong letter needs five letters, and two need nine. This includes missing letters, so "Swed" and "Male" match no country. Acronyms have a stricter rule, in the next row |
+| A misspelt acronym of up to five characters, such as "NATOO" for NATO or "OPECC" for OPEC, also in `snap()` | The body or group | No match, usually with the body in `candidates`. A longer acronym, such as "COMESSA" for COMESA, still matches |
 | A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
-| "EU Institutions" or "European Commission" | `DAC/EUInstitutions` or an agency | `EuropeanUnion`, which has the donor code 918. With `domain="org"`, no match |
+| "EU Institutions" or "European Commission" | `DAC/EUInstitutions` or an agency | `EuropeanUnion`, which has the donor code 918 |
+| `domain="org"`, or `entity_type="org"` in `suggest()`, with "NATO", "UN" or another body with member countries | Other organizations, or no match | The body, such as `groups/NATO`. Its ID has not changed. A resolver opened with `domains=["org"]` does not load these bodies: name `geo.continental_unions` and `geo.regions` in `from_modules()` |
+| `entity_types=["geo.organization"]` in `context=`, with a list of countries such as "Least Developed Countries", "Africa (DAC)" or a World Bank income group | The list, such as `groups/UN.LDC` | No match. Lists have the type `geo.region`, which also accepts bodies such as ECOWAS and the UN |
+| The `entity_type` of ECOWAS, CARICOM and 34 other bodies in published statistics | `geo.region` | `geo.organization`. `suggest()` with `entity_type="geo.region"` leaves them out |
+| "NATO" with `domain="org"`, when you load your own organizations with that domain beside the bundled `geo` data | Your record called NATO, or no match | `groups/NATO`, also if one of your records has the name. To search your records alone, load them with a domain of their own, such as `domain="suppliers"`, and pass that |
 | "MSF", "ICE", "WEF" and 43 other codes of accounts and units | A fund of the Inter-American Development Bank, or a unit | No match, or ambiguous. The full names match |
 | An OECD donor code, such as "1012" | The donor | No match, or a country with the same code. Pass `from_system="oecd:provider"` |
 | A company with another legal form, such as "Danone Ltd" | No match | Usually the company |
@@ -72,7 +77,7 @@ for name, old in before.items():
 | `parse()` on a code of two letters in a sentence, such as "IT" in "our IT team" | The country | No link, except for "US" and "UK". It still links [beside the name of the country, in a list, or alone](extract-entities-from-text.md#codes) |
 | `parse()` on a name that agencies of several countries share, such as "police" or "Ministry of Health" | An ambiguous mention or an agency | No link, unless `context=` leads to one of them, such as `{"country": "BR"}` |
 
-Every loaded domain is now searched, so a resolver with places and organizations can find a name that it missed before. Pass `domain="geo"` or `domain="org"` to search one domain.
+Every loaded domain is now searched, so a resolver with places and organizations can find a name that it missed before. Pass `domain="geo"` or `domain="org"` to search one domain. Bodies with member countries, such as the UN and the EU, are found with either.
 
 `within()` and `parent_ids` in `context=` now read the published lists of each group, so regions such as "Africa" and "Western Europe" have other members.
 

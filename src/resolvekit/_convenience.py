@@ -267,8 +267,9 @@ def resolve(
             A list of names is a fallback chain that returns the first value the
             entity has. An entity with no value raises
             :class:`~resolvekit.errors.OutputMissingError`.
-        domain: Optional domain pack(s), ``"geo"`` or ``["geo", "org"]``.
-            Only these are searched.
+        domain: Optional domain(s), ``"geo"`` or ``["geo", "org"]``. Only these
+            are searched. ``"org"`` includes bodies with member countries, such
+            as the UN, whose records are in ``geo``.
         context: Optional resolution context.
         from_system: Force-disambiguate input as a specific code system.
         include_entity: Populate ``result.entity``. Defaults to ``True``

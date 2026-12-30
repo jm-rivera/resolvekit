@@ -275,6 +275,14 @@ with Resolver.from_records(
 
 A hint that no capability names in `hint_keys` raises `UnknownContextKeyError`. A hint holds one text, number or boolean. In `bulk()`, a pandas or Polars `Series` or a NumPy array gives one value for each row, as for other keys.
 
+## When a method is called again
+
+The resolver keeps the results of the last 1,024 single calls, such as `resolve()`, so your class is not asked again for the same text and context. A failed call is not kept. `bulk()` and `parse()` ask on every call. If an answer can change while the resolver is open, open the resolver with `cache_size=0`, which keeps no results:
+
+```python
+resolver = Resolver.auto(domains=["geo"], capabilities=[ProjectCodes()], cache_size=0)
+```
+
 ## When answers disagree
 
 | Answers | Result |
@@ -297,7 +305,7 @@ If the filters of the row exclude the entity that `match()` names, the answer do
 
 An exception in `match()`, `search()` or `rerank()` fails that text. In a `_bulk` method it fails every text of the call. To fail one of them, return `Fail(reason)` for it. ResolveKit does not retry, and a failed text does not fall back to built-in matching:
 
-- `resolve()` returns a result with the status `error` and the reason `capability_failed`. It raises `ResolutionError` if you asked for an output such as `to="iso3"`, and so does `resolve_id()`.
+- `resolve()` returns a result with the status `error` and the reason `capability_failed`. It raises `ResolutionError` if you asked for an output such as `to="iso3"`, and so does `resolve_id()`. If your code raised an exception, it is the `__cause__` of the `ResolutionError`.
 - `bulk()` treats the rows as errors, and [`on_error=`](../reference/api.md#bulk) decides what happens next.
 - `parse()` and `parse_bulk()` move the mentions to `dropped_spans` with the reason `capability_failed`, and warn once with their number.
 
@@ -330,9 +338,17 @@ with Resolver.auto(
 
 A `Reject` counts in the same domain, also with `overrides_stored`, so a text that it rejects can still match in another one.
 
+The UN, the EU, NATO and other bodies with member countries are records of `geo` that `domain="org"` [finds too](../explanation/entities-and-modules.md#org-organizational-entities). A call with `domain="org"` therefore also asks the capabilities in `ForDomain("geo", ...)`:
+
+- An answer that names one of these bodies counts, and so does a `Reject`, which applies to the bodies only.
+- An answer that names a country or another place counts as no opinion, because the call does not search for places. `catalogue.allowed(question)` leaves the places out.
+- A `Fail` or an exception in `match()` or `search()` does not change a result that is a record of the `org` modules. Otherwise the result is an error with the reason `capability_failed`. `explain()` shows the failure in both cases. If `rerank()` fails, the result is always an error.
+
+A capability in `ForDomain("org", ...)` can name and reject only records of the `org` modules. To name the UN, use `ForDomain("geo", ...)`, or leave `ForDomain` out.
+
 ## Save and reopen
 
-A recipe or a bundle stores the name, the version and the settings of each capability. It does not store code, so pass the classes when you open it:
+A recipe or a bundle stores the name, the version and the settings of each capability. It does not store code, so pass the classes when you open it. `ResolverSpec` keeps only these settings of an object too, so `from_spec()` needs the class even if you have not saved the spec:
 
 ```python
 from resolvekit import ResolverSpec

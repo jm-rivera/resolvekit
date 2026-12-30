@@ -1,5 +1,7 @@
 """Tests for GeoFeatureExtractor."""
 
+import pytest
+
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import (
     Candidate,
@@ -184,6 +186,35 @@ class TestGeoFeatureExtractor:
         assert features.exact_code_hit is False
         assert features.fts_bm25_norm == 0.85
         assert features.retrieval_rank_inv == 1.0
+
+
+def _rank(entity_id: str, entity_type: str) -> float:
+    entity = EntityRecord(
+        entity_id=entity_id,
+        entity_type=entity_type,
+        canonical_name="Least developed countries",
+        canonical_name_norm="least developed countries",
+    )
+    found = GeoFeatureExtractor().extract(
+        _make_query(),
+        ResolutionContext(),
+        _make_candidate(entity_id),
+        _make_store(entity),
+        NullTraceSink(),
+    )
+    return found.hierarchy_rank
+
+
+@pytest.mark.parametrize("entity_type", ["geo.region", "geo.organization"])
+def test_a_published_group_outranks_an_area_of_its_type(entity_type):
+    """A same-named area does not win over the least developed countries on a tie."""
+    area = _rank("undata-geo/G00404000", entity_type)
+    assert _rank("groups/UN.LDC", entity_type) > area
+
+
+@pytest.mark.parametrize("area_type", ["geo.region", "geo.subregion"])
+def test_an_organization_of_the_user_outranks_an_area(area_type):
+    assert _rank("mine/1", "geo.organization") > _rank("mine/2", area_type)
 
 
 class TestGeoFeatureExtractorProminence:

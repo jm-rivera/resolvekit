@@ -23,6 +23,7 @@ from resolvekit._core.util.name_words import (
     ends_in_name,
     identifies_owner,
 )
+from resolvekit._packs._places import GROUP_TYPES
 from resolvekit._packs.geo.extractor import GEO_HIERARCHY_RANK
 from resolvekit._packs.geo.scoring import is_acronym_shaped
 from resolvekit._packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
@@ -94,10 +95,6 @@ _CITY_RANK = GEO_HIERARCHY_RANK["geo.city"]
 CITY_ADMIN_MIN_GAP = 0.03
 
 
-# Groups and statistical aggregates, whose names consist of ordinary words such as
-# "Total" and "Developing".
-_GROUP_TYPES = frozenset({"geo.organization", "geo.continental_union", "geo.region"})
-
 # Kinds of administrative area, without accents. People leave them out, as in
 # "Chernihiv" for Chernihiv Oblast. "City" and "island" are not here, because "Kansas"
 # is not Kansas City. Chosen from the first and last words of the names in geo.admin1
@@ -116,7 +113,7 @@ _AREA_KINDS_BY_LANGUAGE = {
     "lv": "novads",
 }
 _AREA_KINDS = frozenset(" ".join(_AREA_KINDS_BY_LANGUAGE.values()).split())
-_WHOLE_NAME_TYPES = _GROUP_TYPES | {"geo.country"}
+_WHOLE_NAME_TYPES = GROUP_TYPES | {"geo.country"}
 
 
 def _exact_code_hit(candidate: Candidate) -> bool:
@@ -252,7 +249,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         "Chernihiv" is Chernihiv Oblast.
         """
         entity_type = entity.entity_type
-        is_group = entity_type in _GROUP_TYPES
+        is_group = entity_type in GROUP_TYPES
         if is_group and corrects_chinese(typed, text):
             return False
         own = {name.lang for name in entity.names if name.lang}

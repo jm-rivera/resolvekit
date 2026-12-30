@@ -18,6 +18,7 @@ from resolvekit._core.api.query.context import (
     check_context_keys,
     coerce_context,
 )
+from resolvekit._core.api.query.groups import apply_group_preference_tiebreak
 from resolvekit._core.catalogue.options import check_timeout
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
 from resolvekit._core.engine.multi_runner import MultiPackRunner
@@ -55,7 +56,7 @@ class ResolveFlow:
         self._resolver_ref: weakref.ref[Any] = weakref.ref(resolver)
         self._runner = resolver._runner
         self._query_preparer = resolver._query_preparer
-        self._prefer_group = resolver._group_api.apply_group_preference_tiebreak
+        self._prefer_group = apply_group_preference_tiebreak
         self._code_lookup = resolver._code_lookup
         self._cache = resolver._query_cache
         self._max_query_length = resolver._max_query_length
@@ -540,12 +541,13 @@ class ResolveFlow:
                     text,
                     from_system,
                     normalized_domain=domains,
-                    context=context,
+                    context=ctx,
                     deadline=deadline,
                 )
                 return PipelineResult(result=found)
             return capabilities.match(row, domains, trace_sink, deadline=deadline)
 
+        ctx = self._query_preparer.effective_context(context)
         try:
             query, ctx = self._query_preparer.prepare_query(
                 text, context, normalized_domain
@@ -588,7 +590,11 @@ class ResolveFlow:
                         deadline=deadline,
                         trace_sink=trace_sink,
                     )
-                if ask_rerankers:
+                answers = capabilities.with_failure(
+                    answers, details.result, ctx, policy
+                )
+                result = _undecided(answers)
+                if result is None and ask_rerankers:
                     settled = capabilities.settled(row, answers, details)
                     (answers,) = capabilities.rerank(
                         [settled], policy=policy, deadline=deadline, call=call
@@ -597,7 +603,12 @@ class ResolveFlow:
             if result is None:
                 if answers.reranking is not None:
                     details = settle_reranking(details, answers.reranking)
+                    answers = capabilities.with_failure(
+                        answers, details.result, ctx, policy
+                    )
+                    result = _undecided(answers)
                 check_deadline(deadline)
+            if result is None:
                 matched = built is None and from_system is None
                 if on_detailed is not None and (matched or answers.answered):
                     on_detailed(query, details)
@@ -656,9 +667,11 @@ class ResolveFlow:
 def _undecided(answers: RowAnswers) -> ResolutionResult | None:
     """Return the error of a row whose capabilities did not answer, if there is one."""
     if answers.failed is not None:
-        return ResolutionResult(
+        result = ResolutionResult(
             status=ResolutionStatus.ERROR, reasons=(ReasonCode.CAPABILITY_FAILED,)
         )
+        result._cause = answers.cause
+        return result
     if answers.unreadable is not None:
         return ResolutionResult._from_error(answers.unreadable.error)
     return None

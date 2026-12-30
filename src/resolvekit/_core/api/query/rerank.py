@@ -7,7 +7,8 @@ from dataclasses import dataclass, field, replace
 
 from resolvekit._core.engine.tier_utils import EXACT_TIERS, MAX_RESULT_CANDIDATES
 from resolvekit._core.model import CandidateSummary
-from resolvekit._core.model.capability_answers import Reranking
+from resolvekit._core.model.capability_answers import Reranking, cause_of
+from resolvekit._core.model.result import Cause
 from resolvekit.capabilities import Fail, Match, Question, Reject
 
 # Most scores that an explanation gives for one reranker.
@@ -45,6 +46,7 @@ class Ranking:
         answered_by: The rerankers that had an opinion.
         failed: The reranker that failed, or None. Later ones are not asked.
         failure: What went wrong.
+        cause: The exception that the reranker raised, if it did.
     """
 
     question: Question
@@ -58,6 +60,7 @@ class Ranking:
     answered_by: list[str] = field(default_factory=list)
     failed: str | None = None
     failure: str = ""
+    cause: Cause | None = None
 
     def __post_init__(self) -> None:
         self.candidates = self.question.candidates
@@ -99,6 +102,7 @@ class Ranking:
         match reply:
             case Fail():
                 self.failed, self.failure = name, reply.reason
+                self.cause = cause_of(reply)
             case Match():
                 self._choose(name, question, reply)
             case Reject():

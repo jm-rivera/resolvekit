@@ -15,6 +15,7 @@ from resolvekit._core.groups.catalogue import (
 )
 from resolvekit._core.groups.lookup import (
     GroupIndex,
+    is_published_group,
     members_on,
     publisher_codes,
     publisher_labels,
@@ -32,6 +33,7 @@ __all__ = [
     "Reuse",
     "catalogue_identity",
     "index_with_user_links",
+    "is_published_group",
     "load_catalogue",
     "members_on",
     "publisher_codes",

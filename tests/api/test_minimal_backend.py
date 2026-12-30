@@ -100,9 +100,6 @@ class _FakeBackend:
     def list_entities_by_type(self, *, entity_type: str) -> list[EntityRecord]:
         return []
 
-    def get_pack_group_types(self, *, pack_id: str) -> frozenset[str]:
-        return frozenset()
-
     def lookup_pack_id(self) -> str | None:
         return None
 
@@ -198,9 +195,9 @@ class _AmbiguousGroupBackend(_FakeBackend):
             query_text=query.raw_text,
             candidates=[
                 CandidateSummary(
-                    entity_id="group/EU",
+                    entity_id="EuropeanUnion",
                     score=0.80,
-                    entity_type="geo.group",
+                    entity_type="geo.region",
                     pack_id="geo",
                 ),
                 CandidateSummary(
@@ -232,9 +229,6 @@ class _AmbiguousGroupBackend(_FakeBackend):
     ) -> PipelineResult:
         return PipelineResult(result=self._raw_ambiguous(query), pack_id="geo")
 
-    def get_pack_group_types(self, *, pack_id: str) -> frozenset[str]:
-        return frozenset({"geo.group"}) if pack_id == "geo" else frozenset()
-
 
 def test_group_preference_is_applied_and_explained() -> None:
     with Resolver(_AmbiguousGroupBackend(), cache_size=8) as resolver:
@@ -242,7 +236,7 @@ def test_group_preference_is_applied_and_explained() -> None:
         cached = resolver.resolve("EU")
         for shown in (first, cached, first.explain()):
             assert shown.status == ResolutionStatus.RESOLVED
-            assert shown.entity_id == "group/EU"
+            assert shown.entity_id == "EuropeanUnion"
             assert tuple(shown.reasons) == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
         info = resolver.diagnostics.cache.info()
         assert info is not None and info.hits == 1

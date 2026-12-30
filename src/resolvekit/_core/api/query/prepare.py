@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.engine.multi_runner import MultiPackRunner, scoped
 from resolvekit._core.errors import UnknownDomainError
 from resolvekit._core.model import (
     NormalizedText,
@@ -78,7 +78,9 @@ class QueryPreparer:
     ) -> tuple[Query, ResolutionContext]:
         """Validate and prepare query for resolution.
 
-        Performs domain validation, query-length truncation, and normalization.
+        Performs domain validation, query-length truncation, and normalization. The
+        query has the packs to search for *domains*, and the context what to search in
+        them.
         Quotation marks around the text, unseen characters and full-width letters are
         left out, unless the text is stored with them. All of this applies to what a
         user typed. Without *cut*, the text is used as it is, as a stored name must be.
@@ -87,7 +89,9 @@ class QueryPreparer:
             UnknownDomainError: When a domain name is not registered.
         """
         self.validate_domains(domains)
-        effective_context = self.effective_context(context)
+        domains, effective_context = scoped(
+            self._runner, domains, self.effective_context(context)
+        )
         text = without_lone_surrogates(text)
         if cut:
             text = text[: self._max_query_length]

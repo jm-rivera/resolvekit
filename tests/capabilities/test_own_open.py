@@ -503,6 +503,8 @@ CONTEXTS = [
         {"parent_ids": ["OECD"], "country": "FR"},
         {"as_of": date(1970, 1, 1)},
         {"as_of": date(2020, 1, 1), "entity_types": ["geo.country"]},
+        # The UN and NATO are records of geo that belong to the domain org.
+        {"entity_types": ["org"]},
     )
 ]
 
@@ -517,6 +519,7 @@ def test_allowed_agrees_with_the_filter_on_answers(both, context):
         for catalogue, asked in (
             (everywhere, {"geo", "org"}),
             (everywhere, {"geo"}),
+            (everywhere, {"org"}),
             (organizations, {"org"}),
         ):
             query, prepared = resolver._query_preparer.prepare_query(
@@ -524,18 +527,43 @@ def test_allowed_agrees_with_the_filter_on_answers(both, context):
             )
             stored = [
                 (domain, entity_id)
-                for domain in sorted(asked)
+                for domain in sorted((query.domains or asked) & catalogue.domains)
                 for entity_id in sorted(
                     resolver._runner.store_for_domain(domain).all_entity_ids()
                 )
             ]
             kept = {eid for _, eid in runner.retain_in_scope(query, prepared, stored)}
-            allowed = catalogue.allowed(Question(text, context, frozenset(asked)))
+            question = Question(
+                text, context, query.domains or asked, _scopes=prepared._scopes
+            )
+            allowed = catalogue.allowed(question)
             if allowed is None:
                 assert len(kept) == len(stored)
-                assert asked == catalogue.domains
+                assert catalogue.domains <= question.domains
             else:
                 assert allowed == kept
+
+
+def test_allowed_has_the_bodies_and_no_place_for_the_domain_org():
+    given: list[Catalogue] = []
+    seen = []
+
+    class Asks(Reads):
+        def match(self, question):
+            # What the call searches is no part of the context of the question.
+            assert question.context == ResolutionContext()
+            seen.append(given[-1].allowed(question))
+
+    with Resolver.auto(
+        domains=["geo", "org"], warm=False, capabilities=[Asks(given)]
+    ) as resolver:
+        resolver.resolve("zzqx", domain="org")
+        resolver.bulk(["zzqx"], domain="org")
+        resolver.parse("NATO met", domain="org")
+    assert len(seen) == 3
+    for allowed in seen:
+        assert "groups/UN" in allowed
+        assert "country/FRA" not in allowed
 
 
 def test_allowed_is_none_without_a_filter(both):

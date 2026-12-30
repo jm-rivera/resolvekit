@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
 from resolvekit._core.api.query.context import _normalize_domain
+from resolvekit._core.engine.multi_runner import scoped
 from resolvekit._core.model.query import ResolutionContext
 from resolvekit._core.model.result import (
     CandidateEvidenceSummary,
@@ -151,7 +152,8 @@ class SuggestFlow:
                 found,
                 capabilities,
                 context=context or ResolutionContext(),
-                domains=pack_filter or self._runner.available_packs,
+                domains=scoped(self._runner, pack_filter, ResolutionContext())[0]
+                or self._runner.available_packs,
                 deadline=deadline,
             )[: len(candidates)]
 

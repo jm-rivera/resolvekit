@@ -360,7 +360,12 @@ class Comparison(_Evidence):
 
     def __repr__(self) -> str:
         metrics = self.metrics
-        return f"Comparison(cases={metrics.cases}, regressions={metrics.regressions}, improvements={metrics.improvements})"
+        text = f"Comparison(cases={metrics.cases}, regressions={metrics.regressions}, improvements={metrics.improvements})"
+        for arm in ("baseline", "candidate"):
+            rows = getattr(self, arm).rows
+            if rows and all(row.observed.status is Status.ERROR for row in rows):
+                text += f"\nEvery {arm} case failed. The first: {rows[0].reason}"
+        return text
 
     __str__ = __repr__
 

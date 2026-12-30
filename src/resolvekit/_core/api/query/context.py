@@ -307,10 +307,11 @@ def _normalize_domain(domain: str | Collection[str] | None) -> frozenset[str] | 
         )
     dotted = sorted(d for d in domains if "." in d)
     if dotted:
+        given = domain if isinstance(domain, str) else dotted
         raise ValueError(
             f"Domain names must be simple strings (e.g., 'geo'), not dotted. "
-            f"Got: {dotted}. Calls that take a context accept entity types as "
+            f"Got: {given!r}. Calls that take a context accept entity types as "
             f'context={{"entity_types": {dotted}}}, and suggest() as '
-            f"entity_type={dotted}"
+            f"entity_type={given!r}"
         )
     return frozenset(domains)

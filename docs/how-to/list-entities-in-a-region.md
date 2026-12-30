@@ -37,7 +37,7 @@ This is the most common source of confusion.
 | Type | What it means | Example entities |
 |---|---|---|
 | `geo.subregion` | UN M.49 geographic sub-region | Western Africa, Eastern Africa, Sub-Saharan Africa |
-| `geo.region` | OECD DAC development/statistical aggregate | "South of Sahara, regional", "Africa, regional" |
+| `geo.region` | Another area in the statistics of the UN, the World Bank or the OECD | "Africa, regional", "Least developed countries (LDCs)", Scotland |
 
 To list the UN M.49 geographic sub-regions of Africa:
 
@@ -51,9 +51,8 @@ To list the UN M.49 geographic sub-regions of Africa:
 # IDs: m49/011, m49/014, m49/015, m49/017, m49/018, m49/202
 ```
 
-`entity_type="geo.region"` would return OECD DAC development aggregates instead — statistical
-groupings like "Africa, regional" or "South of Sahara, regional". If you want geographic
-subdivisions of Africa, always use `"geo.subregion"`.
+With `entity_type="geo.region"` the list is empty, because no area of that type has a link
+to Africa. Few have a link to any region.
 
 ## Get the sub-region node itself
 
@@ -139,6 +138,12 @@ three in the region of Russia, Serbia and Yemen.
 Countries that became independent from one of these, such as Ukraine and Croatia,
 also appear before their independence, because data for earlier years often lists
 them.
+
+!!! warning "Heads up"
+    A list for a past date can therefore hold a former country and its successors. For
+    1980, Europe has both the Soviet Union and Ukraine. If your data has a figure for each
+    of them, a sum over the list counts the same area twice. Leave out the former
+    country or its successors.
 
 !!! note
     UN M.49 has no entry for Kosovo. resolvekit places `country/XKS` in Southern

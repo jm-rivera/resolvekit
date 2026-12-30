@@ -274,10 +274,9 @@ Each channel points to its parent category with a `part_of` relation:
 The 26 channels that are also donors carry an `oecd:provider` code. Asking any
 other channel for one raises `OutputMissingError`. The code belongs to
 the institution, and a lookup returns that record. It returns the channel only when
-the institution is not loaded. Code 918
-belongs to the European Union, a geographic record, so with `domain="org"` it
-returns the European Development Fund channel. Leave `domain` out to get the
-European Union.
+the institution is not loaded. Code 918 belongs to the European Union, whose record is in
+`geo.continental_unions`. Without that module, as in the resolver above, the code returns
+the European Development Fund channel.
 
 ## Getting a numeric code
 
@@ -430,8 +429,8 @@ so `resolve()` raises `OutputMissingError`. To provide a fallback, pass a list o
 ```python
 # French name if available, canonical English otherwise
 french = rk.to(["name:fr", "name"])
-french.resolve("Germany")  # "Allemagne"  (French name present)
-french.resolve("ASEAN")    # "Association of Southeast Asian Nations"  (no French name — falls back)
+french.resolve("Germany")         # "Allemagne"  (French name present)
+french.resolve("Western Europe")  # "Western Europe"  (no French name, so it falls back)
 
 rk.resolve("Germany", to=["name:fr", "name"])  # "Allemagne"  (per-call)
 ```

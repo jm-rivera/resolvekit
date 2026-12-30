@@ -5,8 +5,8 @@ from resolvekit._shared.constraints import TypeConstraint
 
 # Data Commons stores populated places at whatever administrative level it
 # assigns, so a request for geo.city accepts every admin level. Blocs such as AU,
-# ASEAN and G20, and UN development groupings (LDCs, SIDS, LLDCs), are stored as
-# geo.organization, so geo.continental_union and geo.region accept it.
+# ASEAN and ECOWAS are stored as geo.organization, so geo.continental_union and
+# geo.region accept it.
 # geo.country stays strict, so that "Georgia" resolves to the US state
 # (geo.admin1) only when the caller has not asked for a country.
 _GEO_TYPE_COMPATIBILITY: dict[str, frozenset[str]] = {

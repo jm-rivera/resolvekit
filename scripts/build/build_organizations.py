@@ -4,8 +4,8 @@ A full build joins the records of each organization and packages every module. T
 script runs the same steps on the packs in ``src/resolvekit/_data``, without a Data
 Commons fetch. Use it after a change to the OECD lists, ``oecd_curation.yaml``,
 ``institutions.yaml``, ``organization_names.yaml``,
-``_core/linking/data/retired_ids.json`` or the IDs that ``builder/module_catalog.py``
-excludes.
+``_core/linking/data/retired_ids.json``, the types in ``groups.yaml``, or the IDs that
+``builder/module_catalog.py`` lists.
 
 It checks the source files first, and writes nothing if one has a mistake. It writes only
 the packs whose rows change, and logs the names added and removed, so a second run

@@ -118,9 +118,11 @@ def _select_ids_by_filter(
     params: list[Any] = []
 
     if entity_filter.include_entity_types:
-        placeholders = ",".join("?" for _ in entity_filter.include_entity_types)
-        where_parts.append(f"entity_type IN ({placeholders})")
+        types = ",".join("?" for _ in entity_filter.include_entity_types)
+        ids = ",".join("?" for _ in entity_filter.extra_entity_ids)
+        where_parts.append(f"(entity_type IN ({types}) OR entity_id IN ({ids}))")
         params.extend(entity_filter.include_entity_types)
+        params.extend(entity_filter.extra_entity_ids)
 
     if entity_filter.exclude_entity_ids:
         placeholders = ",".join("?" for _ in entity_filter.exclude_entity_ids)

@@ -93,7 +93,6 @@ class GenericPack:
     parse_policy = _CUSTOM_PARSE_POLICY
     record_rules = _CUSTOM_RECORD_RULES
     artifact_rules = ArtifactRules()
-    GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(
         self,
@@ -144,10 +143,6 @@ class GenericPack:
     @property
     def pack_id(self) -> str:
         return self._domain
-
-    @property
-    def group_entity_types(self) -> frozenset[str]:
-        return self.GROUP_ENTITY_TYPES
 
     @property
     def normalization_profile(self) -> NormalizationProfile:

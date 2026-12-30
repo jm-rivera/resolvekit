@@ -6,7 +6,7 @@ import difflib
 import os
 import sys
 import warnings
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -382,7 +382,7 @@ def warn_unknown_types(
     available: frozenset[str],
     argument: str,
     allow_prefix: bool,
-    catalogue: Callable[[], Mapping[str, str]],
+    catalogue: Callable[[], Mapping[str, Sequence[str]]],
 ) -> None:
     """Warn about entity types or relation types that no loaded module has.
 
@@ -391,7 +391,7 @@ def warn_unknown_types(
         available: The types in the loaded modules.
         argument: The argument to name in the warning.
         allow_prefix: Whether a type such as ``"org"`` covers its subtypes.
-        catalogue: Returns a module ID for each type in the catalogue. Called
+        catalogue: Returns the module IDs for each type in the catalogue. Called
             only for an unknown type.
     """
     for kind in sorted(kinds):
@@ -400,9 +400,10 @@ def warn_unknown_types(
         ):
             continue
         message = f"{argument}: no loaded module has the type {kind!r}"
-        if module := catalogue().get(kind):
+        if modules := catalogue().get(kind):
             message += (
-                f"; it is in the module {module!r}. "
+                f"; it is in the module{'s' * (len(modules) > 1)} "
+                f"{' and '.join(map(repr, modules))}. "
                 "Name the module in Resolver.from_modules() to load it"
             )
         elif close := _closest_type(kind, available):

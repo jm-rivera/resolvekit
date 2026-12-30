@@ -156,12 +156,13 @@
       "distribution": "bundled",
       "domain": "geo",
       "entity_types": [
+        "geo.organization",
         "geo.region",
         "geo.subregion"
       ],
       "size_mb": 1.11,
       "checksums": {
-        "sqlite": "4856e5101e7569d60f3751f1871ae95952a41a9006ecbb296faf20872d909f3f"
+        "sqlite": "aa6d193839853f37f755405e9693101ec4187809fd3834e79cd4796a4f6c1265"
       }
     },
     {
@@ -170,11 +171,12 @@
       "domain": "geo",
       "entity_types": [
         "geo.continental_union",
-        "geo.organization"
+        "geo.organization",
+        "geo.region"
       ],
       "size_mb": 0.19,
       "checksums": {
-        "sqlite": "0b7d07b90f26e11747cfcd8d252ca40aede71bc3e6e592dcf107523c6735a6ab"
+        "sqlite": "bb4106994e7d697e5661c383b1eae38635db6904e2a2d158bf5e868be919fee9"
       }
     },
     {

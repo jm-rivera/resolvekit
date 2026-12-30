@@ -151,6 +151,7 @@ class _QueryCache:
 
         if result is None:
             result = inner()
+            answers = result._capability_answers
             # Exact collisions retain an unbounded candidate list for exceptions.
             # Don't cache or share it with another caller.
             if from_system is not None and result.status is ResolutionStatus.AMBIGUOUS:
@@ -159,6 +160,7 @@ class _QueryCache:
                 self._maxsize
                 and result.status != ResolutionStatus.ERROR
                 and not result._pack_failures
+                and (answers is None or answers.set_aside is None)
                 and result.entity is None
                 and (deadline is None or time.monotonic() < deadline)
             ):

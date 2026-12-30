@@ -3,6 +3,7 @@
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Annotated, Any
 from uuid import uuid4
@@ -99,6 +100,20 @@ def _typed(value: Any) -> tuple:
     return type(value), value
 
 
+@dataclass(frozen=True, slots=True)
+class PackScopes:
+    """What a call searches in the packs that it does not search as a whole.
+
+    Attributes:
+        types: The types to search, by pack. None is every type.
+        guests: The packs that are searched only for entities that belong to the
+            domain of another pack.
+    """
+
+    types: Mapping[str, frozenset[str] | None]
+    guests: frozenset[str]
+
+
 class ResolutionContext(BaseModel):
     """Domain-agnostic context for resolution.
 
@@ -142,6 +157,8 @@ class ResolutionContext(BaseModel):
         default_factory=dict,
         description="Values that only capabilities of your own read",
     )
+    # Set by MultiPackRunner.scoped() on a copy of the context that the caller gave.
+    _scopes: PackScopes | None = PrivateAttr(default=None)
 
     if TYPE_CHECKING:
         # What the validators accept. The annotations of the fields say what they hold.
@@ -255,6 +272,23 @@ class ResolutionContext(BaseModel):
                 else ()
             ),
         )
+
+    def _types_in(self, pack_id: str) -> frozenset[str] | None:
+        """Return the types to search in one pack. None is every type."""
+        if self._scopes is not None and pack_id in self._scopes.types:
+            return self._scopes.types[pack_id]
+        return self.entity_types
+
+    def _is_guest(self, *packs: str) -> bool:
+        """Whether the call searches *packs* only for the domains of other packs."""
+        return self._scopes is not None and self._scopes.guests.issuperset(packs)
+
+    def _with_scopes(self, scopes: PackScopes | None) -> "ResolutionContext":
+        if self._scopes == scopes:
+            return self
+        copy = self.model_copy()
+        copy._scopes = scopes
+        return copy
 
     def _keys_in_use(self) -> frozenset[str]:
         """Return the fields that hold a value."""

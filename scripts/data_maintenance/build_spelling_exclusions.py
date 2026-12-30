@@ -17,8 +17,10 @@ the country, which are corrected rightly. They go in when a reviewer lists them 
 ``name_words`` holds the stored one-word names of bundled organizations that are
 also ordinary words, such as "ECHO". parse() links them only in their stored
 capitals. A word counts when Wikidata has it in lower case as a form of an English
-lexeme that is not a proper noun, or when the review file lists it. Each word lists
-the entities that hold the name, so a name from other data is not affected.
+lexeme that is not a proper noun, or when the review file lists it. A name that only
+bodies or groups of countries in the geo packs hold, such as "NAFTA", counts when the
+review file lists it. Each word lists the entities that hold the name, so a name from
+other data is not affected.
 
 The bundled packs have few names that lose their accents, most of them country
 names, so ``unaccented`` takes only the reviewed ones. The optional packs have tens
@@ -34,7 +36,9 @@ decision taken. Read the ``undecided`` ones, add those that mean something else 
 the review file and run again.
 
 When only organization names have changed, set ``country_terms=False``. That needs
-``LEXEMES_URL`` alone, takes a few minutes and leaves ``terms`` as it is.
+``LEXEMES_URL`` alone, takes a few minutes and leaves ``terms`` as it is. After a change
+to ``name_words`` in the review file alone, also set ``lexemes=None``. That needs no
+download, and keeps the words that the lexemes gave before.
 """
 
 from __future__ import annotations
@@ -58,6 +62,7 @@ from typing import Any, Literal
 from resolvekit import Resolver
 from resolvekit._core.parse.automaton import unaccented_spelling
 from resolvekit._core.parse.spelling import SpellingIndex
+from resolvekit._packs._places import GROUP_TYPES
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE, GeoPack
 
 _REPO_ROOT = Path(__file__).parents[2]
@@ -109,7 +114,8 @@ class BuildConfig:
 
     Args:
         tatoeba: The file at ``TATOEBA_URL``.
-        lexemes: The file at ``LEXEMES_URL``.
+        lexemes: The file at ``LEXEMES_URL``. None keeps the name words already in
+            ``output`` and adds the reviewed ones. It needs ``country_terms=False``.
         retrieved: Date the two files were downloaded.
         min_sentences: Tatoeba sentences needed before a text is worth a review,
             and before a lexeme that equals an unaccented name is excluded.
@@ -120,7 +126,7 @@ class BuildConfig:
     """
 
     tatoeba: Path
-    lexemes: Path
+    lexemes: Path | None
     retrieved: str
     candidates: Path
     min_sentences: int = 2
@@ -251,45 +257,61 @@ def reachable(texts: Iterable[str]) -> list[str]:
         return [text for text in texts if not resolver.parse(text).entities]
 
 
-def _sourced_texts(config: BuildConfig) -> Iterator[tuple[str, str]]:
-    for text, proper in lexeme_forms(config.lexemes):
+def _sourced_texts(*, lexemes: Path, tatoeba: Path) -> Iterator[tuple[str, str]]:
+    for text, proper in lexeme_forms(lexemes):
         yield ("name" if proper else "word"), text
-    for text in tatoeba_sentences(config.tatoeba):
+    for text in tatoeba_sentences(tatoeba):
         yield "sentence", text
 
 
-def organization_names() -> dict[str, list[str]]:
-    """Map each one-word name of a bundled organization to the entities holding it."""
+def organization_names(domain: Literal["geo", "org"]) -> dict[str, list[str]]:
+    """Map each one-word name of a bundled organization to the entities holding it.
+
+    In the domain ``geo``, these are the bodies and groups of countries.
+    """
     manifest = json.loads(_MANIFEST.read_text("utf-8"))
     modules = [
         module["module_id"]
         for module in manifest["modules"]
-        if module["domain"] == "org" and module["distribution"] == "bundled"
+        if module["domain"] == domain and module["distribution"] == "bundled"
     ]
     owners: defaultdict[str, set[str]] = defaultdict(set)
     with Resolver.from_modules(module_ids=modules) as resolver:
-        for name, entity_id, *_ in resolver._runner.store_for_domain(
-            "org"
-        ).iter_names():
+        for name, entity_id, *_ in resolver._runner.store_for_domain(domain).iter_names(
+            entity_type_prefixes=GROUP_TYPES if domain == "geo" else None
+        ):
             if name.isalpha():
                 owners[name].add(entity_id)
     return {name: sorted(ids) for name, ids in sorted(owners.items())}
 
 
-def name_words(config: BuildConfig) -> tuple[dict[str, object], list[str]]:
-    """Pick the organization names that are ordinary words, and the stale reviews."""
-    names = organization_names()
-    reviewed = json.loads(config.review.read_text("utf-8"))["name_words"]
-    words = {
-        form
-        for form, proper in lexeme_forms(config.lexemes, language=_ENGLISH)
-        if not proper and form in names
-    }.union(reviewed)
-    payload = {
-        "source": _source("Wikidata lexemes", config.lexemes, config),
-        "words": {name: ids for name, ids in names.items() if name in words},
+def name_words(
+    config: BuildConfig, *, current: dict[str, Any]
+) -> tuple[dict[str, object], list[str]]:
+    """Pick the organization names that are ordinary words, and the stale reviews.
+
+    ``current`` is the list that ``output`` holds.
+    """
+    names, bodies = organization_names("org"), organization_names("geo")
+    reviewed = set(json.loads(config.review.read_text("utf-8"))["name_words"])
+    if config.lexemes is None:
+        source, words = current["source"], names.keys() & current["words"].keys()
+    else:
+        source = _source("Wikidata lexemes", config.lexemes, config)
+        words = {
+            form
+            for form, proper in lexeme_forms(config.lexemes, language=_ENGLISH)
+            if not proper and form in names
+        }
+    owners = {
+        word: {*names.get(word, ()), *bodies.get(word, ())}
+        for word in sorted(words | reviewed)
     }
-    return payload, sorted(set(reviewed).difference(names))
+    payload = {
+        "source": source,
+        "words": {word: sorted(ids) for word, ids in owners.items() if ids},
+    }
+    return payload, sorted(word for word in reviewed if not owners[word])
 
 
 def _decide(
@@ -328,12 +350,11 @@ def main(*, config: BuildConfig) -> int:
     Returns:
         0 on success, 1 when a reviewed text is no longer a candidate.
     """
-    if config.country_terms:
-        payload, stale = _payload(config)
-    else:
-        payload, stale = json.loads(config.output.read_text("utf-8")), []
+    shipped = json.loads(config.output.read_text("utf-8"))
+    current = shipped["name_words"]
+    payload, stale = _payload(config) if config.country_terms else (shipped, [])
     payload["note"] = _NOTE
-    payload["name_words"], stale_names = name_words(config)
+    payload["name_words"], stale_names = name_words(config, current=current)
     stale += stale_names
     config.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(
@@ -357,10 +378,12 @@ def _source(name: str, path: Path, config: BuildConfig) -> dict[str, str]:
 
 def _payload(config: BuildConfig) -> tuple[dict[str, Any], list[str]]:
     """Return ``terms`` and ``unaccented`` with their sources, and stale reviews."""
+    if config.lexemes is None:
+        raise ValueError("country_terms needs the lexemes")
     bundled = unaccented_words(distribution="bundled")
     optional = unaccented_words(distribution="remote") - bundled
     counts = count_candidates(
-        _sourced_texts(config),
+        _sourced_texts(lexemes=config.lexemes, tatoeba=config.tatoeba),
         unaccented=bundled | optional,
         processes=config.processes,
     )

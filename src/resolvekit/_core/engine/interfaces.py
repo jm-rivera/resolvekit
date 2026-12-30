@@ -252,14 +252,6 @@ class ResolverBackend(Protocol):
         """Return all entities with the given entity_type across loaded stores."""
         ...
 
-    def get_pack_group_types(
-        self,
-        *,
-        pack_id: str,
-    ) -> frozenset[str]:
-        """Return the group entity types declared by the given pack."""
-        ...
-
     def lookup_pack_id(self) -> str | None:
         """Return the single pack ID for single-pack backends; None for multi-pack."""
         ...

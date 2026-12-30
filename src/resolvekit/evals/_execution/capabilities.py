@@ -139,8 +139,9 @@ class AskedCapabilities:
         names = [reply.capability for reply in (*answers.answers, *answers.rejections)]
         if answers.reranking is not None:
             names += answers.reranking.answered_by
-        if answers.failed is not None:
-            names.append(answers.failed)
+        for failure in (answers, answers.set_aside):
+            if failure is not None and failure.failed is not None:
+                names.append(failure.failed)
         self.used.setdefault(case_id, {}).update(dict.fromkeys(names))
 
 

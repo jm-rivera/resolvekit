@@ -88,10 +88,17 @@ def _retrieve_truncated(
         return []
     if _expired(ctx):
         return []
-    hits = ctx.store.search_prefix(text_norm, "name", ctx.budget)
+    limit = ctx.budget
+    hits = ctx.store.search_prefix(text_norm, "name", limit)
     if not ctx.has_retrieval_scope and ctx.allowed_entity_ids is None:
         return hits
-    if len(hits) >= ctx.budget:
+    # Few entities are allowed, so the first hits can leave all of them out.
+    while (
+        ctx.allowed_entity_ids is not None and len(hits) >= limit and not _expired(ctx)
+    ):
+        limit *= 4
+        hits = ctx.store.search_prefix(text_norm, "name", limit)
+    if len(hits) >= limit:
         ctx.mark_incomplete()
     eligible = set(ctx.retain_eligible([entity_id for entity_id, _, _ in hits]))
     kept = [(entity_id, score) for entity_id, score, _ in hits if entity_id in eligible]

@@ -11,6 +11,7 @@ Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from pydantic import Field, model_validator
 from resolvekit._core.groups import shipped_groups
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit.builder.module_catalog import INTERGOVERNMENTAL_BODIES
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.source_files import (
     EntityId,
@@ -40,6 +42,7 @@ class MatchableGroup(SourceModel):
 
     id: EntityId
     type: str = GEO_ORGANIZATION_ENTITY_TYPE
+    module: str = "geo.continental_unions"
     canonical_name: Name
     aliases: tuple[Name, ...] = ()
     valid_from: IsoDate | None = None
@@ -72,6 +75,33 @@ def load_groups(path: Path = _GROUPS_YAML_PATH) -> tuple[MatchableGroup, ...]:
     if problems := repeated_id_problems(path.name, (group.id for group in groups)):
         raise SourceFileError(problems)
     return groups
+
+
+@lru_cache(maxsize=1)
+def _curated_groups() -> tuple[MatchableGroup, ...]:
+    return load_groups()
+
+
+def group_ids_in(module_id: str) -> tuple[str, ...]:
+    """Return the IDs of the groups in ``groups.yaml`` that a module has."""
+    return tuple(group.id for group in _curated_groups() if group.module == module_id)
+
+
+def build_type_contribution() -> GraphContribution:
+    """Give the bodies in ``geo.regions`` and the curated groups their entity type.
+
+    It also changes a record that an earlier build or Data Commons gave another type.
+    """
+    types = {
+        **dict.fromkeys(INTERGOVERNMENTAL_BODIES, GEO_ORGANIZATION_ENTITY_TYPE),
+        **{group.id: group.type for group in _curated_groups()},
+    }
+    return GraphContribution(
+        entity_types=[
+            {"entity_id": entity_id, "entity_type": entity_type}
+            for entity_id, entity_type in types.items()
+        ]
+    )
 
 
 def country_links_to_groups(db_path: Path) -> list[dict[str, str]]:

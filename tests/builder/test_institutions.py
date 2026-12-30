@@ -12,6 +12,7 @@ import pytest
 from resolvekit._core.linking import retired
 from resolvekit.builder import institutions, oecd_curation
 from resolvekit.builder.institutions import build_institution_contributions
+from resolvekit.builder.pipeline.enrich import enrich_organizations
 from resolvekit.builder.source_files import SourceFileError
 from scripts.build.build_organizations import DATA_ROOT, rebuild
 from tests.builder.test_oecd_curation import _database
@@ -81,6 +82,23 @@ def test_a_replacement_takes_the_rows_of_the_retired_record(tmp_path: Path) -> N
     # An institution that UN statistics list as a region moves to the org database.
     assert _pairs(rows.entities, "entity_id", "entity_type") == {
         (ESCAP, "org.institution")
+    }
+
+
+def test_bodies_and_lists_of_countries_get_their_type(tmp_path: Path) -> None:
+    records = {
+        "undata-geo/G00500250": ("geo.region", ["ECOWAS"], {}),
+        "groups/UN.LDC": ("geo.organization", ["LDC"], {}),
+        "groups/NATO": ("geo.organization", ["NATO"], {}),
+    }
+    geo = _database(tmp_path / "geo.sqlite", records)
+    enrich_organizations({"geo": geo})
+    with closing(sqlite3.connect(geo)) as db:
+        kinds = dict(db.execute("SELECT entity_id, entity_type FROM entities"))
+    assert {one: kinds[one] for one in records} == {
+        "undata-geo/G00500250": "geo.organization",
+        "groups/UN.LDC": "geo.region",
+        "groups/NATO": "geo.organization",
     }
 
 

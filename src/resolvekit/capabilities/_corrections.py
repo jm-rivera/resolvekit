@@ -435,9 +435,11 @@ def _check_ids(rows: Sequence[_Row], catalogue: Catalogue, file: str) -> None:
         return
     wrong = [row for row in rows if row.entity_id in unknown]
     meant = _meant([str(row.entity_id) for row in wrong[:_SHOWN]], catalogue)
+    domains = " and ".join(map(repr, sorted(catalogue.domains)))
+    searched = f"{'domain' if len(catalogue.domains) == 1 else 'domains'} {domains}"
     lines = []
     for row in wrong[:_SHOWN]:
-        line = f"{row.place}: no loaded entity has the ID {row.entity_id!r}"
+        line = f"{row.place}: no entity of the {searched} has the ID {row.entity_id!r}"
         if found := meant.get(folded(str(row.entity_id))):
             line += f". Did you mean {found!r}?"
         lines.append(line)

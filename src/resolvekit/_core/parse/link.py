@@ -442,7 +442,7 @@ def _intern_context(
             detected_names=detected_names,
             detected_types=detected_types,
             **(base_context.model_dump() if base_context else {}),
-        )
+        )._with_scopes(base_context._scopes if base_context else None)
     return ctx_cache[key]
 
 

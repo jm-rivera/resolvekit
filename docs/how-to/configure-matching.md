@@ -139,13 +139,15 @@ resolver.close()
 
 Use the names in `resolver.domains` in `ForDomain`, such as `geo`, `org`, `custom`, or the `domain` you gave to `from_records()`. The place of `ForDomain` in the list does not affect what it overrides.
 
+`ForDomain` goes by the modules that hold the records, and `domain=` by what the records are. The UN, the EU, NATO and other bodies with member countries are records of `geo` modules, and `domain="org"` finds them too. So `ForDomain("geo", ...)` configures their matching, also in a call with `domain="org"`, and `ForDomain("org", ...)` leaves them as they are. See [Limit it to one domain](write-your-own-capability.md#limit-it-to-one-domain) for a capability of your own.
+
 | Kind | Effect in `ForDomain` | Declared twice in one scope |
 | --- | --- | --- |
 | `ExactMatching`, `FullTextSearch`, `FuzzyMatching`, `DefaultMatching` | Together they form one matching selection, which replaces the whole outside selection. | The same method twice raises `ValueError`. `DefaultMatching` includes the other three. |
 | `PreferTypes` | Replaces the outside preference. | The later one wins. |
 | A class of your own | Is added to those outside. | An equal instance twice raises `ValueError`, also when one is outside `ForDomain`. |
 
-To add a method for one domain, repeat the others in its scope. `[ExactMatching(), ForDomain("org", [FuzzyMatching()])]` uses only fuzzy matching for organizations, and `[ExactMatching(), ForDomain("org", [ExactMatching(), FuzzyMatching()])]` uses both. A scope without a matching method keeps the outside selection. If a selection names any matching method, every active domain needs at least one matching method that can find candidates.
+To add a method for one domain, repeat the others in its scope. `[ExactMatching(), ForDomain("org", [FuzzyMatching()])]` uses only fuzzy matching for organizations, and `[ExactMatching(), ForDomain("org", [ExactMatching(), FuzzyMatching()])]` uses both. A scope without a matching method keeps the outside selection. If a selection names any matching method, every active domain needs at least one matching method that can find candidates, or the resolver does not open. List `DefaultMatching()` for every domain, or `ForDomain("org", [DefaultMatching()])` for one.
 
 A scoped preference applies only to candidates from its domain. When entities from several domains tie, each candidate is checked against the preference of its own domain, and the tie resolves if exactly one is preferred.
 
@@ -153,7 +155,7 @@ A scoped preference applies only to candidates from its domain. When entities fr
 
 `resolver.capabilities` contains the frozen declarations. `resolver.profile` describes the effective configuration without loading additional indexes. Each feature reports whether the pack supports it, whether the selected data make it available, whether it is enabled, and why. Use `profile.for_domain(domain)` for domain-specific matching, thresholds, and code systems.
 
-A variant opens an independent resolver over the same selected catalogue and overlays. Pass its full replacement selection. Closing the original leaves the variant's stores and caches available.
+A variant opens an independent resolver over the same selected catalogue and overlays. Pass its full replacement selection as a list. `[DefaultMatching()]` gives the default matching. Closing the original leaves the variant's stores and caches available.
 
 ```python
 from resolvekit import Resolver

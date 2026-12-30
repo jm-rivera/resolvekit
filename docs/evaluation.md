@@ -7,8 +7,19 @@ Use the ID exactly as stored in the catalogue. For example, the Geo pack uses
 `EuropeanUnion` for the European Union.
 
 ```python
+from resolvekit import Resolver
 from resolvekit.evals import Ambiguous, Case, Dataset, NoMatch
 
+resolver = Resolver.from_records(
+    [
+        {"id": "A17", "name": "Aster Marine", "alias": ["Aster Boats", "Aster"]},
+        {"id": "B28", "name": "Aster Tools", "alias": ["Aster"]},
+    ],
+    id="id",
+    name="name",
+    aliases="alias",
+    namespace="company",
+)
 checks = Dataset(pack_id="custom", cases=[
     Case("Aster Boats", id="alias", expected="company/A17"),
     Case("Aster", id="ambiguous", expected=Ambiguous()),
@@ -47,18 +58,24 @@ under `tags` are available as independent comparison slices.
 Compare the baseline and the candidate on the same labels and rules.
 
 ```python
-comparison = checks.compare(baseline=shipped, candidate=proposed)
+from resolvekit.capabilities import ExactMatching
+
+proposed = resolver.variant(capabilities=[ExactMatching()])
+comparison = checks.compare(baseline=resolver, candidate=proposed)
 print(comparison)
 comparison.assert_no_regressions()
 comparison.candidate.assert_passed()
 ```
 
 The regression gate requires a baseline success and protects every previously
-passing case. A separate assertion requires all candidate cases to pass.
+passing case. A separate assertion requires all candidate cases to pass. If every
+case of the baseline or of the candidate failed with an error, `print(comparison)`
+gives the first error. The exceptions of both assertions give the error of each
+case that failed.
 Both gates require verified provenance and complete observations.
 `matched_quality` is the share of resolved cases whose entity is the expected
-one. A wrong projection or a failed evaluator does not change it. Report
-summaries omit original queries, identities and exception details.
+one. A wrong projection or a failed evaluator does not change it. `summary()` and
+`to_json()` omit original queries, identities and exception details.
 `to_pandas()`, `to_polars()` and `to_json(full=True)` export local row evidence.
 
 A full comparison stores the baseline and candidate reports once. Load it with

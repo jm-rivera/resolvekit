@@ -160,7 +160,10 @@ def test_later_rule_wins_and_a_scoped_one_beats_a_global_one():
             (ForDomain("custom", [ExactMatching()]),),
             r"Unknown active domain 'custom'.*ForDomain",
         ),
-        ((ForDomain("org", [ExactMatching()]),), r"'geo'.*no candidate generator"),
+        (
+            (ForDomain("org", [ExactMatching()]),),
+            r"ForDomain\('geo', \[DefaultMatching\(\)\]\)",
+        ),
         (
             (
                 ExactMatching(),

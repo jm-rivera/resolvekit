@@ -28,7 +28,7 @@ r = Resolver.auto(domains=["geo"])
 r.domains  # ['geo']
 ```
 
-Like bare `Resolver.auto()`, the `domains=` form leaves out the remote tiers (the admin and cities packs), downloaded or not. For a fixed country-level geo resolver with the smallest footprint, use [`Resolver.lite()`](#resolverlite) instead.
+Like bare `Resolver.auto()`, the `domains=` form leaves out the remote tiers (the admin and cities packs), downloaded or not. `domains=["org"]` loads the `org` modules only, without the UN, the EU and other bodies with member countries. To have these too, name `geo.continental_unions` and the `org` modules in `from_modules()`. For a fixed country-level geo resolver with the smallest footprint, use [`Resolver.lite()`](#resolverlite) instead.
 
 ---
 
@@ -201,7 +201,7 @@ Resolves a single string.
 
 - **`text`** (`str | int | float | None`) — The text or code to resolve. `None` is a text without a match. Required.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `None`) — Controls the return type. `None` returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`, or one from your own data) returns that attribute in its stored type. A `flag` or `numeric` column in the loaded data takes the place of the built-in one. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned as text, and the chain takes the same names as [`to()`](#resolver-to).
-- **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`, and an empty list raises `ValueError`. Leave it out to search every domain. The same holds for every query method that takes `domain`.
+- **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains. `"org"` includes the [bodies with member countries](../explanation/entities-and-modules.md#org-organizational-entities), such as the UN, whose records are in `geo`. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`, and an empty list raises `ValueError`. Leave it out to search every domain. The same holds for every query method that takes `domain`.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `attributes`, `as_of`). Unknown dict keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`. `parent_ids` takes the ID or the name of a group or region, by the [rule of `within()`](#what-the-name-of-a-region-means). An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `ResolvekitWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. Without it, `result.iso2`, `.iso3`, `.name` and `.flag` read the entity when you use them, so the resolver must still be open. It has no effect with `to=`. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
@@ -422,7 +422,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 
 - **`prefix`** (`str`) — Partial query string. Truncated to the resolver's max query length before normalization. Required.
 - **`top_k`** (`int`, default: `10`) — Maximum suggestions to return. Clamped to `[1, 100]`.
-- **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
+- **`domain`** (`str | list[str] | None`, default: `None`) — Domain (`"geo"`, `"org"`), as in [`resolve`](api.md#resolve). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity types to return, with their subtypes (`"geo.country"`, `["geo.country", "geo.region"]`, `"geo"`). A type that no loaded module has matches nothing and raises a `ResolvekitWarning`.
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), an attribute, or a list of them as a fallback chain. `None` renders `display` from the `canonical_name`. When an entity lacks the output, `display` is `None`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5` in the `geo` domain (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
@@ -621,7 +621,7 @@ Walk the containment graph and return entities geographically contained in `cont
 **Parameters**
 
 - **`container`** (`str | EntityRecord | Group`) — The region or group to walk. A string is matched by exact entity ID, then by exact name or alias, with no fuzzy matching. A group, published or from your own data, contains its members, the entities with a `contained_in` link to it, and the places inside both. Give its ID, its name or a [`Group`](api.md#group). The name of a region follows [the rule below](#what-the-name-of-a-region-means). An area that a `contained_in` link puts a group in does not contain the group's members. Add a link for each country instead.
-- **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to these entity types only. Each is a full type, so `"geo"` matches nothing. A type that no loaded module has raises a `ResolvekitWarning`. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
+- **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to these entity types only. Each is a full type or the name of a domain, such as `"geo"`. A type that no loaded module has raises a `ResolvekitWarning`. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
 - **`as_of`** (`date | numpy.datetime64 | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. The members of a group are those on this date, so `within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. A `Group` keeps its own date when `as_of` is `None`.
@@ -653,7 +653,7 @@ The name of a region means the group that [`group()`](api.md#group) opens. The I
 - The name of a country means the country. `within("America")` lists the places in the United States. `parent_ids` needs the ID of a country, such as `country/USA`.
 
 !!! note
-    `geo.region` means **statistical aggregates** (LDCs, SIDS, development groups). `geo.subregion` means **UN M.49 geographic sub-regions** (Western Africa, Western Europe, …) with IDs like `m49/155`. These are distinct types; query them with the correct `entity_type=` string.
+    `geo.subregion` means a UN M.49 sub-region, such as Western Africa, with an ID like `m49/155`. `geo.region` means another area in the statistics of the UN, the World Bank or the OECD, such as "Africa, regional" or Scotland. Few areas of that type have a link to a region, and `within("Africa", entity_type="geo.region")` is empty.
 
 **Example**
 

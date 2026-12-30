@@ -796,10 +796,15 @@ class SymSpellSource(CandidateSource):
         its names, as "swed" is for Sweden. With *scoped*, the caller has given the
         entity types or the candidates, and one edit is accepted too.
         """
-        entity_ids = without_replaced_names(
+        entity_ids = self._accepted(
             text_norm,
             corrected,
-            store.lookup_name_exact(corrected, name_kinds=self._name_kinds),
+            without_replaced_names(
+                text_norm,
+                corrected,
+                store.lookup_name_exact(corrected, name_kinds=self._name_kinds),
+                store,
+            ),
             store,
         )
         if not entity_ids or not corrects_to_abbreviation(text_norm, corrected):
@@ -815,6 +820,12 @@ class SymSpellSource(CandidateSource):
                 name.value_norm.startswith(text_norm) for name in entities[eid].names
             )
         ]
+
+    def _accepted(
+        self, text_norm: str, corrected: str, entity_ids: list[str], store: EntityStore
+    ) -> list[str]:
+        """Return the entities that this domain lets the correction find."""
+        return entity_ids
 
     def _process_suggestion(
         self,

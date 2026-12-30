@@ -66,6 +66,61 @@ UN_STATISTICS_INSTITUTIONS: tuple[str, ...] = (
 )
 
 
+# Records in geo.regions of a body that countries set up or join. Data Commons gives
+# them the type of a statistical region, because UN statistics report on their members.
+# The build gives them the type geo.organization and leaves them in geo.regions, so that
+# domain="org" finds them too. Each comment says what the body is.
+#
+# The name of the record decides. It is here if the name is that of an organization, a
+# community, a union, a common market or a forum, or if groups.yaml has the same group as
+# a geo.organization. These stay areas:
+# - an agreement, a treaty or a trade area, which stands for the countries in it: GATT,
+#   NAFTA, AFTA, the Preferential Trade Area, the Bangkok Agreement, the Lomé Convention,
+#   the Patent Cooperation Treaty and the Yaoundé Treaty States
+# - a list of members or part of one, such as "World Health Organization (WHO) Member
+#   States: Africa", "Extra-European Union 28" and "Development Assistance Committee
+#   Members"
+# - the World Food Conference, a meeting, and the West Indies Associated States, a status
+INTERGOVERNMENTAL_BODIES: tuple[str, ...] = (
+    "EastAfricanCommunity",  # EAC, community set up by a treaty of 1999
+    "GroupOf7",  # the same group as groups/G7
+    "undata-geo/G00500010",  # OAPI, patent office of 17 African states
+    "undata-geo/G00500020",  # ARIPO, patent office set up by the Lusaka Agreement
+    "undata-geo/G00500030",  # Andean Common Market, now the Andean Community
+    "undata-geo/G00500040",  # Andean Integration Group, a name of the same body
+    "undata-geo/G00500050",  # League of Arab States, set up by its pact of 1945
+    "undata-geo/G00500060",  # Arab Maghreb Union, set up by a treaty of 1989
+    "undata-geo/G00500080",  # APEC, a forum of economies with a secretariat
+    "undata-geo/G00500110",  # Benelux Economic Union, now the Benelux Union
+    "undata-geo/G00500120",  # BRICS, the same group as groups/BRICS
+    "undata-geo/G00500130",  # CARICOM, set up by the Treaty of Chaguaramas
+    "undata-geo/G00500140",  # Central American Common Market, set up by a treaty
+    "undata-geo/G00500150",  # COCESNA, corporation set up by a convention of 1960
+    "undata-geo/G00500159",  # COMESA, set up by a treaty of 1993
+    "undata-geo/G00500160",  # Commonwealth of Independent States, has a charter
+    "undata-geo/G00500180",  # Gulf Cooperation Council, has a charter
+    "undata-geo/G00500190",  # CMEA (Comecon), council founded in 1949, ended in 1991
+    "undata-geo/G00500200",  # DAC, the same group as groups/OECD.DAC
+    "undata-geo/G00500220",  # EMCCA (CEMAC), set up by a treaty of 1994
+    "undata-geo/G00500240",  # CEPGL, community set up by a convention of 1976
+    "undata-geo/G00500250",  # ECOWAS, set up by the Treaty of Lagos
+    "undata-geo/G00500260",  # EAPO, set up by the Eurasian Patent Convention
+    "undata-geo/G00500290",  # EFTA, set up by the Stockholm Convention
+    "undata-geo/G00500300",  # European Patent Office, an organ of its organization
+    "undata-geo/G00500320",  # EU27, a membership of the EU, as groups/EU27_2007 is
+    "undata-geo/G00500330",  # EU28, the same group as groups/EU28
+    "undata-geo/G00500410",  # LAIA (ALADI), set up by the 1980 Treaty of Montevideo
+    "undata-geo/G00500430",  # Mano River Union, set up by a declaration of 1973
+    "undata-geo/G00500450",  # OECS, set up by the Treaty of Basseterre
+    "undata-geo/G00500460",  # OIC, now the Organisation of Islamic Cooperation
+    "undata-geo/G00500500",  # SAARC, has a charter
+    "undata-geo/G00500510",  # SPEC, now the Pacific Islands Forum Secretariat
+    "undata-geo/G00500520",  # South Pacific Commission, now the Pacific Community
+    "undata-geo/G00500530",  # SACU, a customs union set up by an agreement
+    "undata-geo/G00500560",  # WAEC (CEAO), community set up by a treaty of 1973
+)
+
+
 # IDs of a released package that stand for no entity and have no replacement. The
 # build leaves them out, and scripts.release.check_retention accepts that they are
 # gone. An ID that moved or that another record replaces does not belong here.
@@ -90,6 +145,8 @@ class ModuleCatalogEntry:
     include_calibrator: bool = False
     source_datasets: tuple[str, ...] = ("datacommons",)
     description: str | None = None
+    # Entity IDs to package whatever their type.
+    extra_entity_ids: tuple[str, ...] = ()
     # Entity IDs to drop at packaging, besides the retired and removed ones.
     exclude_entity_ids: tuple[str, ...] = ()
 
@@ -109,6 +166,10 @@ def module_id_to_package_name(module_id: str) -> str:
 @lru_cache(maxsize=1)
 def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
     """Return all concrete module catalog entries in stable order."""
+    # Imported here, because the module imports the pipeline, which imports this one.
+    from resolvekit.builder.groups import group_ids_in
+
+    group_ids = group_ids_in("geo.continental_unions")
     geo_entries: list[ModuleCatalogEntry] = [
         ModuleCatalogEntry(
             module_id="geo.countries",
@@ -144,8 +205,10 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 domain="geo",
                 include_entity_types=("geo.region", "geo.subregion"),
                 include_in_geo=True,
-                # The build copies these to org.institutions.
-                exclude_entity_ids=UN_STATISTICS_INSTITUTIONS,
+                extra_entity_ids=INTERGOVERNMENTAL_BODIES,
+                # The build copies the first to org.institutions. The groups are in
+                # geo.continental_unions.
+                exclude_entity_ids=(*UN_STATISTICS_INSTITUTIONS, *group_ids),
             ),
             ModuleCatalogEntry(
                 module_id="geo.continental_unions",
@@ -154,6 +217,9 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 # so it ships with the continental unions.
                 include_entity_types=("geo.continental_union", "geo.organization"),
                 include_in_geo=True,
+                # Some groups are lists of countries, with the type geo.region.
+                extra_entity_ids=group_ids,
+                exclude_entity_ids=INTERGOVERNMENTAL_BODIES,
             ),
             ModuleCatalogEntry(
                 module_id="geo.continents",
@@ -241,9 +307,20 @@ def module_entry(module_id: str) -> ModuleCatalogEntry:
     return _catalog_by_module_id()[module_id]
 
 
-def module_id_for_entity_type(entity_type: str) -> str | None:
-    """Return the owning module ID for a canonical entity type."""
-    return _catalog_by_entity_type().get(entity_type.strip())
+@lru_cache(maxsize=1)
+def _catalog_by_entity_id() -> dict[str, str]:
+    return {
+        entity_id: entry.module_id
+        for entry in catalog_entries()
+        for entity_id in entry.extra_entity_ids
+    }
+
+
+def module_id_for_entity(entity_id: str, entity_type: str) -> str | None:
+    """Return the ID of the module that holds an entity."""
+    return _catalog_by_entity_id().get(entity_id) or _catalog_by_entity_type().get(
+        entity_type.strip()
+    )
 
 
 @lru_cache(maxsize=1)
@@ -263,6 +340,7 @@ def module_recipe(entry: ModuleCatalogEntry) -> ModuleRecipe:
         domain=entry.domain,
         entity_filter=EntityFilter(
             include_entity_types=list(entry.include_entity_types),
+            extra_entity_ids=list(entry.extra_entity_ids),
             exclude_entity_ids=sorted(
                 {*entry.exclude_entity_ids, *REMOVED_ENTITY_IDS, *retired_ids()}
             ),

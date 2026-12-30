@@ -400,6 +400,12 @@ def default_resolver() -> Iterator[Resolver]:
             [(0, 3, "org/oecd:provider:928"), (6, 10, "groups/OPEC")],
         ),
         ("Puerto Rico is a commonwealth", [(0, 11, "country/PRI")]),
+        # Crude oil in several languages.
+        ("cijena nafta raste u Peru", [(21, 25, "country/PER")]),
+        (
+            "NAFTA AND PERU",
+            [(0, 5, "undata-geo/G00500440"), (10, 14, "country/PER")],
+        ),
     ],
     ids=[
         "ordinary-word",
@@ -418,6 +424,8 @@ def default_resolver() -> Iterator[Resolver]:
         "lowercase-in-cyrillic",
         "capitals-in-cyrillic",
         "commonwealth",
+        "trade-bloc-in-lower-case",
+        "trade-bloc-in-capitals",
     ],
 )
 def test_ordinary_word_links_only_in_the_stored_capitals(

@@ -21,7 +21,11 @@ from resolvekit._core.registry import (
 )
 from resolvekit._core.util.normalization import NormalizationProfile
 from resolvekit._packs._artifacts import load_scoring_artifacts
-from resolvekit._packs._places import UNREPORTED_PLACES, small_place_scope
+from resolvekit._packs._places import (
+    BODY_TYPES,
+    UNREPORTED_PLACES,
+    small_place_scope,
+)
 from resolvekit._packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit._packs.geo.constraints import (
     GeoContainmentConstraint,
@@ -255,9 +259,6 @@ class GeoPack:
     record_rules = _GEO_RECORD_RULES
     artifact_rules = _GEO_ARTIFACT_RULES
     suggest_rules = _GEO_SUGGEST_RULES
-    GROUP_ENTITY_TYPES: frozenset[str] = frozenset(
-        {"geo.organization", "geo.continental_union"}
-    )
 
     def __init__(
         self,
@@ -339,17 +340,17 @@ class GeoPack:
             exact_code_min_score=t.exact_code_min_score,
         )
 
-        self._routing_hints = RoutingHints(type_prefixes=["geo"])
+        self._routing_hints = RoutingHints(
+            type_prefixes=["geo"],
+            # The UN and the EU have members, as places do, and are organizations.
+            types_of_other_domains={"org": BODY_TYPES},
+        )
 
         self._merge_normalizer: Normalizer = GeoNormalizer()
 
     @property
     def pack_id(self) -> str:
         return "geo"
-
-    @property
-    def group_entity_types(self) -> frozenset[str]:
-        return self.GROUP_ENTITY_TYPES
 
     @property
     def normalization_profile(self) -> NormalizationProfile:

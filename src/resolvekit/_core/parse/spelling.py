@@ -91,8 +91,9 @@ class WordLists(NamedTuple):
     """Reviewed ordinary words, normalized, that parse() must not link.
 
     ``terms`` are close to a country name. ``unaccented`` equal a stored name
-    without its accents. ``name_words`` are names of bundled organizations, each
-    with the entities holding it, that link only in their stored capitals.
+    without its accents. ``name_words`` are names of bundled organizations and
+    groups of countries, each with the entities holding it, that link only in
+    their stored capitals.
     """
 
     terms: frozenset[str]

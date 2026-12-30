@@ -41,6 +41,14 @@ class RoutingHints(BaseModel):
             "so that the words 'in' and 'Aus' do not mean one of them."
         ),
     )
+    types_of_other_domains: Mapping[str, frozenset[str]] = Field(
+        default_factory=dict,
+        description=(
+            "Types of this pack whose entities also belong to another domain, by the "
+            "name of that domain. A call that names the domain, or its name as a "
+            "type, finds them too."
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,19 +199,6 @@ class DomainPack(Protocol):
     @property
     def merge_normalizer(self) -> "Normalizer | None":
         """Normalizer for entity merge deduplication."""
-        ...
-
-    @property
-    def group_entity_types(self) -> frozenset[str]:
-        """Entity types this pack treats as 'group-like' for tiebreak rules.
-
-        ``Resolver.resolve()`` uses these to settle an AMBIGUOUS result in
-        which exactly one of the top two candidates is a group.
-
-        Name types whose entities aggregate others, such as G7 or NATO, where a
-        query for the group name should win over an exact name match against a
-        member. An empty frozenset opts out.
-        """
         ...
 
     def candidate_ordering_key(self, entity_type: str) -> int | None:

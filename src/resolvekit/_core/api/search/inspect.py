@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.linking.exact_code import padded_cik
 from resolvekit._core.model.inspection import InspectionReport, InspectMatch
 from resolvekit._core.util.lookup_input import without_lone_surrogates
@@ -12,6 +13,7 @@ from resolvekit._core.util.normalization import NormalizationError
 
 if TYPE_CHECKING:
     from resolvekit._core.api.resolver import Resolver
+    from resolvekit._core.model import EntityRecord
 
 
 def _run_inspection(
@@ -53,6 +55,11 @@ def _run_inspection(
         frozenset(query.domains) if query.domains else None
     )
 
+    def is_searched(pack_id: str, entity: EntityRecord | None) -> bool:
+        return entity is None or has_type(
+            entity.entity_type, context._types_in(pack_id)
+        )
+
     code_matches: list[InspectMatch] = []
     seen_code_ids: set[str] = set()
     for system in sorted(runner.available_code_systems):
@@ -74,6 +81,8 @@ def _run_inspection(
                 continue
             seen_code_ids.add(eid)
             entity = runner.get_entity(eid)
+            if not is_searched(store_pack_id, entity):
+                continue
             code_matches.append(
                 InspectMatch(
                     entity_id=eid,
@@ -94,6 +103,8 @@ def _run_inspection(
             continue
         seen_name_ids.add(eid)
         entity = runner.get_entity(eid)
+        if not is_searched(store_pack_id, entity):
+            continue
         name_matches.append(
             InspectMatch(
                 entity_id=eid,
