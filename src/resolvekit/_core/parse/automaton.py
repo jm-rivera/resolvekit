@@ -298,11 +298,12 @@ class PackAutomaton:
                 value_norm = stored_norm
                 # Older packs keep the punctuation that the profile strips from text.
                 if strips_punctuation:
-                    straight = straighten_punctuation(value_norm)
-                    if PUNCTUATION.search(straight):
+                    if PUNCTUATION.search(value_norm):
+                        straight = straighten_punctuation(value_norm)
                         key = normalize_aligned(straight, self._profile)[0]
                         # Without its sign, "ASAP+" would match an ordinary word.
-                        if " " in key:
+                        # A name with only a curly apostrophe or dash is left as it is.
+                        if " " in key and PUNCTUATION.search(straight):
                             value_norm = key
                     if "&" in value:
                         ampersands[value_norm] = ampersands.get(value_norm, 0) + 1
