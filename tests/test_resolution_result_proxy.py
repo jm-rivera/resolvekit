@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import pickle
+from datetime import date
 from unittest.mock import patch
 
 import pytest
@@ -197,6 +198,19 @@ def test_result_to_dict_contains_status() -> None:
 def test_result_to_dict_contains_entity_id() -> None:
     result = _resolved_result()
     assert result.to_dict()["entity_id"] == "country/USA"
+
+
+def test_result_to_dict_writes_dates_as_text() -> None:
+    entity = EntityRecord(
+        entity_id="country/SSD",
+        entity_type="geo.country",
+        canonical_name="South Sudan",
+        canonical_name_norm="south sudan",
+        valid_from=date(2011, 7, 9),
+    )
+    result = _resolved_result().model_copy(update={"entity": entity})
+    written = json.loads(json.dumps(result.to_dict()))
+    assert written["entity"]["valid_from"] == "2011-07-09"
 
 
 def test_result_to_json_round_trip() -> None:

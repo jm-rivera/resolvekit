@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from resolvekit._core.entity_types import check_entity_types
 from resolvekit._core.util.dates import coerce_as_of
+from resolvekit._core.util.lookup_input import without_lone_surrogates
 
 AttributeValue = str | int | float | bool
 
@@ -159,6 +160,11 @@ class ResolutionContext(BaseModel):
     def _check_entity_types(cls, value: frozenset[str] | None) -> frozenset[str] | None:
         # An empty set is no filter, as an empty parent_ids is.
         return value and check_entity_types(value, argument="entity_types")
+
+    @field_validator("parent_ids")
+    @classmethod
+    def _make_parents_encodable(cls, value: list[str] | None) -> list[str] | None:
+        return value and [without_lone_surrogates(parent) for parent in value]
 
     @field_validator("attributes", mode="before")
     @classmethod

@@ -1028,7 +1028,7 @@ class CapabilityStep:
             overruled = frozenset() if answer.overrides else answers.overruled
             domains = answer.domains - overruled
             found = self._find(
-                answer.named,
+                answer,
                 wide & domains,
                 filters,
                 prefer=prefer_owner,
@@ -1057,7 +1057,7 @@ class CapabilityStep:
                 # An entity that the row's filters exclude is still known.
                 anywhere = partial(
                     self._find,
-                    answer.named,
+                    answer,
                     context=ResolutionContext(),
                     prefer=prefer,
                     deadline=deadline,
@@ -1148,7 +1148,7 @@ class CapabilityStep:
 
     def _find(
         self,
-        named: Match | Candidate,
+        answer: Answer,
         packs: frozenset[str],
         context: ResolutionContext,
         *,
@@ -1157,9 +1157,16 @@ class CapabilityStep:
     ) -> list[tuple[str, str]]:
         """Look one entity up in *packs*, by the built-in exact rules."""
         check_deadline(deadline)
+        named = answer.named
         if named.code is not None:
             system, value = named.code
-            self._code_lookup.validate_system(system)
+            try:
+                self._code_lookup.validate_system(system)
+            except UnknownCodeSystemError as error:
+                error.add_note(
+                    f"Capability {answer.capability!r} answered with code={named.code!r}"
+                )
+                raise
             found, _ = self._code_lookup._matches(
                 system, value, context, domains=packs, deadline=deadline
             )

@@ -22,7 +22,7 @@ from decimal import Decimal
 from functools import cached_property
 from numbers import Integral, Real
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, TextIO, cast
 
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
@@ -303,6 +303,48 @@ def _check_row_lengths(rows: list[dict[Any, Any]], header: Sequence[str]) -> Non
         raise RecordsError(problems)
 
 
+def _read_csv(
+    path: Path, *, encoding: str
+) -> tuple[list[dict[Any, Any]], Sequence[str]]:
+    """Return the rows and the header of a CSV file.
+
+    Raises:
+        ValueError: If a quotation mark is out of place, or two columns have a name.
+            One that is never closed would make the rest of the file one value.
+    """
+    with path.open(newline="", encoding=encoding) as fh:
+        reader = csv.DictReader(fh, strict=True)
+        try:
+            header = reader.fieldnames or ()
+            rows: list[dict[Any, Any]] = list(reader)
+        except csv.Error as exc:
+            fh.seek(0)
+            line = _unreadable_line(fh)
+            raise ValueError(
+                f"{path.name}: the record that starts on line {line} cannot be read "
+                f"({exc}). Check its quotation marks; one inside a value is written twice"
+            ) from exc
+    # Excel pads the header with blank names.
+    repeated = sorted(
+        {name for name in header if name.strip() and header.count(name) > 1}
+    )
+    if repeated:
+        names = ", ".join(map(repr, repeated))
+        raise ValueError(f"{path.name}: duplicate column names: {names}")
+    return rows, header
+
+
+def _unreadable_line(file: TextIO) -> int:
+    """Return the line on which the first record that is not valid CSV starts."""
+    # DictReader passes over empty lines without saying so.
+    reader = csv.reader(file, strict=True)
+    line = 1
+    with contextlib.suppress(csv.Error):
+        for _ in reader:
+            line = reader.line_num + 1
+    return line
+
+
 def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
     """Read a CSV, JSON, or JSONL file into a list of row dicts."""
     suffix = path.suffix.lower()
@@ -310,12 +352,9 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     encoding = "utf-8-sig"
 
     if suffix == ".csv":
-        with path.open(newline="", encoding=encoding) as fh:
-            reader = csv.DictReader(fh)
-            header = reader.fieldnames or ()
-            if strict_columns and len(header) != len(set(header)):
-                raise ValueError("CSV file contains duplicate column names")
-            rows = list(reader)
+        rows, header = _read_csv(path, encoding=encoding)
+        if strict_columns and len(header) != len(set(header)):
+            raise ValueError("CSV file contains duplicate column names")
         _check_row_lengths(rows, header)
         return rows
 
@@ -733,8 +772,8 @@ class RecordSchema:
 
         seed: str | None = None
         val = get(self._seed_column)
-        if type(val) is str and val.strip():
-            seed = val
+        if type(val) is str and (text := val.strip()):
+            seed = text
         elif not is_missing_record_value(val):
             seed = _stored(
                 _cell_text,
@@ -742,6 +781,7 @@ class RecordSchema:
                 val,
                 faults if self.ids_required else unused,
             )
+            seed = seed and seed.strip()
 
         # The first non-empty name column wins.
         canonical_name: str | None = None

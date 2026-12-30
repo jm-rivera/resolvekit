@@ -116,6 +116,31 @@ def test_a_csv_row_with_more_cells_than_the_header_is_reported(
 
 
 @pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        pytest.param(
+            'label,city\nAster,Bonn\n"Birch,Lyon\nCedar,Kyiv\n',
+            "line 3",
+            id="open quote",
+        ),
+        pytest.param(
+            'label,city\nAster,Bonn\n\n"Birch" Ltd,Lyon\n',
+            "line 4",
+            id="quote inside a value",
+        ),
+        pytest.param("label,label\nAster,Birch\n", "label", id="repeated column"),
+    ],
+)
+def test_a_csv_file_that_can_be_misread_is_refused(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    path = tmp_path / "firms.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=rf"firms\.csv.*{said}"):
+        Resolver.from_records(path, name="label", cache=False)
+
+
+@pytest.mark.parametrize(
     "data",
     [[{"label": "Aster"}, None, "Birch"], {"a": {"label": "Aster"}, "b": None, "c": 5}],
 )

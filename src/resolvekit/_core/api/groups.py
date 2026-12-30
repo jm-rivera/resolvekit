@@ -45,6 +45,7 @@ from resolvekit._core.errors import (
 from resolvekit._core.linking.containment import COUNTRY_TYPE
 from resolvekit._core.model import CandidateSummary, EntityRecord, ResolutionStatus
 from resolvekit._core.model.min_tier import winning_match
+from resolvekit._core.util.lookup_input import without_lone_surrogates
 from resolvekit._core.util.row_notes import listed
 from resolvekit._lazy import lazy_exports
 
@@ -164,6 +165,7 @@ class GroupFinder:
 
     def group(self, name: str, *, source: str | None, as_of: date | None) -> Group:
         """Return one group. See ``Resolver.group``."""
+        name = without_lone_surrogates(name)
         definition = self._index.get(self._known_name(name), source=source)
         if as_of is not None and definition.list.fixed:
             warn_caller(
