@@ -253,6 +253,8 @@ class PackAutomaton:
         self._pack_id = pack_id
         # Head of the names → their lengths, as a bit set.
         self._lengths: dict[str, int] = {}
+        # Name → its number of rows with an "&", for a profile that strips it.
+        self._ampersands: dict[str, int] = {}
         # Same normalization, but capitals still differ.
         self._cased_profile = profile.model_copy(update={"casefold": False})
         self._build(store, small_prefixes)
@@ -283,6 +285,7 @@ class PackAutomaton:
             shared: dict[int, int] = {}
             last_id: str | None = None
             strips_punctuation = self._profile.strip_punctuation
+            ampersands = self._ampersands
             for stored_norm, entity_id, name_kind, value in cast(
                 Iterator[tuple[str, str, str, str]],
                 store.iter_names(
@@ -294,13 +297,15 @@ class PackAutomaton:
                     continue
                 value_norm = stored_norm
                 # Older packs keep the punctuation that the profile strips from text.
-                if strips_punctuation and PUNCTUATION.search(value_norm):
-                    key = normalize_aligned(
-                        straighten_punctuation(value_norm), self._profile
-                    )[0]
-                    # Without its sign, "ASAP+" would match an ordinary word.
-                    if " " in key:
-                        value_norm = key
+                if strips_punctuation:
+                    straight = straighten_punctuation(value_norm)
+                    if PUNCTUATION.search(straight):
+                        key = normalize_aligned(straight, self._profile)[0]
+                        # Without its sign, "ASAP+" would match an ordinary word.
+                        if " " in key:
+                            value_norm = key
+                    if "&" in value:
+                        ampersands[value_norm] = ampersands.get(value_norm, 0) + 1
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
                 # Stores list the names of an entity together, so this drops most
@@ -458,6 +463,14 @@ class PackAutomaton:
                 owner_rows = [
                     row for stored in stored_names for row in self._names.find(stored)
                 ]
+            if (
+                self._ampersands
+                and "&" not in surface
+                and len(owner_rows)
+                == sum(self._ampersands.get(n, 0) for n in stored_names or (name,))
+            ):
+                # An "&" is a word: "Johnson, Johnson" is not "Johnson & Johnson".
+                continue
             spellings = self._spellings.get(name)
             hits.append(
                 _RawHit(

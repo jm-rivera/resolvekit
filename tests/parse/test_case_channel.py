@@ -426,11 +426,13 @@ def test_organization_names_with_punctuation_are_found(
     default_resolver: Resolver,
 ) -> None:
     result = default_resolver.parse(
-        "Tesla, Inc. and Becton, Dickinson and Company replied asap to AT&T Corp."
+        "Tesla, Inc. and Becton, Dickinson and Company replied asap to Johnson,"
+        " Johnson, and Smith of Johnson & Johnson"
     )
     assert [(e.surface, e.entity_id) for e in result] == [
         ("Tesla, Inc", "figi/BBG001SQKGD7"),
         ("Becton, Dickinson and Company", "figi/BBG001S5P374"),
+        ("Johnson & Johnson", "figi/BBG001S5SHQ9"),
     ]
 
 
