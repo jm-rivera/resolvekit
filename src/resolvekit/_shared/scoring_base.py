@@ -21,8 +21,8 @@ from resolvekit._core.model import Candidate, FeatureVector, Query, RetrievalSum
 if TYPE_CHECKING:
     from resolvekit.calibration.models import Calibrator
 
-# min_gap is between calibrated scores. It was set from a Platt calibration fit on
-# the full geo tier mix.
+# min_gap is a gap between calibrated scores. It was set from a Platt
+# calibration fit on the full geo tier mix.
 _HEURISTIC_THRESHOLDS = DecisionThresholds()
 _MODEL_THRESHOLDS = DecisionThresholds(
     score_threshold=0.70,

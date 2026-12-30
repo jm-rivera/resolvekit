@@ -342,7 +342,8 @@ class BulkResult:
             order), with ``None`` for any detached row.
 
         Note:
-            Most rows re-run the pipeline, so cost grows with batch size.
+            Rows of ordinary queries re-run the pipeline, so cost grows with
+            batch size. Code lookups made with ``from_system`` do not.
             Prefer ``result.explain()`` on individual rows when you only need
             a few diagnostics.
         """
