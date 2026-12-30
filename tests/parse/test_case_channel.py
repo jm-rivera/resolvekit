@@ -379,6 +379,7 @@ def default_resolver() -> Iterator[Resolver]:
         ),
         ("Café “PEACE” rose", [(6, 11, None)]),
         ("Talks with AU staff", [(11, 13, "groups/AU")]),
+        ("Le Ministère de l\u2019industrie", [(3, 27, None)]),
         (
             "usaid and Usaid",
             [(0, 5, "org/oecd:agency:USA:1"), (10, 15, "org/oecd:agency:USA:1")],
@@ -396,6 +397,7 @@ def default_resolver() -> Iterator[Resolver]:
         "stored-capitals",
         "offsets-after-accents",
         "code-of-another-type",
+        "shared-name-with-a-curly-apostrophe",
         "not-a-word",
         "lowercase-countries",
     ],

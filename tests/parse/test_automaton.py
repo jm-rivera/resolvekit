@@ -289,6 +289,21 @@ def test_owners_keep_their_order_and_duplicates() -> None:
     ]
 
 
+def test_a_name_stored_as_typed_keeps_its_own_owners() -> None:
+    rows = [
+        ("o'neil", "geo/straight", "canonical", "O'Neil"),
+        ("o\u2019neil", "geo/curly", "canonical", "O\u2019Neil"),
+    ]
+    automaton = PackAutomaton(
+        store=cast(EntityStore, SimpleNamespace(iter_names=lambda **_: iter(rows))),
+        profile=GEO_NORMALIZATION_PROFILE,
+        pack_id="geo",
+        small_prefixes=None,
+    )
+    for raw, owner in (("O'Neil", "geo/straight"), ("O\u2019Neil", "geo/curly")):
+        assert [hit.entity_ids for hit in automaton.find(raw)] == [[owner]]
+
+
 def test_memory_for_each_name_is_bounded() -> None:
     """A loaded name, its unaccented spelling and its entity ID take 150 bytes."""
     number = 20_000
