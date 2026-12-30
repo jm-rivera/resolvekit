@@ -334,6 +334,8 @@ def test_least_developed_countries_must_match_the_copy(packs):
         assert ("LAO", date(1971, 11, 18), date(2026, 11, 24)) in lines
         # A graduation still to come ends the line already.
         assert ("SEN", date(2000, 1, 1), date(2029, 12, 19)) in lines
+        # UNCTAD's copy has no former States.
+        assert ("YMD", date(1975, 1, 1), date(1990, 5, 22)) in lines
         assert held_on(snapshot.groups[0], TODAY).keys() == current
         assert snapshot.check_after == TODAY.replace(year=2027, month=12, day=13)
         assert (snapshot.via, snapshot.reuse) == ("UNCTAD", "open")
@@ -504,7 +506,8 @@ def _owid_regions(**members):
         **{f"X_{one.defined_by}": one.defined_by for one in our_world_in_data._LISTS},
         "WHO_AMR": "who",
     }
-    countries = {"FRA", "VCT", "OWID_KOS", "OWID_CZS", "OWID_USS", "NEW"}
+    countries = {"FRA", "VCT", "SDN", "NEW"}
+    countries |= {"OWID_KOS", "OWID_CZS", "OWID_SDN", "OWID_USS"}
     entries = [{"code": code, "name": code} for code in countries]
     entries += [
         {
@@ -521,7 +524,10 @@ def _owid_regions(**members):
 
 def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
     file = _owid_regions(
-        OWID_EUR=["FRA", "OWID_KOS", "OWID_CZS", "OWID_USS"], X_ilo_1=["X_ilo_2"]
+        OWID_EUR=["FRA", "OWID_KOS", "OWID_CZS", "OWID_USS"],
+        OWID_AFR=["OWID_SDN", "SDN"],
+        X_ilo_1=["X_ilo_2"],
+        X_maddison=["OWID_SDN"],
     )
     lists = {
         one.id: one for one in our_world_in_data.parse_regions([file], packs, TODAY)
@@ -529,6 +535,9 @@ def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
     assert set(lists) == set(our_world_in_data.LISTS)
     europe = next(g for g in lists["OWID.Continent"].groups if g.code == "OWID_EUR")
     assert _keys(europe) == ["FRA", "XKX", "CSK", "SUN"]
+    # The former Sudan is the record of Sudan, once.
+    africa = next(g for g in lists["OWID.Continent"].groups if g.code == "OWID_AFR")
+    assert _keys(africa) == _keys(lists["Maddison.Region"].groups[0]) == ["SDN"]
     ilo = lists["ILO.Region"]
     assert (ilo.publisher, ilo.via, ilo.edition) == ("ILO", "Our World in Data", None)
     assert lists["OWID.Continent"].via is None

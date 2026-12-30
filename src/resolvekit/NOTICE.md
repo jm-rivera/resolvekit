@@ -146,12 +146,23 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 - **Contributes:** a small set of UN M49 official short-form country names in
   Spanish and French (e.g. "Botswana", "Bolivia (Estado Plurinacional de)")
   that are not present in Wikidata or CLDR. These are the lines marked
-  `# UN-OCHA M49` in `builder/data/formal_names.yaml`; all other multilingual
-  aliases are sourced from Wikidata (CC0) or CLDR.
+  `# UN-OCHA M49` in `builder/data/formal_names.yaml`. The other lists in that
+  file say where their names come from: Wikidata (CC0), CLDR, or the section below.
 - **Upstream:** https://github.com/OCHA-DAP/hdx-python-country (UN M49 standard,
   https://unstats.un.org/unsd/methodology/m49/)
 - **License:** hdx-python-country library is MIT-licensed; the underlying M49
   country-name data is published by the UN Statistics Division.
+
+## Country names without a source
+
+A language model wrote about 900 country names in
+`builder/data/formal_names.yaml`. They are the formal names in Arabic, Chinese,
+French, Russian and Spanish, their abbreviations, most names of former
+countries, and labels in the style of the Penn World Table, the Maddison Project,
+the Correlates of War project, UN Comtrade, UNCTAD, V-Dem and the World Bank.
+They are the section `whole_names` and the lists marked in the comments of that
+file. Nobody has compared them with a source, and no file of those publishers was
+read for them.
 
 ## pycountry / Debian iso-codes
 

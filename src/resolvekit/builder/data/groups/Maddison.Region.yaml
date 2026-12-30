@@ -9,7 +9,7 @@ reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-28
 partition: true
-note: Only the 169 countries and former states in the database.
+note: Only the 169 countries and former states in the database. Sudan is the country before South Sudan became independent.
 groups:
 - id: groups/Maddison.Region.EA
   name: East Asia
@@ -164,6 +164,7 @@ groups:
   - {iso3: NER}
   - {iso3: NGA}
   - {iso3: RWA}
+  - {iso3: SDN}
   - {iso3: SEN}
   - {iso3: SLE}
   - {iso3: STP}

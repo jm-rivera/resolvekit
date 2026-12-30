@@ -8,6 +8,7 @@ from pathlib import Path
 
 from resolvekit.builder.models import EntityFilter
 from resolvekit.builder.sqlite import (
+    build_symspell_dictionary,
     compute_selected_ids,
     copy_subset_to_datapack,
     count_missing_relation_targets,
@@ -190,6 +191,38 @@ def test_copy_subset_keeps_all_edges_without_allowed_targets(tmp_path: Path) -> 
         ("country/USA", "region/NAM"),
         ("country/CAN", "region/NAM"),
     }
+
+
+def test_whole_names_stay_out_of_the_search_indexes(tmp_path: Path) -> None:
+    source_db = build_source_db(tmp_path)
+    names = {
+        "dominion of canada": "whole",
+        "haut-canada": "whole",
+        "kanata": "whole",
+        "nation": "alias",
+    }
+    with closing(sqlite3.connect(source_db)) as conn, conn:
+        conn.executemany(
+            "INSERT INTO names VALUES('country/CAN', ?, ?, ?, 'en', '', 0)",
+            [(kind, name, name) for name, kind in names.items()],
+        )
+    target_db = tmp_path / "pack.sqlite"
+    dictionary = tmp_path / "symspell.dict"
+
+    copy_subset_to_datapack(source_db, target_db, {"country/CAN"})
+    build_symspell_dictionary(target_db, dictionary)
+
+    with closing(sqlite3.connect(target_db)) as conn:
+        indexed = {
+            word: conn.execute(
+                "SELECT COUNT(*) FROM names_fts WHERE value_norm MATCH ?", (word,)
+            ).fetchone()[0]
+            for word in ("canada", "nation", "dominion", "kanata")
+        }
+    assert indexed == {"canada": 1, "nation": 1, "dominion": 0, "kanata": 0}
+    # A whole name of several words can still be found with one wrong letter.
+    terms = [line.split("\t")[0] for line in dictionary.read_text().splitlines()]
+    assert terms == ["canada", "dominion of canada", "haut-canada", "nation"]
 
 
 def test_copy_subset_drops_edges_to_unshipped_targets(tmp_path: Path) -> None:

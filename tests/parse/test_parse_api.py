@@ -204,6 +204,8 @@ def bundled() -> Iterator[Resolver]:
 
 
 _N_KOREA = {"N Korea": "PRK"}
+_DR_CONGO = "Democratic Republic of the Congo"
+_MALI = {"Mali": "MLI"}
 _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
 
 
@@ -227,9 +229,53 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
         ("BRASIL E CHINA", {"BRASIL": "BRA", "CHINA": "CHN"}),
         ("U.S.-N. Korea, \u2018S. Sudan\u2019", _U_S_AND_NORTH_KOREA),
         ("N.\nKorea, Japan-N Korea", {"N.\nKorea": "PRK", "Japan": "JPN", **_N_KOREA}),
-        ("Korea, Dem. Rep. or Dem. Rep. Korea", {}),
+        (
+            "Korea, Dem. Rep. or Dem. Rep. Korea",
+            {"Korea, Dem. Rep.": "PRK", "Dem. Rep. Korea": "PRK"},
+        ),
         ("Korea (Dem. Rep. of)", {}),
-        ("China, Dem. Rep. Korea", {"China": "CHN"}),
+        # The comma separates two countries.
+        (
+            "Mali, Korea, Democratic Republic of the Congo",
+            {**_MALI, "Korea": "KOR", _DR_CONGO: "COD"},
+        ),
+        (
+            "Kenya, Korea, Dem. Rep. of Congo, Mali",
+            {"Kenya": "KEN", "Korea": "KOR", "Dem. Rep. of Congo": "COD", **_MALI},
+        ),
+        # A line end after the name separates it from the next country.
+        (
+            "Congo, Dem. Rep.\r\nCongo, Rep.\r\nMali",
+            {"Congo, Dem. Rep.": "COD", "Congo, Rep.": "COG", **_MALI},
+        ),
+        (
+            "Korea, Dem. People's Rep.\nKorea, Rep.\nMali",
+            {"Korea, Dem. People's Rep.": "PRK", "Korea, Rep.": "KOR", **_MALI},
+        ),
+        (
+            "Korea, Dem. People's Rep. of\r\nKorea, Rep. of\r\nMali",
+            {"Korea, Dem. People's Rep. of": "PRK", "Korea, Rep. of": "KOR", **_MALI},
+        ),
+        ("Yemen, Dem. Rep.\nMali", _MALI),
+        (
+            "Lao People's Dem. Rep.\nMali",
+            {"Lao People's Dem. Rep.": "LAO", **_MALI},
+        ),
+        ("Colombia\nLao Dem. Rep.\nMali", {"Colombia": "COL", "Lao": "LAO", **_MALI}),
+        # The line ends inside the name.
+        (
+            "Mali, China, Dem. Rep. of the\nCongo",
+            {**_MALI, "China": "CHN", "Dem. Rep. of the\nCongo": "COD"},
+        ),
+        (
+            "China, Republic of\nColombia",
+            {"China, Republic of": "TWN", "Colombia": "COL"},
+        ),
+        (
+            "China, Republic of    Colombia",
+            {"China, Republic of": "TWN", "Colombia": "COL"},
+        ),
+        ("China, Dem. Rep. Korea", {"China": "CHN", "Dem. Rep. Korea": "PRK"}),
         ("the U. S. Korea policy", {"Korea": "KOR"}),
         ("M. Peru\nin N. Kenya", {"Peru": "PER"}),
         ("\u0131s. Kenya", {"Kenya": "KEN"}),

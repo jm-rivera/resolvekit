@@ -231,6 +231,12 @@ _LDC_GRADUATED = {
     "LAO": date(2026, 11, 24),
 }
 
+# A former State on the list, which UNCTAD's copy leaves out. It was included in 1975 and
+# became part of Yemen.
+_LDC_FORMER = MemberSnapshot(iso3="YMD").model_copy(
+    update={"valid_from": date(1975, 1, 1), "valid_until": date(1990, 5, 22)}
+)
+
 # Dates still to come, which end the lines. The General Assembly has moved some of
 # them before, so move a line to _LDC_GRADUATED once the country has graduated.
 _LDC_SCHEDULE = "A/RES/77/323, 79/230 and 81/8"
@@ -403,15 +409,16 @@ def parse_least_developed(
             id="groups/UN.LDC",
             code="199",
             name="Least developed countries",
-            members=tuple(map(line, listed)),
+            members=(*map(line, listed), _LDC_FORMER),
         ),
         *(
             GroupSnapshot(
                 id=f"groups/UN.LDC.{continent}",
                 code=code,
                 name=f"LDC {continent}",
-                members=tuple(
-                    line(area) for area in listed if area in continents[continent]
+                members=(
+                    *(line(area) for area in listed if area in continents[continent]),
+                    *([_LDC_FORMER] if continent == "Asia" else ()),
                 ),
             )
             for code, continent in _LDC_PARTS
@@ -431,8 +438,9 @@ def parse_least_developed(
             check_after=min(year_after(today), *_LDC_SCHEDULED.values()),
             note=(
                 "The members are those that UNCTAD has, without the countries that have "
-                "graduated since. Membership starts on 1 January of the year of "
-                "inclusion, or with the first list on 18 November 1971. Sikkim, on that "
+                "graduated since. South Yemen is listed until its union with Yemen. "
+                "Membership starts on 1 January of the year of inclusion, or with the "
+                "first list on 18 November 1971. Sikkim, on that "
                 f"list until 1975, is left out. The years of inclusion are in "
                 f"{_LDC_INCLUSIONS}. The days of graduation are in {_LDC_GRADUATIONS}. "
                 "Resolutions are at https://docs.un.org/. The graduations still to "

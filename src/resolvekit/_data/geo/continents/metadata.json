@@ -2,7 +2,9 @@
   "datapack_id": "geo.continents-v2026.12",
   "module_id": "geo.continents",
   "domain_pack_id": "geo",
-  "module_dependencies": [],
+  "module_dependencies": [
+    "geo.regions"
+  ],
   "entity_schema_version": "1.0",
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
@@ -10,7 +12,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-22T23:37:35.146353+00:00",
+  "build_timestamp": "2026-12-30T19:24:42.482348+00:00",
   "source_datasets": [
     "seed",
     "un_system"
@@ -20,13 +22,13 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "57c80d2c5decb9ff5c306498c275a9ba643f927ddacfa19aaef036a050e3ce47",
+    "sqlite": "043fe4a6b3d1bb0bcaac477b799187a60975f4996a7439ecbe8f435e4e4b8d17",
     "symspell": "d61c6ea1750ca00fb06efeb2a40b9b0030562ef6c02f1f23d9277c44e9f569db"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
   "data_version": "2026.12",
-  "min_resolvekit_version": null,
+  "min_resolvekit_version": "0.1.0a1",
   "pack_type": "base",
   "store_type": "sqlite",
   "store_file": "entities.sqlite",
@@ -37,10 +39,10 @@
     "entity_count": 9,
     "names_count": 71,
     "canonical_placeholder_count": 0,
-    "codes_count": 25,
-    "relations_count": 8,
+    "codes_count": 33,
+    "relations_count": 14,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 0.8888888888888888
+    "relations_density": 1.5555555555555556
   }
 }

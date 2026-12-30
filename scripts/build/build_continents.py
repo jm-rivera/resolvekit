@@ -30,6 +30,7 @@ from resolvekit.builder.sources.seed.continents import (
     CONTINENT_REUSE_EDGES,
     CONTINENTS,
     ENTITY_TYPE,
+    WORLD_EDGES,
 )
 from resolvekit.builder.sqlite import (
     build_symspell_dictionary,
@@ -120,6 +121,12 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                 ),
             )
 
+            if entry.m49_code is not None:
+                conn.execute(
+                    "INSERT INTO codes VALUES (?, 'm49', ?, ?)",
+                    (entry.entity_id, entry.m49_code, entry.m49_code),
+                )
+
             if entry.entity_id == "m49/001":
                 conn.execute(
                     "INSERT INTO codes VALUES (?, ?, ?, ?)",
@@ -165,9 +172,10 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                 )
 
         # Containment edges: Q18 (South America) to m49/419 (Latin America and the
-        # Caribbean), and Q49 (Northern America) to Q828 (Americas). m49/419 lives
-        # in geo.regions, so validation in main() allows external targets.
-        for source_id, target_id in CONTINENT_REUSE_EDGES:
+        # Caribbean), Q49 (Northern America) to Q828 (Americas), and the largest
+        # continents to m49/001 (World). m49/419 lives in geo.regions, so
+        # validation in main() allows external targets.
+        for source_id, target_id in (*CONTINENT_REUSE_EDGES, *WORLD_EDGES):
             conn.execute(
                 "INSERT OR IGNORE INTO relations"
                 "(entity_id, relation_type, target_id, valid_from, valid_until)"

@@ -546,6 +546,1899 @@ overrides:
   # Short form of two territories, so it is ambiguous
   - Virgin Islands
 
+# Names that match only as a whole: formal names, their abbreviations ("RP Chine"), former
+# names, and the labels of statistical tables. The words of these names are not indexed,
+# so "Республика Исландия" does not appear when the user of suggest() types "ис". One
+# wrong letter is allowed in a name of several words. A name of one word, such as "Birma",
+# has to be exact, because it is close to ordinary words ("firma").
+#
+# Three Portuguese names of today are here too. "Barém" and "Maiote" are close to "harém"
+# and "malote", and the third holds "São Martinho", the name of another territory.
+#
+# A language model wrote these names, except those marked "CLDR", and nobody has compared
+# them with a source.
+#
+# A former name is listed if it was that of a country in this pack. South Vietnam and the
+# United Arab Republic were other states and are left out. So is a former name that means
+# another place today: Gold Coast is a city, and Tanganyika a lake.
+# "Reino de Dinamarca" and "Royaume du Danemark" are left out, because they are names of
+# the realm, which is another record.
+# The names of Yugoslavia here stay with the state that ended on 1992-04-27. Its ordinary
+# names mean Serbia and Montenegro from that day on.
+whole_names:
+  AFG:
+    ar:
+      - جمهورية أفغانستان الإسلامية
+    es:
+      - República Islámica del Afganistán
+    fr:
+      - République islamique d'Afghanistan
+    ru:
+      - Исламская Республика Афганистан
+    zh:
+      - 阿富汗伊斯兰共和国
+  AGO:
+    ar:
+      - جمهورية أنغولا
+    es:
+      - República de Angola
+    fr:
+      - République d'Angola
+    ru:
+      - Республика Ангола
+    zh:
+      - 安哥拉共和国
+  ALB:
+    ar:
+      - جمهورية ألبانيا
+    es:
+      - República de Albania
+    fr:
+      - République d'Albanie
+    ru:
+      - Республика Албания
+    zh:
+      - 阿尔巴尼亚共和国
+  AND:
+    ar:
+      - إمارة أندورا
+    fr:
+      - Principauté d'Andorre
+    ru:
+      - Княжество Андорра
+    zh:
+      - 安道尔公国
+  ANT:
+    en:
+      - Netherlands Antilles (former)
+  ARE:
+    en:
+      - Trucial States
+      - Trucial Oman
+    ru:
+      - Объединенные Арабские Эмираты
+  ARG:
+    ar:
+      - جمهورية الأرجنتين
+    fr:
+      - République argentine
+    ru:
+      - Аргентинская Республика
+    zh:
+      - 阿根廷共和国
+  ARM:
+    ar:
+      - جمهورية أرمينيا
+    es:
+      - República de Armenia
+    fr:
+      - République d'Arménie
+    ru:
+      - Республика Армения
+    zh:
+      - 亚美尼亚共和国
+  AUT:
+    ar:
+      - جمهورية النمسا
+    es:
+      - República de Austria
+    fr:
+      - République d'Autriche
+    ru:
+      - Австрийская Республика
+    zh:
+      - 奥地利共和国
+  AZE:
+    ar:
+      - جمهورية أذربيجان
+    es:
+      - República de Azerbaiyán
+    fr:
+      - République d'Azerbaïdjan
+    ru:
+      - Азербайджанская Республика
+    zh:
+      - 阿塞拜疆共和国
+  BDI:
+    ar:
+      - جمهورية بوروندي
+    es:
+      - República de Burundi
+    ru:
+      - Республика Бурунди
+    zh:
+      - 布隆迪共和国
+  BEL:
+    ar:
+      - مملكة بلجيكا
+    es:
+      - Reino de Bélgica
+    ru:
+      - Королевство Бельгия
+    zh:
+      - 比利时王国
+  BEN:
+    ar:
+      - جمهورية بنن
+      - بنن
+    es:
+      - República de Benin
+    ru:
+      - Республика Бенин
+    zh:
+      - 贝宁共和国
+  BFA:
+    de:
+      - Obervolta
+    es:
+      - Alto Volta
+    fr:
+      - Haute-Volta
+  BGD:
+    en:
+      - East Pakistan
+    ar:
+      - جمهورية بنغلاديش الشعبية
+    es:
+      - República Popular de Bangladesh
+    fr:
+      - République populaire du Bangladesh
+    ru:
+      - Народная Республика Бангладеш
+    zh:
+      - 孟加拉人民共和国
+  BGR:
+    ar:
+      - جمهورية بلغاريا
+    es:
+      - República de Bulgaria
+    fr:
+      - République de Bulgarie
+    ru:
+      - Республика Болгария
+    zh:
+      - 保加利亚共和国
+  BHR:
+    ar:
+      - مملكة البحرين
+    es:
+      - Reino de Bahrein
+    fr:
+      - Royaume de Bahreïn
+    pt:
+      - Barém  # CLDR, pt_PT
+    ru:
+      - Королевство Бахрейн
+    zh:
+      - 巴林王国
+  BHS:
+    ar:
+      - كومنولث جزر البهاما
+      - البهاما
+    es:
+      - Commonwealth de las Bahamas
+    fr:
+      - Commonwealth des Bahamas
+    ru:
+      - Содружество Багамских Островов
+    zh:
+      - 巴哈马国
+  BLR:
+    ar:
+      - جمهورية بيلاروس
+    es:
+      - República de Belarús
+    fr:
+      - République du Bélarus
+    ru:
+      - Республика Беларусь
+    zh:
+      - 白俄罗斯共和国
+  BLZ:
+    en:
+      - British Honduras
+  BOL:
+    ar:
+      - دولة بوليفيا المتعددة القوميات
+    fr:
+      - État plurinational de Bolivie
+    ru:
+      - Многонациональное Государство Боливия
+    zh:
+      - 多民族玻利维亚国
+  BRA:
+    ar:
+      - جمهورية البرازيل الاتحادية
+    es:
+      - República Federativa del Brasil
+    fr:
+      - République fédérative du Brésil
+    ru:
+      - Федеративная Республика Бразилия
+    zh:
+      - 巴西联邦共和国
+  BTN:
+    ar:
+      - مملكة بوتان
+    es:
+      - Reino de Bhután
+    fr:
+      - Royaume du Bhoutan
+    ru:
+      - Королевство Бутан
+    zh:
+      - 不丹王国
+  BWA:
+    en:
+      - Bechuanaland
+      - Bechuanaland Protectorate
+    ar:
+      - جمهورية بوتسوانا
+    es:
+      - República de Botswana
+    fr:
+      - République du Botswana
+    ru:
+      - Республика Ботсвана
+    zh:
+      - 博茨瓦纳共和国
+  CAF:
+    en:
+      - Central African Empire
+      - Ubangi-Shari
+      - Oubangui-Chari
+    ru:
+      - Центральноафриканская Республика
+  CHE:
+    ar:
+      - الاتحاد السويسري
+    es:
+      - Confederación Suiza
+    ru:
+      - Швейцарская Конфедерация
+    zh:
+      - 瑞士联邦
+  CHL:
+    ar:
+      - جمهورية شيلي
+      - شيلي
+    fr:
+      - République du Chili
+    ru:
+      - Республика Чили
+    zh:
+      - 智利共和国
+  CHN:
+    ar:
+      - جمهورية الصين الشعبية
+    de:
+      - VR China
+    es:
+      - RP China
+    fr:
+      - RP Chine
+    it:
+      - RP Cina
+    pt:
+      - RP China
+    ru:
+      - Китайская Народная Республика
+      - КНР
+    zh:
+      - 中华人民共和国
+  CIV:
+    ar:
+      - جمهورية كوت ديفوار
+    es:
+      - República de Côte d'Ivoire
+    ru:
+      - Берег Слоновой Кости
+      - Республика Кот-д'Ивуар
+    zh:
+      - 象牙海岸
+      - 科特迪瓦共和国
+  CMR:
+    ar:
+      - جمهورية الكاميرون
+    es:
+      - República del Camerún
+    ru:
+      - Республика Камерун
+    zh:
+      - 喀麦隆共和国
+  COD:
+    en:
+      - D.R. of the Congo
+      - Democratic Republic Congo
+      - Dem. Rep. Congo
+    ar:
+      - جمهورية الكونغو الديمقراطية
+    de:
+      - DR Kongo
+    es:
+      - RD del Congo
+    fr:
+      - RD Congo
+    pt:
+      - RD do Congo
+    ru:
+      - ДР Конго
+      - Заир
+      - Демократическая Республика Конго
+    zh:
+      - 刚果民主共和国
+  COG:
+    ar:
+      - جمهورية الكونغو
+    ru:
+      - Республика Конго
+    zh:
+      - 刚果共和国
+  COL:
+    ar:
+      - جمهورية كولومبيا
+    fr:
+      - République de Colombie
+    ru:
+      - Республика Колумбия
+    zh:
+      - 哥伦比亚共和国
+  COM:
+    ar:
+      - اتحاد جزر القمر
+    es:
+      - Unión de las Comoras
+    ru:
+      - Союз Коморских Островов
+    zh:
+      - 科摩罗联盟
+  CPV:
+    ar:
+      - جمهورية كابو فيردي
+      - كابو فيردي
+    es:
+      - República de Cabo Verde
+    fr:
+      - République de Cabo Verde
+    ru:
+      - Острова Зелёного Мыса
+      - Республика Кабо-Верде
+    sw:
+      - Kepuvede
+    zh:
+      - 佛得角共和国
+  CRI:
+    ar:
+      - جمهورية كوستاريكا
+    fr:
+      - République du Costa Rica
+    ru:
+      - Республика Коста-Рика
+    zh:
+      - 哥斯达黎加共和国
+  CSK:
+    en:
+      - Czech and Slovak Federal Republic
+      - Former Czechoslovakia
+      - Czechoslovakia (former)
+  CUB:
+    ar:
+      - جمهورية كوبا
+    fr:
+      - République de Cuba
+    ru:
+      - Республика Куба
+    zh:
+      - 古巴共和国
+  CYP:
+    ar:
+      - جمهورية قبرص
+    es:
+      - República de Chipre
+    fr:
+      - République de Chypre
+    ru:
+      - Республика Кипр
+    zh:
+      - 塞浦路斯共和国
+  CZE:
+    ar:
+      - الجمهورية التشيكية
+      - جمهورية التشيك
+    it:
+      - Repubblica Ceca
+    ja:
+      - チェコ共和国
+    ru:
+      - Чешская Республика
+    sw:
+      - Jamhuri ya Cheki
+    zh:
+      - 捷克共和国
+  DDR:
+    en:
+      - Fmr Dem. Rep. of Germany
+    ar:
+      - ألمانيا الشرقية
+    es:
+      - Alemania Oriental
+    fr:
+      - Allemagne de l'Est
+    it:
+      - Germania Est
+    ja:
+      - 東ドイツ
+    pt:
+      - Alemanha Oriental
+    ru:
+      - ГДР
+    sw:
+      - Ujerumani ya Mashariki
+    zh:
+      - 东德
+      - 東德
+  DEU:
+    en:
+      - German Federal Republic
+      - Fmr Fed. Rep. of Germany
+    ar:
+      - جمهورية ألمانيا الاتحادية
+    de:
+      - BR Deutschland
+    es:
+      - República Federal de Alemania
+    fr:
+      - République fédérale d'Allemagne
+    ru:
+      - Федеративная Республика Германия
+      - ФРГ
+    zh:
+      - 德意志联邦共和国
+  DJI:
+    en:
+      - French Somaliland
+      - French Territory of the Afars and the Issas
+      - French Afars and Issas
+    ar:
+      - جمهورية جيبوتي
+    es:
+      - República de Djibouti
+    ru:
+      - Республика Джибути
+    zh:
+      - 吉布提共和国
+  DMA:
+    ar:
+      - كومنولث دومينيكا
+    es:
+      - Commonwealth de Dominica
+    fr:
+      - Commonwealth de Dominique
+    ru:
+      - Содружество Доминики
+    zh:
+      - 多米尼克国
+  DNK:
+    ar:
+      - مملكة الدانمرك
+    ru:
+      - Королевство Дания
+    zh:
+      - 丹麦王国
+  DOM:
+    ar:
+      - الجمهورية الدومينيكية
+  DZA:
+    ar:
+      - الجمهورية الجزائرية الديمقراطية الشعبية
+    es:
+      - República Argelina Democrática y Popular
+    fr:
+      - République algérienne démocratique et populaire
+    ru:
+      - Алжирская Народная Демократическая Республика
+    zh:
+      - 阿尔及利亚民主人民共和国
+  ECU:
+    ar:
+      - جمهورية إكوادور
+      - إكوادور
+    fr:
+      - République de l'Équateur
+    ru:
+      - Республика Эквадор
+    zh:
+      - 厄瓜多尔共和国
+  EGY:
+    ar:
+      - جمهورية مصر العربية
+    es:
+      - República Árabe de Egipto
+    fr:
+      - République arabe d'Égypte
+    ru:
+      - Арабская Республика Египет
+    zh:
+      - 阿拉伯埃及共和国
+  ERI:
+    ar:
+      - دولة إريتريا
+    es:
+      - Estado de Eritrea
+    ru:
+      - Государство Эритрея
+    zh:
+      - 厄立特里亚国
+  ESP:
+    ar:
+      - مملكة إسبانيا
+    fr:
+      - Royaume d'Espagne
+    ru:
+      - Королевство Испания
+    zh:
+      - 西班牙王国
+  EST:
+    ar:
+      - جمهورية إستونيا
+    es:
+      - República de Estonia
+    fr:
+      - République d'Estonie
+    ru:
+      - Эстонская Республика
+    zh:
+      - 爱沙尼亚共和国
+  ETH:
+    en:
+      - Abyssinia
+    ar:
+      - جمهورية إثيوبيا الديمقراطية الاتحادية
+    es:
+      - República Democrática Federal de Etiopía
+    fr:
+      - République fédérale démocratique d'Éthiopie
+    ru:
+      - Федеративная Демократическая Республика Эфиопия
+    zh:
+      - 埃塞俄比亚联邦民主共和国
+  FIN:
+    ar:
+      - جمهورية فنلندا
+    es:
+      - República de Finlandia
+    fr:
+      - République de Finlande
+    ru:
+      - Финляндская Республика
+    zh:
+      - 芬兰共和国
+  FJI:
+    ar:
+      - جمهورية فيجي
+    es:
+      - República de Fiji
+    fr:
+      - République des Fidji
+    ru:
+      - Республика Фиджи
+    zh:
+      - 斐济共和国
+  FRA:
+    ar:
+      - الجمهورية الفرنسية
+    es:
+      - República Francesa
+    ru:
+      - Французская Республика
+    zh:
+      - 法兰西共和国
+  FSM:
+    ar:
+      - ولايات ميكرونيزيا الموحدة
+    zh:
+      - 密克罗尼西亚联邦
+  GAB:
+    ar:
+      - الجمهورية الغابونية
+    es:
+      - República Gabonesa
+    ru:
+      - Габонская Республика
+    zh:
+      - 加蓬共和国
+  GBR:
+    ar:
+      - المملكة المتحدة لبريطانيا العظمى وأيرلندا الشمالية
+    ru:
+      - Соединенное Королевство Великобритании и Северной Ирландии
+    zh:
+      - 大不列颠及北爱尔兰联合王国
+  GHA:
+    ar:
+      - جمهورية غانا
+    es:
+      - República de Ghana
+    fr:
+      - République du Ghana
+    ru:
+      - Республика Гана
+    zh:
+      - 加纳共和国
+  GIN:
+    ar:
+      - جمهورية غينيا
+    es:
+      - República de Guinea
+    ru:
+      - Гвинейская Республика
+    zh:
+      - 几内亚共和国
+  GMB:
+    ar:
+      - جمهورية غامبيا
+    es:
+      - República de Gambia
+    fr:
+      - République de Gambie
+    ru:
+      - Республика Гамбия
+    zh:
+      - 冈比亚共和国
+  GNB:
+    en:
+      - Portuguese Guinea
+    ar:
+      - جمهورية غينيا - بيساو
+    es:
+      - República de Guinea-Bissau
+    fr:
+      - République de Guinée-Bissau
+    ru:
+      - Республика Гвинея-Бисау
+    zh:
+      - 几内亚比绍共和国
+  GNQ:
+    ar:
+      - جمهورية غينيا الاستوائية
+    fr:
+      - République de Guinée équatoriale
+    ru:
+      - Республика Экваториальная Гвинея
+    zh:
+      - 赤道几内亚共和国
+  GRC:
+    ar:
+      - الجمهورية الهيلينية
+    es:
+      - República Helénica
+    fr:
+      - République hellénique
+    ru:
+      - Греческая Республика
+    zh:
+      - 希腊共和国
+  GTM:
+    ar:
+      - جمهورية غواتيمالا
+    fr:
+      - République du Guatemala
+    ru:
+      - Республика Гватемала
+    zh:
+      - 危地马拉共和国
+  GUY:
+    en:
+      - British Guiana
+    ar:
+      - جمهورية غيانا التعاونية
+    es:
+      - República Cooperativa de Guyana
+    fr:
+      - République coopérative du Guyana
+    ru:
+      - Кооперативная Республика Гайана
+    zh:
+      - 圭亚那合作共和国
+  HND:
+    ar:
+      - جمهورية هندوراس
+    fr:
+      - République du Honduras
+    ru:
+      - Республика Гондурас
+    zh:
+      - 洪都拉斯共和国
+  HRV:
+    ar:
+      - جمهورية كرواتيا
+    es:
+      - República de Croacia
+    fr:
+      - République de Croatie
+    ru:
+      - Республика Хорватия
+    zh:
+      - 克罗地亚共和国
+  HTI:
+    ar:
+      - جمهورية هايتي
+    es:
+      - República de Haití
+    fr:
+      - République d'Haïti
+    ru:
+      - Республика Гаити
+    zh:
+      - 海地共和国
+  IDN:
+    en:
+      - Netherlands Indies
+      - Netherlands East Indies
+      - Dutch East Indies
+    ar:
+      - جمهورية إندونيسيا
+    es:
+      - República de Indonesia
+    fr:
+      - République d'Indonésie
+    ru:
+      - Республика Индонезия
+    zh:
+      - 印度尼西亚共和国
+  IND:
+    ar:
+      - جمهورية الهند
+    es:
+      - República de la India
+    fr:
+      - République de l'Inde
+    ru:
+      - Республика Индия
+    zh:
+      - 印度共和国
+  IRL:
+    en:
+      - Irish Free State
+      - Eire
+  IRN:
+    ar:
+      - جمهورية إيران الإسلامية
+    es:
+      - República Islámica del Irán
+    fr:
+      - République islamique d'Iran
+    ru:
+      - Исламская Республика Иран
+    zh:
+      - 伊朗伊斯兰共和国
+  IRQ:
+    ar:
+      - جمهورية العراق
+    es:
+      - República del Iraq
+    fr:
+      - République d'Iraq
+    ru:
+      - Республика Ирак
+    zh:
+      - 伊拉克共和国
+  ISL:
+    ar:
+      - جمهورية آيسلندا
+    es:
+      - República de Islandia
+    fr:
+      - République d'Islande
+    ru:
+      - Республика Исландия
+    zh:
+      - 冰岛共和国
+  ISR:
+    ar:
+      - دولة إسرائيل
+    es:
+      - Estado de Israel
+    fr:
+      - État d'Israël
+    ru:
+      - Государство Израиль
+    zh:
+      - 以色列国
+  ITA:
+    ar:
+      - الجمهورية الإيطالية
+    fr:
+      - République italienne
+    ru:
+      - Итальянская Республика
+    zh:
+      - 意大利共和国
+  JOR:
+    en:
+      - Transjordan
+    ar:
+      - المملكة الأردنية الهاشمية
+    es:
+      - Reino Hachemita de Jordania
+    fr:
+      - Royaume hachémite de Jordanie
+    ru:
+      - Иорданское Хашимитское Королевство
+    zh:
+      - 约旦哈希姆王国
+  KAZ:
+    ar:
+      - جمهورية كازاخستان
+    es:
+      - República de Kazajstán
+    fr:
+      - République du Kazakhstan
+    ru:
+      - Республика Казахстан
+    zh:
+      - 哈萨克斯坦共和国
+  KEN:
+    ar:
+      - جمهورية كينيا
+    es:
+      - República de Kenya
+    fr:
+      - République du Kenya
+    ru:
+      - Республика Кения
+    zh:
+      - 肯尼亚共和国
+  KGZ:
+    en:
+      - Kirghizia
+      - Kirgizia
+    ar:
+      - جمهورية قيرغيزستان
+    es:
+      - República Kirguisa
+    fr:
+      - République kirghize
+    ru:
+      - Кыргызская Республика
+    zh:
+      - 吉尔吉斯共和国
+  KHM:
+    en:
+      - People's Republic of Kampuchea
+    ar:
+      - مملكة كمبوديا
+    ru:
+      - Королевство Камбоджа
+    zh:
+      - 柬埔寨王国
+  KIR:
+    ar:
+      - جمهورية كيريباس
+      - كيريباس
+    es:
+      - República de Kiribati
+    fr:
+      - République de Kiribati
+    ru:
+      - Республика Кирибати
+    zh:
+      - 基里巴斯共和国
+  KOR:
+    ar:
+      - جمهورية كوريا
+    zh:
+      - 大韩民国
+  KWT:
+    ar:
+      - دولة الكويت
+    es:
+      - Estado de Kuwait
+    fr:
+      - État du Koweït
+    ru:
+      - Государство Кувейт
+    zh:
+      - 科威特国
+  LAO:
+    en:
+      - Lao People's DR
+    ar:
+      - جمهورية لاو الديمقراطية الشعبية
+    ru:
+      - Лаосская Народно-Демократическая Республика
+    zh:
+      - 老挝人民民主共和国
+  LBN:
+    ar:
+      - الجمهورية اللبنانية
+    es:
+      - República Libanesa
+    fr:
+      - République libanaise
+    ru:
+      - Ливанская Республика
+    zh:
+      - 黎巴嫩共和国
+  LBR:
+    ar:
+      - جمهورية ليبريا
+      - ليبريا
+    es:
+      - República de Liberia
+    fr:
+      - République du Libéria
+    ru:
+      - Республика Либерия
+    zh:
+      - 利比里亚共和国
+  LBY:
+    ar:
+      - دولة ليبيا
+    es:
+      - Estado de Libia
+    fr:
+      - État de Libye
+    ru:
+      - Государство Ливия
+    zh:
+      - 利比亚国
+  LIE:
+    ar:
+      - إمارة ليختنشتاين
+    es:
+      - Principado de Liechtenstein
+    fr:
+      - Principauté de Liechtenstein
+    ru:
+      - Княжество Лихтенштейн
+    zh:
+      - 列支敦士登公国
+  LKA:
+    ar:
+      - جمهورية سري لانكا الاشتراكية الديمقراطية
+    es:
+      - República Socialista Democrática de Sri Lanka
+    ru:
+      - Цейлон
+      - Демократическая Социалистическая Республика Шри-Ланка
+    zh:
+      - 斯里兰卡民主社会主义共和国
+  LSO:
+    en:
+      - Basutoland
+    ar:
+      - مملكة ليسوتو
+    es:
+      - Reino de Lesotho
+    fr:
+      - Royaume du Lesotho
+    ru:
+      - Королевство Лесото
+    zh:
+      - 莱索托王国
+  LTU:
+    ar:
+      - جمهورية ليتوانيا
+    es:
+      - República de Lituania
+    fr:
+      - République de Lituanie
+    ru:
+      - Литовская Республика
+    zh:
+      - 立陶宛共和国
+  LUX:
+    ar:
+      - دوقية لكسمبرغ الكبرى
+      - لكسمبرغ
+    es:
+      - Gran Ducado de Luxemburgo
+    ru:
+      - Великое Герцогство Люксембург
+    zh:
+      - 卢森堡大公国
+  LVA:
+    ar:
+      - جمهورية لاتفيا
+    es:
+      - República de Letonia
+    fr:
+      - République de Lettonie
+    ru:
+      - Латвийская Республика
+    zh:
+      - 拉脱维亚共和国
+  MAR:
+    ar:
+      - المملكة المغربية
+    ru:
+      - Королевство Марокко
+    zh:
+      - 摩洛哥王国
+  MCO:
+    ar:
+      - إمارة موناكو
+    ru:
+      - Княжество Монако
+    zh:
+      - 摩纳哥公国
+  MDA:
+    ar:
+      - جمهورية مولدوفا
+    ru:
+      - Республика Молдова
+    zh:
+      - 摩尔多瓦共和国
+  MDG:
+    en:
+      - Malagasy Republic
+    ar:
+      - جمهورية مدغشقر
+    es:
+      - República de Madagascar
+    ru:
+      - Республика Мадагаскар
+    zh:
+      - 马达加斯加共和国
+  MDV:
+    ar:
+      - جمهورية ملديف
+      - ملديف
+    es:
+      - República de Maldivas
+    fr:
+      - République des Maldives
+    ru:
+      - Мальдивская Республика
+    zh:
+      - 马尔代夫共和国
+  MEX:
+    ar:
+      - الولايات المتحدة المكسيكية
+    fr:
+      - États-Unis du Mexique
+    ru:
+      - Мексиканские Соединенные Штаты
+    zh:
+      - 墨西哥合众国
+  MHL:
+    ar:
+      - جمهورية جزر مارشال
+    es:
+      - República de las Islas Marshall
+    fr:
+      - République des Îles Marshall
+    ru:
+      - Республика Маршалловы Острова
+    zh:
+      - 马绍尔群岛共和国
+  MKD:
+    ar:
+      - جمهورية مقدونيا الشمالية
+    fr:
+      - République de Macédoine du Nord
+    ru:
+      - Республика Северная Македония
+    zh:
+      - 北马其顿共和国
+  MLI:
+    ar:
+      - جمهورية مالي
+    es:
+      - República de Malí
+    ru:
+      - Республика Мали
+    zh:
+      - 马里共和国
+  MLT:
+    ar:
+      - جمهورية مالطة
+      - مالطة
+    es:
+      - República de Malta
+    fr:
+      - République de Malte
+    ru:
+      - Республика Мальта
+    zh:
+      - 马耳他共和国
+  MMR:
+    en:
+      - Burma/Myanmar
+    ar:
+      - بورما
+      - جمهورية اتحاد ميانمار
+    de:
+      - Birma
+    es:
+      - República de la Unión de Myanmar
+    fr:
+      - République de l'Union du Myanmar
+    ja:
+      - ビルマ
+    ru:
+      - Бирма
+      - Республика Союз Мьянма
+    zh:
+      - 缅甸联邦共和国
+  MOZ:
+    ar:
+      - جمهورية موزامبيق
+      - موزامبيق
+    es:
+      - República de Mozambique
+    fr:
+      - République du Mozambique
+    ru:
+      - Республика Мозамбик
+    zh:
+      - 莫桑比克共和国
+  MRT:
+    ar:
+      - الجمهورية الإسلامية الموريتانية
+    es:
+      - República Islámica de Mauritania
+    fr:
+      - République islamique de Mauritanie
+    ru:
+      - Исламская Республика Мавритания
+    zh:
+      - 毛里塔尼亚伊斯兰共和国
+  MUS:
+    ar:
+      - جمهورية موريشيوس
+    ru:
+      - Республика Маврикий
+    zh:
+      - 毛里求斯共和国
+  MWI:
+    en:
+      - Nyasaland
+    ar:
+      - جمهورية ملاوي
+    es:
+      - República de Malawi
+    fr:
+      - République du Malawi
+    ru:
+      - Республика Малави
+    zh:
+      - 马拉维共和国
+  MYT:
+    pt:
+      - Maiote  # CLDR, pt_PT
+  NAM:
+    en:
+      - South West Africa
+      - South-West Africa
+    ar:
+      - جمهورية ناميبيا
+    es:
+      - República de Namibia
+    fr:
+      - République de Namibie
+    ru:
+      - Республика Намибия
+    zh:
+      - 纳米比亚共和国
+  NER:
+    ar:
+      - جمهورية النيجر
+    es:
+      - República del Níger
+    ru:
+      - Республика Нигер
+    zh:
+      - 尼日尔共和国
+  NGA:
+    ar:
+      - جمهورية نيجيريا الاتحادية
+    es:
+      - República Federal de Nigeria
+    fr:
+      - République fédérale du Nigéria
+    ru:
+      - Федеративная Республика Нигерия
+    zh:
+      - 尼日利亚联邦共和国
+  NIC:
+    ar:
+      - جمهورية نيكاراغوا
+    fr:
+      - République du Nicaragua
+    ru:
+      - Республика Никарагуа
+    zh:
+      - 尼加拉瓜共和国
+  NLD:
+    ar:
+      - مملكة هولندا
+    es:
+      - Reino de los Países Bajos
+    fr:
+      - Royaume des Pays-Bas
+    ru:
+      - Королевство Нидерландов
+      - Голландия
+    zh:
+      - 荷兰王国
+  NOR:
+    ar:
+      - مملكة النرويج
+    es:
+      - Reino de Noruega
+    fr:
+      - Royaume de Norvège
+    ru:
+      - Королевство Норвегия
+    zh:
+      - 挪威王国
+  NPL:
+    ar:
+      - جمهورية نيبال الديمقراطية الاتحادية
+    es:
+      - República Democrática Federal de Nepal
+    fr:
+      - République fédérale démocratique du Népal
+    ru:
+      - Федеративная Демократическая Республика Непал
+    zh:
+      - 尼泊尔联邦民主共和国
+  NRU:
+    ar:
+      - جمهورية ناورو
+    es:
+      - República de Nauru
+    fr:
+      - République de Nauru
+    ru:
+      - Республика Науру
+    zh:
+      - 瑙鲁共和国
+  OMN:
+    en:
+      - Muscat and Oman
+    ar:
+      - سلطنة عمان
+    es:
+      - Sultanía de Omán
+    fr:
+      - Sultanat d'Oman
+    ru:
+      - Султанат Оман
+    zh:
+      - 阿曼苏丹国
+  PAK:
+    ar:
+      - جمهورية باكستان الإسلامية
+    es:
+      - República Islámica del Pakistán
+    fr:
+      - République islamique du Pakistan
+    ru:
+      - Исламская Республика Пакистан
+    zh:
+      - 巴基斯坦伊斯兰共和国
+  PAN:
+    ar:
+      - جمهورية بنما
+    fr:
+      - République du Panama
+    ru:
+      - Республика Панама
+    zh:
+      - 巴拿马共和国
+  PER:
+    ar:
+      - جمهورية بيرو
+    fr:
+      - République du Pérou
+    ru:
+      - Республика Перу
+    zh:
+      - 秘鲁共和国
+  PHL:
+    ar:
+      - جمهورية الفلبين
+    es:
+      - República de Filipinas
+    fr:
+      - République des Philippines
+    ru:
+      - Республика Филиппины
+    zh:
+      - 菲律宾共和国
+  PLW:
+    ar:
+      - جمهورية بالاو
+    es:
+      - República de Palau
+    fr:
+      - République des Palaos
+    ru:
+      - Республика Палау
+    zh:
+      - 帕劳共和国
+  PNG:
+    ar:
+      - دولة بابوا غينيا الجديدة المستقلة
+    fr:
+      - État indépendant de Papouasie-Nouvelle-Guinée
+    ru:
+      - Независимое Государство Папуа-Новая Гвинея
+    zh:
+      - 巴布亚新几内亚独立国
+  POL:
+    ar:
+      - جمهورية بولندا
+    es:
+      - República de Polonia
+    fr:
+      - République de Pologne
+    ru:
+      - Республика Польша
+    zh:
+      - 波兰共和国
+  PRK:
+    en:
+      - D.P.R. of Korea
+      - Democratic Republic of Korea
+      - Democratic Republic Korea
+      - Korea, Democratic Republic
+      - Dem. Rep. Korea
+      - Korea, Dem. Rep.
+    ar:
+      - جمهورية كوريا الشعبية الديمقراطية
+    de:
+      - DVR Korea
+    ru:
+      - Корейская Народно-Демократическая Республика
+    zh:
+      - 朝鲜民主主义人民共和国
+  PRT:
+    ar:
+      - الجمهورية البرتغالية
+    es:
+      - República Portuguesa
+    fr:
+      - République portugaise
+    ru:
+      - Португальская Республика
+    zh:
+      - 葡萄牙共和国
+  PRY:
+    ar:
+      - جمهورية باراغواي
+    fr:
+      - République du Paraguay
+    ru:
+      - Республика Парагвай
+    zh:
+      - 巴拉圭共和国
+  PSE:
+    ar:
+      - دولة فلسطين
+    ru:
+      - Государство Палестина
+    zh:
+      - 巴勒斯坦国
+  QAT:
+    ar:
+      - دولة قطر
+    es:
+      - Estado de Qatar
+    fr:
+      - État du Qatar
+    ru:
+      - Государство Катар
+    zh:
+      - 卡塔尔国
+  RUS:
+    ar:
+      - الاتحاد الروسي
+    ru:
+      - Российская Федерация
+    zh:
+      - 俄罗斯联邦
+  RWA:
+    ar:
+      - جمهورية رواندا
+    es:
+      - República de Rwanda
+    ru:
+      - Республика Руанда
+    zh:
+      - 卢旺达共和国
+  SAU:
+    es:
+      - Reino de la Arabia Saudita
+    fr:
+      - Royaume d'Arabie saoudite
+    ru:
+      - Королевство Саудовская Аравия
+    zh:
+      - 沙特阿拉伯王国
+  SCG:
+    en:
+      - Serbia and Montenegro (former)
+  SDN:
+    en:
+      - Former Sudan
+      - Sudan (Former)
+      - Fmr Sudan
+    ar:
+      - جمهورية السودان
+    es:
+      - República del Sudán
+    fr:
+      - République du Soudan
+    ru:
+      - Республика Судан
+    zh:
+      - 苏丹共和国
+  SEN:
+    ar:
+      - جمهورية السنغال
+    es:
+      - República del Senegal
+    ru:
+      - Республика Сенегал
+    zh:
+      - 塞内加尔共和国
+  SGP:
+    ar:
+      - جمهورية سنغافورة
+    es:
+      - República de Singapur
+    fr:
+      - République de Singapour
+    ru:
+      - Республика Сингапур
+    zh:
+      - 新加坡共和国
+  SLE:
+    ar:
+      - جمهورية سيراليون
+    es:
+      - República de Sierra Leona
+    fr:
+      - République de Sierra Leone
+    ru:
+      - Республика Сьерра-Леоне
+    zh:
+      - 塞拉利昂共和国
+  SLV:
+    ar:
+      - جمهورية السلفادور
+    fr:
+      - République d'El Salvador
+    ru:
+      - Республика Эль-Сальвадор
+    zh:
+      - 萨尔瓦多共和国
+  SMR:
+    ar:
+      - جمهورية سان مارينو
+    es:
+      - República de San Marino
+    fr:
+      - République de Saint-Marin
+    ru:
+      - Республика Сан-Марино
+    zh:
+      - 圣马力诺共和国
+  SOM:
+    ar:
+      - جمهورية الصومال الاتحادية
+    es:
+      - República Federal de Somalia
+    fr:
+      - République fédérale de Somalie
+    ru:
+      - Федеративная Республика Сомали
+    zh:
+      - 索马里联邦共和国
+  SRB:
+    ar:
+      - جمهورية صربيا
+    es:
+      - República de Serbia
+    fr:
+      - République de Serbie
+    ru:
+      - Республика Сербия
+    zh:
+      - 塞尔维亚共和国
+  SSD:
+    ar:
+      - جمهورية جنوب السودان
+    fr:
+      - République du Soudan du Sud
+    ru:
+      - Республика Южный Судан
+    zh:
+      - 南苏丹共和国
+  STP:
+    ar:
+      - جمهورية سان تومي وبرينسيبي الديمقراطية
+    fr:
+      - République démocratique de Sao Tomé-et-Principe
+    ru:
+      - Демократическая Республика Сан-Томе и Принсипи
+    zh:
+      - 圣多美和普林西比民主共和国
+  SUN:
+    en:
+      - Former USSR
+      - Former Soviet Union
+      - USSR (former)
+      - Fmr USSR
+  SUR:
+    ar:
+      - جمهورية سورينام
+    es:
+      - República de Suriname
+    fr:
+      - République du Suriname
+    ru:
+      - Республика Суринам
+    zh:
+      - 苏里南共和国
+  SVK:
+    ar:
+      - الجمهورية السلوفاكية
+    ru:
+      - Словацкая Республика
+    zh:
+      - 斯洛伐克共和国
+  SVN:
+    ar:
+      - جمهورية سلوفينيا
+    es:
+      - República de Eslovenia
+    fr:
+      - République de Slovénie
+    ru:
+      - Республика Словения
+    zh:
+      - 斯洛文尼亚共和国
+  SWE:
+    ar:
+      - مملكة السويد
+    es:
+      - Reino de Suecia
+    fr:
+      - Royaume de Suède
+    ru:
+      - Королевство Швеция
+    zh:
+      - 瑞典王国
+  SWZ:
+    ar:
+      - سوازيلاند
+      - مملكة إسواتيني
+    es:
+      - Reino de Eswatini
+    fr:
+      - Royaume d'Eswatini
+    ja:
+      - スワジランド
+    ru:
+      - Свазиленд
+      - Королевство Эсватини
+    sw:
+      - Uswazi
+    zh:
+      - 斯威士兰王国
+  SXM:
+    pt:
+      - São Martinho (Sint Maarten)  # CLDR, pt_PT
+  SYC:
+    ar:
+      - جمهورية سيشيل
+      - سيشيل
+    es:
+      - República de Seychelles
+    fr:
+      - République des Seychelles
+    ru:
+      - Республика Сейшельские Острова
+    zh:
+      - 塞舌尔共和国
+  SYR:
+    ar:
+      - الجمهورية العربية السورية
+    ru:
+      - Сирийская Арабская Республика
+    zh:
+      - 阿拉伯叙利亚共和国
+  TCD:
+    ar:
+      - جمهورية تشاد
+    es:
+      - República del Chad
+    ru:
+      - Республика Чад
+    zh:
+      - 乍得共和国
+  TGO:
+    ar:
+      - جمهورية توغو
+    es:
+      - República Togolesa
+    ru:
+      - Тоголезская Республика
+    zh:
+      - 多哥共和国
+  THA:
+    ar:
+      - مملكة تايلند
+      - تايلند
+    es:
+      - Reino de Tailandia
+    fr:
+      - Royaume de Thaïlande
+    ru:
+      - Королевство Таиланд
+    zh:
+      - 泰王国
+  TJK:
+    ar:
+      - جمهورية طاجيكستان
+    es:
+      - República de Tayikistán
+    fr:
+      - République du Tadjikistan
+    ru:
+      - Республика Таджикистан
+    zh:
+      - 塔吉克斯坦共和国
+  TLS:
+    en:
+      - Portuguese Timor
+    ar:
+      - تيمور الشرقية
+      - جمهورية تيمور - ليشتي الديمقراطية
+    es:
+      - República Democrática de Timor-Leste
+    fr:
+      - République démocratique du Timor-Leste
+    ru:
+      - Демократическая Республика Тимор-Лешти
+    sw:
+      - Timor ya Mashariki
+    zh:
+      - 东帝汶民主共和国
+  TON:
+    ar:
+      - مملكة تونغا
+    es:
+      - Reino de Tonga
+    fr:
+      - Royaume des Tonga
+    ru:
+      - Королевство Тонга
+    zh:
+      - 汤加王国
+  TTO:
+    ar:
+      - جمهورية ترينيداد وتوباغو
+    es:
+      - República de Trinidad y Tabago
+    fr:
+      - République de Trinité-et-Tobago
+    ru:
+      - Республика Тринидад и Тобаго
+    zh:
+      - 特立尼达和多巴哥共和国
+  TUN:
+    ar:
+      - الجمهورية التونسية
+    es:
+      - República de Túnez
+    fr:
+      - République tunisienne
+    ru:
+      - Тунисская Республика
+    zh:
+      - 突尼斯共和国
+  TUR:
+    ar:
+      - جمهورية تركيا
+    es:
+      - República de Türkiye
+    fr:
+      - République de Türkiye
+    ru:
+      - Турецкая Республика
+    zh:
+      - 土耳其共和国
+  TZA:
+    en:
+      - 'U.R. of Tanzania: Mainland'
+      - Fmr Tanganyika
+    ar:
+      - جمهورية تنزانيا المتحدة
+    ru:
+      - Объединенная Республика Танзания
+    zh:
+      - 坦桑尼亚联合共和国
+  UGA:
+    ar:
+      - جمهورية أوغندا
+    es:
+      - República de Uganda
+    fr:
+      - République de l'Ouganda
+    ru:
+      - Республика Уганда
+    zh:
+      - 乌干达共和国
+  URY:
+    ar:
+      - جمهورية أوروغواي الشرقية
+      - أوروغواي
+    fr:
+      - République orientale de l'Uruguay
+    ru:
+      - Восточная Республика Уругвай
+    zh:
+      - 乌拉圭东岸共和国
+  USA:
+    ar:
+      - الولايات المتحدة الأمريكية
+    es:
+      - EEUU
+    ru:
+      - Соединенные Штаты Америки
+    zh:
+      - 美利坚合众国
+  UZB:
+    ar:
+      - جمهورية أوزبكستان
+    es:
+      - República de Uzbekistán
+    fr:
+      - République d'Ouzbékistan
+    ru:
+      - Республика Узбекистан
+    zh:
+      - 乌兹别克斯坦共和国
+  VEN:
+    ar:
+      - جمهورية فنزويلا البوليفارية
+    fr:
+      - République bolivarienne du Venezuela
+    ru:
+      - Боливарианская Республика Венесуэла
+    zh:
+      - 委内瑞拉玻利瓦尔共和国
+  VNM:
+    ar:
+      - جمهورية فييت نام الاشتراكية
+      - فييت نام
+    es:
+      - República Socialista de Viet Nam
+    fr:
+      - République socialiste du Viet Nam
+    ru:
+      - Социалистическая Республика Вьетнам
+    zh:
+      - 越南社会主义共和国
+  VUT:
+    en:
+      - New Hebrides
+    ar:
+      - جمهورية فانواتو
+    es:
+      - República de Vanuatu
+    fr:
+      - Nouvelles-Hébrides
+    ru:
+      - Республика Вануату
+    zh:
+      - 瓦努阿图共和国
+  WSM:
+    ar:
+      - دولة ساموا المستقلة
+    ru:
+      - Независимое Государство Самоа
+    zh:
+      - 萨摩亚独立国
+  YEM:
+    en:
+      - Yemen Arab Republic
+      - North Yemen
+      - 'Yemen, Arab Republic'
+      - Fmr Arab Rep. of Yemen
+    ar:
+      - اليمن الشمالي
+      - الجمهورية اليمنية
+    de:
+      - Nordjemen
+    es:
+      - Yemen del Norte
+      - República del Yemen
+    fr:
+      - Yémen du Nord
+      - République du Yémen
+    it:
+      - Yemen del Nord
+    ja:
+      - 北イエメン
+    pt:
+      - Iémen do Norte
+    ru:
+      - Северный Йемен
+      - Йеменская Республика
+    zh:
+      - 北也门
+      - 北葉門
+      - 也门共和国
+  YMD:
+    en:
+      - Yemen People's Republic
+      - Fmr Dem. Yemen
+  YUG:
+    en:
+      # The two ordinary names of this country that cannot mean its successor
+      - SFR Yugoslavia
+      - SFRY
+      - Former Yugoslavia
+      - Yugoslavia (former)
+      - Fmr Yugoslavia
+  ZAF:
+    ar:
+      - جمهورية جنوب أفريقيا
+    es:
+      - República de Sudáfrica
+    fr:
+      - République sud-africaine
+  ZMB:
+    ar:
+      - جمهورية زامبيا
+    es:
+      - República de Zambia
+    fr:
+      - République de Zambie
+    ru:
+      - Республика Замбия
+    zh:
+      - 赞比亚共和国
+  ZWE:
+    ar:
+      - جمهورية زمبابوي
+      - زمبابوي
+    es:
+      - República de Zimbabwe
+    fr:
+      - République du Zimbabwe
+    ru:
+      - Республика Зимбабве
+    zh:
+      - 津巴布韦共和国
+
 # Names to take out of the pack, whichever source gives them. To correct a name of the
 # lists in this file, write the right one there and move the wrong one here. An English
 # name goes with its "the" form. The name shown for a country cannot be removed.
@@ -554,6 +2447,18 @@ removed_names:
     en:
       # The name of the region M49 017 in UN data
       - Central Africa
+  ERI:
+    en:
+      # The IOC code of Iran
+      - IRI
+  GLP:
+    en:
+      # The number of the French department
+      - '971'
+  LKA:
+    en:
+      # The FIPS 10-4 code
+      - CE
 
 # Labels of statistical tables, stored as they are written, without a "the" form.
 table_names:
@@ -647,7 +2552,9 @@ multilingual_overrides:
   # Everyday names, where CLDR has a longer form or another one. Those with [DC] are the
   # label in Data Commons (nameWithLanguage), and those with [MFA] are in the country
   # list of China's foreign ministry, https://www.mfa.gov.cn/web/gjhdq_676201/. The
-  # others are short forms in general use.
+  # others are short forms in general use. A language model wrote those of MKD, TKM, YUG
+  # and CSK, the Japanese name of MMR, and the Arabic names of LKA and STP. Nobody has
+  # compared them with a source.
   SCG:
     ar: [صربيا والجبل الأسود]
     de: [Serbien und Montenegro, Bundesrepublik Jugoslawien]
@@ -705,6 +2612,7 @@ multilingual_overrides:
       - Mianmar
     ru:
       - Мьянма  # [DC]
+    ja: [ミャンマー]
   SAU:
     ar:
       - السعودية  # [DC]
@@ -729,17 +2637,52 @@ multilingual_overrides:
     fr:
       - la République socialiste démocratique de Sri Lanka
       - République socialiste démocratique de Sri Lanka
+    ar: [سري لانكا]
   STP:
     es:
       - República Democrática de Santo Tomé y Príncipe
+    ar: [سان تومي وبرينسيبي]
+  MKD:
+    ar: [مقدونيا]
+    ru: [Македония]
+    sw: [Masedonia]
+    zh: [马其顿]
+  TKM:
+    ru: [Туркмения]
+    pt:
+      - Turquemenistão  # CLDR, pt_PT
+  YUG:
+    ar: [يوغوسلافيا]
+    de: [Jugoslawien]
+    es: [Yugoslavia]
+    fr: [Yougoslavie]
+    it: [Jugoslavia]
+    ja: [ユーゴスラビア]
+    pt: [Iugoslávia, Jugoslávia]
+    ru: [Югославия]
+    sw: [Yugoslavia]
+    zh: [南斯拉夫]
+  CSK:
+    ar: [تشيكوسلوفاكيا]
+    de: [Tschechoslowakei]
+    es: [Checoslovaquia]
+    fr: [Tchécoslovaquie]
+    it: [Cecoslovacchia]
+    ja: [チェコスロバキア]
+    pt: [Checoslováquia, Tchecoslováquia]
+    ru: [Чехословакия]
+    sw: [Chekoslovakia]
   # Multilingual official / alias country names. Provenance (see
   # src/resolvekit/NOTICE.md): unmarked lines are Wikidata CC0 labels/altLabels
   # verified present upstream; lines marked '# UN-OCHA M49' are UN M49 official
   # spellings sourced via hdx-python-country (MIT) that are not present verbatim
-  # in Wikidata or CLDR.
+  # in Wikidata or CLDR. Lines marked '# Everyday name' are short forms in general use.
+  # A language model wrote them, and nobody has compared them with a source.
   ATF:
     es:
       - Territorio de las Tierras Australes Francesas  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    pt:
+      - Territórios Austrais Franceses  # CLDR, pt_PT
   BEN:
     es:
       - Benin  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
@@ -776,15 +2719,27 @@ multilingual_overrides:
   BWA:
     es:
       - Botswana  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+  CCK:
+    pt:
+      - Ilhas dos Cocos (Keeling)  # CLDR, pt_PT
   CUW:
     fr:
       - Curaçao
+  CXR:
+    pt:
+      - Ilha do Natal  # CLDR, pt_PT
+  CYM:
+    pt:
+      - Ilhas Caimão  # CLDR, pt_PT
   DJI:
     es:
       - Djibouti
   FJI:
     es:
       - Fiji
+  FLK:
+    pt:
+      - Ilhas Falkland  # CLDR, pt_PT
   FSM:
     es:
       - Micronesia (Estados Federados de)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
@@ -793,8 +2748,16 @@ multilingual_overrides:
   GBR:
     es:
       - Reino Unido de Gran Bretaña e Irlanda del Norte
+      - Gran Bretaña  # Everyday name
     fr:
       - "Royaume-Uni de Grande-Bretagne et d'Irlande du Nord"
+      - Grande-Bretagne  # Everyday name
+    ar:
+      - بريطانيا  # Everyday name
+      - بريطانيا العظمى  # Everyday name
+    de: [Großbritannien]  # Everyday name
+    it: [Gran Bretagna]  # Everyday name
+    pt: [Grã-Bretanha]  # Everyday name
   GGY:
     es:
       - Guernsey
@@ -824,6 +2787,9 @@ multilingual_overrides:
       - République de Corée
     ru:
       - Южная Корея
+  LIE:
+    pt:
+      - Listenstaine  # CLDR, pt_PT
   PRK:
     ru:
       - Северная Корея
@@ -845,6 +2811,8 @@ multilingual_overrides:
       - República de Moldova
     fr:
       - République de Moldova
+    ru:
+      - Молдавия  # Everyday name
   MLI:
     es:
       - Malí
@@ -871,6 +2839,9 @@ multilingual_overrides:
   PNG:
     es:
       - Papua Nueva Guinea
+  PSE:
+    pt:
+      - Territórios palestinianos  # CLDR, pt_PT
   PYF:
     fr:
       - Polynésie française
@@ -890,6 +2861,9 @@ multilingual_overrides:
       - Islas Svalbard y Jan Mayen  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Îles Svalbard-et-Jan Mayen  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+  SMR:
+    pt:
+      - São Marinho  # CLDR, pt_PT
   SPM:
     fr:
       - Saint-Pierre-et-Miquelon
@@ -905,6 +2879,9 @@ multilingual_overrides:
   SYR:
     es:
       - República Árabe Siria
+  TKL:
+    pt:
+      - Toquelau  # CLDR, pt_PT
   TTO:
     es:
       - Trinidad y Tabago
@@ -916,6 +2893,9 @@ multilingual_overrides:
       - República Unida de Tanzanía
     fr:
       - République-Unie de Tanzanie
+  UMI:
+    pt:
+      - Ilhas Menores Afastadas dos EUA  # CLDR, pt_PT
   USA:
     es:
       - Estados Unidos de América
@@ -932,6 +2912,8 @@ multilingual_overrides:
   VIR:
     fr:
       - Îles Vierges américaines
+    pt:
+      - Ilhas Virgens dos EUA  # CLDR, pt_PT
   VNM:
     es:
       - Viet Nam

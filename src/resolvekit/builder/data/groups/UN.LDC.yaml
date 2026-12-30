@@ -12,7 +12,7 @@ reuse: open
 history_from: 1971-11-18
 check_after: 2027-12-13
 default: true
-note: The members are those that UNCTAD has, without the countries that have graduated since. Membership starts on 1 January of the year of inclusion, or with the first list on 18 November 1971. Sikkim, on that list until 1975, is left out. The years of inclusion are in A/RES/2768(XXVI), 3487(XXX), 32/92, 32/99, 36/217, 37/133, 40/233, 41/186, 46/206, 49/133, 58/112 and 67/136, General Assembly decisions 42/428, 43/431 and 45/437, and Economic and Social Council resolution 2000/34. The days of graduation are in A/RES/49/133, 59/210, 60/33, 62/97, 64/295, 68/18, 70/78, 73/133 and 76/8. Resolutions are at https://docs.un.org/. The graduations still to come are scheduled under A/RES/77/323, 79/230 and 81/8.
+note: The members are those that UNCTAD has, without the countries that have graduated since. South Yemen is listed until its union with Yemen. Membership starts on 1 January of the year of inclusion, or with the first list on 18 November 1971. Sikkim, on that list until 1975, is left out. The years of inclusion are in A/RES/2768(XXVI), 3487(XXX), 32/92, 32/99, 36/217, 37/133, 40/233, 41/186, 46/206, 49/133, 58/112 and 67/136, General Assembly decisions 42/428, 43/431 and 45/437, and Economic and Social Council resolution 2000/34. The days of graduation are in A/RES/49/133, 59/210, 60/33, 62/97, 64/295, 68/18, 70/78, 73/133 and 76/8. Resolutions are at https://docs.un.org/. The graduations still to come are scheduled under A/RES/77/323, 79/230 and 81/8.
 groups:
 - id: groups/UN.LDC
   code: '199'
@@ -70,6 +70,7 @@ groups:
   - {iso3: VUT, from: 1985-01-01, until: 2020-12-04}
   - {iso3: WSM, from: 1971-11-18, until: 2014-01-01}
   - {iso3: YEM, from: 1971-11-18}
+  - {iso3: YMD, from: 1975-01-01, until: 1990-05-22}
   - {iso3: ZMB, from: 1991-01-01}
 - id: groups/UN.LDC.Africa
   code: '927'
@@ -136,6 +137,7 @@ groups:
   - {iso3: NPL, from: 1971-11-18, until: 2029-11-24}
   - {iso3: TLS, label: Timor-Leste, from: 2003-01-01}
   - {iso3: YEM, from: 1971-11-18}
+  - {iso3: YMD, from: 1975-01-01, until: 1990-05-22}
 - id: groups/UN.LDC.Oceania
   code: '930'
   name: LDC Oceania

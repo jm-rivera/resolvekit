@@ -15,6 +15,7 @@ from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit._core.store.name_index import WHOLE_NAME, writes_whole_name
 
 
 class FuzzySource(CandidateSource):
@@ -83,16 +84,22 @@ class FuzzySource(CandidateSource):
             if not entity:
                 continue
 
-            seen: set[str] = set()
-            all_name_norms: list[str] = []
-            for name_norm in [entity.canonical_name_norm] + [
-                nr.value_norm for nr in entity.names
-            ]:
-                if name_norm not in seen:
-                    seen.add(name_norm)
-                    all_name_norms.append(name_norm)
+            # Words that a whole name shares with the text prove nothing.
+            all_name_norms = list(
+                dict.fromkeys(
+                    [
+                        entity.canonical_name_norm,
+                        *(
+                            name.value_norm
+                            for name in entity.names
+                            if name.kind != WHOLE_NAME
+                            or writes_whole_name(text_norm, name.value_norm)
+                        ),
+                    ]
+                )
+            )
             # Only an identical name scores 1.0 on both measures.
-            if text_norm in seen and self._edit_weight > 0:
+            if text_norm in all_name_norms and self._edit_weight > 0:
                 all_name_norms = [text_norm]
 
             best_combined = -1.0

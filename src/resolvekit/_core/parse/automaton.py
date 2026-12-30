@@ -18,6 +18,7 @@ import re
 import unicodedata
 from array import array
 from bisect import bisect_left
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from itertools import chain, product
@@ -67,6 +68,9 @@ _LONG_WORD = re.compile(
 )
 _MOST_ABBREVIATIONS = 3
 _POINT_STOP = re.compile(r"(?<=\b[NSEW])\.(?= )")
+# What stands between the names of two rows, or of two cells of a pasted table: any
+# white space but a single space.
+_ROW_GAP = re.compile(r"(?=[. ]*(?:[^\S \xa0]|\s\s))[.\s]*")
 # An invisible hyphen inside a word.
 _SOFT_HYPHEN = "\u00ad"
 
@@ -729,6 +733,7 @@ class PackAutomaton:
                 )
             )
 
+        hits = _without_joined_items(hits)
         if overlapping:
             return hits
         return [hit for hit in leftmost_longest(hits) if not hit.is_phrase]
@@ -880,6 +885,54 @@ def _needs_space(name: str) -> bool:
     "IT企業" is the ordinary abbreviation.
     """
     return len(name) == 1 or (len(name) <= _SHORT_ALPHA_MAX_LEN and name.isascii())
+
+
+def _without_joined_items(hits: list[_RawHit]) -> list[_RawHit]:
+    """Leave out the names whose comma separates two other names of a list.
+
+    "Korea, Democratic Republic" is a name, and "Korea, Democratic Republic of the
+    Congo" holds "Korea" and a longer one. *hits* are in order of their start.
+    """
+    if not any("," in hit.surface for hit in hits):
+        return hits
+    joined = set()
+    starts = {hit.start for hit in hits if not hit.is_phrase}
+    names = {(hit.start, hit.end) for hit in hits if not hit.is_phrase}
+    # "Korea, Dem. Rep. of" can be found with and without "of".
+    ends: defaultdict[int, set[int]] = defaultdict(set)
+    for hit in hits:
+        if "," in hit.surface and not hit.is_phrase:
+            ends[hit.start].add(hit.end)
+    for at, hit in enumerate(hits):
+        if "," not in hit.surface or hit.is_phrase:
+            continue
+        for later in range(at + 1, len(hits)):
+            other = hits[later]
+            if other.start >= hit.end:
+                break
+            before = hit.surface[: other.start - hit.start].rstrip()
+            if (
+                other.end > hit.end
+                and not other.is_phrase
+                and before.endswith(",")
+                and (hit.start, hit.start + len(before) - 1) in names
+                and not any(
+                    _ends_in_next_row(other, end, starts) for end in ends[hit.start]
+                )
+            ):
+                joined.add(at)
+                break
+    return [hit for at, hit in enumerate(hits) if at not in joined]
+
+
+def _ends_in_next_row(hit: _RawHit, end: int, starts: set[int]) -> bool:
+    """Tell whether *hit* goes on after *end* with a name from the next row or cell.
+
+    In the rows "Congo, Dem. Rep." and "Congo, Rep.", "Dem. Rep." and the second
+    "Congo" are no name.
+    """
+    gap = _ROW_GAP.match(hit.surface, end - hit.start)
+    return gap is not None and hit.start + gap.end() in starts
 
 
 def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:

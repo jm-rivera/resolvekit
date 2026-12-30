@@ -24,6 +24,9 @@
 # merely shrank (e.g. country/SDN "Sudan" after South Sudan split off) keep
 # existing and get NO dates, so they are intentionally absent.
 
+# `succeeded_by` names the record that has the code or name of the state from
+# `valid_until` on. Give it only if that record was called by the same name.
+
 version: 1
 generated_from:
   wikidata_query_date: 2026-06-07
@@ -91,6 +94,7 @@ entities:
     # It kept the ISO code YUG until 2003, so tables of the 1990s use YUG for it.
     valid_from: "1945-11-29"
     valid_until: "1992-04-27"
+    succeeded_by: country/SCG
     sources:
       - https://www.wikidata.org/wiki/Q36704
       - https://en.wikipedia.org/wiki/ISO_3166-3

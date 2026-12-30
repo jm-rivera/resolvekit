@@ -196,7 +196,7 @@ The name of a region means the group that [`group()`](resolve-group-membership.m
 ```python
 len(r.within("North America", entity_type="geo.country"))    # 41, with Central America and the Caribbean
 len(r.within("wikidataId/Q49", entity_type="geo.country"))   # 5, Northern America
-len(r.within("World", entity_type="geo.country"))            # 248
+len(r.within("World", entity_type="geo.country"))            # 251, with Kosovo, Taiwan and the British Antarctic Territory
 ```
 
 If the region in the data has every member of the group, `within()` uses the region. The region also has the places that the publisher leaves out, and it takes dates before the published list:
@@ -204,6 +204,7 @@ If the region in the data has every member of the group, `within()` uses the reg
 ```python
 "XKX" in r.within("Europe", entity_type="geo.country", to="iso3")   # True, and not in group("Europe")
 r.within("Europe", as_of="1980-01-01")                              # links of the region
+r.within("World", as_of="1980-01-01")                               # the same, for every continent
 r.within("North America", as_of="1980-01-01")                       # GroupCoverageError
 ```
 

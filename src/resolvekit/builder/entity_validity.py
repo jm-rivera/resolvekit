@@ -2,7 +2,8 @@
 
 Reads ``builder/data/entity_validity.yaml`` and produces UPDATE records for
 entities in the staging DB. Each entry carries ``entity_id``,
-``valid_from``, and ``valid_until`` (ISO date strings or None).
+``valid_from``, and ``valid_until`` (ISO date strings or None). ``succeeded_by`` adds a
+relation to the record that takes the place of the entity from ``valid_until`` on.
 
 Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py.
 Idempotent: fixed-value UPDATEs produce zero net change on re-run.
@@ -14,7 +15,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit._core.linking.record_links import SUCCEEDED_BY
+from resolvekit.builder.pipeline.contribution import GraphContribution, relation_row
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 try:
@@ -38,9 +40,9 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 
 
 def build_entity_validity_contribution(db_path: Path) -> GraphContribution:
-    """Compute valid_from / valid_until UPDATE records for existing entities (pure read).
+    """Compute the dates and successors of existing entities (pure read).
 
-    Returns a ``GraphContribution`` with ``entity_validity_updates`` populated.
+    Returns a ``GraphContribution`` with ``entity_validity_updates`` and ``relations``.
     The pipeline writes them with ``apply_contribution``. Idempotent on re-run.
 
     Entries whose ``entity_id`` is absent from the DB are counted and logged as
@@ -58,6 +60,7 @@ def build_entity_validity_contribution(db_path: Path) -> GraphContribution:
         }
 
     updates: list[dict[str, Any]] = []
+    successors: list[dict[str, Any]] = []
     missing_count = 0
     for entry in entries:
         entity_id = str(entry["entity_id"])
@@ -76,6 +79,16 @@ def build_entity_validity_contribution(db_path: Path) -> GraphContribution:
             }
         )
 
+        if successor := entry.get("succeeded_by"):
+            successors.append(
+                relation_row(
+                    entity_id,
+                    SUCCEEDED_BY,
+                    successor,
+                    valid_from=entry["valid_until"],
+                )
+            )
+
     if missing_count:
         logger.warning(
             "entity_validity enricher: %d entr%s had no matching entity in DB",
@@ -83,4 +96,4 @@ def build_entity_validity_contribution(db_path: Path) -> GraphContribution:
             "y" if missing_count == 1 else "ies",
         )
 
-    return GraphContribution(entity_validity_updates=updates)
+    return GraphContribution(entity_validity_updates=updates, relations=successors)

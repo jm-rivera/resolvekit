@@ -254,16 +254,23 @@ def test_replay_schema_matches_the_published_search_index(tmp_path):
     from resolvekit.builder.sqlite import copy_subset_to_datapack
     from scripts.data_maintenance.replay_remote import DATA, PUBLISHED_SCHEMA
 
-    def index_layout(path):
-        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
-            return db.execute(
-                "SELECT sql FROM sqlite_master WHERE name = 'names_fts'"
-            ).fetchone()
-
-    published = DATA / "geo" / "continents" / "entities.sqlite"
+    source = DATA / "geo" / "continents" / "entities.sqlite"
     rebuilt = tmp_path / "entities.sqlite"
-    copy_subset_to_datapack(published, rebuilt, set(), schema_sql=PUBLISHED_SCHEMA)
-    assert index_layout(rebuilt) == index_layout(published)
+    copy_subset_to_datapack(source, rebuilt, set(), schema_sql=PUBLISHED_SCHEMA)
+    with closing(sqlite3.connect(rebuilt)) as db:
+        (layout,) = db.execute(
+            "SELECT sql FROM sqlite_master WHERE name = 'names_fts'"
+        ).fetchone()
+    # The text in the packs of data-v2026.12
+    assert layout == (
+        "CREATE VIRTUAL TABLE names_fts USING fts5(\n"
+        "        entity_id,\n"
+        "        value_norm,\n"
+        "        content='names',\n"
+        "        content_rowid='rowid',\n"
+        "        tokenize='unicode61 remove_diacritics 1'\n"
+        "    )"
+    )
 
 
 def test_replay_checks_country_ids_and_allows_other_changes(tmp_path):

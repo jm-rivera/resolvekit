@@ -14,8 +14,10 @@ For every formal name we add, we also emit a "the X" prefixed variant
 ("the Republic of Albania") because hdx-style sources phrase it that way. The labels
 of statistical tables, ``table_names`` in the same file, are added as written.
 
-All injected names use ``name_kind='alias'`` and ``is_preferred=0`` so the
-existing canonical short name (and its preferred flag) is untouched.
+These names use ``name_kind='alias'`` and ``is_preferred=0`` so the existing
+canonical short name (and its preferred flag) is untouched. ``whole_names`` in the same
+file lists the names that match only as a whole. They have the kind ``WHOLE_NAME`` and
+get no "the" form.
 
 The ``enrich`` pipeline stage (``builder.pipeline.enrich``) runs this on the
 staging DB. It can also be run directly on a packaged sqlite file.
@@ -28,6 +30,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
@@ -88,6 +91,12 @@ def _load_multilingual_overrides() -> dict[str, dict[str, list[str]]]:
         }
         for iso3, lang_map in raw.items()
     }
+
+
+@cache
+def _load_whole_names() -> dict[str, dict[str, list[str]]]:
+    """Load the names that match only as a whole, keyed by iso3, then by lang."""
+    return _load_names().get("whole_names") or {}
 
 
 def _iso3_from_entity_id(entity_id: str) -> str | None:
@@ -177,6 +186,18 @@ def build_formal_name_contribution(db_path: Path) -> GraphContribution:
                     )
                 )
 
+        for lang, whole_names in _load_whole_names().get(iso3, {}).items():
+            rows.extend(
+                name_row(
+                    entity_id,
+                    name,
+                    value_norm=normalizer.normalize(name),
+                    name_kind=WHOLE_NAME,
+                    lang=lang,
+                )
+                for name in whole_names
+            )
+
     return GraphContribution(names=rows)
 
 
@@ -231,6 +252,7 @@ def build_removed_name_contribution(db_path: Path) -> GraphContribution:
                     *_load_table_names().get(iso3, ()),
                     short_names.get(iso3, shown[entity_id]),
                 ]
+            added = [*added, *_load_whole_names().get(iso3, {}).get(lang, ())]
             for name in names:
                 if normalize(name) in map(normalize, added):
                     raise ValueError(

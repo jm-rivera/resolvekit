@@ -301,7 +301,8 @@ def _compute_highlight_ranges(
     if not display:
         return []
 
-    from resolvekit._core.engine.suggest_rank import match_text, match_text_with_offsets
+    from resolvekit._core.engine.suggest_rank import match_text_with_offsets
+    from resolvekit._core.util.normalization import match_text
 
     query_text = match_text(query_norm)
     if not query_text:

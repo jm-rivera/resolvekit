@@ -21,6 +21,7 @@ Each seed entry carries:
 - ``canonical_name``: English name
 - ``entity_type``:   ``"geo.continent"``
 - ``wikidata_qid``:  bare Q-ID string for the ``codes.wikidata`` row
+- ``m49_code``:      three-digit M.49 code, or None
 - ``names``:         tuple of (value, lang, name_kind) for retrieval
 """
 
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 
 from resolvekit.builder.sources.seed.m49 import CONTINENT_REUSE_EDGES
 
-__all__ = ["CONTINENTS", "CONTINENT_REUSE_EDGES", "ENTITY_TYPE"]
+__all__ = ["CONTINENTS", "CONTINENT_REUSE_EDGES", "ENTITY_TYPE", "WORLD_EDGES"]
 
 ENTITY_TYPE = "geo.continent"
 
@@ -42,12 +43,14 @@ class ContinentSeedEntry:
     entity_id: str
     canonical_name: str
     wikidata_qid: str
+    m49_code: str | None = None
     names: tuple[tuple[str, str, str], ...] = field(default_factory=tuple)
 
 
 # Nine entities: the seven continents, the Americas (Q828) and World (m49/001).
-# World has an m49 entity_id because aggregates target it. It has no m49 code row,
-# so to="m49" does not work for World.
+# World has an m49 entity_id because aggregates target it. The M.49 code of the
+# continent Antarctica is on the country, country/ATA. The record of North America has
+# the countries of Northern America, 021, and not those of 003.
 #
 # name tuples: (value, lang, name_kind)
 # name_kind values: "canonical" (primary per language), "alias" (alternate)
@@ -56,6 +59,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="wikidataId/Q15",
         canonical_name="Africa",
         wikidata_qid="Q15",
+        m49_code="002",
         names=(
             ("Africa", "en", "canonical"),
             ("the Dark Continent", "en", "alias"),
@@ -73,6 +77,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="wikidataId/Q46",
         canonical_name="Europe",
         wikidata_qid="Q46",
+        m49_code="150",
         names=(
             ("Europe", "en", "canonical"),
             ("Europa", "de", "canonical"),
@@ -88,6 +93,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="wikidataId/Q48",
         canonical_name="Asia",
         wikidata_qid="Q48",
+        m49_code="142",
         names=(
             ("Asia", "en", "canonical"),
             ("Asien", "de", "canonical"),
@@ -103,6 +109,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="wikidataId/Q49",
         canonical_name="North America",
         wikidata_qid="Q49",
+        m49_code="021",
         names=(
             ("North America", "en", "canonical"),
             ("Northern America", "en", "alias"),
@@ -119,6 +126,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="wikidataId/Q18",
         canonical_name="South America",
         wikidata_qid="Q18",
+        m49_code="005",
         names=(
             ("South America", "en", "canonical"),
             ("Südamerika", "de", "canonical"),
@@ -135,6 +143,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="wikidataId/Q55643",
         canonical_name="Oceania",
         wikidata_qid="Q55643",
+        m49_code="009",
         names=(
             ("Oceania", "en", "canonical"),
             ("Australia and Oceania", "en", "alias"),
@@ -166,6 +175,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="wikidataId/Q828",
         canonical_name="Americas",
         wikidata_qid="Q828",
+        m49_code="019",
         names=(
             ("Americas", "en", "canonical"),
             ("New World", "en", "alias"),
@@ -182,6 +192,15 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         entity_id="m49/001",
         canonical_name="World",
         wikidata_qid="Q16502",
+        m49_code="001",
         names=(("World", "en", "canonical"),),
     ),
+)
+
+# M.49 puts every continent in the World. North and South America are in it through the
+# Americas.
+WORLD_EDGES: tuple[tuple[str, str], ...] = tuple(
+    (entry.entity_id, "m49/001")
+    for entry in CONTINENTS
+    if entry.entity_id not in {"m49/001", *dict(CONTINENT_REUSE_EDGES)}
 )

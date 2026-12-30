@@ -62,6 +62,8 @@ The pipeline runs several sources in order and merges the results before scoring
 
 **exact_name** — checks the normalized input against canonical names and all registered aliases. `"United States"`, `"Estados Unidos"`, and `"Vereinigte Staaten"` all resolve via this path.
 
+Some country names match only as a whole: formal names in Arabic, Chinese, French, Russian and Spanish, former names such as `"British Guiana"`, and labels of statistical tables. Part of such a name finds nothing, and one wrong letter is accepted only in a name of several words. Accents and hyphens may be left out, as in `"Haute Volta"`. `"Birma"` is Myanmar, and `"Firma"` gives no match.
+
 **Names in capitals** — text of 4 to 10 characters in capitals may be an acronym, so a place that only resembles it is refused: `"DENVR"` does not match Denver. When the text is the name of a loaded city, admin1 or admin2, it matches as in title case, and `"NEW YORK"` and `"DENVER"` resolve. There are four exceptions:
 
 - A country, region, group, loaded organization or custom entity with the same name wins, also in `snap()`. `"MENA"` is the region. An organization or custom entity with the text as a code wins too: if `"DENVER"` is the code of a warehouse in your data, it is the warehouse. The same applies to `"Denver"`, because a code comes before a name.
@@ -83,7 +85,7 @@ A text with a full stop, comma, colon or semicolon at the end can also be a code
 
 The unaccented name of a small place can be one typing error away from a country. `"Cermany"` is Čermany without its accent and Germany with one wrong letter. The result is then ambiguous and lists both. Pass `country` or `entity_types` as context to choose.
 
-**Optional phrases** — for countries, looks up the rest of the input after a phrase that says only that the country is a republic, such as "republic of", "república de", "république du" or "republik". `"Republic of Slovakia"` finds `"Slovakia"`, although the data does not store the longer form. The source answers only under these conditions:
+**Optional phrases** — for countries, looks up the rest of the input after a phrase that says only that the country is a republic, such as "republic of", "república de", "république du", "republik", "республика" or "جمهورية". `"Republic of Slovakia"` finds `"Slovakia"`, although the data does not store the longer form. The source answers only under these conditions:
 
 - The whole input is not a stored name, with or without its accents and with any form of apostrophe or dash. An input that has accents where the stored name has none is refused only when another entity holds that name. `"Republic of China"` is a name of Taiwan and stays so. Checking this reads the accented names of every type, even when `context` asks for countries.
 - The rest of the input is a complete stored name. It may lack its accents, which marks the match as a spelling correction. Other misspellings are not corrected.

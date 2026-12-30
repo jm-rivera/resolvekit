@@ -9,6 +9,7 @@ from rapidfuzz.distance import OSA
 
 from resolvekit._core.model import CandidateSummary, EntityRecord, Query
 from resolvekit._core.store import EntityStore
+from resolvekit._core.store.name_index import WHOLE_NAME, writes_whole_name
 from resolvekit._core.util.normalization import TextNormalizer
 
 _LEGACY_NORMALIZER = TextNormalizer()
@@ -84,7 +85,11 @@ def has_user_alias_hit(candidate: CandidateSummary, store: EntityStore) -> bool:
 def without_replaced_names(
     text_norm: str, corrected: str, entity_ids: list[str], store: EntityStore
 ) -> list[str]:
-    """Drop the entities that a correction finds by replacing another one's name.
+    """Drop the entities that a correction may not find.
+
+    A name that matches only as a whole may have one wrong letter, and none if it is one
+    word, such as "Birma". Other corrections are dropped if they replace the name of
+    another entity.
 
     Words that are a name in *store*, alone or together, are not misspelt, so a
     correction may not change two or more of their letters: "republic of slovakia"
@@ -110,6 +115,10 @@ def without_replaced_names(
         entity_ids: Entities found with *corrected*.
         store: Where the names are looked up.
     """
+    if entity_ids and not writes_whole_name(text_norm, corrected):
+        whole = set(store.lookup_name_exact(corrected, {WHOLE_NAME}))
+        whole.difference_update(store.lookup_name_exact(corrected, {"alias"}))
+        entity_ids = [eid for eid in entity_ids if eid not in whole]
     # A correction of one edit changes no name by two.
     if not entity_ids or OSA.distance(text_norm, corrected, score_cutoff=1) <= 1:
         return entity_ids

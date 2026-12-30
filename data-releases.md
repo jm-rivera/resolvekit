@@ -104,10 +104,13 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
         build_all_bundles()
         ```
 
-        Or run the continents build explicitly after step 1:
+        Or run the continents build explicitly after step 1. It writes the seed
+        rows only, and `build_organizations` then adds the OECD codes and the
+        links to regions. The pack that ships is the output of both:
 
         ```bash
         uv run python -m scripts.build.build_continents
+        uv run python -m scripts.build.build_organizations
         ```
 
         Skipping this leaves `geo.continents` at the old schema version

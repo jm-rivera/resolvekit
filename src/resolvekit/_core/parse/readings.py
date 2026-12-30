@@ -44,6 +44,7 @@ _DEMOCRATIC = re.compile(
     r"\b(?ai:Dem\.\s(?:People's\s)?Rep\.)(?P<of>\s(?:of\s)?)?(?P<the>the\s)?"
 )
 _BEFORE_DEMOCRATIC = re.compile(r"\s?[,(]?\s?$")
+_LINE_OR_CELL_END = re.compile(r"[^\S \xa0]")
 
 # A proper name with hyphens. "long-term" cannot be one.
 _HYPHENATED = re.compile(r"(?<![\w-])[^\W\d_a-z]\w*(?:-\w+)+")
@@ -239,15 +240,20 @@ class SourceText:
             return hits
         known = {hit.start for hit in hits}
         starts, ends = set(), set()
-        for before, after in self._democratic:
+        for start, before, after in self._democratic:
             starts |= after
-            if known.isdisjoint(after):
+            if start not in known and known.isdisjoint(after):
                 ends.add(before)
         return [hit for hit in hits if hit.start not in starts and hit.end not in ends]
 
     @cached_property
-    def _democratic(self) -> list[tuple[int, frozenset[int]]]:
-        """Where a name can end before each "Dem. Rep.", and where one can start."""
+    def _democratic(self) -> list[tuple[int, int, frozenset[int]]]:
+        """Return the places beside each "Dem. Rep." where names can start or end.
+
+        They are the start of "Dem. Rep. of", or -1 without "of", where a name can end
+        before it, and where one can start after it. None starts in the next line or
+        cell, which holds another name.
+        """
         text, starts, ends = self.plain
         found = []
         for republic in _DEMOCRATIC.finditer(text):
@@ -255,8 +261,14 @@ class SourceText:
             before = _BEFORE_DEMOCRATIC.search(text, max(0, first - 3), first)
             last = (before.start() if before else first) - 1
             after = {republic.end(), republic.start("the")} if republic["of"] else set()
+            joint = (republic["of"] or "") + (republic["the"] or "")
+            if _LINE_OR_CELL_END.search(joint):
+                after = set()
+                if not (before and before[0].strip()):
+                    last = -1
             found.append(
                 (
+                    starts[first] if "of" in joint else -1,
                     ends[last] if last >= 0 else -1,
                     frozenset(
                         starts[place] for place in after if 0 <= place < len(text)

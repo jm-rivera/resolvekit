@@ -3,6 +3,7 @@
 from typing import override
 
 from resolvekit._core.model import CandidateEvidence, GenerationContext
+from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
 from resolvekit._packs.geo.sources.symspell import _is_small_only_entity_types
@@ -32,7 +33,7 @@ class GeoFuzzyRetrievalSource(FuzzyRetrievalSource):
             name=name,
             domain="geo",
             dictionary_path=dictionary_path,
-            name_kinds={"canonical", "alias", "endonym", "exonym"},
+            name_kinds={"canonical", "alias", "endonym", "exonym", WHOLE_NAME},
         )
         self._large_tier = large_tier
 

@@ -78,13 +78,14 @@ from resolvekit._core.model.query import NormalizedText, _SpanContext
 from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import SuggestRules
 from resolvekit._core.store import EntityStore
+from resolvekit._core.store.interface import SuggestEntity
 from resolvekit._core.store.store_view import StoreView
 from resolvekit._core.util.name_words import (
     has_number_or_direction,
     other_word,
     replaced_part,
 )
-from resolvekit._core.util.normalization import fold_for_match
+from resolvekit._core.util.normalization import fold_for_match, match_text
 
 logger = logging.getLogger(__name__)
 
@@ -483,6 +484,14 @@ class PipelineRunner:
     # Suggestions, which bypass the resolution pipeline
 
     @cached_property
+    def _whole_name_owners(self) -> dict[str, set[str]]:
+        """The owners of each name that matches only as a whole, by its folded text."""
+        owners: dict[str, set[str]] = {}
+        for value_norm, entity_id in self._require_store()._iter_whole_names():
+            owners.setdefault(match_text(value_norm), set()).add(entity_id)
+        return owners
+
+    @cached_property
     def _suggest_names_cache(self):
         """Keep capped automatic pools separate from explicitly unbounded ones."""
         from resolvekit._core.engine.suggest_rank import (
@@ -585,7 +594,12 @@ class PipelineRunner:
             record_retrieval_failure(ReasonCode.TIMEOUT)
             return {}
 
-        query_text = suggest_rank.match_text(query_norm)
+        # The search does not find a name that matches only as a whole.
+        query_text = match_text(query_norm)
+        for entity_id in self._whole_name_owners.get(query_text, ()):
+            if (record := store.get_entity(entity_id)) is not None:
+                entities[entity_id] = SuggestEntity.from_record(record, with_names=True)
+
         typed = suggest_rank.typed_text(query_norm)
         candidates: dict[str, SuggestCandidate] = {}
         for entity_id, entity in entities.items():

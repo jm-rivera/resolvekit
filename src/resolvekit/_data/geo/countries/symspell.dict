@@ -30,7 +30,7 @@
 (holy	1
 (islamic	1
 (islamische	1
-(keeling)	7
+(keeling)	8
 (kingdom	1
 (kinshasa)	2
 (les)	1
@@ -77,7 +77,6 @@
 3166-1:jo	1
 3166-1:mp	1
 3166-1:re	1
-971	1
 [drc]	1
 [fyrom]	1
 [republic]	1
@@ -91,6 +90,7 @@ administration	1
 administrativa	2
 administrative	14
 ae	1
+afastadas	1
 afeganistão	1
 affghanistan	1
 affghanisthan	1
@@ -130,13 +130,17 @@ albanien	1
 albânia	1
 alejadas	1
 alemanha	1
+alemanha oriental	1
 alemania	1
+alemania oriental	1
 alg	1
 algeria	3
 algerien	1
 algérie	1
 aljeria	1
 allemagne	1
+allemagne de l'est	1
+alto volta	1
 america	5
 american	5
 american samoa	2
@@ -237,6 +241,7 @@ asociado	1
 atlantic/bermuda	1
 atlantic/faroe	1
 aussieland	1
+austrais	1
 australes	6
 australi	2
 australia	5
@@ -325,6 +330,7 @@ bassi	1
 bb	1
 bd	1
 be	1
+bechuanaland protectorate	1
 belarus	4
 belarus'	1
 belarusi	1
@@ -422,6 +428,7 @@ bouvet	8
 bouvet island	2
 bouvetinsel	1
 br	1
+br deutschland	1
 br venezuela	1
 br.	2
 br. indian ocean terr.	1
@@ -432,7 +439,8 @@ brasilien	1
 brazil	3
 brazili	1
 brazzaville	2
-bretaña	1
+bretagna	1
+bretaña	2
 britain	5
 britanniche	1
 britannico	1
@@ -444,6 +452,8 @@ britisches	1
 britisches territorium im indischen ozean	1
 british	9
 british antarctic territory	1
+british guiana	1
+british honduras	1
 british indian ocean territory	2
 british virgin is.	1
 british virgin islands	2
@@ -474,6 +484,7 @@ burkina	10
 burkina faso	6
 burkina fasso (alto volta)	1
 burma	2
+burma/myanmar	1
 burquina	1
 burquina faso	1
 burundi	8
@@ -494,6 +505,7 @@ cabo verde	6
 caicos	10
 caicosinseln	1
 caimán	1
+caimão	1
 cal	1
 caledonia	6
 caledônia	1
@@ -539,8 +551,8 @@ caïmanes	2
 caïmans	1
 caïques	2
 cc	1
-ce	1
 cechia	1
+cecoslovacchia	1
 cedro	1
 ceilán	1
 centrafricaine	1
@@ -549,6 +561,7 @@ centrafricaine, république	1
 centrafricana	1
 centrafrique	1
 central	2
+central african empire	1
 central african republic	2
 centro-africana	1
 centroafricana	1
@@ -561,6 +574,9 @@ chade	1
 chadi	1
 checa	1
 chechia	1
+checoslovaquia	1
+checoslováquia	1
+chekoslovakia	1
 chequia	1
 chi	1
 chile	6
@@ -626,7 +642,7 @@ co	1
 co-operative	2
 co-operative republic of guyana	1
 coast	6
-cocos	12
+cocos	13
 cocos (keeling) islands	2
 cocos isds	1
 cocos islands	1
@@ -651,6 +667,10 @@ colony of the falkland islands	1
 colômbia	1
 com	1
 commonwealth	13
+commonwealth de dominica	1
+commonwealth de dominique	1
+commonwealth de las bahamas	1
+commonwealth des bahamas	1
 commonwealth of australia	1
 commonwealth of dominica	1
 commonwealth of jamaica	1
@@ -667,6 +687,7 @@ comores	7
 comores (archipel)	1
 comorien	1
 comoros	6
+confederación suiza	1
 confederation	2
 confoederatio	1
 confoederatio helvetica	1
@@ -753,10 +774,12 @@ cypriot	1
 cyprus	3
 cze	1
 czech	3
+czech and slovak federal republic	1
 czech republic	1
 czechia	2
 czecho-slovakia	1
 czechoslovakia	2
+czechoslovakia (former)	1
 côte	12
 côte d'ivoire	3
 côte d’ivoire	4
@@ -767,6 +790,8 @@ d'irlande	1
 d'ivoire	9
 d'lvoire	1
 d'érythrée	1
+d.p.r. of korea	1
+d.r. of the congo	1
 da	11
 daehan	1
 daehan minguk	1
@@ -789,13 +814,18 @@ della	1
 dell’oceano	1
 dem	1
 dem.	4
+dem. rep. congo	1
+dem. rep. korea	1
 democratic	41
 democratic cambodia	1
 democratic federal macedonia	1
 democratic kampuchea	1
 democratic people's republic of korea	1
 democratic people’s republic of korea	1
+democratic republic congo	1
+democratic republic korea	1
 democratic republic of congo	1
+democratic republic of korea	1
 democratic republic of sao tome and principe	1
 democratic republic of são tomé and príncipe	1
 democratic republic of the congo	2
@@ -834,7 +864,7 @@ djibouti	4
 djibuti	2
 dm	1
 dnk	1
-do	14
+do	15
 dom.	1
 dom. republik	1
 domingo	2
@@ -852,7 +882,7 @@ dominion	1
 dominion of new zealand	1
 dominique	1
 domrep	1
-dos	1
+dos	4
 down	1
 down under	1
 dpr	1
@@ -860,6 +890,7 @@ dpr korea	1
 dprk	1
 dr	2
 dr congo	1
+dr kongo	1
 drc	1
 dronning	2
 dronning maud land	2
@@ -873,7 +904,9 @@ dutch	5
 dutch antillean	1
 dutch antilles	1
 dutch antilles/west indies	1
+dutch east indies	1
 dutch guiana	1
+dvr korea	1
 dzayer	1
 dänemark	1
 dé	1
@@ -885,6 +918,7 @@ d’haïti	1
 d’ivoire	7
 east	5
 east germany	1
+east pakistan	1
 east samoa	1
 east timor	1
 eastern	2
@@ -963,7 +997,12 @@ essuatíni	1
 est	1
 establishments	1
 estado	4
+estado de eritrea	1
+estado de israel	1
+estado de kuwait	1
+estado de libia	1
 estado de palestina	1
+estado de qatar	1
 estado español	1
 estado libre asociado de puerto rico	1
 estado plurinacional de bolivia	1
@@ -991,7 +1030,7 @@ ethiopie	1
 etiopia	1
 etiopía	1
 etiópia	1
-eua	1
+eua	3
 eudaímōn	1
 europe)	1
 european	2
@@ -1010,7 +1049,7 @@ faeroer	1
 faeroerne	1
 faeroes	1
 faeroyene	1
-falkland	12
+falkland	13
 falkland isds (malvinas)	1
 falkland islands	2
 falkland islands (malvinas)	1
@@ -1081,8 +1120,21 @@ finnia	1
 finnland	1
 fiyi	1
 fm	1
+fmr arab rep. of yemen	1
+fmr dem. rep. of germany	1
+fmr dem. yemen	1
+fmr fed. rep. of germany	1
+fmr sudan	1
+fmr tanganyika	1
+fmr ussr	1
+fmr yugoslavia	1
 former	3
+former czechoslovakia	1
+former soviet union	1
+former sudan	1
+former ussr	1
 former yugoslav republic of macedonia	1
+former yugoslavia	1
 formosa	1
 foroyar	1
 fort-hercule	1
@@ -1101,7 +1153,7 @@ francesa	4
 francesa)	1
 francesas	1
 francese	2
-franceses	2
+franceses	3
 francesi	1
 francia	2
 francia metropolitana	1
@@ -1118,14 +1170,17 @@ françaises)	1
 free	1
 free china	1
 french	13
+french afars and issas	1
 french establishments in oceania	1
 french guiana	2
 french oceania	1
 french polynesia	2
 french republic	1
 french settlements in oceania	1
+french somaliland	1
 french southern and antarctic lands	1
 french southern territories	2
+french territory of the afars and the issas	1
 friendly	1
 friendly islands	1
 fs	1
@@ -1188,7 +1243,9 @@ georgien	1
 german	3
 german dem rep	1
 german democratic republic	2
+german federal republic	1
 germania	1
+germania est	1
 germany	7
 geórgia	1
 gha	1
@@ -1210,7 +1267,10 @@ golfo	2
 gouvernement	1
 gouvernement du burundi	1
 gq	1
-gran	1
+gran	3
+gran bretagna	1
+gran bretaña	1
+gran ducado de luxemburgo	1
 granada	2
 granadinas	2
 grand	2
@@ -1247,6 +1307,7 @@ grossbritannien und nordirland	1
 grossherzogtum	1
 grossherzogtum luxemburg	1
 group	1
+grã-bretanha	1
 grèce	1
 grécia	1
 grönland	1
@@ -1313,6 +1374,7 @@ hanguk	1
 hanrapetut’yun	1
 hashemite	2
 hashemite kingdom of jordan	1
+haute-volta	1
 hayastan	1
 hayastani	1
 hayastani hanrapetut’yun	1
@@ -1413,28 +1475,34 @@ iles cook	1
 iles féroé	1
 iles marshall	1
 iles salomon	1
-ilha	4
+ilha	5
 ilha bouvet	1
 ilha christmas	1
 ilha de man	1
+ilha do natal	1
 ilha norfolk	1
-ilhas	16
+ilhas	21
 ilhas aland	1
+ilhas caimão	1
 ilhas cayman	1
 ilhas cocos (keeling)	1
 ilhas cook	1
+ilhas dos cocos (keeling)	1
+ilhas falkland	1
 ilhas faroé	1
 ilhas geórgia do sul e sandwich do sul	1
 ilhas heard e mcdonald	1
 ilhas malvinas	1
 ilhas marianas do norte	1
 ilhas marshall	1
+ilhas menores afastadas dos eua	1
 ilhas menores distantes dos eua	1
 ilhas pitcairn	1
 ilhas salomão	1
 ilhas turcas e caicos	1
 ilhas virgens americanas	1
 ilhas virgens britânicas	1
+ilhas virgens dos eua	1
 im	1
 in	3
 including	1
@@ -1474,8 +1542,8 @@ iran, islamic republic of	1
 iraq	5
 iraque	1
 ireland	6
-iri	1
 irish	1
+irish free state	1
 irish republic	1
 iritriyā	1
 irland	1
@@ -1598,11 +1666,13 @@ italie	1
 italien	1
 italy	2
 itália	1
+iugoslávia	1
 ivoire	1
 ivory	6
 ivory coast	1
 iyonola	1
 iémen	1
+iémen do norte	1
 iémen do sul	1
 iêmen	1
 jabuuti	1
@@ -1615,6 +1685,7 @@ jamaika	2
 jamaïque	1
 jamhuri	3
 jamhuri ya afrika ya kati	1
+jamhuri ya cheki	1
 jamhuri ya dominika	1
 jamhuri ya kidemokrasia ya kongo	1
 jan	11
@@ -1637,8 +1708,10 @@ jordanien	1
 jordânia	1
 jouanacaëra	1
 juana	1
+jugoslavia	1
 jugoslawien	1
 jugoslawische	1
+jugoslávia	1
 jungferninseln	2
 juzur	2
 juzur al-qamar	1
@@ -1759,7 +1832,9 @@ korea kusini	1
 korea republic	1
 korea,	11
 korea, dem. people's rep.	1
+korea, dem. rep.	1
 korea, democratic people’s republic of	1
+korea, democratic republic	1
 korea, north	1
 korea, rep.	1
 korea, republic of	1
@@ -1807,6 +1882,7 @@ lanka, sri	1
 lao	7
 lao pdr	1
 lao people's democratic republic	1
+lao people's dr	1
 lao people’s democratic republic	1
 laos	8
 las	2
@@ -1869,6 +1945,7 @@ lietuva	1
 lion	1
 lion city	1
 lisia	1
+listenstaine	1
 litauen	1
 lithuania	3
 lithuanian	1
@@ -1939,6 +2016,7 @@ makau sar china	1
 makedonia	1
 malagascar	1
 malagaskar	1
+malagasy republic	1
 malaisie	1
 malasia	1
 malaui	2
@@ -1977,6 +2055,7 @@ marianas	4
 marianen	1
 marianne	1
 mariannes	1
+marinho	1
 marino	11
 maroc	2
 marocain	1
@@ -2025,7 +2104,7 @@ mcdonaldinseln	1
 mda	1
 mejicana	1
 meksiko	1
-menores	2
+menores	3
 merica	1
 messico	1
 metropolitan	2
@@ -2121,6 +2200,7 @@ municipio especial de bonaire	1
 murica	1
 muritanya	1
 murutaane	1
+muscat and oman	1
 muungano	1
 mu̍negu	1
 mv	1
@@ -2152,6 +2232,7 @@ namibia	6
 namibie	1
 namíbia	1
 naoero	1
+natal	1
 nation	2
 nation of brunei, the abode of peace	1
 national	1
@@ -2190,6 +2271,9 @@ netherlands (kingdom of the)	1
 netherlands antillean	1
 netherlands antilleans	1
 netherlands antilles	1
+netherlands antilles (former)	1
+netherlands east indies	1
+netherlands indies	1
 netherlands-antilles	1
 neukaledonien	1
 neuseeland	1
@@ -2197,6 +2281,7 @@ nevis	24
 new	16
 new cal	1
 new caledonia	3
+new hebrides	1
 new holland	1
 new hollandia	1
 new zealand	2
@@ -2247,6 +2332,7 @@ north	9
 north korea	2
 north macedonia	2
 north sudan	1
+north yemen	1
 northern	11
 northern mariana islands	2
 northern marianas	1
@@ -2259,6 +2345,7 @@ norway	3
 norwegen	1
 nouvelle-calédonie	1
 nouvelle-zélande	1
+nouvelles-hébrides	1
 nova	3
 nova caledônia	1
 nova hollandia	1
@@ -2314,6 +2401,7 @@ orientales	1
 osttimor	1
 other	4
 ouanalao	1
+oubangui-chari	1
 ouganda	2
 outlying	4
 ouvoimoja	1
@@ -2342,6 +2430,7 @@ palestinian authority	1
 palestinian national authority	1
 palestinian territories	2
 palestinian territory	1
+palestinianos	1
 palestiniens	1
 palestinos	2
 palpa	1
@@ -2401,6 +2490,7 @@ people's republic of albania	1
 people's republic of bangladesh	1
 people's republic of china	1
 people's republic of czechoslovakia	1
+people's republic of kampuchea	1
 people's socialist republic of albania	1
 peoples	2
 peoples republic of macedonia	1
@@ -2460,7 +2550,9 @@ portogallo	1
 portorico	1
 portugal	6
 portuguese	2
+portuguese guinea	1
 portuguese republic	1
+portuguese timor	1
 posesiones	1
 posesiones españolas del golfo de guinea	1
 pr	3
@@ -2470,6 +2562,7 @@ prathet thai	1
 prc	2
 principado	2
 principado de andorra	1
+principado de liechtenstein	1
 principado de mónaco	1
 principality	8
 principality and diocese of monaco	1
@@ -2482,6 +2575,8 @@ principato di monaco	1
 principatu	1
 principatu de mu̍negu	1
 principauté	2
+principauté d'andorre	1
+principauté de liechtenstein	1
 principauté de monaco	2
 principe	5
 prinçipatu	1
@@ -2528,6 +2623,9 @@ ratcha-anachak	1
 ratcha-anachak thai	1
 rb	2
 rca	1
+rd congo	1
+rd del congo	1
+rd do congo	1
 rdc	2
 re	1
 red	1
@@ -2537,16 +2635,29 @@ región	2
 regno	1
 regno unito	1
 reino	7
+reino de bahrein	1
+reino de bhután	1
+reino de bélgica	1
 reino de camboya	1
 reino de dinamarca	1
 reino de españa	1
+reino de eswatini	1
+reino de la arabia saudita	1
+reino de lesotho	1
+reino de los países bajos	1
 reino de marruecos	1
+reino de noruega	1
+reino de suecia	1
+reino de tailandia	1
+reino de tonga	1
+reino hachemita de jordania	1
 reino unido	2
 reino unido de gran bretaña e irlanda del norte	1
 rep	1
 rep.	16
 rep.)	2
 repubblica	2
+repubblica ceca	1
 repubblica centrafricana	1
 repubblica dominicana	1
 republic	421
@@ -2712,48 +2823,142 @@ republique	2
 republique du congo	1
 republique gabonaise	1
 república	50
+república argelina democrática y popular	1
 república argentina	1
 república bolivariana de venezuela	1
 república centro-africana	1
 república centroafricana	1
 república checa	1
+república cooperativa de guyana	1
+república de albania	1
+república de angola	1
+república de armenia	1
+república de austria	1
+república de azerbaiyán	1
+república de belarús	1
+república de benin	1
 república de bolivia	1
+república de botswana	1
+república de bulgaria	1
+república de burundi	1
+república de cabo verde	1
 república de chile	2
 república de china	1
+república de chipre	1
 república de colombia	1
 república de corea	1
 república de costa rica	1
+república de croacia	1
 república de cuba	1
+república de côte d'ivoire	1
+república de djibouti	1
 república de el salvador	1
+república de eslovenia	1
+república de estonia	1
+república de fiji	1
+república de filipinas	1
+república de finlandia	1
+república de gambia	1
+república de ghana	1
 república de guatemala	1
+república de guinea	1
 república de guinea ecuatorial	1
+república de guinea-bissau	1
+república de haití	1
 república de honduras	1
+república de indonesia	1
 república de irlanda	1
+república de islandia	1
+república de kazajstán	1
+república de kenya	1
+república de kiribati	1
+república de la india	1
+república de la unión de myanmar	1
+república de las islas marshall	1
+república de letonia	1
+república de liberia	1
+república de lituania	1
 república de macedonia del norte	1
+república de madagascar	1
+república de malawi	1
+república de maldivas	1
+república de malta	1
+república de malí	1
 república de mauricio	1
 república de moldova	1
+república de mozambique	1
 república de moçambique	1
+república de namibia	1
+república de nauru	1
 república de nicaragua	1
+república de palau	1
 república de panamá	1
+república de polonia	1
+república de rwanda	1
+república de san marino	1
 república de santo domingo	1
+república de serbia	1
+república de seychelles	1
+república de sierra leona	1
+república de singapur	1
+república de sudáfrica	1
 república de sudán del sur	1
+república de suriname	1
+república de tayikistán	1
+república de trinidad y tabago	1
+república de túnez	1
+república de türkiye	1
+república de uganda	1
+república de uzbekistán	1
+república de vanuatu	1
 república de venezuela	1
+república de zambia	1
+república de zimbabwe	1
+república del camerún	1
+república del chad	1
 república del congo	1
 república del ecuador	1
+república del iraq	1
+república del níger	1
 república del paraguay	1
 república del perú	2
+república del senegal	1
+república del sudán	1
+república del yemen	1
 república democrática de santo tomé y príncipe	1
+república democrática de timor-leste	1
 república democrática del congo	1
+república democrática federal de etiopía	1
+república democrática federal de nepal	1
 república democrática popular lao	1
 república do congo	1
 república dominicana	3
 república eslovaca	1
+república federal de alemania	1
+república federal de nigeria	1
+república federal de somalia	1
+república federativa del brasil	1
+república francesa	1
+república gabonesa	1
+república helénica	1
+república islámica de mauritania	1
+república islámica del afganistán	1
+república islámica del irán	1
+república islámica del pakistán	1
 república italiana	1
+república kirguisa	1
+república libanesa	1
 república mejicana	1
 república oriental del uruguay	1
 república popular china	1
+república popular de bangladesh	1
 república popular democrática de corea	1
+república portuguesa	1
+república socialista de viet nam	1
+república socialista democrática de sri lanka	1
+república togolesa	1
 república unida de tanzanía	1
+república árabe de egipto	1
 república árabe saharaui democrática	1
 república árabe siria	1
 respublika	2
@@ -2780,13 +2985,28 @@ romênia	1
 roumania	1
 roumanie	1
 royaume	5
+royaume d'arabie saoudite	1
+royaume d'espagne	1
+royaume d'eswatini	1
+royaume de bahreïn	1
 royaume de belgique	1
+royaume de norvège	1
+royaume de suède	1
+royaume de thaïlande	1
+royaume des pays-bas	1
+royaume des tonga	1
+royaume du bhoutan	1
 royaume du cambodge	1
 royaume du danemark	1
+royaume du lesotho	1
 royaume du maroc	1
 royaume d’eswatini	1
+royaume hachémite de jordanie	1
 royaume-uni	1
 royaume-uni de grande-bretagne et d'irlande du nord	1
+rp china	2
+rp chine	1
+rp cina	1
 ru	2
 ruanda	4
 rumania	2
@@ -2810,46 +3030,143 @@ rwandese	2
 rwandese republic	1
 région	2
 république	46
+république algérienne démocratique et populaire	1
+république arabe d'égypte	1
 république arabe syrienne	1
+république argentine	1
+république bolivarienne du venezuela	1
 république centrafricaine	1
+république coopérative du guyana	1
+république d'albanie	1
+république d'angola	1
+république d'arménie	1
+république d'autriche	1
+république d'azerbaïdjan	1
+république d'el salvador	1
+république d'estonie	1
+république d'haïti	1
+république d'indonésie	1
+république d'iraq	1
+république d'islande	1
+république d'ouzbékistan	1
+république de bulgarie	1
+république de cabo verde	1
 république de chine	1
+république de chypre	1
+république de colombie	1
 république de corée	1
+république de croatie	1
+république de cuba	1
 république de côte d'ivoire	1
 république de djibouti	1
+république de finlande	1
+république de gambie	1
 république de guinée	1
+république de guinée équatoriale	1
+république de guinée-bissau	1
+république de kiribati	1
+république de l'inde	1
+république de l'ouganda	1
+république de l'union du myanmar	1
+république de l'équateur	1
+république de lettonie	1
+république de lituanie	1
+république de macédoine du nord	1
 république de madagascar	1
+république de malte	1
 république de maurice	1
 république de moldavie	1
 république de moldova	1
+république de namibie	1
+république de nauru	1
+république de pologne	1
+république de saint-marin	1
+république de serbie	1
+république de sierra leone	1
+république de singapour	1
+république de slovénie	1
+république de trinité-et-tobago	1
+république de türkiye	1
 république de vanuatu	1
+république de zambie	1
 république des comores	1
+république des fidji	1
+république des maldives	1
+république des palaos	1
+république des philippines	1
+république des seychelles	1
+république des îles marshall	1
 république dominicaine	1
+république du botswana	1
 république du burundi	1
+république du bélarus	1
 république du bénin	1
 république du cambodge	1
 république du cameroun	1
+république du chili	1
 république du congo	2
+république du costa rica	1
+république du ghana	1
+république du guatemala	1
+république du honduras	1
+république du kazakhstan	1
+république du kenya	1
+république du libéria	1
+république du malawi	1
 république du mali	1
 république du monténégro	1
+république du mozambique	1
+république du nicaragua	1
 république du niger	1
+république du panama	1
+république du paraguay	1
+république du pérou	1
 république du rwanda	1
+république du soudan	1
+république du soudan du sud	1
+république du suriname	1
 république du sénégal	1
+république du tadjikistan	1
 république du tchad	1
+république du yémen	1
 république du zaïre	1
+république du zimbabwe	1
+république démocratique de sao tomé-et-principe	1
 république démocratique du congo	1
+république démocratique du timor-leste	1
 république démocratique populaire lao	1
 république d’haïti	1
 république française	1
+république fédérale d'allemagne	1
+république fédérale de somalie	1
+république fédérale du nigéria	1
+république fédérale démocratique d'éthiopie	1
+république fédérale démocratique du népal	1
 république fédérale et islamique des comores	1
 république fédérale islamique des comores	1
+république fédérative du brésil	1
 république gabonaise	2
+république hellénique	1
+république islamique d'afghanistan	1
+république islamique d'iran	1
+république islamique de mauritanie	1
+république islamique du pakistan	1
+république italienne	1
 république khmère	1
+république kirghize	1
+république libanaise	1
+république orientale de l'uruguay	1
 république populaire de chine	1
+république populaire du bangladesh	1
 république populaire démocratique de corée	1
+république portugaise	1
 république slovaque	1
+république socialiste du viet nam	1
 république socialiste démocratique de sri lanka	1
+république sud-africaine	1
 république tchèque	1
 république togolaise	1
+république tunisienne	1
 république-unie	1
 république-unie de tanzanie	1
 réunion	4
@@ -2997,6 +3314,7 @@ senegali	1
 septentrionales	1
 serbia	8
 serbia and montenegro	1
+serbia and montenegro (former)	1
 serbia e montenegro	1
 serbia na montenegro	1
 serbia y montenegro	1
@@ -3012,9 +3330,9 @@ settentrionali	1
 settlements	1
 seychellen	1
 seychelles	5
-sfr	1
-sfr yugoslavia	1
-sfry	1
+sfr	2
+sfr yugoslavia	2
+sfry	2
 sg	1
 sgssi	1
 sh	1
@@ -3097,7 +3415,9 @@ south georgia and the south sandwich islands	1
 south korea	2
 south sandwich islands	1
 south sudan	2
+south west africa	1
 south yemen	1
+south-west africa	1
 southern	8
 southern ireland	1
 southern provinces	1
@@ -3227,6 +3547,7 @@ sud-et-les	1
 sud-soudan	1
 sudafrica	1
 sudan	13
+sudan (former)	1
 sudan kusini	1
 sudani	1
 sudáfrica	1
@@ -3238,8 +3559,10 @@ suecia	1
 suisse	1
 suiza	1
 sul	7
+sultanat d'oman	1
 sultanate	2
 sultanate of oman	1
+sultanía de omán	1
 summer's	1
 summer's isles	1
 summers'	1
@@ -3291,10 +3614,12 @@ syrien	1
 syrienne	1
 sáhara	3
 sáhara occidental	1
-são	18
+são	19
 são bartolomeu	1
 são cristóvão e névis	1
+são marinho	1
 são martinho	1
+são martinho (sint maarten)	1
 são pedro e miquelão	1
 são tomé	1
 são tomé & príncipe	1
@@ -3358,7 +3683,9 @@ tasavalta	1
 tayikistán	1
 taïwan	1
 tchad	1
+tchecoslováquia	1
 tchèque	1
+tchécoslovaquie	1
 tchéquia	1
 tchéquie	1
 tci	1
@@ -3414,8 +3741,10 @@ territory of the cocos (keeling) islands	1
 territory,	1
 território	1
 território britânico do oceano índico	1
-territórios	2
+territórios	4
+territórios austrais franceses	1
 territórios franceses do sul	1
+territórios palestinianos	1
 territórios palestinos	1
 tfyr	1
 tfyr of macedonia	1
@@ -3788,6 +4117,7 @@ timor	5
 timor est	1
 timor leste	1
 timor oriental	2
+timor ya mashariki	1
 timor-leste	7
 timor-oriental	1
 tj	1
@@ -3809,6 +4139,7 @@ tomé-et-principe	2
 tomé-et-príncipe	1
 tonga	8
 tonga islands	1
+toquelau	1
 toro	1
 trapobana	1
 trinidad	13
@@ -3823,10 +4154,13 @@ trinidad y tobago	1
 trinité-et-tobago	1
 tristan	9
 tristán	1
+trucial oman	1
+trucial states	1
 tschad	1
 tschechien	1
 tschechische	1
 tschechische republik	1
+tschechoslowakei	1
 tto	1
 tugalala	1
 tunesien	1
@@ -3854,6 +4188,7 @@ turks and caicos islands	2
 turks-	1
 turks- und caicosinseln	1
 turks-et-caïcos	1
+turquemenistão	1
 turques	1
 turques-et-caïques	1
 turquia	1
@@ -3872,6 +4207,7 @@ u k	1
 u.a.e.	1
 u.k	1
 u.k.	1
+u.r. of tanzania: mainland	1
 u.s.	7
 u.s. minor outlying islands	1
 u.s. outlying islands	1
@@ -3879,6 +4215,7 @@ u.s. virgin is.	1
 u.s. virgin islands	2
 u.s.a.	1
 uae	1
+ubangi-shari	1
 ubelgiji	1
 uchina	1
 ucraina	1
@@ -3901,6 +4238,7 @@ uholanzi	1
 uholanzi ya karibiani	1
 uingereza	2
 ujerumani	1
+ujerumani ya mashariki	1
 uk	3
 ukr	1
 ukraina	1
@@ -3949,6 +4287,7 @@ unito	1
 união	1
 união soviética	1
 unión	2
+unión de las comoras	1
 unión india	1
 unión soviética	1
 upper	3
@@ -3975,6 +4314,7 @@ usbekistan	1
 ushelisheli	1
 usmoi	1
 ussr	1
+ussr (former)	1
 uswidi	1
 uswisi	1
 uturuki	1
@@ -4028,7 +4368,7 @@ vietnam	6
 vietnamu	1
 vietnã	1
 vincent	12
-virgens	2
+virgens	3
 virgin	25
 virgin islands	2
 virgin islands (british)	1
@@ -4067,6 +4407,7 @@ volta	3
 volta)	1
 von	2
 vorgebirges	1
+vr china	1
 vya	18
 vzla	1
 vénézuéla	1
@@ -4112,21 +4453,29 @@ ya	13
 yarden	1
 ye	1
 yemen	9
+yemen arab republic	1
+yemen del nord	1
+yemen del norte	1
 yemen del sud	1
 yemen del sur	1
+yemen people's republic	1
 yemen,	4
+yemen, arab republic	1
 yemen, rep.	1
 yemen, republic of	1
 yemeni	1
 yibuti	1
 yisrael	1
 yougoslave	1
+yougoslavie	1
 ysland	1
 yugoslav	3
 yugoslava	1
-yugoslavia	5
+yugoslavia	6
+yugoslavia (former)	1
 yul	1
 yémen	1
+yémen du nord	1
 yémen du sud	1
 za	3
 zaire	3
@@ -4170,14 +4519,21 @@ zâmbia	1
 érythrée	1
 état	5
 état comorien	1
+état d'israël	1
 état d'érythrée	1
 état de la cité du vatican	1
+état de libye	1
 état de palestine	1
 état de saint-martin	1
+état du koweït	1
+état du qatar	1
+état indépendant de papouasie-nouvelle-guinée	1
+état plurinational de bolivie	1
 états	1
 états fédérés de micronésie	1
 états-unis	3
 états-unis d'amérique	1
+états-unis du mexique	1
 éthiopie	1
 índia	1
 índico	2
@@ -4227,12 +4583,15 @@ zâmbia	1
 überseeinseln	2
 československo	1
 австралия	1
+австрийская республика	1
 австрия	1
 азербайджан	1
+азербайджанская республика	1
 аландские	1
 аландские о-ва	1
 албания	1
 алжир	1
+алжирская народная демократическая республика	1
 американское	1
 американское самоа	1
 ангилья	1
@@ -4241,8 +4600,10 @@ zâmbia	1
 антарктида	1
 антигуа	1
 антигуа и барбуда	1
+арабская республика египет	1
 аравия	1
 аргентина	1
+аргентинская республика	1
 армения	1
 аруба	1
 афганистан	1
@@ -4256,9 +4617,11 @@ zâmbia	1
 белоруссия	1
 бельгия	1
 бенин	1
+берег слоновой кости	1
 бермудские	1
 бермудские о-ва	1
 болгария	1
+боливарианская республика венесуэла	1
 боливия	1
 бонэйр,	1
 бонэйр, синт-эстатиус и саба	1
@@ -4278,6 +4641,7 @@ zâmbia	1
 вануату	1
 ватикан	1
 великобритания	1
+великое герцогство люксембург	1
 венгрия	1
 венесуэла	1
 виргинские	2
@@ -4285,10 +4649,12 @@ zâmbia	1
 виргинские о-ва (сша)	1
 внешние	1
 внешние малые о-ва (сша)	1
+восточная республика уругвай	1
 восточный	1
 восточный тимор	1
 вьетнам	1
 габон	1
+габонская республика	1
 гаити	1
 гайана	1
 гамбия	1
@@ -4296,6 +4662,7 @@ zâmbia	1
 гваделупа	1
 гватемала	1
 гвиана	1
+гвинейская республика	1
 гвинея	2
 гвинея-бисау	1
 георгия	1
@@ -4306,18 +4673,30 @@ zâmbia	1
 гондурас	1
 гонконг	1
 гонконг (сар)	1
+государство израиль	1
+государство катар	1
+государство кувейт	1
+государство ливия	1
+государство палестина	1
+государство эритрея	1
 гренада	1
 гренадины	1
 гренландия	1
 греция	1
+греческая республика	1
 грузия	1
 гуам	1
 дания	1
+демократическая республика конго	1
+демократическая республика сан-томе и принсипи	1
+демократическая республика тимор-лешти	1
+демократическая социалистическая республика шри-ланка	1
 джерси	1
 джибути	1
 доминика	1
 доминиканская	1
 доминиканская республика	1
+др конго	1
 египет	1
 елены	1
 замбия	1
@@ -4330,13 +4709,20 @@ zâmbia	1
 индия	1
 индонезия	1
 иордания	1
+иорданское хашимитское королевство	1
 ирак	1
 иран	1
 ирландия	1
+исламская республика афганистан	1
+исламская республика иран	1
+исламская республика мавритания	1
+исламская республика пакистан	1
 исландия	1
 испания	1
 италия	1
+итальянская республика	1
 йемен	1
+йеменская республика	1
 кабо-верде	1
 казахстан	1
 кайкос	1
@@ -4352,7 +4738,11 @@ zâmbia	1
 киргизия	1
 кирибати	1
 китай	1
+китайская народная республика	1
 кндр	1
+княжество андорра	1
+княжество лихтенштейн	1
+княжество монако	1
 кокосовые	1
 кокосовые о-ва	1
 колумбия	1
@@ -4360,21 +4750,43 @@ zâmbia	1
 конго	2
 конго - браззавиль	1
 конго - киншаса	1
+кооперативная республика гайана	1
+корейская народно-демократическая республика	1
 корея	3
+королевство бахрейн	1
+королевство бельгия	1
+королевство бутан	1
+королевство дания	1
+королевство испания	1
+королевство камбоджа	1
+королевство лесото	1
+королевство марокко	1
+королевство нидерландов	1
+королевство норвегия	1
+королевство саудовская аравия	1
+королевство таиланд	1
+королевство тонга	1
+королевство швеция	1
+королевство эсватини	1
 косово	1
 коста-рика	1
 кот-д’ивуар	1
 куба	1
 кувейт	1
 кука	1
+кыргызская республика	1
 кюрасао	1
 лаос	1
+лаосская народно-демократическая республика	1
+латвийская республика	1
 латвия	1
 лесото	1
 либерия	1
 ливан	1
+ливанская республика	1
 ливия	1
 литва	1
+литовская республика	1
 лихтенштейн	1
 люксембург	1
 маврикий	1
@@ -4389,6 +4801,7 @@ zâmbia	1
 малайзия	1
 мали	1
 малые	1
+мальдивская республика	1
 мальдивы	1
 мальта	1
 марианские	1
@@ -4397,9 +4810,12 @@ zâmbia	1
 маршалловы	1
 маршалловы о-ва	1
 мексика	1
+мексиканские соединенные штаты	1
 микелон	1
 микронезии	1
+многонациональное государство боливия	1
 мозамбик	1
+молдавия	1
 молдова	1
 монако	1
 монголия	1
@@ -4408,8 +4824,11 @@ zâmbia	1
 мьянма (бирма)	1
 мэн	1
 намибия	1
+народная республика бангладеш	1
 науру	1
 невис	1
+независимое государство папуа-новая гвинея	1
+независимое государство самоа	1
 непал	1
 нигер	1
 нигерия	1
@@ -4433,8 +4852,11 @@ zâmbia	1
 о-ва питкэрн	1
 о-ва херд и макдональд	1
 оаэ	1
+объединенная республика танзания	1
+объединенные арабские эмираты	1
 океане	1
 оман	1
+острова зелёного мыса	1
 пакистан	1
 палау	1
 палестина	1
@@ -4449,12 +4871,90 @@ zâmbia	1
 полинезия	1
 польша	1
 португалия	1
+португальская республика	1
 принсипи	1
 пуэрто-рико	1
 республика	4
+республика албания	1
+республика ангола	1
+республика армения	1
+республика беларусь	1
+республика бенин	1
+республика болгария	1
+республика ботсвана	1
+республика бурунди	1
+республика вануату	1
+республика гаити	1
+республика гамбия	1
+республика гана	1
+республика гватемала	1
+республика гвинея-бисау	1
+республика гондурас	1
+республика джибути	1
+республика замбия	1
+республика зимбабве	1
+республика индия	1
+республика индонезия	1
+республика ирак	1
+республика исландия	1
+республика кабо-верде	1
+республика казахстан	1
+республика камерун	1
+республика кения	1
+республика кипр	1
+республика кирибати	1
+республика колумбия	1
+республика конго	1
 республика корея	1
+республика коста-рика	1
+республика кот-д'ивуар	1
+республика куба	1
+республика либерия	1
+республика маврикий	1
+республика мадагаскар	1
+республика малави	1
+республика мали	1
+республика мальта	1
+республика маршалловы острова	1
+республика мозамбик	1
+республика молдова	1
+республика намибия	1
+республика науру	1
+республика нигер	1
+республика никарагуа	1
+республика палау	1
+республика панама	1
+республика парагвай	1
+республика перу	1
+республика польша	1
+республика руанда	1
+республика сан-марино	1
+республика северная македония	1
+республика сейшельские острова	1
+республика сенегал	1
+республика сербия	1
+республика сингапур	1
+республика словения	1
+республика союз мьянма	1
+республика судан	1
+республика суринам	1
+республика сьерра-леоне	1
+республика таджикистан	1
+республика тринидад и тобаго	1
+республика уганда	1
+республика узбекистан	1
+республика фиджи	1
+республика филиппины	1
+республика хорватия	1
+республика чад	1
+республика чили	1
+республика эквадор	1
+республика экваториальная гвинея	1
+республика эль-сальвадор	1
+республика южный судан	1
 реюньон	1
 рождества	1
+российская федерация	1
 россия	1
 руанда	1
 румыния	1
@@ -4474,6 +4974,7 @@ zâmbia	1
 северная македония	1
 северные	1
 северные марианские о-ва	1
+северный йемен	1
 сейшельские	1
 сейшельские о-ва	1
 сен-бартелеми	1
@@ -4491,19 +4992,28 @@ zâmbia	1
 сингапур	1
 синт-мартен	1
 синт-эстатиус	1
+сирийская арабская республика	1
 сирия	1
 словакия	1
+словацкая республика	1
 словения	1
 советский	1
 советский союз	1
+содружество багамских островов	1
+содружество доминики	1
+соединенное королевство великобритании и северной ирландии	1
 соединенные	1
 соединенные штаты	1
+соединенные штаты америки	1
 соломоновы	1
 соломоновы о-ва	1
 сомали	1
+социалистическая республика вьетнам	1
 союз	1
+союз коморских островов	1
 ссср	1
 судан	1
+султанат оман	1
 суринам	1
 сша	1
 сьерра-леоне	1
@@ -4516,13 +5026,17 @@ zâmbia	1
 тимор	1
 тобаго	1
 того	1
+тоголезская республика	1
 токелау	1
 тонга	1
 тринидад	1
 тринидад и тобаго	1
 тувалу	1
 тунис	1
+тунисская республика	1
+турецкая республика	1
 туркменистан	1
+туркмения	1
 турция	1
 тёркс	1
 тёркс и кайкос	1
@@ -4534,17 +5048,25 @@ zâmbia	1
 уругвай	1
 фарерские	1
 фарерские о-ва	1
+федеративная демократическая республика непал	1
+федеративная демократическая республика эфиопия	1
+федеративная республика бразилия	1
+федеративная республика германия	1
+федеративная республика нигерия	1
+федеративная республика сомали	1
 федеративные	1
 федеративные штаты микронезии	1
 фиджи	1
 филиппины	1
 финляндия	1
+финляндская республика	1
 фолклендские	1
 фолклендские о-ва	1
 франция	1
 французская	2
 французская гвиана	1
 французская полинезия	1
+французская республика	1
 французские	1
 французские южные территории	1
 футуна	1
@@ -4552,11 +5074,15 @@ zâmbia	1
 хорватия	1
 центрально-африканская	1
 центрально-африканская республика	1
+центральноафриканская республика	1
 чад	1
 черногория	1
 чехия	1
+чехословакия	1
+чешская республика	1
 чили	1
 швейцария	1
+швейцарская конфедерация	1
 швеция	1
 шпицберген	1
 шпицберген и ян-майен	1
@@ -4568,8 +5094,10 @@ zâmbia	1
 эритрея	1
 эсватини	1
 эстония	1
+эстонская республика	1
 эфиопия	1
 юар	1
+югославия	1
 южная	2
 южная георгия и южные сандвичевы о-ва	1
 южная корея	1
@@ -4593,6 +5121,7 @@ zâmbia	1
 أفغانستان	1
 ألبانيا	1
 ألمانيا	1
+ألمانيا الشرقية	1
 أنتاركتيكا	1
 أنتيغوا	1
 أنتيغوا وبربودا	1
@@ -4611,9 +5140,13 @@ zâmbia	1
 إستونيا	1
 إسرائيل	1
 إسواتيني	1
+إمارة أندورا	1
+إمارة ليختنشتاين	1
+إمارة موناكو	1
 إندونيسيا	1
 إيران	1
 إيطاليا	1
+اتحاد جزر القمر	1
 الأخضر	1
 الأراضي	1
 الأراضي الفلسطينية	1
@@ -4630,8 +5163,10 @@ zâmbia	1
 الإمارات	1
 الإمارات العربية المتحدة	1
 الاتحاد	2
+الاتحاد الروسي	1
 الاتحاد السوفياتي	1
 الاتحاد السوفيتي	1
+الاتحاد السويسري	1
 الاستوائية	1
 البحرين	1
 البرازيل	1
@@ -4646,6 +5181,20 @@ zâmbia	1
 الجبل الأسود	1
 الجديدة	2
 الجزائر	1
+الجمهورية الإسلامية الموريتانية	1
+الجمهورية الإيطالية	1
+الجمهورية البرتغالية	1
+الجمهورية التشيكية	1
+الجمهورية التونسية	1
+الجمهورية الجزائرية الديمقراطية الشعبية	1
+الجمهورية الدومينيكية	1
+الجمهورية السلوفاكية	1
+الجمهورية العربية السورية	1
+الجمهورية الغابونية	1
+الجمهورية الفرنسية	1
+الجمهورية اللبنانية	1
+الجمهورية الهيلينية	1
+الجمهورية اليمنية	1
 الجنوبي	1
 الجنوبية	4
 الخاصة	1
@@ -4670,6 +5219,7 @@ zâmbia	1
 العاج	1
 العراق	1
 العربية	2
+العظمى	1
 الغابون	1
 الغربية	1
 الفاتيكان	1
@@ -4690,8 +5240,11 @@ zâmbia	1
 المغرب	1
 المكسيك	1
 المملكة	2
+المملكة الأردنية الهاشمية	1
 المملكة العربية السعودية	1
 المملكة المتحدة	1
+المملكة المتحدة لبريطانيا العظمى وأيرلندا الشمالية	1
+المملكة المغربية	1
 النائية	1
 النرويج	1
 النمسا	1
@@ -4701,10 +5254,13 @@ zâmbia	1
 الوسطى	1
 الولايات	2
 الولايات المتحدة	1
+الولايات المتحدة الأمريكية	1
+الولايات المتحدة المكسيكية	1
 اليابان	1
 اليمن	2
 اليمن الجنوبي	1
 اليمن الديمقراطي	1
+اليمن الشمالي	1
 اليونان	1
 بابوا	1
 بابوا غينيا الجديدة	1
@@ -4716,6 +5272,8 @@ zâmbia	1
 بربادوس	1
 برمودا	1
 بروناي	1
+بريطانيا	1
+بريطانيا العظمى	1
 بلجيكا	1
 بلغاريا	1
 بليز	1
@@ -4745,17 +5303,19 @@ zâmbia	1
 ترينيداد	1
 ترينيداد وتوباغو	1
 تشاد	1
+تشيكوسلوفاكيا	1
 تشيلي	1
 تنزانيا	1
 توركس	1
 توغو	1
 توفالو	1
 توكيلاو	1
-تومي	1
+تومي	2
 تونس	1
 تونغا	1
 تيمور	1
 تيمور - ليشتي	1
+تيمور الشرقية	1
 جامايكا	1
 جبل	1
 جبل طارق	1
@@ -4786,8 +5346,122 @@ zâmbia	1
 جزيرة نورفولك	1
 جزيرة هيرد وجزر ماكدونالد	1
 جمهورية	2
+جمهورية آيسلندا	1
+جمهورية أذربيجان	1
+جمهورية أرمينيا	1
 جمهورية أفريقيا الوسطى	1
+جمهورية أفغانستان الإسلامية	1
+جمهورية ألبانيا	1
+جمهورية ألمانيا الاتحادية	1
+جمهورية أنغولا	1
+جمهورية أوروغواي الشرقية	1
+جمهورية أوزبكستان	1
+جمهورية أوغندا	1
+جمهورية إثيوبيا الديمقراطية الاتحادية	1
+جمهورية إستونيا	1
+جمهورية إكوادور	1
+جمهورية إندونيسيا	1
+جمهورية إيران الإسلامية	1
+جمهورية اتحاد ميانمار	1
+جمهورية الأرجنتين	1
+جمهورية البرازيل الاتحادية	1
+جمهورية التشيك	1
 جمهورية الدومينيكان	1
+جمهورية السلفادور	1
+جمهورية السنغال	1
+جمهورية السودان	1
+جمهورية الصومال الاتحادية	1
+جمهورية الصين الشعبية	1
+جمهورية العراق	1
+جمهورية الفلبين	1
+جمهورية الكاميرون	1
+جمهورية الكونغو	1
+جمهورية الكونغو الديمقراطية	1
+جمهورية النمسا	1
+جمهورية النيجر	1
+جمهورية الهند	1
+جمهورية باراغواي	1
+جمهورية باكستان الإسلامية	1
+جمهورية بالاو	1
+جمهورية بلغاريا	1
+جمهورية بنغلاديش الشعبية	1
+جمهورية بنما	1
+جمهورية بنن	1
+جمهورية بوتسوانا	1
+جمهورية بوروندي	1
+جمهورية بولندا	1
+جمهورية بيرو	1
+جمهورية بيلاروس	1
+جمهورية تركيا	1
+جمهورية ترينيداد وتوباغو	1
+جمهورية تشاد	1
+جمهورية تنزانيا المتحدة	1
+جمهورية توغو	1
+جمهورية تيمور - ليشتي الديمقراطية	1
+جمهورية جزر مارشال	1
+جمهورية جنوب أفريقيا	1
+جمهورية جنوب السودان	1
+جمهورية جيبوتي	1
+جمهورية رواندا	1
+جمهورية زامبيا	1
+جمهورية زمبابوي	1
+جمهورية سان تومي وبرينسيبي الديمقراطية	1
+جمهورية سان مارينو	1
+جمهورية سري لانكا الاشتراكية الديمقراطية	1
+جمهورية سلوفينيا	1
+جمهورية سنغافورة	1
+جمهورية سورينام	1
+جمهورية سيراليون	1
+جمهورية سيشيل	1
+جمهورية شيلي	1
+جمهورية صربيا	1
+جمهورية طاجيكستان	1
+جمهورية غامبيا	1
+جمهورية غانا	1
+جمهورية غواتيمالا	1
+جمهورية غيانا التعاونية	1
+جمهورية غينيا	1
+جمهورية غينيا - بيساو	1
+جمهورية غينيا الاستوائية	1
+جمهورية فانواتو	1
+جمهورية فنزويلا البوليفارية	1
+جمهورية فنلندا	1
+جمهورية فيجي	1
+جمهورية فييت نام الاشتراكية	1
+جمهورية قبرص	1
+جمهورية قيرغيزستان	1
+جمهورية كابو فيردي	1
+جمهورية كازاخستان	1
+جمهورية كرواتيا	1
+جمهورية كوبا	1
+جمهورية كوت ديفوار	1
+جمهورية كوريا	1
+جمهورية كوريا الشعبية الديمقراطية	1
+جمهورية كوستاريكا	1
+جمهورية كولومبيا	1
+جمهورية كيريباس	1
+جمهورية كينيا	1
+جمهورية لاتفيا	1
+جمهورية لاو الديمقراطية الشعبية	1
+جمهورية ليبريا	1
+جمهورية ليتوانيا	1
+جمهورية مالطة	1
+جمهورية مالي	1
+جمهورية مدغشقر	1
+جمهورية مصر العربية	1
+جمهورية مقدونيا الشمالية	1
+جمهورية ملاوي	1
+جمهورية ملديف	1
+جمهورية موريشيوس	1
+جمهورية موزامبيق	1
+جمهورية مولدوفا	1
+جمهورية ناميبيا	1
+جمهورية ناورو	1
+جمهورية نيبال الديمقراطية الاتحادية	1
+جمهورية نيجيريا الاتحادية	1
+جمهورية نيكاراغوا	1
+جمهورية هايتي	1
+جمهورية هندوراس	1
 جنوب	2
 جنوب أفريقيا	1
 جنوب السودان	1
@@ -4796,6 +5470,16 @@ zâmbia	1
 جيبوتي	1
 جيرسي	1
 خاصة)	1
+دوقية لكسمبرغ الكبرى	1
+دولة إريتريا	1
+دولة إسرائيل	1
+دولة الكويت	1
+دولة بابوا غينيا الجديدة المستقلة	1
+دولة بوليفيا المتعددة القوميات	1
+دولة ساموا المستقلة	1
+دولة فلسطين	1
+دولة قطر	1
+دولة ليبيا	1
 دومينيكا	1
 ديفوار	1
 رواندا	1
@@ -4808,9 +5492,10 @@ zâmbia	1
 ساحل العاج	1
 ساموا	1
 ساموا الأمريكية	1
-سان	4
+سان	5
 سان بارتليمي	1
 سان بيير ومكويلون	1
+سان تومي وبرينسيبي	1
 سان مارتن	1
 سان مارينو	1
 سانت	5
@@ -4822,9 +5507,12 @@ zâmbia	1
 ساندويتش	1
 ساو	1
 ساو تومي وبرينسيبي	1
+سري	1
+سري لانكا	1
 سريلانكا	1
 سفالبارد	1
 سفالبارد وجان ماين	1
+سلطنة عمان	1
 سلوفاكيا	1
 سلوفينيا	1
 سليمان	1
@@ -4867,9 +5555,11 @@ zâmbia	1
 فيتنام	1
 فيجي	1
 فيرجن	2
+فييت نام	1
 قبرص	1
 قطر	1
 قيرغيزستان	1
+كابو فيردي	1
 كازاخستان	1
 كاليدونيا	1
 كاليدونيا الجديدة	1
@@ -4890,12 +5580,15 @@ zâmbia	1
 كوك	1
 كوكوس	1
 كولومبيا	1
+كومنولث جزر البهاما	1
+كومنولث دومينيكا	1
 كونغ	2
 كيتس	1
 كيريباتي	1
 كينشاسا	1
 كينيا	1
 لاتفيا	1
+لانكا	1
 لاوس	1
 لبنان	1
 لوسيا	1
@@ -4924,6 +5617,19 @@ zâmbia	1
 مقدونيا الشمالية	1
 مكاو	1
 ملاوي	1
+مملكة إسبانيا	1
+مملكة إسواتيني	1
+مملكة البحرين	1
+مملكة الدانمرك	1
+مملكة السويد	1
+مملكة النرويج	1
+مملكة بلجيكا	1
+مملكة بوتان	1
+مملكة تايلند	1
+مملكة تونغا	1
+مملكة كمبوديا	1
+مملكة ليسوتو	1
+مملكة هولندا	1
 منطقة	1
 منطقة ماكاو الإدارية الخاصة	1
 منغوليا	1
@@ -4958,14 +5664,16 @@ zâmbia	1
 والس	1
 والهرسك	1
 وبربودا	1
-وبرينسيبي	1
+وبرينسيبي	2
 وتوباغو	1
 وجان	1
 وجزر	3
 وفوتونا	1
 وكايكوس	1
+ولايات ميكرونيزيا الموحدة	1
 ومكويلون	1
 ونيفيس	1
+يوغوسلافيا	1
 アイスランド	1
 アイルランド	1
 アゼルバイジャン	1
@@ -5091,6 +5799,7 @@ zâmbia	1
 タンザニア	1
 タークス・カイコス諸島	1
 チェコ	1
+チェコスロバキア	1
 チャド	1
 チュニジア	1
 チリ	1
@@ -5185,6 +5894,7 @@ zâmbia	1
 モントセラト	1
 モーリシャス	1
 モーリタニア	1
+ユーゴスラビア	1
 ヨルダン	1
 ラオス	1
 ラトビア	1
@@ -5253,6 +5963,7 @@ zâmbia	1
 南スーダン	1
 南乔治亚和南桑威奇群岛	1
 南也门	1
+南斯拉夫	1
 南极洲	1
 南極	1
 南苏丹	1
@@ -5473,6 +6184,7 @@ zâmbia	1
 韓国	1
 韩国	1
 香港	2
+马其顿	1
 马尔代夫	1
 马恩岛	1
 马拉维	1

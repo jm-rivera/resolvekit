@@ -18,6 +18,7 @@ from itertools import accumulate, chain, compress, islice, pairwise, repeat
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from resolvekit._core.model.result import MatchClass
+from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import (
     fold_for_match,
     fold_with_offsets,
@@ -228,6 +229,8 @@ def lexical_candidate(
         if match is None:
             continue
         match_class, exact = match
+        if row[2] == WHOLE_NAME and not exact:
+            continue
         class_rank = MATCH_CLASS_RANK[match_class]
         if best is not None and class_rank > best[0][0]:
             continue

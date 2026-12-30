@@ -33,7 +33,7 @@ rk.resolve("Germany", to="flag")   # "🇩🇪"
 rk.resolve("Tanzania", to="dcid")  # "country/TZA"
 ```
 
-The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. An unknown name raises `UnknownOutputError` before any lookup, in every call that takes `to=`, and the hint gives the nearest name. If your own data has a `flag` or `numeric` column, [`to=` returns that column](bring-your-own-data.md) in place of the built-in one.
+The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"m49"`, `"wikidata"`. An unknown name raises `UnknownOutputError` before any lookup, in every call that takes `to=`, and the hint gives the nearest name. If your own data has a `flag` or `numeric` column, [`to=` returns that column](bring-your-own-data.md) in place of the built-in one.
 
 `"aliases"` returns a list of multilingual names:
 
@@ -94,8 +94,8 @@ rk.resolve("country/DEU", from_system="dcid", to="name")  # "Germany"
 
 `from_system` accepts **any code system the loaded packs carry**, not a fixed
 list — pass an unknown one and it raises `UnknownCodeSystemError`. The ones
-you'll reach for are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, and
-`"wikidata"`. The data also carries authority IDs like `"fips104"`,
+you'll reach for are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"m49"`,
+`"dcid"`, and `"wikidata"`. The data also carries authority IDs like `"fips104"`,
 `"ioccountrycode"`, `"gndid"`, `"viafid"`, and `"osmrelationid"`. For the full
 set on your install (50+ systems with the default geo + org packs), call
 `rk.default().code_systems()`.
@@ -287,6 +287,16 @@ The ISO numeric code is the `iso_numeric` system. `"numeric"` is a short form of
 rk.resolve("Germany", to="iso_numeric")  # "276"
 rk.resolve("Germany", to="numeric")      # "276"
 ```
+
+The UN's M.49 list gives countries the same numbers and has more for regions. They match with `from_system="m49"` only:
+
+```python
+rk.resolve("Africa", to="m49")                        # "002"
+rk.resolve("001", from_system="m49", to="name")       # "World"
+rk.bulk([4, 250], from_system="m49", to="iso3")       # ["AFG", "FRA"]
+```
+
+`"021"` is the record `North America`, which has the countries of Northern America. M.49 gives `"003"` to the larger region, which `group("North America")` opens. The continent Antarctica has no M.49 number: `"010"` is the country `country/ATA`.
 
 !!! note
     `codes_dict` contains every known code for an entity — ISO, FIPS, Wikidata,

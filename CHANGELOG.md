@@ -108,7 +108,31 @@
 
 **Fixed.** Text with the Turkish letters "ı" and "İ" where an abbreviation or a Roman numeral can stand, such as "Cook İs. Land", no longer gives an internal error in `resolve()` or an exception in `bulk()`.
 
-**Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" and "CE" still match, as names. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
+**Fixed.** The Soviet Union has the seat in the United Nations until 24 December 1991 and Russia from then on, and Serbia and Montenegro has it from 1 November 2000 until 3 June 2006 and Serbia from then on. `group("UN", as_of="1975-12-31")` used to list Russia. Egypt and Syria count as one member from 21 February 1958 to 13 October 1961, when they were the United Arab Republic. The Council of Europe lists Serbia and Montenegro until 3 June 2006, and the least developed countries include South Yemen from 1975 until 1990.
+
+**Fixed.** `from_system="m49"` and `to="m49"` work for the 249 countries, for 10 former entries of ISO 3166-1, for the World and for the continents. `"004"` and `"4"` are Afghanistan, `"001"` is the World, and `"002"` is Africa. The continent Antarctica has no M49 number, and `"010"` is the country. Only the subregions had their numbers. A number without `from_system` is read as before, as an ISO code.
+
+**Added.** Labels of the Penn World Table, the Maddison Project, the Correlates of War project, UN Comtrade and the World Bank for countries and former countries, such as "D.R. of the Congo", "U.R. of Tanzania: Mainland", "Democratic Republic Congo", "Democratic Republic of Korea", "Korea, Dem. Rep.", "Former USSR", "Fmr Yugoslavia" and "German Federal Republic". Former names of today's countries, such as "Nyasaland", "British Guiana", "New Hebrides" and "Бирма". "North Yemen" and "Yemen Arab Republic" are Yemen, whose ISO code they kept.
+
+**Added.** Everyday names of countries in the bundled languages, such as "Großbritannien", "Grande-Bretagne", "Gran Bretaña", "Молдавия", "马其顿", "São Marinho" and 14 other names used in Portugal, such as "Turquemenistão" and "Ilhas Caimão", and names of Yugoslavia, Czechoslovakia and East Germany, such as "Jugoslawien".
+
+**Fixed.** `parse()` reads "Korea, Democratic Republic of the Congo" as two countries of a list. A stored name with a comma, such as "Korea, Democratic Republic", gives way when a longer name starts after its comma.
+
+**Fixed.** `parse()` finds the name in the line after "Congo, Dem. Rep." or "Korea, Dem. People's Rep.". In a list with one World Bank name per line, "Congo, Rep." and "Korea, Rep." were left out.
+
+**Changed behaviour.** "CE" no longer matches Sri Lanka. It is the country's FIPS 10-4 code, which matches with `from_system="fips104"`. "971" no longer matches Guadeloupe.
+
+**Changed behaviour.** `within("World")` includes every place that `within()` finds in a continent. With `entity_type="geo.country"` it gives 251 countries, where it gave 248. The other three are Kosovo, Taiwan and the British Antarctic Territory. It also accepts a past `as_of`, where it raised `GroupCoverageError`.
+
+**Fixed.** The regions of the Maddison Project have Sudan in Sub-Saharan Africa. The database calls it "Sudan (Former)".
+
+**Added.** The formal names of 168 countries in Arabic, Spanish, French, Russian, and Chinese, such as "المملكة المغربية", "Royaume des Pays-Bas" and "中华人民共和国", short forms of them such as "VR China", "RP Chine", "BR Deutschland", "DR Kongo" and "RD do Congo", and the UN's short Arabic names where they differ, such as "تايلند". "Royaume des Pays-Bas" used to give Sint Maarten. Formal names, their short forms, former names and labels of tables match only as a whole. Their words do not match alone, `suggest()` lists such a name once it is typed in full, and only a name of several words may have one wrong letter. Accents, apostrophes and hyphens may be left out or typed differently, as in "Haute Volta". In `EntityRecord.names` they have the kind "whole".
+
+**Changed behaviour.** "республика", "جمهورية" and "république de l'" may stand before a country's name that is not stored with them, as "Republic of" may.
+
+**Fixed.** With `as_of` between 27 April 1992 and 2 June 2006, "Yugoslavia", its translations and the ISO code "YUG" in `resolve_id(from_system="iso3")` give `country/SCG`, the Federal Republic of Yugoslavia. They gave nothing. "Former Yugoslavia" and "SFR Yugoslavia" give no match on those days.
+
+**Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" still matches, as a name. "CE" matches only with `from_system="fips104"`. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
 
 **Changed.** `print()` of a result, a candidate or an `EntityRecord` gives a short text, as `repr()` of an `EntityRecord` now does. A result with its entity used to print about 7,000 characters. `model_dump()` still gives every field.
 

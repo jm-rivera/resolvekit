@@ -16,6 +16,7 @@ from typing import NamedTuple, Self
 
 from resolvekit._core.model import EntityRecord, RelationRecord
 from resolvekit._core.model.query import AttributeValue
+from resolvekit._core.store.name_index import WHOLE_NAME
 
 
 class SuggestEntity(NamedTuple):
@@ -605,6 +606,19 @@ class EntityStore(ABC):
         raise NotImplementedError(
             "iter_suggest_names not implemented for this store type"
         )
+
+    def _iter_whole_names(self) -> Iterator[tuple[str, str]]:
+        """Yield the normalized form and the entity ID of each ``WHOLE_NAME``.
+
+        Backends override this to skip reading the other names.
+        """
+        try:
+            for row in self.iter_names(with_name_meta=True):
+                if row[2:3] == (WHOLE_NAME,):
+                    yield row[0], row[1]
+        except NotImplementedError:
+            # A custom store does not have to list its names.
+            return
 
     def search_token_infix(
         self,
