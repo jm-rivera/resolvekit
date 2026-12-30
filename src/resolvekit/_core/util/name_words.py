@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
+from collections.abc import Collection
 from itertools import dropwhile
 from typing import Final
+
+from rapidfuzz import fuzz
 
 from resolvekit._core.util.normalization import fold_for_match
 
@@ -63,6 +67,18 @@ _KINDS: Final = frozenset(" ".join(_KINDS_BY_LANGUAGE.values()).split())
 _WORD: Final = re.compile(r"[^\W_]+")
 _POSSESSIVE: Final = re.compile(r"['\u2019]s\b")
 _END_BRACKET: Final = re.compile(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$")
+
+# A comma between thousands and a decimal mark belong to the number, but not the full
+# stops of "30.12.2026". A Roman numeral is a whole word.
+_NUMBER: Final = re.compile(
+    r"\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)"
+    r"|(?<!\d[.,])\d+[.,]\d+(?![.,]?\d)"
+    r"|\d+"
+    r"|(?<![^\W_])(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})(?![^\W_])",
+    re.IGNORECASE,
+)
+_THOUSANDS_COMMA: Final = re.compile(r",(?=\d{3}(?!\d))")
+_ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
 _CUT_WORD_LETTERS: Final = 3
@@ -124,6 +140,44 @@ def identifies_owner(text: str, name: str) -> bool:
     if held == needed:
         return bool(needed)
     return len(held) >= _PART_OF_NAME_WORDS and 2 * len(held) >= len(needed)
+
+
+def _number(text: str) -> float:
+    """Read the digits or the Roman numeral of ``_NUMBER``."""
+    if text[0].isdecimal():
+        digits = _THOUSANDS_COMMA.sub("", text).replace(",", ".")
+        return float(digits) if "." in digits else int(digits)
+    letters = [_ROMAN_DIGITS[char] for char in text.lower()]
+    following = [*letters[1:], 0]
+    return sum(
+        -value if value < after else value
+        for value, after in zip(letters, following, strict=True)
+    )
+
+
+def has_number(text: str) -> bool:
+    """Tell whether *text* holds a number, in digits or as a Roman numeral."""
+    return _NUMBER.search(text) is not None
+
+
+def has_other_number(text: str, names: Collection[str]) -> bool:
+    """Tell whether *text* holds a number that the closest of *names* has replaced.
+
+    "Ward 4 Clinic" does for "Ward 3 Clinic", and "Phase III" for "Phase II". A name
+    without numbers replaces none. The number typed may be a slip or a footnote, as in
+    "Germany 1". Among names that are equally close, one is enough.
+    """
+    typed = Counter(map(_number, _NUMBER.findall(text)))
+    if not typed or not names:
+        return False
+    closeness = {name: fuzz.ratio(text, name) for name in names}
+    closest = max(closeness.values())
+    held = (
+        Counter(map(_number, _NUMBER.findall(name)))
+        for name in names
+        if closeness[name] == closest
+    )
+    return any(numbers and typed - numbers for numbers in held)
 
 
 def has_every_word(text: str, name: str) -> bool:
@@ -190,6 +244,8 @@ __all__ = [
     "adds_legal_form",
     "ends_in_name",
     "has_every_word",
+    "has_number",
+    "has_other_number",
     "identifies_owner",
     "legal_forms",
     "starts_name",

@@ -21,6 +21,7 @@ from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.model import ResolutionStatus
 from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.name_words import has_other_number
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -205,23 +206,23 @@ def _is_candidate(
 
 
 def _is_plausible(
-    resolver: Resolver,
-    query: str,
+    query_norm: str,
+    names: set[str],
     hit: CandidateSummary,
     *,
     unrestricted: list[CandidateSummary],
     candidates: frozenset[tuple[str | None, str]],
+    must_resemble: bool,
 ) -> bool:
     """Judge an inexact hit against the search without the candidate restriction.
 
     Score reflects rank among the candidates, so a lone candidate scores
     well on one shared word. A query equal to one of the hit's own names passes.
     Any other must not name another entity exactly, and must resemble the hit's
-    name or lead to it in an ordinary search.
+    name or, without *must_resemble*, lead to it in an ordinary search.
     """
     from resolvekit._core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
 
-    query_norm, names = _query_and_names(resolver, query, hit)
     # The hit may report a weaker tier when another entity shares the name.
     if query_norm in names:
         return True
@@ -230,11 +231,13 @@ def _is_plausible(
         for other in unrestricted
     ):
         return False
+    if _is_similar(query_norm, names):
+        return True
+    if must_resemble:
+        return False
     same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
     preview = same_pack[:MAX_CANDIDATES_PER_PACK]
-    return any(other.entity_id == hit.entity_id for other in preview) or _is_similar(
-        query_norm, names
-    )
+    return any(other.entity_id == hit.entity_id for other in preview)
 
 
 def _snap_dispatch(
@@ -306,6 +309,7 @@ def _snap_dispatch(
     )
     best = None
     unrestricted: list[CandidateSummary] | None = None
+    other_number = False
     for hit in ranked:
         if not _is_candidate(hit, candidate_set):
             continue
@@ -317,6 +321,10 @@ def _snap_dispatch(
             and hit.match_tier is not None
             and not is_exact(hit)
         ):
+            query_norm, names = _query_and_names(resolver, query, hit)
+            if has_other_number(query_norm, names):
+                other_number = True
+                continue
             if unrestricted is None:
                 unrestricted = resolver._search_internal(
                     query,
@@ -328,11 +336,14 @@ def _snap_dispatch(
                     failed=failed,
                 )
             if not _is_plausible(
-                resolver,
-                query,
+                query_norm,
+                names,
                 hit,
                 unrestricted=unrestricted,
                 candidates=candidate_set,
+                # The search may lead to the next candidate only because it
+                # shares the number.
+                must_resemble=other_number,
             ):
                 continue
         best = hit

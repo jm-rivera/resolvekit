@@ -153,6 +153,8 @@ class ReasonCode(StrEnum):
     WEAK_SPELLING_CORRECTION = "weak_spelling_correction"
     # The text is only part of the best match's name, and does not identify it.
     PARTIAL_NAME = "partial_name"
+    # The name of the best candidate has another number than the text.
+    OTHER_NUMBER = "other_number"
     # The best match was weaker than the caller's ``min_tier``.
     BELOW_MIN_TIER = "below_min_tier"
     # A custom capability named an entity that no loaded domain holds.

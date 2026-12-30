@@ -146,7 +146,7 @@ The scorer weights several features, so these values are not guaranteed. For one
 
 ## Decision
 
-After scoring, a match must pass four checks:
+After scoring, a match must pass five checks:
 
 1. **Threshold** — the top candidate's score must be at or above the per-pack threshold (~0.70 for bundled packs). Below this, the result is `no_match`, with the near-miss score attached so you can distinguish a genuine miss from a bad input.
 
@@ -156,13 +156,17 @@ After scoring, a match must pass four checks:
 
 4. **Whole name** — a full-text match to an organization, or to a group or statistical region such as "Landlocked Developing Countries", needs enough of one stored name. For a corrected match, the corrected text needs it. The text passes when the words it leaves out identify nothing: function words, legal forms at the end such as "Inc" and "SAS", "group", "holding" and "countries". It also passes with at least three identifying words of the name and at least half of them. `"Canon"` finds Canon Inc., and `"Croatian Civil Aviation"` finds the Croatian Civil Aviation Agency. `"Aviation"` and `"Civil aviation"` do not. A bracket at the end of an organization's name can be left out, so `"Resources for the Future"` finds Resources for the Future (RFF). Initials can be typed with spaces, as in `"U S Census Bureau"`. A company, or a record of your own with the default type `org`, is also found by the first words of its name: `"Samsung"` finds Samsung Electronics, `"Toyota"` is ambiguous between several companies, and `"Manufacturing"` does not find Taiwan Semiconductor Manufacturing. The first words must hold more than a kind of organization, so `"The Bank"` does not find The Bank of New York Mellon. A company whose name is typed in full is found with another legal form too: `"Canon Ltd"` finds Canon Inc. Its first words with a legal form are not enough, so `"Samsung Ltd"` is no match. Any other organization, group or region is found by text that ends in a legal form only when one of its names ends in the same form, or when the text gives in full a name that ends in another one. `"GIZ GmbH"` finds GIZ, and `"World Bank, Inc."` is no match. A country or place can still be found by part of its name, as in `"Czech"`.
 
+5. **Numbers** — an inexact match is refused when the name has numbers and the text holds one that is not among them. `"Ward 4 Clinic"` does not match a record called Ward 3 Clinic, and `"Amoxicillin 250mg"` does not match Amoxicillin 500mg. A decimal is one number, with a point or a comma, so `"Heparin 5ml"` does not match Heparin 0.5ml. Roman numerals up to 39 count as numbers, so `"Phase III"` does not match Phase II, and `"Phase 2"` can. Text that leaves a number out can still match, and so can a number that the name does not replace with another, such as the footnote in `"Switzerland 1"`. For a record with several names, the one closest to the text counts.
+
 A partial name that fails the fourth check is never the answer. If it would have won, another candidate that passes every check is the answer. A country or place needs a whole name then too: `"African"` leads to the African Union, so the Central African Republic is not the answer either. If there is none, the result is `no_match` with the reason `partial_name`, and lists the names that contain the text. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first.
 
 A correction that fails the third check is never the answer, but it still competes. If it would have won, the result is `no_match` with the reason `weak_spelling_correction`, and it stays first in `result.candidates`. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first. This holds within a pack and across packs. An exact match in another pack still wins.
 
+A candidate that fails the fifth check does not compete. The others are judged without it, so `"Ward 3 Clnic"` finds Ward 3 Clinic although Ward 11 Clinic is as close. If none of them is the answer and the best candidate failed this check, the result is `no_match` with the reason `other_number`, and the record stays first in `result.candidates`.
+
 A misspelt word that is only part of a name matches only if the word matches when it is spelled correctly. `"Atlantis"` is corrected to "atlantic", which is part of names of Bermuda and of the Faroe Islands and identifies neither, so it does not match. `"Anabia"` matches Saudi Arabia, as `"Arabia"` does. A refused match lists the candidates of the correct spelling first. If the word names another entity than the misspelt text is closest to, the result is ambiguous. This applies to a text of one word.
 
-The first three checks apply to every pack, including custom data, and the fourth to the geo and org domains. `snap()` and `suggest()` do not apply the third and fourth, and `parse(correct_spelling=True)` has stricter limits of its own.
+The first three checks and the fifth apply to every pack, including custom data, and the fourth to the geo and org domains. `snap()` does not apply the third and fourth, and with a `max_distance` above 0.5 it does not apply the fifth. `suggest()` applies none of the three, and `parse(correct_spelling=True)` has stricter limits of its own.
 
 When no pack finds a match, the result comes from the pack with the highest-scoring candidate, with that pack's reason. If no candidate has a score, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
 
@@ -172,7 +176,7 @@ The three outcomes of a complete search map directly to `result.status`:
 
 - `resolved` — one clear winner above threshold with sufficient gap
 - `ambiguous` — multiple candidates above threshold, gap too small
-- `no_match` — no candidate above threshold, a correction of text that is too short, only part of a name, or sentinel blocked
+- `no_match` — no candidate above threshold, a correction of text that is too short, only part of a name, another number than the name has, or sentinel blocked
 
 ```python
 import resolvekit as rk
