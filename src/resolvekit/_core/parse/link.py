@@ -180,8 +180,9 @@ def gate_span(
 
 def _unlinkable(hit: _RawHit) -> str | None:
     """Return why the text of a hit is not read as a name, or None if it is."""
-    # All-capital ASCII text may be a code, so it skips the deny list.
-    if _is_ordinary_word(hit.surface):
+    # All-capital ASCII text may be a code, so it skips the deny list, unless the
+    # words around it are in capitals too.
+    if hit.word_in_capitals or _is_ordinary_word(hit.surface):
         return "deny_list"
     # A code-shaped name, such as "AND" for Andorra, links only when the text is
     # all-capital ASCII. "and" and "And" do not.
@@ -357,6 +358,8 @@ def names_an_entity(hit: _RawHit) -> bool:
     so a misspelt name may span them. A continent or a type the caller did not
     ask for is still a name.
     """
+    if hit.word_in_capitals:
+        return False
     if hit.surface.isascii() and hit.surface.isupper():
         return True
     return (

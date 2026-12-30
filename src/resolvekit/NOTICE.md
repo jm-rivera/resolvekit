@@ -58,7 +58,8 @@ file, organization names that are also English words, come from the same lexemes
 ## Tatoeba
 
 - **Contributes:** some of the words and short phrases in
-  `_data/parse/spelling_exclusions.json`. No sentence is redistributed.
+  `_data/parse/spelling_exclusions.json`, and some of the Chinese and Japanese
+  words in `_data/parse/deny_list.json`. No sentence is redistributed.
 - **Upstream:** https://tatoeba.org/en/downloads
 - **License:** Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
   https://creativecommons.org/licenses/by/2.0/fr/
@@ -67,6 +68,26 @@ file, organization names that are also English words, come from the same lexemes
   normalized and selected by a language model or by how often they occur. No
   person has checked the selection.
 - **Attribution required:** Tatoeba (https://tatoeba.org) and its contributors.
+
+## Chinese and Japanese word lists
+
+- **Contributes:** some of the Chinese and Japanese words in
+  `_data/parse/deny_list.json`, which hold the name of a country without meaning
+  it. The word lists themselves are not redistributed.
+- **Upstream and license:**
+  - jieba, `extra_dict/dict.txt.big` (https://github.com/fxsjy/jieba), MIT License,
+    Copyright (c) 2013 Sun Junyi
+  - SudachiDict 20250825 (https://github.com/WorksApplications/SudachiDict), Apache
+    License 2.0, Copyright (c) 2017-2023 Works Applications Co., Ltd. It includes
+    part of UniDic, Copyright (c) 2011-2013, The UniDic Consortium, under the
+    BSD 3-Clause License, and part of NEologd, Apache License 2.0
+  - IPADIC, `mecab-ipadic` (https://github.com/taku910/mecab), Copyright 2000, 2001,
+    2002, 2003 Nara Institute of Science and Technology. All Rights Reserved. Use,
+    reproduction and distribution are permitted under the terms in its `COPYING`
+    file, which also has the terms of ICOT Free Software.
+- **Modifications:** the words that hold a bundled Chinese or Japanese country name
+  were extracted, and a language model selected and shortened those that do not
+  mean the country. No person has checked the selection.
 
 ## Eurostat
 
@@ -125,13 +146,16 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 ## pycountry / Debian iso-codes
 
 - **Contributes:** ISO 3166-1 and ISO 4217 code definitions used at BUILD time
-  to validate and normalize country codes and currency codes.
+  to validate and normalize country codes and currency codes. The names of 16
+  ISO 3166-2 subdivisions that hold the name of another country, such as "New
+  Jersey", are in `_data/parse/deny_list.json`, some in their English form.
 - **Upstream:** https://github.com/flyingcircusio/pycountry (wraps Debian iso-codes,
   https://salsa.debian.org/iso-codes-team/iso-codes)
 - **License:** GNU Lesser General Public License v2.1 (LGPL-2.1)
   https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
-- **Note:** pycountry and iso-codes are used at build time only and are not
-  redistributed in the wheel data.
+- **Note:** the wheel redistributes the subdivision names above, taken from
+  pycountry 26.2.16 under LGPL-2.1. It has no code of pycountry or iso-codes, and
+  no other part of their data.
 
 ## Administrative and statistical registers
 

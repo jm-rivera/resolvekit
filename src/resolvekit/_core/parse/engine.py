@@ -265,6 +265,7 @@ def detect(
             continue
         if call.correct_spelling:
             document.exact_hits.extend(hit for hit in hits if not hit.folded)
+        phrases = [hit for hit in hits if hit.is_phrase]
         # A document can repeat the same surface thousands of times. Read
         # only the type column, once per distinct ID in this pack.
         types = None
@@ -277,7 +278,9 @@ def detect(
                 call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
         if types is None:
             document.spans += [
-                dropped_span(hit, "lookup_failed") for hit in _stored_names(hits)
+                dropped_span(hit, "lookup_failed")
+                for hit in _stored_names(hits)
+                if not hit.is_phrase
             ]
             continue
         if entity_types_hint:
@@ -296,6 +299,8 @@ def detect(
                 else:
                     excluded.append(hit)
             hits = hide_nested(eligible, excluded)
+        elif phrases:
+            hits = hide_nested([hit for hit in hits if not hit.is_phrase], phrases)
 
         def kinds(hit: _RawHit, types: dict[str, str] = types) -> frozenset[str]:
             return frozenset(types[eid] for eid in hit.entity_ids if eid in types)

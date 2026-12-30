@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.resources
 import json
 
+from resolvekit import Resolver
 from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST
 
 
@@ -100,14 +101,21 @@ def test_casefold_normalization() -> None:
     assert is_denied("OF")
 
 
-def test_deny_set_module_constant_is_frozenset() -> None:
-    """_DENY_SET is a frozenset of casefolded strings loaded at import."""
-    from resolvekit._core.parse.denylist import _DENY_SET
+def test_each_word_in_capitals_is_a_name_alone_and_a_word_among_capitals() -> None:
+    path = importlib.resources.files("resolvekit") / "_data/parse/deny_list.json"
+    words = [word.upper() for word in json.loads(path.read_text("utf-8"))["capitals"]]
+    with Resolver.auto(warm=False) as resolver:
+        alone = resolver.parse_bulk([f"sent to {word}." for word in words])
+        assert [mention.surface for mention in alone] == words
+        assert not resolver.parse_bulk([f"{word} RISES" for word in words]).entities
 
-    assert isinstance(_DENY_SET, frozenset)
-    assert len(_DENY_SET) > 0
-    for term in _DENY_SET:
-        assert term == term.casefold(), f"Term {term!r} is not casefolded"
+
+def test_no_phrase_links_the_name_it_holds() -> None:
+    path = importlib.resources.files("resolvekit") / "_data/parse/deny_list.json"
+    phrases = json.loads(path.read_text("utf-8"))["phrases"]
+    with Resolver.auto(warm=False) as resolver:
+        found = resolver.parse_bulk(phrases, correct_spelling=True)
+        assert [mention.surface for mention in found] == []
 
 
 def test_deny_list_json_ships_in_wheel() -> None:

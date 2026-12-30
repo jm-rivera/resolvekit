@@ -103,7 +103,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
 ## Organization names that are ordinary words
 
@@ -120,6 +120,49 @@ result = rk.parse("The committee found that grants from Found rose.")
 The first "found" goes to `dropped_spans` with the reason `deny_list`. A sentence that starts with "Found" still links, because those are the stored capitals.
 
 The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
+
+## Text in capitals
+
+Some English words are also codes in capitals: "AND" is Andorra, "IT" is Italy and "PM" is Saint Pierre and Miquelon. `parse()` reads such a word as an ordinary word when only spaces or quotation marks separate it from another word in capitals:
+
+```python
+import resolvekit as rk
+
+[e.surface for e in rk.parse("TURKEY AND GREECE RESUME TALKS AS NATO WATCHES")]
+# ['TURKEY', 'GREECE', 'NATO']
+[e.surface for e in rk.parse("sent to IT and FR")]
+# ['IT']
+```
+
+The word goes to `dropped_spans` with the reason `deny_list`. Contractions such as "IT'S" and "CAN'T" count as ordinary words too, and so does "PM" beside a number, as in "3 PM". The rule covers a list of about 35 words, for records of your own as well. "US", "WHO" and "CAR" are not on it, so they always link, and neither are words of other languages, such as the French "LES" (Lesotho).
+
+Separate codes with commas, slashes, tabs or line breaks. In "USA IT", `parse()` does not link "IT". A year or another number beside a code changes nothing: "CAN 2020" gives Canada.
+
+## Phrases that hold a country's name
+
+"New Jersey" does not count as Jersey, nor "Guinea pig" as Guinea. resolvekit ships a list of such phrases: states and provinces whose English name holds the name of another country, a few regions and animals, and Chinese and Japanese words such as "马里兰" (Maryland), which begins with the name of Mali. Hyphens count as spaces, as in "Port-of-Spain". If a loaded record has the phrase as its name, the phrase links to that record. "a new Mexico policy", with a small "n", still gives Mexico.
+
+Other uses of a name still link: "Mexico City", "Gulf of Mexico" and "墨西哥湾" give Mexico, and "turkey" and "china" in lower case give the countries.
+
+## Text without spaces
+
+Chinese, Japanese and Thai have no spaces between words. `parse()` finds a name of two or more characters inside such text:
+
+```python
+import resolvekit as rk
+
+[(e.surface, e.entity_id) for e in rk.parse("中国和俄罗斯领导人在北京会晤。")]
+# [('中国', 'country/CHN'), ('俄罗斯', 'country/RUS')]
+[(e.surface, e.entity_id) for e in rk.parse("قطر وإيران")]
+# [('قطر', 'country/QAT'), ('إيران', 'country/IRN')]
+```
+
+- A name in Katakana does not match inside a longer Katakana word, so "タイ" (Thailand) is not found in "タイトル" (title).
+- A code of up to three Latin letters still needs a space or punctuation around it, because "IT" in "IT企業" is the ordinary abbreviation.
+- A name matches wherever its characters stand together, also when they belong to two words or to a longer word. "今日本を読んだ" (I read a book today) gives Japan. The [list of phrases](#phrases-that-hold-a-countrys-name) covers more than 300 such words, among them "沿海地区" (coastal area), which holds the name of Haiti. The list is incomplete: rare words, names of people and some place names still give a wrong link.
+- The bundled data has no names in Thai script. Names in Thai match if your own records have them.
+
+In Arabic, a name is also found after an attached "و" ("and"). Other attached words, such as "ب" ("in"), still hide the name.
 
 ## NIL spans with `include_nil`
 

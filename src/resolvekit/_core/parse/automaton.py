@@ -7,7 +7,9 @@ ensures a country-only request never forces the city (LARGE) names resident.
 
 A match starts and ends at word boundaries of the raw text, so ``find`` looks up
 the text between each pair of boundaries in a table of names. It tries only
-the lengths that names with the same first characters have.
+the lengths that names with the same first characters have. Chinese, Japanese and
+Thai have no spaces between words, so there a match can start or end next to
+another letter. ``_word_edges`` has the rules.
 """
 
 from __future__ import annotations
@@ -21,6 +23,11 @@ from contextlib import suppress
 from typing import NamedTuple, cast
 
 from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
+from resolvekit._core.parse.denylist import (
+    PHRASES,
+    is_word_in_capitals,
+    reads_as_phrase,
+)
 from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.store.interface import EntityStore
@@ -42,6 +49,28 @@ _SHORT_HEAD = 2
 _SPACED_AMPERSAND = re.compile(r"\s+&\s+")
 _AMPERSAND = re.compile(r"\s*&(?:amp;)?\s*")
 _AND = " and "
+
+# Han, Hiragana and Thai, which are written without spaces between words.
+_UNSPACED = (
+    "\u2e80-\u2fdf\u3005\u3007\u3021-\u3029\u3038-\u303b\u3400-\u4dbf\u4e00-\u9fff"
+    "\uf900-\ufaff\U00020000-\U0003ffff"
+    "\u3041-\u309f"
+    "\u0e01-\u0e4e"
+)
+_KATAKANA = "\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\uff66-\uff9f"
+
+# The offsets at which a name can start or end with a letter on the other side.
+# Loanwords in Katakana have no mark between them, so two Katakana letters stay
+# together: "タイ" (Thailand) is no part of "タイトル" (title). In Thai, a vowel after
+# its consonant, a silent consonant, and the letter after a leading vowel belong to
+# the syllable before the offset.
+_UNSPACED_EDGE = re.compile(
+    rf"(?:(?<=[{_UNSPACED}])|(?=[{_UNSPACED}])"
+    rf"|(?<=[{_KATAKANA}])(?![{_KATAKANA}])|(?<![{_KATAKANA}])(?=[{_KATAKANA}]))"
+    "(?![\u0e30\u0e32\u0e33\u0e45]|[\u0e01-\u0e2e]\u0e4c)(?<![\u0e40-\u0e44])"
+)
+# The Arabic "and" is written as part of the word after it.
+_ATTACHED_AND = re.compile("(?<!\\w)\u0648[\u064b-\u0652]*(?=[\u0621-\u064a])")
 
 
 # Unicode categories whose presence at a span boundary indicates the span
@@ -97,6 +126,8 @@ class _RawHit(NamedTuple):
         lookup_text: The text to look up in place of the surface, when the two
             differ only in the form of their apostrophes and dashes, or when one of
             them has "&" and the other "and".
+        word_in_capitals: True when the surface is an ordinary word among other
+            words in capitals: "AND" in "TURKEY AND GREECE".
     """
 
     start: int
@@ -110,6 +141,12 @@ class _RawHit(NamedTuple):
     ordinary_word: bool = False
     stored_names: tuple[str, ...] = ()
     lookup_text: str | None = None
+    word_in_capitals: bool = False
+
+    @property
+    def is_phrase(self) -> bool:
+        """Whether the surface only holds a name: "New Jersey" is not Jersey."""
+        return not self.entity_ids
 
     @property
     def folded(self) -> bool:
@@ -375,6 +412,18 @@ class PackAutomaton:
             if words.name_words[name].issuperset(self._entity_ids(names.find(name)))
         }
 
+        # Phrases that hold a name without meaning it. One that is a stored name
+        # itself keeps its owners.
+        phrases = dict.fromkeys(
+            normalize_aligned(phrase, self._profile)[0] for phrase in PHRASES
+        )
+        self._phrases = [phrase for phrase in phrases if phrase not in names]
+        self._first_phrase = len(names)
+        for phrase in self._phrases:
+            head = _head(phrase)
+            self._lengths[head] = self._lengths.get(head, 0) | 1 << len(phrase)
+        names.extend(self._phrases)
+
         # Text often drops the accents of a name, or types its apostrophes and dashes
         # as the keyboard has them. A spelling that is itself a stored name keeps its
         # own owners, and an ordinary word is left alone.
@@ -429,7 +478,7 @@ class PackAutomaton:
     @property
     def pattern_count(self) -> int:
         """Number of unique surface patterns, unaccented spellings included."""
-        return len(set(self._names))
+        return len(set(self._names)) - len(self._phrases)
 
     def find(self, raw: str, *, overlapping: bool = False) -> list[_RawHit]:
         """Detect surface forms in raw text, returning raw-offset hits.
@@ -442,7 +491,8 @@ class PackAutomaton:
         Args:
             raw: Free-text input string in its original (un-normalized) form.
             overlapping: Keep overlapping hits, so that the caller can filter by
-                type before leftmost-longest selection.
+                type before leftmost-longest selection. The phrases that only hold
+                a name are among them, without entity IDs.
 
         Returns:
             List of :class:`_RawHit` instances ordered by match position.
@@ -450,8 +500,8 @@ class PackAutomaton:
         if not raw or not self._names:
             return []
 
-        glued = _glued(raw)
-        matches = self._matches(raw, glued)
+        edges = _word_edges(raw)
+        matches = self._matches(raw, edges)
         as_typed = {match[:2] for match in matches}
         straight = straighten_punctuation(raw)
         if straight != raw:
@@ -459,7 +509,7 @@ class PackAutomaton:
             # A name that is stored as typed keeps its own owners.
             matches += [
                 match
-                for match in self._matches(straight, glued)
+                for match in self._matches(straight, edges)
                 if match[:2] not in as_typed
             ]
         # The names that the text writes with "&" for "and", with the "and".
@@ -468,7 +518,7 @@ class PackAutomaton:
             found = {match[:2] for match in matches}
             text, origins = _with_and(straight)
             for first, neg_last, ne, ns, name, rows in self._matches(
-                text, _glued(text)
+                text, _word_edges(text)
             ):
                 start, end = origins[first], origins[-neg_last - 1] + 1
                 # Both ends are characters of the raw text, around an "&".
@@ -489,6 +539,10 @@ class PackAutomaton:
                 end += 1
                 lookup_text = lookup_text and f"{lookup_text})"
             surface = raw[start:end]
+            if self._first_phrase <= rows[0] < self._first_unaccented:
+                if reads_as_phrase(surface):
+                    hits.append(_RawHit(start, end, surface, [], self._pack_id))
+                continue
             stored_names: tuple[str, ...] = ()
             owner_rows = rows
             if rows[0] < self._first_unaccented:
@@ -531,30 +585,34 @@ class PackAutomaton:
                     and self._cased(surface) not in spellings,
                     stored_names=stored_names,
                     lookup_text=lookup_text,
+                    word_in_capitals=is_word_in_capitals(raw, start, end),
                 )
             )
 
-        return hits if overlapping else leftmost_longest(hits)
+        if overlapping:
+            return hits
+        return [hit for hit in leftmost_longest(hits) if not hit.is_phrase]
 
     def _matches(
-        self, text: str, glued: Sequence[bool | None]
+        self, text: str, edges: _WordEdges
     ) -> list[tuple[int, int, int, int, str, list[int]]]:
         """Return the names in *text*, in no set order.
 
         Each is ``(raw start, -raw end, normalized end, normalized start, name, rows)``,
         so sorting puts the longest name at each raw offset first.
-        A span is dropped when the character before or after it is *glued*.
+        A span is dropped when *edges* has it glued to the text around it.
         """
         normalized, raw_starts, raw_ends = normalize_aligned(text, self._profile)
         # Normalized characters can share a raw one ("ß" gives "ss"), so test
         # every normalized offset, for starts and for ends.
         lengths_of = self._lengths.get
         first_chars = self._first_chars
+        before, after, spaced = edges
         starts = [
             (ns, wanted)
             for ns, ch in enumerate(normalized)
             if ch in first_chars
-            and not glued[raw_starts[ns] - 1]
+            and not before[raw_starts[ns]]
             and (
                 wanted := first_chars[ch]
                 | lengths_of(normalized[ns : ns + _SHORT_HEAD], 0)
@@ -563,7 +621,7 @@ class PackAutomaton:
         ]
         if not starts:
             return []
-        ends = [ne for ne, end in enumerate(raw_ends, 1) if not glued[end]]
+        ends = [ne for ne, end in enumerate(raw_ends, 1) if not after[end]]
 
         rows_of = self._names.find
         matches: list[tuple[int, int, int, int, str, list[int]]] = []
@@ -586,10 +644,16 @@ class PackAutomaton:
                 ne = ns + lowest.bit_length() - 1
                 name = normalized[ns:ne]
                 rows = rows_of(name)
-                if rows:
-                    matches.append(
-                        (raw_starts[ns], -raw_ends[ne - 1], ne, ns, name, rows)
-                    )
+                if not rows:
+                    continue
+                start, end = raw_starts[ns], raw_ends[ne - 1]
+                if (
+                    spaced is not None
+                    and _needs_space(name)
+                    and (spaced[start - 1] or spaced[end])
+                ):
+                    continue
+                matches.append((start, -end, ne, ns, name, rows))
         return matches
 
 
@@ -629,6 +693,56 @@ def _glued(raw: str) -> list[bool | None]:
     return glued
 
 
+class _WordEdges(NamedTuple):
+    """Where the names in a text can start and end.
+
+    Attributes:
+        before: For each offset, whether the text before it is part of the same word.
+        after: For each offset, whether the text after it is part of the same word.
+        spaced: What ``_glued`` gives for a text with a script without spaces, whose
+            offsets between two letters can be edges too. None for other texts.
+    """
+
+    before: Sequence[bool | None]
+    after: Sequence[bool | None]
+    spaced: Sequence[bool | None] | None
+
+
+def _word_edges(raw: str) -> _WordEdges:
+    """Return the offsets of *raw* at which a name can start or end.
+
+    A name starts and ends where a word does. It can also start after an attached
+    Arabic "and", and start or end inside text that has no spaces between words.
+    No name ends before a combining mark.
+    """
+    glued = _glued(raw)
+    before, after = [False, *glued[:-1]], glued
+    if raw.isascii():
+        return _WordEdges(before, after, None)
+    for attached in _ATTACHED_AND.finditer(raw):
+        before[attached.end()] = False
+    edges = [
+        edge.start()
+        for edge in _UNSPACED_EDGE.finditer(raw)
+        if edge.start() < len(raw) and _WORD_CHARS[raw[edge.start()]] is not None
+    ]
+    if not edges:
+        return _WordEdges(before, after, None)
+    after = glued.copy()
+    for offset in edges:
+        before[offset] = after[offset] = False
+    return _WordEdges(before, after, glued)
+
+
+def _needs_space(name: str) -> bool:
+    """Whether *name* is too short to be read inside text without spaces.
+
+    A single character is part of many words, and so is a short code: "IT" in
+    "IT企業" is the ordinary abbreviation.
+    """
+    return len(name) == 1 or (len(name) <= _SHORT_ALPHA_MAX_LEN and name.isascii())
+
+
 def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
     """Select non-overlapping mentions after all boundary and type checks."""
     selected: list[_RawHit] = []
@@ -647,6 +761,10 @@ def hide_nested(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHi
 
     An unaccented spelling of the wrong type is never linked, so it cannot hide
     a stored name. It still hides the unaccented spellings inside it.
+
+    A phrase without owners hides every name in it but one: the name that it starts
+    with, when that one overlaps the name that the phrase is listed for. "上海" is
+    such a name in "上海地", which is listed for "海地".
     """
     starts = [hit.start for hit in eligible]
     hidden: set[tuple[int, int]] = set()
@@ -654,6 +772,14 @@ def hide_nested(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHi
         first = bisect_left(starts, outer.start)
         last = bisect_left(starts, outer.end)
         inner = [hit for hit in eligible[first:last] if hit.end <= outer.end]
+        if outer.is_phrase:
+            hidden.update(
+                (hit.start, hit.end)
+                for hit in inner
+                if hit.start > outer.start
+                or not any(hit.start < o.start < hit.end < o.end for o in inner)
+            )
+            continue
         # "and" is also the code of Andorra, so codes do not count as names.
         names = [hit for hit in inner if not hit.code_shaped]
         stored = [hit for hit in names if not hit.folded]

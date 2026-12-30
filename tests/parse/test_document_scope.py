@@ -68,6 +68,73 @@ def test_country_scope_leaves_out_parts_of_longer_names(text, expected):
         assert [hit.entity_id for hit in result.entities] == expected
 
 
+PLACES = (
+    "New Jersey",
+    "Jersey",
+    "Guinea",
+    "ลาว",
+    "ไอร์แลนด์",
+    "マリ",
+    "中国",
+    "南",
+    "عمان",
+    "AB",
+    "上海",
+    "海地",
+    "捷克",
+    "斯洛伐克",
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("他去中国和AB以南。中国 南", ["中国", "中国", "南"]),
+        ("マリはマリアとソマリに会う", ["マリ"]),
+        ("マリ・ABとAB・マリ", ["マリ", "マリ"]),
+        ("マリ\u3099の話", []),
+        ("ประเทศลาวและไอร์แลนด์ ลาวา ลาว์ เลาว", ["ลาว", "ไอร์แลนด์"]),
+        ("قطر وعمان", ["عمان"]),
+        ("وَعمان", ["عمان"]),
+        ("قوعمان وعمانية", []),
+        ("AB大学 AB", ["AB"]),
+        ("a Guinea pig from Guinea", ["Guinea"]),
+        ("a new Guinea pigment", ["Guinea"]),
+        ("NEW GUINEA, New  Guinea", []),
+        ("New Jersey and Jersey", ["New Jersey", "Jersey"]),
+        ("New-Guinea and a new-Guinea", ["Guinea"]),
+        ("上海地铁、沿海地区", ["上海"]),
+        ("海地方面、海地图书馆、海地区域", ["海地", "海地", "海地"]),
+        ("捷克斯洛伐克", []),
+    ],
+)
+def test_names_start_and_end_where_the_script_allows(text, expected):
+    rows = [{"name": name} for name in PLACES]
+    with Resolver.from_records(rows, name="name", warm=False, cache=False) as own:
+        result = own.parse(text)
+        assert [mention.surface for mention in result] == expected
+        assert all(text[m.start : m.end] == m.surface for m in result)
+
+
+def test_a_phrase_hides_a_country_unless_a_record_has_its_name():
+    geo = Path(__file__).parents[2] / "src/resolvekit/_data/geo/countries"
+    text = "Flights to New Jersey and the New Mexcio desert"
+    with Resolver.from_datapacks(datapack_paths=[geo], warm=False) as resolver:
+        for correct_spelling in (False, True):
+            assert not resolver.parse(text, correct_spelling=correct_spelling).entities
+        misspelt = "a new Mexcio policy; a new Irelnd; new Guinae policy"
+        corrected = resolver.parse(misspelt, correct_spelling=True)
+        assert [m.surface for m in corrected] == ["Mexcio", "Irelnd", "Guinae"]
+        scope = {"entity_types": ["geo.country"]}
+        assert not resolver.parse("Guinea pigs", context=scope).entities
+        rows = [{"iso3": "USA", "state": "New Jersey"}]
+        with resolver.augment(
+            rows, link_on=["iso3"], add_aliases="state", cache=False
+        ) as own:
+            [mention] = own.parse(text)
+            assert (mention.surface, mention.entity_id) == ("New Jersey", "country/USA")
+
+
 @pytest.mark.parametrize("nil", [False, True])
 def test_hidden_and_bulk_failures_are_kept(nil):
     with Resolver.from_records(

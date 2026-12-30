@@ -21,11 +21,11 @@ _UNSEEN: Final = dict.fromkeys(
 _JOINERS: Final = " \u200c\u200d"
 # Full-width characters, as Chinese and Japanese keyboards give.
 _NARROW: Final = {code: chr(code - 0xFEE0) for code in range(0xFF01, 0xFF5F)}
-_QUOTES: Final = (
+QUOTES: Final = (
     '"\uff02\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f'
 )
 _STOPS: Final = ".,;:\u3001\u3002\uff0c\uff0e\uff1a\uff1b"
-_QUOTED: Final = re.compile(rf"[{_QUOTES}]([^{_QUOTES}]+)[{_QUOTES}][{_STOPS}]*")
+_QUOTED: Final = re.compile(rf"[{QUOTES}]([^{QUOTES}]+)[{QUOTES}][{_STOPS}]*")
 _SINGLE_QUOTED: Final = re.compile(rf"['\u2018\u201a](.*\S.*)['\u2019][{_STOPS}]*")
 _END_STOP: Final = re.compile(rf"(?<=[^\s{_STOPS}])\s*[{_STOPS}]+$")
 
