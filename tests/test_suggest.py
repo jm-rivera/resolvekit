@@ -402,6 +402,29 @@ def test_suggest_exact_acronym_does_not_perturb_country_ordering(
     )
 
 
+@pytest.mark.parametrize(
+    ("query", "first"),
+    [
+        ("arg", ["ARG", "DZA"]),
+        ("new", ["NZL", "AUS"]),
+        ("bur", ["BFA", "BDI", "MMR"]),
+        ("pe", ["PER", "CHN"]),
+        # Another name of a far more prominent country still comes first.
+        ("am", ["USA", "ASM"]),
+        ("bri", ["GBR", "VGB"]),
+        # Corrections of a misspelt name are in order of prominence.
+        ("iatli", ["ITA"]),
+    ],
+)
+def test_suggest_prefers_displayed_names_to_other_names(
+    resolver: Resolver, query: str, first: list[str]
+) -> None:
+    results = resolver.suggest(query, entity_type="geo.country")
+    assert [hit.entity_id for hit in results[: len(first)]] == [
+        f"country/{code}" for code in first
+    ]
+
+
 def test_suggest_prefers_typed_punctuation_in_bundled_data():
     with Resolver.auto(warm=False) as resolver:
         groups = {hit.entity_id for hit in resolver.suggest("G-", fuzzy="never")[:4]}

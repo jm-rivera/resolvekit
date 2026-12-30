@@ -43,6 +43,11 @@ SUGGEST_FUZZY_POOL_SIZE: Final[int] = 100
 # such as orgs, always keep the lift, so "UN" and "NATO" come first.
 EXACT_MATCH_MIN_PROMINENCE: Final[float] = 0.3
 
+# Share of its prominence that an entity keeps when a name other than the displayed one
+# matched. "new" then offers New Zealand (0.82) before Australia (0.92, "New Holland"),
+# and "am" still offers the United States ("America") before American Samoa (0.41).
+OTHER_NAME_PROMINENCE_SHARE: Final[float] = 0.75
+
 # Numeric rank for each MatchClass (lower = better).
 MATCH_CLASS_RANK: Final[dict[MatchClass, int]] = {
     MatchClass.EXACT_PREFIX: 0,
@@ -269,7 +274,7 @@ def sort_key(
 
     Lower is better.  The tuple is:
     ``(match_class_rank, literal_match_rank, exact_match_rank, typo_count,
-    -prominence, name_kind_rank, len(matched_value_norm), entity_id)``
+    -weighted_prominence, name_kind_rank, len(matched_value_norm), entity_id)``
 
     ``literal_match_rank`` puts names holding the typed punctuation ahead of
     names that match without it, so "G-" offers "G-7" before "Germany".
@@ -280,18 +285,25 @@ def sort_key(
     entities that merely *start with* those letters. A candidate from a ranked
     tier with prominence below ``EXACT_MATCH_MIN_PROMINENCE`` loses the lift.
 
+    ``weighted_prominence`` is ``OTHER_NAME_PROMINENCE_SHARE`` of the prominence if
+    the matched name is not the displayed one. It is the whole prominence for a
+    misspelt query.
+
     The final ``entity_id`` field gives a total order so that equal inputs
     always produce the same sequence.
     """
     exact_lift = c.exact_match and (
         not c.ranked or c.prominence >= EXACT_MATCH_MIN_PROMINENCE
     )
+    whole_prominence = (
+        c.matched_value == c.canonical_name or c.match_class is MatchClass.FUZZY
+    )
     return (
         MATCH_CLASS_RANK[c.match_class],
         0 if c.literal_match else 1,
         0 if exact_lift else 1,
         c.typo_count,
-        -c.prominence,
+        -c.prominence * (1.0 if whole_prominence else OTHER_NAME_PROMINENCE_SHARE),
         c.name_kind_rank,
         len(c.matched_value_norm),
         c.entity_id,

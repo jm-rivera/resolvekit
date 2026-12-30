@@ -22,6 +22,8 @@
 
 **Fixed.** `entity()` finds a name with a slash, such as "MINEFI/NATEXIS". An ID that is not loaded still gives `None`.
 
+**Changed behaviour.** `suggest()` prefers places whose displayed name matches. When another name of a place matches, three quarters of its prominence count. "arg" gave Algeria first, by its Spanish name "Argelia", and gives Argentina. "new" gives New Zealand and not Australia ("New Holland"), and "pe" gives Peru and not China. A far more prominent place still comes first: "am" gives the United States ("America") before American Samoa, and after the Americas region unless `entity_type` leaves regions out. With city data loaded, a prominent city can come before a country that matches only by its name in another language, such as Davie before Denmark ("Danmark") for "da". "de" gives Denmark before Germany ("Deutschland"). A name or abbreviation typed in full, such as "UK", still comes first, and corrections of misspelt names keep their order.
+
 **Fixed.** `highlight_ranges` in `suggest()` is empty when the typed text starts an alias and not the name shown. "rus" used to mark the last letters of Belarus.
 
 **Fixed.** `to="name:es"` and the other languages give the usual name of a country, from CLDR. They used to give the first of its stored names, such as "el País Azteca" for Mexico and "Nordrhodesien" for Zambia. 190 names in 8 languages change, most of them French, Spanish and German. `EntityRecord.aliases` holds all names but the canonical one.
