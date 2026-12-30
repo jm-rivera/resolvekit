@@ -277,7 +277,7 @@ languages and the trade bloc in capitals.
 
 `build_other_meanings.py` writes `src/resolvekit/_shared/data/other_meanings.json`,
 the texts that `resolve()` does not correct to another entity. Run it again when the
-bundled names or the matching change. It takes a few minutes and prints the words that
+bundled names or the matching change, after `scripts.release.sync_manifest`. It takes a few minutes and prints the words that
 the review does not decide. Add each of them to the review and run it again. It reads
 two snapshots.
 

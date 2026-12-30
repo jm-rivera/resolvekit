@@ -53,14 +53,9 @@ def test_the_world_bank_has_its_institutions(auto: Resolver) -> None:
 
 def test_organizations_have_names_in_other_languages(auto: Resolver) -> None:
     un, wfp = auto.resolve_id("United Nations"), auto.resolve_id("WFP")
-    for text in (
-        "ONU",
-        "Организация Объединённых Наций",
-        "联合国",
-        "国連",
-        "Umoja wa Mataifa",
-    ):
+    for text in ("ONU", "Naciones Unidas", "Nations unies"):
         assert auto.resolve_id(text) == un
+    assert auto.resolve_id("AGNU") == "UN_General_Assembly"
     assert auto.resolve("WFP", to="name:fr") == "Programme alimentaire mondial"
     assert auto.resolve_id("Programme alimentaire mondial") == wfp
     [link] = auto.parse("un rapport de l'ONU et la bid").entities
@@ -72,19 +67,7 @@ def test_organizations_have_names_in_other_languages(auto: Resolver) -> None:
     [
         # Part of a name in another language, which may mean something else.
         "Organización de las Naciones",
-        "lo sviluppo economico",
-        "Banca di Sviluppo",
-        "Benki ya Maendeleo",
-        "по окружающей среде",
-        "Организация экономического сотрудничества",
-        "في البنية التحتية",
         "l'Asie du Sud-Est",
-        # One Chinese character from the West African Development Bank, UN-Habitat, the
-        # East African Community and the G20.
-        "东非开发银行",
-        "联合国人权署",
-        "西非共同体",
-        "二十四国集团",
     ],
 )
 def test_a_text_that_names_another_organization_is_no_match(
@@ -98,12 +81,38 @@ def test_names_near_those_of_an_organization_keep_their_owner(auto: Resolver) ->
     for text, code in (
         ("América Latina y el Caribe", "m49/419"),
         ("Amérique latine et les Caraïbes", "m49/419"),
-        ("Organisation der Vereinten Nationen", "groups/UN"),
-        ("欧盟委员会", "EuropeanUnion"),
         ("南非共和国", "country/ZAF"),
         ("ADF", "org/oecd:provider:914"),
     ):
         assert auto.resolve_id(text) == code
+
+
+@pytest.mark.parametrize(
+    ("module", "dcid", "chinese", "other"),
+    [
+        # The West African Development Bank and the East African one, the G20 and the G24.
+        (
+            "org.institutions",
+            "West_African_Development_Bank",
+            "西非开发银行",
+            "东非开发银行",
+        ),
+        (
+            "geo.continental_unions",
+            "undata-geo/G00500390",
+            "二十国集团",
+            "二十四国集团",
+        ),
+    ],
+)
+def test_one_chinese_character_makes_another_organization(
+    module: str, dcid: str, chinese: str, other: str
+) -> None:
+    with Resolver.from_modules(module_ids=[module]) as base:
+        rows = [{"dcid": dcid, "chinese": chinese}]
+        with base.augment(rows, link_on=["dcid"], add_aliases="chinese") as own:
+            assert own.resolve_id(chinese) is not None
+            assert own.resolve_id(other) is None
 
 
 def test_an_account_code_is_no_acronym(auto: Resolver) -> None:

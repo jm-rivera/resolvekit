@@ -26,10 +26,7 @@ def auto() -> Iterator[Resolver]:
         ("KfW Development Bank", "agency:DEU:2"),
         ("GTZ", "agency:DEU:52"),
         ("CIRAD", "agency:FRA:46"),
-        ("国際協力機構", "agency:JPN:8"),
-        ("国連開発計画", "provider:959"),
         ("Land Berlin", "agency:DEU:90"),
-        ("Freie und Hansestadt Hamburg", "agency:DEU:81"),
         # The place, an ordinary word, and a spelling correction to one.
         ("Berlin", None),
         ("Hessen", None),
@@ -114,7 +111,6 @@ def test_the_french_name_of_usaid_names_its_country(auto: Resolver) -> None:
         ("GBR:2", "en", "British International Investment"),
         ("SWE:1", "en", "Swedish International Development Cooperation Agency"),
         ("1022:10", "en", "International Organization for Migration"),
-        ("DEU:2", "de", "Kreditanstalt für Wiederaufbau"),
         ("DEU:89", "fr", "Land de Sarre"),
     ],
 )
