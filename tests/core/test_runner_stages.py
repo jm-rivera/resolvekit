@@ -288,13 +288,21 @@ class TestRunPrimarySources:
 
         assert "fuzzy_src" in calls
 
-    def test_fuzzy_source_runs_when_two_exact_name_entities(self, recording_fuzzy):
+    def test_fuzzy_source_runs_when_two_entities_have_a_close_correction(
+        self, recording_fuzzy
+    ):
         store = _MockStore()
         calls = []
         sources = [recording_fuzzy(calls)]
         all_evidence = defaultdict(list)
-        all_evidence["geo/USA"].append(_ev("geo/USA", match_tier=MatchTier.EXACT_NAME))
-        all_evidence["geo/CAN"].append(_ev("geo/CAN", match_tier=MatchTier.EXACT_NAME))
+        for entity_id in ("geo/USA", "geo/CAN"):
+            all_evidence[entity_id].append(
+                _ev(
+                    entity_id,
+                    match_tier=MatchTier.EXACT_NAME,
+                    signals={SPELLING_EDITS_SIGNAL: 1.0},
+                )
+            )
 
         _stages.run_primary_sources(
             _QUERY,

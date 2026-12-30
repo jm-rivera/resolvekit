@@ -26,6 +26,8 @@
 
 **Fixed.** `available_entity_types()` and the warnings about unknown entity types read the types from the loaded records, for resolvekit's own modules too. `org.corporation` and `org.subsidiary`, which no record has, are no longer in `available_entity_types()` or `modules()`. Filtering by them gives the warning for an unknown type.
 
+**Changed behaviour.** The name of a place is no longer corrected to a similar country when several places share it. With a city and a district that are both called Lagos, `resolve("Lagos")` used to give Laos, and now gives one of the two places or lists both. A name with one owner already worked this way.
+
 **Changed behaviour.** With a backend of your own whose `available_packs` is empty, `domain=` raises `UnknownDomainError` in every call, as it did in `names()`. `resolve()` and `bulk()` used to ignore it, and `parse()` and `snap()` returned nothing.
 
 **Fixed.** The entity types of your own datapack are read from its records, also when its module ID is that of one of resolvekit's modules, such as `geo.countries`. `context={"entity_types": ["geo.city"]}` used to warn that no loaded module has the type when such a datapack had it, and `available_entity_types()` returned the types of resolvekit's module.
