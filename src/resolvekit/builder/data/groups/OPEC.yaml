@@ -15,7 +15,6 @@ groups:
 - id: groups/OPEC
   name: Organization of the Petroleum Exporting Countries
   names: [OPEC countries, OPEC members]
-  entities: [undata-geo/G00500470]
   members:
   - {iso3: AGO, until: 2024-01-01}
   - {iso3: ARE, until: 2026-05-01}
