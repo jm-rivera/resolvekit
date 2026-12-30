@@ -22,8 +22,8 @@ from resolvekit.specs import Datapacks, Modules, Overlay, RecordSource
 def test_byod_key_uses_built_label(tmp_path, monkeypatch, reverse):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     rows = [
-        [{"label": ["Alpha", "Beta"]}],
-        [{"label": ("Alpha", "Beta")}],
+        [{"label": 1}],
+        [{"label": True}],
     ]
     if reverse:
         rows.reverse()

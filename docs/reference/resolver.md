@@ -197,7 +197,7 @@ with Resolver.from_modules(module_ids=["geo.countries"]) as r:
 # r is closed here
 ```
 
-`close()` releases the underlying SQLite stores. It's idempotent — calling it twice is safe. Calling `resolve()` after `close()` raises `ResolverClosedError`.
+`close()` releases the underlying SQLite stores. It's idempotent — calling it twice is safe. Calling `resolve()` after `close()` raises `ResolverClosedError`. A call that another thread has started finishes, or raises the same error if it has to wait for a database connection.
 
 ---
 
@@ -520,7 +520,7 @@ Iterates over the stored names, as written, with their entity IDs. To build an i
 
 - **`domain`** (`str | list[str] | None`, default: `None`) — Restrict the names to these domains. `None` covers every loaded domain.
 
-**Returns** — `Iterator[tuple[str, str]]` of `(name, entity_id)`. Read it before closing the resolver.
+**Returns** — `Iterator[tuple[str, str]]` of `(name, entity_id)`. You can query the resolver while you read it. Read it before closing the resolver.
 
 **Raises**
 
@@ -752,10 +752,13 @@ Resolver.lite().domains   # ['geo']
 ```python
 r.info.data_version         # "2026.12"
 r.info.resolvekit_version   # "0.1.3"
+r.info.data_versions        # {"geo": {"geo.countries": {"data_version": "2026.12", ...}}}
 r.info.domains              # ("geo", "org")
 r.info.closed               # False
 r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, currsize=...)
 ```
+
+`data_versions` has an entry for each loaded module, and for the data of each `augment()` call, whose `data_version` is `None`.
 
 ---
 

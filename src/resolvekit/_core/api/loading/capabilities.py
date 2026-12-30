@@ -150,6 +150,11 @@ class OpenCapabilities:
                 f"got {type(opened).__name__}"
             )
         kinds = _written(type(opened), bound.path)
+        resolver = self._resolver
+
+        def is_closed() -> bool:
+            return resolver._closed
+
         if bound.capability.overrides_stored and "match" not in kinds:
             raise TypeError(f"{bound.path} sets overrides_stored without a match()")
         return [
@@ -157,8 +162,13 @@ class OpenCapabilities:
                 bound,
                 kind,
                 partial(
-                    read_replies, bound.label, kind, getattr(opened, f"{kind}_bulk")
+                    read_replies,
+                    bound.label,
+                    kind,
+                    getattr(opened, f"{kind}_bulk"),
+                    is_closed,
                 ),
+                is_closed,
             )
             for kind in kinds
         ]

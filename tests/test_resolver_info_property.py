@@ -98,6 +98,7 @@ def test_build_resolver_info_without_resolver() -> None:
     from resolvekit._core.api.info import ResolverInfo, build_resolver_info
 
     fake_module = MagicMock()
+    fake_module.pack_id = "geo"
     fake_module.module_id = "geo.countries"
     fake_module.metadata.datapack_id = "geo.countries-v1"
     fake_module.metadata.data_version = "2024.01"
@@ -108,7 +109,7 @@ def test_build_resolver_info_without_resolver() -> None:
         max_query_length=1000,
         closed=False,
         resolvekit_version="0.1.0",
-        loaded_modules={"geo": [fake_module]},
+        packs=[fake_module],
         data_version="2024.01",
         cache_info=None,
         modules_catalog=(),
