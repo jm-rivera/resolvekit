@@ -100,6 +100,8 @@ you'll reach for are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, and
 set on your install (50+ systems with the default geo + org packs), call
 `rk.default().code_systems()`.
 
+FIPS 10-4 codes match only with `from_system="fips104"`. Without it, "SW" is not Sweden and "WA" is not Namibia.
+
 ## Converting a whole column
 
 `rk.bulk()` takes a list, pandas Series, or polars Series and returns the same

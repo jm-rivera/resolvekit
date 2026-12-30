@@ -82,14 +82,18 @@ CODE_SYSTEMS: list[CodeSystemSpec] = [
 
 
 # Code systems the catch-all lookup is allowed to match. These hold structured
-# identifiers (ISO / FIPS / IOC / ITU / UN M49 / GS1 / UIC / WIPO / dcid /
-# wikidata) whose values never collide with ordinary name queries.
+# identifiers (ISO / IOC / ITU / UN M49 / GS1 / UIC / WIPO / dcid / wikidata)
+# whose values never collide with ordinary name queries.
+#
+# FIPS 10-4 is left out, because its two letters are read as an ISO code or an
+# abbreviation: "SW" would be Sweden and "WA" Namibia. Its codes match with
+# from_system="fips104".
 #
 # The geo store also carries catalogue cross-reference IDs (viafId, gndId,
 # whosOnFirstId, quoraTopicId, swedishNationalEncyclopediaId) with word-like
 # values. swedishNationalEncyclopediaId "georgia" is on the US state geoId/13, and
 # matching it would stop the pipeline before exact-name finds country/GEO.
-# Keep this set in sync with the resolution-worthy systems in
+# Apart from FIPS, keep this set in sync with the resolution-worthy systems in
 # builder/sources/datacommons/geo/mappings.py.
 _MATCHABLE_CATCHALL_SYSTEMS: frozenset[str] = frozenset(
     {
@@ -103,7 +107,6 @@ _MATCHABLE_CATCHALL_SYSTEMS: frozenset[str] = frozenset(
         "undata",
         "undata:coo",
         "undata:counterpart",
-        "fips104",
         "ioccountrycode",
         "itulettercode",
         "gs1countrycode",

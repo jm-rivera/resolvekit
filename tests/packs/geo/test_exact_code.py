@@ -31,12 +31,22 @@ class TestSharedCodes:
         [
             ("076", "country/BRA"),  # standard form of ISO numeric
             ("840", "country/USA"),
-            ("GB", "country/GBR"),  # GB is Gabon in FIPS
+            ("GB", "country/GBR"),
             ("GER", "country/DEU"),  # one owner
         ],
     )
     def test_iso_form_or_single_owner_resolves(self, countries, text, entity_id):
         assert countries.resolve_id(text) == entity_id
+
+    @pytest.mark.parametrize(
+        ("text", "entity_id"), [("SW", "country/SWE"), ("NT", "country/ANT")]
+    )
+    def test_fips_code_matches_only_when_asked(self, countries, text, entity_id):
+        assert countries.resolve_id(text) is None
+        assert countries.bulk([text], to="iso3") == [None]
+        assert countries.parse(f"From {text} to Kenya").entities[0].surface == "Kenya"
+        assert countries.snap(query=text, candidates=[entity_id]) is None
+        assert countries.resolve_id(text, from_system="fips104") == entity_id
 
     def test_integers_without_their_zeros_never_give_another_country(self, countries):
         codes = [4, 20, 76, 840]

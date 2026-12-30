@@ -103,11 +103,11 @@ class TestGeoExactCodeSource:
         """Fallback fires when no prioritized system matches but lookup_code_any finds a hit."""
         store = MockEntityStore(
             codes={
-                ("fips104", "uk"): ["country/GBR"],
+                ("ioccountrycode", "ger"): ["country/DEU"],
             }
         )
         source = GeoExactCodeSource()
-        query = make_query("UK")
+        query = make_query("GER")
 
         ctx = GenerationContext(
             query=query,
@@ -119,8 +119,8 @@ class TestGeoExactCodeSource:
         evidence = source.generate(ctx)
 
         assert len(evidence) == 1
-        assert evidence[0].entity_id == "country/GBR"
-        assert evidence[0].matched_field == "code.fips104"
+        assert evidence[0].entity_id == "country/DEU"
+        assert evidence[0].matched_field == "code.ioccountrycode"
         assert evidence[0].raw_score == 1.0
 
     def test_source_prefers_prioritized_system_over_fallback(
@@ -129,7 +129,7 @@ class TestGeoExactCodeSource:
         store = MockEntityStore(
             codes={
                 ("iso2", "us"): ["country/USA"],
-                ("fips104", "us"): ["country/USA"],
+                ("itulettercode", "us"): ["country/USA"],
             }
         )
         source = GeoExactCodeSource()

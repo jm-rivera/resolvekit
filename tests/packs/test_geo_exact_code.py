@@ -97,13 +97,13 @@ class _SystemStore(_CodeOnlyStore):
 
 class TestGeoExactCodeScope:
     def test_out_of_scope_owner_is_not_replaced_by_another_system(self):
-        store = _SystemStore({"iso2": "country/AUS", "fips104": "country/AUT"})
+        store = _SystemStore({"iso2": "country/AUS", "ioccountrycode": "country/AUT"})
         ctx = _make_ctx("AU", "au", store)
         ctx.allowed_entity_ids = frozenset({"country/AUT"})
         assert GeoExactCodeSource().generate(ctx) == []
 
     def test_scope_applies_to_less_preferred_system_when_it_owns_the_code(self):
-        store = _SystemStore({"fips104": "country/AUT"})
+        store = _SystemStore({"ioccountrycode": "country/AUT"})
         ctx = _make_ctx("AU", "au", store)
         ctx.allowed_entity_ids = frozenset({"country/AUT"})
         evidence = GeoExactCodeSource().generate(ctx)
