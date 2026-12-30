@@ -501,13 +501,24 @@ class Batches(Capability):
         return {q: Match(id=q.candidates[-1].entity_id) for q in questions}
 
 
+class SaysNothing(Capability):
+    batch_size = 3
+
+    def match_bulk(self, questions):
+        return {}
+
+
 def test_bulk_fills_the_batches_with_open_rows(base):
-    batches = Batches()
     values = ["Congo", "France", "Kenya", "Nigera", "Spain", "Zairre", "Congo"]
-    with base.variant(capabilities=[batches]) as resolver:
-        found = resolver.bulk(values=values, to="iso3")
-    assert batches.calls == [["Congo", "Nigera"], ["Zairre"]]
-    assert list(found) == ["COG", "FRA", "KEN", "NER", "ESP", "COD", "COG"]
+    values.append("Germny")
+    # The batches of another method do not split those of the reranker.
+    for others in ([], [SaysNothing()]):
+        batches = Batches()
+        with base.variant(capabilities=[*others, batches]) as resolver:
+            found = resolver.bulk(values=values, to="iso3")
+        assert batches.calls == [["Congo", "Nigera"], ["Zairre", "Germny"]]
+        expected = ["COG", "FRA", "KEN", "NER", "ESP", "COD", "COG", "DEU"]
+        assert list(found) == expected
 
 
 def test_a_question_can_be_built_for_a_test():

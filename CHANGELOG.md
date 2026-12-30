@@ -48,6 +48,8 @@
 
 **Fixed.** `from_records()` and `augment()` read files that start with a byte order mark, as Excel writes them. The name of the first column used to keep the mark, so `augment()` could skip every row. A JSONL file can hold the characters U+2028, U+2029 and U+0085 in its strings, and an error in it gives the line number. Rows that are not dicts raise `RecordsError` with their positions, where they used to raise an `AttributeError` or `TypeError` without one, or `ValueError` in a recipe. In a dict of records, a list of pairs in place of a record is refused too.
 
+**Fixed.** The table that a notebook shows for `bulk()` has the name of each match. The column used to be empty.
+
 **Fixed.** `resolve()`, `entity()`, `bulk()` and `parse()` read `None`, NaN, NaT and `pandas.NA` as a missing value, in every kind of column. A list or an array with NaT or `pandas.NA` used to raise `TypeError`. A NumPy context array with NaN, `pandas.NaT` or `pandas.NA` raised too, and now gives that row no hint. `resolve(None)` has the reason `invalid_query`, as a missing row of `bulk()` does. It used to have `invalid_input_type`, which now stands only for a value that is neither text nor a number.
 
 **Changed behaviour.** `parse()`, `parse_bulk()` and `snap()` read values as `resolve()` and `bulk()` do. A number is read as its text, and a value that is neither text nor a number, such as `True`, bytes or a list, raises `TypeError`. `parse_bulk()` used to scan the printed form of the value, `parse()` raised `AttributeError`, also for a number, and `snap()` gave `None` for such a query. `snap()` skips missing candidates, which used to raise `TypeError`. A NumPy array of times or durations is refused too. `bulk()` used to look up those in nanoseconds as numbers.

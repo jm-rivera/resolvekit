@@ -2103,7 +2103,9 @@ class Resolver:
                 or any other unsupported type.  ``int`` and ``float`` are
                 accepted (coerced), and so is ``None``. Also if *to* is of an
                 unsupported type.
-            AmbiguousResolutionError: When pivoting and the result is ambiguous.
+            AmbiguousResolutionError: When pivoting and the result is ambiguous,
+                and also without ``to`` when several entities have the code in
+                ``from_system`` and ``prefer_types`` does not choose one.
             ResolutionError: When pivoting and the lookup failed.
             ResolutionTimeoutError: When pivoting and the time ran out.
             OutputMissingError: When the match has no value for ``to=``, or none

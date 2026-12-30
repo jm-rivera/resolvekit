@@ -737,7 +737,14 @@ class CapabilityStep:
         Raises:
             TimeoutError: If *deadline* passes.
         """
-        most = max((m.declared.capability.batch_size for m in self.methods), default=1)
+        most = max(
+            (
+                method.declared.capability.batch_size
+                for method in self.methods
+                if method.kind == "rerank"
+            ),
+            default=1,
+        )
         waiting: list[tuple[RowAnswers, Ranking | None]] = []
 
         def finished() -> Iterator[RowAnswers]:
