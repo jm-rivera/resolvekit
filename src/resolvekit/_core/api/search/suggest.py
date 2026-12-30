@@ -129,8 +129,11 @@ class SuggestFlow:
         if all(c.match_class is MatchClass.FUZZY for c in candidates):
             plain = self._normalized(plain_text(raw))
             if plain and plain != query_norm:
-                query_norm = plain
-                candidates = find(query_norm=query_norm, top_k=top_k)
+                found = find(query_norm=plain, top_k=top_k)
+                if not candidates or any(
+                    c.match_class is not MatchClass.FUZZY for c in found
+                ):
+                    query_norm, candidates = plain, found
         capabilities = self.capabilities
         if candidates and capabilities is not None and capabilities.reranks(None):
             # The order depends on top_k, so the wider search only adds to the first.

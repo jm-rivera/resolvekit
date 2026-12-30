@@ -236,7 +236,7 @@ Return the closest matching candidate from a caller-supplied list, as written th
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
-A candidate that equals the query is the answer, without a look-up. Letter case, spaces, quotation marks around the text, full-width letters and the form of an apostrophe or dash do not count. This holds for labels that name nothing, such as "Other", and for `"Congo"` in `["Congo", "DR Congo"]`. The first of several equal candidates is returned. `max_distance` does not apply. A filter in `domain` or `context` still does: a candidate that names only entities outside it gives `None`. With `to=`, the answer is `None` when the candidate names no entity or several.
+A candidate that equals the query is the answer, without a look-up. Letter case, spaces, quotation marks around the text, full-width letters and the form of an apostrophe or dash do not count. This holds for labels that name nothing, such as "Other", and for `"Congo"` in `["Congo", "DR Congo"]`. Of several equal candidates, an identical one is returned, or else the first. `max_distance` does not apply. A filter in `domain` or `context` still does: a candidate gives `None` if it is the ID, a code or a name only of entities outside it. With `to=`, the answer is `None` when the candidate names no entity or several.
 
 **Parameters**
 
@@ -1830,7 +1830,7 @@ Values are checked before anything is linked, so `augment()` reports `invalid_va
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 
-Raised when `to=`, `rk.to()` or `Resolver.to()` names a code system or attribute that nothing loaded has, or a language that no loaded name has, as in `"name:ko"`, or has a malformed `name:` token. Every call checks the name before it looks anything up, against all the loaded data, whatever its `domain=`. A column that your records declare is known even when all its cells are empty. `related()`, `within()` and [`Group`](#group-class) methods also raise it for `"aliases"`, which is a list.
+Raised when `to=`, `rk.to()` or `Resolver.to()` names a code system or attribute that nothing loaded has, or a language that no loaded name has, as in `"name:ko"`, or has a malformed `name:` token. In a list with another output, such as `["name:ko", "name"]`, such a language counts as no value. Every call checks the name before it looks anything up, against all the loaded data, whatever its `domain=`. A column that your records declare is known even when all its cells are empty. `related()`, `within()` and [`Group`](#group-class) methods also raise it for `"aliases"`, which is a list.
 
 ```python
 from resolvekit import UnknownOutputError  # or: from resolvekit.errors import UnknownOutputError

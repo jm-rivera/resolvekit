@@ -493,7 +493,11 @@ class MergingCompositeStore(EntityStore):
         return result
 
     def _suggest_entities(
-        self, entity_ids: list[str], query_norm: str | None = None
+        self,
+        entity_ids: list[str],
+        query_norm: str | None = None,
+        *,
+        deadline: float | None = None,
     ) -> dict[str, SuggestEntity]:
         """Read narrow rows, merging full records only where stores overlap."""
         result: dict[str, SuggestEntity] = {}
@@ -502,7 +506,9 @@ class MergingCompositeStore(EntityStore):
             visible = [
                 eid for eid in entity_ids if not self._is_overlay_blocked(i, eid)
             ]
-            for eid, entity in store._suggest_entities(visible, query_norm).items():
+            for eid, entity in store._suggest_entities(
+                visible, query_norm, deadline=deadline
+            ).items():
                 if eid in result:
                     shared.append(eid)
                 else:
@@ -942,7 +948,12 @@ class MergingCompositeStore(EntityStore):
         return all(store._suggest_prefix_covers_infix for store in self._stores)
 
     def _search_suggest_prefix(
-        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+        self,
+        query_norm: str,
+        entity_types: frozenset[str] | None,
+        limit: int,
+        *,
+        deadline: float | None = None,
     ) -> list[_SearchHit]:
         if entity_types == frozenset():
             return []
@@ -951,6 +962,7 @@ class MergingCompositeStore(EntityStore):
                 query_norm,
                 prefixes,
                 size,
+                deadline=deadline,
             ),
             limit,
             entity_types,

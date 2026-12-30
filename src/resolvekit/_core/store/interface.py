@@ -395,7 +395,12 @@ class EntityStore(ABC):
         return False
 
     def _search_suggest_prefix(
-        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+        self,
+        query_norm: str,
+        entity_types: frozenset[str] | None,
+        limit: int,
+        *,
+        deadline: float | None = None,
     ) -> list[tuple[str, float, int]]:
         """Find name prefixes within the requested types before applying the limit."""
         if entity_types is None:
@@ -529,17 +534,29 @@ class EntityStore(ABC):
         return []
 
     def _suggest_matches(
-        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+        self,
+        query_norm: str,
+        entity_types: frozenset[str] | None,
+        limit: int,
+        *,
+        deadline: float | None = None,
     ) -> dict[str, SuggestEntity] | None:
         """Search and read in one step, or return ``None`` if that is not possible.
 
         The result holds the entities of ``_search_suggest_prefix`` with the
         names ``_suggest_entities`` returns for them, in no particular order.
+
+        Raises:
+            TimeoutError: If *deadline* passes while the words are looked up.
         """
         return None
 
     def _suggest_entities(
-        self, entity_ids: list[str], query_norm: str | None = None
+        self,
+        entity_ids: list[str],
+        query_norm: str | None = None,
+        *,
+        deadline: float | None = None,
     ) -> dict[str, SuggestEntity]:
         """Return the fields suggest() ranks on, keyed by entity ID.
 
@@ -549,6 +566,7 @@ class EntityStore(ABC):
             entity_ids: Entities to read.
             query_norm: When given, ``names`` holds at least every name whose
                 words start with this query. When omitted, it is empty.
+            deadline: As in ``_suggest_matches``.
         """
         return {
             entity_id: SuggestEntity.from_record(

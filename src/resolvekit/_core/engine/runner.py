@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.suggest_rank import SuggestCandidate
+    from resolvekit._core.store.interface import SuggestEntity
 
 from resolvekit._core._retrieval_health import (
     NO_FAILURES,
@@ -567,30 +568,17 @@ class PipelineRunner:
         ):
             return {}
 
-        pool = min(max(top_k * 5, 50), 500)
-        covers_infix = store._suggest_prefix_covers_infix
-        entities = (
-            store._suggest_matches(query_norm, entity_type_prefixes, pool)
-            if covers_infix
-            else None
-        )
-        if entities is None:
-            hits = store._search_suggest_prefix(query_norm, entity_type_prefixes, pool)
-            if not covers_infix:
-                if deadline is not None and time.monotonic() >= deadline:
-                    record_retrieval_failure(ReasonCode.TIMEOUT)
-                else:
-                    hits = [
-                        *hits,
-                        *store.search_token_infix(
-                            query_norm,
-                            entity_type_prefixes=entity_type_prefixes,
-                            limit=pool,
-                        ),
-                    ]
-            entities = store._suggest_entities(
-                list(dict.fromkeys(hit[0] for hit in hits)), query_norm
+        try:
+            entities = self._read_literals(
+                store,
+                query_norm,
+                entity_type_prefixes,
+                pool=min(max(top_k * 5, 50), 500),
+                deadline=deadline,
             )
+        except TimeoutError:
+            record_retrieval_failure(ReasonCode.TIMEOUT)
+            return {}
 
         query_text = suggest_rank.match_text(query_norm)
         typed = suggest_rank.typed_text(query_norm)
@@ -610,6 +598,47 @@ class PipelineRunner:
             if item is not None:
                 candidates[entity_id] = item
         return candidates
+
+    @staticmethod
+    def _read_literals(
+        store: EntityStore,
+        query_norm: str,
+        entity_type_prefixes: frozenset[str] | None,
+        *,
+        pool: int,
+        deadline: float | None,
+    ) -> dict[str, SuggestEntity]:
+        """Return the entities with a name that may hold the query, and those names.
+
+        Raises:
+            TimeoutError: If *deadline* passes before the names are read.
+        """
+        covers_infix = store._suggest_prefix_covers_infix
+        if covers_infix:
+            entities = store._suggest_matches(
+                query_norm, entity_type_prefixes, pool, deadline=deadline
+            )
+            if entities is not None:
+                return entities
+        check_deadline(deadline)
+        hits = store._search_suggest_prefix(
+            query_norm, entity_type_prefixes, pool, deadline=deadline
+        )
+        if not covers_infix:
+            if deadline is not None and time.monotonic() >= deadline:
+                record_retrieval_failure(ReasonCode.TIMEOUT)
+            else:
+                hits = [
+                    *hits,
+                    *store.search_token_infix(
+                        query_norm,
+                        entity_type_prefixes=entity_type_prefixes,
+                        limit=pool,
+                    ),
+                ]
+        return store._suggest_entities(
+            list(dict.fromkeys(hit[0] for hit in hits)), query_norm, deadline=deadline
+        )
 
     def _suggest_fuzzy(
         self,

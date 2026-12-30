@@ -18,7 +18,11 @@ from itertools import accumulate, chain, compress, islice, pairwise, repeat
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from resolvekit._core.model.result import MatchClass
-from resolvekit._core.util.normalization import fold_for_match, fold_with_offsets
+from resolvekit._core.util.normalization import (
+    fold_for_match,
+    fold_with_offsets,
+    match_text,
+)
 
 if TYPE_CHECKING:
     from resolvekit._core.model.entity import EntityRecord
@@ -68,7 +72,6 @@ _NAME_KIND_RANK: Final[dict[str, int]] = {
 }
 _NAME_KIND_RANK_DEFAULT: Final[int] = 3
 
-_WORD_BREAK: Final = re.compile(r"[\W_]+")
 _WORD: Final = re.compile(r"[^\W_]+")
 
 
@@ -139,16 +142,6 @@ def has_ended(entity: SuggestEntity) -> bool:
 @lru_cache(maxsize=16_384)
 def _folded(text: str) -> str:
     return text.casefold() if text.isascii() else fold_for_match(text)
-
-
-@lru_cache(maxsize=16_384)
-def match_text(text: str) -> str:
-    """Fold *text* and put one space between words, as the FTS tokenizer splits them.
-
-    "St. Louis" and "st louis" compare equal, as do "Guinea-Bissau" and
-    "guinea bissau". Cached because successive keystrokes read the same names.
-    """
-    return _WORD_BREAK.sub(" ", _folded(text)).strip()
 
 
 def typed_text(query_norm: str) -> str | None:

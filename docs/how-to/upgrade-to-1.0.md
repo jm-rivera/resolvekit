@@ -162,7 +162,7 @@ These lists have other members:
 
 ### Calls that now raise
 
-- An unknown name in `to=` raises `UnknownOutputError` before any lookup. It used to raise `UnknownCodeSystemError`, and only when something matched. Both are `ValueError`. A language that no loaded name has, as in `to="name:ko"`, raises it too. `suggest()` and `bulk()` used to give `None` for each row.
+- An unknown name in `to=` raises `UnknownOutputError` before any lookup. It used to raise `UnknownCodeSystemError`, and only when something matched. Both are `ValueError`. A language that no loaded name has, as in `to="name:ko"`, raises it too, unless a list such as `["name:ko", "name"]` has another output. `suggest()` and `bulk()` used to give `None` for each row.
 - `resolve(to=...)` and `snap(to=...)` raise `OutputMissingError` when the entity has no value for the output. For `None`, use `rk.to("numeric", on_no_value="null").resolve(...)`.
 - `resolve(to=...)` raises `ResolutionError` when the lookup fails or runs out of time. It used to return `None`.
 - `bulk(context={"country": ["FR", "DE"]})` raises `ValueError`. A list is one value for every row, so in 0.1 nothing matched. Pass a pandas or polars `Series` to give each row its own country. In 0.1 that matched nothing either.

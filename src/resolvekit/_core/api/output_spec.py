@@ -125,7 +125,8 @@ def compile_output_spec(
     """Normalize, parse, classify, and validate a raw output spec.
 
     A single string becomes a one-element list, and
-    :func:`compile_target` classifies each token.
+    :func:`compile_target` classifies each token. A language that no loaded name has
+    counts as no value where another token of the list can give one.
 
     Args:
         output: One token or a list of tokens.
@@ -138,8 +139,8 @@ def compile_output_spec(
         A frozen ``OutputSpec``.
 
     Raises:
-        UnknownOutputError: On bad name grammar, or a name that is neither a
-            code system nor an attribute.
+        UnknownOutputError: On bad name grammar, a name that is neither a code
+            system nor an attribute, or only languages that no loaded name has.
         TypeError: If ``output`` is neither a string nor a list, or a token is
             not a string.
         ValueError: If ``output`` is an empty list or ``on_no_value`` is not a
@@ -163,9 +164,14 @@ def compile_output_spec(
                 raw,
                 known_names=known_names,
                 known_attributes=known_attributes,
-                known_languages=known_languages,
             )
         )
+    if all(target.name_lang is not None for target in targets):
+        languages = known_languages()
+        if languages is not None and languages.isdisjoint(
+            target.name_lang for target in targets
+        ):
+            _check_language(targets[0], languages)
 
     return OutputSpec(
         chain=tuple(targets), on_no_value=cast(ViewOnNoValue, on_no_value)

@@ -74,6 +74,12 @@ def test_suggest_ignores_punctuation_and_spacing(name, query, fuzzy):
             "\u062c\u0632\u064a\u0631\u0629 \u0645\u0648\u0633\u0649",
             "\u062c\u0632\u064a\u0631\u0647 \u0645\u0648\u0633\u064a",
         ),
+        # Yeh with hamza typed as yeh, and waw with hamza as waw.
+        (
+            "\u0627\u0644\u062c\u0632\u0627\u0626\u0631",
+            "\u0627\u0644\u062c\u0632\u0627\u064a",
+        ),
+        ("\u0645\u0624\u062a\u0645\u0631", "\u0645\u0648\u062a"),
     ],
 )
 def test_suggest_and_resolve_read_arabic_as_people_type_it(name, query):
@@ -90,6 +96,26 @@ def test_suggest_with_many_arabic_letters_that_fold_together_ends():
     with _resolver([{"id": "a", "name": "\u0622" * 12}]) as own:
         assert own.suggest("\u0627" * 12, fuzzy="never")
         assert own.suggest("\u0627" * 400, fuzzy="never") == []
+        store = own._runner.store_for_domain("custom")
+        with pytest.raises(TimeoutError):
+            store._suggest_matches("\u0627", None, 50, deadline=0.0)
+
+
+def test_suggest_finds_an_arabic_phrase_among_names_that_hold_its_words_apart():
+    island, islands = "\u062c\u0632\u064a\u0631\u0629", "\u062c\u0632\u064a\u0631\u0647"
+    musa, musi = "\u0645\u0648\u0633\u0649", "\u0645\u0648\u0633\u064a"
+    apart = [
+        f"{last} {first} {i}"
+        for i in range(40)
+        for first, last in ((island, musa), (islands, musi))
+    ]
+    held = {f"A {i} {island} {musi}" for i in range(60)} | {f"{islands} ({musa}) B"}
+    with _resolver([{"id": n, "name": n} for n in (*apart, *held)]) as own:
+        query = f"{islands} {musi}"
+        hits = own.suggest(query, fuzzy="never", top_k=100)
+        assert {hit.canonical_name for hit in hits} == held
+        first = own.suggest(query, fuzzy="never", top_k=1)
+        assert [hit.match_class for hit in first] == [MatchClass.EXACT_PREFIX]
 
 
 @pytest.mark.parametrize("name", ["USA", "\uff35\uff33\uff21"])
@@ -97,6 +123,9 @@ def test_suggest_reads_full_width_letters(name):
     with _resolver([{"id": "a", "name": f"{name} Fund"}]) as own:
         hits = own.suggest("\uff35\uff33\uff21", fuzzy="never")
         assert [hit.highlight_ranges for hit in hits] == [[(0, 3)]]
+        # With a wrong letter, no search has a literal match.
+        typo = own.suggest("\uff35\uff33\uff21 Fumd")
+        assert [hit.match_class for hit in typo] == [MatchClass.FUZZY]
 
 
 def test_suggest_puts_ended_entities_after_the_others():

@@ -7,7 +7,7 @@ custom profiles for domain-specific normalization rules.
 import html
 import re
 import unicodedata
-from collections.abc import Callable
+from collections import Counter
 from functools import lru_cache
 from typing import Any, Final
 
@@ -259,7 +259,6 @@ _ARABIC_PAIRS: Final = str.maketrans(
         "\N{ARABIC LETTER ALEF MAKSURA}": "\N{ARABIC LETTER YEH}",
     }
 )
-_ALEFS: Final = "\u0627\u0623\u0625\u0622"
 
 _WITHOUT_MARKS: Final = _WithoutMarks(_ARABIC_PAIRS)
 
@@ -294,38 +293,31 @@ def fold_for_match(text: str) -> str:
     return _casefold_and_decompose(text).translate(_WITHOUT_MARKS)
 
 
-# Indexed letters that a search index keeps apart and fold_for_match() does not.
-_ARABIC_SPELLINGS: Final = {
-    letter: letters
-    for letters in (
-        _ALEFS,
-        *(chr(code) + other for code, other in _ARABIC_PAIRS.items()),
-    )
-    for letter in letters
-}
-_ARABIC_LETTERS: Final = re.compile(f"[{''.join(_ARABIC_SPELLINGS)}]")
-_MOST_UNCHECKED_SPELLINGS: Final = 8
+_WORD_BREAK: Final = re.compile(r"[\W_]+")
 
 
-def arabic_spellings(text: str, *, keep: Callable[[list[str]], list[str]]) -> list[str]:
-    """Return the texts that differ from *text* only in letters that fold together.
+@lru_cache(maxsize=16_384)
+def match_text(text: str) -> str:
+    """Fold *text* and put one space between words, as the FTS tokenizer splits them.
 
-    Each of these letters multiplies the spellings, so *keep* is asked now and then to
-    leave out the starts of spellings that lead to nothing.
+    "St. Louis" and "st louis" compare equal, as do "Guinea-Bissau" and
+    "guinea bissau". Cached because successive keystrokes read the same names.
     """
-    spellings = [""]
-    end = 0
-    for letter in _ARABIC_LETTERS.finditer(text):
-        between = text[end : letter.start()]
-        end = letter.end()
-        spellings = [
-            f"{start}{between}{other}"
-            for start in spellings
-            for other in _ARABIC_SPELLINGS[letter[0]]
-        ]
-        if len(spellings) > _MOST_UNCHECKED_SPELLINGS:
-            spellings = keep(spellings)
-    return [start + text[end:] for start in spellings]
+    return _WORD_BREAK.sub(" ", fold_for_match(text)).strip()
+
+
+def _letters_that_fold_together() -> str:
+    letters = "".join(map(chr, range(0x0621, 0x064B)))  # The letters of Arabic.
+    folded = Counter(map(fold_for_match, letters))
+    return "".join(x for x in letters if folded[fold_for_match(x)] > 1)
+
+
+_ARABIC_LETTER: Final = re.compile(f"[{_letters_that_fold_together()}]")
+
+
+def has_arabic_spellings(text: str) -> bool:
+    """Return whether *text* has an Arabic letter that folds to that of another one."""
+    return _ARABIC_LETTER.search(text) is not None
 
 
 # Latin letters that Unicode does not split into a base letter and a mark.
@@ -394,7 +386,7 @@ def fold_to_keyboard(text: str) -> str | None:
         Folded string, or None when the text is in another script.
     """
     folded = fold_to_ascii(text)
-    if folded is None and _ARABIC_LETTERS.search(text):
+    if folded is None and has_arabic_spellings(text):
         return fold_for_match(text)
     return folded
 

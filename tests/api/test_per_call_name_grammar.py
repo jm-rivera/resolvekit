@@ -78,7 +78,8 @@ class TestResolveNameGrammarPerCall:
             ("name:fr-FR", "'name:fr'"),
             ("name:zh-Hans", "'name:zh'"),
             ("name:ko", "ja"),
-            (["name:ko", "name"], "ja"),
+            (["name:ko", "name:da-DK"], "'name:da'"),
+            (["name:ko", "name:tlh"], "ja"),
         ],
     )
     def test_a_language_that_no_name_has_raises_in_every_call(
@@ -96,6 +97,15 @@ class TestResolveNameGrammarPerCall:
                 call()
             assert raised.value.hint is not None
             assert use in raised.value.hint
+
+    def test_a_list_reads_past_a_language_that_no_name_has(
+        self, r_geo: Resolver
+    ) -> None:
+        to = ["name:ko", "name"]
+        assert r_geo.resolve("Germany", to=to) == "Germany"
+        assert list(r_geo.bulk(["Germany"], to=to)) == ["Germany"]
+        assert r_geo.suggest("germany", to=to)[0].display == "Germany"
+        assert r_geo.to(["name:ko", "name:fr"]).resolve("Germany") == "Allemagne"
 
 
 class TestBulkNameGrammarPerCall:

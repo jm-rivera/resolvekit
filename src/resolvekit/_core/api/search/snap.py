@@ -19,6 +19,7 @@ from resolvekit._core.api.output_spec import apply_output, apply_target
 from resolvekit._core.api.query.context import _normalize_domain
 from resolvekit._core.api.search.ranked import decide_among
 from resolvekit._core.config import UNSET
+from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.engine.tier_utils import is_exact
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.exact_code import check_deadline
@@ -27,7 +28,10 @@ from resolvekit._core.model import ResolutionContext, ResolutionStatus
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import plain_text
 from resolvekit._core.util.name_words import has_number_or_direction, replaced_part
-from resolvekit._core.util.normalization import straighten_punctuation
+from resolvekit._core.util.normalization import (
+    NormalizationError,
+    straighten_punctuation,
+)
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -68,6 +72,28 @@ def _entity_for_hit(
     return resolver._runner.get_entity(entity_id)
 
 
+def _named(
+    resolver: Resolver,
+    label: str,
+    *,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> list[_Identity]:
+    """Return every entity that has *label* as its name or code."""
+    runner = resolver._runner
+    if not isinstance(runner, MultiPackRunner):
+        return []
+    try:
+        query, effective = resolver._query_preparer.prepare_query(
+            label, context, domains
+        )
+    except NormalizationError:
+        return []
+    stored = runner.stored_text(query, effective, deadline=deadline)
+    return [(owner.pack_id, owner.entity_id) for owner in stored.owners]
+
+
 def _read_label(
     resolver: Resolver,
     label: str,
@@ -104,10 +130,14 @@ def _read_label(
     if result.is_resolved and result.entity_id is not None:
         return (result.pack_id, result.entity_id), []
     if result.is_ambiguous:
-        possible = [
+        # The result lists a few of the entities that have the name.
+        possible = _named(
+            resolver, label, domains=domains, context=context, deadline=deadline
+        )
+        possible += [
             (hit.pack_id or result.pack_id, hit.entity_id) for hit in result.candidates
         ]
-        return None, possible
+        return None, list(dict.fromkeys(possible))
     return None, []
 
 
@@ -135,15 +165,23 @@ def _as_text(value: str) -> str:
 
 
 def _equal_candidate(query: str, candidates: list[str]) -> str | None:
-    """Return the first candidate, as written, that is the same text as *query*."""
+    """Return the candidate, as written, that is the same text as *query*.
+
+    An identical one comes before one in other capitals.
+
+    Raises:
+        TypeError: If a candidate is neither text nor a number.
+    """
     text = _as_text(query)
-    if not text:
+    equal = [
+        (candidate, label)
+        for candidate in candidates
+        if (label := coerce_lookup_input(candidate)) is not None
+        and _as_text(label) == text
+    ]
+    if not text or not equal:
         return None
-    for candidate in candidates:
-        label = coerce_lookup_input(candidate)
-        if label is not None and _as_text(label) == text:
-            return candidate
-    return None
+    return next((each for each, label in equal if label == query), equal[0][0])
 
 
 def _equal_match(
@@ -167,15 +205,27 @@ def _equal_match(
     if not needs_entity and not filtered:
         return equal, None
     label = coerce_lookup_input(equal) or ""
-    read = partial(_read_label, resolver, label, deadline=deadline)
-    identity, possible = read(domains=domains, context=context)
-    if (
-        filtered
-        and identity is None
-        and not possible
-        and read(domains=None, context=ResolutionContext()) != (None, [])
-    ):
-        return None
+    runner = resolver._runner
+    if "/" in label and isinstance(runner, MultiPackRunner):
+        found = runner.find_id(label, runner.available_packs, deadline=deadline)
+        if found:
+            query, _ = resolver._query_preparer.prepare_query(label, context, domains)
+            kept = runner.retain_in_scope(
+                query,
+                effective,
+                [each for each in found if domains is None or each[0] in domains],
+                deadline=deadline,
+            )
+            return (equal, kept[0]) if kept else None
+    identity, _ = _read_label(
+        resolver, label, domains=domains, context=context, deadline=deadline
+    )
+    if filtered and identity is None:
+        named = partial(_named, resolver, label, deadline=deadline)
+        if named(domains=None, context=ResolutionContext()) and not named(
+            domains=domains, context=context
+        ):
+            return None
     return equal, identity
 
 

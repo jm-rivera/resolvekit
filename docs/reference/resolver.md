@@ -359,7 +359,7 @@ r.bulk(
 
 Returns the closest match among `candidates`, as written there, or `None` when nothing clears the threshold. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed, or `None` if it would find the query ambiguous. Inexact candidates that are equally close also give `None`.
 
-A candidate that equals the query is the answer, also when it names no entity ("Other") or several ("Congo"). `domain` and `context` still leave out a candidate that names only entities outside them. With `to=`, such a candidate gives `None` unless it names one entity. See [`rk.snap`](api.md#snap) for the details.
+A candidate that equals the query is the answer, also when it names no entity ("Other") or several ("Congo"). `domain` and `context` still leave out a candidate that is the ID, a code or a name only of entities outside them. With `to=`, such a candidate gives `None` unless it names one entity. See [`rk.snap`](api.md#snap) for the details.
 
 **Parameters**
 

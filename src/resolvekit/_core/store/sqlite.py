@@ -3,6 +3,7 @@
 import contextlib
 import functools
 import heapq
+import itertools
 import json
 import logging
 import math
@@ -10,6 +11,7 @@ import re
 import sqlite3
 import time
 import weakref
+from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager
@@ -21,6 +23,7 @@ from urllib.parse import quote
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
 from resolvekit._core.errors_base import ResolverClosedError
+from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.model import EntityRecord, ReasonCode, RelationRecord
 from resolvekit._core.model.entity import plain_attributes
 from resolvekit._core.model.query import AttributeValue
@@ -34,7 +37,11 @@ from resolvekit._core.store.sqlite_helpers import (
     escape_fts5_query,
     escape_fts5_query_tokens,
 )
-from resolvekit._core.util.normalization import arabic_spellings, fold_for_match
+from resolvekit._core.util.normalization import (
+    fold_for_match,
+    has_arabic_spellings,
+    match_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +63,9 @@ _MAX_SCOPED_FTS_WINDOW = 256
 # costs less than walking the matches again.
 _SUGGEST_MATCH_JOIN_MAX = 2000
 _NAME_COLUMNS = "n.value_norm, n.entity_id, n.name_kind, n.value"
+_ARABIC_BLOCK = "\u0600", "\u0700"
+# A word of the index. A vowel sign of Arabic separates two of them.
+_WORD = re.compile(r"[^\W_]+")
 _ASCII_ALNUM = re.compile(r"[a-z0-9]", re.IGNORECASE | re.ASCII)
 # CROSS JOIN keeps the index as the outer loop.
 _MATCHING_NAMES = "names_fts f CROSS JOIN names n ON n.rowid = f.rowid"
@@ -233,67 +243,143 @@ def _matches_a_name(conn: sqlite3.Connection, expression: str) -> bool | None:
     return row is not None
 
 
-def _indexed_spellings(conn: sqlite3.Connection, query_norm: str) -> list[str]:
-    """Return *query_norm* as the names may spell it.
+class _ArabicWords:
+    """The Arabic words of the names, found by their folded form.
 
     The index ignores the accents of Latin letters, and keeps apart the Arabic
     letters that ``fold_for_match()`` folds.
     """
 
-    def keep(starts: list[str]) -> list[str]:
-        return [
-            start
-            for start in starts
-            if _matches_a_name(conn, escape_fts5_query(start, prefix=True)) is not False
-        ]
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._spellings: dict[str, list[str]] = defaultdict(list)
+        for (word,) in conn.execute(
+            "SELECT term FROM temp.name_words WHERE term >= ? AND term < ?",
+            _ARABIC_BLOCK,
+        ):
+            self._spellings[fold_for_match(word)].append(word)
+        self._folded = sorted(self._spellings)
 
-    return arabic_spellings(query_norm, keep=keep) or [query_norm]
+    def spellings(self, word: str) -> list[str]:
+        """Return the words that fold to the same letters as *word*."""
+        return self._spellings.get(fold_for_match(word), [])
+
+    def beginnings(self, start: str) -> list[str]:
+        """Return the spellings of *start* that a word begins with."""
+        folded = fold_for_match(start)
+        first = bisect_left(self._folded, folded)
+        longer = itertools.takewhile(
+            lambda word: word.startswith(folded),
+            itertools.islice(self._folded, first, None),
+        )
+        # Each folded letter stands for one letter of the word.
+        return sorted(
+            {word[: len(folded)] for key in longer for word in self._spellings[key]}
+        )
 
 
-def _any_spelling(spellings: list[str], *, prefix: bool, start: str = "") -> str:
-    """Return an FTS5 expression for the names that hold one of *spellings*."""
-    return " OR ".join(
-        f"{start}{escape_fts5_query(spelling, prefix=prefix)}" for spelling in spellings
-    )
+class _NamePhrase:
+    """The search for the names that hold a query, as the index may spell it.
 
+    Each Arabic word is looked up in its own spellings, because the spellings of a
+    whole phrase are their product. An FTS5 phrase cannot hold alternatives, so
+    :attr:`condition` checks that the words of a name follow one another.
 
-def _match_rank(
-    query_norm: str, spellings: list[str], name: str
-) -> tuple[str, tuple[str, ...]]:
-    """Return SQL that ranks a match in ``names_fts f`` by where the query falls.
-
-    ``spellings`` are those of ``_indexed_spellings()``, and ``name`` is the column
-    holding the normalized name.
-
-    A leading match must reach the pool even when interior ones have better
-    BM25, and so must a complete word among partial ones.
+    Attributes:
+        expression: FTS5 expression. The last word can be the start of a longer one.
+        condition: SQL that a match must also meet, with ``{name}`` for the column of
+            the normalized name. Empty if every match of *expression* holds the query.
+        parameters: Values for *condition*.
     """
-    whole, words = f"WHEN {name} = ? THEN 0", ""
-    whole_values: tuple[str, ...] = (query_norm,)
-    word_values: tuple[str, ...] = ()
-    if (typed := _typed_globs(query_norm)) is not None:
-        # The index drops punctuation, so names holding the typed punctuation
-        # need their own place ahead of each kind.
-        leading, interior = typed
-        whole = f"WHEN {name} GLOB ? THEN {name} <> ?"
-        whole_values = (leading, query_norm)
-        # instr() is a cheap first test for a pattern that starts with *.
-        words = f"WHEN instr({name}, ?) AND {name} GLOB ? THEN 3"
-        word_values = (query_norm, interior)
-    sql = f"""CASE {whole}
-                 WHEN f.rowid IN (
+
+    def __init__(self, query_norm: str, words: _ArabicWords | None) -> None:
+        self.query_norm = query_norm
+        self._parts = (
+            [[query_norm]] if words is None else _spelled_parts(query_norm, words)
+        )
+        self.expression = self._matching(prefix=True)
+        self.condition = ""
+        self.parameters: tuple[str, ...] = ()
+        if len(self._parts) > 1:
+            self.condition = "AND instr(' ' || match_text({name}), ?)"
+            self.parameters = (f" {match_text(query_norm)}",)
+
+    def _matching(self, *, prefix: bool, start: str = "") -> str:
+        *complete, last = self._parts
+        groups = [[escape_fts5_query(text) for text in part] for part in complete]
+        groups.append([escape_fts5_query(text, prefix=prefix) for text in last])
+        groups[0] = [f"{start}{phrase}" for phrase in groups[0]]
+        return " AND ".join(f"({' OR '.join(phrases)})" for phrases in groups)
+
+    def rank(self, name: str) -> tuple[str, tuple[str, ...]]:
+        """Return SQL that ranks a match in ``names_fts f`` by where the query falls.
+
+        *name* is the column holding the normalized name.
+
+        A leading match must reach the pool even when interior ones have better
+        BM25, and so must a complete word among partial ones.
+        """
+        query_norm = self.query_norm
+        whole, words = f"WHEN {name} = ? THEN 0", ""
+        whole_values: tuple[str, ...] = (query_norm,)
+        word_values: tuple[str, ...] = ()
+        if (typed := _typed_globs(query_norm)) is not None:
+            # The index drops punctuation, so names holding the typed punctuation
+            # need their own place ahead of each kind.
+            leading, interior = typed
+            whole = f"WHEN {name} GLOB ? THEN {name} <> ?"
+            whole_values = (leading, query_norm)
+            # instr() is a cheap first test for a pattern that starts with *.
+            words = f"WHEN instr({name}, ?) AND {name} GLOB ? THEN 3"
+            word_values = (query_norm, interior)
+        if self.condition:
+            text = match_text(query_norm)
+            at_start = f"instr(match_text({name}), ?) = 1"
+            complete = f"instr(' ' || match_text({name}) || ' ', ?)"
+            start_value, complete_value = text, f" {text} "
+        else:
+            at_start = complete = """f.rowid IN (
                      SELECT rowid FROM names_fts WHERE value_norm MATCH ?
-                 ) THEN 2
+                 )"""
+            start_value = self._matching(prefix=True, start="^")
+            complete_value = self._matching(prefix=False)
+        sql = f"""CASE {whole}
+                 WHEN {at_start} THEN 2
                  {words}
-                 WHEN f.rowid IN (
-                     SELECT rowid FROM names_fts WHERE value_norm MATCH ?
-                 ) THEN 4 ELSE 5 END"""
-    return sql, (
-        *whole_values,
-        _any_spelling(spellings, prefix=True, start="^"),
-        *word_values,
-        _any_spelling(spellings, prefix=False),
-    )
+                 WHEN {complete} THEN 4 ELSE 5 END"""
+        return sql, (*whole_values, start_value, *word_values, complete_value)
+
+
+def _spelled_parts(query_norm: str, words: _ArabicWords) -> list[list[str]]:
+    """Return the parts of *query_norm*, each in the spellings that the index has.
+
+    Words with one spelling stay together in one part.
+    """
+    *complete, last = _WORD.findall(query_norm)
+    found = [(word, words.spellings(word)) for word in complete]
+    found.append((last, words.beginnings(last)))
+    parts: list[list[str]] = []
+    for word, spellings in found:
+        part = spellings or [word]
+        if parts and len(parts[-1]) == len(part) == 1:
+            parts[-1] = [f"{parts[-1][0]} {part[0]}"]
+        else:
+            parts.append(part)
+    return parts
+
+
+def _matching_rows(
+    conn: sqlite3.Connection, phrase: _NamePhrase, condition: str
+) -> list[int]:
+    """Return the rows of the names that hold *phrase*, or the first of too many."""
+    source = _MATCHING_NAMES if condition else "names_fts f"
+    return [
+        row[0]
+        for row in conn.execute(
+            f"SELECT f.rowid FROM {source} WHERE f.value_norm MATCH ? {condition}"
+            " LIMIT ?",
+            (phrase.expression, *phrase.parameters, _SUGGEST_MATCH_JOIN_MAX),
+        )
+    ]
 
 
 def _suggest_type_clause(
@@ -410,6 +496,8 @@ class SQLiteEntityStore(EntityStore):
         self._word_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             _empty_word_slot
         )
+        # Read at the first query in Arabic letters.
+        self._arabic_words: _ArabicWords | None = None
         self._cached_name_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             _call_weakly(self._read_name_owners)
         )
@@ -518,9 +606,7 @@ class SQLiteEntityStore(EntityStore):
         self, conn: sqlite3.Connection, *, read_only: bool
     ) -> None:
         """Apply connection pragmas, falling back to read-only-safe settings."""
-        if read_only:
-            conn.execute("PRAGMA query_only=ON")
-        else:
+        if not read_only:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
 
@@ -528,8 +614,14 @@ class SQLiteEntityStore(EntityStore):
         cache_kb = self._tuning.cache_size_mb * 1024
         conn.execute(f"PRAGMA cache_size=-{cache_kb}")
         conn.execute("PRAGMA temp_store=MEMORY")
+        conn.create_function("match_text", 1, match_text, deterministic=True)
+        conn.execute(
+            "CREATE VIRTUAL TABLE temp.name_words USING fts5vocab(main, names_fts, row)"
+        )
         mmap_bytes = self._tuning.mmap_size_mb * 1024 * 1024
         conn.execute(f"PRAGMA mmap_size={mmap_bytes}")
+        if read_only:
+            conn.execute("PRAGMA query_only=ON")
 
     def _is_read_only_error(self, exc: sqlite3.OperationalError) -> bool:
         message = str(exc).lower()
@@ -1415,15 +1507,20 @@ class SQLiteEntityStore(EntityStore):
 
     @override
     def _search_suggest_prefix(
-        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+        self,
+        query_norm: str,
+        entity_types: frozenset[str] | None,
+        limit: int,
+        *,
+        deadline: float | None = None,
     ) -> list[tuple[str, float, int]]:
         if not query_norm or entity_types == frozenset():
             return []
         if not self._has_fts:
             return self._search_prefix_like(query_norm, limit, entity_types, infix=True)
-        if entity_types is None:
-            return self.search_prefix(query_norm, "name", limit)
-        return self._search_name_prefix(query_norm, entity_types, limit)
+        return self._search_suggest_fts(
+            query_norm, entity_types, limit, prefix=True, deadline=deadline
+        )
 
     def _search_name_prefix(
         self, query_norm: str, entity_types: frozenset[str] | None, limit: int
@@ -1475,7 +1572,11 @@ class SQLiteEntityStore(EntityStore):
 
     @override
     def _suggest_entities(
-        self, entity_ids: list[str], query_norm: str | None = None
+        self,
+        entity_ids: list[str],
+        query_norm: str | None = None,
+        *,
+        deadline: float | None = None,
     ) -> dict[str, SuggestEntity]:
         if not entity_ids:
             return {}
@@ -1495,7 +1596,9 @@ class SQLiteEntityStore(EntityStore):
         }
         if query_norm is not None:
             with self._connection() as conn:
-                for row in self._suggest_name_rows(conn, entity_ids, query_norm):
+                for row in self._suggest_name_rows(
+                    conn, entity_ids, query_norm, deadline
+                ):
                     if (entity := result.get(row[1])) is not None:
                         entity.names.append((row[0], row[1], row[2], row[3]))
         return result
@@ -1523,7 +1626,12 @@ class SQLiteEntityStore(EntityStore):
 
     @override
     def _suggest_matches(
-        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+        self,
+        query_norm: str,
+        entity_types: frozenset[str] | None,
+        limit: int,
+        *,
+        deadline: float | None = None,
     ) -> dict[str, SuggestEntity] | None:
         """Read the entities of ``_search_suggest_prefix`` with their matching names.
 
@@ -1541,27 +1649,32 @@ class SQLiteEntityStore(EntityStore):
             return None
         clause, parameters = _suggest_type_clause(entity_types)
         join = "JOIN entities e ON e.entity_id = n.entity_id" if clause else ""
-        columns, priority = _NAME_COLUMNS, ()
         with self._connection() as conn:
-            spellings = _indexed_spellings(conn, query_norm)
-            expression = _any_spelling(spellings, prefix=True)
+            expression = query_norm
             try:
-                matches = _count_matches(conn, expression)
-                if matches >= _SUGGEST_MATCH_JOIN_MAX:
+                phrase = self._name_phrase(conn, query_norm, deadline)
+                expression = phrase.expression
+                condition = phrase.condition.format(name="n.value_norm")
+                matches = _matching_rows(conn, phrase, condition)
+                if len(matches) >= _SUGGEST_MATCH_JOIN_MAX:
                     return None
-                # Up to ``limit`` names cannot belong to more entities than that.
-                ranked = matches > limit
-                if ranked:
+                check_deadline(deadline)
+                if len(matches) <= limit:
+                    # So few names cannot belong to more entities than the limit.
+                    rows = conn.execute(
+                        f"SELECT {_NAME_COLUMNS} FROM names n {join}"
+                        f" WHERE n.rowid IN ({','.join('?' * len(matches))}) {clause}",
+                        (*matches, *parameters),
+                    ).fetchall()
+                else:
                     # Reading f.value_norm would fetch each names row again.
-                    match_rank, priority = _match_rank(
-                        query_norm, spellings, "n.value_norm"
-                    )
-                    columns = f"{columns}, {match_rank}, f.rank"
-                rows = conn.execute(
-                    f"SELECT {columns} FROM {_MATCHING_NAMES} {join}"
-                    f" WHERE f.value_norm MATCH ? {clause}",
-                    (*priority, expression, *parameters),
-                ).fetchall()
+                    match_rank, priority = phrase.rank("n.value_norm")
+                    rows = conn.execute(
+                        f"SELECT {_NAME_COLUMNS}, {match_rank}, f.rank"
+                        f" FROM {_MATCHING_NAMES} {join}"
+                        f" WHERE f.value_norm MATCH ? {clause} {condition}",
+                        (*priority, expression, *parameters, *phrase.parameters),
+                    ).fetchall()
             except sqlite3.DatabaseError:
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
                 return None
@@ -1586,8 +1699,31 @@ class SQLiteEntityStore(EntityStore):
             )
         return entities
 
+    def _name_phrase(
+        self, conn: sqlite3.Connection, query_norm: str, deadline: float | None
+    ) -> _NamePhrase:
+        """Return the search for the names that hold *query_norm*.
+
+        Raises:
+            TimeoutError: If *deadline* has passed.
+        """
+        if not has_arabic_spellings(query_norm):
+            return _NamePhrase(query_norm, None)
+        check_deadline(deadline)
+        words = self._arabic_words
+        if words is None:
+            words = _ArabicWords(conn)
+            if self._rows_are_fixed:
+                self._arabic_words = words
+            check_deadline(deadline)
+        return _NamePhrase(query_norm, words)
+
     def _suggest_name_rows(
-        self, conn: sqlite3.Connection, entity_ids: list[str], query_norm: str
+        self,
+        conn: sqlite3.Connection,
+        entity_ids: list[str],
+        query_norm: str,
+        deadline: float | None,
     ) -> Iterable[sqlite3.Row]:
         """Return name rows of *entity_ids*, limited to index matches when cheap.
 
@@ -1596,9 +1732,9 @@ class SQLiteEntityStore(EntityStore):
         large part of the index.
         """
         if self._has_fts:
-            spellings = _indexed_spellings(conn, query_norm)
-            expression = _any_spelling(spellings, prefix=True)
+            expression = query_norm
             try:
+                expression = self._name_phrase(conn, query_norm, deadline).expression
                 if _count_matches(conn, expression) < _SUGGEST_MATCH_JOIN_MAX:
                     return list(_read_name_rows(conn, entity_ids, expression))
             except sqlite3.DatabaseError as error:
@@ -1673,6 +1809,7 @@ class SQLiteEntityStore(EntityStore):
         limit: int,
         *,
         prefix: bool,
+        deadline: float | None = None,
     ) -> list[tuple[str, float, int]]:
         clause, parameters = (
             _suggest_type_clause(entity_types)
@@ -1682,20 +1819,22 @@ class SQLiteEntityStore(EntityStore):
         join = "JOIN entities e ON f.entity_id = e.entity_id" if clause else ""
         order = "score, f.entity_id"
         priority: tuple[str, ...] = ()
+        condition = ""
+        expression = escape_fts5_query(query_norm)
         with self._connection() as conn:
-            spellings = _indexed_spellings(conn, query_norm) if prefix else [query_norm]
-            expression = _any_spelling(spellings, prefix=prefix)
-            if prefix:
-                match_rank, priority = _match_rank(
-                    query_norm, spellings, "f.value_norm"
-                )
-                order = f"MIN({match_rank}), {order}"
             try:
+                if prefix:
+                    phrase = self._name_phrase(conn, query_norm, deadline)
+                    expression = phrase.expression
+                    condition = phrase.condition.format(name="f.value_norm")
+                    parameters = (*parameters, *phrase.parameters)
+                    match_rank, priority = phrase.rank("f.value_norm")
+                    order = f"MIN({match_rank}), {order}"
                 rows = conn.execute(
                     f"""
                     SELECT f.entity_id, MIN(f.rank) AS score
                     FROM names_fts f {join}
-                    WHERE f.value_norm MATCH ? {clause}
+                    WHERE f.value_norm MATCH ? {clause} {condition}
                     GROUP BY f.entity_id
                     ORDER BY {order}
                     LIMIT ?
