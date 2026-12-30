@@ -608,6 +608,49 @@ _POLICY_OF = {
 }
 
 
+def _read_as_codes(rows: _Rows, resolver: Any) -> list[int]:
+    """Return the distinct rows that were read as a code and may hold something else.
+
+    A text that is the ID or the name of its entity is left out, as is the answer of a
+    capability. In a column that holds only codes, just the numbers are returned,
+    because ages and counts look like numeric codes.
+    """
+    asked = [
+        position
+        for position, decision in enumerate(rows.decisions)
+        if _was_asked(decision)
+    ]
+    found = [
+        position
+        for position in asked
+        if rows.answers[position] is not None
+        and rows.decisions[position].status is not ResolutionStatus.ERROR
+        and winning_match(rows.answers[position]).match_tier is MatchTier.EXACT_CODE
+    ]
+    if not found:
+        return []
+    names = resolver._runner.canonical_names_by_id(
+        {rows.answers[position].entity_id for position in found}
+    )
+
+    def is_code(position: int) -> bool:
+        answer = rows.answers[position]
+        text = (rows.decisions[position].query_text or "").strip().casefold()
+        own = (answer.entity_id, names.get(answer.entity_id, ""))
+        return ReasonCode.CAPABILITY_MATCH not in answer.reasons and text not in map(
+            str.casefold, own
+        )
+
+    codes = [position for position in found if is_code(position)]
+    if len(codes) < len(asked):
+        return codes
+    return [
+        position
+        for position in codes
+        if (rows.decisions[position].query_text or "").strip().isdecimal()
+    ]
+
+
 def _bulk_dispatch(
     *,
     resolver: Any,
@@ -717,41 +760,23 @@ def _bulk_dispatch(
     if on_no_value == "warn":
         causes["on_no_value"] = lacking
     corrected = []
-    codes = []
-    only_codes = True
     for position, (decision, answer) in enumerate(zip(decisions, answers, strict=True)):
         if answer is None:
             name = _POLICY_OF[decision.status]
             if name in causes and _was_asked(decision):
                 causes[name].append(position)
-            only_codes = only_codes and not _was_asked(decision)
-        elif decision.status is not ResolutionStatus.ERROR:
-            match = winning_match(answer)
-            if match.is_spelling_correction:
-                corrected.append(position)
-            if match.match_tier is not MatchTier.EXACT_CODE:
-                only_codes = False
-            elif decision.query_text != answer.entity_id and (
-                ReasonCode.CAPABILITY_MATCH not in answer.reasons
-            ):
-                codes.append(position)
-    if from_system is not None:
-        codes = []
-    elif only_codes:
-        # A column of codes needs no check, unless they are numbers. Ages and
-        # counts look like numeric codes.
-        codes = [
-            position
-            for position in codes
-            if (decisions[position].query_text or "").strip().isdecimal()
-        ]
+        elif (
+            decision.status is not ResolutionStatus.ERROR
+            and winning_match(answer).is_spelling_correction
+        ):
+            corrected.append(position)
     _warn_rows(
         rows,
         target,
         resolver=resolver,
         causes=causes,
         corrected=corrected,
-        codes=codes,
+        codes=[] if from_system is not None else _read_as_codes(rows, resolver),
         advice="bulk() without to= gives the result of each row.",
     )
     return column

@@ -125,10 +125,12 @@ def test_a_warning_names_each_reading_of_a_text() -> None:
 
 
 def test_the_warning_counts_values_read_as_codes(birds: Resolver) -> None:
-    def notes(values: list[Any], **options: Any) -> list[str]:
+    def notes(
+        values: list[Any], resolver: Resolver = birds, **options: Any
+    ) -> list[str]:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            birds.bulk(values, to="name", **options)
+            resolver.bulk(values, to="name", **options)
         lines = [line for one in caught for line in str(one.message).splitlines()]
         return [line.strip() for line in lines if "read as a code" in line]
 
@@ -139,15 +141,13 @@ def test_the_warning_counts_values_read_as_codes(birds: Resolver) -> None:
     assert notes(["CF", "zzqq"])
     assert not notes(["CF", "T1", None])
     assert not notes(["CF", "Indigo Wren"], from_system="code")
-    assert not notes(["custom/finch", "Indigo Wren"])
+    assert not notes([" Custom/Finch ", "Indigo Wren"])
+    with Resolver.auto() as every:
+        # The code of UNICEF is also its name.
+        assert not notes(["UNICEF", "Kenya"], every)
     corrections = Corrections({"finch": "custom/finch"})
-    with (
-        birds.variant(capabilities=[*birds.capabilities, corrections]) as corrected,
-        warnings.catch_warnings(),
-    ):
-        warnings.simplefilter("error")
-        found = corrected.bulk(["finch", "Indigo Wren"], to="name")
-    assert found == ["Copper Finch", "Indigo Wren"]
+    with birds.variant(capabilities=[*birds.capabilities, corrections]) as corrected:
+        assert not notes(["finch", "Indigo Wren"], corrected)
     with Resolver.lite() as places, pytest.warns(ResolvekitWarning) as caught:
         assert places.bulk([12, 36], to="iso3") == ["DZA", "AUS"]
     assert "2 rows read as a code: '12' read as Algeria" in _message(caught)

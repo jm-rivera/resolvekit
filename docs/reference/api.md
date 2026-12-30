@@ -186,7 +186,7 @@ Each cause of a missing value has a policy. A column does not stop for one row u
 
 `"warn"` gives `None` and counts the row in the warning. `"null"` gives `None` and leaves the row out of the warning. Without `to`, nothing is counted and `"warn"` equals `"null"`. Empty inputs, and texts that [`Corrections`](#corrections) ignores, give `None` and are never counted.
 
-The warning also counts two kinds of rows that have a value and need a check: those read by correcting the spelling, and those read as a code, such as "IT" as Italy. A column in which every value is a code is not counted, unless the codes are numbers. With `from_system`, no code is counted.
+The warning also counts two kinds of rows that have a value and need a check: those read by correcting the spelling, and those read as a code, such as "IT" as Italy. A text that is also the name of its entity, such as "UNICEF", is not counted. A column in which every value is a code is not counted, unless the codes are numbers. With `from_system`, no code is counted.
 
 **Example — pandas Series with pivot**
 
