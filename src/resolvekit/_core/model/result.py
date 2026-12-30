@@ -417,7 +417,6 @@ class ResolutionResult(BaseModel):
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)
-    _resolve_timeout: float | None = PrivateAttr(default=None)
     _resolve_from_system: str | None = PrivateAttr(default=None)
     _explanation_source: str | None = PrivateAttr(default=None)
     _raw_decision: ResolutionResult | None = PrivateAttr(default=None)
@@ -428,7 +427,6 @@ class ResolutionResult(BaseModel):
         *,
         domain: frozenset[str] | None = None,
         context: ResolutionContext | None = None,
-        timeout: float | None = None,
         from_system: str | None = None,
         source: str | None = None,
     ) -> ResolutionResult:
@@ -438,7 +436,6 @@ class ResolutionResult(BaseModel):
             context.model_copy(deep=True) if context is not None else None
         )
         self._resolve_from_system = from_system
-        self._resolve_timeout = timeout
         self._explanation_source = source
         return self
 
@@ -699,7 +696,7 @@ class ResolutionResult(BaseModel):
             # The traced replay is slower than the original call, so it runs
             # unbounded. An infinite budget also overrides the resolver's
             # default timeout.
-            timeout=math.inf if self._resolve_timeout is not None else None,
+            timeout=math.inf,
             capability_answers=self._capability_answers,
         )
         if self._decision_signature() != explained.result._decision_signature():
