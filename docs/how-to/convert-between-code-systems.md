@@ -404,6 +404,12 @@ entity = rk.entity("Germany")
 entity.to("name:fr")                  # "Allemagne"  (entity-level)
 ```
 
+A language is two or three small letters. A locale such as `"name:fr-FR"` raises
+`UnknownOutputError`, and the hint gives the token to use. A language that none of the
+loaded names has, such as `"name:ko"`, raises the same error and lists the languages
+that they have. In a list with another output, such as `["name:ko", "name"]`, it counts
+as no value. `EntityRecord.to()` sees only one entity, so there it gives `None`.
+
 When an entity lacks the requested language variant, `EntityRecord.to()` returns
 `None`. The other calls follow [`on_no_value`](#fall-back-when-a-code-is-missing),
 so `resolve()` raises `OutputMissingError`. To provide a fallback, pass a list of names to

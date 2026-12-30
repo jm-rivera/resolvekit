@@ -11,7 +11,7 @@ from resolvekit._core.engine.tier_utils import LITERAL_TIERS
 from resolvekit._core.model import CandidateEvidence, GenerationContext, MatchTier
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.fork import reset_in_forked_child
-from resolvekit._core.util.normalization import fold_to_ascii, straighten_punctuation
+from resolvekit._core.util.normalization import fold_to_keyboard, straighten_punctuation
 from resolvekit._core.util.string_table import PackedStrings, StringTable
 
 # A shorter text without accents reads as an abbreviation.
@@ -26,7 +26,7 @@ class _FoldedNames:
 
         def spellings() -> Iterator[str]:
             for name in sorted(accented):
-                spelling = fold_to_ascii(name)
+                spelling = fold_to_keyboard(name)
                 if spelling is not None:
                     self._names.append(name)
                     yield spelling
@@ -100,12 +100,12 @@ class AccentedNames:
         Unlike ``accented_names()``, this includes names stored without accents
         that *text_norm* has.
         """
-        folded = fold_to_ascii(text_norm)
+        folded = fold_to_keyboard(text_norm)
         if folded is None:
             return ()
         names = self._folded_names(store, prefixes, deadline).names_for(folded)
         # The folded names leave out those that are ASCII as stored.
-        if folded != text_norm and store.lookup_name_exact(folded):
+        if folded != text_norm and folded.isascii() and store.lookup_name_exact(folded):
             return (folded, *names)
         return names
 

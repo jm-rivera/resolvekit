@@ -29,6 +29,7 @@ class SuggestEntity(NamedTuple):
     canonical_name: str
     prominence: float
     names: list[tuple[str, str, str, str]]
+    valid_until: str | None = None
 
     @classmethod
     def from_record(cls, record: EntityRecord, *, with_names: bool) -> Self:
@@ -42,7 +43,20 @@ class SuggestEntity(NamedTuple):
             ]
             if with_names
             else [],
+            valid_until=record.valid_until.isoformat() if record.valid_until else None,
         )
+
+
+def union_unless_unknown(
+    sets: Iterable[frozenset[str] | None],
+) -> frozenset[str] | None:
+    """Return the members of all *sets*, or None if one of them is None."""
+    known: set[str] = set()
+    for members in sets:
+        if members is None:
+            return None
+        known.update(members)
+    return frozenset(known)
 
 
 class EntityStore(ABC):
@@ -328,6 +342,13 @@ class EntityStore(ABC):
         """
         return frozenset()
 
+    def name_languages(self) -> frozenset[str] | None:
+        """Return the languages that names in this store have, or None if unknown.
+
+        With None, the default, ``to="name:<language>"`` accepts any language.
+        """
+        return None
+
     def relation_types(self) -> frozenset[str] | None:
         """Return the distinct relation types stored, or None if unknown.
 
@@ -374,7 +395,12 @@ class EntityStore(ABC):
         return False
 
     def _search_suggest_prefix(
-        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+        self,
+        query_norm: str,
+        entity_types: frozenset[str] | None,
+        limit: int,
+        *,
+        deadline: float | None = None,
     ) -> list[tuple[str, float, int]]:
         """Find name prefixes within the requested types before applying the limit."""
         if entity_types is None:
@@ -508,17 +534,29 @@ class EntityStore(ABC):
         return []
 
     def _suggest_matches(
-        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+        self,
+        query_norm: str,
+        entity_types: frozenset[str] | None,
+        limit: int,
+        *,
+        deadline: float | None = None,
     ) -> dict[str, SuggestEntity] | None:
         """Search and read in one step, or return ``None`` if that is not possible.
 
         The result holds the entities of ``_search_suggest_prefix`` with the
         names ``_suggest_entities`` returns for them, in no particular order.
+
+        Raises:
+            TimeoutError: If *deadline* passes while the words are looked up.
         """
         return None
 
     def _suggest_entities(
-        self, entity_ids: list[str], query_norm: str | None = None
+        self,
+        entity_ids: list[str],
+        query_norm: str | None = None,
+        *,
+        deadline: float | None = None,
     ) -> dict[str, SuggestEntity]:
         """Return the fields suggest() ranks on, keyed by entity ID.
 
@@ -528,6 +566,7 @@ class EntityStore(ABC):
             entity_ids: Entities to read.
             query_norm: When given, ``names`` holds at least every name whose
                 words start with this query. When omitted, it is empty.
+            deadline: As in ``_suggest_matches``.
         """
         return {
             entity_id: SuggestEntity.from_record(

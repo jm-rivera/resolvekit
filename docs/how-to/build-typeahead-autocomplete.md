@@ -70,6 +70,15 @@ Mexico, Venezuela, and Tanzania match because one of their aliases starts with
 `match_class` reflects the matched name, which isn't always the
 `canonical_name` you display.
 
+Accents do not have to be typed: "cote" suggests Côte d'Ivoire. The same holds for
+the hamza of an Arabic alef, so "ايران" suggests إيران, for ه typed in place of ة,
+ي in place of ى or ئ, and و in place of ؤ. Full-width letters ("ＵＳＡ") are read as ordinary ones.
+
+States that no longer exist come after the current places with the same
+`match_class`. "ge" suggests Germany and Georgia before the German Democratic
+Republic. A state comes first when its whole name is typed, as in
+"yugoslavia", or when the other names have more wrong letters.
+
 ## Tolerate typos
 
 With `fuzzy="auto"` (the default), `suggest()` runs fuzzy matching on the
@@ -147,7 +156,13 @@ for s in r.suggest("germ", top_k=2, entity_type="geo.country", to="name:fr"):
 
 When an entity has no value for the requested output, `display` is `None`.
 An unknown name in `to=` raises `UnknownOutputError`, a `ValueError`, whatever
-the prefix.
+the prefix. So does a language that no loaded name has, such as `"name:ko"`, and a
+browser locale such as `"name:fr-FR"`. Pass the language alone, `"name:fr"`. Former
+countries and most organizations have no name in some languages, so pass a list to
+show another one: `to=["name:fr", "name"]`. The list gives the first output that has a
+value. A language that no loaded name has counts as no value there, so the same list
+also works with your own records. It raises only if every output of the list is such a
+language.
 
 ## Read match_class and ranking_quality
 

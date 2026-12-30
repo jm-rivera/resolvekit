@@ -313,7 +313,8 @@ def test_suggest_entities_match_an_uncached_read(bundled: SQLiteEntityStore) -> 
     assert "missing/a" not in details
     for _ in range(2):
         found = bundled._suggest_entities(asked)
-        assert {eid: tuple(entity[:3]) for eid, entity in found.items()} == details
+        read = {eid: (*e[:3], e.valid_until) for eid, e in found.items()}
+        assert read == details
         for entity in found.values():
             assert entity.names == []
             # The caller fills this list, so it must not come from the cache.

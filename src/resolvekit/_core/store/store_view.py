@@ -12,7 +12,7 @@ from datetime import date
 
 from resolvekit._core.linking.retired import RetiredRecords
 from resolvekit._core.model import EntityRecord
-from resolvekit._core.store.interface import EntityStore
+from resolvekit._core.store.interface import EntityStore, union_unless_unknown
 
 
 class StoreView:
@@ -278,6 +278,10 @@ class StoreView:
         for _, store in self._stores:
             systems.update(store.code_systems())
         return frozenset(systems)
+
+    def name_languages(self) -> frozenset[str] | None:
+        """Return the languages of the names in all stores, or None if unknown."""
+        return union_unless_unknown(store.name_languages() for _, store in self._stores)
 
     def available_attributes(self) -> frozenset[str]:
         """Return the union of attribute names across all stores."""

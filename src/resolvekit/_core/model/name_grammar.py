@@ -26,6 +26,11 @@ _KIND_ALIASES: dict[str, str] = {"abbr": "acronym"}
 # ISO 639-1 two-letter or ISO 639-2 three-letter lowercase codes only.
 # Whitespace, locale tags (en-US), and other non-alpha segments are rejected.
 _LANG_RE = re.compile(r"^[a-z]{2,3}$")
+# "fr-FR", "zh-Hans", "zh_Hant_TW" and "EN", as browsers and operating systems give.
+_LOCALE_RE = re.compile(
+    r"(?P<lang>[a-z]{2,3})(?:[-_](?P<script>[a-z]{4}))?(?:[-_][a-z0-9]{2,8})*",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,16 +103,21 @@ def parse_name_grammar(token: str) -> OutputTarget:
     # Other shapes, such as 'name: en' or 'name:en-US', match no stored
     # language code.
     if not _LANG_RE.match(middle):
-        raise UnknownOutputError(
-            token,
-            sorted(KNOWN_KINDS),
-            hint=(
+        locale = _LOCALE_RE.fullmatch(middle)
+        if locale is None:
+            hint = (
                 f"invalid language code {middle!r} in {token!r}; "
                 f"language must be a 2-3 letter ISO 639-1/2 code"
                 f" (e.g. 'en', 'fr', 'zho'),"
                 f" or use a kind selector: {sorted(KNOWN_KINDS)}"
-            ),
-        )
+            )
+        else:
+            name = f"name:{locale['lang'].lower()}"
+            hint = f"use {name!r}, with an ISO 639 language code in small letters"
+            if locale["script"]:
+                scripted = f"{name}:{locale['script'].title()}"
+                hint += f", or {scripted!r} for a name stored with that script"
+        raise UnknownOutputError(token, sorted(KNOWN_KINDS), hint=hint)
 
     return OutputTarget(raw=token, kind="name", name_lang=middle, name_script=script)
 

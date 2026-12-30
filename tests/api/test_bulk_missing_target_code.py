@@ -90,7 +90,7 @@ def test_known_system_entity_lacks_it_explicit_null_returns_none(
     assert result == [None], f"Expected [None], got {result!r}"
 
 
-@pytest.mark.parametrize("to", ["wikidata", "iso3", "flag", "name:xx", ["iso3"]])
+@pytest.mark.parametrize("to", ["wikidata", "iso3", "flag", "name:da", ["iso3"]])
 def test_output_that_the_entity_lacks_follows_one_rule(r_geo: Resolver, to) -> None:
     """Every kind of output follows the same miss policy in every call."""
     bulk = partial(r_geo.bulk, values=["European Union"], to=to)

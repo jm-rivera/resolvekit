@@ -12,12 +12,17 @@ from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import date
 from functools import lru_cache
 from itertools import accumulate, chain, compress, islice, pairwise, repeat
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from resolvekit._core.model.result import MatchClass
-from resolvekit._core.util.normalization import fold_for_match, fold_with_offsets
+from resolvekit._core.util.normalization import (
+    fold_for_match,
+    fold_with_offsets,
+    match_text,
+)
 
 if TYPE_CHECKING:
     from resolvekit._core.model.entity import EntityRecord
@@ -67,7 +72,6 @@ _NAME_KIND_RANK: Final[dict[str, int]] = {
 }
 _NAME_KIND_RANK_DEFAULT: Final[int] = 3
 
-_WORD_BREAK: Final = re.compile(r"[\W_]+")
 _WORD: Final = re.compile(r"[^\W_]+")
 
 
@@ -101,6 +105,7 @@ class SuggestCandidate:
         literal_match: True when the matched name contains the query as typed,
             punctuation included. Always False when the query has none.
         ranked: Whether the pack lists the entity type in its ``ranked_types``.
+        ended: Whether the entity no longer exists.
         _store: Store holding the entity, for the few callers that need the
             full record.
     """
@@ -119,6 +124,7 @@ class SuggestCandidate:
     matched_value: str
     literal_match: bool = False
     ranked: bool = False
+    ended: bool = False
     _store: EntityStore | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -127,19 +133,15 @@ class SuggestCandidate:
         return self._store.get_entity(self.entity_id) if self._store else None
 
 
+def has_ended(entity: SuggestEntity) -> bool:
+    """Return whether the last day of *entity* is past."""
+    until = entity.valid_until
+    return until is not None and until <= date.today().isoformat()
+
+
 @lru_cache(maxsize=16_384)
 def _folded(text: str) -> str:
     return text.casefold() if text.isascii() else fold_for_match(text)
-
-
-@lru_cache(maxsize=16_384)
-def match_text(text: str) -> str:
-    """Fold *text* and put one space between words, as the FTS tokenizer splits them.
-
-    "St. Louis" and "st louis" compare equal, as do "Guinea-Bissau" and
-    "guinea bissau". Cached because successive keystrokes read the same names.
-    """
-    return _WORD_BREAK.sub(" ", _folded(text)).strip()
 
 
 def typed_text(query_norm: str) -> str | None:
@@ -263,17 +265,18 @@ def lexical_candidate(
         matched_value=row[3],
         literal_match=not not_literal,
         ranked=ranked,
+        ended=has_ended(entity),
         _store=store,
     )
 
 
 def sort_key(
     c: SuggestCandidate,
-) -> tuple[int, int, int, int, float, int, int, str]:
-    """Return an ascending 8-tuple sort key for *c*.
+) -> tuple[int, int, int, int, bool, float, int, int, str]:
+    """Return an ascending 9-tuple sort key for *c*.
 
     Lower is better.  The tuple is:
-    ``(match_class_rank, literal_match_rank, exact_match_rank, typo_count,
+    ``(match_class_rank, literal_match_rank, exact_match_rank, typo_count, ended,
     -weighted_prominence, name_kind_rank, len(matched_value_norm), entity_id)``
 
     ``literal_match_rank`` puts names holding the typed punctuation ahead of
@@ -284,6 +287,9 @@ def sort_key(
     complete short name was typed (e.g. "EU", "NATO") above longer-named
     entities that merely *start with* those letters. A candidate from a ranked
     tier with prominence below ``EXACT_MATCH_MIN_PROMINENCE`` loses the lift.
+
+    ``ended`` puts a state that no longer exists after the current places, unless its
+    whole name was typed or theirs has more wrong letters.
 
     ``weighted_prominence`` is ``OTHER_NAME_PROMINENCE_SHARE`` of the prominence if
     the matched name is not the displayed one. It is the whole prominence for a
@@ -303,6 +309,7 @@ def sort_key(
         0 if c.literal_match else 1,
         0 if exact_lift else 1,
         c.typo_count,
+        c.ended,
         -c.prominence * (1.0 if whole_prominence else OTHER_NAME_PROMINENCE_SHARE),
         c.name_kind_rank,
         len(c.matched_value_norm),
@@ -705,6 +712,7 @@ class FuzzyMatch(NamedTuple):
         entity_type: str | None = None,
         canonical_name: str | None = None,
         ranked: bool = False,
+        ended: bool = False,
         store: EntityStore | None = None,
     ) -> SuggestCandidate:
         """Return the match as a candidate with the given entity fields."""
@@ -723,6 +731,7 @@ class FuzzyMatch(NamedTuple):
             canonical_name=canonical_name,
             matched_value=value,
             ranked=ranked,
+            ended=ended,
             _store=store,
         )
 

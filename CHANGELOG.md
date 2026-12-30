@@ -10,6 +10,22 @@
 
 **Fixed.** A resolver no longer reports "SQLite artifact changed since verification" when another environment installs resolvekit. uv links the files of a wheel into each environment, which changes the time that the system keeps for the file and not its content. Opening a resolver or taking a snapshot at such a moment used to raise `ValueError` or `FingerprintError`.
 
+**Changed behaviour.** `snap()` returns the candidate that the query equals, without a look-up. `snap(query="Congo", candidates=["Congo", "DR Congo"])` gave "DR Congo", and `snap(query="Other", candidates=["Germany", "Other"])` gave `None`. Letter case, spaces, full-width letters, quotation marks around the text and the form of an apostrophe or dash do not count. Of several equal candidates, an identical one is returned, or else the first. A candidate that is the ID, a code or a name only of entities outside `domain` or `context` still gives `None`. With `to=`, the answer is `None` when the candidate names no entity or several.
+
+**Fixed.** `snap()` no longer gives another candidate for a text that an ambiguous candidate can mean. The entities of an ambiguous label were left out of the decision. "The Congo" with `["Congo", "DR Congo"]` gives `None`, as does "Congo-Brazzaville".
+
+**Fixed.** `"NA"` in the candidates of `snap()` is the ISO code of Namibia. It was left out as a missing value. `None` and NaN are still left out, and `"NA"` as a query is still a missing value unless a candidate equals it.
+
+**Fixed.** `suggest()` finds Arabic names typed without the hamza of an alef, with ه for ة, with ي for ى or ئ, or with و for ؤ. "افغ" gave nothing, and gives Afghanistan. `resolve()`, `bulk()` and `snap()` treat these letters as they treat a missing accent. "المملكه العربيه السعوديه" gave no match, and gives Saudi Arabia with `is_spelling_correction=True`.
+
+**Fixed.** `suggest()` reads full-width letters as ordinary ones when the text as typed gives no literal match. "ＵＳＡ" gave nothing, and gives the United States.
+
+**Changed behaviour.** `suggest()` puts entities that no longer exist after the others with the same `match_class`. "ge" gave the German Democratic Republic third. They still come first when their whole name is typed, and before names with more wrong letters. This holds for your own records with a `valid_until` in the past too.
+
+**Changed behaviour.** `to="name:ko"`, a language that no loaded name has, raises `UnknownOutputError` with the languages of the loaded names, in every call that takes `to=`. `suggest()` and `bulk()` gave `None` for each row, and `resolve()` raised `OutputMissingError`. In a list with another output, such as `["name:ko", "name"]`, such a language counts as no value. `EntityRecord.to()` still gives `None`. For a locale such as `"name:fr-FR"` or `"name:zh-Hans"`, the hint of the error gives the token to use.
+
+**Changed.** Pickling or copying a `Resolver` raises a `TypeError` that says what to do: open the resolver in each worker, or pass the path of a bundle. The error used to name a lock, and `copy.copy()` gave a second object with the same connections.
+
 **Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" and "CE" still match, as names. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
 
 **Changed.** `print()` of a result, a candidate or an `EntityRecord` gives a short text, as `repr()` of an `EntityRecord` now does. A result with its entity used to print about 7,000 characters. `model_dump()` still gives every field.

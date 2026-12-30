@@ -7,6 +7,7 @@ custom profiles for domain-specific normalization rules.
 import html
 import re
 import unicodedata
+from collections import Counter
 from functools import lru_cache
 from typing import Any, Final
 
@@ -249,7 +250,17 @@ class _WithoutMarks(dict[int, int | str | None]):
         return kept
 
 
-_WITHOUT_MARKS: Final = _WithoutMarks()
+# Letters that Arabic writers use for one another at the end of a word: teh marbuta for
+# heh, and alef maksura for yeh. Lucene's ArabicNormalizer folds the same pairs. The
+# hamza and madda of an alef are marks, which decomposition splits off.
+_ARABIC_PAIRS: Final = str.maketrans(
+    {
+        "\N{ARABIC LETTER TEH MARBUTA}": "\N{ARABIC LETTER HEH}",
+        "\N{ARABIC LETTER ALEF MAKSURA}": "\N{ARABIC LETTER YEH}",
+    }
+)
+
+_WITHOUT_MARKS: Final = _WithoutMarks(_ARABIC_PAIRS)
 
 
 def _casefold_and_decompose(text: str) -> str:
@@ -261,8 +272,9 @@ def fold_for_match(text: str) -> str:
     """Fold ``text`` for diacritic-insensitive matching.
 
     Applies NFC normalization, Unicode casefolding, and strips combining
-    diacritical marks (Unicode category ``Mn``).  The result is suitable for
-    ``str.startswith`` / ``str.find`` comparisons against a folded query.
+    diacritical marks (Unicode category ``Mn``), among them the hamza of an Arabic
+    alef.  Two Arabic letters also become the ones written for them.  The result is
+    suitable for ``str.startswith`` / ``str.find`` comparisons against a folded query.
 
     Example::
 
@@ -279,6 +291,33 @@ def fold_for_match(text: str) -> str:
         # ASCII has no accents and is already in every normal form.
         return text.casefold()
     return _casefold_and_decompose(text).translate(_WITHOUT_MARKS)
+
+
+_WORD_BREAK: Final = re.compile(r"[\W_]+")
+
+
+@lru_cache(maxsize=16_384)
+def match_text(text: str) -> str:
+    """Fold *text* and put one space between words, as the FTS tokenizer splits them.
+
+    "St. Louis" and "st louis" compare equal, as do "Guinea-Bissau" and
+    "guinea bissau". Cached because successive keystrokes read the same names.
+    """
+    return _WORD_BREAK.sub(" ", fold_for_match(text)).strip()
+
+
+def _letters_that_fold_together() -> str:
+    letters = "".join(map(chr, range(0x0621, 0x064B)))  # The letters of Arabic.
+    folded = Counter(map(fold_for_match, letters))
+    return "".join(x for x in letters if folded[fold_for_match(x)] > 1)
+
+
+_ARABIC_LETTER: Final = re.compile(f"[{_letters_that_fold_together()}]")
+
+
+def has_arabic_spellings(text: str) -> bool:
+    """Return whether *text* has an Arabic letter that folds to that of another one."""
+    return _ARABIC_LETTER.search(text) is not None
 
 
 # Latin letters that Unicode does not split into a base letter and a mark.
@@ -337,6 +376,23 @@ def fold_to_ascii(text: str) -> str | None:
     return folded if folded.isascii() else None
 
 
+def fold_to_keyboard(text: str) -> str | None:
+    """Return ``text`` as people type it who leave accents out.
+
+    That is :func:`fold_to_ascii` for Latin letters. An Arabic text loses the hamza of
+    its alefs, and has the letters that Arabic writers use for one another as one.
+
+    Returns:
+        Folded string, or None when the text is in another script.
+    """
+    folded = fold_to_ascii(text)
+    if folded is None and has_arabic_spellings(text):
+        return fold_for_match(text)
+    return folded
+
+
+_PLAIN_LETTERS: Final = _UNDECOMPOSED_LATIN | _ARABIC_PAIRS
+
 # Combining class of the lowest accent. Vowel signs and other marks that are part
 # of the spelling, as in Hindi and Arabic, are in lower classes.
 _LOWEST_ACCENT_CLASS: Final = 200
@@ -354,7 +410,7 @@ def without_accents(text: str) -> str:
     decomposed = unicodedata.normalize("NFD", text.casefold())
     kept = (c for c in decomposed if unicodedata.combining(c) < _LOWEST_ACCENT_CLASS)
     composed = unicodedata.normalize("NFC", "".join(kept))
-    return straighten_punctuation(composed).translate(_UNDECOMPOSED_LATIN)
+    return straighten_punctuation(composed).translate(_PLAIN_LETTERS)
 
 
 def fold_with_offsets(text: str) -> tuple[str, list[int]]:
@@ -389,9 +445,8 @@ def fold_with_offsets(text: str) -> tuple[str, list[int]]:
         expanded = orig_char.casefold()
         # Strip diacritics from the expanded form.
         decomposed = unicodedata.normalize("NFD", expanded)
-        for c in decomposed:
-            if unicodedata.category(c) != "Mn":
-                folded_chars.append(c)
-                offset_map.append(orig_idx)
+        for c in decomposed.translate(_WITHOUT_MARKS):
+            folded_chars.append(c)
+            offset_map.append(orig_idx)
 
     return "".join(folded_chars), offset_map

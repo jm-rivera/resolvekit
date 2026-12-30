@@ -236,12 +236,14 @@ Return the closest matching candidate from a caller-supplied list, as written th
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
+A candidate that equals the query is the answer, without a look-up. Letter case, spaces, quotation marks around the text, full-width letters and the form of an apostrophe or dash do not count. This holds for labels that name nothing, such as "Other", and for `"Congo"` in `["Congo", "DR Congo"]`. Of several equal candidates, an identical one is returned, or else the first. `max_distance` does not apply. A filter in `domain` or `context` still does: a candidate gives `None` if it is the ID, a code or a name only of entities outside it. With `to=`, the answer is `None` when the candidate names no entity or several.
+
 **Parameters**
 
 | Name | Meaning |
 |---|---|
 | `query` | The string to match. |
-| `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). Missing values are skipped, and a number is read as its text. |
+| `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). `None` and NaN are skipped, and a number is read as its text. |
 | `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, when it has another number or point of the compass than the candidate's name, such as "Ward 4" for "Ward 3", or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Text of fewer than four letters resembles no name, and misspelt text leads to a candidate only with a score of 0.7 or more. |
 | `to` | Output of the matched entity (same semantics as `resolve`). Omit it for the candidate. For the entity ID, pass [`EntityRecord`](#entityrecord) and read `entity_id`. |
 | `domain` | Domain filter. |
@@ -267,7 +269,13 @@ None
 ```
 
 !!! note "Candidate forms"
-    `candidates` accepts entity IDs (e.g. `"country/TZA"`), plain labels (e.g. `"Tanzania"`), or a mix. Labels are resolved to entities first; a label that cannot be resolved unambiguously is skipped from the candidate set.
+    `candidates` accepts entity IDs (e.g. `"country/TZA"`), plain labels (e.g. `"Tanzania"`), or a mix. Labels are resolved to entities first, and a label that names nothing can only be the answer to a query that equals it.
+
+    An ambiguous label counts as every entity that it can name. A query for one of them gives `None`, unless another candidate names that entity clearly: "The Congo" with `["Congo", "DR Congo"]` gives `None`, and "Zaire" gives "DR Congo".
+
+    `"NA"` as a candidate is the ISO code of Namibia. As a query it is a missing value, and matches only a candidate `"NA"`.
+
+    `snap()` does not use [`Corrections`](#corrections).
 
 ---
 
@@ -694,7 +702,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `context` | Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`. |
-| `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
+| `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. The first text in Arabic letters reads the Arabic words of the data, which can overrun the budget: about two seconds with 100,000 Arabic names. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
@@ -1284,7 +1292,7 @@ The four values, in ranking order (best first):
 | `INFIX` | `"infix"` | The query appears inside a word of the name. |
 | `FUZZY` | `"fuzzy"` | A RapidFuzz near-match (typo tolerance). |
 
-`suggest()` sorts by a lexicographic cascade: `(match_class, typed-punctuation match, whole-name match, typo_count, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match. When the query contains punctuation, names that hold it as typed come next. Among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked). Three quarters of the prominence counts when the match is on a name other than the displayed one, so "arg" gives Argentina before Algeria ("Argelia" in Spanish). The whole prominence counts for `FUZZY` matches.
+`suggest()` sorts by a lexicographic cascade: `(match_class, typed-punctuation match, whole-name match, typo_count, ended, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match. When the query contains punctuation, names that hold it as typed come next. A state that no longer exists comes after the current places. Among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked). Three quarters of the prominence counts when the match is on a name other than the displayed one, so "arg" gives Argentina before Algeria ("Argelia" in Spanish). The whole prominence counts for `FUZZY` matches.
 
 ---
 
@@ -1822,7 +1830,7 @@ Values are checked before anything is linked, so `augment()` reports `invalid_va
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 
-Raised when `to=`, `rk.to()` or `Resolver.to()` names a code system or attribute that nothing loaded has, or has a malformed `name:` token. Every call checks the name before it looks anything up, against all the loaded data, whatever its `domain=`. A column that your records declare is known even when all its cells are empty. `related()`, `within()` and [`Group`](#group-class) methods also raise it for `"aliases"`, which is a list.
+Raised when `to=`, `rk.to()` or `Resolver.to()` names a code system or attribute that nothing loaded has, or a language that no loaded name has, as in `"name:ko"`, or has a malformed `name:` token. In a list with another output, such as `["name:ko", "name"]`, such a language counts as no value. Every call checks the name before it looks anything up, against all the loaded data, whatever its `domain=`. A column that your records declare is known even when all its cells are empty. `related()`, `within()` and [`Group`](#group-class) methods also raise it for `"aliases"`, which is a list.
 
 ```python
 from resolvekit import UnknownOutputError  # or: from resolvekit.errors import UnknownOutputError
@@ -1833,7 +1841,7 @@ from resolvekit import UnknownOutputError  # or: from resolvekit.errors import U
 | `.token` | `str` | The unrecognised token. |
 | `.available` | `list[str]` | All the names that `to=` accepts, or an empty list when the name is known but does not fit. |
 
-Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. The hint lists every name when none is near.
+Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. The hint lists every name when none is near. For a locale such as `"name:fr-FR"` it gives the token to use, `name:fr`, and for a language it lists those of the loaded names.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 

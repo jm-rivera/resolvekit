@@ -62,6 +62,7 @@ from resolvekit._core.model.query import NormalizedText, _SpanContext
 from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import DomainPack
 from resolvekit._core.store import EntityStore
+from resolvekit._core.store.interface import union_unless_unknown
 from resolvekit._core.store.store_view import StoreView
 from resolvekit._core.util.name_forms import (
     other_forms,
@@ -1799,6 +1800,13 @@ class MultiPackRunner:
                 for pack_id, runner in self._runners.items()
                 if not domains or pack_id in domains
             )
+        )
+
+    @cached_property
+    def name_languages(self) -> frozenset[str] | None:
+        """Return the languages of the names in the loaded stores, or None if unknown."""
+        return union_unless_unknown(
+            runner.name_languages for runner in self._runners.values()
         )
 
     @cached_property

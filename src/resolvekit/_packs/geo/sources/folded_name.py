@@ -8,7 +8,7 @@ from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.model import CandidateEvidence, GenerationContext, MatchTier
 from resolvekit._core.store import EntityStore
-from resolvekit._core.util.normalization import fold_to_ascii
+from resolvekit._core.util.normalization import fold_to_keyboard
 from resolvekit._packs._places import small_place_scope
 from resolvekit._packs.geo.sources._short_input import (
     _SHORT_ALPHA_MAX_LEN,
@@ -106,7 +106,7 @@ class GeoFoldedNameSource(CandidateSource):
     def _stored_spellings(self, ctx: GenerationContext) -> tuple[str, ...]:
         if ctx._detected_names:
             return ctx._detected_names
-        folded = fold_to_ascii(ctx.text_norm)
+        folded = fold_to_keyboard(ctx.text_norm)
         if folded is None:
             return ()
         # Short unaccented texts read as codes: CAD is not Çad.

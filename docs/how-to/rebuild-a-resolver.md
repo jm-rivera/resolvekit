@@ -36,7 +36,7 @@ In Python, lists and tuples are stored as tuples. JSON uses arrays, and each sou
 
 Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capabilities are saved by type, with their settings. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding.
 
-A recipe also stores the texts that never match in `resolve()`, `bulk()`, `parse()` and `parse_bulk()`. `snap()` skips a candidate given as such a text. Set them with `sentinel_blocklist=SentinelBlocklist(extra={"missing", "see note"})`, or pass `None` to block nothing. JSON holds the full list of blocked texts, or `null`. A recipe without the field opens with the default blocklist of the installed version.
+A recipe also stores the texts that never match in `resolve()`, `bulk()`, `parse()` and `parse_bulk()`. In `snap()`, a candidate given as such a text matches only a query that equals it. Set them with `sentinel_blocklist=SentinelBlocklist(extra={"missing", "see note"})`, or pass `None` to block nothing. JSON holds the full list of blocked texts, or `null`. A recipe without the field opens with the default blocklist of the installed version.
 
 ## Combine sources
 

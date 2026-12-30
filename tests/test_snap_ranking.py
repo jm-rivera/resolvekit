@@ -40,9 +40,78 @@ def test_snap_skips_missing_values_and_reads_numbers():
             (None, None),
         ):
             assert resolver.snap(query=query, candidates=candidates) == found
+        with pytest.raises(TypeError):
+            resolver.snap(query="France", candidates=["France", object()])
         unknown = {"entity_types": ["geo.countri"]}
         with pytest.warns(UserWarning, match=r"geo\.countri"):
             resolver.snap(query=404, candidates=["Kenya"], context=unknown)
+
+
+def test_snap_returns_the_candidate_that_the_query_equals():
+    congo = ["DR Congo", "Congo"]
+    with Resolver.auto(warm=False) as resolver:
+        for query, candidates, options, expected in (
+            ("Congo", congo, {}, "Congo"),
+            ("Other", ["Germany", "Other"], {}, "Other"),
+            (" don\u2019t  KNOW", ["France", "Don't know"], {}, "Don't know"),
+            # An identical one comes before one in other capitals.
+            ("France", ["FRANCE", "France"], {}, "France"),
+            ("france", ["FRANCE", "France"], {}, "FRANCE"),
+            ("US", ["us", "US"], {"to": "iso3"}, "USA"),
+            ("NA", ["ZA", "NA"], {}, "NA"),
+            # Filters leave out what a label names, and "Other" names nothing.
+            ("France", ["France"], {"context": {"country": "DE"}}, None),
+            ("France", ["France"], {"domain": "org"}, None),
+            ("Other", ["Other"], {"context": {"country": "DE"}}, "Other"),
+            # Organization records are called "Other".
+            ("Other", ["Germany", "Other"], {"domain": "geo"}, "Other"),
+            ("NA", ["NA"], {"domain": "org"}, None),
+            # Agencies hold the word "General" in a longer name.
+            ("General", ["Germany", "General"], {"domain": "geo"}, "General"),
+            ("country/FRA", ["country/FRA"], {"domain": "org"}, None),
+            ("country/FRA", ["country/FRA"], {"context": {"country": "DE"}}, None),
+            ("country/ZZZ", ["country/ZZZ"], {"domain": "geo"}, "country/ZZZ"),
+            ("Congo", congo, {"context": {"country": "CG"}}, "Congo"),
+            # An output needs one entity.
+            ("France", ["France"], {"to": "iso3"}, "FRA"),
+            ("Congo", congo, {"to": "iso3"}, None),
+            ("Congo", congo, {"to": "iso3", "context": {"country": "CG"}}, "COG"),
+            ("Other", ["Germany", "Other"], {"to": "iso3"}, None),
+        ):
+            found = resolver.snap(query=query, candidates=candidates, **options)
+            assert found == expected, (query, options)
+
+
+def test_snap_gives_no_other_candidate_for_text_that_an_ambiguous_one_can_mean():
+    candidates = ["Congo", "DR Congo"]
+    with Resolver.auto(warm=False) as resolver:
+        for query in ("Kongo", "The Congo", "Congo-Brazzaville"):
+            assert resolver.snap(query=query, candidates=candidates) is None
+        assert resolver.snap(query="Zaire", candidates=candidates) == "DR Congo"
+    # More posts have the name than a result lists as candidates.
+    posts = [
+        {"id": f"p{i}", "name": f"Post {i}x", "alias": ["Health Post", f"HP{i}"]}
+        for i in range(12)
+    ]
+    posts.append({"id": "annex", "name": "Harbour Annex", "alias": ["HP11"]})
+    with Resolver.from_records(
+        posts, id="id", name="name", aliases="alias", cache=False
+    ) as own:
+        listed = ["Health Post", "Harbour Annex"]
+        assert own.snap(query="HP11", candidates=listed) is None
+        assert own.snap(query="custom/p1", candidates=["custom/p1"], to="name") == (
+            "Post 1x"
+        )
+
+
+def test_snap_reads_a_candidate_na_as_a_code():
+    with Resolver.auto(warm=False) as resolver:
+        for candidates, expected in (
+            (["NA", "ZA"], "NA"),
+            ([None, float("nan"), "ZA"], None),
+            (["na", "ZA"], None),
+        ):
+            assert resolver.snap(query="Namibia", candidates=candidates) == expected
 
 
 def test_default_snap_keeps_partial_names_that_lead_the_search():

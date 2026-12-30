@@ -73,6 +73,21 @@ Servers that preload the application can open one resolver before they fork. Eac
 
 Fork while no other thread uses a resolver or `sqlite3`. SQLite has locks of its own, and a worker that inherits one in the locked state waits forever. Open the resolver with `warm=False` and call `resolver.warm()` before the fork, so that no warm-up thread is running. A bundle keeps the `warm` setting of the resolver it was exported from, so export it from one opened with `warm=False`.
 
+## Use a resolver in worker processes that do not fork
+
+A resolver holds database connections, so it cannot be pickled or sent to a worker of a `spawn` pool. Open it in each worker, or export a bundle once and give the workers its path:
+
+```python
+def start_worker(bundle_path):
+    global resolver
+    resolver = Resolver.from_bundle(bundle_path)
+
+
+pool = multiprocessing.get_context("spawn").Pool(4, start_worker, (bundle_path,))
+```
+
+The functions of the package, such as `rk.resolve()`, open their own resolver in each worker.
+
 ## Keep the compiled cache in a container
 
 Set `RESOLVEKIT_KEY_DIR` if the service cannot write a private file to its home directory. See [Configure cache directory](work-offline-and-manage-data-packs.md#configure-cache-directory).
