@@ -50,15 +50,20 @@ The mappings and any errors in them are ResolveKit's responsibility.
 - **License:** Creative Commons CC0 1.0 Universal (public domain dedication)
   https://creativecommons.org/publicdomain/zero/1.0/
 
-The 1,167 names of organizations and groups in
-`builder/data/organization_names.yaml` are labels, short names and aliases of the
+Of the names of organizations and groups in
+`builder/data/organization_names.yaml`, 1,167 are labels, short names and aliases of the
 items named there, retrieved on 30 December 2026. A language model chose them, and no
-person has checked the choice.
+person has checked the choice. The others have their source beside them in the file. A
+language model gave those with a web address, and the names that
+`builder/data/oecd_curation.yaml` lists in its header. Another one checked them against
+the summaries of web search results. No person has checked them.
 
 Wikidata lexemes also supply most of the ordinary words in
 `_data/parse/spelling_exclusions.json`, which `parse()` does not take for a
 misspelt country name or for a name without its accents. The `name_words` in that
-file, organization names that are also English words, come from the same lexemes.
+file, organization names that are also ordinary words, come from the same lexemes, and
+a language model added words of other languages. It looked them up in the word
+frequencies of [wordfreq](https://github.com/rspeer/wordfreq), which are not included.
 
 ## Tatoeba
 

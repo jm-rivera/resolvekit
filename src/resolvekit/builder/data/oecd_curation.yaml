@@ -2,15 +2,22 @@
 #
 # oecd_dac.yaml is a copy of what the OECD publishes. This file holds what the
 # OECD lists leave out: former names of agencies, and agencies that were replaced.
-# Every fact has its source beside it.
+# Every fact has its source beside it. A language model gave the names of these records,
+# and another one checked them, and the date of SWE:1 and SWE:6, against the summaries of
+# web search results: DEU:1, DEU:2, DEU:52, KWT:1, NLD:5, PRT:2, SAU:6, SWE:1, SWE:6,
+# USA:11, USA:34 and 1022:10. No person has checked them, and nobody opened the pages.
 version: 1
 
 # "<donor ISO3>:<agency code>" -> what the OECD agency list does not record.
 #
 # name: the name to show, where the one on the list is wrong. That one stays as an alias.
-# names: names in common use that the list leaves out.
+# names: names in common use that the list leaves out. One that the list has in other
+#   capitals replaces the spelling on the list.
 # former_names: names the same agency used before. A rename keeps the code.
 # drop_names: names on the list that belong to another record, or that are no name.
+# institution: true for an organization of its own, which the list has only under the
+#   donor that it spends money for. It gets no link to the donor.
+# valid_from: the first day of the agency.
 # succeeded_by / valid_until: the agency that took over, and its first day.
 agencies:
   # The list gives these two parts of the Green Climate Fund the fund's acronym.
@@ -67,6 +74,18 @@ agencies:
   "909:104": {drop_names: [PPF]}
   "909:105": {drop_names: [GRP]}
   "909:107": {drop_names: [PSC]}
+  # Members of the UN system that the OECD has no donor code for. Its agency list has
+  # them under the UN inter-agency pooled funds. The list of channels has the full
+  # names, under 41502 and 47066 (oecd_channels.yaml).
+  "1022:7":
+    institution: true
+    names:
+      - {value: United Nations Office for Project Services, kind: alias}
+  "1022:10":
+    institution: true
+    names:
+      - {value: International Organisation for Migration, kind: alias}
+      - {value: International Organization for Migration, kind: alias}  # https://www.iom.int
   # Budget lines and units of one organization, whose short form means something else
   # outside it, such as MFA (Ministry of Foreign Affairs).
   "910:1": {drop_names: [ORC]}
@@ -80,13 +99,100 @@ agencies:
   "1056:7": {drop_names: [SHA]}
   "1313:3": {drop_names: [TL]}
   "1313:4": {drop_names: [GIS]}
+  # Short forms of a group of bodies, which are words or the start of a word.
+  "BEL:60": {drop_names: [LOC]}
+  "DEU:17": {drop_names: [Found]}
+  "LVA:3": {drop_names: [Local]}
+  "AUT:2": {drop_names: [MIN]}
+  "AUT:6": {drop_names: [Reg]}
+  # The list gives 25 ministries the acronym "1".
+  "BRA:17": {drop_names: ["1"]}
+  "BRA:18": {drop_names: ["1"]}
+  "BRA:19": {drop_names: ["1"]}
+  "BRA:20": {drop_names: ["1"]}
+  "BRA:21": {drop_names: ["1"]}
+  "BRA:22": {drop_names: ["1"]}
+  "BRA:23": {drop_names: ["1"]}
+  "BRA:24": {drop_names: ["1"]}
+  "BRA:25": {drop_names: ["1"]}
+  "BRA:26": {drop_names: ["1"]}
+  "BRA:27": {drop_names: ["1"]}
+  "BRA:28": {drop_names: ["1"]}
+  "BRA:29": {drop_names: ["1"]}
+  "BRA:31": {drop_names: ["1"]}
+  "BRA:32": {drop_names: ["1"]}
+  "BRA:33": {drop_names: ["1"]}
+  "BRA:34": {drop_names: ["1"]}
+  "BRA:35": {drop_names: ["1"]}
+  "BRA:36": {drop_names: ["1"]}
+  "BRA:37": {drop_names: ["1"]}
+  "BRA:38": {drop_names: ["1"]}
+  "BRA:39": {drop_names: ["1"]}
+  "BRA:40": {drop_names: ["1"]}
+  "BRA:41": {drop_names: ["1"]}
+  "BRA:42": {drop_names: ["1"]}
+  # Acronyms that spell an ordinary word.
+  "GBR:28": {drop_names: [INVENT]}
+  "GRC:9": {drop_names: [MESS]}
+  "PRT:9": {drop_names: [MARE]}
+  # CIRAD is another institute, FRA:46.
+  "FRA:47": {drop_names: [CIRAD]}
+  # The name of the state alone, which is a place. The names of its government stay, such
+  # as "Land Berlin". organization_names.yaml adds the German ones.
+  "DEU:80": {drop_names: [Schleswig-Holstein]}
+  "DEU:81": {drop_names: [Hamburg]}
+  "DEU:82": {drop_names: [Niedersachsen]}
+  "DEU:83": {drop_names: [Bremen]}
+  "DEU:84": {drop_names: [Nordrhein-Westfalen]}
+  "DEU:85": {drop_names: [Hessen]}
+  "DEU:86": {drop_names: [Rheinland-Pfalz]}
+  "DEU:87": {drop_names: [Baden-Württemberg]}
+  "DEU:88": {drop_names: [Bayern]}
+  "DEU:89": {drop_names: [Saarland, Sarre]}  # the French name is the place too
+  "DEU:90": {drop_names: [Berlin]}
+  "DEU:91": {drop_names: [Brandenburg]}
+  "DEU:92": {drop_names: [Mecklenburg-Vorpommern]}
+  "DEU:93": {drop_names: [Sachsen-Anhalt]}
+  "DEU:94": {drop_names: [Sachsen]}
+  "DEU:95": {drop_names: [Thüringen]}
+  "DEU:1":
+    # https://www.giz.de
+    names:
+      - {value: German Federal Ministry for Economic Cooperation and Development, kind: alias}
+  "DEU:2":
+    # https://www.kfw-entwicklungsbank.de
+    names:
+      - {value: KfW Development Bank, kind: alias}
+  "DEU:9":
+    # The OECD writes "Enviroment".
+    name: Federal Ministry for the Environment, Climate Action, Nature Conservation and Nuclear Safety
+  "DEU:52":
+    # GTZ became GIZ on 2011-01-01, when it merged with DED and InWEnt.
+    # https://www.giz.de
+    names:
+      - {value: GIZ, kind: acronym}
+    former_names:
+      - {value: GTZ, kind: acronym}
+      - {value: Deutsche Gesellschaft für Technische Zusammenarbeit, kind: alias}
   "DNK:3":
     # IFU, the Investment Fund for Developing Countries, changed its name to
     # Impact Fund Denmark. Reported on 2025-06-06; the exact day is not known.
     # https://impact-investor.com/ifu-changes-name-to-impact-fund-denmark-doubles-capital/
+    names:
+      - {value: IFDK, kind: acronym}
     former_names:
       - {value: IFU, kind: acronym}
       - {value: Investment Fund for Developing Countries, kind: alias}
+  "CHE:5":
+    # The State Secretariat for Economic Affairs. The OECD writes "Seco", which is Spanish
+    # and Portuguese for "dry". https://www.seco.admin.ch
+    names:
+      - {value: SECO, kind: alias}
+  # Spelling errors of the OECD's list.
+  "CZE:16": {name: State Office for Nuclear Safety}
+  "EST:4": {name: Local Authorities}
+  "HRV:7": {name: "Ministry of Justice, Administration and Digital Transformation"}
+  "MEX:20": {name: National Institute of Statistics and Geography}
   "GBR:1":
     # The Department for International Development (DFID) merged with the Foreign
     # and Commonwealth Office into the Foreign, Commonwealth and Development
@@ -103,6 +209,39 @@ agencies:
     # The OECD lists it as "Japanese International Co-operation Agency".
     # https://www.jica.go.jp/english/
     name: Japan International Cooperation Agency
+  "KWT:1":
+    # https://www.kuwait-fund.org
+    names:
+      - {value: Kuwait Fund, kind: alias}
+  "NLD:5":
+    # https://www.fmo.nl
+    names:
+      - {value: Dutch Entrepreneurial Development Bank, kind: alias}
+      - {value: Nederlandse Financierings-Maatschappij voor Ontwikkelingslanden, kind: alias}
+  "PRT:2":
+    # https://www.instituto-camoes.pt
+    names:
+      - {value: Camões Institute, kind: alias}
+  "SAU:6":
+    # The OECD lists it as "Saudi Development Fund". https://www.sfd.gov.sa
+    names:
+      - {value: Saudi Fund for Development, kind: alias}
+  "SWE:1":
+    # https://www.sida.se
+    # The OECD writes "SIDA", which is AIDS in Spanish and French. The mark as an
+    # acronym lets resolve() prefer the agency to the Global Fund, whose names hold it.
+    name: Swedish International Development Cooperation Agency
+    valid_from: "1995-07-01"
+    names:
+      - {value: Sida, kind: alias}
+      - {value: Sida, kind: acronym}
+  "SWE:6":
+    # The Swedish International Development Authority (SIDA) was one of the agencies
+    # that merged into Sida, SWE:1, on 1995-07-01. Its short name now means the latter,
+    # and with both it would be ambiguous. https://www.sida.se
+    drop_names: [Sida]
+    valid_until: "1995-07-01"
+    succeeded_by: "SWE:1"
   "USA:1":
     # The OECD lists the agency as "Agency for International Development" (AID).
     # https://www.usaid.gov
@@ -110,6 +249,13 @@ agencies:
       - {value: USAID, kind: alias}
       - {value: U.S. Agency for International Development, kind: alias}
       - {value: United States Agency for International Development, kind: alias}
+  "USA:11":
+    # https://www.state.gov. "US state" is a part of the country.
+    drop_names: [STATE]
+    names:
+      - {value: U.S. Department of State, kind: alias}
+      - {value: United States Department of State, kind: alias}
+      - {value: US State Department, kind: alias}
   "USA:22":
     # The International Development Finance Corporation (DFC) took over from the
     # Overseas Private Investment Corporation (OPIC) on 2019-12-20, according to
@@ -118,6 +264,11 @@ agencies:
     # operations to January 2020.
     valid_until: "2019-12-20"
     succeeded_by: "USA:34"
+  "USA:34":
+    # https://www.dfc.gov
+    names:
+      - {value: U.S. International Development Finance Corporation, kind: alias}
+      - {value: United States International Development Finance Corporation, kind: alias}
 
 # OECD recipient code -> other wordings that recipient tables use.
 recipients:

@@ -1,5 +1,5 @@
 {
-  "note": "'other_meanings' are texts within reach of a country name that mean something else: words, adjectives, people and other places. 'unaccented' are words and personal names that equal a stored name without its accents and mean something else. Read by build_spelling_exclusions.py, which found the texts in Tatoeba and Wikidata lexemes. A candidate left out here stays correctable, or stays found without its accents.",
+  "note": "'other_meanings' are texts within reach of a country name that mean something else: words, adjectives, people and other places. 'unaccented' are words and personal names that equal a stored name without its accents and mean something else. 'name_words' are names of agencies that are also ordinary words or common abbreviations, mostly in other languages than English. wordfreq 3 has each of them, and a language model chose them. Read by build_spelling_exclusions.py, which found the texts in Tatoeba and Wikidata lexemes. A candidate left out here stays correctable, or stays found without its accents.",
   "reviewed": "2026-12-23",
   "reviewed_by": "Claude, not yet checked by a person",
   "other_meanings": [
@@ -830,5 +830,37 @@
     "zegary",
     "zehra",
     "zoas"
+  ],
+  "name_words": [
+    "agri",
+    "autre",
+    "beis",
+    "cerf",
+    "chai",
+    "cultura",
+    "defesa",
+    "econ",
+    "economia",
+    "exportateurs",
+    "fida",
+    "formas",
+    "gode",
+    "gouvernement",
+    "interminist\u00e9riel",
+    "maint",
+    "misc",
+    "mofa",
+    "municipalit\u00e9s",
+    "panos",
+    "pr\u00e9fectures",
+    "r\u00e9seaux",
+    "saude",
+    "seco",
+    "servir",
+    "sida",
+    "tresor",
+    "unido",
+    "univ",
+    "waqf"
   ]
 }

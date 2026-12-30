@@ -66,6 +66,28 @@
 
 **Fixed.** `dropped_spans` no longer lists a text that another domain linked, unless the lookup failed.
 
+**Fixed.** "Sida" and "SIDA" give the Swedish aid agency, which is now shown as "Swedish International Development Cooperation Agency". They used to be ambiguous between it, its predecessor and the Global Fund, whose French and Spanish names hold the word for AIDS. The agency has its start date, 1 July 1995. The Swedish International Development Authority ended on that day, and its full name gives Sida for a later `as_of`. `parse()` links only "Sida", because "sida" and "SIDA" are AIDS in French and Spanish.
+
+**Changed behaviour.** `to="name:en"` and the other languages give the full name of an organization, and no longer an acronym or a former name. The WHO gives "World Health Organisation", and the donor 959 "United Nations Development Programme". The English name of about 570 organizations and groups changes, most of them agencies in the OECD's lists. Names of countries stay the same.
+
+**Changed behaviour.** The International Organization for Migration (IOM) and the UN Office for Project Services (UNOPS) have the type `org.institution` and are no longer parts of the UN inter-agency pooled funds. A filter on `org.government_organization` does not find them. Their IDs stay the same. Their full names match, those of IOM in ten languages. A misspelt "UNOPS" no longer matches, because the name is an acronym of a longer one.
+
+**Added.** Names of donors and agencies, such as "Gavi, the Vaccine Alliance", "African Development Bank Group", "UN Refugee Agency", "OFID", "KfW Development Bank", "Saudi Fund for Development", "GTZ", "国際協力機構" and "国連開発計画". "KfW Development Bank" used to give the New Development Bank. "BAD" and "PMA" are left out, because they have other meanings.
+
+**Changed behaviour.** The names of German states and some ordinary words no longer give an agency. "Berlin", "Hamburg" and "Sarre" were short names of the state governments, "found" of a group of German foundations, "local", "LOC", "Reg" and "MIN" of groups of authorities, and "mess", "mare" and "invent" of a Greek, a Portuguese and a British body. They do not match with the country in the context either. "1" is no longer a name of 25 Brazilian ministries. "Land Berlin", "Freie und Hansestadt Hamburg" and "Land de Sarre" match.
+
+**Changed behaviour.** `parse()` links 29 more names of agencies that are ordinary words, such as "SECO", "ECONOMIA" and "UNIDO", only in their stored capitals.
+
+**Fixed.** An ordinary word is no longer corrected to an acronym in mixed case. "cards" gave CarDB, the Caribbean Development Bank.
+
+**Changed behaviour.** "STATE", which the OECD's list has for the US Department of State, is no longer a name of it, and is ambiguous with the United States as the context too. "US State Department" and "U.S. Department of State" match.
+
+**Fixed.** A part of a name that also holds the words of another agency's name, in any position, is ambiguous. "United States International Development" could be USAID or the US International Development Finance Corporation, and used to give USAID.
+
+**Fixed.** 14 organizations are shown with a name that is spelt and written out correctly, such as "Development Bank of the Central African States" for "Dev Bank_of the Central African States", and "State Office for Nuclear Safety" for "State Office for Nuclear Saftey".
+
+**Fixed.** "CIRAD" gives the French institute of that name. The OECD list also has this acronym for another one, IRD. `to="name:fr"` gives "Agence des États-Unis pour le développement international" for USAID.
+
 **Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" and "CE" still match, as names. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
 
 **Changed.** `print()` of a result, a candidate or an `EntityRecord` gives a short text, as `repr()` of an `EntityRecord` now does. A result with its entity used to print about 7,000 characters. `model_dump()` still gives every field.
@@ -479,7 +501,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Changed behaviour.** `parse()` decides a name that several domains hold as `resolve()` does. The better match wins, and equal ones give an ambiguous mention, where `parse()` used to pick a domain by score. A name that contains another one wins across domains too, so "U.S. Department of Agriculture (USDA)" is the agency, where `parse()` linked only "U.S.". Of the 8,514 bundled names, each in a sentence, 212 more are found whole and none is lost. Pass `domain="geo"` to find the places inside the names of organizations. A `parse()` call that runs out of time while it looks for names links none of them, and `parse_bulk()` keeps the rows before.
 
-**Changed behaviour.** `resolve()` gives a region before the aid agency listed under exactly its name, so "Hessen" with admin1 data loaded is the region. It was ambiguous. "HESSEN" in capitals is still the agency.
+**Changed behaviour.** `resolve()` gives a region before the aid agency listed under exactly its name, so "Hessen" with admin1 data loaded is the region. It was ambiguous.
 
 **Changed behaviour.** `parse()` finds "EU" and "European Union" as `EuropeanUnion`. It found only the full name, as a lender. Continents are still left out. A name with its acronym, such as "African Development Bank (AfDB)", includes the closing bracket. In "the Caribbean Community", `parse()` finds the organization instead of the Caribbean.
 
@@ -507,7 +529,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Added.** Names typed without their accents now match. For places, `resolve()`, `bulk()` and `snap()` find "Lodz" for Łódź, "Dak Doa" for Đắk Đoa and "Kirkagac" for Kırkağaç, including names with more missing accents than typo correction allows. `parse()` finds unaccented names of every loaded domain, such as "Turkiye" and "Republique du Cameroun". Each mention links to the records that carry the accented name, even when the text as typed is another record's code or acronym, and it is ambiguous when several records do. A stored name that equals the text as typed always wins, and texts of three letters or fewer are left out. German "ue" for "ü" is not covered. For places, `resolve()`, `bulk()` and `snap()` treat all forms of an apostrophe as the same character, and all forms of a dash, so "Cote d'Ivoire" and "Cote d’Ivoire" match the same names. `parse()` finds a name typed with a plain apostrophe or hyphen, such as "Costa d'Avorio", when the stored name has a typographic one, and marks it as a correction.
 
-**Fixed.** `parse()` links a country or first-level region to the place when an aid agency is listed under the same name. "Hessen", "Baden-Württemberg" and "Comunidad de Madrid" gave the agency of the regional government. An alias that you gave the agency makes the mention ambiguous. `domain="org"` still finds the agency.
+**Fixed.** `parse()` links a country or first-level region to the place when an aid agency is listed under the same name. "Comunidad de Madrid" gave the agency of the regional government. An alias that you gave the agency makes the mention ambiguous. `domain="org"` still finds the agency.
 
 These matches have `is_spelling_correction=True`, so `min_tier="exact"`, `"acronym"` and `"fts"` refuse them.
 

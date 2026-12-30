@@ -17,8 +17,10 @@ from resolvekit._core.linking.record_links import (
 )
 from resolvekit.builder.oecd_dac import (
     _OECD_CROSSWALK_YAML,
+    INSTITUTION_ENTITY_TYPE,
     _load_yaml,
     _normalizer,
+    _resolve_multilateral_donor_entity,
     load_workbook_channels,
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
@@ -97,6 +99,7 @@ def _link_channels(contribution: GraphContribution, entity_ids: set[str]) -> Non
 
 def _add_curated_facts(contribution: GraphContribution, entity_ids: set[str]) -> None:
     curation = _load_yaml(_CURATION_YAML)
+    code_owners = _load_yaml(_OECD_CROSSWALK_YAML).get("providers") or {}
 
     for code, entity_id in (curation.get("recipient_continents") or {}).items():
         if entity_id in entity_ids:
@@ -117,6 +120,11 @@ def _add_curated_facts(contribution: GraphContribution, entity_ids: set[str]) ->
             for section in ("names", "former_names")
             for name in facts.get(section, ())
         )
+        contribution.respelled_names.extend(
+            _alias(entity_id, name["value"])
+            for name in facts.get("names", ())
+            if name["kind"] == "alias"
+        )
         if name := facts.get("name"):
             contribution.canonical_names.append(
                 name_row(
@@ -131,10 +139,27 @@ def _add_curated_facts(contribution: GraphContribution, entity_ids: set[str]) ->
             {"entity_id": entity_id, "value_norm": _normalizer.normalize(value)}
             for value in facts.get("drop_names", ())
         )
-        if successor := facts.get("succeeded_by"):
-            contribution.entity_validity_updates.append(
-                {"entity_id": entity_id, "valid_until": facts["valid_until"]}
+        if facts.get("institution"):
+            contribution.entity_types.append(
+                {"entity_id": entity_id, "entity_type": INSTITUTION_ENTITY_TYPE}
             )
+            donor = code.split(":", 1)[0]
+            contribution.relations_to_delete.append(
+                {
+                    "entity_id": entity_id,
+                    "relation_type": "subsidiary_of",
+                    "target_id": _resolve_multilateral_donor_entity(donor, code_owners),
+                }
+            )
+        if "valid_from" in facts or "valid_until" in facts:
+            contribution.entity_validity_updates.append(
+                {
+                    "entity_id": entity_id,
+                    "valid_from": facts.get("valid_from"),
+                    "valid_until": facts.get("valid_until"),
+                }
+            )
+        if successor := facts.get("succeeded_by"):
             contribution.relations.append(
                 {
                     "entity_id": entity_id,
@@ -183,4 +208,7 @@ def rows_for(contribution: GraphContribution, database: Path) -> GraphContributi
         relations=keep(contribution.relations),
         entity_validity_updates=keep(contribution.entity_validity_updates),
         names_to_delete=keep(contribution.names_to_delete),
+        relations_to_delete=keep(contribution.relations_to_delete),
+        entity_types=keep(contribution.entity_types),
+        respelled_names=keep(contribution.respelled_names),
     )

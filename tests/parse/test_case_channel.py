@@ -4,7 +4,7 @@ Code-shaped alias patterns (single-case, alias name_kind,
 length ≤ _SHORT_ALPHA_MAX_LEN) link only when the raw surface is all-uppercase
 ASCII. Canonical names and mixed-case aliases are unaffected.
 
-An organization name that is also an ordinary word ("Found") links only in its
+An organization name that is also an ordinary word ("ECHO") links only in its
 stored capitals.
 """
 
@@ -370,13 +370,18 @@ def default_resolver() -> Iterator[Resolver]:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("The committee found that aid rose in Peru", [(37, 41, "country/PER")]),
-        ("FOUND in the state archive", []),
+        ("The echo of the state visit to Peru", [(31, 35, "country/PER")]),
+        ("POLICE in the state archive", []),
+        # AIDS in French, and the Swedish agency.
+        ("le sida au Mali", [(11, 15, "country/MLI")]),
+        ("Funded by Sida", [(10, 14, "org/oecd:agency:SWE:1")]),
+        ("le SIDA au Mali", [(11, 15, "country/MLI")]),
+        ("a economia de Angola", [(14, 20, "country/AGO")]),
         ("Peace talks left a mess", []),
         ("They sold an orange", []),
         (
-            "Grants from Found in Kenya",
-            [(12, 17, "org/oecd:agency:DEU:17"), (21, 26, "country/KEN")],
+            "Grants from ECHO in Kenya",
+            [(12, 16, "org/oecd:agency:918:4"), (20, 25, "country/KEN")],
         ),
         ("Café “USAID” rose", [(6, 11, "org/oecd:agency:USA:1")]),
         ("Talks with AU staff", [(11, 13, "groups/AU")]),
@@ -399,6 +404,10 @@ def default_resolver() -> Iterator[Resolver]:
     ids=[
         "ordinary-word",
         "all-capitals",
+        "word-of-another-language",
+        "agency-with-the-name-of-a-word",
+        "disease-in-capitals",
+        "word-in-portuguese",
         "other-capitals",
         "full-name",
         "stored-capitals",
@@ -605,10 +614,10 @@ def test_ordinary_word_among_capitals_does_not_split_a_misspelt_name(
 def test_ordinary_word_is_reported_and_still_resolves(
     default_resolver: Resolver,
 ) -> None:
-    [dropped] = default_resolver.parse("We found water").dropped_spans
-    assert (dropped.surface, dropped.start, dropped.reason) == ("found", 3, "deny_list")
-    assert default_resolver.resolve("found", to="oecd:agency") == "DEU:17"
-    assert default_resolver.bulk(values=["found"], to="oecd:agency") == ["DEU:17"]
+    [dropped] = default_resolver.parse("We echo that").dropped_spans
+    assert (dropped.surface, dropped.start, dropped.reason) == ("echo", 3, "deny_list")
+    assert default_resolver.resolve("echo", to="oecd:agency") == "918:4"
+    assert default_resolver.bulk(values=["echo"], to="oecd:agency") == ["918:4"]
 
 
 def test_organization_names_with_punctuation_are_found(

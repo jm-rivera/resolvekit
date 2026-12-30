@@ -107,7 +107,7 @@ def test_each_word_in_capitals_is_a_name_alone_and_a_word_among_capitals() -> No
     with Resolver.auto(warm=False) as resolver:
         alone = resolver.parse_bulk(words)
         # Agencies of several countries share these names.
-        shared = {"AID", "COMMERCE", "JUSTICE", "LABOR", "PEACE", "PRIVATE", "STATE"}
+        shared = {"AID", "COMMERCE", "JUSTICE", "LABOR", "PEACE", "PRIVATE"}
         assert {span.surface for span in alone.dropped_spans} == shared
         assert [m.surface for m in alone] == [w for w in words if w not in shared]
         assert not resolver.parse_bulk([f"{word} RISES" for word in words]).entities

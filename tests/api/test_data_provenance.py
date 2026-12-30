@@ -107,25 +107,12 @@ def test_user_alias_beside_shipped_modules_conflicts_with_code(
         assert {"country/AUS", alias_owner} <= {c.entity_id for c in result.candidates}
 
 
-@pytest.mark.parametrize(
-    ("context", "expected"),
-    [
-        ({"country": "BR"}, "org/oecd:agency:BRA:17"),
-        ({"parent_ids": ["country/BRA"]}, "org/oecd:agency:BRA:17"),
-        ({"country": "FR"}, None),
-        ({}, None),
-    ],
-)
-def test_numeric_agency_alias_needs_its_donor(
-    context: dict[str, object], expected: str | None
-) -> None:
+@pytest.mark.parametrize("context", [{"country": "BR"}, {"country": "FR"}, {}])
+def test_a_list_number_is_no_name_of_a_ministry(context: dict[str, object]) -> None:
+    """The OECD's list gives "1" as the acronym of 25 Brazilian ministries."""
     with Resolver.from_modules(module_ids=["org.governments"], warm=False) as r:
         ids = {c.entity_id for c in r.resolve("1", context=context).candidates}
-        assert (
-            (expected in ids)
-            if expected
-            else not any(eid.startswith("org/oecd:agency:BRA:") for eid in ids)
-        )
+    assert not any(eid.startswith("org/oecd:agency:BRA:") for eid in ids)
 
 
 @pytest.mark.parametrize("code", ["DEM", "DEM9"])

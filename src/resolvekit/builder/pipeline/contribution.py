@@ -26,7 +26,8 @@ class GraphContribution:
     ``entity_ids_to_delete`` removes whole entities. ``names_to_delete`` removes
     single alias rows and keeps the entity. ``canonical_names`` replaces the name that
     is shown for an entity, and keeps the old one as an alias. ``corrected_codes``
-    replaces a code that the source data has wrong.
+    replaces a code that the source data has wrong. ``entity_types`` replaces the type
+    of an entity. ``respelled_names`` replaces the capitals in which an alias is stored.
     """
 
     entities: list[dict[str, Any]] = field(default_factory=list)
@@ -47,6 +48,11 @@ class GraphContribution:
     canonical_names: list[dict[str, Any]] = field(default_factory=list)
     # Rows of ``codes`` that replace the entity's code in the same system.
     corrected_codes: list[dict[str, Any]] = field(default_factory=list)
+    # Each entry is ``{"entity_id": ..., "entity_type": ...}``.
+    entity_types: list[dict[str, Any]] = field(default_factory=list)
+    # Rows of ``names``. Every alias of the entity with the same ``value_norm`` gets
+    # their ``value``.
+    respelled_names: list[dict[str, Any]] = field(default_factory=list)
 
 
 def name_row(
@@ -124,6 +130,14 @@ def apply_contribution(
         rows=[_name_tuple(n) for n in contribution.names],
     )
     _prefer_names(conn, contribution.names)
+    conn.executemany(
+        "UPDATE names SET value = ? "
+        "WHERE entity_id = ? AND value_norm = ? AND name_kind = 'alias'",
+        [
+            (row["value"], row["entity_id"], row["value_norm"])
+            for row in contribution.respelled_names
+        ],
+    )
 
     for conflict, codes in (
         ("IGNORE", contribution.codes),
@@ -212,6 +226,11 @@ def apply_contribution(
             "UPDATE entities SET attrs_json = ? WHERE entity_id = ?",
             (json.dumps(merged, sort_keys=True, allow_nan=False), entity_id),
         )
+
+    conn.executemany(
+        "UPDATE entities SET entity_type = ? WHERE entity_id = ?",
+        [(row["entity_type"], row["entity_id"]) for row in contribution.entity_types],
+    )
 
     for row in contribution.entity_validity_updates:
         conn.execute(

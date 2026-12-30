@@ -247,16 +247,10 @@ def test_short_words_do_not_match_bundled_abbreviations(bundled, text):
     assert result.status is ResolutionStatus.NO_MATCH
 
 
-@pytest.mark.parametrize(
-    ("text", "owners"),
-    [
-        ("CIRAD", {"org/oecd:agency:FRA:46", "org/oecd:agency:FRA:47"}),
-        ("OSCE", {"org/oecd:agency:PER:10", "org/oecd:provider:978"}),
-    ],
-)
-def test_shared_name_lists_every_owner(bundled, text, owners):
-    result = bundled.resolve(text)
+def test_shared_name_lists_every_owner(bundled):
+    result = bundled.resolve("OSCE")
     assert result.is_ambiguous
+    owners = {"org/oecd:agency:PER:10", "org/oecd:provider:978"}
     assert owners <= {c.entity_id for c in result.candidates}
 
 
@@ -331,8 +325,18 @@ def test_a_dropped_country_does_not_count_as_cut_off(bundled):
         Dataset(cases=[case]).evaluate(bundled).assert_passed()
 
 
-def test_corrected_country_ranks_below_the_orgs_named_so(bundled):
-    result = bundled.resolve("CIRAD")
+def test_corrected_country_ranks_below_the_orgs_named_so():
+    rows = [{"id": i, "name": "CIRAD"} for i in ("a", "b")]
+    with (
+        Resolver.from_records(
+            rows, domain="org", name="name", id="id", cache=False, warm=False
+        ) as orgs,
+        Resolver.from_datapacks(
+            datapack_paths=[_COUNTRIES, orgs._selection.bases[0].load_path],
+            warm=False,
+        ) as resolver,
+    ):
+        result = resolver.resolve("CIRAD")
     assert result.match_tier is MatchTier.EXACT_NAME
     assert not result.is_spelling_correction
     assert [c.is_spelling_correction for c in result.candidates] == [False, False, True]
@@ -477,7 +481,7 @@ def test_rejected_correction_ties_within_a_domain(text, accepted, rejected):
     ("text", "country", "org"),
     [
         ("SLEBIEN", "country/SRB", "org/oecd:agency:MEX:5"),
-        ("Berlicn", "country/BLZ", "org/oecd:agency:DEU:90"),
+        ("MASSIcF", "country/MEX", "org/oecd:agency:NLD:14"),
         ("DAjNIDA", "country/DNK", "org/oecd:agency:DNK:2"),
     ],
 )

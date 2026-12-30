@@ -15,10 +15,10 @@ the country, which are corrected rightly. They go in when a reviewer lists them 
 ``snapshots/spelling_exclusions_review.json``.
 
 ``name_words`` holds the stored one-word names of bundled organizations that are
-also English words, such as "Found". parse() links them only in their stored
+also ordinary words, such as "ECHO". parse() links them only in their stored
 capitals. A word counts when Wikidata has it in lower case as a form of an English
-lexeme that is not a proper noun. Each word lists the entities that hold the name,
-so a name from other data is not affected.
+lexeme that is not a proper noun, or when the review file lists it. Each word lists
+the entities that hold the name, so a name from other data is not affected.
 
 The bundled packs have few names that lose their accents, most of them country
 names, so ``unaccented`` takes only the reviewed ones. The optional packs have tens
@@ -87,7 +87,7 @@ _NOTE = (
     "Ordinary words that parse() must not take for a name. 'terms' are words and "
     "phrases that correct_spelling=True must not correct to a country name. "
     "'unaccented' are words that equal a stored name without its accents. "
-    "'name_words' are organization names that are also English words, with the "
+    "'name_words' are organization names that are also ordinary words, with the "
     "entities that hold them, which link only in their stored capitals. Generated "
     "by scripts/data_maintenance/build_spelling_exclusions.py; do not edit by hand. "
     "Texts are stored as normalized by the pack that owns the name."
@@ -276,18 +276,20 @@ def organization_names() -> dict[str, list[str]]:
     return {name: sorted(ids) for name, ids in sorted(owners.items())}
 
 
-def name_words(config: BuildConfig) -> dict[str, object]:
-    """Pick the organization names that are English words, with their source."""
+def name_words(config: BuildConfig) -> tuple[dict[str, object], list[str]]:
+    """Pick the organization names that are ordinary words, and the stale reviews."""
     names = organization_names()
+    reviewed = json.loads(config.review.read_text("utf-8"))["name_words"]
     words = {
         form
         for form, proper in lexeme_forms(config.lexemes, language=_ENGLISH)
         if not proper and form in names
-    }
-    return {
+    }.union(reviewed)
+    payload = {
         "source": _source("Wikidata lexemes", config.lexemes, config),
         "words": {name: ids for name, ids in names.items() if name in words},
     }
+    return payload, sorted(set(reviewed).difference(names))
 
 
 def _decide(
@@ -331,7 +333,8 @@ def main(*, config: BuildConfig) -> int:
     else:
         payload, stale = json.loads(config.output.read_text("utf-8")), []
     payload["note"] = _NOTE
-    payload["name_words"] = name_words(config)
+    payload["name_words"], stale_names = name_words(config)
+    stale += stale_names
     config.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(
         f"{len(payload['terms'])} terms, {len(payload['unaccented'])} unaccented words "

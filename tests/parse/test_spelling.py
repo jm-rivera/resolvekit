@@ -334,6 +334,7 @@ def test_every_reviewed_text_is_shipped() -> None:
     )
     assert set(review["other_meanings"]) <= set(shipped["terms"])
     assert set(review["unaccented"]) <= set(shipped["unaccented"])
+    assert set(review["name_words"]) <= set(shipped["name_words"]["words"])
     assert shipped["unaccented"] == sorted(set(shipped["unaccented"]))
 
 
@@ -404,8 +405,8 @@ def places_and_orgs(places: rk.Resolver) -> Iterator[rk.Resolver]:
 def test_region_beats_the_agency_listed_under_its_name() -> None:
     governments = Path(str(resources.files("resolvekit"))) / "_data/org/governments"
     regions = [
-        {"id": "hessen", "name": "Hessen", "kind": "geo.admin1"},
-        {"id": "th", "name": "Thüringen", "kind": "geo.admin1"},
+        {"id": "cyp", "name": "Cyprus", "kind": "geo.admin1"},
+        {"id": "tur", "name": "Türkiye", "kind": "geo.admin1"},
         {"id": "own", "name": "Ownland", "kind": "geo.admin1"},
     ]
     with (
@@ -420,7 +421,7 @@ def test_region_beats_the_agency_listed_under_its_name() -> None:
         ) as places,
         rk.Resolver.from_datapacks(datapack_paths=[governments], warm=False) as base,
         base.augment(
-            [{"oecd:agency": "DEU:85", "alias": "Ownland"}],
+            [{"oecd:agency": "CYP:1", "alias": "Ownland"}],
             link_on=["oecd:agency"],
             add_aliases="alias",
             cache=False,
@@ -435,24 +436,27 @@ def test_region_beats_the_agency_listed_under_its_name() -> None:
         with rk.Resolver.from_datapacks(
             datapack_paths=[pack.load_path for pack in packs], warm=False
         ) as opened:
-            assert links(opened.parse("Hessen, Thüringen and Thuringen")) == [
-                ("Hessen", "geo/hessen", False),
-                ("Thüringen", "geo/th", False),
-                ("Thuringen", "geo/th", True),
+            assert links(opened.parse("Cyprus, Türkiye and Turkiye")) == [
+                ("Cyprus", "geo/cyp", False),
+                ("Türkiye", "geo/tur", False),
+                ("Turkiye", "geo/tur", True),
             ]
             # Text in capitals names the organization before the place.
-            for rows in (opened.parse("HESSEN").entities, [opened.resolve("HESSEN")]):
-                assert [row.entity_id for row in rows] == ["org/oecd:agency:DEU:85"]
+            for rows in (
+                opened.parse("CYPRUS").entities,
+                [opened.resolve("CYPRUS")],
+            ):
+                assert [row.entity_id for row in rows] == ["org/oecd:agency:CYP:1"]
             # The caller gave the agency this name on purpose, so either may be meant.
-            agency = "org/oecd:agency:DEU:85"
+            agency = "org/oecd:agency:CYP:1"
             [own] = opened.parse("Ownland")
             for result in (own.resolution, opened.resolve("Ownland")):
                 assert result.is_ambiguous
                 listed = {candidate.entity_id for candidate in result.candidates}
                 assert listed == {"geo/own", agency}
-            assert opened.resolve_id("Hessen") == "geo/hessen"
-            assert links(opened.parse("Hessen", domain="org")) == [
-                ("Hessen", agency, False)
+            assert opened.resolve_id("Cyprus") == "geo/cyp"
+            assert links(opened.parse("Cyprus", domain="org")) == [
+                ("Cyprus", agency, False)
             ]
 
 

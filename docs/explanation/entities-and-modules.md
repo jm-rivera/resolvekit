@@ -142,7 +142,9 @@ for statistical aggregates.
 `org.institutions` has one record for each organization, with the entity type
 `org.institution`. Its codes say what the organization does: `oecd:provider` is
 the code of a donor and `wb:ids:counterpart` that of a lender in the World Bank's debt
-statistics.
+statistics. The International Organization for Migration (IOM) and the UN Office for
+Project Services (UNOPS) have an `oecd:agency` code, because the OECD lists them under
+the pooled funds of the UN.
 
 The World Bank and its four institutions with a donor code, IBRD, IDA, IFC and MIGA, are
 separate records. The four point to the World Bank with `subsidiary_of`. The European
@@ -159,8 +161,9 @@ same name as an institution or an agency. "UNDP" names a channel and an institut
 The org domain is bundled and usable offline; examples in these docs lead with
 geo, where entity coverage and multilingual matching are strongest. Per-language
 names (en, fr, es, de, ru, ja, it, pt, zh, ar, sw) and their aliases are indexed for
-countries and for 94 international organizations and groups, such as the UN and the
-World Bank; deeper sub-national multilingual coverage is available via the remote
+countries. 94 international organizations and groups, such as the UN and the World
+Bank, have names in most of these languages, and 34 more donors and agencies in some
+of them; deeper sub-national multilingual coverage is available via the remote
 admin and cities packs where applicable.
 
 ### Bundled vs remote
