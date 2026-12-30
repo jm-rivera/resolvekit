@@ -54,6 +54,8 @@
 
 **Fixed.** `Snapshot.open()` and `Resolver.from_bundle()` no longer raise an error when the cache holds data that another version of SQLite wrote, for example after a Python upgrade. The cache now keeps a file for each version of SQLite.
 
+**Fixed.** `Resolver.from_records()` and `augment()` build cached data again for a new version of SQLite. After an upgrade, a resolver with cached data and one with `cache=False` could have different fingerprints for the same records.
+
 **Fixed.** `country` in `context=` chooses between national agencies with the same name, as the documentation said. `resolve("Ministry of Finance", context={"country": "CZ"})` used to be ambiguous between 19 donors, and returns the Czech ministry. In the bundled data, 427 pairs of an agency name and its donor now resolve. A country without an agency of that name changes nothing. The result stays ambiguous when another organization, such as one of your own, has the name too.
 
 **Changed behaviour.** `EntityRecord` has the fields `prominence` and `country_code`, which only resolvekit's own data sets. Read `entity.prominence` in place of `entity.attributes["prominence"]`. The build fields `source`, `source_reference`, `raw_entity_type`, `source_class_family` and `snapshot` of resolvekit's own data are no longer in `attributes`, and have no replacement. `to=` and `attributes` in `context=` no longer accept any of the seven names unless your own data has a column with that name. `centroid_lat` and `centroid_lon` stay.
@@ -162,11 +164,14 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - The reason codes `MODEL_MISSING_FALLBACK_USED`, `CONTEXT_PARENT_NOT_FOUND` and `CONTEXT_TYPE_MISMATCH`, which no result had.
 - `Scorer.fallback_score()` and `ScoringModel.model_version`. A custom scorer or model can drop them.
 - `get_source()` on the domain packs. Look the source up by name in `pack.sources`.
-- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
+- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`.
 - `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
 - The methods and attributes of `resolvekit._core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
-- The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
+
+**Changed behaviour.** The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
+
+**Changed behaviour.** The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 

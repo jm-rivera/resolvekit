@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import tempfile
 from dataclasses import asdict, dataclass
 from itertools import batched
@@ -66,7 +67,10 @@ def byod_build_identity(
 
 
 def cache_key_for_build(identity: str) -> str:
-    return hashlib.sha256(f"{BYOD_CACHE_VERSION}:{identity}".encode()).hexdigest()
+    # Each version of SQLite writes other bytes, which a fingerprint covers. The
+    # identity leaves the version out, so generated entity IDs do not change with it.
+    key = f"{BYOD_CACHE_VERSION}:{sqlite3.sqlite_version}:{identity}"
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
 def byod_cache_key(
