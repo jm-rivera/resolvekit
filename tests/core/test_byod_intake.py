@@ -24,6 +24,7 @@ from resolvekit._core.byod.intake import (
     read_records,
     validate_namespace,
 )
+from resolvekit._core.errors import RecordsError
 
 
 class TestValidateNamespace:
@@ -148,6 +149,61 @@ class TestReadRecordsJSONL:
         jsonl_file.write_text('{"a":1}\n\n{"a":2}\n', encoding="utf-8")
         rows = read_records(jsonl_file)
         assert len(rows) == 2
+
+    def test_jsonl_keeps_line_separators_in_a_string(self, tmp_path: Path):
+        path = tmp_path / "data.jsonl"
+        path.write_text('{"name": "Aland", "note": "a\u2028b"}\n', encoding="utf-8")
+
+        assert read_records(path) == [{"name": "Aland", "note": "a\u2028b"}]
+
+    def test_jsonl_names_the_line_that_is_not_json(self, tmp_path: Path):
+        path = tmp_path / "data.jsonl"
+        path.write_text('{"name": "Aland"}\n\n{"name": \n', encoding="utf-8")
+
+        with pytest.raises(ValueError, match=r"line 3 of data\.jsonl"):
+            read_records(path)
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("data.csv", "name\nAland\n"),
+        ("data.json", '[{"name": "Aland"}]'),
+        ("data.jsonl", '{"name": "Aland"}\n'),
+    ],
+)
+def test_a_byte_order_mark_is_not_data(tmp_path: Path, name: str, text: str):
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8-sig")
+
+    assert read_records(path) == [{"name": "Aland"}]
+
+
+class TestReadRecordsRowsThatAreNotMappings:
+    @pytest.mark.parametrize(
+        "data", [[{"name": "Aland"}, None, "Bland"], {"a": {}, "b": None, "c": "Bland"}]
+    )
+    def test_every_such_row_is_reported(self, data):
+        with pytest.raises(RecordsError) as error:
+            read_records(data)
+
+        assert [(p.row, p.code) for p in error.value.problems] == [
+            (1, "invalid_value"),
+            (2, "invalid_value"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [("data.json", '[{"name": "Aland"}, 5]'), ("data.jsonl", '{"name": "A"}\n5\n')],
+    )
+    def test_such_a_row_in_a_file_is_reported(self, tmp_path: Path, name, text):
+        path = tmp_path / name
+        path.write_text(text, encoding="utf-8")
+
+        with pytest.raises(RecordsError) as error:
+            read_records(path)
+
+        assert [p.row for p in error.value.problems] == [1]
 
 
 class TestReadRecordsBadExtension:
