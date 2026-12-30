@@ -89,7 +89,7 @@ class SuggestCandidate:
         typo_count: Damerau-Levenshtein distance between the query and the
             matched name (0 for non-fuzzy hits).
         prominence: Float in [0, 1], 0.0 when absent.
-        name_kind_rank: 0 = preferred/canonical, 1 = acronym/abbr, 2 = alias,
+        name_kind_rank: 0 = canonical, 1 = acronym/abbr, 2 = alias,
             3 = other.
         matched_value_norm: Normalized form of the matched name string.
         match_score: Raw ``partial_ratio`` score (0-100) from RapidFuzz when
@@ -230,11 +230,7 @@ def lexical_candidate(
         if best is not None and class_rank > best[0][0]:
             continue
         # The OECD's records hold their own name as an alias.
-        kind_rank = (
-            0
-            if row[4] == entity.canonical_name
-            else name_kind_rank(row[2], is_preferred=row[3])
-        )
+        kind_rank = 0 if row[3] == entity.canonical_name else name_kind_rank(row[2])
         literal = (
             typed is not None
             and typed in (name := _folded(row[0]))
@@ -264,7 +260,7 @@ def lexical_candidate(
         pack_id=pack_id,
         entity_type=entity.entity_type,
         canonical_name=entity.canonical_name,
-        matched_value=row[4],
+        matched_value=row[3],
         literal_match=not not_literal,
         ranked=ranked,
         _store=store,
@@ -317,23 +313,20 @@ def sort_key(
     )
 
 
-def name_kind_rank(name_kind: str, *, is_preferred: bool) -> int:
-    """Map a name record's kind and preferred flag to a numeric rank.
+def name_kind_rank(name_kind: str) -> int:
+    """Map a name record's kind to a numeric rank.
 
     Args:
         name_kind: Name kind string (e.g. ``"canonical"``, ``"alias"``).
-        is_preferred: Whether the name record carries ``is_preferred=True``.
 
     Returns:
-        0 for preferred/canonical, 1 for acronym/abbr, 2 for alias,
+        0 for canonical, 1 for acronym/abbr, 2 for alias,
         3 for everything else.
     """
-    if is_preferred:
-        return 0
     return _NAME_KIND_RANK.get(name_kind, _NAME_KIND_RANK_DEFAULT)
 
 
-type NameRow = tuple[str, str, str, bool, str]
+type NameRow = tuple[str, str, str, str]
 
 
 def collect_fuzzy_names(
@@ -691,10 +684,10 @@ class FuzzyMatch(NamedTuple):
 
         An exact match needs no field of its own, because it is the one without typos.
         """
-        value_norm, _, kind, is_preferred, _ = self.row
+        value_norm, _, kind, _ = self.row
         return (
             self.typo_count,
-            name_kind_rank(kind, is_preferred=is_preferred),
+            name_kind_rank(kind),
             len(value_norm),
         )
 
@@ -709,14 +702,14 @@ class FuzzyMatch(NamedTuple):
         store: EntityStore | None = None,
     ) -> SuggestCandidate:
         """Return the match as a candidate with the given entity fields."""
-        value_norm, entity_id, kind, is_preferred, value = self.row
+        value_norm, entity_id, kind, value = self.row
         return SuggestCandidate(
             entity_id=entity_id,
             match_class=MatchClass.FUZZY,
             exact_match=self.typo_count == 0,
             typo_count=self.typo_count,
             prominence=prominence,
-            name_kind_rank=name_kind_rank(kind, is_preferred=is_preferred),
+            name_kind_rank=name_kind_rank(kind),
             matched_value_norm=value_norm,
             match_score=self.score,
             pack_id=pack_id,
@@ -769,9 +762,8 @@ def fuzzy_matches(
 
     Args:
         query_norm: Normalized query string.
-        names: List of ``(value_norm, entity_id, name_kind, is_preferred,
-            value)`` 5-tuples, typically the memoized output of
-            ``store.iter_suggest_names()``.
+        names: List of ``(value_norm, entity_id, name_kind, value)`` 4-tuples, typically
+            the memoized output of ``store.iter_suggest_names()``.
         limit: Most name rows to keep, before the caller dedupes them by entity.
             At most ``FUZZY_POOL_SIZE``.
         choices: Optional pre-extracted list of ``value_norm`` strings

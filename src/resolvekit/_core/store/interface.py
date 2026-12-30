@@ -28,7 +28,7 @@ class SuggestEntity(NamedTuple):
     entity_type: str
     canonical_name: str
     prominence: float
-    names: list[tuple[str, str, str, bool, str]]
+    names: list[tuple[str, str, str, str]]
 
     @classmethod
     def from_record(cls, record: EntityRecord, *, with_names: bool) -> Self:
@@ -38,8 +38,7 @@ class SuggestEntity(NamedTuple):
             canonical_name=record.canonical_name,
             prominence=record.prominence or 0.0,
             names=[
-                (n.value_norm, record.entity_id, n.kind, n.is_preferred, n.value)
-                for n in record.names
+                (n.value_norm, record.entity_id, n.kind, n.value) for n in record.names
             ]
             if with_names
             else [],
@@ -542,15 +541,15 @@ class EntityStore(ABC):
         *,
         entity_type_prefixes: frozenset[str] | None = None,
         entity_type_exclude_prefixes: frozenset[str] | None = None,
-    ) -> Iterator[tuple[str, str, str, bool, str]]:
+    ) -> Iterator[tuple[str, str, str, str]]:
         """Yield name rows for suggest() candidate materialization.
 
-        Streams 5-tuples for every name in the store, optionally filtered by
+        Streams 4-tuples for every name in the store, optionally filtered by
         entity type prefix.  The caller memoizes the resulting list, so this
         method should not be called on every keystroke.
 
         Yields:
-            ``(value_norm, entity_id, name_kind, is_preferred, value)`` where
+            ``(value_norm, entity_id, name_kind, value)`` where
             ``value`` is the original-cased name string.
 
         Args:

@@ -16,6 +16,7 @@ provider_codes:
 
 # "<donor ISO3>:<agency code>" -> what the OECD agency list does not record.
 #
+# name: the name to show, where the one on the list is wrong. That one stays as an alias.
 # names: names in common use that the list leaves out.
 # former_names: names the same agency used before. A rename keeps the code.
 # drop_names: names on the list that belong to another record.
@@ -45,6 +46,10 @@ agencies:
     # https://www.gov.uk/government/news/truss-revamps-british-development-finance-institution-to-deliver-jobs-and-clean-growth
     former_names:
       - {value: CDC Group, kind: alias}
+  "JPN:8":
+    # The OECD lists it as "Japanese International Co-operation Agency".
+    # https://www.jica.go.jp/english/
+    name: Japan International Cooperation Agency
   "USA:1":
     # The OECD lists the agency as "Agency for International Development" (AID).
     # https://www.usaid.gov

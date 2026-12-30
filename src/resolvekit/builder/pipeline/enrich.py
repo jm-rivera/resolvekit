@@ -36,6 +36,7 @@ from resolvekit.builder.entity_validity import build_entity_validity_contributio
 from resolvekit.builder.formal_names import (
     COUNTRY_ENTITY_TYPE,
     build_formal_name_contribution,
+    build_removed_name_contribution,
     build_short_name_contribution,
 )
 from resolvekit.builder.groups import build_group_contribution
@@ -52,6 +53,7 @@ from resolvekit.builder.pipeline.contribution import (
 from resolvekit.builder.pipeline.geo_staging import canonical_staging_db
 from resolvekit.builder.sqlite import rebuild_fts
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
+from resolvekit.builder.sqlite.repair import repair_names
 from resolvekit.builder.un_geography import build_un_geography_contribution
 
 if TYPE_CHECKING:
@@ -72,29 +74,27 @@ _ZERO_DELTAS: dict[str, int] = {
 }
 
 
-def build_country_code_contribution(db_path: Path) -> GraphContribution:
-    """Fill ISO gaps before CLDR, group and containment lookups, and correct IOC codes.
-
-    Data Commons omits some current ISO 3166-1 codes and the former
-    alpha-3 codes recorded in ISO 3166-3. Never overwrite upstream ISO codes.
-    """
-    codes = {
-        "country/ALA": {"iso2": "AX", "iso3": "ALA", "iso_numeric": "248"},
-        "country/BES": {"iso2": "BQ"},
-        "country/CUW": {"iso2": "CW"},
-        "country/SSD": {"iso2": "SS"},
-        "country/CSK": {"iso3": "CSK"},
-        "country/DDR": {"iso3": "DDR"},
-        "country/YUG": {"iso3": "YUG"},
-    }
+# Codes that Data Commons lacks or has wrong. Each replaces the code of the same system.
+COUNTRY_CODES: dict[str, dict[str, str]] = {
+    "country/ALA": {"iso2": "AX", "iso3": "ALA", "iso_numeric": "248"},
+    "country/BES": {"iso2": "BQ"},
+    "country/CUW": {"iso2": "CW"},
+    "country/SSD": {"iso2": "SS"},
+    # Former codes, recorded in ISO 3166-3.
+    "country/CSK": {"iso3": "CSK"},
+    "country/DDR": {"iso3": "DDR"},
+    "country/YUG": {"iso3": "YUG"},
     # Codes in use at the Games. Data Commons has the former codes ROC for Taiwan and
     # LIB for Lebanon, and none for Puerto Rico.
     # https://www.olympics.com/ioc/national-olympic-committees
-    ioc_codes = {
-        "country/LBN": {"ioccountrycode": "LBN"},
-        "country/PRI": {"ioccountrycode": "PUR"},
-        "country/TWN": {"ioccountrycode": "TPE"},
-    }
+    "country/LBN": {"ioccountrycode": "LBN"},
+    "country/PRI": {"ioccountrycode": "PUR"},
+    "country/TWN": {"ioccountrycode": "TPE"},
+}
+
+
+def build_country_code_contribution(db_path: Path) -> GraphContribution:
+    """Set ``COUNTRY_CODES`` before the CLDR, group and containment lookups."""
     with connect_sqlite(db_path) as conn:
         countries = {
             row[0]
@@ -103,25 +103,25 @@ def build_country_code_contribution(db_path: Path) -> GraphContribution:
                 (COUNTRY_ENTITY_TYPE,),
             )
         }
-
-    def rows(codes: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
-        return [
+    return GraphContribution(
+        corrected_codes=[
             {
-                "entity_id": eid,
+                "entity_id": entity_id,
                 "system": system,
                 "value": value,
                 "value_norm": value.casefold(),
             }
-            for eid, systems in codes.items()
-            if eid in countries
-            for system, value in systems.items()
+            for entity_id, codes in COUNTRY_CODES.items()
+            if entity_id in countries
+            for system, value in codes.items()
         ]
+    )
 
-    return GraphContribution(codes=rows(codes), corrected_codes=rows(ioc_codes))
 
-
-def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
+def build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
     """Add multilingual country names from CLDR (en/es/fr/ru/zh/ar + extras).
+
+    One name of each language is marked as preferred, for ``to="name:<lang>"``.
 
     Source rows come from
     :func:`resolvekit.calibration.adapters.multilingual_names.generate_name_rows`,
@@ -139,9 +139,6 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
         rows = generate_name_rows(store=store)
     finally:
         store.close()
-
-    if not rows:
-        return GraphContribution()
 
     return GraphContribution(names=rows)
 
@@ -322,11 +319,12 @@ _ENRICHERS: dict[str, list[EnricherFn]] = {
         build_entity_validity_contribution,
         build_formal_name_contribution,
         build_short_name_contribution,
-        _build_multilingual_names_contribution,
+        build_multilingual_names_contribution,
         _build_st_aliases_contribution,
         build_group_contribution,
         build_containment_contribution,
         build_geonames_country_aliases_contribution,
+        build_removed_name_contribution,
     ],
     REGION_ENTITY_TYPE: [
         _build_region_aliases_contribution,
@@ -380,7 +378,7 @@ def stage_enrich(context: BuildContext) -> None:
 def enrich_organizations(
     databases: Mapping[str, Path],
 ) -> tuple[dict[str, dict[str, Any]], set[Path]]:
-    """Add the OECD lists and join the records of each organization.
+    """Add the OECD lists, join the records of each organization and repair names.
 
     Args:
         databases: The staging databases of the ``geo`` and ``org`` domains that the
@@ -412,9 +410,10 @@ def enrich_organizations(
                 deltas[domain] = apply_contribution(
                     conn=conn, contribution=contributions[domain]
                 )
-            if deltas[domain]["names"] != 0:
+            if deltas[domain]["names"] or contributions[domain].canonical_names:
                 renamed.add(db)
         report[step] = {"deltas": deltas}
+    renamed |= {db for db in databases.values() if repair_names(db)}
     return report, renamed
 
 

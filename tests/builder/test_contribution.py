@@ -10,6 +10,7 @@ import pytest
 from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
     apply_contribution,
+    name_row,
 )
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
 
@@ -451,3 +452,18 @@ def test_apply_contribution_refuses_nan_in_attributes(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="JSON compliant"):
         _run(_make_db(tmp_path), contribution)
+
+
+def test_a_preferred_name_takes_the_mark_from_the_others(tmp_path: Path) -> None:
+    db = _make_db(tmp_path)
+    old, new = (
+        name_row("country/MEX", name, value_norm=name.casefold(), lang="es")
+        for name in ("el País Azteca", "México")
+    )
+    with connect_sqlite(db) as conn, transaction(conn):
+        contribution = GraphContribution(names=[old | {"is_preferred": 1}, new])
+        apply_contribution(conn=conn, contribution=contribution)
+        contribution = GraphContribution(names=[new | {"is_preferred": 1}])
+        apply_contribution(conn=conn, contribution=contribution)
+        rows = conn.execute("SELECT value, is_preferred FROM names").fetchall()
+    assert dict(map(tuple, rows)) == {"el País Azteca": 0, "México": 1}

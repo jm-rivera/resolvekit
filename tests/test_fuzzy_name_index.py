@@ -142,7 +142,7 @@ def test_match_rank_orders_like_sort_key():
     rng = random.Random(5)
     kinds = ("canonical", "acronym", "alias", "endonym")
     names = [
-        (name, "e", rng.choice(kinds), rng.random() < 0.2, name)
+        (name, "e", rng.choice(kinds), name)
         for name in (random_text(rng, "abc", 2, 6) for _ in range(200))
     ]
     matches = fuzzy_matches("abca", names, limit=500)

@@ -30,7 +30,7 @@ class _StubStore(EntityStore):
 
     def __init__(
         self,
-        names: list[tuple[str, str, str, bool, str]],
+        names: list[tuple[str, str, str, str]],
     ) -> None:
         self._names = names
         # Counts calls to iter_suggest_names so memoization tests can spy.
@@ -41,7 +41,7 @@ class _StubStore(EntityStore):
         *,
         entity_type_prefixes=None,
         entity_type_exclude_prefixes=None,
-    ) -> Iterator[tuple[str, str, str, bool, str]]:
+    ) -> Iterator[tuple[str, str, str, str]]:
         self.iter_suggest_names_call_count += 1
         yield from self._names
 
@@ -71,8 +71,8 @@ class _RaisingStore(_StubStore):
         raise NotImplementedError("store does not support enumeration")
 
 
-# 5-tuple shape: (value_norm, entity_id, name_kind, is_preferred, value)
-_ANDEAN_ROW = ("andean water trust", "A5", "canonical", True, "Andean Water Trust")
+# Shape: (value_norm, entity_id, name_kind, value)
+_ANDEAN_ROW = ("andean water trust", "A5", "canonical", "Andean Water Trust")
 _RIVERBEND_ROW = (
     "riverbend foundation",
     "A2",

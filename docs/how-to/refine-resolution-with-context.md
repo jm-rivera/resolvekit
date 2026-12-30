@@ -90,13 +90,13 @@ Use `entity_types` when the same name exists in multiple domains or as multiple 
 rk.resolve("Sudan", context={"entity_types": {"geo.country"}})
 # ResolutionResult(status='resolved', entity_id='country/SDN', ...)
 
-# Bulk with entity type filter
+# Without the filter, "Antarctica" is the continent, which has no ISO code
 rk.bulk(
-    ["Germany", "France", "Japan"],
+    ["Antarctica", "France", "Japan"],
     context={"entity_types": {"geo.country"}},
     to="iso3",
 )
-# ['DEU', 'FRA', 'JPN']
+# ['ATA', 'FRA', 'JPN']
 ```
 
 !!! info "Why"

@@ -454,8 +454,8 @@ def test_overlay_names_keep_homonyms_case_and_merged_types(tmp_path: Path) -> No
                 entity_type_prefixes=countries, entity_type_exclude_prefixes=cities
             )
         )
-        assert suggest_names.count(("abc", "shared", "alias", False, "ABC")) == 1
-        assert ("abc", "shared", "alias", False, "Abc") in suggest_names
+        assert suggest_names.count(("abc", "shared", "alias", "ABC")) == 1
+        assert ("abc", "shared", "alias", "Abc") in suggest_names
         assert (
             list(store.iter_suggest_names(entity_type_exclude_prefixes=countries)) == []
         )

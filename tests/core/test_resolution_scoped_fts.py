@@ -179,9 +179,9 @@ def test_fuzzy_window_is_scoped_before_candidate_limit(wrong_count):
             _retain_eligible=lambda ids: [eid for eid in ids if eid == "custom/winner"],
         )
         names = [
-            ("amber trail", f"custom/wrong{i}", "canonical", True, "Amber Trail")
+            ("amber trail", f"custom/wrong{i}", "canonical", "Amber Trail")
             for i in range(wrong_count)
-        ] + [("amber tral", "custom/winner", "canonical", True, "Amber Tral")]
+        ] + [("amber tral", "custom/winner", "canonical", "Amber Tral")]
         results = fuzzy_candidates("amber trail", names, top_k=10, scope=scope)
         if wrong_count < 500:
             assert [hit.entity_id for hit in results] == ["custom/winner"]

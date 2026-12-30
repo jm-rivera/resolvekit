@@ -63,7 +63,7 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("org", "Alaskan", "politicalParty/AlaskanIndependenceParty"),
         ("geo", "African", "groups/AU"),
         # A corrected text is only part of the name too.
-        ("geo", "Afrcian", "groups/AU"),
+        ("geo", "Afrcian", "country/CAF"),
         # Part of a country's name, as typed and corrected.
         ("geo", "Santa", "country/VAT"),
         ("geo", "Sierra", "country/SLE"),

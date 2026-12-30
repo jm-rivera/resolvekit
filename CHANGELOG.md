@@ -26,6 +26,14 @@
 
 **Fixed.** `highlight_ranges` in `suggest()` is empty when the typed text starts an alias and not the name shown. "rus" used to mark the last letters of Belarus.
 
+**Fixed.** `to="name:es"` and the other languages give the usual name of a country, from CLDR. They used to give the first of its stored names, such as "el País Azteca" for Mexico and "Nordrhodesien" for Zambia. 190 names in 8 languages change, most of them French, Spanish and German. `EntityRecord.aliases` holds all names but the canonical one.
+
+**Changed behaviour.** "Antigua" gives Antigua and Barbuda, where it gave a UN region without codes. "Central Africa" gives the UN region of that name and no longer the Central African Republic. "RCA" gives the Central African Republic, where it gave the Red Crescent Authority of the United Arab Emirates.
+
+**Added.** Labels of UN Comtrade, the World Bank, the WHO and the European Commission, such as "Br. Virgin Isds", "Somalia, Fed. Rep." and "Myanmar/Burma", and everyday names in Arabic, Russian, Chinese and Portuguese, such as "ЮАР" and "Irão". A name of two or three letters with punctuation is no longer refused in a script without capitals, so "刚果(金)" matches.
+
+**Fixed.** JICA is called Japan International Cooperation Agency. Four company names no longer have wrongly decoded letters, and names of organizations no longer have double or closing spaces.
+
 **Fixed.** A misspelt place in records of your own reports `is_spelling_correction`, as other corrections do. Missing punctuation no longer counts as a wrong letter, so "HP Inmc." finds HP Inc.
 
 **Fixed.** Misspelt names in organization records of your own are corrected, as those of the bundled organizations are. This covers `from_records(domain="org")`, and the names and aliases that `augment()` adds to organizations and places. "Horizonn Logistics" gave no match for a record called Horizon Logistics. The tier is `fuzzy` and `is_spelling_correction` is true, so `min_tier="fts"` leaves these matches out.

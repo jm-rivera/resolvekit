@@ -22,7 +22,7 @@ from resolvekit.builder.oecd_dac import (
     _normalizer,
     load_workbook_channels,
 )
-from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 _CURATION_YAML = Path(__file__).parent / "data" / "oecd_curation.yaml"
@@ -158,6 +158,16 @@ def _add_curated_facts(contribution: GraphContribution, records: _Records) -> No
             for section in ("names", "former_names")
             for name in facts.get(section, ())
         )
+        if name := facts.get("name"):
+            contribution.canonical_names.append(
+                name_row(
+                    entity_id,
+                    name,
+                    value_norm=_normalizer.normalize(name),
+                    name_kind="canonical",
+                    is_preferred=1,
+                )
+            )
         contribution.names_to_delete.extend(
             {"entity_id": entity_id, "value_norm": _normalizer.normalize(value)}
             for value in facts.get("drop_names", ())
@@ -209,6 +219,7 @@ def rows_for(contribution: GraphContribution, database: Path) -> GraphContributi
 
     return GraphContribution(
         names=keep(contribution.names),
+        canonical_names=keep(contribution.canonical_names),
         codes=keep(contribution.codes),
         relations=keep(contribution.relations),
         entity_validity_updates=keep(contribution.entity_validity_updates),

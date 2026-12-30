@@ -317,7 +317,7 @@ def test_suggest_entities_match_an_uncached_read(bundled: SQLiteEntityStore) -> 
         for entity in found.values():
             assert entity.names == []
             # The caller fills this list, so it must not come from the cache.
-            entity.names.append(("x", "x", "alias", False, "x"))
+            entity.names.append(("x", "x", "alias", "x"))
 
 
 def _search_texts(store: SQLiteEntityStore) -> list[str]:

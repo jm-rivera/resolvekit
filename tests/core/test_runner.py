@@ -384,8 +384,8 @@ class TestSuggestNamesCacheBound:
                 self, *, entity_type_prefixes=None, entity_type_exclude_prefixes=None
             ):
                 calls.append(entity_type_prefixes)
-                yield ("usa", "country/US", "name", True, "USA")
-                yield ("france", "country/FR", "name", True, "France")
+                yield ("usa", "country/US", "name", "USA")
+                yield ("france", "country/FR", "name", "France")
 
         store = TrackingStore()
         runner = self._make_runner(store)
@@ -438,7 +438,7 @@ class TestSuggestNamesCacheBound:
             ):
                 nonlocal call_count
                 call_count += 1
-                yield ("test", "entity/TEST", "name", True, "Test")
+                yield ("test", "entity/TEST", "name", "Test")
 
         store = CountingStore()
         runner = self._make_runner(store)

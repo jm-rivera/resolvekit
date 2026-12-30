@@ -104,7 +104,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         """
         self._name = name
 
-        self._names_cache: list[tuple[str, str, str, bool, str]] | None = None
+        self._names_cache: list[tuple[str, str, str, str]] | None = None
         self._choices_cache: list[str] | None = None
 
         self._build_lock = threading.Lock()
@@ -203,7 +203,6 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     name.value_norm,
                     record.entity_id,
                     name.kind,
-                    name.is_preferred,
                     name.value,
                 )
                 for record in records.values()

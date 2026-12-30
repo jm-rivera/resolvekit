@@ -56,6 +56,11 @@ _ISO2_TO_ISO3_FALLBACK: dict[str, str] = {
 }
 
 
+# Territories whose full CLDR name is a legal description, such as "RAE de Hong Kong
+# (China)". Their short name is the one to show.
+_SHORT_NAME_PREFERRED: frozenset[str] = frozenset({"HK", "MO", "PS"})
+
+
 def _normalize_text(value: str) -> str:
     """Apply the same normalization as the rest of the build pipeline."""
     from resolvekit._core.util.normalization import TextNormalizer
@@ -82,9 +87,9 @@ def generate_name_rows(
     ``value_norm``, ``lang``, ``script``, ``is_preferred``. Rows are
     ready for ``INSERT OR IGNORE INTO names(...)``.
 
-    ``name_kind`` is set to ``"alias"`` and ``is_preferred`` to ``0``
-    so injected rows do not displace the canonical English name that
-    the Data Commons fetch already populates.
+    ``name_kind`` is ``"alias"``. ``is_preferred`` is ``1`` for one name of each
+    language, and ``0`` for all English names, because the canonical name is the
+    preferred one there.
 
     Returns one row per (entity, language, surface form) combination,
     deduplicated on ``(entity_id, value_norm, lang, script)``.
@@ -153,7 +158,10 @@ def generate_name_rows(
                     "value_norm": value_norm,
                     "lang": lang,
                     "script": script,
-                    "is_preferred": 0,
+                    "is_preferred": int(
+                        lang != "en"
+                        and is_alt_short == (base_code in _SHORT_NAME_PREFERRED)
+                    ),
                     "_alt_short": is_alt_short,
                 }
             )
