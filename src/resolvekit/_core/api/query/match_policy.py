@@ -309,6 +309,7 @@ class MatchPolicy:
 _REFUSALS: Final = frozenset(
     {
         ReasonCode.BELOW_THRESHOLD,
+        ReasonCode.OTHER_NUMBER,
         ReasonCode.PARTIAL_NAME,
         ReasonCode.WEAK_SPELLING_CORRECTION,
     }

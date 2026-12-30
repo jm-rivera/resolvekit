@@ -21,6 +21,7 @@ from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.model import ResolutionStatus
 from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.name_words import has_number, has_other_number
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -213,24 +214,40 @@ def _is_candidate(
     )
 
 
+def _with_other_number(
+    resolver: Resolver, query: str, ranked: list[CandidateSummary]
+) -> frozenset[str]:
+    """Return the inexact hits whose name has another number than the query."""
+    if not has_number(query):
+        return frozenset()
+    return frozenset(
+        hit.entity_id
+        for hit in ranked
+        if hit.match_tier is not None
+        and not is_exact(hit)
+        and has_other_number(*_query_and_names(resolver, query, hit))
+    )
+
+
 def _is_plausible(
-    resolver: Resolver,
-    query: str,
+    query_norm: str,
+    names: set[str],
     hit: CandidateSummary,
     *,
     unrestricted: list[CandidateSummary],
     candidates: frozenset[tuple[str | None, str]],
+    must_resemble: bool,
 ) -> bool:
     """Judge an inexact hit against the search without the candidate restriction.
 
     Score reflects rank among the candidates, so a lone candidate scores
     well on one shared word. A query equal to one of the hit's own names passes.
     Any other must not name another entity exactly, and must resemble the hit's
-    name or lead to it in an ordinary search, with a fair score if it is misspelt.
+    name or, without *must_resemble*, lead to it in an ordinary search, with a fair
+    score if it is misspelt.
     """
     from resolvekit._core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
 
-    query_norm, names = _query_and_names(resolver, query, hit)
     # The hit may report a weaker tier when another entity shares the name.
     if query_norm in names:
         return True
@@ -238,6 +255,10 @@ def _is_plausible(
         is_exact(other) and not _is_candidate(other, candidates)
         for other in unrestricted
     ):
+        return False
+    if _is_similar(query_norm, names):
+        return True
+    if must_resemble:
         return False
     same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
     preview = same_pack[:MAX_CANDIDATES_PER_PACK]
@@ -248,7 +269,7 @@ def _is_plausible(
             or (other.score or 0.0) >= _MIN_CORRECTED_LEAD_SCORE
         )
         for other in preview
-    ) or _is_similar(query_norm, names)
+    )
 
 
 def _word_similarity(query_norm: str, names: set[str]) -> float:
@@ -361,6 +382,13 @@ def _snap_dispatch(
         deadline=deadline,
         failed=failed,
     )
+    checked = max_distance <= _DEFAULT_MAX_DISTANCE
+    other_number = (
+        _with_other_number(resolver, query, ranked) if checked else frozenset()
+    )
+    # A name with another number is no rival of the others either.
+    rivals = [hit for hit in ranked if hit.entity_id not in other_number]
+    must_resemble = False
     best = None
     unrestricted: list[CandidateSummary] | None = None
     for hit in ranked:
@@ -369,11 +397,13 @@ def _snap_dispatch(
         if (hit.score or 0.0) < min_score:
             continue
         # A backend outside the package may not report a tier.
-        if (
-            max_distance <= _DEFAULT_MAX_DISTANCE
-            and hit.match_tier is not None
-            and not is_exact(hit)
-        ):
+        if checked and hit.match_tier is not None and not is_exact(hit):
+            if hit.entity_id in other_number:
+                # The search may lead to the next candidate only because it shares
+                # the number.
+                must_resemble = True
+                continue
+            query_norm, names = _query_and_names(resolver, query, hit)
             if unrestricted is None:
                 unrestricted = resolver._search_internal(
                     query,
@@ -385,14 +415,15 @@ def _snap_dispatch(
                     failed=failed,
                 )
             if not _is_plausible(
-                resolver,
-                query,
+                query_norm,
+                names,
                 hit,
                 unrestricted=unrestricted,
                 candidates=candidate_set,
+                must_resemble=must_resemble,
             ):
                 continue
-        best = _closest_of_equals(resolver, query, hit, ranked)
+        best = _closest_of_equals(resolver, query, hit, rivals)
         break
 
     if best is None:
@@ -400,7 +431,7 @@ def _snap_dispatch(
             raise _resolution_error(query, failed[0])
         return None
     entity_id, pack_id = best.entity_id, best.pack_id
-    if _names_several(resolver, query, best, ranked):
+    if _names_several(resolver, query, best, rivals):
         decision = _decide_as_resolve(
             resolver,
             query,

@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Callable, Hashable
 from datetime import date
 from functools import cached_property, lru_cache
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.suggest_rank import SuggestCandidate
@@ -37,6 +37,7 @@ from resolvekit._core.engine.name_lookup import name_keys
 from resolvekit._core.engine.settle import Owner, StoredText
 from resolvekit._core.engine.tier_utils import (
     DEFAULT_BUDGET,
+    DEFAULT_TOP_K_RESULTS,
     EXACT_TIERS,
     LITERAL_TIERS,
     build_candidate_summary,
@@ -75,6 +76,7 @@ from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import SuggestRules
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.store_view import StoreView
+from resolvekit._core.util.name_words import has_number, has_other_number
 from resolvekit._core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
@@ -969,6 +971,80 @@ class PipelineRunner:
         return self._sources
 
     def _decide(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        candidates: list[Candidate],
+        trace: TraceSink,
+        *,
+        truncated: MatchTier | None,
+    ) -> ResolutionResult:
+        """Decide on scored candidates, without those that have another number.
+
+        They are not rivals of the others, because the number says that they are not
+        meant. They stay in the list, behind the others. The arguments are those of
+        :meth:`_decide_among`.
+        """
+        other_number = self._with_other_number(query, candidates)
+        if not other_number:
+            return self._decide_among(
+                query, context, candidates, trace, truncated=truncated
+            )
+        rest = [c for c in candidates if c.entity_id not in other_number]
+        if rest:
+            result = self._decide_among(
+                query, context, rest, trace, truncated=truncated
+            )
+        elif truncated is not None:
+            result = _INCOMPLETE_EVIDENCE_RESULT
+        else:
+            result = ResolutionResult(status=ResolutionStatus.NO_MATCH)
+        listed = [
+            build_candidate_summary(c)
+            for c in candidates
+            if c.entity_id in other_number
+        ]
+        update: dict[str, Any] = {"candidates": (*result.candidates, *listed)}
+        if (
+            result.status is ResolutionStatus.NO_MATCH
+            and candidates[0].entity_id in other_number
+        ):
+            # A near miss describes the best candidate.
+            reason = ReasonCode.OTHER_NUMBER
+            emit_decision(trace, ResolutionStatus.NO_MATCH, reason=reason)
+            update = {
+                "candidates": (*listed, *result.candidates),
+                "score": candidates[0].scores.calibrated_score,
+                "reasons": (reason,),
+            }
+        update["candidates"] = update["candidates"][:DEFAULT_TOP_K_RESULTS]
+        result = result.model_copy(update=update)
+        result._rejected_ids |= other_number
+        return result
+
+    def _with_other_number(
+        self, query: Query, candidates: list[Candidate]
+    ) -> frozenset[str]:
+        """Return the inexact candidates whose name has another number than the text."""
+        typed = query.normalized.normalized
+        inexact = [
+            c.entity_id
+            for c in candidates
+            if candidate_reported_tier(c) not in LITERAL_TIERS
+        ]
+        if not inexact or not has_number(typed):
+            return frozenset()
+        entities = self._require_store().bulk_get_entities(inexact)
+        return frozenset(
+            entity_id
+            for entity_id, entity in entities.items()
+            if has_other_number(
+                typed,
+                (entity.canonical_name_norm, *(n.value_norm for n in entity.names)),
+            )
+        )
+
+    def _decide_among(
         self,
         query: Query,
         context: ResolutionContext,

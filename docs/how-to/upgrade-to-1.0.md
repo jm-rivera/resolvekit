@@ -51,6 +51,7 @@ for name, old in before.items():
 | An OECD donor code, such as "1012" | The donor | No match, or a country with the same code. Pass `from_system="oecd:provider"` |
 | A company with another legal form, such as "Danone Ltd" | No match | Usually the company |
 | A misspelt name | `match_tier` is `exact_name` or `fts` | `match_tier` is `fuzzy`, and the score is usually lower |
+| A text with another number than the closest record, such as "Ward 4 Clinic" for "Ward 3 Clinic", also in `snap()` | The record | No match, with the record in `candidates` |
 | `to="name"` for seven countries, such as "Macedonia [FYROM]", "Congo [DRC]" and "Turkey" | That name | "North Macedonia", "Democratic Republic of the Congo", "Republic of the Congo", "Türkiye", "Czechia", "Cabo Verde" and "Timor-Leste". The old names still match. To join with files that hold them, use a code such as `to="iso3"` |
 | `context={"country": "RU"}` with "Russia" | No match | `country/RUS` |
 | `resolver.within("EU", entity_type="geo.country")` | An empty list | The 27 member states |
