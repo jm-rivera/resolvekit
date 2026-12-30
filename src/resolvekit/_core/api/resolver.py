@@ -149,11 +149,8 @@ from resolvekit._core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit._core.store.sqlite import SQLiteTuning
-<<<<<<< HEAD
 from resolvekit._core.util.dates import coerce_as_of
-=======
 from resolvekit._core.util.fork import reset_in_forked_child
->>>>>>> origin/main
 from resolvekit._core.util.lookup_input import _LookupText
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
