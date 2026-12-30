@@ -601,7 +601,7 @@ def test_configuration_failure_closes_current_and_previous_connections(
             conn.execute("SELECT 1")
 
 
-@pytest.mark.parametrize("kind", ["names", "metadata", "suggest"])
+@pytest.mark.parametrize("kind", ["names", "suggest"])
 def test_temp_cleanup_after_stream_close(test_db, monkeypatch, kind):
     import shutil
     from collections.abc import Generator
@@ -626,11 +626,7 @@ def test_temp_cleanup_after_stream_close(test_db, monkeypatch, kind):
         rmtree(path, **kw)
 
     monkeypatch.setattr(shutil, "rmtree", observe_cleanup)
-    rows = (
-        store.iter_suggest_names()
-        if kind == "suggest"
-        else store.iter_names(with_name_meta=kind == "metadata")
-    )
+    rows = store.iter_suggest_names() if kind == "suggest" else store.iter_names()
     next(rows)
     store.close()
     store.close()

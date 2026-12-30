@@ -46,6 +46,7 @@ from resolvekit._core.engine.tier_utils import (
     spelling_correction,
     truncation_blocks_decision,
 )
+from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import NullTraceSink, TraceSink
 from resolvekit._core.explain.events import EventType, TraceEvent
 from resolvekit._core.explain.helpers import (
@@ -942,6 +943,8 @@ class PipelineRunner:
             )
             return _make_result(result, candidates)
 
+        except ResolverClosedError:
+            raise
         except Exception as e:
             emit_pipeline_error(trace, e)
             return _make_result(ResolutionResult._from_error(e))

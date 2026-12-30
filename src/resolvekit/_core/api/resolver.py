@@ -2,7 +2,6 @@
 
 import logging
 import math
-import os
 import sys
 import threading
 import time
@@ -150,7 +149,11 @@ from resolvekit._core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit._core.store.sqlite import SQLiteTuning
+<<<<<<< HEAD
 from resolvekit._core.util.dates import coerce_as_of
+=======
+from resolvekit._core.util.fork import reset_in_forked_child
+>>>>>>> origin/main
 from resolvekit._core.util.lookup_input import _LookupText
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
@@ -265,18 +268,6 @@ assert ResolutionContext.model_config.get("frozen", False), (
 __all__ = ["ExplainedResolution", "Resolver"]
 
 
-_resolvers: "weakref.WeakSet[Resolver]" = weakref.WeakSet()
-
-
-def _reset_resolvers_after_fork() -> None:
-    for resolver in list(_resolvers):
-        resolver._reset_after_fork()
-
-
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_reset_resolvers_after_fork)
-
-
 def _matching_options(capabilities: Sequence[Capability] | _Unset) -> MatchingOptions:
     """Freeze caller-owned sequences before discovery, row iteration or callbacks.
 
@@ -339,7 +330,8 @@ class Resolver:
             normalizer: Optional text transform before the loaded pack's matching
                 profile. Raw input remains available for code and case checks.
             pack_profiles: Domain-specific normalization profiles (optional)
-            max_query_length: Maximum query length before truncation (default: 1000)
+            max_query_length: Maximum query length before truncation, at least 1
+                (default: 1000)
             loaded_modules: Mapping of pack_id to its loaded base modules,
                 used by ``info`` to surface data versions for reproducibility.
             loaded_overlays: List of loaded overlay packs from prior
@@ -462,7 +454,7 @@ class Resolver:
             max_query_length=max_query_length,
         )
 
-        _resolvers.add(self)
+        reset_in_forked_child(self)
         if warm:
             self._start_background_warmup()
 
@@ -761,7 +753,7 @@ class Resolver:
             max_query_length=self._max_query_length,
             closed=self._closed,
             resolvekit_version=__version__,
-            loaded_modules=self._loaded_modules,
+            packs=self._selection.packs,
             data_version=self._summary_data_version(),
             cache_info=cache_info,
             modules_catalog=modules_catalog,
@@ -897,7 +889,7 @@ class Resolver:
 
         Returns:
             An iterator over ``(name, entity_id)``. Read it before closing the
-            resolver.
+            resolver. You can query the resolver while you read it.
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
