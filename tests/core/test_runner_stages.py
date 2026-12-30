@@ -11,10 +11,7 @@ import pytest
 from resolvekit._core.engine import _stages
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.interfaces import CandidateSource, Constraint, SourcePhase
-from resolvekit._core.engine.tier_utils import (
-    DEFAULT_FALLBACK_SCORE,
-    SPELLING_EDITS_SIGNAL,
-)
+from resolvekit._core.engine.tier_utils import DEFAULT_FALLBACK_SCORE
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import (
     Candidate,
@@ -291,21 +288,13 @@ class TestRunPrimarySources:
 
         assert "fuzzy_src" in calls
 
-    def test_fuzzy_source_runs_when_two_entities_have_a_close_correction(
-        self, recording_fuzzy
-    ):
+    def test_fuzzy_source_runs_when_two_exact_name_entities(self, recording_fuzzy):
         store = _MockStore()
         calls = []
         sources = [recording_fuzzy(calls)]
         all_evidence = defaultdict(list)
-        for entity_id in ("geo/USA", "geo/CAN"):
-            all_evidence[entity_id].append(
-                _ev(
-                    entity_id,
-                    match_tier=MatchTier.EXACT_NAME,
-                    signals={SPELLING_EDITS_SIGNAL: 1.0},
-                )
-            )
+        all_evidence["geo/USA"].append(_ev("geo/USA", match_tier=MatchTier.EXACT_NAME))
+        all_evidence["geo/CAN"].append(_ev("geo/CAN", match_tier=MatchTier.EXACT_NAME))
 
         _stages.run_primary_sources(
             _QUERY,

@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import fields
+from datetime import date
+from decimal import Decimal
 from enum import IntEnum
+from ipaddress import ip_network
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -26,6 +30,11 @@ class _Level(IntEnum):
 class _Text(str):
     def __str__(self) -> str:
         return f"<{super().__str__()}>"
+
+
+class _Labelled:
+    def __str__(self) -> str:
+        return "label"
 
 
 _ABSENT = object()
@@ -81,7 +90,7 @@ def _expected(text: str, *, code: str, lookup: object, attr: object) -> dict[str
     ("value", "expected"),
     [
         (" a ", _expected(" a ", code=" a ", lookup=" a ", attr=" a ")),
-        (1.0, _expected("1.0", code="1", lookup="1", attr=1.0)),
+        (1.0, _expected("1", code="1", lookup="1", attr=1.0)),
         (1.5, _expected("1.5", code="1.5", lookup="1.5", attr=1.5)),
         (7, _expected("7", code="7", lookup="7", attr=7)),
         (True, _expected("True", code="True", lookup=False, attr=True)),
@@ -97,7 +106,9 @@ def test_each_role_converts_a_cell_its_own_way(
     assert type(stored["attr"]) is type(expected["attr"]) or isinstance(value, str)
 
 
-@pytest.mark.parametrize("value", [None, "", " \t", float("nan"), _Text(" ")])
+@pytest.mark.parametrize(
+    "value", [None, "", " \t", float("nan"), Decimal("NaN"), _Text(" ")]
+)
 def test_empty_cells_are_absent_in_every_role(value: object) -> None:
     assert _by_role(value) == dict.fromkeys(_ROLES, _ABSENT)
 
@@ -108,7 +119,7 @@ def test_numpy_scalars_become_plain_values() -> None:
     assert text == _expected("x", code="x", lookup="x", attr="x")
     assert type(text["name"]) is str
     number = _by_role(np.float64(2.0))
-    assert number == _expected("2.0", code="2", lookup="2", attr=2.0)
+    assert number == _expected("2", code="2", lookup="2", attr=2.0)
     assert type(number["attr"]) is float
     assert _by_role(np.float64("nan")) == dict.fromkeys(_ROLES, _ABSENT)
 
@@ -117,9 +128,61 @@ def test_list_cells_supply_aliases_and_a_shared_name_column() -> None:
     row = {"alias": [None, " ", "first", 2.0]}
     shared = _schema(names=["name", "alias"]).row_to_record(row)
     assert shared.canonical_name == "first"
-    assert shared.aliases == ["first", "2.0"]
-    # A column that holds only names stores a list as one value.
-    assert _schema().row_to_record({"name": ["a", "b"]}).canonical_name == "['a', 'b']"
+    assert shared.aliases == ["first", "2"]
+
+
+@pytest.mark.parametrize("column", ["id", "name", "alias", "code", "type"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        ["a", "b"],
+        {"en": "a"},
+        {"a"},
+        b"a",
+        object(),
+        float("inf"),
+        Decimal("-Infinity"),
+    ],
+)
+def test_a_cell_without_a_text_form_is_reported(column: str, value: object) -> None:
+    if column == "alias" and isinstance(value, list):
+        value = [value]  # An alias cell can hold a list of texts.
+    with pytest.raises(RecordsError) as caught:
+        normalize_records([{"name": "A"} | {column: value}], _schema(), all_new=True)
+    assert [(p.row, p.column, p.code) for p in caught.value.problems] == [
+        (0, column, "invalid_value")
+    ]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [date(2020, 1, 31), UUID(int=5), ip_network("10.0.0.0/8"), _Labelled()],
+)
+def test_an_object_with_a_text_of_its_own_is_stored_as_text(value: object) -> None:
+    row = dict.fromkeys(["id", "name", "alias", "code", "type"], value)
+    record = _schema().row_to_record(row)
+    assert record.entity_id_seed == record.canonical_name == str(value)
+    assert record.aliases == [str(value)]
+    assert record.entity_type == record.codes["code"] == str(value)
+
+
+def test_a_numpy_duration_is_stored_as_text_and_an_array_is_refused() -> None:
+    np = pytest.importorskip("numpy")
+    record = _schema().row_to_record({"name": np.timedelta64(3, "D")})
+    assert record.canonical_name == "3 days"
+    with pytest.raises(ValueError):
+        _schema().row_to_record({"name": "A", "code": np.array(["a", "b"])})
+
+
+def test_a_column_with_two_roles_is_reported_once() -> None:
+    rows = [{"name": "A", "both": ["x", "y"]}, {"name": None, "both": UUID(int=5)}]
+    with pytest.raises(RecordsError) as caught:
+        normalize_records(rows, _schema(aliases=["both"], attrs=["both"]), all_new=True)
+    assert [(p.row, p.column, p.code) for p in caught.value.problems] == [
+        (0, "both", "invalid_value"),
+        (1, "both", "invalid_value"),
+        (1, "name", "empty_name"),
+    ]
 
 
 def test_rest_attributes_follow_each_row() -> None:
@@ -178,5 +241,5 @@ def test_cache_identity_is_stable() -> None:
         options={},
     )
     assert (
-        identity == "e3a695a8a921b055650220146683d71ca31e00bbc84a827782be008153625e82"
+        identity == "a10691c3b89e67c0efd66b2e6d38822d204fe1dcc366d0062a5da03a12d1d0f2"
     )

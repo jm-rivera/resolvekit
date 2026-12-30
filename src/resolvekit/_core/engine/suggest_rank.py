@@ -29,6 +29,15 @@ if TYPE_CHECKING:
 # 20,500 names. Cities and admin2 upwards would break the latency budget.
 FUZZY_AUTO_MAX_NAMES: Final[int] = 25_000
 
+# Most name rows that ``fuzzy_candidates`` keeps, and that a search with a scope
+# reads before it drops the rows outside the scope.
+FUZZY_POOL_SIZE: Final[int] = 500
+
+# Name rows that suggest() keeps from fuzzy matching, whatever ``top_k`` is. Fewer
+# miss corrections of whole names such as "Easten Europe". More bring in short names,
+# which have few typos, ahead of the right answer to a prefix such as "Soouth".
+SUGGEST_FUZZY_POOL_SIZE: Final[int] = 100
+
 # On ranked tiers, an exact full-name hit below this prominence loses its lift,
 # so that "Germ" (a French commune) does not outrank "Germany". Unranked tiers,
 # such as orgs, always keep the lift, so "UN" and "NATO" come first.
@@ -714,12 +723,16 @@ def fuzzy_candidates(
 ) -> list[SuggestCandidate]:
     """Return ``fuzzy_matches`` as candidates, one for each matched name row.
 
+    It keeps five rows for each of the *top_k* results, from 50 to
+    ``FUZZY_POOL_SIZE``, because one entity can own several rows.
+
     They are not deduped by entity_id; the caller handles that. ``pack_id``,
     ``entity_type``, ``canonical_name``, and ``prominence`` are left at sentinel
     values (``None`` / 0.0).
     """
+    limit = min(max(top_k * 5, 50), FUZZY_POOL_SIZE)
     matches = fuzzy_matches(
-        query_norm, names, top_k=top_k, choices=choices, scope=scope
+        query_norm, names, limit=limit, choices=choices, scope=scope
     )
     return [match.candidate() for match in matches]
 
@@ -728,7 +741,7 @@ def fuzzy_matches(
     query_norm: str,
     names: list[NameRow],
     *,
-    top_k: int,
+    limit: int,
     choices: list[str] | None = None,
     scope: GenerationContext | None = None,
     index: FuzzyNameIndex | None = None,
@@ -739,15 +752,13 @@ def fuzzy_matches(
     pool (gives the C++ early-exit), then ``DamerauLevenshtein.distance`` for
     the ``typo_count`` cascade key on the surviving pool.
 
-    ``fuzzy_pool = min(max(top_k * 5, 50), 500)`` controls how many raw fuzzy
-    hits are collected before deduplication back in the caller.
-
     Args:
         query_norm: Normalized query string.
         names: List of ``(value_norm, entity_id, name_kind, is_preferred,
             value)`` 5-tuples, typically the memoized output of
             ``store.iter_suggest_names()``.
-        top_k: Number of results the caller ultimately wants.
+        limit: Most name rows to keep, before the caller dedupes them by entity.
+            At most ``FUZZY_POOL_SIZE``.
         choices: Optional pre-extracted list of ``value_norm`` strings
             (``[row[0] for row in names]``). Callers that memoize the name
             list should pass it to avoid rebuilding up to 25,000 strings on
@@ -763,12 +774,10 @@ def fuzzy_matches(
 
     from rapidfuzz.distance import DamerauLevenshtein
 
-    max_pool = 500
-    fuzzy_pool = min(max(top_k * 5, 50), max_pool)
-
-    limit = fuzzy_pool if scope is None else max_pool + 1
+    # Rows outside the scope are dropped below, so read more than *limit*.
+    pool_size = limit if scope is None else FUZZY_POOL_SIZE + 1
     if index is not None:
-        raw_hits = index.extract(query_norm, limit)
+        raw_hits = index.extract(query_norm, pool_size)
     else:
         from rapidfuzz import fuzz, process
 
@@ -779,7 +788,7 @@ def fuzzy_matches(
             choices,
             scorer=fuzz.partial_ratio,
             score_cutoff=_FUZZY_SCORE_CUTOFF,
-            limit=limit,
+            limit=pool_size,
         )
     # raw_hits: list of (matched_string, score, index)
 
@@ -788,11 +797,15 @@ def fuzzy_matches(
     min_candidate_len = max(1, len(query_norm) // 2)
 
     if scope is not None:
-        overflow = len(raw_hits) > max_pool
-        page = [hit for hit in raw_hits[:max_pool] if len(hit[0]) >= min_candidate_len]
+        overflow = len(raw_hits) > FUZZY_POOL_SIZE
+        page = [
+            hit
+            for hit in raw_hits[:FUZZY_POOL_SIZE]
+            if len(hit[0]) >= min_candidate_len
+        ]
         eligible = set(scope.retain_eligible([names[idx][1] for _, _, idx in page]))
-        raw_hits = [hit for hit in page if names[hit[2]][1] in eligible][:fuzzy_pool]
-        if overflow and len(raw_hits) < fuzzy_pool:
+        raw_hits = [hit for hit in page if names[hit[2]][1] in eligible][:limit]
+        if overflow and len(raw_hits) < limit:
             scope.mark_incomplete()
 
     return [

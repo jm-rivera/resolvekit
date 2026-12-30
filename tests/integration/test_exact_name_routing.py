@@ -258,11 +258,12 @@ def test_shared_name_lists_every_owner(bundled, text, owners):
     assert owners <= {c.entity_id for c in result.candidates}
 
 
-def test_a_name_that_places_share_is_not_corrected_to_a_country():
-    """ "Lagos" is one letter from Laos, and "Moldava" from Moldova."""
+def test_a_similar_country_does_not_beat_places_that_share_a_name():
+    """One letter away, two letters away, and the start of the country's name."""
+    names = ("Lagos", "Corea-del-Norte", "Philippine")
     rows = [
         {"id": f"{name}-{kind}", "name": name, "kind": kind}
-        for name in ("Lagos", "Kenai", "Moldava")
+        for name in names
         for kind in ("geo.city", "geo.admin2")
     ]
     with (
@@ -280,7 +281,7 @@ def test_a_name_that_places_share_is_not_corrected_to_a_country():
             warm=False,
         ) as resolver,
     ):
-        for name in ("Lagos", "Kenai", "Moldava"):
+        for name in names:
             for text in (name, name.upper()):
                 result = resolver.resolve(text)
                 assert {c.entity_id for c in result.candidates} == {

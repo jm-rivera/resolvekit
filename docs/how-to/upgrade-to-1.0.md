@@ -132,12 +132,14 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - An attribute column called `flag` or `numeric` in your data is what `to=` returns. It used to return the built-in value or `None`.
 - `attributes` in `context=` filters your own records. It used to be ignored.
 - A new entity from `augment()` gets another ID. With an ID column it is `my_data/<your ID>`, and without one `my_data/<hash>-0`. Both used to be `my_data/0`. Name an ID column if you store the IDs.
+- An ID that a dataframe holds as a float, such as `250.0`, gives `custom/250`. It used to give `custom/250.0`. Update the IDs that you saved. Names, aliases and types lose the ".0" too.
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
 
 ### Data to change
 
 - A blank `entity_type` in `from_records()` raises `ValueError`. An empty string used to give the domain as the type. Leave the argument out for that.
 - Two records with the same ID raise `RecordsError`. Put the aliases of one entity in a list, in one record.
+- A list, a dict, bytes or an infinite number in an ID, name, code or type column raises `RecordsError`. So does a dict, bytes or an infinite number in an alias column. Convert the value to text, or leave the column out.
 - A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds a comma.
 - A column named in `attrs`, `add_attrs` or `add_aliases` must be in the data.
 - A code or attribute cannot have the name of a built-in output, such as `name` or `aliases`, and a code cannot be called `numeric`. Rename it, for example with `codes={"my_name": "name"}`. An attribute also cannot have the name of a code that is read from another column.
