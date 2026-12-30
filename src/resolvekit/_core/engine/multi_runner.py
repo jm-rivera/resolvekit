@@ -1047,9 +1047,9 @@ class MultiPackRunner:
         below every literal one, so packs are only asked for them when the
         literal matches of all packs hold fewer than ``top_k`` entities.
 
-        Each pack is asked for ``top_k * 3`` candidates so the merge has enough
-        headroom to surface globally-top entries that might be ranked lower in
-        their own pack.
+        When several packs are searched, each is asked for ``top_k * 3`` candidates
+        so the merge has enough headroom to surface globally-top entries that might
+        be ranked lower in their own pack.
 
         MUST NOT reuse ``_merge_results``, ``_normalize_score``, or
         ``_build_ambiguous_result`` — the cascade comparator is pack-agnostic.
@@ -1072,16 +1072,17 @@ class MultiPackRunner:
         """
         from resolvekit._core.engine.suggest_rank import sort_key
 
-        pool_per_pack = top_k if len(self._runners) == 1 else top_k * 3
+        searched = {
+            pack_id: runner
+            for pack_id, runner in self._runners.items()
+            if pack_filter is None or pack_id in pack_filter
+        }
+        pool_per_pack = top_k if len(searched) == 1 else top_k * 3
 
         # Literal matches of all in-scope packs (load order preserved).
         packs: list[tuple[PipelineRunner, str, dict[str, SuggestCandidate]]] = []
 
-        for pack_id, runner in self._runners.items():
-            # Skip packs excluded by the domain/pack filter.
-            if pack_filter is not None and pack_id not in pack_filter:
-                continue
-
+        for pack_id, runner in searched.items():
             if deadline is not None and time.monotonic() >= deadline:
                 record_retrieval_failure(ReasonCode.TIMEOUT)
                 break

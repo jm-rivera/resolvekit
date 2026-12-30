@@ -480,19 +480,18 @@ class PipelineRunner:
         skipped = self._suggest_rules.skip_fuzzy_types
 
         def load(prefixes: frozenset[str] | None, auto: bool) -> list[NameRow] | None:
-            limit = FUZZY_AUTO_MAX_NAMES if auto else None
-            if auto and prefixes is None:
-                # Exclude the skipped types before counting eligible names.
-                try:
-                    return collect_fuzzy_names(
-                        store.iter_suggest_names(entity_type_exclude_prefixes=skipped),
-                        limit,
-                    )
-                except (NotImplementedError, TypeError):
-                    pass  # Legacy stores may only support inclusion filters.
+            if auto and prefixes is not None:
+                # Without a type to look for, the store would read every name.
+                prefixes = frozenset(p for p in prefixes if not _has_type(p, skipped))
+                if not prefixes:
+                    return []
             try:
                 return collect_fuzzy_names(
-                    store.iter_suggest_names(entity_type_prefixes=prefixes), limit
+                    store.iter_suggest_names(
+                        entity_type_prefixes=prefixes,
+                        entity_type_exclude_prefixes=skipped if auto else None,
+                    ),
+                    FUZZY_AUTO_MAX_NAMES if auto else None,
                 )
             except NotImplementedError:
                 return []
@@ -624,16 +623,12 @@ class PipelineRunner:
 
         candidates = dict(literals)
         store = self._store
-        auto_denied = entity_type_prefixes is not None and any(
-            _has_type(prefix, self._suggest_rules.skip_fuzzy_types)
-            for prefix in entity_type_prefixes
-        )
         if (
             store is not None
             and fold_for_match(query_norm)
             and entity_type_prefixes != frozenset()
             and len(literals) < top_k
-            and (fuzzy == "always" or (fuzzy == "auto" and not auto_denied))
+            and fuzzy != "never"
         ):
             names, choices, index = self._suggest_names_cache(
                 entity_type_prefixes, fuzzy == "auto"
@@ -643,7 +638,11 @@ class PipelineRunner:
                 names = []
             best: dict[str, suggest_rank.FuzzyMatch] = {}
             for match in suggest_rank.fuzzy_matches(
-                query_norm, names, top_k=top_k, choices=choices, index=index
+                query_norm,
+                names,
+                limit=suggest_rank.FUZZY_POOL_SIZE,
+                choices=choices,
+                index=index,
             ):
                 entity_id = match.row[1]
                 # A literal match always outranks a fuzzy one for the same entity.

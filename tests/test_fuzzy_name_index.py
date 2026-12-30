@@ -13,6 +13,7 @@ from resolvekit import Resolver
 from resolvekit._core.engine import runner as runner_module
 from resolvekit._core.engine import suggest_rank
 from resolvekit._core.engine.suggest_rank import (
+    FUZZY_POOL_SIZE,
     FuzzyMatch,
     FuzzyNameIndex,
     SuggestCandidate,
@@ -122,8 +123,8 @@ def test_index_keeps_fuzzy_matches_unchanged(bundled_names):
     ]
     index = FuzzyNameIndex([row[0] for row in names])
     for query in ("germny", "untied sta", "an", "fr"):
-        assert fuzzy_matches(query, names, top_k=30, index=index) == (
-            fuzzy_matches(query, names, top_k=30)
+        assert fuzzy_matches(query, names, limit=150, index=index) == (
+            fuzzy_matches(query, names, limit=150)
         )
 
 
@@ -144,7 +145,7 @@ def test_match_rank_orders_like_sort_key():
         (name, "e", rng.choice(kinds), rng.random() < 0.2, name)
         for name in (random_text(rng, "abc", 2, 6) for _ in range(200))
     ]
-    matches = fuzzy_matches("abca", names, top_k=100)
+    matches = fuzzy_matches("abca", names, limit=500)
     assert len(matches) > 50
     assert sorted(matches, key=FuzzyMatch.rank) == sorted(
         matches, key=lambda match: sort_key(match.candidate())
@@ -191,7 +192,7 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
                 fuzzy="auto",
                 deadline=None,
             )[:top_k]
-            matches = fuzzy_matches(query, names, top_k=top_k)
+            matches = fuzzy_matches(query, names, limit=FUZZY_POOL_SIZE)
             entities = store._suggest_entities([match.row[1] for match in matches])
             everything = [*literals.values()]
             for match in matches:
