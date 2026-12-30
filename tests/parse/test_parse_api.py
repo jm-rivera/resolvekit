@@ -252,7 +252,20 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
             "Korea, Dem. People's Rep.\nKorea, Rep.\nMali",
             {"Korea, Dem. People's Rep.": "PRK", "Korea, Rep.": "KOR", **_MALI},
         ),
+        (
+            "Korea, Dem. People's Rep. of\r\nKorea, Rep. of\r\nMali",
+            {"Korea, Dem. People's Rep. of": "PRK", "Korea, Rep. of": "KOR", **_MALI},
+        ),
         ("Yemen, Dem. Rep.\nMali", _MALI),
+        (
+            "Lao People's Dem. Rep.\nMali",
+            {"Lao People's Dem. Rep.": "LAO", **_MALI},
+        ),
+        # The line ends inside the name.
+        (
+            "Mali, China, Dem. Rep. of the\nCongo",
+            {**_MALI, "China": "CHN", "Dem. Rep. of the\nCongo": "COD"},
+        ),
         (
             "China, Republic of\nColombia",
             {"China, Republic of": "TWN", "Colombia": "COL"},

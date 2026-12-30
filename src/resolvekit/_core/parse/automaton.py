@@ -18,6 +18,7 @@ import re
 import unicodedata
 from array import array
 from bisect import bisect_left
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from itertools import chain, product
@@ -897,6 +898,11 @@ def _without_joined_items(hits: list[_RawHit]) -> list[_RawHit]:
     joined = set()
     starts = {hit.start for hit in hits if not hit.is_phrase}
     names = {(hit.start, hit.end) for hit in hits if not hit.is_phrase}
+    # "Korea, Dem. Rep. of" can be found with and without "of".
+    ends: defaultdict[int, set[int]] = defaultdict(set)
+    for hit in hits:
+        if "," in hit.surface and not hit.is_phrase:
+            ends[hit.start].add(hit.end)
     for at, hit in enumerate(hits):
         if "," not in hit.surface or hit.is_phrase:
             continue
@@ -910,7 +916,9 @@ def _without_joined_items(hits: list[_RawHit]) -> list[_RawHit]:
                 and not other.is_phrase
                 and before.endswith(",")
                 and (hit.start, hit.start + len(before) - 1) in names
-                and not _ends_in_next_row(other, hit.end, starts)
+                and not any(
+                    _ends_in_next_row(other, end, starts) for end in ends[hit.start]
+                )
             ):
                 joined.add(at)
                 break
