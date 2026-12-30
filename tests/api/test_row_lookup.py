@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from importlib.resources import as_file, files
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -387,3 +388,13 @@ def test_nullable_pandas_context_matches_null_context(countries: Resolver) -> No
     )
     assert result.source[0].entity_id == "country/FRA"
     assert result.source[1].status is ResolutionStatus.ERROR
+
+
+@pytest.mark.parametrize("missing", [None, float("nan"), pd.NaT, pd.NA])
+def test_a_missing_value_in_an_array_gives_no_hint(countries, missing):
+    rows = countries.bulk(
+        values=["France", missing],
+        context={"country": np.array([missing, missing], dtype=object)},
+    ).source
+    assert rows[0].entity_id == "country/FRA"
+    assert rows[1].reasons == countries.resolve(missing).reasons

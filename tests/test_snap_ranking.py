@@ -1,5 +1,9 @@
 """Snap acceptance and the ranked search path it shares with diagnostics."""
 
+from decimal import Decimal
+
+import pytest
+
 from resolvekit import Resolver
 from resolvekit.capabilities import PreferTypes
 
@@ -24,6 +28,21 @@ def test_default_snap_rejects_one_shared_word():
             )
             == "country/COD"
         )
+
+
+def test_snap_skips_missing_values_and_reads_numbers():
+    with Resolver.auto(warm=False) as resolver:
+        candidates = [None, Decimal("sNaN"), 404, "France"]
+        for query, found in (
+            ("France", "France"),
+            ("Kenya", 404),
+            (404, 404),
+            (None, None),
+        ):
+            assert resolver.snap(query=query, candidates=candidates) == found
+        unknown = {"entity_types": ["geo.countri"]}
+        with pytest.warns(UserWarning, match=r"geo\.countri"):
+            resolver.snap(query=404, candidates=["Kenya"], context=unknown)
 
 
 def test_default_snap_keeps_partial_names_that_lead_the_search():
