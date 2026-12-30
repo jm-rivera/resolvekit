@@ -196,7 +196,6 @@ class ResolveFlow:
         text: str,
         *,
         context: ResolutionContext | None = None,
-        timeout: float | None = None,
         normalized_domain: frozenset[str] | None = None,
         deadline: float | None = None,
     ) -> ResolutionResult:
@@ -211,11 +210,9 @@ class ResolveFlow:
             value,
             normalized_domain=normalized_domain,
             context=context,
-            # A deadline or an infinite budget overrides the default timeout.
-            timeout=None
-            if deadline is not None or timeout == math.inf
-            else self.budget(timeout),
-            deadline=deadline,
+            # A deadline overrides the default timeout. An infinite one means no limit.
+            timeout=self.budget(None) if deadline is None else None,
+            deadline=None if deadline == math.inf else deadline,
             use_capabilities=False,
         )
 

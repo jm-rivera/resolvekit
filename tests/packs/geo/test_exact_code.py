@@ -55,7 +55,7 @@ class TestSharedCodes:
 
     @pytest.mark.parametrize("candidates", [["Brazil", "Norway"], ["Norway"]])
     def test_snap_picks_only_a_sole_owner(self, countries, candidates):
-        expected = "country/NOR" if len(candidates) == 1 else None
+        expected = "Norway" if len(candidates) == 1 else None
         assert countries.snap(query="76", candidates=candidates) == expected
 
     def test_hints_name_the_system_that_settles_it(self, countries):

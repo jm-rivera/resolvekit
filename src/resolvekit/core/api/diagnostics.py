@@ -85,16 +85,17 @@ class _DiagnosticsNamespace:
                 ``resolver.resolve()``).
 
         Returns:
-            InspectionReport with match details.  Always returns a report
-            — invalid or empty input yields an empty-match report rather
-            than raising.
+            InspectionReport with match details.  An invalid or empty *text*
+            gives a report without matches.
 
         Raises:
+            UnknownDomainError: If *domain* names a domain that is not loaded.
             ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
             from resolvekit.core.api.search.inspect import _run_inspection
 
+            self._resolver._resolve_flow.check_options(domain, None)
             return _run_inspection(resolver=self._resolver, text=text, domain=domain)
 
     def search(
@@ -125,9 +126,11 @@ class _DiagnosticsNamespace:
             empty or non-string input.
 
         Raises:
+            UnknownDomainError: If *domain* names a domain that is not loaded.
             ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
+            self._resolver._resolve_flow.check_options(domain, None)
             # A dict is outside this signature and is not checked.
             if (
                 isinstance(context, ResolutionContext)

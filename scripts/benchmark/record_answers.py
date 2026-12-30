@@ -12,7 +12,7 @@ Answers, by file:
 * ``resolve``: ``[status, entity_id, match_tier, is_spelling_correction,
   score, reason_codes, top_3_candidate_ids]``
 * ``suggest``: ``[[entity_id, match_class, fuzzy_score], ...]`` (top 5)
-* ``snap``: the accepted candidate, or ``null``
+* ``snap``: the entity ID of the accepted candidate, or ``null``
 * ``parse``: ``[[[start, end, entity_id, status, score, corrected], ...],
   [[start, end, drop_reason], ...]]``
 * ``bulk``: the ``resolve`` answer of one value, or its output if ``options`` has
@@ -63,7 +63,7 @@ import numpy as np
 from rapidfuzz.distance import OSA
 
 import resolvekit
-from resolvekit import ResolutionResult, Resolver, ResolverSpec
+from resolvekit import EntityRecord, ResolutionResult, Resolver, ResolverSpec
 from resolvekit.errors import ResolverError
 from resolvekit.specs import Column, Modules, RecordSource
 
@@ -160,9 +160,13 @@ def _suggest(resolver: Resolver, row: Row) -> list[Any]:
 
 
 def _snap(resolver: Resolver, row: Row) -> Any:
-    return resolver.snap(
-        query=row["q"], candidates=row["candidates"], **row.get("options", {})
+    entity = resolver.snap(
+        query=row["q"],
+        candidates=row["candidates"],
+        to=EntityRecord,
+        **row.get("options", {}),
     )
+    return entity and entity.entity_id
 
 
 def _parse(resolver: Resolver, row: Row) -> list[Any]:

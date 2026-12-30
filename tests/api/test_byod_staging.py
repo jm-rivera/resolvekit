@@ -57,10 +57,7 @@ def test_byod_errors_before_caching_unreadable_nested_attributes(
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-@pytest.mark.parametrize("subclass", [False, True])
-def test_augment_cache_bypasses_opaque_lookups(
-    tmp_path, monkeypatch, reverse, subclass
-):
+def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
 
     class RemappedStore:
@@ -76,8 +73,9 @@ def test_augment_cache_bypasses_opaque_lookups(
     class LocalResolver(Resolver):
         pass
 
-    # The same bytes link another way once the runner gives another store.
-    parents = [(Resolver, False), (LocalResolver if subclass else Resolver, True)]
+    # The same bytes link another way once the runner gives another store, and a
+    # subclass can open them its own way.
+    parents = [(Resolver, False), (Resolver, True), (LocalResolver, False)]
     if reverse:
         parents.reverse()
     with Resolver.from_records(
@@ -103,8 +101,9 @@ def test_augment_cache_bypasses_opaque_lookups(
                     expected = "custom/1" if remapped else "custom/0"
                     assert child.resolve_id("Affiliate") == expected
                     directory = child._selection.overlays[-1].load_path
-                    assert directory.is_relative_to(tmp_path) is not remapped
-            if remapped:
+                    shared = cls is Resolver and not remapped
+                    assert directory.is_relative_to(tmp_path) is shared
+            if not shared:
                 assert not directory.exists()
 
 

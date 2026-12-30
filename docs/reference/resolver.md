@@ -367,24 +367,27 @@ r.bulk(
 
 ### `snap(*, query, candidates, max_distance=0.5, to=None, domain=None, context=None, timeout=None)`
 
-Returns the closest match among `candidates`, or `None` when nothing clears the threshold. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed, or `None` if it would find the query ambiguous.
+Returns the closest match among `candidates`, as written there, or `None` when nothing clears the threshold. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed, or `None` if it would find the query ambiguous.
 
 **Parameters**
 
 - **`query`** (`str`) — The string to match. Required.
 - **`candidates`** (`list[str]`) — Entity IDs or free-text labels to match against. Required.
 - **`max_distance`** (`float`, default: `0.5`) — Score floor. Results below this return `None`. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Pass a larger value to accept a looser match, such as one shared word.
-- **`to`** — Optional pivot (same semantics as `resolve()`).
+- **`to`** — Optional output of the matched entity (same semantics as `resolve()`). Omit it for the candidate. For the entity ID, pass `EntityRecord` and read `entity_id`.
 - **`domain`**, **`context`** — Optional filters.
 - **`timeout`** (`float | None`, default: `None`) — Time budget in seconds for the whole call, including the candidate labels and the context. Must be positive if set. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. The search itself then has no limit.
 
-**Returns** — The matching candidate (entity ID or pivoted form), or `None`.
+**Returns** — The matching candidate as written in `candidates`, or its output for `to`, or `None`. If several candidates name the matched entity, the first of them is returned.
 
 **Raises** — `OutputMissingError` when the matched entity has no value for `to`, `ResolutionTimeoutError` when `timeout` runs out, and `ResolutionError` when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
 **Example**
 
 ```python
+# "Germany"
+r.snap(query="Allemagne", candidates=["Germany", "France", "Austria"])
+
 # "country/DEU"
 r.snap(
     query="Allemagne",
@@ -428,7 +431,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`prefix`** (`str`) — Partial query string. Truncated to the resolver's max query length before normalization. Required.
 - **`top_k`** (`int`, default: `10`) — Maximum suggestions to return. Clamped to `[1, 100]`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
-- **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
+- **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity types to return, with their subtypes (`"geo.country"`, `["geo.country", "geo.region"]`, `"geo"`). A type that no loaded module has matches nothing and raises a `ResolvekitWarning`.
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), an attribute, or a list of them as a fallback chain. `None` renders `display` from the `canonical_name`. When an entity lacks the output, `display` is `None`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5` in the `geo` domain (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`.
@@ -438,8 +441,9 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 
 **Raises**
 
-- **`ValueError`** — When `domain` contains a dotted name, or nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`).
-- **`TypeError`** — When `context=` holds a filter. Narrow the suggestions with `domain` or `entity_type`.
+- **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
+- **`ValueError`** — When `fuzzy` is not one of its values, `domain` contains a dotted name, nothing loaded has an output named in `to=` (an `UnknownOutputError`, which subclasses `ValueError`), or `entity_type` is an empty list, a blank type or a renamed type.
+- **`TypeError`** — When `context=` holds a filter, or `entity_type` is not a string or a collection of strings. Narrow the suggestions with `domain` or `entity_type`.
 - **`UnknownContextKeyError`** — When no capability reads a hint in `context`.
 - **`ResolverClosedError`** — When the resolver has been closed.
 
@@ -485,7 +489,7 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) a code in the system that `from_system=` names, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one. With `from_system=`, the entity is the one that [`resolve()`](api.md#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
+Resolution order: (1) a code in the system that `from_system=` names, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. If the text is ambiguous and is the ID of one candidate, current or retired, that candidate is the answer. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one. With `from_system=`, the entity is the one that [`resolve()`](api.md#resolve) finds for the same code. [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) breaks no ties here.
 
 **Returns** — `EntityRecord | None`. `None` and blank text match nothing.
 
@@ -623,7 +627,7 @@ Walk the containment graph and return entities geographically contained in `cont
 **Parameters**
 
 - **`container`** (`str | EntityRecord | Group`) — The region or group to walk. A string is matched by exact entity ID, then by exact name or alias, with no fuzzy matching. A group, published or from your own data, contains its members, the entities with a `contained_in` link to it, and the places inside both. Give its ID, its name or a [`Group`](api.md#group). The name of a region follows [the rule below](#what-the-name-of-a-region-means). An area that a `contained_in` link puts a group in does not contain the group's members. Add a link for each country instead.
-- **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to this entity type only. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
+- **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to these entity types only. Each is a full type, so `"geo"` matches nothing. A type that no loaded module has raises a `ResolvekitWarning`. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
 - **`as_of`** (`date | numpy.datetime64 | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. The members of a group are those on this date, so `within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. A `Group` keeps its own date when `as_of` is `None`.
@@ -638,6 +642,8 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`AmbiguousGroupError`** — `container` is a name that several groups have, and no region with that name has any of their members.
 - **`GroupCoverageError`** — `container` is a group whose published list does not go back to `as_of`.
 - **`UnknownOutputError`** — `to=` names an unknown output, or one that is a list.
+- **`ValueError`** — `entity_type` is an empty list, a blank type or a renamed type.
+- **`TypeError`** — `entity_type` is not a string or a collection of strings.
 - **`ResolverClosedError`** — When the resolver has been closed.
 
 A group whose source does not allow every use gives a [`GroupTermsWarning`](api.md#grouptermswarning).
@@ -757,9 +763,9 @@ r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, curr
 
 Debugging namespace. Not for production resolution.
 
-**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the score threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly.
+**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the score threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly. A domain that is not loaded raises `UnknownDomainError`.
 
-**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by score. Across packs, it is ordered by match tier, then score.
+**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by score. Across packs, it is ordered by match tier, then score. A domain that is not loaded raises `UnknownDomainError`.
 
 **`diagnostics.unresolved_relations(entity_or_id, *, relation=None)`** — Returns relation edges whose `target_id` does not resolve in the loaded packs. See [`diagnostics.unresolved_relations`](#diagnostics-unresolved-relations) for the full contract.
 

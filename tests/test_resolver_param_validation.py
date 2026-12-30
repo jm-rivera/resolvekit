@@ -107,9 +107,26 @@ class TestParseValidation:
         yield r
         r.close()
 
-    def test_parse_unknown_domain_raises(self, resolver: Any) -> None:
-        with pytest.raises(UnknownDomainError):
-            resolver.parse("United States", domain="xyz")
+    @pytest.mark.parametrize("text", ["United States", ""])
+    def test_unknown_domain_raises(self, resolver: Any, text: str) -> None:
+        view = resolver.to("iso3")
+        candidates = ["United States"] if text else []
+        for call in (
+            resolver.parse,
+            resolver.suggest,
+            resolver.diagnostics.search,
+            resolver.diagnostics.inspect,
+            lambda _, domain: view.snap(
+                query="US", candidates=candidates, domain=domain
+            ),
+        ):
+            with pytest.raises(UnknownDomainError):
+                call(text, domain="xyz")
+
+    @pytest.mark.parametrize("prefix", ["Uni", ""])
+    def test_suggest_unknown_fuzzy_raises(self, resolver: Any, prefix: str) -> None:
+        with pytest.raises(ValueError, match=r"fuzzy='alway'.*'always'"):
+            resolver.suggest(prefix, fuzzy="alway")
 
     def test_parse_bad_min_score_raises_eagerly(self, resolver: Any) -> None:
         # Eager: raises even when no span would resolve.

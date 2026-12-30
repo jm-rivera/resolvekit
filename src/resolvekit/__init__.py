@@ -48,7 +48,6 @@ from resolvekit._convenience import (
     parse,
     parse_bulk,
     resolve_id,
-    snap,
     suggest,
     to,
     warm,
@@ -108,8 +107,10 @@ if TYPE_CHECKING:
     from resolvekit.core.util.sentinel import SentinelBlocklist as SentinelBlocklist
 
     resolve = default().resolve
+    snap = default().snap
 else:
     from resolvekit._convenience import resolve as resolve
+    from resolvekit._convenience import snap as snap
 
     # Importing these loads pydantic and most of the package. The first call does
     # that anyway, so a program pays for it only when it resolves something.

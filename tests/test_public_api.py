@@ -431,6 +431,7 @@ _ANNOTATION_NAMES = {
     "Resolver": resolvekit.Resolver,
     "_LookupText": _LookupText,
     "TypePreference": TypePreference,
+    "_OutputValue": resolver_module._OutputValue,
     "_ResolveTarget": resolver_module._ResolveTarget,
     "_ResolveValue": resolver_module._ResolveValue,
     "date": date,

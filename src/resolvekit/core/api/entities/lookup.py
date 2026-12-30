@@ -6,7 +6,8 @@ Supports three lookup modes (in precedence order):
    with ``from_system=``)
 2. Entity-ID direct lookup (when *text_or_id* contains a ``/``,
    e.g. ``"country/USA"``)
-3. Free-text resolution (full pipeline) with entity fetch
+3. Free-text resolution (full pipeline) with entity fetch. If the text is
+   ambiguous and is the ID of one candidate, that candidate is the answer.
 
 Both the code-lookup path and the free-text path raise
 :class:`AmbiguousResolutionError` on multiple matches — keeping the policy
@@ -75,6 +76,14 @@ def _entity_dispatch(
         include_entity=True,
     )
     if result.is_ambiguous:
+        if from_system is None:
+            # The retired ID "OSCE" is also the name of an agency in Peru.
+            candidates = {candidate.entity_id for candidate in result.candidates}
+            owners, _ = entity_owners(
+                value, runner=resolver._runner, domains=pack_filter
+            )
+            if len(owners) == 1 and owners[0].record.entity_id in candidates:
+                return owners[0].record
         select_ambiguous_candidate(result, "raise")
     if result.status is ResolutionStatus.ERROR:
         raise _resolution_error(value, result)

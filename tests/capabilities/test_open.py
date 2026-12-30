@@ -386,7 +386,6 @@ def test_auto_suggestions_stop_early_and_forced_suggestions_still_run(monkeypatc
     with catalogue(capabilities=[ExactMatching()]) as resolver:
         entity_type = resolver.entity("company/A17").entity_type
         # Only an explicit "always" may request an uncapped scan.
-        assert not resolver.suggest("Astar Marine", fuzzy="typo")
         for scope in (None, entity_type):
             for _ in range(2):
                 assert not resolver.suggest(

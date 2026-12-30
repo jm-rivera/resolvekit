@@ -211,8 +211,6 @@ class OutputView:
             The value of the bound output for the best-matching candidate, or
             ``None`` if no candidate is accepted.
         """
-        if not candidates:
-            return None
         with Operation(self._resolver):
             return self._resolver._snap_with_spec(
                 query=query,

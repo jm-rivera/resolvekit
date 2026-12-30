@@ -49,26 +49,6 @@ def _entity_for_hit(
     return resolver._runner.get_entity(entity_id)
 
 
-def _apply_to(
-    resolver: Resolver,
-    entity_id: str,
-    to: Any,
-    *,
-    pack_id: str | None = None,
-) -> Any:
-    """Fetch entity and apply an explicit ``to=`` pivot.
-
-    Returns ``None`` when the entity is missing. Otherwise follows the rules of
-    :func:`apply_target` for a single value, as ``resolve(to=)`` does.
-    """
-    if to is None:
-        return entity_id
-    entity = _entity_for_hit(resolver, entity_id, pack_id)
-    if entity is None:
-        return None
-    return apply_target(entity, to)
-
-
 def _candidate_identity(
     resolver: Resolver,
     candidate: str,
@@ -259,15 +239,16 @@ def _snap_dispatch(
         max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match must also pass
             :func:`_is_plausible`.
-        to: Output to read from the match. ``None`` returns its entity ID.
+        to: Output to read from the match. ``None`` returns the candidate.
         domain: Optional domain filter.
         context: Optional resolution context.
         output_spec: Compiled output of a view. It replaces *to*.
         deadline: Monotonic time by which the match must be found.
 
     Returns:
-        The entity ID or output of the closest matching candidate, or ``None``
-        when below threshold or entity is missing.
+        The closest matching candidate as the caller wrote it, or its output.
+        ``None`` when no candidate is accepted, or when its entity is missing and
+        an output was asked for.
 
     Raises:
         ResolutionError: If the lookup of a candidate label fails or times out, or
@@ -277,18 +258,16 @@ def _snap_dispatch(
     # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
     # Unresolvable labels are silently dropped; an empty result returns None early.
     domains = _normalize_domain(domain)
-    candidate_set = frozenset(
-        eid
-        for c in dict.fromkeys(candidates)
-        if (
-            eid := _candidate_identity(
-                resolver, c, domains=domains, context=context, deadline=deadline
-            )
+    written: dict[tuple[str | None, str], str] = {}
+    for candidate in dict.fromkeys(candidates):
+        identity = _candidate_identity(
+            resolver, candidate, domains=domains, context=context, deadline=deadline
         )
-        is not None
-    )
-    if not candidate_set:
+        if identity is not None:
+            written.setdefault(identity, candidate)
+    if not written:
         return None
+    candidate_set = frozenset(written)
 
     min_score = 1.0 - max_distance
 
@@ -340,9 +319,9 @@ def _snap_dispatch(
         best = hit
         break
 
-    if best is None and failed:
-        raise _resolution_error(query, failed[0])
     if best is None:
+        if failed:
+            raise _resolution_error(query, failed[0])
         return None
     entity_id, pack_id = best.entity_id, best.pack_id
     if _names_several(resolver, query, best, ranked):
@@ -363,9 +342,18 @@ def _snap_dispatch(
         if decision.entity_id is not None:
             entity_id, pack_id = decision.entity_id, decision.pack_id
 
-    if output_spec is None:
-        return _apply_to(resolver, entity_id, to, pack_id=pack_id)
+    if output_spec is None and to is None:
+        # An ID stands for the entity in every pack, and a label for one pack.
+        return next(
+            candidate
+            for (pack, candidate_id), candidate in written.items()
+            if candidate_id == entity_id and pack in (None, pack_id)
+        )
     entity = _entity_for_hit(resolver, entity_id, pack_id)
     if entity is None:
         return None
-    return apply_output(entity, output_spec)
+    return (
+        apply_target(entity, to)
+        if output_spec is None
+        else apply_output(entity, output_spec)
+    )
