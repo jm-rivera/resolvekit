@@ -16,12 +16,13 @@ A name below, its arguments and its documented behaviour can be removed or chang
 | `resolvekit.catalogues` | Extra catalogues, such as [development finance](../how-to/work-offline-and-manage-data-packs.md) |
 | `resolvekit.pandas`, `resolvekit.polars` | The dataframe accessors |
 
-The stable names are those in `__all__` of each module, and `SentinelBlocklist`, `default()`, `reset()`, `clear_cache()` and `download_all()` in `resolvekit`.
+The stable names are those in `__all__` of each module, and `SentinelBlocklist`, `default()`, `reset()`, `clear_cache()`, `download_all()` and `__version__` in `resolvekit`. The accessors are `resolvekit` on a pandas Series, with `resolve()` and `bulk()`, and on a Polars expression, with `resolve()`.
 
 These can change in any release:
 
 - Scores. Compare them only within one result.
 - The wording of messages, `repr()` and `explain()` text. To react to an error, use its class or its `code`.
+- Pickles. Read one with the version that wrote it. To store a result, use `to_dict()` or `to_json()`.
 - The answer to a name, when the data or the matching improves. To keep answers fixed, [deploy a verified bundle](../how-to/deploy-a-resolver.md) with a pinned version of ResolveKit.
 
 An entity ID that is retired keeps working in `entity()`, which returns the record that replaced it.
