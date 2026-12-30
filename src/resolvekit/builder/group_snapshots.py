@@ -15,20 +15,20 @@ file with a comment is an error.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date
+from fnmatch import fnmatchcase
 from itertools import combinations
 from pathlib import Path
 from typing import Any, Self
 
 import yaml
 from pydantic import (
-    BaseModel,
-    ConfigDict,
     Field,
     ValidationError,
     model_validator,
@@ -44,14 +44,20 @@ from resolvekit._core.groups import (
 from resolvekit._core.groups.catalogue import FIELD_SEPARATOR
 from resolvekit._core.groups.lookup import positions_by_name
 from resolvekit._core.util.normalization import TextNormalizer
-from resolvekit.builder.yaml_keys import UniqueKeyLoader
+from resolvekit.builder.groups import load_groups
+from resolvekit.builder.source_files import (
+    SourceFileError,
+    SourceModel,
+    read_yaml,
+    validation_problems,
+)
 
 SNAPSHOTS_DIR = Path(__file__).parent / "data" / "groups"
 PUBLISHERS_FILE = "publishers.yaml"
-MATCHABLE_GROUPS_PATH = Path(__file__).parent / "data" / "groups.yaml"
 DATA_ROOT = Path(__file__).parents[1] / "_data"
 CATALOGUE_PATH = DATA_ROOT / "groups" / "groups.json"
 PAGE_PATH = Path(__file__).parents[3] / "docs" / "reference" / "country-groups.md"
+NOTICE_PATH = Path(__file__).parents[1] / "NOTICE.md"
 
 # The reference page names every group of a list up to this many, and else the first
 # few of them.
@@ -93,30 +99,14 @@ PACK_MODULES = (
 _ONE_FIELD = rf"^[^{FIELD_SEPARATOR}]+$"
 
 
-class GroupSnapshotError(ValueError):
-    """The snapshots break one or more rules.
-
-    Attributes:
-        problems: One line per broken rule.
-    """
-
-    def __init__(self, problems: Sequence[str]) -> None:
-        self.problems = tuple(problems)
-        super().__init__("\n".join(self.problems))
-
-
-class _Snapshot(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
-
-
-class PublisherSnapshot(_Snapshot):
+class PublisherSnapshot(SourceModel):
     """A publisher, and the other names a user may type for it."""
 
     name: str = Field(min_length=1)
     aliases: tuple[str, ...] = ()
 
 
-class MemberSnapshot(_Snapshot):
+class MemberSnapshot(SourceModel):
     """One member of a group for one period, ``[valid_from, valid_until)``.
 
     A member is a country by ``iso3``, any other record in the packs by ``entity``,
@@ -162,7 +152,7 @@ class MemberSnapshot(_Snapshot):
         ) < (self.valid_until or date.max)
 
 
-class GroupSnapshot(_Snapshot):
+class GroupSnapshot(SourceModel):
     """One group of a list.
 
     ``shared_names`` find the group too, but other lists use them for other countries,
@@ -181,7 +171,7 @@ class GroupSnapshot(_Snapshot):
     members: tuple[MemberSnapshot, ...]
 
 
-class ListSnapshot(_Snapshot):
+class ListSnapshot(SourceModel):
     """One published list: where it comes from, what it covers, and its groups.
 
     ``code_system`` is the name in the packs of the system that ``code`` of a member
@@ -285,29 +275,6 @@ _Dumper.add_representer(
 )
 
 
-class _Loader(UniqueKeyLoader):
-    """Also leaves dates as text, for the models to check."""
-
-
-_Loader.add_constructor(
-    "tag:yaml.org,2002:timestamp", lambda loader, node: loader.construct_scalar(node)
-)
-
-
-def _read_yaml(path: Path) -> Any:
-    """Read a file with a safe loader.
-
-    Raises:
-        GroupSnapshotError: If the file is not YAML. It names the line.
-    """
-    try:
-        return yaml.load(path.read_bytes(), Loader=_Loader)
-    except yaml.MarkedYAMLError as error:
-        mark = error.problem_mark or error.context_mark
-        line = f"line {mark.line + 1}" if mark else "the file"
-        raise GroupSnapshotError([f"{path.name}: {line}: {error.problem}"]) from error
-
-
 def _first_comment(text: str) -> int | None:
     """Return the number of the first line with a comment.
 
@@ -322,17 +289,6 @@ def _first_comment(text: str) -> int | None:
             return text.count("\n", 0, between) + 1
         end = max(end, token.end_mark.index)
     return None
-
-
-def _validation_problems(file: str, data: Any, error: ValidationError) -> Iterator[str]:
-    """Write each error on one line, as file, place in the file, and problem."""
-    places = [one["loc"] for one in error.errors()]
-    for one, place in zip(error.errors(), places, strict=True):
-        # A sequence with a bad item also counts as too short.
-        if any(len(p) > len(place) and p[: len(place)] == place for p in places):
-            continue
-        problem = one["msg"].removeprefix("Value error, ")
-        yield f"{file}: {_place(data, place) or 'as a whole'}: {problem}"
 
 
 def _place(data: Any, place: tuple[int | str, ...]) -> str:
@@ -369,15 +325,22 @@ def load_publishers(directory: Path = SNAPSHOTS_DIR) -> tuple[PublisherSnapshot,
     """Read ``publishers.yaml``."""
     publishers = []
     problems: list[str] = []
-    for entry in _read_yaml(directory / PUBLISHERS_FILE):
+    entries = read_yaml(directory / PUBLISHERS_FILE)
+    if not isinstance(entries, list) or not entries:
+        raise SourceFileError(
+            [
+                f"{PUBLISHERS_FILE}: holds no list of publishers. Write one, as - name: ..."
+            ]
+        )
+    for entry in entries:
         try:
             publishers.append(PublisherSnapshot.model_validate(entry))
         except ValidationError as error:
             name = entry.get("name") if isinstance(entry, dict) else entry
             where = f"{PUBLISHERS_FILE}: {name}"
-            problems.extend(_validation_problems(where, entry, error))
+            problems.extend(validation_problems(where, entry, error, name_place=_place))
     if problems:
-        raise GroupSnapshotError(problems)
+        raise SourceFileError(problems)
     return tuple(publishers)
 
 
@@ -385,21 +348,21 @@ def load_list(path: Path) -> ListSnapshot:
     """Read one list, which must be in the file named after its ID.
 
     Raises:
-        GroupSnapshotError: If the file breaks a rule. It holds a line per problem.
+        SourceFileError: If the file breaks a rule. It holds a line per problem.
     """
-    data = _read_yaml(path)
+    data = read_yaml(path)
     if line := _first_comment(path.read_text(encoding="utf-8")):
-        raise GroupSnapshotError(
+        raise SourceFileError(
             [f"{path.name}: line {line}: a comment would be lost, so put it in note"]
         )
     try:
         snapshot = ListSnapshot.model_validate(data)
     except ValidationError as error:
-        raise GroupSnapshotError(
-            [*_validation_problems(path.name, data, error)]
+        raise SourceFileError(
+            [*validation_problems(path.name, data, error, name_place=_place)]
         ) from error
     if path.stem != snapshot.id:
-        raise GroupSnapshotError([f"{path.name}: holds the list {snapshot.id!r}"])
+        raise SourceFileError([f"{path.name}: holds the list {snapshot.id!r}"])
     return snapshot
 
 
@@ -407,7 +370,7 @@ def load_lists(directory: Path = SNAPSHOTS_DIR) -> tuple[ListSnapshot, ...]:
     """Read every list, in the order of their IDs.
 
     Raises:
-        GroupSnapshotError: If files break a rule. It holds the problems of them all.
+        SourceFileError: If files break a rule. It holds the problems of them all.
     """
     paths = [path for path in directory.glob("*.yaml") if path.name != PUBLISHERS_FILE]
     lists = []
@@ -415,10 +378,10 @@ def load_lists(directory: Path = SNAPSHOTS_DIR) -> tuple[ListSnapshot, ...]:
     for path in sorted(paths, key=lambda path: path.stem):
         try:
             lists.append(load_list(path))
-        except GroupSnapshotError as error:
+        except SourceFileError as error:
             problems.extend(error.problems)
     if problems:
-        raise GroupSnapshotError(problems)
+        raise SourceFileError(problems)
     return tuple(lists)
 
 
@@ -481,14 +444,9 @@ def read_pack_index(data_root: Path = DATA_ROOT) -> PackIndex:
     return PackIndex(entity_ids=frozenset(entity_ids), iso3=iso3)
 
 
-def read_matchable_names(
-    path: Path = MATCHABLE_GROUPS_PATH,
-) -> dict[str, tuple[str, ...]]:
+def read_matchable_names() -> dict[str, tuple[str, ...]]:
     """Return the names under which ``resolve()`` finds each group, by group ID."""
-    return {
-        group["id"]: (group["canonical_name"], *map(str, group.get("aliases", ())))
-        for group in _read_yaml(path)["groups"]
-    }
+    return {group.id: (group.canonical_name, *group.aliases) for group in load_groups()}
 
 
 # Rules
@@ -629,6 +587,24 @@ def _name_problems(
 # Compiler
 
 
+def _notice_problems(lists: Sequence[ListSnapshot], notice: str) -> Iterator[str]:
+    """Find the lists that ``NOTICE.md`` does not name under the terms of their source.
+
+    It names a list by its ID in backticks. ``IMF.*`` stands for every ID that starts so.
+    """
+    terms: defaultdict[str, list[str]] = defaultdict(list)
+    for section in re.split(r"^#+ ", notice, flags=re.MULTILINE):
+        reuse = section.partition(":")[0].casefold()
+        terms[reuse].extend(re.findall(r"`([^`\n]+)`", section))
+    for snapshot in lists:
+        if not any(fnmatchcase(snapshot.id, one) for one in terms[snapshot.reuse]):
+            yield (
+                f"{snapshot.id}.yaml: {NOTICE_PATH.name} does not name the list. Add "
+                f"`{snapshot.id}`, in backticks, to a section whose heading starts with "
+                f"'{snapshot.reuse.capitalize()}:'"
+            )
+
+
 def _group_names(
     lists: Sequence[ListSnapshot], matchable: Mapping[str, tuple[str, ...]]
 ) -> dict[str, tuple[str, ...]]:
@@ -692,7 +668,7 @@ def compile_lists(
             They also find the group in the catalogue.
 
     Raises:
-        GroupSnapshotError: If a rule is broken. It holds every problem found.
+        SourceFileError: If a rule is broken. It holds every problem found.
     """
     names = _group_names(lists, matchable_names)
     problems = [
@@ -705,7 +681,7 @@ def compile_lists(
         if snapshot.partition:
             problems.extend(_partition_problems(snapshot))
     if problems:
-        raise GroupSnapshotError(problems)
+        raise SourceFileError(problems)
 
     positions: dict[str, int] = {}
 
@@ -769,13 +745,25 @@ def compile_lists(
 
 
 def compile_catalogue(directory: Path = SNAPSHOTS_DIR) -> bytes:
-    """Compile the snapshots in *directory* against the bundled packs."""
-    return compile_lists(
-        load_publishers(directory),
-        load_lists(directory),
-        packs=read_pack_index(),
-        matchable_names=read_matchable_names(),
-    )
+    """Compile the snapshots in *directory* against the bundled packs.
+
+    Raises:
+        SourceFileError: If a rule is broken, or ``NOTICE.md`` leaves out a list.
+    """
+    lists = load_lists(directory)
+    problems = [*_notice_problems(lists, NOTICE_PATH.read_text(encoding="utf-8"))]
+    try:
+        catalogue = compile_lists(
+            load_publishers(directory),
+            lists,
+            packs=read_pack_index(),
+            matchable_names=read_matchable_names(),
+        )
+    except SourceFileError as error:
+        raise SourceFileError([*error.problems, *problems]) from None
+    if problems:
+        raise SourceFileError(problems)
+    return catalogue
 
 
 # Reference page
@@ -886,7 +874,7 @@ def catalogue_is_current(
     """Whether the shipped file and the page equal what the snapshots give.
 
     Raises:
-        GroupSnapshotError: If the snapshots break a rule.
+        SourceFileError: If the snapshots break a rule.
     """
     written = {path: compile_catalogue(directory), page: compile_page(directory)}
     return all(

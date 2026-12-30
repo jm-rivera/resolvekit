@@ -12,9 +12,9 @@ from pathlib import Path
 from resolvekit.builder.group_snapshots import (
     DATA_ROOT,
     PACK_MODULES,
-    GroupSnapshotError,
     MemberSnapshot,
 )
+from resolvekit.builder.source_files import SourceFileError
 
 _NO_EXCEPTIONS: Mapping[str, str | None] = {}
 
@@ -51,7 +51,7 @@ class Packs:
                 or None for a line that no pack has.
 
         Raises:
-            GroupSnapshotError: If the code is in neither the packs nor the exceptions.
+            SourceFileError: If the code is in neither the packs nor the exceptions.
         """
         if code in exceptions:
             entity_id = exceptions[code]
@@ -62,7 +62,7 @@ class Packs:
         else:
             entity_id = self.codes[system].get(code)
             if entity_id is None:
-                raise GroupSnapshotError(
+                raise SourceFileError(
                     [f"no pack has {label!r} under the {system} code {code!r}"]
                 )
             iso3 = self.iso3.get(entity_id)

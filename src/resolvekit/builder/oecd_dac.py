@@ -20,12 +20,8 @@ from typing import Any, Literal
 
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.source_files import read_yaml
 from resolvekit.builder.sqlite.context import connect_sqlite
-
-try:
-    import yaml as _yaml
-except ImportError:  # pragma: no cover - optional dep
-    _yaml = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -37,20 +33,6 @@ CHANNEL_ENTITY_TYPE = "org.channel"
 INSTITUTION_ENTITY_TYPE = "org.institution"
 
 _normalizer = TextNormalizer()
-
-
-def _load_yaml(path: Path) -> dict[str, Any]:
-    if _yaml is None:
-        raise ImportError(
-            "oecd_dac enricher requires pyyaml. "
-            "Install with: pip install 'resolvekit[data]'"
-        )
-    if not path.exists():
-        raise FileNotFoundError(f"OECD DAC YAML not found: {path}")
-    with path.open(encoding="utf-8") as fh:
-        # The C loader reads oecd_dac.yaml about eight times faster.
-        loader = getattr(_yaml, "CSafeLoader", _yaml.SafeLoader)
-        return _yaml.load(fh, Loader=loader) or {}
 
 
 def _entity_id_exists(conn: sqlite3.Connection, entity_id: str) -> bool:
@@ -650,7 +632,7 @@ def _upsert_agencies(
 
 def load_workbook_channels() -> list[dict[str, Any]]:
     """Return the channel rows extracted from the DAC and CRS code workbook."""
-    return _load_yaml(_OECD_CHANNELS_YAML).get("channels") or []
+    return read_yaml(_OECD_CHANNELS_YAML).get("channels") or []
 
 
 def build_oecd_contributions(
@@ -665,8 +647,8 @@ def build_oecd_contributions(
     if geo_db is None and org_db is None:
         return {"geo": GraphContribution(), "org": GraphContribution()}
 
-    dac_data = _load_yaml(_OECD_DAC_YAML)
-    crosswalk = _load_yaml(_OECD_CROSSWALK_YAML)
+    dac_data = read_yaml(_OECD_DAC_YAML)
+    crosswalk = read_yaml(_OECD_CROSSWALK_YAML)
 
     # `or []`/`or {}` guards against an explicit `null` value in the YAML
     # (e.g. `providers:` with no list under it), which `.get(key, [])` doesn't.

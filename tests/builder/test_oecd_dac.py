@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -685,21 +686,17 @@ def test_missing_yaml_raises_file_not_found(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_missing_yaml_raises_import_error_when_no_pyyaml(tmp_path: Path) -> None:
-    import resolvekit.builder.oecd_dac as mod
-
+def test_missing_yaml_raises_import_error_when_no_pyyaml(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     yaml_path = _minimal_oecd_yaml(tmp_path)
     cw_path = _minimal_crosswalk_yaml(tmp_path)
     geo_db = _build_geo_db(tmp_path)
     org_db = _build_org_db(tmp_path)
 
-    orig_yaml = mod._yaml
-    mod._yaml = None  # type: ignore[assignment]
-    try:
-        with pytest.raises(ImportError, match="pip install"):
-            _run_enricher(geo_db, org_db, yaml_path, cw_path)
-    finally:
-        mod._yaml = orig_yaml
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    with pytest.raises(ImportError, match="pip install"):
+        _run_enricher(geo_db, org_db, yaml_path, cw_path)
 
 
 @pytest.mark.unit

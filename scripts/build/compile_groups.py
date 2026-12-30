@@ -24,13 +24,13 @@ from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,
     SNAPSHOTS_DIR,
-    GroupSnapshotError,
     catalogue_is_current,
     compile_catalogue,
     compile_page,
     unformatted_lists,
     write_list,
 )
+from resolvekit.builder.source_files import SourceFileError
 
 _COMMAND = "uv run python -m scripts.build.compile_groups"
 
@@ -60,7 +60,7 @@ def main(
             catalogue: compile_catalogue(directory),
             page: compile_page(directory),
         }
-    except GroupSnapshotError as error:
+    except SourceFileError as error:
         print(error, file=sys.stderr)
         return 1
     for snapshot in unformatted:

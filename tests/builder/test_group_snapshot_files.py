@@ -10,13 +10,13 @@ import pytest
 from pydantic import ValidationError
 
 import resolvekit as rk
+from resolvekit.builder import group_snapshots
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,
     PUBLISHERS_FILE,
     SNAPSHOTS_DIR,
     GroupSnapshot,
-    GroupSnapshotError,
     ListSnapshot,
     MemberSnapshot,
     PackIndex,
@@ -29,6 +29,7 @@ from resolvekit.builder.group_snapshots import (
     overdue_lists,
     write_list,
 )
+from resolvekit.builder.source_files import SourceFileError
 from scripts.build import compile_groups
 from scripts.data_maintenance.refresh_groups.update import next_snapshot
 
@@ -130,7 +131,7 @@ def test_file_has_one_line_per_member_in_one_order(tmp_path):
     # The # in the label above is no comment.
     # A copied file would give the same list twice.
     (tmp_path / "B.yaml").write_text(text)
-    with pytest.raises(GroupSnapshotError):
+    with pytest.raises(SourceFileError):
         load_list(tmp_path / "B.yaml")
 
 
@@ -281,7 +282,7 @@ def _periods(*periods):
     ],
 )
 def test_broken_rule_stops_the_compiler(lists):
-    with pytest.raises(GroupSnapshotError) as caught:
+    with pytest.raises(SourceFileError) as caught:
         _compile(*lists)
     assert len(caught.value.problems) == 1
 
@@ -309,7 +310,7 @@ _BRUNEI = "  - {iso3: BRN, from: 1984-01-07}\n"
     [
         ("  - {iso3: brn}", "{iso3: brn}, iso3", "[A-Z]"),
         ("  - {iso3: BRM}", "groups/ASEAN", "BRM"),
-        ("  - {iso3: BRN, form: 1984-01-07}", "{iso3: BRN, form: ", "Extra inputs"),
+        ("  - {iso3: BRN, form: 1984-01-07}", "{iso3: BRN, form: ", "unknown key"),
         ("  - {iso3: BRN, from: 1984-13-07}", "from: 1984-13-07}, from", "month"),
         ("  - {iso3: BRN, from: 2001-01-01, until: 2000-01-01}", "until: ", "period"),
         ("  - {iso3: BRN, scheduled: true}", "scheduled: True}", "until"),
@@ -346,6 +347,25 @@ def test_unknown_publisher_and_missing_field_are_reported_by_file(workspace, cap
         path.write_text(re.sub(f"{field}: .*\n", "", text))
         assert compile_groups.main([], **workspace) == 1
         assert capsys.readouterr().err.startswith(f"ASEAN.yaml: {field}: ")
+    path.write_text(text)
+    (workspace["directory"] / PUBLISHERS_FILE).write_text("")
+    assert compile_groups.main([], **workspace) == 1
+    assert "publishers.yaml: holds no list" in capsys.readouterr().err
+
+
+def test_a_list_must_be_in_the_notice_under_its_terms(
+    workspace, capsys, tmp_path, monkeypatch
+):
+    notice = tmp_path / "NOTICE.md"
+    monkeypatch.setattr(group_snapshots, "NOTICE_PATH", notice)
+    for text, status in (
+        ("### Restricted: ask\n\n`ASEAN`\n\n### Open: CC0\n\n`AU`\n", 1),
+        ("### Restricted: ask\n\n`AU`\n\n### Open: CC0\n\n`ASEAN`\n", 0),
+    ):
+        notice.write_text(text)
+        assert compile_groups.main([], **workspace) == status
+        assert workspace["catalogue"].exists() == (status == 0)
+        assert ("NOTICE.md" in capsys.readouterr().err) == (status == 1)
 
 
 def test_compiler_writes_list_files_in_the_standard_form(workspace, capsys):
@@ -371,7 +391,7 @@ def test_compiler_writes_list_files_in_the_standard_form(workspace, capsys):
 
 def test_publisher_names_are_unique():
     publishers = (*PUBLISHERS, PublisherSnapshot(name="Club", aliases=("oecd",)))
-    with pytest.raises(GroupSnapshotError):
+    with pytest.raises(SourceFileError):
         _compile(_list(), publishers=publishers)
 
 

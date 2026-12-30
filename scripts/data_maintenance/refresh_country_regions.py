@@ -37,7 +37,8 @@ def apply(folder: Path) -> None:
         "geo.countries"
     ):
         raise ValueError(f"Not a geo.countries pack: {folder}")
-    update_pack(folder, country_edges(folder / "entities.sqlite"))
+    if not update_pack(folder, country_edges(folder / "entities.sqlite")):
+        print("geo.countries unchanged")
 
 
 if __name__ == "__main__":

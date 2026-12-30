@@ -227,7 +227,7 @@ spellings and added selected identifiers in their publisher namespaces.
 
 ## Country groups
 
-The lists of country groups in `_data/groups/groups.json` name countries and the groups they belong to, with dates. They hold no statistics and no text from the publishers. The [country group lists](https://github.com/jm-rivera/resolvekit/blob/main/docs/reference/country-groups.md) page gives the source, edition, licence and reuse terms of every list.
+The lists of country groups in `_data/groups/groups.json` name countries and the groups they belong to, with dates. They hold no statistics and no text from the publishers. The [country group lists](https://github.com/jm-rivera/resolvekit/blob/main/docs/reference/country-groups.md) page gives the source, edition, licence and reuse terms of every list. The sections below name each list by its ID, the name of its [source file](https://github.com/jm-rivera/resolvekit/tree/main/src/resolvekit/builder/data/groups). `IMF.*` stands for every ID that starts with `IMF.`.
 
 `reuse` reports the terms of the source that was read:
 
@@ -245,52 +245,52 @@ resolvekit changes what it reads: it matches members to its own entity IDs, adds
 
 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
 
-- European Union: member states, euro area and Schengen Area.
-- New Zealand Ministry of Foreign Affairs and Trade: parties to the CPTPP, and signatories of RCEP.
-- OECD: all OECD lists. The [OECD terms](https://www.oecd.org/en/about/terms-conditions.html) put most written content under this licence and allow any use of data with attribution.
-- World Bank: all World Bank lists.
-- Ember, FAO, ILO, Maddison Project and UCDP: regions, read from the file of Our World in Data. The terms are those of [Ember](https://ember-energy.org/creative-commons/), the [FAO databases](https://www.fao.org/contact-us/terms/db-terms-of-use/en/), the [ILO](https://www.ilo.org/rights-and-permissions), the [Maddison Project Database](https://www.rug.nl/ggdc/historicaldevelopment/maddison/releases/maddison-project-database-2023) and [UCDP](https://ucdp.uu.se/downloads/).
+- European Union: member states, euro area and Schengen Area (`EU`, `Eurozone`, `Schengen`).
+- New Zealand Ministry of Foreign Affairs and Trade: parties to the CPTPP, and signatories of RCEP (`CPTPP`, `RCEP`).
+- OECD: all OECD lists (`OECD`, `OECD.*`). The [OECD terms](https://www.oecd.org/en/about/terms-conditions.html) put most written content under this licence and allow any use of data with attribution.
+- World Bank: all World Bank lists (`WB.*`).
+- Ember, FAO, ILO, Maddison Project and UCDP: regions, read from the file of Our World in Data (`Ember.Region`, `FAO.Region`, `FAO.Subregion`, `ILO.Region`, `ILO.Subregion`, `Maddison.Region`, `UCDP.Region`). The terms are those of [Ember](https://ember-energy.org/creative-commons/), the [FAO databases](https://www.fao.org/contact-us/terms/db-terms-of-use/en/), the [ILO](https://www.ilo.org/rights-and-permissions), the [Maddison Project Database](https://www.rug.nl/ggdc/historicaldevelopment/maddison/releases/maddison-project-database-2023) and [UCDP](https://ucdp.uu.se/downloads/).
 
 ### Open: CC BY 3.0 IGO
 
 [Creative Commons Attribution 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
 
-- United Nations, read from the classification of [UNCTAD](https://unctadstat.unctad.org/EN/Classifications.html): M.49, SDG regions, least developed countries, and landlocked developing countries.
-- United Nations Department of Economic and Social Affairs, read from [World Population Prospects 2024](https://population.un.org/wpp/): development regions, regional commissions, the regions of UNICEF, the parts of Oceania in M.49, and the members of IGAD, OIC and WAEMU.
-- UNCTAD: development status, and the members of the G77.
-- UNDP: human development groups and developing regions.
+- United Nations, read from the classification of [UNCTAD](https://unctadstat.unctad.org/EN/Classifications.html): M.49, SDG regions, least developed countries, and landlocked developing countries (`UN.M49`, `UN.SDG`, `UN.LDC`, `UN.LLDC`).
+- United Nations Department of Economic and Social Affairs, read from [World Population Prospects 2024](https://population.un.org/wpp/): development regions, regional commissions, the regions of UNICEF, the parts of Oceania in M.49, and the members of IGAD, OIC and WAEMU (`UN.Development`, `UN.RegionalCommission`, `UNICEF.Region`, `IGAD`, `OIC`, `WAEMU`).
+- UNCTAD: development status, and the members of the G77 (`UNCTAD.DevelopmentStatus`, `G77`).
+- UNDP: human development groups and developing regions (`UNDP.HumanDevelopment`, `UNDP.Region`).
 
 ### Open: CC0 1.0
 
 [Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). These lists are read from [Wikidata](https://www.wikidata.org/).
 
-AES, African Union, AMU, Andean Community, APEC, Arab League, ASEAN, BRIC, BRICS, CARICOM, CEMAC, CIS, COMESA, Commonwealth, Council of Europe, CPLP, EAC, EAEU, ECCAS, ECOWAS, the past and present compositions of the European Union, G7, G8, G20, MERCOSUR, NATO, OPEC, OSCE, SACU, SADC, SCO, and the Member States of the United Nations.
+`AES`, African Union (`AU`), `AMU`, Andean Community (`AndeanCommunity`), `APEC`, Arab League (`ArabLeague`), `ASEAN`, `BRIC`, `BRICS`, `CARICOM`, `CEMAC`, `CIS`, `COMESA`, `Commonwealth`, Council of Europe (`CoE`), `CPLP`, `EAC`, `EAEU`, `ECCAS`, `ECOWAS`, the past and present compositions of the European Union (`EU.Composition`), `G7`, `G8`, `G20`, `MERCOSUR`, `NATO`, `OPEC`, `OSCE`, `SACU`, `SADC`, `SCO`, and the Member States of the United Nations (`UN`).
 
 ### Open: works of the United States Government
 
 Works of the United States Government have no copyright protection in the United States ([17 U.S.C. 105](https://www.law.cornell.edu/uscode/text/17/105)).
 
-- OECS: members, from the CIA World Factbook 2010.
-- Pacific Islands Forum: members, from a report of the Congressional Research Service.
-- WTO: members, from the 2024 Annual Report of the United States Trade Representative.
+- `OECS`: members, from the CIA World Factbook 2010.
+- Pacific Islands Forum (`PIF`): members, from a report of the Congressional Research Service.
+- `WTO`: members, from the 2024 Annual Report of the United States Trade Representative.
 
 ### Open: other terms
 
-- EEAS: members of the GCC and of SAARC, under the [legal notice](https://www.eeas.europa.eu/eeas/legal-notice_en) of the European External Action Service, which authorizes reuse if the source is acknowledged.
-- EFTA: members of EFTA and contracting parties to the EEA Agreement, under the [copyright notice](https://www.efta.int/legal-notice) of the European Free Trade Association, which asks for acknowledgement.
-- Our World in Data: continents, under the MIT licence below.
-- Pew Research Center: regions, under the [Pew terms](https://www.pewresearch.org/about/terms-and-conditions/), which allow reuse with credit, and do not allow a report to be republished in whole or in principal part.
+- EEAS: members of the `GCC` and of `SAARC`, under the [legal notice](https://www.eeas.europa.eu/eeas/legal-notice_en) of the European External Action Service, which authorizes reuse if the source is acknowledged.
+- EFTA: members of EFTA and contracting parties to the EEA Agreement (`EFTA`, `EEA`), under the [copyright notice](https://www.efta.int/legal-notice) of the European Free Trade Association, which asks for acknowledgement.
+- Our World in Data: continents (`OWID.Continent`), under the MIT licence below.
+- Pew Research Center: regions (`Pew.Region`), under the [Pew terms](https://www.pewresearch.org/about/terms-and-conditions/), which allow reuse with credit, and do not allow a report to be republished in whole or in principal part.
 
 ### Restricted: the source asks for permission for some use
 
-- IMF: all IMF lists, from the statistical appendix of the World Economic Outlook, October 2026. The [IMF terms](https://www.imf.org/en/about/copyright-and-terms) allow reuse of statistical data with attribution, and ask users to request permission for commercial reuse. For other content, such as the text of a publication, they require permission beyond personal, non-commercial use and fair use. They do not say which of the two a list of countries is.
-- IHME: regions and super-regions of the Global Burden of Disease study. The [IHME terms](https://www.healthdata.org/data-tools-practices/data-practices/terms-and-conditions) allow non-commercial use.
-- WHO: regions. The [WHO terms](https://www.who.int/about/policies/publishing/copyright) require permission for commercial use.
-- United Nations: small island developing States, and regional groups of Member States. The [UN terms](https://www.un.org/en/about-us/terms-of-use) allow personal, non-commercial use of material from its website, without redistribution.
+- IMF: all IMF lists (`IMF.*`), from the statistical appendix of the World Economic Outlook, October 2026. The [IMF terms](https://www.imf.org/en/about/copyright-and-terms) allow reuse of statistical data with attribution, and ask users to request permission for commercial reuse. For other content, such as the text of a publication, they require permission beyond personal, non-commercial use and fair use. They do not say which of the two a list of countries is.
+- IHME: regions and super-regions of the Global Burden of Disease study (`IHME.*`). The [IHME terms](https://www.healthdata.org/data-tools-practices/data-practices/terms-and-conditions) allow non-commercial use.
+- WHO: regions (`WHO.Region`). The [WHO terms](https://www.who.int/about/policies/publishing/copyright) require permission for commercial use.
+- United Nations: small island developing States, and regional groups of Member States (`UN.SIDS`, `UN.RegionalGroup`). The [UN terms](https://www.un.org/en/about-us/terms-of-use) allow personal, non-commercial use of material from its website, without redistribution.
 
 ### Unstated: the source gives no terms of reuse
 
-Energy Institute, G24 and World Inequality Database. The page of the G24 has a copyright line only.
+Energy Institute (`EI.Region`), `G24` and World Inequality Database (`WID.Region`). The page of the G24 has a copyright line only.
 
 ### Lists read from Our World in Data
 

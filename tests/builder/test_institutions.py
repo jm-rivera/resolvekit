@@ -1,12 +1,18 @@
 """One record for each organization."""
 
+import re
+import shutil
 import sqlite3
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 
-import yaml
+import pytest
 
+from resolvekit._core.linking import retired
+from resolvekit.builder import institutions, oecd_curation
 from resolvekit.builder.institutions import build_institution_contributions
+from resolvekit.builder.source_files import SourceFileError
 from scripts.build.build_organizations import DATA_ROOT, rebuild
 from tests.builder.test_oecd_curation import _database
 
@@ -14,7 +20,6 @@ UNICEF = "org/oecd:provider:963"
 OLD = "UN_Children_Fund"
 BDEAC = "Dev_Bank_of_the_Central_African_States"
 ESCAP = "undata-geo/G00600010"
-_ROOT = Path(__file__).parents[2]
 
 
 def _pairs(rows: list[dict[str, object]], *keys: str) -> set[tuple[object, ...]]:
@@ -79,16 +84,132 @@ def test_a_replacement_takes_the_rows_of_the_retired_record(tmp_path: Path) -> N
     }
 
 
+@pytest.fixture
+def source_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Callable[[Path, str, str], None]]:
+    """Return a function that edits a copy of a source file and uses the copy."""
+
+    def edit(path: Path, old: str, new: str) -> None:
+        text = path.read_text(encoding="utf-8")
+        assert old in text
+        copy = tmp_path / "data" / path.name
+        copy.parent.mkdir(exist_ok=True)
+        copy.write_text(text.replace(old, new, 1), encoding="utf-8")
+        for module, constant in (
+            (institutions, "_TRANSLATIONS_YAML"),
+            (institutions, "_RETIRED_IDS_JSON"),
+            (oecd_curation, "_CURATION_YAML"),
+        ):
+            if getattr(module, constant) == path:
+                monkeypatch.setattr(module, constant, copy)
+        if path.name == "retired_ids.json":
+            monkeypatch.setattr(retired, "files", lambda _: tmp_path)
+            retired.retired_ids.cache_clear()
+
+    yield edit
+    monkeypatch.undo()
+    retired.retired_ids.cache_clear()
+
+
+def _problems(output: Path) -> tuple[str, ...]:
+    with pytest.raises(SourceFileError) as caught:
+        rebuild(DATA_ROOT, output=output)
+    assert not output.exists()
+    return caught.value.problems
+
+
+def test_files_with_a_wrong_form_are_refused_together(
+    tmp_path: Path, source_files: Callable[[Path, str, str], None]
+) -> None:
+    source_files(
+        institutions._TRANSLATIONS_YAML,
+        "names:\n",
+        "names:\n  org/oecd:provider:104: {french: [NDF], es: NDF, zh-Hant: [NDF]}\n",
+    )
+    source_files(
+        institutions._RETIRED_IDS_JSON,
+        "{\n",
+        '{\n  "CGIAR": {"replacement": "org/oecd:provider:1055"},\n',
+    )
+    problems = _problems(tmp_path / "out")
+    names = "organization_names.yaml: names: org/oecd:provider:104: "
+    for problem, expected in zip(
+        problems,
+        (
+            f"{names}french: .*'fr'",
+            rf"{names}es: .*Write \[NDF\]",
+            f"{names}zh-Hant: .*'zh'",
+            "retired_ids.json: line .*'CGIAR' is given twice",
+        ),
+        strict=True,
+    ):
+        assert re.match(expected, problem), problem
+
+
+def test_a_comma_too_many_in_the_retired_ids_is_refused(
+    tmp_path: Path, source_files: Callable[[Path, str, str], None]
+) -> None:
+    source_files(
+        institutions._RETIRED_IDS_JSON,
+        "{\n",
+        '{\n  "Nordic": {"replacement": "org/oecd:provider:104",},\n',
+    )
+    (problem,) = _problems(tmp_path / "out")
+    assert problem.startswith("retired_ids.json: line 2: ")
+
+
+def test_a_row_without_a_trace_in_the_packs_does_not_stop_the_next_build(
+    tmp_path: Path, source_files: Callable[[Path, str, str], None]
+) -> None:
+    source_files(
+        institutions._RETIRED_IDS_JSON,
+        "{\n",
+        '{\n  "groups/EU27_2020": {"replacement": "EuropeanUnion"},\n',
+    )
+    root = tmp_path / "packs"
+    shutil.copytree(DATA_ROOT, root)
+    assert "geo.continental_unions" in rebuild(root)
+    assert rebuild(root) == []
+
+
+def test_ids_and_names_are_compared_with_the_packs(
+    tmp_path: Path, source_files: Callable[[Path, str, str], None]
+) -> None:
+    source_files(
+        institutions._TRANSLATIONS_YAML,
+        "names:\n",
+        "names:\n  org/oecd:provider:99999: {fr: [Rien]}\n"
+        "  UN_Children_Fund: {fr: [UNICEF]}\n"
+        "  org/oecd:provider:104: {fr: [USAID]}\n",
+    )
+    source_files(
+        oecd_curation._CURATION_YAML,
+        "agencies:\n",
+        'agencies:\n  "BEL:10": {name: Nordic Development Fund}\n',
+    )
+    source_files(
+        institutions._RETIRED_IDS_JSON,
+        "{\n",
+        '{\n  "Nordic_Investment_Bank": {"replacement": "org/oecd:provider:99999"},\n'
+        '  "European_Investment_Bank": {"replacement": "CGIAR"},\n'
+        '  "groups/G7": {"replacement": "groups/G7"},\n'
+        # The provider has the dcid code of another retired record.
+        '  "West_African_Development_Bank": {"replacement": "org/oecd:provider:913"},\n',
+    )
+    problems = "\n".join(_problems(tmp_path / "out"))
+    for expected in (
+        "org/oecd:provider:99999: fr: no pack has org/oecd:provider:99999",
+        f"{OLD}: fr: {OLD} is retired. Write {UNICEF}",
+        "USA:1: names: 'USAID' is also a name of org/oecd:provider:104",
+        "BEL:10: name: 'Nordic Development Fund' is also a name of org/oecd:provider:104",
+        "Nordic_Investment_Bank: no pack has the replacement org/oecd:provider:99999",
+        "European_Investment_Bank: the replacement CGIAR is itself retired",
+        "groups/G7: the row leads back to itself",
+        'West_African_Development_Bank: .*Add "dcid"',
+    ):
+        assert re.search(expected, problems), expected
+
+
 def test_the_packs_match_the_curated_lists(tmp_path: Path) -> None:
     assert rebuild(DATA_ROOT, output=tmp_path) == []
-
-
-def test_each_translated_organization_is_in_the_packs() -> None:
-    path = _ROOT / "src/resolvekit/builder/data/organization_names.yaml"
-    names = yaml.safe_load(path.read_text(encoding="utf-8"))["names"]
-    known: set[str] = set()
-    for pack in DATA_ROOT.glob("*/*/entities.sqlite"):
-        with closing(sqlite3.connect(pack)) as db:
-            rows = db.execute("SELECT entity_id FROM entities")
-            known |= {entity_id for (entity_id,) in rows}
-    assert names.keys() <= known

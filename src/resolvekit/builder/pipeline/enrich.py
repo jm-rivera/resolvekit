@@ -52,6 +52,12 @@ from resolvekit.builder.pipeline.contribution import (
     name_row,
 )
 from resolvekit.builder.pipeline.geo_staging import canonical_staging_db
+from resolvekit.builder.source_files import (
+    EntityId,
+    Names,
+    SourceModel,
+    read_source,
+)
 from resolvekit.builder.sqlite import rebuild_fts
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
 from resolvekit.builder.sqlite.repair import repair_names
@@ -272,6 +278,16 @@ _REGION_ALIASES_YAML_PATH = (
 )
 
 
+class _RegionAliases(SourceModel):
+    entity_id: EntityId
+    aliases: Names
+
+
+class _RegionAliasesFile(SourceModel):
+    version: int
+    aliases: tuple[_RegionAliases, ...]
+
+
 def _build_region_aliases_contribution(db_path: Path) -> GraphContribution:
     """Add curated short-form aliases for geo.region entities (pure read).
 
@@ -282,20 +298,7 @@ def _build_region_aliases_contribution(db_path: Path) -> GraphContribution:
     Only emits rows for entity_ids present in ``db_path``, so partial staging DBs
     are safe.
     """
-    try:
-        import yaml as _yaml
-    except ImportError as e:
-        raise ImportError(
-            "region_aliases enricher requires pyyaml. "
-            "Install with: pip install 'resolvekit[data]'"
-        ) from e
-
-    with _REGION_ALIASES_YAML_PATH.open("r", encoding="utf-8") as fh:
-        data = _yaml.safe_load(fh) or {}
-
-    entries = data.get("aliases", [])
-    if not entries:
-        return GraphContribution()
+    entries = read_source(_REGION_ALIASES_YAML_PATH, _RegionAliasesFile).aliases
 
     with connect_sqlite(db_path) as conn:
         present_ids = {
@@ -312,17 +315,16 @@ def _build_region_aliases_contribution(db_path: Path) -> GraphContribution:
     normalizer = TextNormalizer()
     name_dicts: list[dict] = []
     for entry in entries:
-        entity_id = str(entry["entity_id"])
+        entity_id = entry.entity_id
         if entity_id not in present_ids:
             continue
-        for alias in entry.get("aliases", []):
-            alias_str = str(alias)
+        for alias in entry.aliases:
             name_dicts.append(
                 {
                     "entity_id": entity_id,
                     "name_kind": "alias",
-                    "value": alias_str,
-                    "value_norm": normalizer.normalize(alias_str),
+                    "value": alias,
+                    "value_norm": normalizer.normalize(alias),
                     "lang": "en",
                     "script": "",
                     "is_preferred": 0,

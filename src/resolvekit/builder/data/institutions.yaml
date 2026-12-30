@@ -10,6 +10,9 @@
 #     A language model wrote out the abbreviations of the others.
 # parts: the records that an institution consists of. Each gets a subsidiary_of link
 #     to it.
+# shared_names: the names that several records have. Any other name that this file,
+#     organization_names.yaml or oecd_curation.yaml gives to a record and that another
+#     record of the same domain has stops the build.
 version: 1
 names:
   org/oecd:provider:1023:       # World Tourism Organisation
@@ -115,6 +118,13 @@ shown:
   Latin_American_Agribusiness_Dev_Corp: Latin American Agribusiness Development Corporation
   Plata_Basin_Financial_Dev_Fund: Financial Fund for the Development of the River Plate Basin  # OECD 46027
   UN_Regular_Programme_of_Technical_Coop: UN Regular Programme of Technical Cooperation
+shared_names:
+  ADF:
+    - org/oecd:provider:914     # African Development Fund
+    - org/oecd:agency:USA:13    # African Development Foundation, oecd_dac.yaml
+  Local Authorities:
+    - org/oecd:agency:EST:4
+    - org/oecd:agency:LTU:30
 parts:
   # The OECD gives a donor code to each institution of the World Bank Group and none to
   # the group. https://www.usgovernmentmanual.gov (World Bank Group)

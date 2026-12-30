@@ -14,23 +14,37 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
+
+from pydantic import Field, RootModel
 
 from resolvekit._core.linking.record_links import SHARES_CODE_PREFIX
 from resolvekit._core.linking.retired import retired_ids
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE
 from resolvekit.builder.module_catalog import UN_STATISTICS_INSTITUTIONS
+from resolvekit.builder.oecd_curation import how_to_drop_name, load_curation
 from resolvekit.builder.oecd_dac import (
     INSTITUTION_ENTITY_TYPE,
-    _load_yaml,
     _normalizer,
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
+from resolvekit.builder.source_files import (
+    EntityId,
+    ListedName,
+    Name,
+    Names,
+    NamesByLanguage,
+    PackNames,
+    Sharers,
+    SourceModel,
+    read_source,
+    shared_name_problems,
+)
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 # How a query for each domain is normalized. A name stored in the same form is also
@@ -41,11 +55,66 @@ _NAME_KEYS = {
 }
 _INSTITUTIONS_YAML = Path(__file__).parent / "data" / "institutions.yaml"
 _TRANSLATIONS_YAML = Path(__file__).parent / "data" / "organization_names.yaml"
+_RETIRED_IDS_JSON = (
+    Path(__file__).parents[1] / "_core" / "linking" / "data" / "retired_ids.json"
+)
+
+# Channels and the regions of UN statistics repeat the names of organizations and
+# groups, and matching puts them after the records that they repeat.
+_REPEATING_TYPES = frozenset({"org.channel", "geo.region"})
+
+# A build starts from the packs, and no file lists names to take from them.
+_RESTORE_PACK = "restore the pack from git if your branch added the name"
 
 # "World Food Programme (WFP)"
 _ACRONYM_IN_BRACKETS = re.compile(
     r"(?P<name>[^()]+?) \((?P<acronym>[A-Z][\w-]*[A-Z][\w-]*)\)"
 )
+
+
+class Institutions(SourceModel):
+    """The sections of ``institutions.yaml``, by entity ID.
+
+    ``shared_names`` has the IDs of the records that share a name, by name.
+    """
+
+    version: int
+    names: dict[EntityId, Names]
+    shown: dict[EntityId, Name]
+    parts: dict[EntityId, tuple[EntityId, ...]]
+    shared_names: dict[Name, Sharers] = Field(default_factory=dict)
+
+
+class OrganizationNames(SourceModel):
+    """``organization_names.yaml``: names by entity ID and language."""
+
+    version: int
+    generated_from: dict[str, Any]
+    names: dict[EntityId, NamesByLanguage]
+
+
+class _RetiredRow(SourceModel):
+    replacement: EntityId
+    codes: dict[str, str] = Field(default_factory=dict)
+
+
+class _RetiredIds(RootModel[dict[EntityId, _RetiredRow]]):
+    """``retired_ids.json``."""
+
+
+def load_institutions() -> Institutions:
+    """Read ``institutions.yaml``. Raises ``SourceFileError`` for a mistake in it."""
+    return read_source(_INSTITUTIONS_YAML, Institutions)
+
+
+def load_organization_names() -> OrganizationNames:
+    """Read ``organization_names.yaml``. Raises ``SourceFileError`` for a mistake."""
+    return read_source(_TRANSLATIONS_YAML, OrganizationNames)
+
+
+def check_retired_ids() -> None:
+    """Raise ``SourceFileError`` if ``retired_ids.json`` has a wrong or repeated row."""
+    read_source(_RETIRED_IDS_JSON, _RetiredIds)
 
 
 @dataclass
@@ -198,13 +267,9 @@ def build_institution_contributions(
         The rows for each domain. A record whose replacement is in no database
         adds none.
     """
-    curation = _load_yaml(_INSTITUTIONS_YAML)
-    curated: dict[str, list[str]] = curation["names"]
-    shown: dict[str, str] = curation["shown"]
-    members_of: dict[str, list[str]] = curation["parts"]
-    translations: dict[str, dict[str, list[str]]] = _load_yaml(_TRANSLATIONS_YAML)[
-        "names"
-    ]
+    curation = load_institutions()
+    curated, shown, members_of = curation.names, curation.shown, curation.parts
+    translations = load_organization_names().names
     records = _read_records(
         databases,
         named={
@@ -341,3 +406,126 @@ def _retarget(
                             "valid_until": end,
                         }
                     )
+
+
+class _Given(NamedTuple):
+    """An entity that a file names, the keys to it, and the name given there."""
+
+    place: str
+    entity_id: str
+    name: str | None = None
+
+
+def _given() -> Iterator[_Given]:
+    """Yield the entities and names of ``institutions.yaml`` and the translations."""
+    curation = load_institutions()
+    file = _INSTITUTIONS_YAML.name
+    for entity_id, names in curation.names.items():
+        for name in names:
+            yield _Given(f"{file}: names: {entity_id}", entity_id, name)
+    for entity_id, name in curation.shown.items():
+        yield _Given(f"{file}: shown: {entity_id}", entity_id, name)
+    for whole, members in curation.parts.items():
+        for entity_id in (whole, *members):
+            yield _Given(f"{file}: parts: {whole}", entity_id)
+    for entity_id, by_language in load_organization_names().names.items():
+        for lang, names in by_language.items():
+            place = f"{_TRANSLATIONS_YAML.name}: names: {entity_id}: {lang}"
+            for name in names:
+                yield _Given(place, entity_id, name)
+
+
+def organization_problems(packs: PackNames) -> list[str]:
+    """Report the mistakes that the lists of organizations show beside the records.
+
+    Args:
+        packs: The records and names that the packs will hold.
+    """
+    problems: dict[str, None] = {}
+    # ``unknown_curated_ids`` reports the unknown IDs of the OECD file.
+    listed = [
+        name for name in load_curation().added_names() if name.entity_id in packs.types
+    ]
+    for place, entity_id, name in _given():
+        if entity_id in packs.types:
+            if name is not None:
+                listed.append(ListedName(place, entity_id, name))
+        elif entity_id in retired_ids():
+            replacement = retired_ids()[entity_id].replacement
+            problems[f"{place}: {entity_id} is retired. Write {replacement}"] = None
+        else:
+            problems[f"{place}: no pack has {entity_id}. Correct the ID"] = None
+
+    def is_rival(entity_id: str, other: str) -> bool:
+        kind, other_kind = packs.types[entity_id], packs.types[other]
+        return (
+            kind != "org.channel"
+            and other_kind not in _REPEATING_TYPES
+            and kind.partition(".")[0] == other_kind.partition(".")[0]
+        )
+
+    taken = shared_name_problems(
+        listed,
+        packs,
+        file=_INSTITUTIONS_YAML.name,
+        shared=load_institutions().shared_names,
+        normalizers=_NAME_KEYS.values(),
+        is_rival=is_rival,
+        how_to_undo=lambda entity_id: how_to_drop_name(entity_id) or _RESTORE_PACK,
+    )
+    return [*problems, *taken]
+
+
+def retired_id_problems(
+    shipped: Collection[str], codes: Mapping[str, Mapping[str, str]]
+) -> tuple[list[str], list[str]]:
+    """Compare ``retired_ids.json`` with the records of a build.
+
+    A record that has joined another is no longer in the packs. If it had a ``dcid``
+    code, that code is on the record that replaced it, or in the ``codes`` of its row.
+
+    Args:
+        shipped: The IDs that the packs will hold.
+        codes: The codes of every record of the build by system, by entity ID. The
+            retired records that the packs or source lists still hold are among them.
+
+    Returns:
+        The mistakes, and a note for each ID of which the build has no trace.
+    """
+    retired = retired_ids()
+    problems = []
+    notes = []
+    for entity_id, row in retired.items():
+        where = f"{_RETIRED_IDS_JSON.name}: {entity_id}"
+        if row.replacement in retired:
+            further = retired[row.replacement].replacement
+            problems.append(
+                f"{where}: the row leads back to itself. Write the ID of the record "
+                "that stands for this one"
+                if further in (entity_id, row.replacement)
+                else f"{where}: the replacement {row.replacement} is itself retired. "
+                f"Write {further}"
+            )
+            continue
+        if row.replacement not in shipped:
+            problems.append(
+                f"{where}: no pack has the replacement {row.replacement}. Write the ID "
+                "of the record that stands for this one"
+            )
+            continue
+        kept = codes.get(row.replacement, {})
+        if entity_id not in codes:
+            if entity_id not in (kept.get("dcid"), row.codes.get("dcid")):
+                notes.append(
+                    f"{where}: no pack or source has this ID. The build cannot tell a "
+                    "retired record from a wrong ID. check_retention compares the row "
+                    "with the last release"
+                )
+            continue
+        for system, value in codes[entity_id].items():
+            if value not in (kept.get(system), row.codes.get(system)):
+                problems.append(
+                    f"{where}: {row.replacement} has another {system} code, so the code "
+                    f'{value!r} would be lost. Add "{system}": "{value}" to "codes"'
+                )
+    return problems, notes

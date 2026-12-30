@@ -14,6 +14,7 @@ import pytest
 import scripts.release.verify_bundled_data as mod
 from resolvekit.builder import group_snapshots
 from resolvekit.builder.module_catalog import module_entry
+from resolvekit.builder.sqlite import SCHEMA_SQL
 from resolvekit.builder.utils import sha256_file
 from scripts.release.verify_bundled_data import VerifySettings, run
 
@@ -24,8 +25,9 @@ def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     sqlite_path = tmp_path / "geo" / "countries" / "store.sqlite"
     sqlite_path.parent.mkdir(parents=True)
     with closing(sqlite3.connect(sqlite_path)) as db, db:
-        db.execute("CREATE TABLE entities(attrs_json TEXT)")
-        db.execute("""INSERT INTO entities VALUES (NULL), ('{"lat": 1.5}')""")
+        db.executescript(SCHEMA_SQL)
+        for entity_id, attributes in (("a", None), ("b", '{"lat": 1.5}')):
+            _add_entity(db, entity_id, attributes)
 
     calibrator = sqlite_path.with_name("calibrator.json")
     calibrator.write_text("{}", encoding="utf-8")
@@ -49,6 +51,13 @@ def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "store_file": "store.sqlite",
         "checksums": {"sqlite": sha256_file(sqlite_path)},
     }
+
+
+def _add_entity(db: sqlite3.Connection, entity_id: str, attributes: str | None) -> None:
+    db.execute(
+        "INSERT INTO entities VALUES (?, 'geo.country', 'A', 'a', NULL, NULL, ?)",
+        (entity_id, attributes),
+    )
 
 
 def _write_manifest(*entries: dict[str, Any]) -> None:
@@ -133,10 +142,23 @@ def test_run_fails_for_attributes_with_nan(
 ) -> None:
     sqlite_path = mod.DATA_ROOT / "geo" / "countries" / "store.sqlite"
     with closing(sqlite3.connect(sqlite_path)) as db, db:
-        db.execute("""INSERT INTO entities VALUES ('{"lat": NaN}')""")
+        _add_entity(db, "c", '{"lat": NaN}')
     _write_manifest(entry | {"checksums": {"sqlite": sha256_file(sqlite_path)}})
     assert _exit_code() == 1
     assert "attrs_json" in capsys.readouterr().err
+
+
+def test_run_fails_for_a_row_that_the_entity_model_refuses(
+    entry: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    sqlite_path = mod.DATA_ROOT / "geo" / "countries" / "store.sqlite"
+    with closing(sqlite3.connect(sqlite_path)) as db, db:
+        db.execute("INSERT INTO names VALUES ('b', 'alias', 'A', 'a', 'french', '', 0)")
+    _write_manifest(entry | {"checksums": {"sqlite": sha256_file(sqlite_path)}})
+    assert _exit_code() == 1
+    error = capsys.readouterr().err
+    assert "b: names" in error
+    assert "lang" in error
 
 
 @pytest.mark.parametrize(
