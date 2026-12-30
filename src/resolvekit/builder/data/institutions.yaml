@@ -1,6 +1,13 @@
 # What no source gives about the records of org.institutions.
 #
-# names: names in common use.
+# names: names in common use. "DFO" is the list of donors of the Development Finance
+#     Observatory, in catalogues/data/development_finance.json. "OECD" is
+#     oecd_channels.yaml. A language model gave the names of UNHCR and the MacArthur
+#     Foundation that have a web address, and another one checked them against the
+#     summaries of web search results. No person has checked them.
+# shown: the name to show, where the source abbreviates it or writes it badly. The old
+#     one stays as an alias, unless it holds an underscore. "OECD" is oecd_channels.yaml.
+#     A language model wrote out the abbreviations of the others.
 # parts: the records that an institution consists of. Each gets a subsidiary_of link
 #     to it.
 version: 1
@@ -8,8 +15,9 @@ names:
   org/oecd:provider:1023:       # World Tourism Organisation
     - UNWTO
     - World Tourism Organization
-  org/oecd:provider:1040:       # UN Office on Drugs and Crime
+  org/oecd:provider:1040:       # UN Office on Drugs and Crime, DFO and OECD
     - UNODC
+    - United Nations Office on Drugs and Crime
   org/oecd:provider:1051:       # United Nations Office for Disarmament Affairs
     - UNODA
   org/oecd:provider:1054:       # World Organisation for Animal Health
@@ -19,17 +27,94 @@ names:
   org/oecd:provider:1056:       # Organisation of American States
     - OAS
     - Organization of American States
-  org/oecd:provider:1057:       # UN Development Coordination Office
+  org/oecd:provider:1057:       # UN Development Coordination Office, DFO and OECD
     - UNDCO
+    - UN DCO
+    - United Nations Development Coordination Office
   org/oecd:provider:1401:       # WTO - International Trade Centre
     - International Trade Center
-  org/oecd:provider:914:        # African Development Fund, https://adf.afdb.org
+  org/oecd:provider:914:        # African Development Fund, https://adf.afdb.org and OECD 46003
     - ADF
+    - Afr.DF
   undata-geo/G00601200:         # UN Centre for Human Settlements (Habitat)
     - UN-Habitat                # its name since 2002
     - United Nations Human Settlements Programme
   undata-geo/G00700300:         # World Bank
     - World Bank Group
+  org/oecd:provider:807:        # UNEP. DFO writes "UN-Environment Programme"
+    - UN Environment Programme
+  org/oecd:provider:812:        # Montreal Protocol, DFO and OECD
+    - Multilateral Fund for the Implementation of the Montreal Protocol
+  org/oecd:provider:913:        # African Development Bank, DFO (code 20016) and OECD 46002
+    - African Development Bank Group
+    - Afr.DB
+  org/oecd:provider:923:        # UN Peacebuilding Fund, DFO
+    - United Nations Peacebuilding Fund
+  org/oecd:provider:951:        # OPEC Fund for International Development, DFO and OECD
+    - OFID
+  org/oecd:provider:960:        # UNTA, DFO
+    - United Nations Regular Programme of Technical Assistance
+  org/oecd:provider:962:        # UNCTAD, DFO
+    - UN Trade and Development
+  org/oecd:provider:967:        # UNHCR, DFO and OECD
+    - Office of the United Nations High Commissioner for Refugees
+    - United Nations Office of the High Commissioner for Refugees
+    - UN Refugee Agency         # https://www.unhcr.org
+  org/oecd:provider:1015:       # Development Bank of Latin America, DFO
+    - Development Bank of Latin America and the Caribbean
+  org/oecd:provider:1036:       # UN Secretariat, DFO
+    - Secretariat of the United Nations
+  org/oecd:provider:1038:       # UN Institute for Disarmament Research, DFO and OECD
+    - United Nations Institute for Disarmament Research
+  org/oecd:provider:1039:       # UN Capital Development Fund, DFO and OECD
+    - United Nations Capital Development Fund
+  org/oecd:provider:1042:       # UN Office of Counter-Terrorism, DFO
+    - United Nations Office of Counter-Terrorism
+    - UNOCT
+  org/oecd:provider:1043:       # Interpol, DFO
+    - International Criminal Police Organization
+  org/oecd:provider:1046:       # UN Women, DFO and OECD
+    - United Nations Entity for Gender Equality and the Empowerment of Women
+  org/oecd:provider:1048:       # Joint Sustainable Development Goals Fund, DFO and OECD
+    - Joint SDG Fund
+  org/oecd:provider:1311:       # Global Alliance for Vaccines and Immunization, DFO
+    - Gavi, the Vaccine Alliance
+  org/oecd:provider:1403:       # ESCWA, DFO
+    - UNESCWA
+  org/oecd:provider:1614:       # Charity Projects Ltd (Comic Relief), DFO
+    - Comic Relief
+  org/oecd:provider:1616:       # Gatsby Charitable Foundation, DFO
+    - Gatsby Foundation
+  org/oecd:provider:1619:       # John D. and Catherine T. MacArthur Foundation
+    - MacArthur Foundation      # https://www.macfound.org
+  org/oecd:provider:1622:       # Omidyar Network Fund, Inc., DFO
+    - Omidyar Network
+  org/oecd:provider:1639:       # La Caixa Banking Foundation, DFO
+    - la Caixa Foundation
+  org/oecd:provider:1640:       # Bloomberg Family Foundation, DFO
+    - Bloomberg Philanthropies
+  org/oecd:provider:1641:       # Susan T. Buffett Foundation, DFO
+    - Susan Thompson Buffett Foundation
+  org/oecd:provider:1648:       # Leona M. and Harry B. Helmsley Charitable Trust, DFO
+    - Helmsley Charitable Trust
+  African_Export_Import_Bank:   # OECD 46022
+    - Afreximbank
+  Dev_Bank_of_the_Central_African_States:  # OECD 46020
+    - Central African States Development Bank
+  Eastern_Southern_African_Trade_Dev_Bank:  # OECD 46023
+    - Eastern and Southern African Trade and Development Bank
+  Plata_Basin_Financial_Dev_Fund:  # OECD 46027
+    - FONPLATA
+    - Financial Fund for the Development of the River Plate Basin
+shown:
+  Dev_Bank_of_the_Central_African_States: Development Bank of the Central African States
+  Eastern_Southern_African_Trade_Dev_Bank: Eastern and Southern African Trade and Development Bank  # OECD 46023
+  ECO_Trade_and_Dev_Bank: ECO Trade and Development Bank
+  Islamic_Solidarity_Fund_for_Dev: Islamic Solidarity Fund for Development
+  Latin_Amer_Conf_of_Saving_Credit_Coop: Latin American Confederation of Savings and Credit Cooperatives
+  Latin_American_Agribusiness_Dev_Corp: Latin American Agribusiness Development Corporation
+  Plata_Basin_Financial_Dev_Fund: Financial Fund for the Development of the River Plate Basin  # OECD 46027
+  UN_Regular_Programme_of_Technical_Coop: UN Regular Programme of Technical Cooperation
 parts:
   # The OECD gives a donor code to each institution of the World Bank Group and none to
   # the group. https://www.usgovernmentmanual.gov (World Bank Group)

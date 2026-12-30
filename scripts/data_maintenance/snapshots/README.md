@@ -264,4 +264,8 @@ and among the proper nouns of Wikidata's lexemes (CC0). The script adds the
 common words from Wikidata by itself and writes
 `src/resolvekit/_data/parse/spelling_exclusions.json`, which records the
 download date and SHA-256 of both sources. The same script writes `name_words`,
-the organization names that are also English words, with its own source record.
+the organization names that are also English words, with its own source record,
+and those that the review file lists because they are words of another language,
+such as "sida" (AIDS in French and Spanish), or common abbreviations. A language model
+chose the latter among the names that the word frequencies of wordfreq have, on 30
+December 2026.

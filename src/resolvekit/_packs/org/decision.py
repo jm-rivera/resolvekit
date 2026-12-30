@@ -120,8 +120,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         so "IsDB" scores 0.85 against "IsDB Group Science Technology and
         Innovation" and would otherwise tie the bank whose alias is "IsDB". A
         national OECD agency wins this way only when the context names its
-        donor: its names ("Government", "Ministry of Foreign Affairs")
-        identify it only within that country.
+        donor or the text is stored as its acronym ("Sida"): its other names
+        ("Government", "Ministry of Foreign Affairs") identify it only within
+        that country.
         """
         top_score = candidates[0].scores.calibrated_score
         close_candidates = [
@@ -230,7 +231,8 @@ def _sole_exact_match(
 ) -> Candidate | None:
     """The one exact match among *candidates* when all others are search hits.
 
-    A national OECD agency qualifies only when *context* names its donor.
+    A national OECD agency qualifies only when *context* names its donor, or when the
+    text is stored as its acronym.
     """
     exact = sole_exact_match(candidates)
     if exact is None:
@@ -240,6 +242,7 @@ def _sole_exact_match(
         donor is not None
         and donor.isalpha()
         and not context_names_donor(donor, context)
+        and not any(ev.matched_field == "name.acronym" for ev in exact.sources)
     ):
         return None
     return exact

@@ -1,12 +1,18 @@
 # Names in other languages than English of organizations and groups that data often
-# writes so. The first name in each language is the one that to="name:fr" gives.
+# writes so. The first name in each language is the one that to="name:fr" gives. An
+# English name is here only where the list of the source has just an acronym.
 #
 # The names are labels, short names and aliases of the Wikidata item beside each ID
-# (https://www.wikidata.org/, CC0 1.0). A short form that the item has for one language
-# is also given for the others that use it. Short forms that are also English words, codes
+# (https://www.wikidata.org/, CC0 1.0). A name from elsewhere has its source in a comment.
+# "OECD channels" is oecd_channels.yaml. Where the source is a web address, a language
+# model gave the name, and another one checked it against the summaries of web search
+# results. Nobody opened the pages. A short form that the item has for one language is
+# also given for the others that use it. Short forms that are also English words, codes
 # of countries or common words of their own language are left out, such as "BIRD".
 # "BID" stays, because Spanish and French data use it for the Inter-American Development
-# Bank.
+# Bank. "BAD" (African Development Bank) is an English word, "PMA" (World Food Programme)
+# is also the least developed countries in Spanish and French, "ВПП" is also a runway, and
+# "开发署" is part of the Chinese names of other agencies.
 version: 1
 generated_from:
   wikidata_query_date: 2026-12-30
@@ -405,16 +411,16 @@ names:
     es: [Banco Africano de Desarrollo]
     fr: [Banque africaine de développement]
     de: [Afrikanische Entwicklungsbank]
-    it: [African Development Bank]
+    it: [African Development Bank, Banca africana di sviluppo]  # the last: https://european-union.europa.eu
     pt: [Banco Africano de Desenvolvimento]
     ru: [Африканский банк развития]
-    ar: [بنك التنمية الإفريقي]
+    ar: [بنك التنمية الإفريقي, البنك الأفريقي للتنمية]  # the last: https://www.afdb.org/ar
     zh: [非洲开发银行, 非洲開發銀行]
     ja: [アフリカ開発銀行]
     sw: [Benki ya Maendeleo Afrika]
   org/oecd:provider:915:  # Asian Development Bank, Q188822
     es: [Banco Asiático de Desarrollo]
-    fr: [Banque asiatique de développement]
+    fr: [Banque asiatique de développement, BAsD]  # the last: OECD channels
     de: [Asiatische Entwicklungsbank]
     it: [Asian Development Bank]
     pt: [Banco Asiático de Desenvolvimento]
@@ -446,7 +452,7 @@ names:
     es: [Banco Europeo de Inversiones, BEI]
     fr: ["Banque européenne d'investissement", BEI]
     de: [Europäische Investitionsbank]
-    it: [Banca europea degli investimenti, BEI]
+    it: [Banca europea degli investimenti, BEI, Banca europea per gli investimenti]  # the last: https://www.eib.org/it
     pt: [Banco Europeu de Investimento, BEI]
     ru: [Европейский инвестиционный банк]
     ar: [بنك الاستثمار الأوروبي]
@@ -465,7 +471,7 @@ names:
     sw: [Benki ya Kiislamu ya Maendeleo]
   org/oecd:provider:1024:  # Asian Infrastructure Investment Bank, Q18109843
     es: [Banco Asiático de Inversión en Infraestructura]
-    fr: ["Banque asiatique d'investissement pour les infrastructures"]
+    fr: ["Banque asiatique d'investissement pour les infrastructures", BAII]  # the last: OECD channels
     de: [Asian Infrastructure Investment Bank]
     it: ["Banca Asiatica d'Investimento per le infrastrutture"]
     pt: [Banco Asiático de Investimento em Infraestrutura, BAII]
@@ -533,7 +539,7 @@ names:
     ru: [Продовольственная и сельскохозяйственная организация ООН, ФАО]
     ar: [منظمة الأغذية والزراعة]
     zh: [联合国粮食及农业组织, 聯合國糧食及農業組織, 粮农组织]
-    ja: [国際連合食糧農業機関]
+    ja: [国際連合食糧農業機関, 国連食糧農業機関]  # 国連: short form of 国際連合
     sw: [Shirika la Chakula na Kilimo la Umoja wa Mataifa]
   org/oecd:provider:940:  # International Labour Organization, Q54129
     es: [Organización Internacional del Trabajo, OIT]
@@ -577,18 +583,20 @@ names:
     ru: [ЮНЕСКО]
     ar: [منظمة الأمم المتحدة للتربية والعلوم والثقافة]
     zh: [联合国教育、科学及文化组织, 聯合國教育、科學及文化組織, 教科文组织]
-    ja: [国際連合教育科学文化機関, ユネスコ]
+    ja: [国際連合教育科学文化機関, ユネスコ, 国連教育科学文化機関]  # 国連: short form of 国際連合
     sw: [UNESCO]
   org/oecd:provider:963:  # UNICEF, Q740308
+    en: ["United Nations Children's Fund"]
     es: [Unicef]
     fr: ["Fonds des Nations unies pour l'enfance"]
     it: ["Fondo delle Nazioni Unite per l'infanzia"]
     pt: [Fundo das Nações Unidas para a Infância]
     ru: [ЮНИСЕФ]
-    ar: [صندوق الأمم المتحدة للطفولة, يونيسف]
+    ar: [صندوق الأمم المتحدة للطفولة, يونيسف, اليونيسف]  # the last: https://www.unicef.org/ar
     zh: [联合国儿童基金会, 聯合國兒童基金會, 儿基会]
-    ja: [国際連合児童基金]
+    ja: [国際連合児童基金, 国連児童基金, ユニセフ]  # 国連: short form of 国際連合. ユニセフ: https://www.unicef.or.jp
   org/oecd:provider:959:  # United Nations Development Programme, Q161718
+    en: [United Nations Development Programme]
     es: [Programa de las Naciones Unidas para el Desarrollo]
     fr: [Programme des Nations unies pour le développement]
     de: [Entwicklungsprogramm der Vereinten Nationen]
@@ -597,20 +605,22 @@ names:
     ru: [Программа развития ООН, ПРООН]
     ar: [برنامج الأمم المتحدة الإنمائي]
     zh: [联合国开发计划署, 聯合國開發計劃署]
-    ja: [国際連合開発計画]
+    ja: [国際連合開発計画, 国連開発計画]  # 国連: short form of 国際連合
     sw: [UNDP]
   org/oecd:provider:967:  # Office of the United Nations High Commissioner for Refugees, Q132551
+    en: [United Nations High Commissioner for Refugees]
     es: [Oficina del Alto Comisionado de las Naciones Unidas para los Refugiados, ACNUR]
     fr: [Haut Commissariat des Nations unies pour les réfugiés]
     de: [Hoher Flüchtlingskommissar der Vereinten Nationen]
     it: [Alto Commissariato delle Nazioni Unite per i Rifugiati, ACNUR]
     pt: [Alto Comissariado das Nações Unidas para os Refugiados, ACNUR]
-    ru: [Управление Верховного комиссара ООН по делам беженцев, УВКБ]
-    ar: [المفوضية السامية للأمم المتحدة لشؤون اللاجئين]
+    ru: [Управление Верховного комиссара ООН по делам беженцев, УВКБ, УВКБ ООН]  # the last: https://www.unhcr.org/ru
+    ar: [المفوضية السامية للأمم المتحدة لشؤون اللاجئين, مفوضية الأمم المتحدة لشؤون اللاجئين]  # the last: https://www.unhcr.org/ar
     zh: [联合国难民署, 聯合國難民署]
-    ja: [国際連合難民高等弁務官事務所]
+    ja: [国際連合難民高等弁務官事務所, 国連難民高等弁務官事務所]  # 国連: short form of 国際連合
     sw: [UNHCR]
   org/oecd:provider:807:  # United Nations Environment Programme, Q182016
+    en: [United Nations Environment Programme]
     es: [Programa de las Naciones Unidas para el Medio Ambiente, PNUMA]
     fr: ["Programme des Nations unies pour l'environnement"]
     de: [Umweltprogramm der Vereinten Nationen]
@@ -619,9 +629,10 @@ names:
     ru: [Программа ООН по окружающей среде, ЮНЕП]
     ar: [برنامج الأمم المتحدة للبيئة]
     zh: [联合国环境署, 聯合國環境署]
-    ja: [国際連合環境計画]
+    ja: [国際連合環境計画, 国連環境計画]  # 国連: short form of 国際連合
     sw: [Mpango wa Mazingira wa Umoja wa Mataifa]
   org/oecd:provider:974:  # United Nations Population Fund, Q623036
+    en: [United Nations Population Fund]
     es: [Fondo de Población de las Naciones Unidas]
     fr: [Fonds des Nations unies pour la population]
     de: [Bevölkerungsfonds der Vereinten Nationen]
@@ -630,20 +641,22 @@ names:
     ru: [Фонд ООН в области народонаселения, ЮНФПА]
     ar: [صندوق الأمم المتحدة للسكان]
     zh: [联合国人口基金]
-    ja: [国際連合人口基金]
+    ja: [国際連合人口基金, 国連人口基金]  # 国連: short form of 国際連合
     sw: [UNFPA]
   org/oecd:provider:966:  # World Food Programme, Q204344
+    en: [World Food Programme]
     es: [Programa Mundial de Alimentos]
     fr: [Programme alimentaire mondial]
-    de: [Welternährungsprogramm der Vereinten Nationen]
+    de: [Welternährungsprogramm der Vereinten Nationen, Welternährungsprogramm]  # the last: https://de.wfp.org
     it: [Programma Alimentare Mondiale]
     pt: [Programa Alimentar Mundial]
     ru: [Всемирная продовольственная программа]
     ar: [برنامج الأغذية العالمي]
     zh: [世界粮食计划署, 世界糧食計劃署]
-    ja: [国際連合世界食糧計画]
+    ja: [国際連合世界食糧計画, 国連世界食糧計画]  # 国連: short form of 国際連合
     sw: [Shirika la Mpango wa Chakula Duniani]
   org/oecd:provider:964:  # United Nations Relief and Works Agency for Palestine Refugees in the Near East, Q846656
+    en: [United Nations Relief and Works Agency for Palestine Refugees in the Near East]
     es: [Agencia de Naciones Unidas para los Refugiados de Palestina en Oriente Próximo]
     fr: [Office de secours et de travaux des Nations unies pour les réfugiés de Palestine dans le Proche-Orient]
     de: [Hilfswerk der Vereinten Nationen für Palästina-Flüchtlinge im Nahen Osten]
@@ -655,8 +668,9 @@ names:
     ja: [国際連合パレスチナ難民救済事業機関]
     sw: [UNRWA]
   org/oecd:provider:971:  # Joint United Nations Programme on HIV/AIDS, Q588982
+    en: [Joint United Nations Programme on HIV/AIDS]
     es: [Programa Conjunto de las Naciones Unidas sobre el VIH/sida, ONUSIDA]
-    fr: [ONUSIDA]
+    fr: [ONUSIDA, Programme commun des Nations Unies sur le VIH/SIDA]  # the last: OECD channels
     de: [UNAIDS]
     it: ["Programma delle Nazioni Unite per l'AIDS/HIV"]
     pt: [UNAIDS]
@@ -666,6 +680,7 @@ names:
     ja: [国際連合エイズ合同計画]
     sw: [UNAIDS]
   org/oecd:provider:988:  # International Fund for Agricultural Development, Q689859
+    en: [International Fund for Agricultural Development]
     es: [Fondo Internacional de Desarrollo Agrícola]
     fr: [Fonds international de développement agricole]
     de: [Internationaler Fonds für landwirtschaftliche Entwicklung]
@@ -685,7 +700,7 @@ names:
     ru: [Организация Объединённых Наций по промышленному развитию, ЮНИДО]
     ar: [منظمة الأمم المتحدة للتنمية الصناعية]
     zh: [联合国工业发展组织]
-    ja: [国際連合工業開発機関]
+    ja: [国際連合工業開発機関, 国連工業開発機関]  # 国連: short form of 国際連合
     sw: [UNIDO]
   org/oecd:provider:962:  # UN Trade and Development, Q182000
     es: [Conferencia de las Naciones Unidas sobre Comercio y Desarrollo]
@@ -695,11 +710,12 @@ names:
     pt: [Conferência das Nações Unidas sobre Comércio e Desenvolvimento]
     ru: [ЮНКТАД]
     ar: [مؤتمر الأمم المتحدة للتجارة والتنمية]
-    ja: [国際連合貿易開発会議]
+    ja: [国際連合貿易開発会議, 国連貿易開発会議]  # 国連: short form of 国際連合
     sw: [UNCTAD]
   org/oecd:provider:1046:  # UN Women, Q641576
     es: [ONU Mujeres]
-    fr: [ONU Femmes]
+    # The second is from https://www.unwomen.org, the third from OECD channels.
+    fr: [ONU Femmes, "Entité des Nations Unies pour l'égalité des sexes et l'autonomisation des femmes", "Entité des Nations Unies pour l'égalité des sexes et l'autonomisation de la femme"]
     de: [UN Women]
     it: ["Entità delle Nazioni Unite per l'uguaglianza di genere e l'empowerment delle donne"]
     pt: [ONU Mulheres]
@@ -792,6 +808,7 @@ names:
     zh: [欧洲委员会]
     ja: [欧州評議会]
   org/oecd:provider:978:  # Organization for Security and Co-operation in Europe, Q81299
+    en: [Organization for Security and Co-operation in Europe]
     es: [Organización para la Seguridad y la Cooperación en Europa]
     fr: [Organisation pour la sécurité et la coopération en Europe]
     de: [Organisation für Sicherheit und Zusammenarbeit in Europa, OSZE]
@@ -852,6 +869,7 @@ names:
     zh: [联合国亚洲及太平洋经济社会委员会, 聯合國亞洲及太平洋經濟社會委員會]
     ja: [アジア太平洋経済社会委員会]
   org/oecd:provider:948:  # United Nations Economic Commission for Europe, Q659012
+    en: [United Nations Economic Commission for Europe]
     es: [Comisión Económica de las Naciones Unidas para Europa]
     fr: ["Commission économique pour l'Europe"]
     de: [Wirtschaftskommission der Vereinten Nationen für Europa]
@@ -862,7 +880,7 @@ names:
     zh: [联合国欧洲经济委员会, 聯合國歐洲經濟委員會]
     ja: [国際連合欧州経済委員会]
   org/oecd:provider:1403:  # United Nations Economic and Social Commission for Western Asia, Q1355485
-    fr: ["Commission économique et sociale pour l'Asie occidentale"]
+    fr: ["Commission économique et sociale pour l'Asie occidentale", CESAO]  # the last: OECD channels
     de: [Wirtschafts- und Sozialkommission für Westasien]
     it: ["Commissione Economica e Sociale per l'Asia Occidentale"]
     ru: [Экономическая и социальная комиссия для Западной Азии]
@@ -878,7 +896,7 @@ names:
     ru: [Управление ООН по наркотикам и преступности]
     ar: [مكتب الأمم المتحدة المعني بالمخدرات والجريمة]
     zh: [聯合國毒品和犯罪問題辦公室]
-    ja: [国際連合薬物犯罪事務所]
+    ja: [国際連合薬物犯罪事務所, 国連薬物犯罪事務所]  # 国連: short form of 国際連合
     sw: [UNODC]
   org/oecd:provider:1312:  # The Global Fund to Fight AIDS, Tuberculosis and Malaria, Q1414657
     es: ["El Fondo Mundial de lucha contra el SIDA, la tuberculosis y la malaria"]
@@ -900,7 +918,7 @@ names:
     zh: [全球疫苗与免疫联盟, 全球疫苗免疫聯盟, 全球疫苗與免疫聯盟]
     ja: [GAVIアライアンス]
   org/oecd:provider:1016:  # Green Climate Fund, Q3075923
-    es: [Fondo Verde del Clima]
+    es: [Fondo Verde del Clima, Fondo Verde para el Clima]  # the last: https://unfccc.int/es
     fr: [Fonds vert pour le climat]
     de: [Grüner Klimafonds]
     it: [Fondo verde per il clima]
@@ -966,6 +984,7 @@ names:
     pt: [Centro de Comércio Internacional]
     ar: [مركز التجارة الدولي]
   org/oecd:provider:952:  # Organization of Arab Petroleum Exporting Countries, Q1052077
+    en: [Organization of Arab Petroleum Exporting Countries]
     es: [Organización de Países Árabes Exportadores de Petróleo]
     fr: [Organisation des pays arabes exportateurs de pétrole, OPAEP]
     de: [Organisation der arabischen Erdöl exportierenden Staaten]
@@ -975,3 +994,104 @@ names:
     ar: [منظمة الأقطار العربية المصدرة للبترول, أوابك]
     zh: [阿拉伯石油输出国组织]
     ja: [アラブ石油輸出国機構]
+  # The names below are not from Wikidata. Each has its source beside it.
+  org/oecd:provider:1015:  # Development Bank of Latin America and the Caribbean, https://www.caf.com
+    es: [Banco de Desarrollo de América Latina y el Caribe, Banco de Desarrollo de América Latina]
+  org/oecd:provider:1026:  # SESRIC, OECD agency list
+    en: ["Statistical, Economic and Social Research and Training Centre for Islamic Countries"]
+  org/oecd:provider:1055:  # CGIAR, OECD agency list
+    en: [Consultative Group on International Agricultural Research]
+  org/oecd:provider:960:  # UNTA, institutions.yaml
+    en: [United Nations Regular Programme of Technical Assistance]
+  org/oecd:provider:1020:  # Central Emergency Response Fund, OECD channel 41147
+    fr: ["Fonds central pour les interventions d'urgence"]
+  org/oecd:provider:1038:  # UN Institute for Disarmament Research, OECD channel 41150
+    fr: [Institut des Nations Unies pour la recherche sur le désarmement]
+  org/oecd:provider:1039:  # UN Capital Development Fund, OECD channel 41111
+    fr: ["Fonds d'équipement des Nations Unies", FENU]
+  org/oecd:provider:921:  # Arab Fund for Economic and Social Development, OECD channel 47152
+    fr: [Fonds arabe pour le développement économique et social]
+  org/oecd:provider:951:  # OPEC Fund for International Development, OECD channel 47142
+    fr: [Fonds OPEP pour le développement international, OFID]
+  undata-geo/G00602100:  # United Nations Institute for Training and Research, OECD channel 41125
+    fr: [Institut des Nations Unies pour la formation et la recherche, UNITAR]
+  # OCHA, https://reliefweb.int. The second name is from OECD channel 41127.
+  dc/s/UnitedNationsOfficeForTheCoordinationOfHumanitarianAffairsUnOcha:
+    fr: [Bureau des Nations Unies pour la coordination des affaires humanitaires, "Bureau des Nations Unies pour la coordination de l'assistance humanitaire"]
+  Dev_Bank_of_the_Central_African_States:  # OECD channel 46020
+    fr: ["Banque de développement des États de l'Afrique centrale", BDEAC]
+  African_Export_Import_Bank:  # OECD channel 46022
+    fr: ["Banque africaine d'import-export", Afreximbank]
+  # TDB, https://www.tdbgroup.org. The second name is from OECD channel 46023.
+  Eastern_Southern_African_Trade_Dev_Bank:
+    fr: ["Banque de commerce et de développement de l'Afrique de l'Est et australe", "Banque de l'Afrique de l'Est et de l'Afrique australe pour le commerce et le développement"]
+  Eurasian_Development_Bank:  # https://eabr.org
+    ru: [Евразийский банк развития, ЕАБР]
+  org/oecd:agency:1022:7:  # UNOPS, OECD channel 41502
+    en: [United Nations Office for Project Services]
+    fr: ["Bureau des Nations Unies pour les services d'appui aux projets", UNOPS]
+  # International Organization for Migration, https://www.iom.int. The second French
+  # name is from OECD channel 47066.
+  org/oecd:agency:1022:10:
+    en: [International Organization for Migration]
+    es: [Organización Internacional para las Migraciones, OIM]
+    fr: [Organisation internationale pour les migrations, Organisation internationale des migrations, OIM]
+    de: [Internationale Organisation für Migration]
+    it: [Organizzazione internazionale per le migrazioni, OIM]
+    pt: [Organização Internacional para as Migrações, OIM]
+    ru: [Международная организация по миграции, МОМ]
+    ar: [المنظمة الدولية للهجرة]
+    zh: [国际移民组织]
+    ja: [国際移住機関]
+  # National agencies. The names are those that the agency or its government uses.
+  org/oecd:agency:DEU:1:  # BMZ, https://www.bmz.de
+    de: [Bundesministerium für wirtschaftliche Zusammenarbeit und Entwicklung, BMZ]
+  org/oecd:agency:DEU:2:  # KfW, https://www.kfw.de, https://www.kfw-entwicklungsbank.de
+    de: [Kreditanstalt für Wiederaufbau, KfW, KfW Entwicklungsbank]
+  # The German states. The OECD has the bare name, such as "Berlin", as the acronym of
+  # the state government. oecd_curation.yaml removes it. These are the names in the
+  # preambles and articles of the state constitutions.
+  org/oecd:agency:DEU:81:
+    de: [Freie und Hansestadt Hamburg]
+  org/oecd:agency:DEU:82:
+    de: [Land Niedersachsen]
+  org/oecd:agency:DEU:83:
+    de: [Freie Hansestadt Bremen]
+  org/oecd:agency:DEU:84:
+    de: [Land Nordrhein-Westfalen]
+  org/oecd:agency:DEU:85:
+    de: [Land Hessen]
+  org/oecd:agency:DEU:86:
+    de: [Land Rheinland-Pfalz]
+  org/oecd:agency:DEU:88:
+    de: [Freistaat Bayern]
+  org/oecd:agency:DEU:89:  # like the OECD's French names of the other states
+    fr: [Land de Sarre]
+  org/oecd:agency:DEU:92:
+    de: [Land Mecklenburg-Vorpommern]
+  org/oecd:agency:DEU:93:
+    de: [Land Sachsen-Anhalt]
+  org/oecd:agency:DEU:94:
+    de: [Freistaat Sachsen]
+  org/oecd:agency:DEU:95:
+    de: [Freistaat Thüringen]
+  org/oecd:agency:ESP:21:  # AECID, https://www.aecid.es
+    es: [Agencia Española de Cooperación Internacional para el Desarrollo, AECID]
+  org/oecd:agency:JPN:8:  # JICA, https://www.jica.go.jp
+    ja: [国際協力機構, 独立行政法人国際協力機構]
+  org/oecd:agency:JPN:11:  # JBIC, https://www.jbic.go.jp
+    ja: [国際協力銀行]
+  org/oecd:agency:KWT:1:  # Kuwait Fund, https://www.kuwait-fund.org
+    ar: [الصندوق الكويتي للتنمية الاقتصادية العربية, الصندوق الكويتي للتنمية]
+  org/oecd:agency:NLD:5:  # FMO, https://www.fmo.nl
+    en: [Dutch Entrepreneurial Development Bank]
+  org/oecd:agency:PRT:2:  # Camões, https://www.instituto-camoes.pt
+    pt: [Camões - Instituto da Cooperação e da Língua, Instituto Camões]
+  org/oecd:agency:SAU:6:  # Saudi Fund for Development, https://www.sfd.gov.sa
+    ar: [الصندوق السعودي للتنمية]
+  # USAID. The OECD's French name, "Agence de développement international", names no
+  # country. It stays as an alias.
+  org/oecd:agency:USA:1:  # https://www.usaid.gov
+    es: [Agencia de los Estados Unidos para el Desarrollo Internacional]
+    fr: ["Agence des États-Unis pour le développement international"]
+    pt: [Agência dos Estados Unidos para o Desenvolvimento Internacional]

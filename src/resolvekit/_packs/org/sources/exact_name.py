@@ -172,6 +172,8 @@ def _owners(ctx: GenerationContext, key: str) -> dict[str, tuple[str, float]] | 
     aliases = _named(ctx, key, "alias")
     if not matches and not aliases:
         return None
+    # The decision trusts a national agency's alias that is also its acronym.
+    acronyms = set(_named(ctx, key, "acronym")) if aliases else set()
     user_aliases: set[str] | None = None
     for eid in aliases:
         if not _agency_alias_in_scope(eid, key, ctx.context):
@@ -180,7 +182,7 @@ def _owners(ctx: GenerationContext, key: str) -> dict[str, tuple[str, float]] | 
                 user_aliases = set(ctx.store.lookup_user_name_exact(key, {"alias"}))
             if eid not in user_aliases:
                 continue
-        matches.setdefault(eid, ("alias", 0.95))
+        matches.setdefault(eid, ("acronym" if eid in acronyms else "alias", 0.95))
     return matches
 
 

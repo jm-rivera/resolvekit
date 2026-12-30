@@ -11,6 +11,8 @@ OPIC = "org/oecd:agency:USA:22"
 DFC = "org/oecd:agency:USA:34"
 DFID = "org/oecd:agency:GBR:1"
 FCDO = "org/oecd:agency:GBR:17"
+SIDA_AUTHORITY = "org/oecd:agency:SWE:6"
+SIDA = "org/oecd:agency:SWE:1"
 IFU = "org/oecd:agency:DNK:3"
 IFC = "org/oecd:provider:903"
 
@@ -39,13 +41,23 @@ def auto() -> Iterator[Resolver]:
                 ("DFID", "Department for International Development"),
                 ((None, DFID), ("2020-09-01", DFID), ("2020-09-02", FCDO)),
             ),
+            (
+                ("Swedish International Development Authority",),
+                ((None, SIDA_AUTHORITY), ("1995-07-01", SIDA)),
+            ),
+            # The agency of today, and not its predecessor or the word for AIDS in
+            # the French and Spanish names of the Global Fund.
+            (
+                ("Sida", "SIDA"),
+                ((None, SIDA), ("1995-07-01", SIDA), ("1990-01-01", None)),
+            ),
         )
         for text in texts
         for as_of, expected in answers
     ],
 )
 def test_a_closed_agency_is_followed_by_its_successor(
-    auto: Resolver, text: str, as_of: str | None, expected: str
+    auto: Resolver, text: str, as_of: str | None, expected: str | None
 ) -> None:
     context = {"as_of": as_of} if as_of else None
     assert auto.resolve_id(text, context=context) == expected
@@ -153,11 +165,12 @@ def test_three_letters_of_a_longer_name_do_not_match(auto: Resolver) -> None:
 
 
 def test_another_donors_abbreviation_does_not_win(auto: Resolver) -> None:
-    """MIN abbreviates an Austrian agency and is part of a German one's name."""
-    assert auto.resolve_id("MIN", context={"country": "DEU"}) is None
+    """BIN abbreviates a Hungarian agency and is part of the names of Emirati ones."""
+    result = auto.resolve("BIN", context={"country": "ARE"})
+    assert result.status == "ambiguous"
 
 
-@pytest.mark.parametrize("name", ["INV Holdings", "MIN Group"])
+@pytest.mark.parametrize("name", ["INV Holdings", "BIN Group"])
 def test_three_letters_still_find_the_callers_own_organization(name: str) -> None:
     with (
         Resolver.auto(domains=["org"], warm=False) as base,

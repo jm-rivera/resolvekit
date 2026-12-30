@@ -12,7 +12,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-30T14:32:10.925447+00:00",
+  "build_timestamp": "2026-12-30T18:11:04.128983+00:00",
   "source_datasets": [
     "datacommons"
   ],
@@ -21,8 +21,8 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "7c63135703bdfddc136fcc4c810fa99a7cb7cd544c342c36f25f4d95392ce44f",
-    "symspell": "fa56dcc18256701cc1995f60d66052de478049c10c5daaa2ecddad87340f5cf2"
+    "sqlite": "1c55d719ef2c21c40471e37bc17a21172aa057fd7526cc4d29dc61b983f6244f",
+    "symspell": "e779b9772aaf4c419a75d3108efac61436b2f2d8f5b67c91358de89d57bb01c7"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
@@ -35,13 +35,13 @@
   "base_module_ids": null,
   "allow_new_entities": false,
   "quality_metrics": {
-    "entity_count": 1226,
-    "names_count": 3131,
+    "entity_count": 1224,
+    "names_count": 3127,
     "canonical_placeholder_count": 0,
-    "codes_count": 1233,
-    "relations_count": 1228,
-    "names_coverage": 0.9991843393148451,
+    "codes_count": 1231,
+    "relations_count": 1227,
+    "names_coverage": 0.9991830065359477,
     "codes_coverage": 1.0,
-    "relations_density": 1.0016313213703099
+    "relations_density": 1.0024509803921569
   }
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit._core.api.output_spec import (
     KNOWN_KINDS,
     OutputSpec,
@@ -219,6 +220,11 @@ class TestApplyName:
         target = OutputTarget(raw="name:fr", kind="name", name_lang="fr")
         result = apply_name(entity, target)
         assert result == "second"
+
+    def test_an_alias_is_not_the_name_that_is_shown(self) -> None:
+        with Resolver.auto(domains=["geo"], warm=False) as resolver:
+            alias = resolver.resolve("Samoa", to="name:alias")
+        assert alias == "Independent State of Samoa"
 
     def test_acronym_hit(self) -> None:
         entity = _make_entity(names=[_name("USA", kind="acronym", is_preferred=True)])

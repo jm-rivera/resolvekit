@@ -36,9 +36,19 @@ class OrgSymSpellSource(SymSpellSource):
     def _owners(
         self, text_norm: str, corrected: str, store: EntityStore, *, scoped: bool
     ) -> list[str]:
-        """Leave out the entities that have *corrected* only as an acronym."""
+        """Leave out the entities that have *corrected* only as an acronym.
+
+        A longer acronym is left out when the text is another name with a letter
+        added. "UNITA" is as close to UNTA as to UNITAR.
+        """
         entity_ids = super()._owners(text_norm, corrected, store, scoped=scoped)
-        if len(corrected) > _ACRONYM_MAX_LENGTH or not entity_ids:
+        if not entity_ids or (
+            len(corrected) > _ACRONYM_MAX_LENGTH
+            and not (
+                len(text_norm) <= _ACRONYM_MAX_LENGTH
+                and _adds_letter_to_name(text_norm, store)
+            )
+        ):
             return entity_ids
         entities = store.bulk_get_entities(entity_ids)
         return [
@@ -48,12 +58,21 @@ class OrgSymSpellSource(SymSpellSource):
         ]
 
 
-def _is_acronym_of(name_norm: str, entity: EntityRecord) -> bool:
-    """Tell whether *name_norm* is in capitals and *entity* has a longer name too.
+def _adds_letter_to_name(text_norm: str, store: EntityStore) -> bool:
+    return any(
+        store.lookup_name_exact(text_norm[:i] + text_norm[i + 1 :])
+        for i in range(len(text_norm))
+    )
 
-    "UNDP" is. "VALEO" is the only name of the company, so it is not.
+
+def _is_acronym_of(name_norm: str, entity: EntityRecord) -> bool:
+    """Tell whether *name_norm* is an acronym and *entity* has a longer name too.
+
+    "UNDP" and "BAsD" have several capitals, and "Sida" is stored as an acronym.
+    "VALEO" is the only name of the company, so it is not one.
     """
     spellings = [name for name in entity.names if name.value_norm == name_norm]
-    return all(name.value.isupper() for name in spellings) and any(
-        len(name.value_norm) > len(name_norm) for name in entity.names
-    )
+    return any(
+        name.kind == "acronym" or sum(map(str.isupper, name.value)) > 1
+        for name in spellings
+    ) and any(len(name.value_norm) > len(name_norm) for name in entity.names)

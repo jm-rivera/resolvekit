@@ -30,7 +30,7 @@ from resolvekit.builder.oecd_dac import (
     _load_yaml,
     _normalizer,
 )
-from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 # How a query for each domain is normalized. A name stored in the same form is also
@@ -88,7 +88,7 @@ def _read_records(
                     present.add(entity_id)
             for entity_id in sorted(present):
                 record = records[entity_id]
-                keys = ("name_kind", "value", "lang", "script")
+                keys = ("name_kind", "value", "value_norm", "lang", "script")
                 record.names = [
                     dict(zip(keys, row, strict=True))
                     for row in conn.execute(
@@ -200,6 +200,7 @@ def build_institution_contributions(
     """
     curation = _load_yaml(_INSTITUTIONS_YAML)
     curated: dict[str, list[str]] = curation["names"]
+    shown: dict[str, str] = curation["shown"]
     members_of: dict[str, list[str]] = curation["parts"]
     translations: dict[str, dict[str, list[str]]] = _load_yaml(_TRANSLATIONS_YAML)[
         "names"
@@ -208,6 +209,7 @@ def build_institution_contributions(
         databases,
         named={
             *curated,
+            *shown,
             *translations,
             *members_of,
             *chain(*members_of.values()),
@@ -252,6 +254,26 @@ def build_institution_contributions(
                 aliases,
                 names[entity_id],
                 _NAME_KEYS[domain],
+            )
+
+    for entity_id, name in shown.items():
+        if (record := records.get(entity_id)) is not None:
+            contribution = contributions[record.domain]
+            normalize = _NAME_KEYS[record.domain]
+            contribution.canonical_names.append(
+                name_row(
+                    entity_id,
+                    name,
+                    value_norm=normalize(name),
+                    name_kind="canonical",
+                    is_preferred=1,
+                )
+            )
+            # Data Commons built a few names from an ID ("Dev Bank_of the ...").
+            contribution.names_to_delete.extend(
+                {"entity_id": entity_id, "value_norm": row["value_norm"]}
+                for row in record.names
+                if "_" in row["value"]
             )
 
     for entity_id, by_language in translations.items():

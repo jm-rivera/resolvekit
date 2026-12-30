@@ -45,6 +45,8 @@ def org_db(tmp_path: Path) -> Path:
             "org/oecd:agency:DNK:3": (agency, ["Impact Fund Denmark"], {}),
             "org/oecd:agency:JPN:8": (agency, ["Japanese Co-operation Agency"], {}),
             "org/oecd:agency:1016:2": (agency, ["Private Sector Facility", "GCF"], {}),
+            "org/oecd:agency:1022:10": (agency, ["IOM"], {}),
+            "org/oecd:agency:CHE:5": (agency, ["Economic Affairs", "Seco"], {}),
         },
     )
 
@@ -53,8 +55,12 @@ def test_rows_for_an_org_build(org_db: Path) -> None:
     contribution = build_oecd_curation_contribution([org_db])
 
     assert [(n["entity_id"], n["value"]) for n in contribution.names] == [
+        ("org/oecd:agency:1022:10", "International Organisation for Migration"),
+        ("org/oecd:agency:1022:10", "International Organization for Migration"),
+        ("org/oecd:agency:DNK:3", "IFDK"),
         ("org/oecd:agency:DNK:3", "IFU"),
         ("org/oecd:agency:DNK:3", "Investment Fund for Developing Countries"),
+        ("org/oecd:agency:CHE:5", "SECO"),
     ]
     assert contribution.names_to_delete == [
         {"entity_id": "org/oecd:agency:1016:2", "value_norm": "gcf"}
@@ -66,8 +72,19 @@ def test_rows_for_an_org_build(org_db: Path) -> None:
     assert edges == {
         ("org/oecd:agency:USA:22", "succeeded_by", "org/oecd:agency:USA:34"),
     }
+    assert contribution.relations_to_delete == [
+        {
+            "entity_id": "org/oecd:agency:1022:10",
+            "relation_type": "subsidiary_of",
+            "target_id": "org/oecd:provider:1022",
+        }
+    ]
     assert contribution.entity_validity_updates == [
-        {"entity_id": "org/oecd:agency:USA:22", "valid_until": "2019-12-20"}
+        {
+            "entity_id": "org/oecd:agency:USA:22",
+            "valid_from": None,
+            "valid_until": "2019-12-20",
+        }
     ]
 
 
@@ -86,8 +103,13 @@ def test_second_run_adds_nothing(org_db: Path) -> None:
             apply_contribution(conn=db, contribution=rows)
         runs.append(content())
     assert runs[0] == runs[1]
+    types = {row[0]: row[1] for row in runs[0][0]}
+    assert types["org/oecd:agency:1022:10"] == "org.institution"
     names = {row[0]: row[2] for row in runs[0][0]}
     assert names["org/oecd:agency:JPN:8"] == "Japan International Cooperation Agency"
+    # The curated name replaces the capitals of the list.
+    stored = {row[2] for row in runs[0][1] if row[0] == "org/oecd:agency:CHE:5"}
+    assert stored == {"Economic Affairs", "SECO"}
 
 
 def test_rows_for_keeps_each_database_to_its_own_entities(
@@ -104,7 +126,11 @@ def test_rows_for_keeps_each_database_to_its_own_entities(
     ]
     assert geo_rows.codes == []
     org_rows = rows_for(contribution, org_db)
-    assert {n["entity_id"] for n in org_rows.names} == {"org/oecd:agency:DNK:3"}
+    assert {n["entity_id"] for n in org_rows.names} == {
+        "org/oecd:agency:DNK:3",
+        "org/oecd:agency:1022:10",
+        "org/oecd:agency:CHE:5",
+    }
     assert len(org_rows.names_to_delete) == 1
     assert geo_rows.names_to_delete == []
 

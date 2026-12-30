@@ -12,6 +12,7 @@ from tests.builder.test_oecd_curation import _database
 
 UNICEF = "org/oecd:provider:963"
 OLD = "UN_Children_Fund"
+BDEAC = "Dev_Bank_of_the_Central_African_States"
 ESCAP = "undata-geo/G00600010"
 _ROOT = Path(__file__).parents[2]
 
@@ -31,6 +32,7 @@ def test_a_replacement_takes_the_rows_of_the_retired_record(tmp_path: Path) -> N
                 {"dcid": OLD, "oecd:provider": "0"},
             ),
             "child": ("org.institution", ["Child"], {}),
+            BDEAC: ("org.institution", ["Dev Bank_of the States", "BDEAC"], {}),
         },
     )
     geo = _database(
@@ -46,11 +48,22 @@ def test_a_replacement_takes_the_rows_of_the_retired_record(tmp_path: Path) -> N
 
     rows = found["org"]
     # organization_names.yaml adds the names in other languages.
-    names = [row for row in rows.names if row["lang"] in ("", "en")]
+    names = [
+        row
+        for row in rows.names
+        if row["lang"] in ("", "en") and row["entity_id"] != BDEAC
+    ]
     assert _pairs(names, "entity_id", "value") == {
         (UNICEF, "United Nations Children's Fund (UNICEF)"),
         (UNICEF, "United Nations Children's Fund"),
         (ESCAP, "ESCAP"),
+    }
+    # The name to show replaces one that was built from an ID.
+    assert _pairs(rows.canonical_names, "entity_id", "value") == {
+        (BDEAC, "Development Bank of the Central African States")
+    }
+    assert _pairs(rows.names_to_delete, "entity_id", "value_norm") == {
+        (BDEAC, "dev bank_of the states")
     }
     # The replacement keeps its own provider code.
     assert _pairs(rows.codes, "entity_id", "system", "value") == {

@@ -41,7 +41,7 @@ AFD = "org/oecd:agency:FRA:3"
 CYPRUS_AGENCY = "org/oecd:agency:CYP:1"
 
 TEXTS = [
-    "In São Tomé, Côte d'Ivoire and Cyprus met the World Bank and MIN.",
+    "In São Tomé, Côte d'Ivoire and Cyprus met the World Bank and BMZ.",
     "Ministry of Foreign Affairs of Congo; Africa, IFAD, FK and AG found us.",
     "Trade between Bangladseh and Kenya, FK included.",
     "Federation de Russie, Turkiye and Reunion",
@@ -169,21 +169,21 @@ def test_a_text_in_two_rounds_of_questions_is_sent_once(base):
 
 def test_exact_capabilities_see_each_mention_that_passes_the_gates(base):
     capability = exact()
-    text = "In May they found us and the AND in Kenya, Congo, Africa, MIN and FK."
+    text = "In May their private aid reached us and the AND in Kenya, Congo, Africa, BMZ and FK."
     parsed = parse(base, text, capability)
     gated = {span.surface for span in base.parse(text).dropped_spans}
     # Ordinary words that match only a name stored in capitals stay out.
-    assert {"and", "us", "found"} <= gated
+    assert {"and", "us", "private"} <= gated
     asked = set(capability.function.asked)
-    assert {"AND", "Kenya", "Congo", "Africa", "MIN", "FK"} <= asked
-    assert asked.isdisjoint({"In", "in", "and", "us", "found", "the"})
+    assert {"AND", "Kenya", "Congo", "Africa", "BMZ", "FK"} <= asked
+    assert asked.isdisjoint({"In", "in", "and", "us", "private", "the"})
     assert links(parsed) == links(base.parse(text))
 
 
 def test_inexact_capabilities_see_only_unlinked_mentions(base):
     capability = inexact()
     # The names of Congo, the ministry and AID have several owners each.
-    text = "FK, AG, MIN, Kenya, Congo, AID, Africa and Ministry of Foreign Affairs"
+    text = "FK, AG, BMZ, Kenya, Congo, AID, Africa and Ministry of Foreign Affairs"
     parse(base, text, capability, domain="org")
     assert capability.function.asked == ["FK", "AG"]
 
@@ -296,23 +296,23 @@ def test_min_score_applies_to_suggestions(base):
 
 
 def test_a_link_below_the_threshold_is_open_and_is_not_redirected(base):
-    text = "Sent by MIN"
-    own = base.resolve_id("MIN")
+    text = "Sent by BMZ"
+    own = base.resolve_id("BMZ")
     options = {"min_score": 0.88}
-    assert links(base.parse(text)) == {"MIN": own}
+    assert links(base.parse(text)) == {"BMZ": own}
     assert links(base.parse(text, **options)) == {}
-    capability = inexact({"MIN": suggest(own, 0.89)})
+    capability = inexact({"BMZ": suggest(own, 0.89)})
     assert links(parse(base, text, capability, **options)) == {}
-    assert capability.function.asked == ["MIN"]
-    [mention] = parse(base, text, inexact({"MIN": suggest(USAID, 0.89)}), **options)
+    assert capability.function.asked == ["BMZ"]
+    [mention] = parse(base, text, inexact({"BMZ": suggest(USAID, 0.89)}), **options)
     assert mention.status is AMBIGUOUS
     # A suggestion below the caller's threshold says nothing.
     expected = facts(base.parse(text, include_nil=True, **options))
     for answer in (USAID, "nowhere/1"):
-        capability = inexact({"MIN": suggest(answer, 0.87)})
+        capability = inexact({"BMZ": suggest(answer, 0.87)})
         parsed = parse(base, text, capability, include_nil=True, **options)
         assert facts(parsed) == expected
-        assert capability.function.asked == ["MIN"]
+        assert capability.function.asked == ["BMZ"]
 
 
 def test_answers_outside_the_detected_domain_or_type(base):

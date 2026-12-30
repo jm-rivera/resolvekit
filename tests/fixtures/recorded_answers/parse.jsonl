@@ -122,7 +122,7 @@
 {"q":"malaria deaths in tanznia","cat":"eval_parse","spelling":true,"geo":[[[18,25,"country/TZA","resolved",0.931328,true]],[]],"org":[[],[[15,17,"deny_list"]]],"both":[[[18,25,"country/TZA","resolved",0.931328,true]],[[15,17,"deny_list"]]]}
 {"q":"la population du Sénégla en 2020","cat":"eval_parse","spelling":true,"geo":[[[17,24,"country/SEN","resolved",0.92547,true]],[[0,2,"deny_list"]]],"org":[[],[[0,2,"deny_list"]]],"both":[[[17,24,"country/SEN","resolved",0.92547,true]],[[0,2,"deny_list"],[0,2,"deny_list"]]]}
 {"q":"**Camboida** garment exports","cat":"eval_parse","spelling":true,"geo":[[[2,10,"country/KHM","resolved",0.933755,true]],[]],"org":[[],[]],"both":[[[2,10,"country/KHM","resolved",0.933755,true]],[]]}
-{"q":"MIN published the guidance note","cat":"eval_parse","spelling":false,"geo":[[],[]],"org":[[[0,3,"org/oecd:agency:AUT:2","resolved",0.85,false]],[]],"both":[[[0,3,"org/oecd:agency:AUT:2","resolved",0.85,false]],[]]}
+{"q":"MIN published the guidance note","cat":"eval_parse","spelling":false,"geo":[[],[]],"org":[[],[]],"both":[[],[]]}
 {"q":"Us representatives attended","cat":"eval_parse","spelling":false,"geo":[[],[[0,2,"code_case_mismatch"]]],"org":[[],[]],"both":[[],[[0,2,"code_case_mismatch"]]]}
 {"q":"The funding gap was significant","cat":"eval_parse","spelling":false,"geo":[[],[]],"org":[[],[[12,15,"code_case_mismatch"]]],"both":[[],[[12,15,"code_case_mismatch"]]]}
 {"q":"importações de Moçambqiue","cat":"eval_parse","spelling":true,"geo":[[[15,25,"country/MOZ","resolved",0.92775,true]],[]],"org":[[],[]],"both":[[[15,25,"country/MOZ","resolved",0.92775,true]],[]]}

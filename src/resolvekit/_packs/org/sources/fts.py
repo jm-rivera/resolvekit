@@ -4,7 +4,7 @@ from typing import override
 
 from resolvekit._core.engine.name_lookup import name_keys
 from resolvekit._core.model import GenerationContext
-from resolvekit._core.util.name_words import without_legal_form
+from resolvekit._core.util.name_words import identifies_owner, without_legal_form
 from resolvekit._packs.org._company import COMPANY_TYPES, names_for
 from resolvekit._packs.org._donor import agency_donor, context_names_donor
 from resolvekit._shared import BM25ScoreTiers, FTSSource
@@ -20,6 +20,9 @@ _ORG_SCORE_TIERS = BM25ScoreTiers(
 )
 
 _LONGEST_ABBREVIATION = 3
+
+# Fewer words are never enough to be a recognized part of a longer name.
+_PART_OF_NAME_WORDS = 3
 
 
 class OrgFTSSource(FTSSource):
@@ -48,8 +51,10 @@ class OrgFTSSource(FTSSource):
         hits = super()._retrieve(ctx, text_norm)
         if not hits:
             hits = _with_another_legal_form(ctx)
-        if not hits or len(text_norm) > _LONGEST_ABBREVIATION:
+        if not hits:
             return hits
+        if len(text_norm) > _LONGEST_ABBREVIATION:
+            return hits + _agencies_with_words_apart(ctx, hits)
         named = set(ctx.store.lookup_name_exact(text_norm))
         if all(
             entity_id in named or _in_scope(entity_id, ctx) for entity_id, _, _ in hits
@@ -66,6 +71,46 @@ class OrgFTSSource(FTSSource):
             # Another donor's agency cannot win over the donor the caller named.
             kept = [(eid, score) for eid, score in kept if _in_scope(eid, ctx)]
         return [(eid, score, rank) for rank, (eid, score) in enumerate(kept, 1)]
+
+
+def _agencies_with_words_apart(
+    ctx: GenerationContext, hits: list[tuple[str, float, int]]
+) -> list[tuple[str, float, int]]:
+    """Return the other national agencies that hold the words, but not side by side.
+
+    The search stops at names that hold the text as one phrase. "United States
+    International Development" is a phrase of the name of the finance corporation,
+    and the name of USAID has "Agency for" between its words. Words in another order
+    are no phrase, so the search looks for each of them. Only agencies are rivals
+    this way, and none when the text holds a whole name of an entity that was found.
+    """
+    words = ctx.text_norm.split()
+    found = {entity_id for entity_id, _, _ in hits}
+    if (
+        len(words) < _PART_OF_NAME_WORDS
+        or not all(map(_is_national_agency, found))
+        or any(
+            identifies_owner(ctx.text_norm, name.value_norm, in_full=True)
+            for entity in ctx.store.bulk_get_entities(list(found)).values()
+            for name in entity.names
+        )
+    ):
+        return []
+    turned = [" ".join(reversed(key.split())) for key in name_keys(ctx.query)]
+    apart = [
+        (entity_id, score)
+        for entity_id, score, _ in retrieve_first(ctx, turned)
+        if entity_id not in found and _is_national_agency(entity_id)
+    ]
+    return [
+        (entity_id, score, rank)
+        for rank, (entity_id, score) in enumerate(apart, len(hits) + 1)
+    ]
+
+
+def _is_national_agency(entity_id: str) -> bool:
+    donor = agency_donor(entity_id)
+    return donor is not None and donor.isalpha()
 
 
 def _with_another_legal_form(
@@ -97,8 +142,7 @@ def _with_another_legal_form(
 
 def _in_scope(entity_id: str, ctx: GenerationContext) -> bool:
     """Whether part of a name may match the record: any but another donor's agency."""
-    donor = agency_donor(entity_id)
-    return donor is None or not donor.isalpha() or _of_named_donor(entity_id, ctx)
+    return not _is_national_agency(entity_id) or _of_named_donor(entity_id, ctx)
 
 
 def _of_named_donor(entity_id: str, ctx: GenerationContext) -> bool:
