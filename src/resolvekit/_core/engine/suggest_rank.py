@@ -29,9 +29,14 @@ if TYPE_CHECKING:
 # 20,500 names. Cities and admin2 upwards would break the latency budget.
 FUZZY_AUTO_MAX_NAMES: Final[int] = 25_000
 
-# Most name rows that fuzzy matching keeps for one query. A fixed size keeps the
-# order of the suggestions independent of ``top_k``.
+# Most name rows that ``fuzzy_candidates`` keeps, and that a search with a scope
+# reads before it drops the rows outside the scope.
 FUZZY_POOL_SIZE: Final[int] = 500
+
+# Name rows that suggest() keeps from fuzzy matching, whatever ``top_k`` is. Fewer
+# miss corrections of whole names such as "Easten Europe". More bring in short names,
+# which have few typos, ahead of the right answer to a prefix such as "Soouth".
+SUGGEST_FUZZY_POOL_SIZE: Final[int] = 100
 
 # On ranked tiers, an exact full-name hit below this prominence loses its lift,
 # so that "Germ" (a French commune) does not outrank "Germany". Unranked tiers,

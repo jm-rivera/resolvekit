@@ -13,7 +13,7 @@ from resolvekit import Resolver
 from resolvekit._core.engine import runner as runner_module
 from resolvekit._core.engine import suggest_rank
 from resolvekit._core.engine.suggest_rank import (
-    FUZZY_POOL_SIZE,
+    SUGGEST_FUZZY_POOL_SIZE,
     FuzzyMatch,
     FuzzyNameIndex,
     SuggestCandidate,
@@ -192,7 +192,7 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
                 fuzzy="auto",
                 deadline=None,
             )[:top_k]
-            matches = fuzzy_matches(query, names, limit=FUZZY_POOL_SIZE)
+            matches = fuzzy_matches(query, names, limit=SUGGEST_FUZZY_POOL_SIZE)
             entities = store._suggest_entities([match.row[1] for match in matches])
             everything = [*literals.values()]
             for match in matches:

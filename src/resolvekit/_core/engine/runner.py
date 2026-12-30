@@ -640,7 +640,7 @@ class PipelineRunner:
             for match in suggest_rank.fuzzy_matches(
                 query_norm,
                 names,
-                limit=suggest_rank.FUZZY_POOL_SIZE,
+                limit=suggest_rank.SUGGEST_FUZZY_POOL_SIZE,
                 choices=choices,
                 index=index,
             ):

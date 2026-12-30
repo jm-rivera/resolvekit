@@ -299,16 +299,22 @@ def test_suggest_domain_gives_what_that_domain_alone_gives(
 
 
 @pytest.mark.parametrize(
-    ("typo", "expected"),
-    [("Easten Europe", "Eastern Europe"), ("Eatern Asia", "Eastern Asia")],
+    ("domain", "typo", "expected"),
+    [
+        (None, "Easten Europe", "Eastern Europe"),
+        (None, "Eatern Asia", "Eastern Asia"),
+        # Names that a user is still typing.
+        ("geo", "Soouth", "South Asia"),
+        ("geo", "Centrl", "Central Asia"),
+    ],
 )
 def test_suggest_first_correction_does_not_depend_on_top_k(
-    resolver: Resolver, typo: str, expected: str
+    resolver: Resolver, domain: str | None, typo: str, expected: str
 ) -> None:
-    longest = resolver.suggest(typo, top_k=10)
+    longest = resolver.suggest(typo, top_k=10, domain=domain)
     assert longest[0].canonical_name == expected
     for top_k in range(1, 10):
-        assert resolver.suggest(typo, top_k=top_k) == longest[:top_k]
+        assert resolver.suggest(typo, top_k=top_k, domain=domain) == longest[:top_k]
 
 
 def test_suggest_eu_surfaces_european_union_at_rank1(resolver: Resolver) -> None:
