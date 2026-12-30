@@ -264,6 +264,8 @@ class SourceText:
             joint = (republic["of"] or "") + (republic["the"] or "")
             if _LINE_OR_CELL_END.search(joint):
                 after = set()
+                if not (before and before[0].strip()):
+                    last = -1
             found.append(
                 (
                     starts[first] if "of" in joint else -1,

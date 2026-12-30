@@ -261,6 +261,7 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
             "Lao People's Dem. Rep.\nMali",
             {"Lao People's Dem. Rep.": "LAO", **_MALI},
         ),
+        ("Colombia\nLao Dem. Rep.\nMali", {"Colombia": "COL", "Lao": "LAO", **_MALI}),
         # The line ends inside the name.
         (
             "Mali, China, Dem. Rep. of the\nCongo",
