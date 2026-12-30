@@ -1,5 +1,6 @@
 """Tests for the command that applies country names and codes to the pack."""
 
+import re
 import shutil
 import sqlite3
 from collections.abc import Callable, Iterator
@@ -14,6 +15,7 @@ from resolvekit import Resolver
 from resolvekit.builder import formal_names
 from resolvekit.builder.pipeline import enrich
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
+from resolvekit.builder.source_files import SourceFileError
 from scripts.data_maintenance import refresh_country_names
 from scripts.data_maintenance.refresh_country_names import apply
 
@@ -37,25 +39,16 @@ def names_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[Callable[[dict[str, Any]], None]]:
     """Return a function that replaces sections of the names file."""
-    readers = [
-        formal_names._load_names,
-        formal_names._load_formal_overrides,
-        formal_names._load_table_names,
-        formal_names._load_multilingual_overrides,
-        formal_names._load_whole_names,
-    ]
     path = tmp_path / "formal_names.yaml"
     shipped = yaml.safe_load(formal_names._FORMAL_NAMES_YAML_PATH.read_text("utf-8"))
 
     def change(sections: dict[str, Any]) -> None:
         path.write_text(yaml.safe_dump(shipped | sections), encoding="utf-8")
-        for read in readers:
-            read.cache_clear()
+        formal_names.load_country_names.cache_clear()
 
     monkeypatch.setattr(formal_names, "_FORMAL_NAMES_YAML_PATH", path)
     yield change
-    for read in readers:
-        read.cache_clear()
+    formal_names.load_country_names.cache_clear()
 
 
 def _names(folder: Path, entity_id: str) -> set[tuple[str, str]]:
@@ -103,7 +96,9 @@ def test_an_unknown_country_is_refused(
 
 
 def test_a_removed_name_leaves_the_pack_with_its_the_form(
-    pack: Path, names_file: Callable[[dict[str, Any]], None]
+    pack: Path,
+    names_file: Callable[[dict[str, Any]], None],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     names_file(
         {
@@ -122,26 +117,100 @@ def test_a_removed_name_leaves_the_pack_with_its_the_form(
     myanmar = _names(pack, "country/MMR")
     assert ("it", "Myanmar (Birmania)") in myanmar
     assert ("es", "Myanmar (Birmania)") not in myanmar
+    first = capsys.readouterr().out
+    assert "removed: 3" in first
+    assert "country/ATG: removed en 'Antigua', en 'the Antigua'" in first
+    # The name can be left in a language by mistake, and the build still works again.
+    apply(pack)
+    second = capsys.readouterr().out
+    assert "MMR: es: country/MMR also has 'Myanmar (Birmania)' in it" in second
+    assert "removed en" not in second
+
+
+def test_a_name_that_the_file_moves_to_another_country_is_accepted(
+    pack: Path, names_file: Callable[[dict[str, Any]], None]
+) -> None:
+    names_file(
+        {
+            "multilingual_overrides": {"GAB": {"fr": ["Guinée"]}},
+            "removed_names": {"GIN": {"fr": ["Guinée"]}},
+        }
+    )
+    apply(pack)
+    assert ("fr", "Guinée") in _names(pack, "country/GAB")
+    assert ("fr", "Guinée") not in _names(pack, "country/GIN")
 
 
 @pytest.mark.parametrize(
-    "sections",
+    ("sections", "places"),
     [
-        {"removed_names": {"KEN": {"en": ["Kenya"]}}},
-        {"removed_names": {"ATG": {"en": ["antigua"]}}},
-        {"removed_names": {"ZAF": {"ru": ["ЮАР"]}}},
-        {"table_names": {"KNE": ["Kenya Rep."]}},
+        ({"removed_names": {"KEN": {"en": ["Kenya"]}}}, ["KEN: en"]),
+        ({"removed_names": {"ATG": {"en": ["antigua"]}}}, ["ATG: en"]),
+        ({"removed_names": {"ZAF": {"ru": ["ЮАР"]}}}, ["ZAF: ru"]),
+        (
+            {
+                "table_names": {"KNE": ["Kenya Rep."]},
+                "multilingual_overrides": {"GAB": {"fr": ["Guinée"]}},
+            },
+            ["KNE: no pack has country/KNE", "GAB: fr: 'Guinée'.*country/GIN"],
+        ),
+        # A query finds a name without its accents, and a name in both lists.
+        (
+            {
+                "short_names": {"EGY": "Kenya"},
+                "multilingual_overrides": {
+                    "GAB": {"fr": ["Guinee"]},
+                    "KEN": {"es": ["Kenya"]},
+                },
+                "shared_names": {"Congo": ["COD", "COG"], "Kenya": ["KEN", "TZA"]},
+            },
+            [
+                "EGY: en: 'Kenya'.*country/KEN",
+                "GAB: fr: 'Guinee'.*country/GIN",
+                "shared_names: Kenya: country/TZA",
+                "VGB: en: 'Virgin Islands'.*country/VIR",
+            ],
+        ),
+        (
+            {
+                "table_names": {"KEN": [404], "TZA": [" "]},
+                "multilingual_overrides": {
+                    "EGY": {"french": ["Kemet"], "fr": "Kemet", False: ["Egypt"]},
+                    "GAB": ["Gabon"],
+                },
+            },
+            [
+                "KEN: item 1: 404 .*quotes",
+                "TZA: item 1: ",
+                "EGY: french: .*'fr'",
+                r"EGY: fr: .*Write \[Kemet\]",
+                "EGY: False: .*quotes",
+                "GAB: .*keys",
+            ],
+        ),
     ],
-    ids=["shown", "listed", "listed in a language", "unknown country"],
+    ids=[
+        "shown",
+        "listed",
+        "listed in a language",
+        "wrong records",
+        "shared",
+        "wrong form",
+    ],
 )
 def test_a_wrong_entry_of_the_names_file_is_refused(
     pack: Path,
     names_file: Callable[[dict[str, Any]], None],
     sections: dict[str, Any],
+    places: list[str],
 ) -> None:
     names_file(sections)
-    with pytest.raises(ValueError, match=r"KEN|ATG|ZAF|KNE"):
+    with pytest.raises(SourceFileError) as caught:
         apply(pack)
+    problems = caught.value.problems
+    assert len(problems) == len(places)
+    for place in places:
+        assert any(re.search(f"formal_names.yaml: .*{place}", one) for one in problems)
     assert _files(pack) == _files(_PACK)
 
 

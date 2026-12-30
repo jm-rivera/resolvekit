@@ -7,7 +7,9 @@ Commons fetch. Use it after a change to the OECD lists, ``oecd_curation.yaml``,
 ``_core/linking/data/retired_ids.json`` or the IDs that ``builder/module_catalog.py``
 excludes.
 
-It writes only the packs whose rows change, so a second run changes nothing. Run
+It checks the source files first, and writes nothing if one has a mistake. It writes only
+the packs whose rows change, and logs the names added and removed, so a second run
+changes nothing. Run
 ``scripts.release.sync_manifest`` afterwards.
 
 Run via::
@@ -20,18 +22,32 @@ from __future__ import annotations
 import argparse
 import logging
 import sqlite3
+import sys
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import closing
 from pathlib import Path
 
 from resolvekit.builder.datapack_layout import module_pack_dir
+from resolvekit.builder.institutions import (
+    check_retired_ids,
+    load_institutions,
+    load_organization_names,
+    organization_problems,
+    retired_id_problems,
+)
 from resolvekit.builder.module_catalog import module_entry, module_recipe
-from resolvekit.builder.oecd_dac import INSTITUTION_ENTITY_TYPE
+from resolvekit.builder.oecd_curation import load_curation, unknown_curated_ids
 from resolvekit.builder.pipeline.enrich import enrich_organizations
 from resolvekit.builder.pipeline.packaging import (
     _publish_pack,
     export_domain_datapack,
+)
+from resolvekit.builder.source_files import (
+    PackNames,
+    SourceFileError,
+    collect_problems,
+    read_pack_names,
 )
 from resolvekit.builder.sqlite import (
     compute_selected_ids,
@@ -41,6 +57,7 @@ from resolvekit.builder.sqlite import (
 )
 from resolvekit._core.datapack import DataPackMetadata
 from resolvekit._core.linking.retired import retired_ids
+from scripts.data_maintenance._pack_update import NameKey, name_changes, read_names
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +92,15 @@ def rebuild(root: Path, *, output: Path | None = None) -> list[str]:
         root: Directory of datapacks, laid out as ``<domain>/<module>``.
         output: Where to write the changed packs. They replace those in *root* by
             default.
+
+    Raises:
+        SourceFileError: If a source file has a mistake. Nothing is written then.
     """
-    changed = []
+    if problems := collect_problems(
+        [load_institutions, load_organization_names, load_curation, check_retired_ids]
+    ):
+        raise SourceFileError(problems)
+    changed: dict[str, Path] = {}
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         staging = {domain: work / f"{domain}.sqlite" for domain in MODULES}
@@ -95,6 +119,7 @@ def rebuild(root: Path, *, output: Path | None = None) -> list[str]:
             for domain, modules in MODULES.items()
             for module in modules
         }
+        _check_sources(staging, shipped=set().union(*selected.values()))
         targets = _linked_ids(staging.values()) - retired_ids().keys()
         version = _data_version(root)
         for domain, modules in MODULES.items():
@@ -120,12 +145,63 @@ def rebuild(root: Path, *, output: Path | None = None) -> list[str]:
                 if issues:
                     raise ValueError(f"{module}: {issues}")
                 if _content(database) != _content(target / "entities.sqlite"):
-                    destination = module_pack_dir(
-                        datapacks_root=output or root, module_id=module
-                    )
-                    _publish_pack(work_dir=pack, output_path=destination)
-                    changed.append(module)
-    return changed
+                    changed[module] = pack
+                    for line in name_changes(
+                        _names(target / "entities.sqlite"), _names(database)
+                    ):
+                        logger.info("%s: %s", module, line.strip())
+        for module, pack in changed.items():
+            _publish_pack(
+                work_dir=pack,
+                output_path=module_pack_dir(
+                    datapacks_root=output or root, module_id=module
+                ),
+            )
+    return [*changed]
+
+
+def _check_sources(staging: Mapping[str, Path], *, shipped: set[str]) -> None:
+    """Compare the source files with the records of the build.
+
+    Args:
+        staging: The database of each domain, with the source files applied.
+        shipped: The IDs that the packs will hold.
+    """
+    codes: dict[str, dict[str, str]] = {}
+    for database in staging.values():
+        with closing(sqlite3.connect(database)) as conn:
+            for (entity_id,) in conn.execute("SELECT entity_id FROM entities"):
+                codes.setdefault(entity_id, {})
+            for entity_id, system, value in conn.execute(
+                "SELECT entity_id, system, value FROM codes"
+            ):
+                codes[entity_id][system] = value
+    everything = read_pack_names(staging.values())
+    packs = PackNames(
+        labels=everything.labels,
+        types={one: everything.types[one] for one in shipped},
+        names={
+            key: frozenset(row for row in holders if row[0] in shipped)
+            for key, holders in everything.names.items()
+        },
+    )
+    wrong_rows, notes = retired_id_problems(shipped, codes)
+    problems = [
+        *organization_problems(packs),
+        *wrong_rows,
+        *unknown_curated_ids(codes),
+    ]
+    if problems:
+        raise SourceFileError(problems)
+    for line in notes:
+        logger.info("note: %s", line)
+
+
+def _names(database: Path) -> set[NameKey]:
+    if not database.exists():
+        return set()
+    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as conn:
+        return read_names(conn)
 
 
 def _copy_rows(source: Path, target: Path) -> None:
@@ -174,4 +250,8 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=DATA_ROOT)
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    logger.info("changed: %s", ", ".join(rebuild(arguments.root)) or "nothing")
+    try:
+        modules = rebuild(arguments.root)
+    except SourceFileError as error:
+        sys.exit(str(error))
+    logger.info("changed: %s", ", ".join(modules) or "nothing")

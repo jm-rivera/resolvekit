@@ -96,7 +96,7 @@ The IMF publishes the World Economic Outlook each April and October. Its site re
 2. Add the file, with every field that applies. A list needs `reuse`, and it needs `published` or `history_from`, and `check_after`, unless it is `fixed`.
 3. Add the publisher if it is new.
 4. Add the organization to `WIKIDATA_ITEMS` in `hand_kept.py`, if its item in Wikidata holds every member.
-5. Add the list to `src/resolvekit/NOTICE.md`.
+5. Name the list in `src/resolvekit/NOTICE.md`, with its ID in backticks, in a section whose heading starts with its `reuse`. The compiler refuses a list that is missing there.
 6. Compile.
 
 `group()` then opens the group. For `resolve()` to find its name too, add it to `../groups.yaml` and rebuild the packs with `uv run python -m scripts.build.build_data`. This needs a key for the Data Commons API. [data-releases.md](../../../../../data-releases.md) has the steps.

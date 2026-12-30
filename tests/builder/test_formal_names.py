@@ -3,7 +3,8 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-import yaml
+
+from resolvekit.builder.source_files import SourceFileError
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -144,8 +145,7 @@ def test_repeated_country_in_the_names_file_is_refused(
     path = tmp_path / "formal_names.yaml"
     path.write_text("overrides:\n  MKD: [FYROM]\n  MKD: [Macedonia]\n")
     monkeypatch.setattr(formal_names, "_FORMAL_NAMES_YAML_PATH", path)
-    formal_names._load_names.cache_clear()
-    formal_names._load_formal_overrides.cache_clear()
+    formal_names.load_country_names.cache_clear()
 
-    with pytest.raises(yaml.constructor.ConstructorError):
+    with pytest.raises(SourceFileError, match="line 3"):
         formal_names.build_formal_name_contribution(_build_mkd_db(tmp_path))

@@ -227,6 +227,23 @@ def lost_rows(before_table: Path) -> list[str]:
     return sorted(earlier.keys() - retired_ids().keys())
 
 
+def unknown_rows(before_table: Path, before: Mapping[str, Path]) -> list[str]:
+    """Return the retired IDs that neither the earlier release nor its table had.
+
+    Args:
+        before_table: The table of retired IDs of the earlier release.
+        before: All packs of that release, by module.
+    """
+    if not before_table.is_file():
+        return []  # The first table also has IDs of releases before the last one.
+    unknown = retired_ids().keys() - json.loads(before_table.read_text("utf-8")).keys()
+    for path in before.values():
+        uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            unknown -= {row[0] for row in db.execute("SELECT entity_id FROM entities")}
+    return sorted(unknown)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
@@ -257,6 +274,10 @@ def main() -> int:
         for entity_id in lost_rows(table):
             totals["removed_row"] += 1
             print(json.dumps({"issue": "removed_row", "entity_id": entity_id}))
+        # Without the packs that are downloaded, an ID of theirs would be unknown.
+        for entity_id in [] if args.bundled_ids else unknown_rows(table, before):
+            totals["unknown_row"] += 1
+            print(json.dumps({"issue": "unknown_row", "entity_id": entity_id}))
         for row in losses(before, after, ids_only=args.bundled_ids):
             totals[str(row["issue"])] += 1
             print(json.dumps(row, sort_keys=True))

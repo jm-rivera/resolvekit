@@ -148,10 +148,16 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     `src/resolvekit/_core/linking/data/retired_ids.json`. The key is the ID to
     retire and `replacement` is the ID to keep. A donor keeps the ID with its
     OECD donor code. List in `codes` the codes that the kept record has another
-    value for. Rows are never removed. Join an undated `undata-geo` region that
-    repeats a dated country or group, or it answers for dates outside the life of
-    the dated record. Take a group's retired ID out of `entities` in
-    `builder/data/groups/` and run `scripts.build.compile_groups`.
+    value for. `build_organizations` refuses a row whose replacement is in no pack.
+    It prints a note for a row whose ID it finds nowhere: in no pack or source, and
+    not as the `dcid` code of the kept record or in `codes`. A record without a
+    `dcid` code leaves no trace after the build that retires it, so the note can be
+    about a correct row. `check_retention` refuses such a row if the last release had
+    neither the record nor the row. The row is correct if a source has the ID. Rows
+    are never removed. Join an undated `undata-geo` region
+    that repeats a dated country or group, or it answers for dates outside the life
+    of the dated record. Take a group's retired ID out of
+    `entities` in `builder/data/groups/` and run `scripts.build.compile_groups`.
 
     To take a new edition of the OECD workbook, download it and run
     `scripts/data_maintenance/refresh_oecd_channels.py` on it first. The
@@ -181,7 +187,8 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     The check verifies SQLite digests and compares stable IDs across modules
     using a temporary SQLite database. It exits with status 1 for findings.
     Review each JSON line for a removed ID, a lost code of a retired record,
-    a removed row of the table, a name replaced by its ID, a lost normalized
+    a removed row of the table, a row for an ID that the previous release did not
+    have, a name replaced by its ID, a lost normalized
     search key or a missing prominence score. A removed ID needs a row in
     `retired_ids.json`. An ID that stood for no entity, such as a value for
     missing data, goes in `REMOVED_ENTITY_IDS` of

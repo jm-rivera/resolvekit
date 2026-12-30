@@ -16,6 +16,7 @@ import openpyxl
 import pytest
 import yaml
 
+from resolvekit.builder import group_snapshots
 from resolvekit.builder.group_snapshots import (
     PUBLISHERS_FILE,
     SNAPSHOTS_DIR,
@@ -1285,8 +1286,13 @@ def test_check_fails_when_a_list_is_due(monkeypatch, capsys):
     assert "9999-01-01, UN.Test" in capsys.readouterr().out
 
 
-def test_a_check_by_a_person_moves_the_next_one(workspace, capsys):
+def test_a_check_by_a_person_moves_the_next_one(
+    workspace, capsys, tmp_path, monkeypatch
+):
     folder = workspace["directory"]
+    notice = tmp_path / "NOTICE.md"
+    notice.write_text("### Open: test lists\n\n`UN.*`\n")
+    monkeypatch.setattr(group_snapshots, "NOTICE_PATH", notice)
     write_list(_snapshot(), folder)
     other = GroupSnapshot(id="groups/UN.Other", name="Other", members=(_line("FRA"),))
     write_list(_snapshot(id="UN.Other", name="Other", groups=(other,)), folder)

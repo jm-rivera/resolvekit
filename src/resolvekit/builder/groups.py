@@ -11,35 +11,67 @@ Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py
 
 from __future__ import annotations
 
-import importlib
 from pathlib import Path
-from types import ModuleType
 from typing import Any
+
+from pydantic import Field, model_validator
 
 from resolvekit._core.groups import shipped_groups
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
+from resolvekit.builder.source_files import (
+    EntityId,
+    IsoDate,
+    Name,
+    SourceFileError,
+    SourceModel,
+    read_source,
+    repeated_id_problems,
+)
 from resolvekit.builder.sqlite.context import connect_sqlite
-
-_yaml: ModuleType | None
-try:
-    _yaml = importlib.import_module("yaml")
-except ImportError:  # pragma: no cover - optional dep
-    _yaml = None
 
 GEO_ORGANIZATION_ENTITY_TYPE = "geo.organization"
 _GROUPS_YAML_PATH = Path(__file__).parent / "data" / "groups.yaml"
 
 
-def _load_yaml(path: Path) -> dict[str, Any]:
-    if _yaml is None:
-        raise ImportError(
-            "groups enricher requires pyyaml. "
-            "Install with: pip install 'resolvekit[data]'"
-        )
-    with path.open("r", encoding="utf-8") as fh:
-        return _yaml.safe_load(fh)
+class MatchableGroup(SourceModel):
+    """A group that ``resolve()`` can match. The builder does not read ``attributes``."""
+
+    id: EntityId
+    type: str = GEO_ORGANIZATION_ENTITY_TYPE
+    canonical_name: Name
+    aliases: tuple[Name, ...] = ()
+    valid_from: IsoDate | None = None
+    valid_until: IsoDate | None = None
+    snapshot: bool = False
+    sources: tuple[str, ...] = ()
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _has_no_members(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "members" in data:
+            raise ValueError("members belong in builder/data/groups/. Move them there")
+        return data
+
+
+class _GroupsFile(SourceModel):
+    version: int = 1
+    generated_from: dict[str, Any] = Field(default_factory=dict)
+    groups: tuple[MatchableGroup, ...]
+
+
+def load_groups(path: Path = _GROUPS_YAML_PATH) -> tuple[MatchableGroup, ...]:
+    """Read ``groups.yaml``.
+
+    Raises:
+        SourceFileError: If the file breaks a rule. It holds every problem found.
+    """
+    groups = read_source(path, _GroupsFile).groups
+    if problems := repeated_id_problems(path.name, (group.id for group in groups)):
+        raise SourceFileError(problems)
+    return groups
 
 
 def country_links_to_groups(db_path: Path) -> list[dict[str, str]]:
@@ -73,46 +105,30 @@ def build_group_contribution(db_path: Path) -> GraphContribution:
         relations_to_delete=country_links_to_groups(db_path)
     )
     normalizer = TextNormalizer()
-    for group in _load_yaml(_GROUPS_YAML_PATH).get("groups", []):
+    for group in load_groups(_GROUPS_YAML_PATH):
         _add_group(contribution, group, normalizer)
     return contribution
 
 
 def _add_group(
-    contribution: GraphContribution, group: dict[str, Any], normalizer: TextNormalizer
+    contribution: GraphContribution, group: MatchableGroup, normalizer: TextNormalizer
 ) -> None:
     """Add one group's entity and alias rows to *contribution*."""
-    if "members" in group:
-        raise ValueError(
-            f"groups.yaml: {group['id']} has members, which belong in builder/data/groups/"
-        )
-    entity_id: str = group["id"]
-    entity_type: str = group.get("type", GEO_ORGANIZATION_ENTITY_TYPE)
-    canonical_name: str = group["canonical_name"]
-    canonical_name_norm = normalizer.normalize(canonical_name)
-    valid_from: str | None = group.get("valid_from")
-    valid_until: str | None = group.get("valid_until")
-
-    # _core/groups/user_links.py reads this flag from the record's attributes.
-    snapshot = bool(group.get("snapshot", False))
-    attrs_json = '{"snapshot": true}' if snapshot else "{}"
-
-    # An existing entity keeps its attrs_json. Snapshot entries must use new
-    # groups/* IDs, not Data Commons ones such as EuropeanUnion.
-
     contribution.entities.append(
         {
-            "entity_id": entity_id,
-            "entity_type": entity_type,
-            "canonical_name": canonical_name,
-            "canonical_name_norm": canonical_name_norm,
-            "valid_from": valid_from,
-            "valid_until": valid_until,
-            "attrs_json": attrs_json,
+            "entity_id": group.id,
+            "entity_type": group.type,
+            "canonical_name": group.canonical_name,
+            "canonical_name_norm": normalizer.normalize(group.canonical_name),
+            "valid_from": group.valid_from,
+            "valid_until": group.valid_until,
+            # _core/groups/user_links.py reads this flag from the record's attributes.
+            # An existing entity keeps its attrs_json. Snapshot entries must use new
+            # groups/* IDs, not Data Commons ones such as EuropeanUnion.
+            "attrs_json": '{"snapshot": true}' if group.snapshot else "{}",
         }
     )
-
-    for alias in group.get("aliases", []):
-        contribution.names.append(
-            name_row(entity_id, str(alias), value_norm=normalizer.normalize(str(alias)))
-        )
+    contribution.names.extend(
+        name_row(group.id, alias, value_norm=normalizer.normalize(alias))
+        for alias in group.aliases
+    )

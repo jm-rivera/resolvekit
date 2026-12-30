@@ -7,9 +7,11 @@ a build together. ``data/oecd_curation.yaml`` holds the facts and their sources.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, Self
+
+from pydantic import Field, model_validator
 
 from resolvekit._core.linking.record_links import (
     SUCCEEDED_BY,
@@ -18,17 +20,130 @@ from resolvekit._core.linking.record_links import (
 from resolvekit.builder.oecd_dac import (
     _OECD_CROSSWALK_YAML,
     INSTITUTION_ENTITY_TYPE,
-    _load_yaml,
     _normalizer,
     _resolve_multilateral_donor_entity,
     load_workbook_channels,
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
+from resolvekit.builder.source_files import (
+    EntityId,
+    IsoDate,
+    ListedName,
+    Name,
+    Names,
+    SourceModel,
+    read_source,
+    read_yaml,
+)
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 _CURATION_YAML = Path(__file__).parent / "data" / "oecd_curation.yaml"
 
 _PROVIDER = "oecd:provider"
+_AGENCY = "org/oecd:agency:"
+_RECIPIENT = "geo.region/oecd:"
+_CHANNEL = "org/oecd:channel:"
+
+
+class _AgencyName(SourceModel):
+    value: Name
+    kind: Literal["alias", "acronym"]
+
+
+class _AgencyFacts(SourceModel):
+    """What the OECD list does not record of an agency. The file describes the fields."""
+
+    name: Name | None = None
+    names: tuple[_AgencyName, ...] = ()
+    former_names: tuple[_AgencyName, ...] = ()
+    drop_names: tuple[Name, ...] = ()
+    institution: bool = False
+    valid_from: IsoDate | None = None
+    valid_until: IsoDate | None = None
+    succeeded_by: str | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.succeeded_by and not self.valid_until:
+            raise ValueError("succeeded_by needs valid_until")
+        return self
+
+
+class _Aliases(SourceModel):
+    aliases: Names
+
+
+class OecdCuration(SourceModel):
+    """The sections of ``oecd_curation.yaml``, by OECD code."""
+
+    version: int
+    agencies: dict[str, _AgencyFacts] = Field(default_factory=dict)
+    recipients: dict[str, _Aliases] = Field(default_factory=dict)
+    recipient_continents: dict[str, EntityId] = Field(default_factory=dict)
+    channels: dict[str, _Aliases] = Field(default_factory=dict)
+
+    def entity_ids(self) -> Iterator[tuple[str, str]]:
+        """Yield the section and code of each entry, and each entity that it names."""
+        for code, facts in self.agencies.items():
+            yield f"agencies: {code}", f"{_AGENCY}{code}"
+            if facts.succeeded_by:
+                yield f"agencies: {code}", f"{_AGENCY}{facts.succeeded_by}"
+        for code in self.recipients:
+            yield f"recipients: {code}", f"{_RECIPIENT}{code}"
+        for code, entity_id in self.recipient_continents.items():
+            yield f"recipient_continents: {code}", entity_id
+        for code in self.channels:
+            yield f"channels: {code}", f"{_CHANNEL}{code}"
+
+    def added_names(self) -> Iterator[ListedName]:
+        """Yield each name that the file adds."""
+        file = _CURATION_YAML.name
+        for code, facts in self.agencies.items():
+            place = f"{file}: agencies: {code}"
+            entity_id = f"{_AGENCY}{code}"
+            if facts.name:
+                yield ListedName(f"{place}: name", entity_id, facts.name)
+            for field, names in (
+                ("names", facts.names),
+                ("former_names", facts.former_names),
+            ):
+                for name in names:
+                    yield ListedName(f"{place}: {field}", entity_id, name.value)
+        for section, by_code, prefix in (
+            ("recipients", self.recipients, _RECIPIENT),
+            ("channels", self.channels, _CHANNEL),
+        ):
+            for code, added in by_code.items():
+                place = f"{file}: {section}: {code}: aliases"
+                for value in added.aliases:
+                    yield ListedName(place, f"{prefix}{code}", value)
+
+
+def load_curation() -> OecdCuration:
+    """Read ``oecd_curation.yaml``.
+
+    Raises:
+        SourceFileError: If the file breaks a rule. It holds every problem found.
+    """
+    return read_source(_CURATION_YAML, OecdCuration)
+
+
+def how_to_drop_name(entity_id: str) -> str | None:
+    """Say where to list a wrong name of an OECD agency. No other record has a place."""
+    if not entity_id.startswith(_AGENCY):
+        return None
+    code = entity_id.removeprefix(_AGENCY)
+    return f"list it under agencies: {code}: drop_names in {_CURATION_YAML.name}"
+
+
+def unknown_curated_ids(known: Collection[str]) -> list[str]:
+    """Report the entries of the file whose entity is not among the *known* ones."""
+    return [
+        f"{_CURATION_YAML.name}: {place}: no record has the ID {entity_id}. Correct the "
+        "code, or delete the entry"
+        for place, entity_id in load_curation().entity_ids()
+        if entity_id not in known
+    ]
 
 
 def _read_entity_ids(databases: Iterable[Path]) -> set[str]:
@@ -82,9 +197,9 @@ def _link_channels(contribution: GraphContribution, entity_ids: set[str]) -> Non
 
     The code points to the donor record.
     """
-    code_owners = _load_yaml(_OECD_CROSSWALK_YAML).get("providers") or {}
+    code_owners = read_yaml(_OECD_CROSSWALK_YAML).get("providers") or {}
     for row in load_workbook_channels():
-        entity_id = f"org/oecd:channel:{row['code']}"
+        entity_id = f"{_CHANNEL}{row['code']}"
         code = row.get("provider")
         if code is None or entity_id not in entity_ids:
             continue
@@ -98,48 +213,47 @@ def _link_channels(contribution: GraphContribution, entity_ids: set[str]) -> Non
 
 
 def _add_curated_facts(contribution: GraphContribution, entity_ids: set[str]) -> None:
-    curation = _load_yaml(_CURATION_YAML)
-    code_owners = _load_yaml(_OECD_CROSSWALK_YAML).get("providers") or {}
+    curation = load_curation()
+    code_owners = read_yaml(_OECD_CROSSWALK_YAML).get("providers") or {}
 
-    for code, entity_id in (curation.get("recipient_continents") or {}).items():
+    for code, entity_id in curation.recipient_continents.items():
         if entity_id in entity_ids:
             _share_code(
                 contribution,
                 entity_id=entity_id,
                 system="oecd:recipient",
                 value=code,
-                owner=f"geo.region/oecd:{code}",
+                owner=f"{_RECIPIENT}{code}",
             )
 
-    for code, facts in (curation.get("agencies") or {}).items():
-        entity_id = f"org/oecd:agency:{code}"
+    for code, facts in curation.agencies.items():
+        entity_id = f"{_AGENCY}{code}"
         if entity_id not in entity_ids:
             continue
         contribution.names.extend(
-            _alias(entity_id, name["value"], kind=name["kind"])
-            for section in ("names", "former_names")
-            for name in facts.get(section, ())
+            _alias(entity_id, name.value, kind=name.kind)
+            for name in (*facts.names, *facts.former_names)
         )
         contribution.respelled_names.extend(
-            _alias(entity_id, name["value"])
-            for name in facts.get("names", ())
-            if name["kind"] == "alias"
+            _alias(entity_id, name.value)
+            for name in facts.names
+            if name.kind == "alias"
         )
-        if name := facts.get("name"):
+        if facts.name:
             contribution.canonical_names.append(
                 name_row(
                     entity_id,
-                    name,
-                    value_norm=_normalizer.normalize(name),
+                    facts.name,
+                    value_norm=_normalizer.normalize(facts.name),
                     name_kind="canonical",
                     is_preferred=1,
                 )
             )
         contribution.names_to_delete.extend(
             {"entity_id": entity_id, "value_norm": _normalizer.normalize(value)}
-            for value in facts.get("drop_names", ())
+            for value in facts.drop_names
         )
-        if facts.get("institution"):
+        if facts.institution:
             contribution.entity_types.append(
                 {"entity_id": entity_id, "entity_type": INSTITUTION_ENTITY_TYPE}
             )
@@ -151,33 +265,33 @@ def _add_curated_facts(contribution: GraphContribution, entity_ids: set[str]) ->
                     "target_id": _resolve_multilateral_donor_entity(donor, code_owners),
                 }
             )
-        if "valid_from" in facts or "valid_until" in facts:
+        if facts.valid_from or facts.valid_until:
             contribution.entity_validity_updates.append(
                 {
                     "entity_id": entity_id,
-                    "valid_from": facts.get("valid_from"),
-                    "valid_until": facts.get("valid_until"),
+                    "valid_from": facts.valid_from,
+                    "valid_until": facts.valid_until,
                 }
             )
-        if successor := facts.get("succeeded_by"):
+        if facts.succeeded_by:
             contribution.relations.append(
                 {
                     "entity_id": entity_id,
                     "relation_type": SUCCEEDED_BY,
-                    "target_id": f"org/oecd:agency:{successor}",
-                    "valid_from": facts["valid_until"],
+                    "target_id": f"{_AGENCY}{facts.succeeded_by}",
+                    "valid_from": facts.valid_until,
                 }
             )
 
-    for section, prefix in (
-        ("recipients", "geo.region/oecd:"),
-        ("channels", "org/oecd:channel:"),
+    for by_code, prefix in (
+        (curation.recipients, _RECIPIENT),
+        (curation.channels, _CHANNEL),
     ):
-        for code, facts in (curation.get(section) or {}).items():
+        for code, added in by_code.items():
             entity_id = f"{prefix}{code}"
             if entity_id in entity_ids:
                 contribution.names.extend(
-                    _alias(entity_id, value) for value in facts["aliases"]
+                    _alias(entity_id, value) for value in added.aliases
                 )
 
 

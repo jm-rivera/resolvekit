@@ -6,6 +6,7 @@ those in ``UNBUILT_MODULE_IDS``, and that every bundled module has:
 - A SHA-256 checksum matching checksums["sqlite"] in the manifest.
 - Artifact files, such as a calibrator, that match the checksums in metadata.json.
 - Attribute JSON that is strict, so without NaN or Infinity.
+- Rows that the entity model can read, as a query does.
 
 Remote modules are checked for the presence of metadata.json and a populated
 ``remote_artifacts['sqlite']`` spec. No local SQLite or symspell is expected,
@@ -33,23 +34,26 @@ import json
 import os
 import sqlite3
 import sys
+from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
 import yaml
+from pydantic import ValidationError
 
 from resolvekit._core.module_registry import module_id_to_suffix
+from resolvekit._core.store import SQLiteEntityStore
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,
-    GroupSnapshotError,
     catalogue_is_current,
     load_lists,
     overdue_lists,
 )
 from resolvekit.builder.module_catalog import catalog_entries
+from resolvekit.builder.source_files import SourceFileError, validation_problems
 from resolvekit.builder.utils import sha256_file
 from scripts.release._common import PROJECT_ROOT
 from scripts.release.sync_manifest import UNBUILT_MODULE_IDS
@@ -178,8 +182,23 @@ def _verify_bundled(module_id: str, entry: dict) -> list[str]:
             f"[{module_id}] {invalid} row(s) with invalid attrs_json in "
             f"{sqlite_path.name}"
         )
+        return errors  # The model cannot read such rows either.
 
+    errors.extend(f"[{module_id}] {problem}" for problem in _unreadable(sqlite_path))
     return errors
+
+
+def _unreadable(database: Path) -> Iterator[str]:
+    """Describe each entity of *database* that the entity model refuses."""
+    store = SQLiteEntityStore(database, shipped=True)
+    with closing(store):
+        for entity_id in sorted(store.all_entity_ids()):
+            try:
+                store.bulk_get_entities([entity_id])
+            except ValidationError as error:
+                yield from validation_problems(
+                    f"{database.name}: {entity_id}", None, error
+                )
 
 
 def _verify_remote(module_id: str, entry: dict) -> list[str]:
@@ -222,7 +241,7 @@ def _verify_groups() -> list[str]:
     try:
         if catalogue_is_current():
             return []
-    except GroupSnapshotError as exc:
+    except SourceFileError as exc:
         return [f"group snapshots: {problem}" for problem in exc.problems]
     return [
         f"{CATALOGUE_PATH.name} or {PAGE_PATH.name} differs from the group snapshots — "

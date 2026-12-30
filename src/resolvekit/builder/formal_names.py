@@ -26,13 +26,28 @@ staging DB. It can also be run directly on a packaged sqlite file.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, NamedTuple
+
+from pydantic import Field
 
 from resolvekit._core.store.name_index import WHOLE_NAME
-from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit._core.util.normalization import TextNormalizer, fold_for_match
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
+from resolvekit.builder.source_files import (
+    ListedName,
+    Name,
+    Names,
+    NamesByLanguage,
+    PackNames,
+    Sharers,
+    SourceFileError,
+    SourceModel,
+    read_source,
+    shared_name_problems,
+)
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 try:
@@ -40,63 +55,75 @@ try:
 except ImportError:  # pragma: no cover - optional dep
     _pycountry = None  # type: ignore[assignment]
 
-try:
-    import yaml as _yaml
-except ImportError:  # pragma: no cover - optional dep
-    _yaml = None  # type: ignore[assignment]
-
 COUNTRY_ENTITY_TYPE = "geo.country"
 _FORMAL_NAMES_YAML_PATH = Path(__file__).parent / "data" / "formal_names.yaml"
 
+_Iso3 = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 
-@cache
-def _load_names() -> dict[str, Any]:
-    """Load the names file, cached for the process."""
-    if _yaml is None:
-        raise ImportError(
-            "formal_names enricher requires pyyaml. "
-            "Install with: pip install 'resolvekit[data]'"
+
+class _Listed(NamedTuple):
+    """One name of the file. The names of a section without languages are English."""
+
+    section: str
+    iso3: str
+    lang: str
+    value: str
+
+    @property
+    def place(self) -> str:
+        return (
+            f"{_FORMAL_NAMES_YAML_PATH.name}: {self.section}: {self.iso3}: {self.lang}"
         )
-    from resolvekit.builder.yaml_keys import UniqueKeyLoader
-
-    with _FORMAL_NAMES_YAML_PATH.open("r", encoding="utf-8") as fh:
-        return _yaml.load(fh, Loader=UniqueKeyLoader) or {}
 
 
-@cache
-def _load_formal_overrides() -> dict[str, list[str]]:
-    """Load formal-name overrides from YAML, cached for the process."""
-    overrides = _load_names().get("overrides") or {}
-    return {
-        str(iso3): [str(name) for name in names] for iso3, names in overrides.items()
-    }
+class CountryNames(SourceModel):
+    """The sections of ``formal_names.yaml``, by ISO3 code.
 
-
-@cache
-def _load_table_names() -> dict[str, list[str]]:
-    """Load the labels of statistical tables from YAML, keyed by iso3."""
-    return _load_names().get("table_names") or {}
-
-
-@cache
-def _load_multilingual_overrides() -> dict[str, dict[str, list[str]]]:
-    """Load multilingual formal-name overrides from YAML, cached for the process.
-
-    Returns names keyed by iso3, then by lang.
+    ``shared_names`` has the ISO3 codes of the countries that share a name, by name.
     """
-    raw = _load_names().get("multilingual_overrides") or {}
-    return {
-        str(iso3): {
-            str(lang): [str(name) for name in names] for lang, names in lang_map.items()
-        }
-        for iso3, lang_map in raw.items()
-    }
+
+    short_names: dict[_Iso3, Name] = Field(default_factory=dict)
+    overrides: dict[_Iso3, Names] = Field(default_factory=dict)
+    whole_names: dict[_Iso3, NamesByLanguage] = Field(default_factory=dict)
+    removed_names: dict[_Iso3, NamesByLanguage] = Field(default_factory=dict)
+    table_names: dict[_Iso3, Names] = Field(default_factory=dict)
+    multilingual_overrides: dict[_Iso3, NamesByLanguage] = Field(default_factory=dict)
+    shared_names: dict[Name, Sharers] = Field(default_factory=dict)
+
+    def added(self) -> Iterator[_Listed]:
+        """Yield each name that the file adds."""
+        for iso3, name in self.short_names.items():
+            yield _Listed("short_names", iso3, "en", name)
+        for section, by_country in (
+            ("overrides", self.overrides),
+            ("table_names", self.table_names),
+        ):
+            for iso3, names in by_country.items():
+                yield from (_Listed(section, iso3, "en", name) for name in names)
+        yield from _by_language("whole_names", self.whole_names)
+        yield from _by_language("multilingual_overrides", self.multilingual_overrides)
+
+    def removed(self) -> Iterator[_Listed]:
+        """Yield each name that the file removes."""
+        return _by_language("removed_names", self.removed_names)
+
+
+def _by_language(
+    section: str, countries: Mapping[str, Mapping[str, tuple[str, ...]]]
+) -> Iterator[_Listed]:
+    for iso3, languages in countries.items():
+        for lang, names in languages.items():
+            yield from (_Listed(section, iso3, lang, name) for name in names)
 
 
 @cache
-def _load_whole_names() -> dict[str, dict[str, list[str]]]:
-    """Load the names that match only as a whole, keyed by iso3, then by lang."""
-    return _load_names().get("whole_names") or {}
+def load_country_names() -> CountryNames:
+    """Read the names file, cached for the process.
+
+    Raises:
+        SourceFileError: If the file breaks a rule. It holds every problem found.
+    """
+    return read_source(_FORMAL_NAMES_YAML_PATH, CountryNames)
 
 
 def _iso3_from_entity_id(entity_id: str) -> str | None:
@@ -133,8 +160,7 @@ def _formal_names_for_iso3(iso3: str) -> list[str]:
     if country is not None:
         push(getattr(country, "official_name", None))
 
-    overrides = _load_formal_overrides()
-    for override in overrides.get(iso3, ()):
+    for override in load_country_names().overrides.get(iso3, ()):
         push(override)
 
     return out
@@ -148,6 +174,7 @@ def build_formal_name_contribution(db_path: Path) -> GraphContribution:
     INSERT OR IGNORE collides on the ``names`` primary key.
     """
     normalizer = TextNormalizer()
+    listed = load_country_names()
     rows: list[dict[str, Any]] = []
 
     with connect_sqlite(db_path, row_factory=sqlite3.Row) as conn:
@@ -167,15 +194,14 @@ def build_formal_name_contribution(db_path: Path) -> GraphContribution:
             for name in _formal_names_for_iso3(iso3)
             for variant in _with_the_prefix(name)
         ]
-        for name in [*names, *_load_table_names().get(iso3, ())]:
+        for name in [*names, *listed.table_names.get(iso3, ())]:
             rows.append(
                 name_row(entity_id, name, value_norm=normalizer.normalize(name))
             )
 
         # French and Spanish articles (la, le) are written out in the YAML, so
         # the English "the" rule is off.
-        multilingual = _load_multilingual_overrides()
-        for lang, lang_names in multilingual.get(iso3, {}).items():
+        for lang, lang_names in listed.multilingual_overrides.get(iso3, {}).items():
             for name in lang_names:
                 rows.append(
                     name_row(
@@ -186,7 +212,7 @@ def build_formal_name_contribution(db_path: Path) -> GraphContribution:
                     )
                 )
 
-        for lang, whole_names in _load_whole_names().get(iso3, {}).items():
+        for lang, whole_names in listed.whole_names.get(iso3, {}).items():
             rows.extend(
                 name_row(
                     entity_id,
@@ -220,7 +246,7 @@ def build_short_name_contribution(db_path: Path) -> GraphContribution:
                 name_kind="canonical",
                 is_preferred=1,
             )
-            for iso3, name in (_load_names().get("short_names") or {}).items()
+            for iso3, name in load_country_names().short_names.items()
             if shown.get(entity_id := f"country/{iso3}", name) != name
         ]
     )
@@ -232,48 +258,118 @@ def build_removed_name_contribution(db_path: Path) -> GraphContribution:
     Runs after every step that adds names, so that none of them brings one back.
 
     Raises:
-        ValueError: If a removed name is the one shown for the country, or another
+        SourceFileError: If a removed name is the one shown for the country, or another
             section of the file adds it.
     """
-    normalize = TextNormalizer().normalize
-    short_names = _load_names().get("short_names") or {}
     with connect_sqlite(db_path) as conn:
         shown = dict(conn.execute("SELECT entity_id, canonical_name FROM entities"))
-    rows: list[dict[str, Any]] = []
-    for iso3, by_language in (_load_names().get("removed_names") or {}).items():
-        entity_id = f"country/{iso3}"
+    if problems := _contradictions(shown):
+        raise SourceFileError(problems)
+    return GraphContribution(
+        names_to_delete=[
+            {"entity_id": entity_id, "lang": lang, "value_norm": value_norm}
+            for entity_id, lang, value_norm in _removed_rows()
+            if entity_id in shown
+        ]
+    )
+
+
+def country_name_problems(
+    packs: PackNames, *, added_countries: Mapping[str, str]
+) -> tuple[list[str], list[str]]:
+    """Compare the names file with a pack that it is about to change.
+
+    Args:
+        packs: The records and names of the pack.
+        added_countries: The name of each country that the build adds to it, by entity ID.
+
+    Returns:
+        The mistakes, and remarks that may point to one.
+    """
+    names = load_country_names()
+    shown = {**added_countries, **packs.labels}
+    file = _FORMAL_NAMES_YAML_PATH.name
+    unknown = dict.fromkeys(
+        f"{file}: {one.section}: {one.iso3}: no pack has country/{one.iso3}. "
+        "Correct the ISO3 code"
+        for one in (*names.added(), *names.removed())
+        if f"country/{one.iso3}" not in shown
+    )
+    normalize = TextNormalizer().normalize
+    removed = {*_removed_rows()}
+    taken = shared_name_problems(
+        [
+            ListedName(one.place, f"country/{one.iso3}", one.value)
+            for one in names.added()
+        ],
+        packs,
+        file=file,
+        shared={
+            name: [f"country/{iso3}" for iso3 in countries]
+            for name, countries in names.shared_names.items()
+        },
+        normalizers=[normalize],
+        # The file can list only countries with an ISO3 code, so only they can share.
+        is_rival=lambda _, other: _iso3_from_entity_id(other) is not None,
+        how_to_undo=lambda _: "list it in removed_names",
+        removed=removed,
+    )
+    remarks = []
+    for one in names.removed():
+        norm = normalize(one.value)
+        languages = {
+            row[1]
+            for row in packs.names.get(fold_for_match(norm), ())
+            if row[0] == f"country/{one.iso3}" and row[2] == norm and row not in removed
+        }
+        if languages:
+            remarks.append(
+                f"{one.place}: country/{one.iso3} also has {one.value!r} in "
+                f"{', '.join(sorted(languages))}, where it stays. List it there to "
+                "remove it"
+            )
+    return [*unknown, *_contradictions(shown), *taken], remarks
+
+
+def _contradictions(shown: Mapping[str, str]) -> list[str]:
+    """Report each removed name that the file adds, or that is shown for the country.
+
+    Args:
+        shown: The name shown for each entity in the database, by ID.
+    """
+    names = load_country_names()
+    normalize = TextNormalizer().normalize
+    added = {(one.iso3, one.lang, normalize(one.value)): one for one in names.added()}
+    problems = []
+    for one in names.removed():
+        entity_id = f"country/{one.iso3}"
         if entity_id not in shown:
             continue
-        for lang, names in by_language.items():
-            added = _load_multilingual_overrides().get(iso3, {}).get(lang, [])
-            if lang == "en":
-                added = [
-                    *_load_formal_overrides().get(iso3, ()),
-                    *_load_table_names().get(iso3, ()),
-                    short_names.get(iso3, shown[entity_id]),
-                ]
-            added = [*added, *_load_whole_names().get(iso3, {}).get(lang, ())]
-            for name in names:
-                if normalize(name) in map(normalize, added):
-                    raise ValueError(
-                        f"{_FORMAL_NAMES_YAML_PATH.name}: {iso3}: {name!r} is in "
-                        "removed_names, and is also the name shown or a name that the "
-                        "file adds"
-                    )
-                rows.extend(
-                    {
-                        "entity_id": entity_id,
-                        "value_norm": normalize(form),
-                        "lang": lang,
-                    }
-                    for form in (_with_the_prefix(name) if lang == "en" else [name])
-                )
-    return GraphContribution(names_to_delete=rows)
+        norm = normalize(one.value)
+        if other := added.get((one.iso3, one.lang, norm)):
+            problems.append(
+                f"{one.place}: {one.value!r} is also in {other.section}. Delete it from "
+                "one of the two"
+            )
+        elif (
+            one.lang == "en"
+            and one.iso3 not in names.short_names
+            and norm == normalize(shown[entity_id])
+        ):
+            problems.append(
+                f"{one.place}: {one.value!r} is the name shown for {entity_id}. Give "
+                "another one in short_names, or delete it here"
+            )
+    return problems
 
 
-def listed_countries() -> set[str]:
-    """Return the entity ID of each country that a section of the names file lists."""
-    return {f"country/{iso3}" for names in _load_names().values() for iso3 in names}
+def _removed_rows() -> Iterator[tuple[str, str, str]]:
+    """Yield the entity ID, language and normalized form of each name to remove."""
+    normalize = TextNormalizer().normalize
+    for one in load_country_names().removed():
+        forms = _with_the_prefix(one.value) if one.lang == "en" else [one.value]
+        for form in forms:
+            yield f"country/{one.iso3}", one.lang, normalize(form)
 
 
 def _with_the_prefix(name: str) -> list[str]:

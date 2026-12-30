@@ -8,7 +8,10 @@ import yaml
 
 
 class UniqueKeyLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
-    """Refuses a repeated key, of which YAML would keep only the last value."""
+    """Refuses a repeated key, of which YAML would keep only the last value.
+
+    It also leaves dates as text, for the models to check.
+    """
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> Any:
         seen = set()
@@ -19,3 +22,8 @@ class UniqueKeyLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
                 )
             seen.add(key.value)
         return super().construct_mapping(node, deep=deep)
+
+
+UniqueKeyLoader.add_constructor(
+    "tag:yaml.org,2002:timestamp", lambda loader, node: loader.construct_scalar(node)
+)

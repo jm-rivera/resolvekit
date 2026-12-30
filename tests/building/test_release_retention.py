@@ -13,7 +13,13 @@ import pytest
 from resolvekit._core.datapack import DataPackMetadata, RemoteArtifactSpec
 from resolvekit._core.linking.retired import RetiredId
 from resolvekit.builder.utils import sha256_file
-from scripts.release.check_retention import _packs, losses, lost_rows, main
+from scripts.release.check_retention import (
+    _packs,
+    losses,
+    lost_rows,
+    main,
+    unknown_rows,
+)
 
 
 def _store(path: Path, *, changed: bool = False) -> Path:
@@ -77,6 +83,22 @@ def test_a_row_of_the_table_is_never_removed(tmp_path: Path) -> None:
     assert lost_rows(table) == []
     table.write_text('{"UN_Children_Fund": {}, "gone": {}}', encoding="utf-8")
     assert lost_rows(table) == ["gone"]
+
+
+def test_a_row_needs_an_id_of_the_earlier_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = {
+        "a": RetiredId("c", {}),
+        "gone": RetiredId("c", {}),
+        "typo": RetiredId("c", {}),
+    }
+    monkeypatch.setattr("scripts.release.check_retention.retired_ids", lambda: rows)
+    packs = {"m": _store(tmp_path / "old.sqlite")}
+    table = tmp_path / "retired_ids.json"
+    assert unknown_rows(table, packs) == []
+    table.write_text('{"gone": {}}', encoding="utf-8")
+    assert unknown_rows(table, packs) == ["typo"]
 
 
 def test_remote_cache_required_and_verified(
