@@ -1,20 +1,23 @@
-"""What ``bulk()`` does with a row that has no value, for each cause."""
+"""The arguments that take one of a few words, and their check."""
 
 from __future__ import annotations
 
 import difflib
 from typing import Literal, get_args
 
+# What bulk() does with a row that has no value, for each cause.
 OnNoMatch = Literal["warn", "null", "raise"]
 OnAmbiguous = Literal["warn", "null", "raise", "best"]
 OnNoValue = Literal["warn", "null", "raise"]
 OnError = Literal["raise", "warn", "null", "keep"]
 # The policy of a view, which also answers for one value.
 ViewOnNoValue = Literal["auto", "null", "raise"]
+# When suggest() looks for misspelt names.
+SuggestFuzzy = Literal["auto", "always", "never"]
 
 
 def check_policy(name: str, value: object, policy: object) -> None:
-    """Raise ``ValueError`` when *value* is not one of the choices of a policy.
+    """Raise ``ValueError`` when *value* is not one of the choices of an argument.
 
     Args:
         name: Name of the argument.

@@ -293,6 +293,14 @@ def test_snap_keeps_pack_qualification_from_resolved_labels():
             resolver.snap(query="Example Fund", candidates=["shared/id"], to="name")
             == "Example Fund"
         )
+        # The label names the record of one pack, and the ID those of both.
+        for candidates, expected in (
+            (["Canada", "shared/id", "Example Fund"], "shared/id"),
+            (["Canada", "Example Fund", "shared/id"], "Example Fund"),
+        ):
+            assert (
+                resolver.snap(query="Example Fund", candidates=candidates) == expected
+            )
 
 
 def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():

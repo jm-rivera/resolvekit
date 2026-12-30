@@ -9,13 +9,13 @@ from typing import Literal
 
 from pydantic import ConfigDict, StrictInt, with_config
 
-from resolvekit.capabilities._declarations import preferred_types
 from resolvekit.core.api.query.match_policy import (
     MinTier,
     TypePreference,
     match_policy_options,
 )
 from resolvekit.core.config import UNSET, _Unset
+from resolvekit.core.entity_types import check_entity_types
 from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.entity_attributes import validate_pivot_target
 from resolvekit.evals._inputs.values import Scalar, capture, evidence_id, restore
@@ -259,7 +259,9 @@ class Case(_CaseInput):
         preferred = (
             prefer_types
             if prefer_types is None or isinstance(prefer_types, _Unset)
-            else tuple(sorted(preferred_types(prefer_types)))
+            else tuple(
+                sorted(check_entity_types(prefer_types, argument="prefer_types"))
+            )
         )
         rules: dict[str, object] = {}
         if min_tier is not None:

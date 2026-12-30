@@ -112,7 +112,7 @@ def test_ranked_search_keeps_backend_calls_outside_the_cache(geo_resolver, monke
 
     monkeypatch.setattr(resolver._runner, "resolve_detailed", counted)
     search = resolver.diagnostics.search
-    assert search("   ", domain="missing") == []
+    assert search("   ") == []
     assert calls == 0
     assert search("United States", top_k=0) == []
     assert calls == 1
@@ -127,6 +127,7 @@ def test_snap_closed_guard_keeps_bound_candidate_filtering(geo_resolver):
     geo_resolver.close()
     with pytest.raises(RuntimeError, match="closed"):
         geo_resolver.snap(query="United", candidates=[])
-    assert bound.snap(query="United", candidates=[]) is None
+    with pytest.raises(RuntimeError, match="closed"):
+        bound.snap(query="United", candidates=[])
     with pytest.raises(RuntimeError, match="closed"):
         bound.snap(query="United", candidates=["country/USA"])

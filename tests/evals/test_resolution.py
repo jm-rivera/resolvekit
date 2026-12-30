@@ -183,6 +183,10 @@ def test_match_rules_reach_the_call_and_the_contract():
         ParseCase("x", expected=[], min_tier="exact")
     with pytest.raises(TypeError, match="prefer_types"):
         SuggestCase("x", expected=[], prefer_types="fund")
+    with pytest.raises(ValueError, match="entity_type"):
+        SuggestCase("x", expected=[], entity_type=[])
+    with pytest.raises(TypeError, match="entity_type"):
+        SuggestCase("x", expected=[], entity_type=[3])
 
 
 def test_no_match_discriminates_sentinel_and_invalid_inputs():

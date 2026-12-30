@@ -79,7 +79,9 @@ from resolvekit.core.api.policies import (
     OnError,
     OnNoMatch,
     OnNoValue,
+    SuggestFuzzy,
     ViewOnNoValue,
+    check_policy,
 )
 from resolvekit.core.api.query.codes import (
     CodeLookup,
@@ -131,6 +133,7 @@ from resolvekit.core.engine import (
     PipelineRunner,
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
+from resolvekit.core.entity_types import check_entity_types
 from resolvekit.core.errors import (
     UnknownDomainError,
     _ambiguous_error,
@@ -162,7 +165,6 @@ from resolvekit.core.model.entity_attributes import (
     _BundledCodeSystem,
     validate_pivot_target,
 )
-from resolvekit.core.renamed import reject_renamed_types
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText
 from resolvekit.core.util.normalization import (
@@ -175,7 +177,8 @@ type _ResolveTarget = str | list[str] | type[EntityRecord] | None
 type _TextTarget = Literal["iso3", "iso2", "name", "continent"]
 type _ScalarOutput = str | int | float | bool | None
 type _StringTargetResult = _ScalarOutput | list[str]
-type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
+type _OutputValue = EntityRecord | _StringTargetResult
+type _ResolveValue = ResolutionResult | _OutputValue
 
 logger = logging.getLogger(__name__)
 
@@ -1701,7 +1704,9 @@ class Resolver:
            system.
         2. Else if ``text_or_id`` looks like an entity ID
            (e.g. ``"country/USA"``), look up that exact ID.
-        3. Else resolve ``text_or_id`` as free text and return the entity.
+        3. Else resolve ``text_or_id`` as free text and return the entity. If the
+           text is ambiguous and is the ID of one candidate, such as the retired
+           ID ``"OSCE"``, return that one.
 
         With ``from_system``, the entity is the one that :meth:`resolve` finds for
         the same code. ``PreferTypes`` breaks no ties here.
@@ -1910,7 +1915,9 @@ class Resolver:
                 does not inherit that country's regions, unions or statistical
                 groups. ``within("EU", entity_type="geo.country")`` returns the
                 27 member states.
-                Accepts a single string or a list of strings.
+                Accepts a single string or a list of strings, each a full type. A
+                type that no loaded module has matches nothing, with a
+                ``ResolvekitWarning``.
             recursive: Walk transitively (default). False ⇒ direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
@@ -1934,6 +1941,8 @@ class Resolver:
             GroupCoverageError: *container* is a group whose list does not go
                 back to *as_of*.
             UnknownOutputError: *to* is unknown or a list.
+            ValueError: *entity_type* is empty, blank or a name that has changed.
+            TypeError: *entity_type* is not a string or a collection of strings.
             ResolverClosedError: Resolver is closed.
 
         Examples:
@@ -1945,25 +1954,23 @@ class Resolver:
 
         with Operation(self):
             target = None if to is None else self._scalar_target(to)
+            kinds = None
+            if entity_type is not None:
+                kinds = check_entity_types(entity_type, argument="entity_type")
 
             as_of = coerce_as_of(as_of)
             start = self._group_finder.containment_start(container, as_of)
-
-            # Normalize entity_type to frozenset for the collaborator.
-            entity_type_set: frozenset[str] | None = None
-            if entity_type is not None:
-                if isinstance(entity_type, str):
-                    entity_type_set = frozenset({entity_type})
-                else:
-                    entity_type_set = frozenset(entity_type)
-                reject_renamed_types(entity_type_set, argument="entity_type")
+            if kinds:
+                self._context_checks.warn_unknown(
+                    kinds, "entity_type", allow_prefix=False
+                )
 
             if not recursive:
                 max_depth = 1 if max_depth is None else min(max_depth, 1)
             entity_ids = self._containment_api.contained_ids(
                 start.nodes,
                 members=start.members,
-                entity_type=entity_type_set,
+                entity_type=kinds,
                 max_depth=max_depth,
                 as_of=start.as_of,
                 exclude_nested_countries=not any(
@@ -2343,7 +2350,7 @@ class Resolver:
         domain: str | list[str] | None = None,
         entity_type: str | list[str] | None = None,
         to: str | list[str] | None = None,
-        fuzzy: "Literal['auto', 'always', 'never']" = "auto",
+        fuzzy: SuggestFuzzy = "auto",
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
     ) -> "list":
@@ -2375,8 +2382,9 @@ class Resolver:
                 Default 10.
             domain: Domain pack filter (e.g. ``"geo"``).  Same validation as
                 :meth:`resolve`.
-            entity_type: Sub-type filter within a domain (e.g.
-                ``"geo.country"``).  Accepts a single string or list.
+            entity_type: Entity types to return (e.g. ``"geo.country"``), with
+                their subtypes.  Accepts a single string or list.  A type that no
+                loaded module has matches nothing, with a ``ResolvekitWarning``.
             to: Output code system, attribute or name variant for ``display``
                 (e.g. ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
                 ``canonical_name``.
@@ -2398,9 +2406,13 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
-            ValueError: If *domain* contains dotted names (use *entity_type*
-                instead) or nothing loaded has an output named in *to*.
-            TypeError: If *context* holds a filter.
+            UnknownDomainError: If *domain* names a domain that is not loaded.
+            ValueError: If *fuzzy* is not one of its values, *domain* contains
+                dotted names (use *entity_type* instead), nothing loaded has an
+                output named in *to*, or *entity_type* is empty, blank or a name
+                that has changed.
+            TypeError: If *context* holds a filter, or *entity_type* is not a string
+                or a collection of strings.
             UnknownContextKeyError: If no capability reads one of the hints.
         """
         hits, _ = self._suggest_with_evidence(
@@ -2423,15 +2435,18 @@ class Resolver:
         domain: str | list[str] | None,
         entity_type: str | list[str] | None,
         to: str | list[str] | None,
-        fuzzy: Literal["auto", "always", "never"],
+        fuzzy: SuggestFuzzy,
         timeout: float | None,
         context: ResolutionContext | dict[str, Any] | None = None,
     ) -> tuple[list["SuggestionResult"], tuple[ReasonCode, ...]]:
         """Keep validation and retrieval inside one admitted suggestion call."""
         with Operation(self):
-            hints = hints_only(
-                context, resolver=self, domains=_normalize_domain(domain)
-            )
+            kinds = None
+            if entity_type is not None:
+                kinds = check_entity_types(entity_type, argument="entity_type")
+            check_policy("fuzzy", fuzzy, SuggestFuzzy)
+            domains = self._resolve_flow.check_options(domain, None)
+            hints = hints_only(context, resolver=self, domains=domains)
             # A nested public suggestion owns its failures, even if its caller
             # is collecting evidence for a different query.
             token = retrieval_failures.set(NO_FAILURES)
@@ -2441,12 +2456,20 @@ class Resolver:
                 deadline = (
                     time.monotonic() if spent else self._resolve_flow.deadline(timeout)
                 )
+                spec = None if to is None else self._compile_output(to, "null")
+                checks = self._context_checks
+                if (
+                    kinds
+                    and isinstance(prefix, str)
+                    and not checks.answers_without_data(prefix, deadline)
+                ):
+                    checks.warn_unknown(kinds, "entity_type")
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
                     domain=domain,
-                    entity_type=entity_type,
-                    spec=None if to is None else self._compile_output(to, "null"),
+                    entity_types=kinds,
+                    spec=spec,
                     fuzzy=fuzzy,
                     deadline=deadline,
                     context=hints,
@@ -2859,17 +2882,53 @@ class Resolver:
         )
         return parsed
 
+    @overload
     def snap(
         self,
         *,
         query: str,
         candidates: list[str],
         max_distance: float = 0.5,
-        to: Any = None,
+        to: _TextTarget | _BundledCodeSystem | list[str] | None = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
-    ) -> Any:
+    ) -> str | None: ...
+    @overload
+    def snap(
+        self,
+        *,
+        query: str,
+        candidates: list[str],
+        max_distance: float = 0.5,
+        to: type[EntityRecord],
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> EntityRecord | None: ...
+    @overload
+    def snap(
+        self,
+        *,
+        query: str,
+        candidates: list[str],
+        max_distance: float = 0.5,
+        to: str,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> _StringTargetResult: ...
+    def snap(
+        self,
+        *,
+        query: str,
+        candidates: list[str],
+        max_distance: float = 0.5,
+        to: _ResolveTarget = None,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> _OutputValue:
         """Return the closest match among *candidates*.
 
         Delegates to the shared
@@ -2886,8 +2945,9 @@ class Resolver:
                 must resemble one of those names or lead to the candidate in an
                 unrestricted search, and must not exactly name an entity outside
                 *candidates*. A larger value accepts looser matches.
-            to: Output of the match, a string, a fallback list or ``EntityRecord``.  ``None``
-                (default) returns its entity ID.
+            to: Output of the match, a string, a fallback list or ``EntityRecord``.
+                ``None`` (default) returns the candidate. For the entity ID, pass
+                ``EntityRecord`` and read ``entity_id``.
                 An output that the match lacks raises, as in :meth:`resolve`.
             domain: Optional domain filter.
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
@@ -2904,8 +2964,9 @@ class Resolver:
                 not limit the search.
 
         Returns:
-            The entity ID of the closest matching candidate, or its output for
-            ``to``.  ``None`` when no candidate is accepted.
+            The closest matching candidate as written in *candidates*, or its
+            output for ``to``.  ``None`` when no candidate is accepted. If several
+            candidates name the matched entity, the first of them is returned.
             When the query is a name or code of several candidates, the answer is
             the one :meth:`resolve` would choose if only the candidates existed, or
             ``None`` if it would find the query ambiguous.
@@ -3195,13 +3256,15 @@ class Resolver:
 
         Raises:
             RecordsError: If records have no name, a repeated ID, or a value
-                that cannot be stored. It lists all of them.
+                that cannot be stored. It lists all of them. Also if a CSV row
+                has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
                 in the records.
             ValueError: If a listed code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
         """
         from resolvekit.core.api._spec_inputs import RecordTable, open_sources
 
@@ -3329,8 +3392,9 @@ class Resolver:
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
-                ID of a loaded one, or give one new entity different names. It
-                lists all of them.
+                ID of a loaded one, or give one new entity names, codes or
+                attributes that would be lost. It lists all of them. Also if a
+                CSV row has more filled cells than the header.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
@@ -3338,7 +3402,8 @@ class Resolver:
                 *add_aliases* or *add_attrs*, or one that *columns* maps to.
                 *columns* does not apply to *add_attrs*.
             ValueError: If an added code system or attribute has a name for which
-                ``to=`` returns a built-in output, such as ``"name"``.
+                ``to=`` returns a built-in output, such as ``"name"``, or an
+                attribute has the name of a code read from another column.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.

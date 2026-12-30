@@ -227,14 +227,14 @@ rk.snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = None,
+    to: str | list[str] | type[EntityRecord] | None = None,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
-) -> Any
+) -> str | None  # with to=: the output, or None
 ```
 
-Return the closest matching candidate from a caller-supplied list, or `None` when no candidate is accepted.
+Return the closest matching candidate from a caller-supplied list, as written there, or `None` when no candidate is accepted.
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
@@ -245,19 +245,24 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
 | `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
-| `to` | Pivot the matched entity (same semantics as `resolve`). |
+| `to` | Output of the matched entity (same semantics as `resolve`). Omit it for the candidate. For the entity ID, pass [`EntityRecord`](#entityrecord) and read `entity_id`. |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
-**Returns** The best matching candidate (entity ID or pivot value). When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
+**Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
 
 **Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
 **Example**
 
 ```python
+>>> rk.snap(query="Tanzanya", candidates=["Tanzania", "Zambia", "Kenya"])
+'Tanzania'
 >>> rk.snap(query="Tanzanya", candidates=["country/TZA", "country/ZMB", "country/KEN"])
+'country/TZA'
+>>> match = rk.snap(query="Tanzanya", candidates=["Tanzania", "Kenya"], to=rk.EntityRecord)
+>>> match.entity_id  # match is None when no candidate is accepted
 'country/TZA'
 >>> rk.snap(query="Zzzzzzz", candidates=["country/TZA", "country/ZMB", "country/KEN"])
 None
@@ -685,7 +690,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `prefix` | Partial query string. Required. |
 | `top_k` | Maximum suggestions to return. Clamped to `[1, 100]`. Default `10`. |
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
-| `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
+| `entity_type` | Entity types to return, with their subtypes (`"geo.country"`, `["geo.country", "geo.region"]`, `"geo"`). A type that no loaded module has matches nothing and raises a `ResolvekitWarning`. An empty list, a blank type or a renamed type raises `ValueError`, also for an empty `prefix`. |
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `context` | Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`. |
@@ -693,7 +698,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
-A `context` with filters raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
+A domain that is not loaded raises `UnknownDomainError`, and an unknown `fuzzy` raises `ValueError`. A `context` with filters raises `TypeError`. Narrow the suggestions with `domain` or `entity_type`.
 
 **Example**
 
@@ -1073,7 +1078,7 @@ from resolvekit import ResolutionContext
 | Field | Type | Meaning |
 |---|---|---|
 | `as_of` | `date | None` | Resolve against entities valid at this date. |
-| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
+| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection. A bare string, a blank type and a renamed type raise `ValueError`. An empty collection is no filter. A type that no loaded module has raises a `ResolvekitWarning`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |
@@ -1132,7 +1137,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ```python
 >>> from resolvekit.capabilities import Corrections
 >>> result = rk.bulk(values=["France", "Congo", "Atlantis"])
->>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
+>>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no match)
 >>> # ... a human fills the `chosen` column ...
 >>> resolver = rk.Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
 >>> resolver.bulk(values=["France", "Congo", "Atlantis"], to="iso3")
@@ -1807,9 +1812,9 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `code` | Meaning |
 |---|---|
 | `missing_id` | The ID column has no value. Only recipes require one. |
-| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name that would be lost. |
+| `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
-| `invalid_value` | An attribute is not a finite scalar. |
+| `invalid_value` | An attribute is not a finite scalar, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 

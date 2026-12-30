@@ -137,6 +137,9 @@ def test_default_timeout_does_not_limit_a_country_name_in_the_context():
         assert [hit.entity_id for hit in named.entities] == ["country/KEN"]
         assert named == coded
         assert not named.timed_out
+        # Without its accent, the name is found through another index.
+        unaccented = resolver.parse("Kenya", context={"country": "Turkiye"})
+        assert unaccented == resolver.parse("Kenya", context={"country": "TR"})
 
 
 @pytest.mark.parametrize("nil", [False, True])

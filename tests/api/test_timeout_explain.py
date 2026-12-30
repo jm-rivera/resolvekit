@@ -222,7 +222,7 @@ def test_a_call_budget_replaces_the_default_timeout():
         snap = {"query": "Frnace", "candidates": ["France", "Kenya"]}
         with pytest.raises(ResolutionTimeoutError):
             resolver.snap(**snap)
-        assert resolver.snap(**snap, timeout=60) == "country/FRA"
+        assert resolver.snap(**snap, timeout=60) == "France"
 
 
 @pytest.mark.parametrize("passes_during", [1, 2])

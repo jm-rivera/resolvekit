@@ -25,7 +25,6 @@ from resolvekit.core.model.result import (
     ReasonCode,
     SuggestionResult,
 )
-from resolvekit.core.renamed import reject_renamed_types
 
 # A shorter normalized prefix returns [] without reading the store.
 _MIN_PREFIX_LEN: int = 1
@@ -75,7 +74,7 @@ class SuggestFlow:
         *,
         top_k: int,
         domain: str | list[str] | None,
-        entity_type: str | list[str] | None,
+        entity_types: frozenset[str] | None,
         spec: OutputSpec | None,
         fuzzy: Literal["auto", "always", "never"],
         deadline: float | None,
@@ -90,7 +89,7 @@ class SuggestFlow:
             prefix: Raw prefix string from the caller.
             top_k: Maximum results to return, clamped to [1, 100].
             domain: Pack filter (same validation as ``resolve()``).
-            entity_type: Entity-type filter (e.g. ``"geo.country"``).
+            entity_types: Entity types to keep, with their subtypes.
             spec: Compiled output for ``display``. ``None`` gives the canonical name.
             fuzzy: Fuzzy policy propagated to the runner.
             deadline: Absolute monotonic deadline. ``None`` means no limit.
@@ -119,19 +118,12 @@ class SuggestFlow:
 
         top_k = max(1, min(top_k, 100))
 
-        entity_type_prefixes: frozenset[str] | None = None
-        if entity_type is not None:
-            entity_type_prefixes = frozenset(
-                {entity_type} if isinstance(entity_type, str) else entity_type
-            )
-            reject_renamed_types(entity_type_prefixes, argument="entity_type")
-
         pack_filter = _normalize_domain(domain)
 
         find = partial(
             self._runner.suggest_prefix,
             query_norm=query_norm,
-            entity_type_prefixes=entity_type_prefixes,
+            entity_type_prefixes=entity_types,
             fuzzy=fuzzy,
             deadline=deadline,
             pack_filter=pack_filter,

@@ -623,7 +623,7 @@ def test_who_is_asked(world):
         ] == [world.stored[1]]
         assert (
             resolver.snap(query=world.typo, candidates=[world.stored[0]])
-            == world.stored[1]
+            == world.stored[0]
         )
 
         resolver.suggest(world.stored[0][:4])
@@ -1182,9 +1182,9 @@ def test_cache_keeps_decisions_apart(world):
     capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
         # snap() resolves the same text without the capability.
-        assert resolver.snap(query=world.typo, candidates=[text]) == owner
+        assert resolver.snap(query=world.typo, candidates=[text]) == text
         assert resolver.resolve(text).status is AMBIGUOUS
-        assert resolver.snap(query=world.typo, candidates=[text]) == owner
+        assert resolver.snap(query=world.typo, candidates=[text]) == text
         assert resolver.resolve(text).status is AMBIGUOUS
         assert len(calls) == 1
         assert world.base.resolve_id(text) == owner

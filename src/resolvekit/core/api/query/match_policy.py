@@ -14,7 +14,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 
-from resolvekit.capabilities._declarations import preferred_types
 from resolvekit.core.config import _Unset
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
@@ -22,6 +21,7 @@ from resolvekit.core.engine.tier_utils import (
     match_strength,
     match_tier_rank,
 )
+from resolvekit.core.entity_types import check_entity_types
 from resolvekit.core.errors import GroupTermsWarning
 from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.model import (
@@ -385,7 +385,8 @@ def match_policy_options(
     if isinstance(prefer_types, _Unset):
         preferred = frozenset(default)
     elif prefer_types is not None:
-        preferred = frozenset((None, kind) for kind in preferred_types(prefer_types))
+        kinds = check_entity_types(prefer_types, argument="prefer_types")
+        preferred = frozenset((None, kind) for kind in kinds)
     if min_tier is None and not preferred:
         return {}
     weakest = weakest_accepted(min_tier)
@@ -397,8 +398,8 @@ def warn_unknown_types(
     *,
     available: frozenset[str],
     argument: str,
-    allow_prefix: bool = True,
-    catalogue: Callable[[], Mapping[str, str]] = dict,
+    allow_prefix: bool,
+    catalogue: Callable[[], Mapping[str, str]],
 ) -> None:
     """Warn about types that no loaded module has.
 

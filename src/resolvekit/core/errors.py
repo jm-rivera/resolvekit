@@ -913,7 +913,7 @@ _PROBLEM_NOUNS = {
     "missing_id": "missing IDs",
     "repeated_id": "repeated IDs",
     "empty_name": "empty names",
-    "invalid_value": "values that cannot be stored",
+    "invalid_value": "invalid values or rows",
     "not_found": "records that match no entity",
     "ambiguous": "records that match several entities",
     "invalid_key": "records without a usable link key",
