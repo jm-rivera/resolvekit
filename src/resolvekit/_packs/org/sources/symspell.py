@@ -2,9 +2,14 @@
 
 from typing import override
 
-from resolvekit._core.model import EntityRecord
+from resolvekit._core.model import (
+    CandidateEvidence,
+    EntityRecord,
+    GenerationContext,
+)
 from resolvekit._core.store import EntityStore
 from resolvekit._shared.sources import SymSpellSource
+from resolvekit._shared.sources.other_meanings import without_other_meanings
 
 # One edit turns most three-letter acronyms into another organization's:
 # "IFU", Denmark's development fund, would become "IFC".
@@ -31,6 +36,10 @@ class OrgSymSpellSource(SymSpellSource):
             min_query_length=_MIN_QUERY_LENGTH,
             filter_entity_types=True,
         )
+
+    @override
+    def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
+        return without_other_meanings(ctx, super().generate(ctx), source_name=self.name)
 
     @override
     def _owners(

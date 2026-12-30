@@ -13,6 +13,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.store import EntityStore
 from resolvekit._packs._places import small_place_scope
+from resolvekit._packs.geo.sources._other_meanings import without_other_places
 from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import (
     is_geo_code_like_query,
@@ -196,4 +197,4 @@ class GeoSymSpellSource(SymSpellSource):
             return []
         if is_subdivision_code_query(ctx.text_norm, ctx.store):
             return []
-        return super().generate(ctx)
+        return without_other_places(ctx, super().generate(ctx), source_name=self.name)

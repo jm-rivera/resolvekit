@@ -93,11 +93,12 @@ To add or correct a country's name, edit `src/resolvekit/builder/data/formal_nam
 ```bash
 uv run python -m scripts.data_maintenance.refresh_country_names src/resolvekit/_data/geo/countries
 uv run python -m scripts.data_maintenance.build_optional_phrases
+uv run python -m scripts.data_maintenance.build_other_meanings
 uv run python -m scripts.release.sync_manifest
 uv run python -m scripts.release.verify_bundled_data
 ```
 
-If nothing changed in those files, the commands change nothing. With `--cldr`, the first one also adds the names of the pinned CLDR version and marks the preferred name of each language.
+If nothing changed in those files, the commands change nothing. `build_other_meanings` takes a few minutes and prints new words to decide in `scripts/data_maintenance/snapshots/other_meanings_review.json`. With `--cldr`, the first one also adds the names of the pinned CLDR version and marks the preferred name of each language.
 
 Country groups are in `src/resolvekit/builder/data/groups/`, one file per published list. `uv run python -m scripts.data_maintenance.refresh_groups` reads the official sources again, and with `--check` it prints the lists that are due for a check. Edit a list kept by hand in its file, then run `scripts.build.compile_groups`, which also writes `docs/reference/country-groups.md`. The [guide to the list files](src/resolvekit/builder/data/groups/README.md) has the fields and the steps.
 

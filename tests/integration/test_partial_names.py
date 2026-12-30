@@ -291,9 +291,9 @@ def test_the_best_match_is_never_a_partial_name(
     best = resolvers["both"].resolve_id("Energy", on_ambiguous="best")
     assert best == result.candidates[0].entity_id
     # Only a corrected country ties with this one, and the tier drops the country.
-    farmer = resolvers["both"].resolve("Farmer")
-    assert farmer.is_ambiguous
-    strict = resolvers["both"].resolve("Farmer", min_tier="fts")
+    hungarian = resolvers["both"].resolve("Hungarian")
+    assert hungarian.is_ambiguous
+    strict = resolvers["both"].resolve("Hungarian", min_tier="fts")
     assert strict.status is ResolutionStatus.NO_MATCH
     assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
 

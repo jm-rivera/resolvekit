@@ -4,6 +4,7 @@ from typing import override
 
 from resolvekit._core.model import CandidateEvidence, GenerationContext
 from resolvekit._core.store.name_index import WHOLE_NAME
+from resolvekit._packs.geo.sources._other_meanings import without_other_places
 from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
 from resolvekit._packs.geo.sources.symspell import _is_small_only_entity_types
@@ -61,4 +62,4 @@ class GeoFuzzyRetrievalSource(FuzzyRetrievalSource):
         # matching would turn an unknown code into its country (us-ca would match USA).
         if SUBDIVISION_PATTERN.fullmatch(ctx.text_norm):
             return []
-        return super().generate(ctx)
+        return without_other_places(ctx, super().generate(ctx), source_name=self.name)

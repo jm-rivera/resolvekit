@@ -269,3 +269,19 @@ and those that the review file lists because they are words of another language,
 such as "sida" (AIDS in French and Spanish), or common abbreviations. A language model
 chose the latter among the names that the word frequencies of wordfreq have, on 30
 December 2026.
+
+## Texts with another meaning
+
+`build_other_meanings.py` writes `src/resolvekit/_shared/data/other_meanings.json`,
+the texts that `resolve()` does not correct to another entity. Run it again when the
+bundled names or the matching change. It takes a few minutes and prints the words that
+the review does not decide. Add each of them to the review and run it again. It reads
+two snapshots.
+
+`other_meanings_sources.json.gz` has the names of the capitals and large cities in
+GeoNames (CC BY 4.0) and the common words of six languages in Tatoeba (CC BY 2.0 FR),
+with the download date and SHA-256 of each source. `--refresh` rewrites it.
+
+`other_meanings_review.json` decides the words that the bundled data corrects. `words`
+go on the list. `kept` texts keep their answer, such as nationalities, languages and
+"Columbia". A language model decided them on 30 December 2026 and no person has checked them yet.

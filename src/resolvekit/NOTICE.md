@@ -6,7 +6,8 @@ license requires attribution, that attribution is given below.
 ## GeoNames
 
 - **Contributes:** place names, alternate names, and geographic hierarchy data
-  used in the geo entity store (countries, admin divisions, cities).
+  used in the geo entity store (countries, admin divisions, cities), and some of
+  the city names in `_shared/data/other_meanings.json`.
 - **Upstream:** https://www.geonames.org/ / https://download.geonames.org/export/dump/
 - **License:** Creative Commons Attribution 4.0 International (CC BY 4.0)
   https://creativecommons.org/licenses/by/4.0/
@@ -68,16 +69,27 @@ frequencies of [wordfreq](https://github.com/rspeer/wordfreq), which are not inc
 ## Tatoeba
 
 - **Contributes:** some of the words and short phrases in
-  `_data/parse/spelling_exclusions.json`, and some of the Chinese and Japanese
-  words in `_data/parse/deny_list.json`. No sentence is redistributed.
+  `_data/parse/spelling_exclusions.json`, some of the Chinese and Japanese words
+  in `_data/parse/deny_list.json`, and most of the words in
+  `_shared/data/other_meanings.json`. No sentence is redistributed.
 - **Upstream:** https://tatoeba.org/en/downloads
 - **License:** Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
   https://creativecommons.org/licenses/by/2.0/fr/
-- **Modifications:** texts of one or a few words within two letters of a country
-  name, and words that equal a stored name without its accents, were extracted,
-  normalized and selected by a language model or by how often they occur. No
-  person has checked the selection.
+- **Modifications:** texts of one or a few words within two letters of the name of a
+  country, region or organization, and words that equal a stored name without its
+  accents, were extracted, normalized and selected by a language model or by how
+  often they occur. No person has checked the selection.
 - **Attribution required:** Tatoeba (https://tatoeba.org) and its contributors.
+
+## US Census Bureau
+
+- **Contributes:** the personal names in `_shared/data/other_meanings.json`, from
+  the lists of frequent names of the 1990 census. They were read from the PyPI
+  package `names` 0.3.0.
+- **Upstream:** https://www.census.gov/topics/population/genealogy/data/1990_census.html
+- **License:** public domain, as a work of the US Government
+- **Modifications:** only names that `resolve()` would correct to a country, region
+  or organization were extracted.
 
 ## Chinese and Japanese word lists
 
@@ -110,7 +122,8 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 ## Unicode CLDR (Common Locale Data Repository)
 
 - **Contributes:** canonical country names and locale-specific display names
-  across languages used in the entity store and resolver.
+  across languages used in the entity store and resolver, and the country names
+  and some of the city names in `_shared/data/other_meanings.json`.
 - **Upstream:** https://cldr.unicode.org/ / https://github.com/unicode-org/cldr-json
 - **License:** Unicode License (permissive)
   https://www.unicode.org/license.txt

@@ -20,6 +20,7 @@ from resolvekit._core.util.normalization import (
     fold_for_match,
     straighten_punctuation,
 )
+from resolvekit._packs.geo.sources._other_meanings import without_other_places
 from resolvekit._packs.geo.sources._short_input import (
     _SHORT_ALPHA_MAX_LEN,
     has_geo_code_context,
@@ -107,7 +108,7 @@ class GeoOptionalPhraseSource(CandidateSource):
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         evidence = self._country_evidence(ctx)
         emit_candidate_evidence(ctx.trace, self.name, evidence, query=ctx.text_norm)
-        return evidence
+        return without_other_places(ctx, evidence, source_name=self.name)
 
     def _country_evidence(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text = ctx.text_norm
