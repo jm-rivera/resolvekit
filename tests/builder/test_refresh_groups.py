@@ -10,7 +10,6 @@ import sys
 from datetime import date, timedelta
 from email.message import Message
 from pathlib import Path
-from unittest.mock import Mock
 from urllib.error import HTTPError
 
 import openpyxl
@@ -664,7 +663,11 @@ def test_changed_header_names_what_is_missing(packs, parse, file, missing):
 def test_failed_request_names_the_address(monkeypatch):
     address = f"{URL}?query=long"
     error = HTTPError(address, 404, "Not Found", Message(), None)
-    monkeypatch.setattr(source_module, "urlopen", Mock(side_effect=error))
+
+    def refuse(request, timeout):
+        raise error
+
+    monkeypatch.setattr(source_module, "urlopen", refuse)
     with error, pytest.raises(SourceError) as caught:
         source_module.fetch_url(address)
     assert URL in str(caught.value)
