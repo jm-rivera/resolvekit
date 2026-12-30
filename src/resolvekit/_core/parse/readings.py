@@ -23,11 +23,12 @@ if TYPE_CHECKING:
     from resolvekit._core.parse.automaton import _RawHit
 
 # A point of the compass has its full stop, or is a capital before a word: "N Korea".
-# The letter in "U.S. Korea" and "KENYA'S SUDAN" is none. "is." is mostly the verb.
-_WORDS = "|".join(short for short in ABBREVIATIONS if short[:2] != "is")
+# The letter in "U.S. Korea" and "KENYA'S SUDAN" is none. "is." and "am." are mostly the
+# verb, or the time of day.
+_WORDS = "|".join(short for short in ABBREVIATIONS if short[:2] not in {"am", "is"})
 _ABBREVIATION = re.compile(
     r"(?<!\b[A-Za-z]\.)(?<!\bU\.\s)(?<![^\W_]')(?<!\w)"
-    rf"(?:(?P<word>(?ai:{_WORDS})|I(?ai:sl?))\."
+    rf"(?:(?P<word>(?ai:{_WORDS})|I(?ai:sl?)|(?!(?<=\d\s)AM\.)A(?ai:m(?:er)?))\."
     r"|(?P<point>[NSEW])(?=[^\S\n\t\r]+[^\W\d_]{2}))"
 )
 # The space after an abbreviation. It can break the line after a full stop.
