@@ -296,8 +296,7 @@ def sort_key(
         not c.ranked or c.prominence >= EXACT_MATCH_MIN_PROMINENCE
     )
     whole_prominence = (
-        c.matched_value == c.canonical_name
-        or c.match_class is MatchClass.FUZZY
+        c.matched_value == c.canonical_name or c.match_class is MatchClass.FUZZY
     )
     return (
         MATCH_CLASS_RANK[c.match_class],
