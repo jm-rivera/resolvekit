@@ -49,8 +49,8 @@ def names_with_parts(
 
     That holds for names in *languages* and those without a language. A name in
     another language has to be typed in full, because which of its words are common is
-    not known. "Organisation der Vereinten Nationen" is the UN and also begins the
-    German name of UNIDO.
+    not known. "Organización de las Naciones Unidas" is the UN and also begins the
+    Spanish name of UNIDO.
     """
     names = {name.value_norm: False for name in entity.names}
     names.update(
@@ -66,7 +66,7 @@ def corrects_chinese(typed: str, text: str) -> bool:
     """Tell whether *text* corrects the spelling of a name in Chinese characters.
 
     Each character is a word or part of one, so another organization may differ in
-    one: "东非开发银行" is the East African Development Bank, and "西非开发银行" the
+    one. A user can add such names: "东非开发银行" is the East African Development Bank, and "西非开发银行" the
     West African one.
     """
     return text != typed and _CHINESE_CHARACTER.search(typed) is not None

@@ -51,8 +51,8 @@ The mappings and any errors in them are ResolveKit's responsibility.
 - **License:** Creative Commons CC0 1.0 Universal (public domain dedication)
   https://creativecommons.org/publicdomain/zero/1.0/
 
-Of the names of organizations and groups in
-`builder/data/organization_names.yaml`, 252 are labels, short names and aliases of the
+Most names of organizations and groups in
+`builder/data/organization_names.yaml` are labels, short names and aliases of the
 items named there, retrieved on 30 December 2026. A language model chose them, and no
 person has checked the choice. The others have their source beside them in the file. A
 language model gave those with a web address, and the names that

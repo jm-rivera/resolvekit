@@ -305,8 +305,8 @@ names:
     es: [Universidad de Naciones Unidas]
     fr: [Université des Nations unies]
   UN_General_Assembly:  # United Nations General Assembly, Q47423
-    es: [Asamblea General de las Naciones Unidas]
-    fr: [Assemblée générale des Nations unies]
+    es: [Asamblea General de las Naciones Unidas, AGNU]
+    fr: [Assemblée générale des Nations unies, AGNU]
   org/oecd:provider:1401:  # International Trade Centre, Q1184878
     es: [Centro de Comercio Internacional]
     fr: [Centre du commerce international]

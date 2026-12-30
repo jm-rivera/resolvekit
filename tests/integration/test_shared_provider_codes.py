@@ -55,6 +55,7 @@ def test_organizations_have_names_in_other_languages(auto: Resolver) -> None:
     un, wfp = auto.resolve_id("United Nations"), auto.resolve_id("WFP")
     for text in ("ONU", "Naciones Unidas", "Nations unies"):
         assert auto.resolve_id(text) == un
+    assert auto.resolve_id("AGNU") == "UN_General_Assembly"
     assert auto.resolve("WFP", to="name:fr") == "Programme alimentaire mondial"
     assert auto.resolve_id("Programme alimentaire mondial") == wfp
     [link] = auto.parse("un rapport de l'ONU et la bid").entities

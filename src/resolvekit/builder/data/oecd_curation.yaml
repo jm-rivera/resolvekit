@@ -138,7 +138,7 @@ agencies:
   # CIRAD is another institute, FRA:46.
   "FRA:47": {drop_names: [CIRAD]}
   # The name of the state alone, which is a place. The names of its government stay, such
-  # as "Land Berlin". organization_names.yaml adds the German ones.
+  # as "Land Berlin".
   "DEU:80": {drop_names: [Schleswig-Holstein]}
   "DEU:81": {drop_names: [Hamburg]}
   "DEU:82": {drop_names: [Niedersachsen]}
