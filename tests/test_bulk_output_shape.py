@@ -313,6 +313,9 @@ def test_the_warning_names_the_column(birds: Resolver) -> None:
     for unnamed in (texts, pd.Series(texts), pl.Series(texts)):
         with pytest.warns(ResolvekitWarning, match="^to='code' gives"):
             birds.bulk(unnamed, to="code")
+    # pandas allows a name that cannot be compared.
+    with pytest.warns(ResolvekitWarning, match="to='code' of column <NA> gives"):
+        birds.bulk(pd.Series(texts, name=pd.NA), to="code")
 
 
 def test_a_result_without_its_resolver_gives_no_column() -> None:

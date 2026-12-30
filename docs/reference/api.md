@@ -1124,8 +1124,8 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `.summary()` | `ResolutionSummary` | Counts of the rows. `total` is the sum of `resolved`, `ambiguous`, `no_match`, `error`, `blank` (rows without text) and `ignored` (texts that [`Corrections`](#corrections) ignores). `corrected` counts the resolved rows whose spelling was corrected, and is part of `resolved`. |
-| `.failures` | `BulkResult` | Sub-result with the rows that were not resolved. Rows without text, and texts that `Corrections` ignores, are left out. A pandas column keeps its index. |
+| `.summary()` | `ResolutionSummary` | Counts of the rows. `total` is the sum of `resolved`, `ambiguous`, `no_match`, `error`, `blank` (rows without text) and `ignored` (texts that [`Corrections`](#corrections), or a [`Capability`](#capability) with `overrides_stored`, settled as naming no entity). `corrected` counts the resolved rows whose spelling was corrected, and is part of `resolved`. |
+| `.failures` | `BulkResult` | Sub-result with the rows that were not resolved. Rows that `summary()` counts as `blank` or `ignored` are left out. A pandas column keeps its index. |
 | `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`, `match_tier`, `is_spelling_correction`. The last two are `None` and `False` for a row that was not resolved. A pandas result keeps the index of `values`. |
 | `.to(target, *, on_no_value="warn", fill_value=None)` | native shape | The column that `bulk(to=target)` gives, without resolving again. `target` is a name or a fallback list. The policies given to `bulk()` hold, so a row that `on_ambiguous="best"` settled gives its value. The warning counts only matches without a value. Raises [`ResolverClosedError`](#resolverclosederror) when the resolver is closed or gone, as after unpickling. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |

@@ -151,7 +151,8 @@ def _warn_rows(
         accept = " or ".join(f'{policy}="null"' for policy in causes)
         advice += f" To accept rows without a value, pass {accept}."
     asked = f"to={label}"
-    if column is not None and column != "":
+    # The name of a Series can be any value, also one that cannot be compared.
+    if column is not None and not (isinstance(column, str) and not column):
         asked += f" of column {column!r}"
     message = row_message(asked, "gives no value for these", notes, guesses)
     warn_caller(f"{message}\n{advice.strip()}")

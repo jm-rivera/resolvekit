@@ -147,8 +147,10 @@ class FrameAccessor:
                 ``"status"``, ``"score"``, ``"match_tier"`` and
                 ``"is_spelling_correction"`` describe the match, unless the loaded
                 data has a code or attribute of that name. ``"status"`` has a value in
-                every row, and the others are missing in a row without an entity. They
-                cannot be part of a fallback list.
+                every row, and the others are missing in a row without an entity.
+                A code found with ``from_system`` has no ``"score"``, unless
+                ``Corrections`` or a capability with ``overrides_stored`` gave the
+                answer. They cannot be part of a fallback list.
             resolver: The resolver to use. ``None`` uses the default one.
             domain: Optional domain filter.
             context: Resolution hints. A column of the frame, such as
