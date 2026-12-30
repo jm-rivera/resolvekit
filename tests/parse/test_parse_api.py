@@ -243,6 +243,19 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
             "Kenya, Korea, Dem. Rep. of Congo, Mali",
             {"Kenya": "KEN", "Korea": "KOR", "Dem. Rep. of Congo": "COD", **_MALI},
         ),
+        # A line end after the name separates it from the next country.
+        (
+            "Congo, Dem. Rep.\r\nCongo, Rep.\r\nMali",
+            {"Congo, Dem. Rep.": "COD", "Congo, Rep.": "COG", **_MALI},
+        ),
+        (
+            "Korea, Dem. People's Rep.\nKorea, Rep.\nMali",
+            {"Korea, Dem. People's Rep.": "PRK", "Korea, Rep.": "KOR", **_MALI},
+        ),
+        (
+            "China, Republic of\nColombia",
+            {"China, Republic of": "TWN", "Colombia": "COL"},
+        ),
         ("China, Dem. Rep. Korea", {"China": "CHN", "Dem. Rep. Korea": "PRK"}),
         ("the U. S. Korea policy", {"Korea": "KOR"}),
         ("M. Peru\nin N. Kenya", {"Peru": "PER"}),

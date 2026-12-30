@@ -118,6 +118,8 @@
 
 **Fixed.** `parse()` reads "Korea, Democratic Republic of the Congo" as two countries of a list. A stored name with a comma, such as "Korea, Democratic Republic", gives way when a longer name starts after its comma.
 
+**Fixed.** `parse()` finds the country in the line after "Congo, Dem. Rep." or "Korea, Dem. People's Rep.". In a list with one World Bank name per line, "Congo, Rep." and "Korea, Rep." were left out.
+
 **Changed behaviour.** "CE" no longer matches Sri Lanka. It is the country's FIPS 10-4 code, which matches with `from_system="fips104"`. "971" no longer matches Guadeloupe.
 
 **Changed behaviour.** `within("World")` includes every place that `within()` finds in a continent. With `entity_type="geo.country"` it gives 251 countries, where it gave 248. The other three are Kosovo, Taiwan and the British Antarctic Territory. It also accepts a past `as_of`, where it raised `GroupCoverageError`.
