@@ -68,7 +68,7 @@ from resolvekit._core.util.normalization import (
 # Give the same text as the patterns of TextNormalizer. A single space is already
 # collapsed, so the first one leaves it out.
 _WHITESPACE: re.Pattern[str] = re.compile(r"[^\S ]\s*| \s+")
-_PUNCTUATION: re.Pattern[str] = re.compile(r"[^\w\s\-']+")
+PUNCTUATION: re.Pattern[str] = re.compile(r"[^\w\s\-']+")
 _DIGITS: re.Pattern[str] = re.compile(r"\d+")
 _HTML_ENTITY_RE: re.Pattern[str] = re.compile(
     r"&(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#x[0-9a-fA-F]+);"
@@ -269,7 +269,7 @@ def _apply_whitespace_collapse(text: str, starts: list[int], ends: list[int]) ->
 
 def _apply_punctuation_strip(text: str, starts: list[int], ends: list[int]) -> _State:
     """Remove punctuation characters (keeps \\w, \\s, hyphens, apostrophes)."""
-    return _apply_regex_sub(text, starts, ends, _PUNCTUATION, lambda m: "")
+    return _apply_regex_sub(text, starts, ends, PUNCTUATION, lambda m: "")
 
 
 def _apply_digit_strip(text: str, starts: list[int], ends: list[int]) -> _State:

@@ -20,7 +20,7 @@ from contextlib import suppress
 from typing import NamedTuple, cast
 
 from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
-from resolvekit._core.parse.offsets import normalize_aligned
+from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.store.interface import EntityStore
 from resolvekit._core.util.normalization import (
@@ -253,6 +253,8 @@ class PackAutomaton:
         self._pack_id = pack_id
         # Head of the names → their lengths, as a bit set.
         self._lengths: dict[str, int] = {}
+        # Name → its number of rows with an "&", for a profile that strips it.
+        self._ampersands: dict[str, int] = {}
         # Same normalization, but capitals still differ.
         self._cased_profile = profile.model_copy(update={"casefold": False})
         self._build(store, small_prefixes)
@@ -282,15 +284,29 @@ class PackAutomaton:
             # Many heads have the same lengths. They share one integer.
             shared: dict[int, int] = {}
             last_id: str | None = None
-            for value_norm, entity_id, name_kind, value in cast(
+            strips_punctuation = self._profile.strip_punctuation
+            ampersands = self._ampersands
+            for stored_norm, entity_id, name_kind, value in cast(
                 Iterator[tuple[str, str, str, str]],
                 store.iter_names(
                     entity_type_prefixes=small_prefixes,
                     with_name_meta=True,
                 ),
             ):
-                if not value_norm:
+                if not stored_norm:
                     continue
+                value_norm = stored_norm
+                # Older packs keep the punctuation that the profile strips from text.
+                if strips_punctuation:
+                    if PUNCTUATION.search(value_norm):
+                        straight = straighten_punctuation(value_norm)
+                        key = normalize_aligned(straight, self._profile)[0]
+                        # Without its sign, "ASAP+" would match an ordinary word.
+                        # A name with only a curly apostrophe or dash is left as it is.
+                        if " " in key and PUNCTUATION.search(straight):
+                            value_norm = key
+                    if "&" in value:
+                        ampersands[value_norm] = ampersands.get(value_norm, 0) + 1
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
                 # Stores list the names of an entity together, so this drops most
@@ -448,6 +464,15 @@ class PackAutomaton:
                 owner_rows = [
                     row for stored in stored_names for row in self._names.find(stored)
                 ]
+            if (
+                self._ampersands
+                and PUNCTUATION.search(surface)
+                and "&" not in unicodedata.normalize("NFKC", surface)
+                and len(owner_rows)
+                == sum(self._ampersands.get(n, 0) for n in stored_names or (name,))
+            ):
+                # A comma does not stand for an "&": "Johnson, Johnson, and Smith".
+                continue
             spellings = self._spellings.get(name)
             hits.append(
                 _RawHit(
