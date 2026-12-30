@@ -345,6 +345,24 @@ class TestPandasAccessorPerRowContext:
             ]
 
 
+def test_a_context_column_with_another_index_is_refused(countries: Resolver) -> None:
+    values = pd.Series(["France", "France"])
+    kinds = pd.Series([["geo.country"], ["geo.city"]])
+    turned = kinds[::-1]
+
+    def codes(kinds: Any) -> list[Any]:
+        found = countries.bulk(
+            values, to="iso3", context={"entity_types": kinds}, on_no_match="null"
+        )
+        return found.tolist()
+
+    with pytest.raises(ValueError, match="entity_types"):
+        codes(turned)
+    assert codes(kinds) == ["FRA", None]
+    assert codes(turned.to_numpy()) == [None, "FRA"]
+    assert codes(turned.sort_index()) == ["FRA", None]
+
+
 class TestPolarsAccessorPerRowContext:
     def test_resolve_broadcasts_scalar_context(self, countries: Resolver) -> None:
         pl = pytest.importorskip("polars")
