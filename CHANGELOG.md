@@ -22,6 +22,8 @@
 
 **Fixed.** `entity()` finds a name with a slash, such as "MINEFI/NATEXIS". An ID that is not loaded still gives `None`.
 
+**Changed behaviour.** `suggest()` prefers places whose displayed name matches. When another name of a place matches, three quarters of its prominence count. "arg" gave Algeria first, by its Spanish name "Argelia", and gives Argentina. "new" gives New Zealand and not Australia ("New Holland"), and "pe" gives Peru and not China. A far more prominent place still comes first: "am" gives the United States ("America") before American Samoa. "de" gives Denmark before Germany ("Deutschland"). A name or abbreviation typed in full, such as "UK", still comes first, and corrections of misspelt names keep their order.
+
 **Fixed.** `highlight_ranges` in `suggest()` is empty when the typed text starts an alias and not the name shown. "rus" used to mark the last letters of Belarus.
 
 **Fixed.** A misspelt place in records of your own reports `is_spelling_correction`, as other corrections do. Missing punctuation no longer counts as a wrong letter, so "HP Inmc." finds HP Inc.

@@ -1282,7 +1282,7 @@ The four values, in ranking order (best first):
 | `INFIX` | `"infix"` | The query appears inside a word of the name. |
 | `FUZZY` | `"fuzzy"` | A RapidFuzz near-match (typo tolerance). |
 
-`suggest()` sorts by a lexicographic cascade: `(match_class, typed-punctuation match, whole-name match, typo_count, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match. When the query contains punctuation, names that hold it as typed come next. Among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked).
+`suggest()` sorts by a lexicographic cascade: `(match_class, typed-punctuation match, whole-name match, typo_count, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match. When the query contains punctuation, names that hold it as typed come next. Among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked). Three quarters of the prominence counts when the match is on a name other than the displayed one, so "arg" gives Argentina before Algeria ("Argelia" in Spanish). The whole prominence counts for `FUZZY` matches and for names that hold the typed punctuation.
 
 ---
 
