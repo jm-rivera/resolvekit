@@ -440,6 +440,17 @@ class TestTypeRules:
         )
         assert len(hits) == found
 
+    @pytest.mark.parametrize(
+        "entity_type", [None, "geo", ["geo.country", "geo.city"], "geo.country"]
+    )
+    def test_automatic_fuzzy_skips_only_those_types(self, entity_type) -> None:
+        rows = [
+            {"name": "Aldenham", "alias": None, "kind": "geo.country"},
+            {"name": "Aldenhem", "alias": None, "kind": "geo.city"},
+        ]
+        hits = _suggest(rows, "aldnham", domain="geo", entity_type=entity_type)
+        assert [hit.canonical_name for hit in hits] == ["Aldenham"]
+
 
 class TestNameKindRank:
     def test_canonical_is_best(self) -> None:
