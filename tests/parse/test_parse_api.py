@@ -204,6 +204,8 @@ def bundled() -> Iterator[Resolver]:
 
 
 _N_KOREA = {"N Korea": "PRK"}
+_DR_CONGO = "Democratic Republic of the Congo"
+_MALI = {"Mali": "MLI"}
 _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
 
 
@@ -232,6 +234,15 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
             {"Korea, Dem. Rep.": "PRK", "Dem. Rep. Korea": "PRK"},
         ),
         ("Korea (Dem. Rep. of)", {}),
+        # The comma separates two countries.
+        (
+            "Mali, Korea, Democratic Republic of the Congo",
+            {**_MALI, "Korea": "KOR", _DR_CONGO: "COD"},
+        ),
+        (
+            "Kenya, Korea, Dem. Rep. of Congo, Mali",
+            {"Kenya": "KEN", "Korea": "KOR", "Dem. Rep. of Congo": "COD", **_MALI},
+        ),
         ("China, Dem. Rep. Korea", {"China": "CHN", "Dem. Rep. Korea": "PRK"}),
         ("the U. S. Korea policy", {"Korea": "KOR"}),
         ("M. Peru\nin N. Kenya", {"Peru": "PER"}),

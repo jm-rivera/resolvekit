@@ -729,6 +729,7 @@ class PackAutomaton:
                 )
             )
 
+        hits = _without_joined_items(hits)
         if overlapping:
             return hits
         return [hit for hit in leftmost_longest(hits) if not hit.is_phrase]
@@ -880,6 +881,34 @@ def _needs_space(name: str) -> bool:
     "IT企業" is the ordinary abbreviation.
     """
     return len(name) == 1 or (len(name) <= _SHORT_ALPHA_MAX_LEN and name.isascii())
+
+
+def _without_joined_items(hits: list[_RawHit]) -> list[_RawHit]:
+    """Leave out the names whose comma separates two other names of a list.
+
+    "Korea, Democratic Republic" is a name, and "Korea, Democratic Republic of the
+    Congo" holds "Korea" and a longer one. *hits* are in order of their start.
+    """
+    if not any("," in hit.surface for hit in hits):
+        return hits
+    joined = set()
+    names = {(hit.start, hit.end) for hit in hits if not hit.is_phrase}
+    for at, hit in enumerate(hits):
+        if "," not in hit.surface or hit.is_phrase:
+            continue
+        for other in hits[at + 1 :]:
+            if other.start >= hit.end:
+                break
+            before = hit.surface[: other.start - hit.start].rstrip()
+            if (
+                other.end > hit.end
+                and not other.is_phrase
+                and before.endswith(",")
+                and (hit.start, hit.start + len(before) - 1) in names
+            ):
+                joined.add(at)
+                break
+    return [hit for at, hit in enumerate(hits) if at not in joined]
 
 
 def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:

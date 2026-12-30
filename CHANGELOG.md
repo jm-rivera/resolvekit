@@ -112,9 +112,11 @@
 
 **Fixed.** `from_system="m49"` and `to="m49"` work for the 249 countries, for 10 former entries of ISO 3166-1, for the World and for the continents. `"004"` and `"4"` are Afghanistan, `"001"` is the World, and `"002"` is Africa. The continent Antarctica has no M49 number, and `"010"` is the country. Only the subregions had their numbers. A number without `from_system` is read as before, as an ISO code.
 
-**Added.** Labels of the Penn World Table, the Maddison Project, the Correlates of War project, UN Comtrade and the World Bank for former countries, such as "D.R. of the Congo", "U.R. of Tanzania: Mainland", "Democratic Republic Congo", "Democratic Republic of Korea", "Korea, Dem. Rep.", "Former USSR", "Fmr Yugoslavia" and "German Federal Republic". Former names of today's countries, such as "Nyasaland", "British Guiana", "New Hebrides" and "Бирма". "North Yemen" and "Yemen Arab Republic" are Yemen, whose ISO code they kept.
+**Added.** Labels of the Penn World Table, the Maddison Project, the Correlates of War project, UN Comtrade and the World Bank for countries and former countries, such as "D.R. of the Congo", "U.R. of Tanzania: Mainland", "Democratic Republic Congo", "Democratic Republic of Korea", "Korea, Dem. Rep.", "Former USSR", "Fmr Yugoslavia" and "German Federal Republic". Former names of today's countries, such as "Nyasaland", "British Guiana", "New Hebrides" and "Бирма". "North Yemen" and "Yemen Arab Republic" are Yemen, whose ISO code they kept.
 
 **Added.** Everyday names of countries in the bundled languages, such as "Großbritannien", "Grande-Bretagne", "Gran Bretaña", "Молдавия", "马其顿", "São Marinho" and 14 other names used in Portugal, such as "Turquemenistão" and "Ilhas Caimão", and names of Yugoslavia, Czechoslovakia and East Germany, such as "Jugoslawien".
+
+**Fixed.** `parse()` reads "Korea, Democratic Republic of the Congo" as two countries of a list. A stored name with a comma, such as "Korea, Democratic Republic", gives way when a longer name starts after its comma.
 
 **Changed behaviour.** "CE" no longer matches Sri Lanka. It is the country's FIPS 10-4 code, which matches with `from_system="fips104"`. "971" no longer matches Guadeloupe.
 
