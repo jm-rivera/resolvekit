@@ -101,6 +101,7 @@ def prepare_standalone_pack(
     from resolvekit._core.byod.intake import (
         RecordSchema,
         missing_declared_ids,
+        named_columns,
         read_records,
         validate_namespace,
     )
@@ -132,7 +133,11 @@ def prepare_standalone_pack(
     if isinstance(attrs, list):
         attrs = list(attrs)
 
-    records = read_records(data)
+    type_column = entity_type.name if isinstance(entity_type, Column) else None
+    listed_attrs = None if attrs == "rest" else attrs
+    records = read_records(
+        data, columns=named_columns(name, id, aliases, codes, listed_attrs, type_column)
+    )
     missing_ids = missing_declared_ids(records, id) if id is not None else []
     if missing_ids:
         first = missing_ids[0]
@@ -272,6 +277,7 @@ def prepare_augment_pack(
     from resolvekit._core.byod.build import build_byod_pack
     from resolvekit._core.byod.intake import (
         RecordSchema,
+        named_columns,
         read_records,
         validate_namespace,
     )
@@ -340,7 +346,13 @@ def prepare_augment_pack(
 
     base_packs = tuple(loaded_modules[domain])
     parents = tuple(pack for pack in loaded_overlays if pack.pack_id == domain)
-    records = read_records(data)
+    listed_attrs = None if add_attrs == "rest" else add_attrs
+    records = read_records(
+        data,
+        columns=named_columns(
+            columns, "name", link_on, add_aliases, add_codes, listed_attrs
+        ),
+    )
     schema = RecordSchema.resolve(
         records,
         name=["name", *_augment_name_fallback(link_on, add_aliases, add_codes)],

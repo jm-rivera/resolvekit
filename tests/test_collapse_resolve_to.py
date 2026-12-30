@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import numpy as np
+import pandas as pd
+import polars as pl
 import pytest
 
 from resolvekit._core.api.resolver import Resolver
@@ -83,12 +86,15 @@ def test_resolve_to_iso3_no_match_returns_none() -> None:
     assert resolver.resolve("Atlantis", to="iso3") is None
 
 
-def test_resolve_with_list_input_raises_typeerror_with_hint() -> None:
+@pytest.mark.parametrize(
+    "values", [["US"], pd.Series(["US"]), pl.Series(["US"]), np.array(["US"])]
+)
+def test_resolve_with_many_values_raises_typeerror_with_hint(values: object) -> None:
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
     with pytest.raises(TypeError) as exc_info:
-        resolver.resolve(["US"])  # type: ignore[arg-type]
+        resolver.resolve(values)  # type: ignore[call-overload]
     err = exc_info.value
     assert hasattr(err, "hint")
     assert "bulk" in err.hint  # type: ignore[attr-defined]

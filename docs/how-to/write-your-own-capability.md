@@ -285,7 +285,7 @@ A hint that no capability names in `hint_keys` raises `UnknownContextKeyError`. 
 | Two capabilities name different entities, or one of them rejects the text | Ambiguous |
 | `match()` rejects the text, also a stored name | No match, reason `capability_rejected` |
 | A class with `overrides_stored` names an entity or rejects the text | Its answer, unless another such class disagrees |
-| `match()` names an entity that is not loaded, and the text is not stored | No match, reason `capability_unknown_entity` |
+| `match()` names an entity that is not loaded, or not in the domain of its `ForDomain`, and the text is not stored | No match, reason `capability_unknown_entity` |
 | `search()` accepts one entity, and built-in matching finds nothing | That entity, tier `suggested` |
 | `search()` accepts several entities | Ambiguous |
 
@@ -301,7 +301,7 @@ An exception in `match()`, `search()` or `rerank()` fails that text. In a `_bulk
 - `bulk()` treats the rows as errors, and [`on_error=`](../reference/api.md#bulk) decides what happens next.
 - `parse()` and `parse_bulk()` move the mentions to `dropped_spans` with the reason `capability_failed`, and warn once with their number.
 
-An answer of the wrong kind counts as a failure. The log says what was wrong, without the texts. The error that your own code raised is logged with its message and traceback, which can contain texts.
+An answer of the wrong kind counts as a failure. The log and `result.explain()` say what was wrong, without the texts. The error that your own code raised is logged with its message and traceback, which can contain texts.
 
 In `suggest()`, a reranker that fails changes nothing. The error is logged.
 

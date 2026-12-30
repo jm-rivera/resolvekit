@@ -1039,11 +1039,16 @@ def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
     """Build the error for a result that is neither resolved nor ambiguous."""
     if ReasonCode.TIMEOUT in result.reasons:
         return ResolutionTimeoutError(f"the lookup of {text!r} ran out of time")
+    message = (
+        f"Resolution error for {text!r}: reasons={[r.value for r in result.reasons]}"
+    )
+    answers = result._capability_answers
+    if answers is not None and ReasonCode.CAPABILITY_FAILED in result.reasons:
+        message += f" from the capability {answers.failed!r}"
     error = ResolutionError(
         status=result.status,
         candidates=list(result.candidates),
-        message=f"Resolution error for {text!r}: "
-        f"reasons={[r.value for r in result.reasons]}",
+        message=message,
         hint=_capability_hint(result),
     )
     if result._cause is not None:
@@ -1072,16 +1077,23 @@ def _capability_hint(result: ResolutionResult) -> str | None:
     lines = answers.describe()
     said = ", ".join(lines[:3]) + (", ..." if len(lines) > 3 else "")
     if ReasonCode.CAPABILITY_UNKNOWN_ENTITY in result.reasons:
-        return (
-            "the loaded data does not hold an entity that a capability named; "
-            f"check the answers ({said})"
+        return " ".join(
+            [
+                "a capability named an entity that is not in the loaded data, or not in "
+                f"the domain of its ForDomain. Check the answers ({said}).",
+                *result._applied_rules,
+            ]
         )
     if ReasonCode.CAPABILITY_REJECTED in result.reasons:
         return f"a capability rejected the text or its candidates ({said})"
     if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
-        return (
-            f"capabilities answered ({said}); an answer missing from .candidates "
-            "is not in the loaded data or is excluded by the filters, so check it; "
-            "otherwise select an entity_id from .candidates"
+        return " ".join(
+            [
+                f"capabilities answered ({said}). An answer missing from .candidates is "
+                "not in the loaded data, not in the domain of its ForDomain, or excluded "
+                "by the filters, so check it. Otherwise select an entity_id from "
+                ".candidates.",
+                *result._applied_rules,
+            ]
         )
     return None

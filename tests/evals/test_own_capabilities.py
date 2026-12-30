@@ -21,6 +21,7 @@ from resolvekit.evals import (
     Blocked,
     Case,
     Dataset,
+    IncompleteEvidenceError,
     InvalidInput,
     NoMatch,
     ParseCase,
@@ -91,6 +92,14 @@ def test_capabilities_are_asked_in_batches_before_matching(register, capability)
     assert Report.model_validate_json(report.to_json(full=True)) == report
     frame = report.to_pandas().set_index("case_id")
     assert frame.loc["repeat", "capabilities"] == ["register"]
+
+
+def test_a_capability_without_a_version_is_named(register):
+    cases = [Case("KX-1", expected=A17)]
+    with opened(Exact("register", register)) as resolver:
+        report = Dataset(cases=cases).evaluate(resolver)
+    with pytest.raises(IncompleteEvidenceError, match="register"):
+        report.assert_passed()
 
 
 def test_a_text_and_a_code_are_different_questions():

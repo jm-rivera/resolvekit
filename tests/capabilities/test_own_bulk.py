@@ -13,7 +13,13 @@ import resolvekit.polars
 from resolvekit import Resolver
 from resolvekit._core.errors import ResolutionError, UnknownCodeSystemError
 from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
-from resolvekit.capabilities import Corrections, DefaultMatching, Match, Reject
+from resolvekit.capabilities import (
+    Corrections,
+    DefaultMatching,
+    ForDomain,
+    Match,
+    Reject,
+)
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Function, Inexact, near
 
@@ -148,6 +154,43 @@ def test_domain_restricts_the_answers():
         assert row.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
         [rule] = row.explain().applied_rules
         assert "The filter domain " in rule
+
+
+def test_an_answer_outside_the_domain_of_its_capability_names_both():
+    function = Function({"zzqx": Match(id="country/KEN"), "zzqy": Match(id="no/1")})
+    with Resolver.auto(
+        domains=["geo", "org"],
+        warm=False,
+        capabilities=[DefaultMatching(), ForDomain("org", [exact(function)])],
+    ) as resolver:
+        rows = resolver.bulk(["zzqx", "zzqy"], on_no_match="null").source
+        unknown = (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
+        assert [row.reasons for row in rows] == [unknown, unknown]
+        [rule] = rows[0].explain().applied_rules
+        assert "register" in rule
+        assert "'geo'" in rule
+        assert "'org'" in rule
+        assert rows[1].explain().applied_rules == []
+        with pytest.raises(ResolutionError) as raised:
+            resolver.bulk(["zzqx"], on_no_match="raise")
+    assert rule in raised.value.hint
+
+
+@pytest.mark.parametrize("text", ["France", "zzqx"])
+def test_every_faulty_answer_is_in_the_hint(text):
+    outside = exact(Function({text: Match(id="country/KEN")}))
+    missing = Exact("typo", Function({text: Match(id="country/KENN")}))
+    with Resolver.auto(
+        domains=["geo", "org"],
+        warm=False,
+        capabilities=[DefaultMatching(), ForDomain("org", [outside]), missing],
+    ) as resolver:
+        [rule] = resolver.resolve(text).explain().applied_rules
+        with pytest.raises(ResolutionError) as raised:
+            resolver.require_id(text)
+    assert "'geo'" in rule
+    assert rule in raised.value.hint
+    assert "country/KENN" in raised.value.hint
 
 
 def test_a_failed_batch_fails_only_its_own_rows():

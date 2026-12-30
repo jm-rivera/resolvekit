@@ -22,6 +22,7 @@ from resolvekit._core.model.review_cells import (
     is_question_column,
     question_cells,
     read_cells,
+    standard_columns,
 )
 from resolvekit._core.util.decision_csv import CsvTable, read_csv_table, write_csv_table
 from resolvekit._core.util.name_forms import plain_text, without_end_stop
@@ -130,7 +131,7 @@ class Corrections(Capability):
         A file that ``Crosswalk.to_csv()`` wrote can be read too.
 
         Args:
-            path: UTF-8 file with commas or semicolons.
+            path: UTF-8 file with commas, semicolons or tabs.
             strict: Whether an unknown ID raises when the resolver opens.
 
         Raises:
@@ -254,11 +255,12 @@ def _answers(path: Path) -> Iterator[tuple[int, dict[str, str]]]:
     Raises:
         ValueError: If the file has the columns of neither, or cannot be read.
     """
-    table = read_csv_table(path, kind="corrections", required=("value",))
-    for name in table.columns:
-        meant = name.strip().lower()
-        if is_question_column(meant) and not is_question_column(name):
-            raise ValueError(f"corrections: write the column {name!r} as {meant!r}")
+    table = read_csv_table(
+        path,
+        kind="corrections",
+        required=("value",),
+        spell=standard_columns,
+    )
     if "chosen" in table.columns:
         yield from zip(table.numbers, table.rows, strict=True)
     elif "entity_id" in table.columns:
