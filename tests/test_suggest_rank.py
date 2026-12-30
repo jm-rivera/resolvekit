@@ -456,18 +456,13 @@ class TestNameKindRank:
     def test_canonical_is_best(self) -> None:
         from resolvekit._core.engine.suggest_rank import name_kind_rank
 
-        assert name_kind_rank("canonical", is_preferred=False) == 0
-
-    def test_is_preferred_overrides_kind(self) -> None:
-        from resolvekit._core.engine.suggest_rank import name_kind_rank
-
-        assert name_kind_rank("alias", is_preferred=True) == 0
+        assert name_kind_rank("canonical") == 0
 
     def test_acronym_better_than_alias(self) -> None:
         from resolvekit._core.engine.suggest_rank import name_kind_rank
 
-        acronym_rank = name_kind_rank("acronym", is_preferred=False)
-        alias_rank = name_kind_rank("alias", is_preferred=False)
+        acronym_rank = name_kind_rank("acronym")
+        alias_rank = name_kind_rank("alias")
         assert acronym_rank < alias_rank, (
             f"acronym ({acronym_rank}) should rank better than alias ({alias_rank})"
         )
@@ -475,8 +470,8 @@ class TestNameKindRank:
     def test_abbr_better_than_alias(self) -> None:
         from resolvekit._core.engine.suggest_rank import name_kind_rank
 
-        abbr_rank = name_kind_rank("abbr", is_preferred=False)
-        alias_rank = name_kind_rank("alias", is_preferred=False)
+        abbr_rank = name_kind_rank("abbr")
+        alias_rank = name_kind_rank("alias")
         assert abbr_rank < alias_rank, (
             f"abbr ({abbr_rank}) should rank better than alias ({alias_rank})"
         )
@@ -484,8 +479,8 @@ class TestNameKindRank:
     def test_unknown_kind_is_worst(self) -> None:
         from resolvekit._core.engine.suggest_rank import name_kind_rank
 
-        unknown_rank = name_kind_rank("endonym", is_preferred=False)
-        alias_rank = name_kind_rank("alias", is_preferred=False)
+        unknown_rank = name_kind_rank("endonym")
+        alias_rank = name_kind_rank("alias")
         assert unknown_rank > alias_rank, (
             f"unknown kind ({unknown_rank}) should rank worse than alias ({alias_rank})"
         )
@@ -555,8 +550,8 @@ class TestFuzzyCandidates:
         from resolvekit._core.engine.suggest_rank import fuzzy_candidates
 
         names = [
-            ("united states", "country/USA", "canonical", True, "United States"),
-            ("france", "country/FRA", "canonical", True, "France"),
+            ("united states", "country/USA", "canonical", "United States"),
+            ("france", "country/FRA", "canonical", "France"),
         ]
         result = fuzzy_candidates("united", names, top_k=5)
         assert isinstance(result, list)
@@ -565,9 +560,9 @@ class TestFuzzyCandidates:
         from resolvekit._core.engine.suggest_rank import MatchClass, fuzzy_candidates
 
         names = [
-            ("united states", "country/USA", "canonical", True, "United States"),
-            ("france", "country/FRA", "canonical", True, "France"),
-            ("germany", "country/DEU", "canonical", True, "Germany"),
+            ("united states", "country/USA", "canonical", "United States"),
+            ("france", "country/FRA", "canonical", "France"),
+            ("germany", "country/DEU", "canonical", "Germany"),
         ]
         result = fuzzy_candidates("untied stat", names, top_k=5)
         entity_ids = [c.entity_id for c in result]
@@ -580,7 +575,7 @@ class TestFuzzyCandidates:
     def test_empty_query_returns_empty(self) -> None:
         from resolvekit._core.engine.suggest_rank import fuzzy_candidates
 
-        names = [("france", "country/FRA", "canonical", True, "France")]
+        names = [("france", "country/FRA", "canonical", "France")]
         assert fuzzy_candidates("", names, top_k=5) == []
 
     def test_empty_names_returns_empty(self) -> None:
@@ -591,7 +586,7 @@ class TestFuzzyCandidates:
     def test_match_score_populated(self) -> None:
         from resolvekit._core.engine.suggest_rank import fuzzy_candidates
 
-        names = [("united states", "country/USA", "canonical", True, "United States")]
+        names = [("united states", "country/USA", "canonical", "United States")]
         result = fuzzy_candidates("united", names, top_k=5)
         if result:
             assert result[0].match_score is not None

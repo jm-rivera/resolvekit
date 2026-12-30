@@ -53,8 +53,37 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "Republik Dominika": "DOM",
         "Republic of Dominica": "DMA",
         "República Árabe Siria": "SYR",
+        "Br. Virgin Isds": "VGB",
+        "Falkland Isds (Malvinas)": "FLK",
+        "Fr. South Antarctic Terr.": "ATF",
+        "Myanmar/Burma": "MMR",
+        "Puerto Rico (US)": "PRI",
+        "Somalia, Fed. Rep.": "SOM",
+        "occupied Palestinian territory, including east Jerusalem": "PSE",
+        "Antigua": "ATG",
+        "RCA": "CAF",
+        "السعودية": "SAU",
+        "ЮАР": "ZAF",
+        "刚果(金)": "COD",
+        "Irão": "IRN",
     }
     assert geo.bulk(list(names), to="iso3") == list(names.values())
+
+
+def test_the_name_in_a_language_is_the_usual_one(geo: Resolver) -> None:
+    for language, names in {
+        "es": {"Mexico": "México", "Taiwan": "Taiwán", "Hong Kong": "Hong Kong"},
+        "fr": {"Turkey": "Turquie", "Western Sahara": "Sahara occidental"},
+        "de": {"Zambia": "Sambia", "Germany": "Deutschland"},
+        "ru": {"South Africa": "Южно-Африканская Республика"},
+        "en": {"Turkey": "Türkiye"},
+    }.items():
+        assert geo.bulk(list(names), to=f"name:{language}") == list(names.values())
+    assert "México" in geo.entity("Mexico").aliases
+
+
+def test_a_region_keeps_its_name_from_a_country(geo: Resolver) -> None:
+    assert geo.resolve_id("Central Africa") == "m49/017"
 
 
 def test_countries_have_their_current_ioc_codes(geo: Resolver) -> None:

@@ -44,6 +44,7 @@ from resolvekit._core.groups import (
 from resolvekit._core.groups.catalogue import FIELD_SEPARATOR
 from resolvekit._core.groups.lookup import positions_by_name
 from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit.builder.yaml_keys import UniqueKeyLoader
 
 SNAPSHOTS_DIR = Path(__file__).parent / "data" / "groups"
 PUBLISHERS_FILE = "publishers.yaml"
@@ -284,18 +285,8 @@ _Dumper.add_representer(
 )
 
 
-class _Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
-    """Leaves dates as text, for the models to check, and refuses a repeated key."""
-
-    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> Any:
-        seen = set()
-        for key, _ in node.value:
-            if key.value in seen:
-                raise yaml.constructor.ConstructorError(
-                    problem=f"{key.value!r} is given twice", problem_mark=key.start_mark
-                )
-            seen.add(key.value)
-        return super().construct_mapping(node, deep=deep)
+class _Loader(UniqueKeyLoader):
+    """Also leaves dates as text, for the models to check."""
 
 
 _Loader.add_constructor(
@@ -573,6 +564,7 @@ def _name_problems(
     defaults: dict[str, str] = {}
     by_publisher: dict[tuple[str, str], tuple[str, bool]] = {}
     labels: dict[tuple[str, str], str] = {}
+    borrowed: list[tuple[str, str]] = []
     for snapshot in lists:
         if snapshot.publisher not in publisher_names:
             yield f"{snapshot.id}.yaml: publisher: unknown publisher {snapshot.publisher!r}"
@@ -587,6 +579,11 @@ def _name_problems(
                     f"{snapshot.id}.yaml: {group.id}: {name!r} is in shared_names, "
                     "and is also a name for which the list can be the default"
                 )
+            borrowed.extend(
+                (name, f"{snapshot.id}.yaml: {group.id}")
+                for name in own
+                if known.get(name, snapshot.publisher) != snapshot.publisher
+            )
             for name in own | others:
                 if name in in_list:
                     yield (
@@ -621,6 +618,12 @@ def _name_problems(
                 )
             else:
                 defaults[name] = group_id
+    for name, group in borrowed:
+        if name not in defaults:
+            yield (
+                f"{group}: {name!r} is the name of {known[name]}. Move it to "
+                "shared_names, or mark the list that answers for it as default"
+            )
 
 
 # Compiler

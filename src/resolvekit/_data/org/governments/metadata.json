@@ -12,7 +12,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-30T00:41:53.716947+00:00",
+  "build_timestamp": "2026-12-30T12:15:55.551889+00:00",
   "source_datasets": [
     "datacommons"
   ],
@@ -21,8 +21,8 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "56b233a2c646956bdc711caa8ac67182da10bc47bf69f015815c17cc2b4390fd",
-    "symspell": "a43f73a135cd6eedd610ac7364541179eeae69cddd72cf8a01924bb33ab1bcc6"
+    "sqlite": "a1f61c4584899f017f86e14a85985bf9066f88699771d1d0ad93d66f6e3b1858",
+    "symspell": "f2107661a4b4c98f68f030d52b5378042ae1a9a33cef33200fe6c6240da6eb45"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
@@ -36,7 +36,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 1227,
-    "names_count": 3191,
+    "names_count": 3192,
     "canonical_placeholder_count": 0,
     "codes_count": 1234,
     "relations_count": 1229,

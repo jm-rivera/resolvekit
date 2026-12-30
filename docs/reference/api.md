@@ -555,7 +555,7 @@ All resolution methods on the returned view apply `output` automatically — no 
 
 | Name | Meaning |
 |---|---|
-| `output` | Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. |
+| `output` | Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`), and aliases. For a country, `name:<lang>` in a language other than English is its CLDR name. Former countries have no CLDR name, so they give another stored name or none. |
 | `on_no_value` | What to do with a match that has no value for the output. `"auto"` (default) = raise [`OutputMissingError`](#outputmissingerror) for scalar `resolve()`/`snap()`, and `"warn"` for `bulk()`; `"raise"` = always raise; `"null"` = always return `None`. |
 
 **Returns** — [`OutputView`](#outputview).
@@ -938,7 +938,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 | `.numeric` | ISO 3166-1 numeric code string, or `None`. |
 | `.flag` | Flag emoji derived from `iso2`, or `None`. |
 | `.continent` | Continent name from `attributes`, or `None`. A bundled country has its region in UN M.49, so both the United States and Brazil are in the `Americas`. A few entries, such as Metropolitan France, have none. |
-| `.aliases` | Non-preferred name strings, in declaration order. |
+| `.aliases` | The names other than the canonical one, in declaration order. |
 | `.codes_dict` | `{system: value}` mapping from all `CodeRecord` entries. |
 
 **Methods**

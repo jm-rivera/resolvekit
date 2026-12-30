@@ -62,7 +62,8 @@ def is_punctuation_noise(text: str) -> bool:
 
     True if stripping spreadsheet punctuation leaves nothing, or leaves at most
     ``_MAX_NOISE_LETTERS`` letters where some punctuation was removed. Dotted
-    initialisms such as ``U.S.A.`` count as noise too.
+    initialisms such as ``U.S.A.`` count as noise too. A script without capitals, such
+    as Chinese or Arabic, writes whole names in so few letters.
     """
     stripped = text
     for ch in _PUNCTUATION.intersection(text):
@@ -72,7 +73,11 @@ def is_punctuation_noise(text: str) -> bool:
         return True
     if stripped == text.strip():
         return False
-    return len(stripped) <= _MAX_NOISE_LETTERS and stripped.isalpha()
+    return (
+        len(stripped) <= _MAX_NOISE_LETTERS
+        and stripped.isalpha()
+        and stripped.lower() != stripped.upper()
+    )
 
 
 def emit_short_input(ctx: GenerationContext, source_name: str) -> None:

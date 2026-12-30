@@ -14,7 +14,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-30T00:41:53.507129+00:00",
+  "build_timestamp": "2026-12-30T12:15:55.358458+00:00",
   "source_datasets": [
     "datacommons"
   ],
@@ -23,7 +23,7 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "1767fce0069ad29ae6cc0415207ba4041b4c35a00e3c379806867e6172d4e9f0",
+    "sqlite": "b37b17e31ad1a071facf2a472359c28e602bd4f8f09bbcc80097c2dfaa06cd66",
     "symspell": "7e6aa7613067b6acc51d1128d36e0d378485aae7dca679d59d6c5955bd412ec9"
   },
   "distribution": "bundled",

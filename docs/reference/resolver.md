@@ -246,7 +246,7 @@ Return an `OutputView` bound to `output`. All resolution calls through the view 
 
 **Parameters**
 
-- **`output`** (`str | list[str]`) — Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. Required.
+- **`output`** (`str | list[str]`) — Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`), and aliases. For a country, `name:<lang>` in a language other than English is its CLDR name. Former countries have no CLDR name, so they give another stored name or none. Required.
 - **`on_no_value`** (`"auto" | "null" | "raise"`, default: `"auto"`) — What to do with a match that has no value for the output. `"auto"` = raise `OutputMissingError` for scalar, and `"warn"` for bulk; `"raise"` = always raise; `"null"` = always return `None`.
 
 **Returns** — `OutputView`.

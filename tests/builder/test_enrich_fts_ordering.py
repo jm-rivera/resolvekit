@@ -8,6 +8,7 @@ would leave the names that pass adds out of the index.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,7 +16,7 @@ import pytest
 
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.formal_names import COUNTRY_ENTITY_TYPE
-from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.pipeline.enrich import stage_enrich
 
 # Schema as in test_oecd_dac.py and the geo DB
@@ -176,7 +177,8 @@ def _fake_oecd(
                     "lang": "en",
                     "script": "",
                     "is_preferred": 0,
-                }
+                },
+                name_row("country/TUR", "Asia  Minor ", value_norm="asia minor"),
             ]
         ),
         "org": GraphContribution(),
@@ -209,6 +211,10 @@ def test_oecd_name_indexed_after_stage_enrich(
     assert all(row == ("country/TUR",) for row in oecd_hits), (
         f"Unexpected entity_id in names_fts MATCH hits: {oecd_hits!r}"
     )
+
+    with closing(sqlite3.connect(geo_db)) as db:
+        names = {value for (value,) in db.execute("SELECT value FROM names")}
+    assert "Asia Minor" in names
 
     # A phrase query, so FTS5 does not read it as an AND of three tokens.
     per_domain_phrase = f'"{_PER_DOMAIN_VALUE_NORM}"'

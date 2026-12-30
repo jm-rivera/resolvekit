@@ -188,6 +188,7 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
             domain="org",
             include_entity_types=("org.company", "org.corporation", "org.subsidiary"),
             include_in_org=True,
+            source_datasets=("datacommons", "openfigi", "sec"),
         ),
         ModuleCatalogEntry(
             module_id="org.governments",

@@ -406,8 +406,6 @@ class EntityRecord(_Record):
         seen: set[str] = {self.canonical_name}
         result: list[str] = []
         for nr in self.names:
-            if nr.is_preferred:
-                continue
             if nr.value in seen:
                 continue
             seen.add(nr.value)

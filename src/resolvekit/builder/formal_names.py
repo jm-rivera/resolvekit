@@ -54,8 +54,10 @@ def _load_names() -> dict[str, Any]:
             "formal_names enricher requires pyyaml. "
             "Install with: pip install 'resolvekit[data]'"
         )
+    from resolvekit.builder.yaml_keys import UniqueKeyLoader
+
     with _FORMAL_NAMES_YAML_PATH.open("r", encoding="utf-8") as fh:
-        return _yaml.safe_load(fh) or {}
+        return _yaml.load(fh, Loader=UniqueKeyLoader) or {}
 
 
 @cache
@@ -201,6 +203,55 @@ def build_short_name_contribution(db_path: Path) -> GraphContribution:
             if shown.get(entity_id := f"country/{iso3}", name) != name
         ]
     )
+
+
+def build_removed_name_contribution(db_path: Path) -> GraphContribution:
+    """Compute the rows of ``removed_names`` and their "the" forms (pure read).
+
+    Runs after every step that adds names, so that none of them brings one back.
+
+    Raises:
+        ValueError: If a removed name is the one shown for the country, or another
+            section of the file adds it.
+    """
+    normalize = TextNormalizer().normalize
+    short_names = _load_names().get("short_names") or {}
+    with connect_sqlite(db_path) as conn:
+        shown = dict(conn.execute("SELECT entity_id, canonical_name FROM entities"))
+    rows: list[dict[str, Any]] = []
+    for iso3, by_language in (_load_names().get("removed_names") or {}).items():
+        entity_id = f"country/{iso3}"
+        if entity_id not in shown:
+            continue
+        for lang, names in by_language.items():
+            added = _load_multilingual_overrides().get(iso3, {}).get(lang, [])
+            if lang == "en":
+                added = [
+                    *_load_formal_overrides().get(iso3, ()),
+                    *_load_table_names().get(iso3, ()),
+                    short_names.get(iso3, shown[entity_id]),
+                ]
+            for name in names:
+                if normalize(name) in map(normalize, added):
+                    raise ValueError(
+                        f"{_FORMAL_NAMES_YAML_PATH.name}: {iso3}: {name!r} is in "
+                        "removed_names, and is also the name shown or a name that the "
+                        "file adds"
+                    )
+                rows.extend(
+                    {
+                        "entity_id": entity_id,
+                        "value_norm": normalize(form),
+                        "lang": lang,
+                    }
+                    for form in (_with_the_prefix(name) if lang == "en" else [name])
+                )
+    return GraphContribution(names_to_delete=rows)
+
+
+def listed_countries() -> set[str]:
+    """Return the entity ID of each country that a section of the names file lists."""
+    return {f"country/{iso3}" for names in _load_names().values() for iso3 in names}
 
 
 def _with_the_prefix(name: str) -> list[str]:

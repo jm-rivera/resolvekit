@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from resolvekit._core.linking import Normalizer
 
 
-_NameRow = TypeVar("_NameRow", bound=tuple[str, ...] | tuple[str, str, str, bool, str])
+_NameRow = TypeVar("_NameRow", bound=tuple[str, ...] | tuple[str, str, str, str])
 _SearchHit = tuple[str, float, int]
 _TypeFilter = frozenset[str] | None
 _VISIBLE_IDS_MEMO_SIZE = 16
@@ -168,7 +168,7 @@ def bounded_merged_suggest_name_count(
         raise ValueError("Name count limit must be positive")
 
     raw_budget = limit * 2
-    seen: set[tuple[str, str, str, bool, str]] = set()
+    seen: set[tuple[str, str, str, str]] = set()
     for store, policy in ((base, None), *overlays):
         if store is base and policy is not None:
             continue
@@ -711,7 +711,7 @@ class MergingCompositeStore(EntityStore):
         *,
         entity_type_prefixes: frozenset[str] | None = None,
         entity_type_exclude_prefixes: frozenset[str] | None = None,
-    ) -> Iterator[tuple[str, str, str, bool, str]]:
+    ) -> Iterator[tuple[str, str, str, str]]:
         return self._name_rows(
             lambda store, include, exclude: store.iter_suggest_names(
                 entity_type_prefixes=include, entity_type_exclude_prefixes=exclude

@@ -43,6 +43,7 @@ def org_db(tmp_path: Path) -> Path:
         {
             "org/oecd:agency:USA:22": (agency, ["OPIC"], {}),
             "org/oecd:agency:DNK:3": (agency, ["Impact Fund Denmark"], {}),
+            "org/oecd:agency:JPN:8": (agency, ["Japanese Co-operation Agency"], {}),
             "org/oecd:agency:1016:2": (agency, ["Private Sector Facility", "GCF"], {}),
         },
     )
@@ -85,6 +86,8 @@ def test_second_run_adds_nothing(org_db: Path) -> None:
             apply_contribution(conn=db, contribution=rows)
         runs.append(content())
     assert runs[0] == runs[1]
+    names = {row[0]: row[2] for row in runs[0][0]}
+    assert names["org/oecd:agency:JPN:8"] == "Japan International Cooperation Agency"
 
 
 def test_rows_for_keeps_each_database_to_its_own_entities(
