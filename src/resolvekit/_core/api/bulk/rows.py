@@ -11,6 +11,7 @@ import sqlite3
 import time
 import weakref
 from collections.abc import Callable, Hashable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from resolvekit._core.api.bulk.native import (
@@ -504,6 +505,17 @@ def _resolve_rows(
     return results, originals, indexer
 
 
+@dataclass(frozen=True, slots=True)
+class SeveralOutputs:
+    """Outputs to read from one resolution of a column.
+
+    ``to=`` of :meth:`Resolver.bulk` takes it from the dataframe accessor, and gives
+    a list with a column for each output.
+    """
+
+    outputs: tuple[str | list[str] | type[EntityRecord], ...]
+
+
 def _compile_target(to: Any, resolver: Any) -> Any:
     """Check an output, and compile a chain. A view passes a compiled chain."""
     return to if isinstance(to, OutputSpec) else resolver._output_target(to)
@@ -670,8 +682,8 @@ def _bulk_dispatch(
 
     Args:
         resolver: The resolver instance (duck-typed).
-        to: Output of each row, or the compiled output of a view. ``None`` gives a
-            :class:`BulkResult`.
+        to: Output of each row, the compiled output of a view, or
+            :class:`SeveralOutputs`. ``None`` gives a :class:`BulkResult`.
         ask_capabilities: Asks the resolver's custom capabilities about many rows. ``None``
             when no capability can answer for them.
         policy: The call's ``min_tier`` and type preference.  Applied to every
@@ -699,7 +711,10 @@ def _bulk_dispatch(
 
     batch = _capture_input(values)
     domains = resolver._resolve_flow.check_options(domain, from_system)
-    target = None if to is None else _compile_target(to, resolver)
+    outputs = to.outputs if isinstance(to, SeveralOutputs) else (to,)
+    targets = (
+        None if to is None else [_compile_target(one, resolver) for one in outputs]
+    )
     columns = None
     # Before any row, so that on_error cannot hide a key that has no effect.
     if check_bulk_context(context, resolver=resolver, domains=domains):
@@ -712,7 +727,7 @@ def _bulk_dispatch(
         from_system=from_system,
         context=context,
         columns=columns,
-        include_entity=target is not None,
+        include_entity=targets is not None,
         on_error=on_error,
         ask_capabilities=ask_capabilities,
         policy=policy,
@@ -729,7 +744,7 @@ def _bulk_dispatch(
         )
         for decision, original in zip(decisions, originals, strict=True)
     ]
-    if target is None:
+    if targets is None:
         return BulkResult(
             values=_build_native([answers[i] for i in indexer], batch),
             source=[decisions[i] for i in indexer],
@@ -738,14 +753,17 @@ def _bulk_dispatch(
         )
 
     rows = _Rows(decisions, answers, indexer)
-    column, lacking = _output_column(
-        rows,
-        batch,
-        target,
-        resolver=resolver,
-        on_no_value=on_no_value,
-        fill_value=fill_value,
-    )
+    read = [
+        _output_column(
+            rows,
+            batch,
+            target,
+            resolver=resolver,
+            on_no_value=on_no_value,
+            fill_value=fill_value,
+        )
+        for target in targets
+    ]
     policies = {
         "on_no_match": on_no_match,
         "on_ambiguous": on_ambiguous,
@@ -755,8 +773,6 @@ def _bulk_dispatch(
     causes: dict[str, list[int]] = {
         name: [] for name, choice in policies.items() if choice == "warn"
     }
-    if on_no_value == "warn":
-        causes["on_no_value"] = lacking
     corrected = []
     for position, (decision, answer) in enumerate(zip(decisions, answers, strict=True)):
         if answer is None:
@@ -768,13 +784,20 @@ def _bulk_dispatch(
             and winning_match(answer).is_spelling_correction
         ):
             corrected.append(position)
-    _warn_rows(
-        rows,
-        target,
-        resolver=resolver,
-        causes=causes,
-        corrected=corrected,
-        codes=[] if from_system is not None else _read_as_codes(rows, resolver),
-        advice="bulk() without to= gives the result of each row.",
-    )
-    return column
+    codes = [] if from_system is not None else _read_as_codes(rows, resolver)
+    for target, (_, lacking) in zip(targets, read, strict=True):
+        if on_no_value == "warn":
+            causes["on_no_value"] = lacking
+        _warn_rows(
+            rows,
+            target,
+            resolver=resolver,
+            causes=causes,
+            corrected=corrected,
+            codes=codes,
+            advice="bulk() without to= gives the result of each row.",
+        )
+        # The other causes are the same for every output, so they are told once.
+        causes, corrected, codes = {}, [], []
+    result = [column for column, _ in read]
+    return result if isinstance(to, SeveralOutputs) else result[0]

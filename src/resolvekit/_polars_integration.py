@@ -1,4 +1,4 @@
-"""Registers the ``resolvekit`` namespaces of Polars expressions and Series."""
+"""Registers the ``resolvekit`` namespaces of Polars expressions, Series and DataFrames."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ def register() -> None:
             "Install it with: pip install 'resolvekit[polars]'"
         ) from exc
 
-    from resolvekit._series_accessor import SeriesAccessor
+    from resolvekit._accessors import FrameAccessor, SeriesAccessor
 
     class _ResolveKitExprNamespace:
         """Polars Expr namespace for resolvekit operations.
@@ -258,8 +258,16 @@ def register() -> None:
             # streaming collection, together for positional context columns.
             return source.map_batches(_apply, return_dtype=pl.String)
 
+    class PolarsFrameAccessor(FrameAccessor):
+        def _with_columns(self, columns: dict[str, Any]) -> pl.DataFrame:
+            return self._frame.with_columns(
+                [values.alias(name) for name, values in columns.items()]
+            )
+
     with _lock:
         if "resolvekit" not in vars(pl.Series):
             pl.api.register_series_namespace("resolvekit")(SeriesAccessor)
         if "resolvekit" not in vars(pl.Expr):
             pl.api.register_expr_namespace("resolvekit")(_ResolveKitExprNamespace)
+        if "resolvekit" not in vars(pl.DataFrame):
+            pl.api.register_dataframe_namespace("resolvekit")(PolarsFrameAccessor)

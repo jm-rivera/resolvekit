@@ -358,7 +358,7 @@ _WRAPPERS = (
 )
 
 _OWN_RESOLVER = "an accessor has no resolver of its own"
-_FIRST_ARGUMENT = "the column is the object that the accessor is on"
+_FIRST_ARGUMENT = "the accessor is on the column or its frame"
 _BATCH_POLICY = "a policy for the rows of a batch"
 _BOUND_OUTPUT = "the view already holds the output"
 _COLUMN = "the accessor supplies the column"
@@ -372,6 +372,9 @@ _INTENDED_OPTIONS = {
     ("Series.resolve", "values"): _COLUMN,
     ("Series.resolve", "resolver"): _OWN_RESOLVER,
     ("Expr.resolve", "values"): _COLUMN,
+    ("DataFrame.add_columns", "values"): "it takes the name of the column",
+    ("DataFrame.add_columns", "column"): "it takes the name of the column",
+    ("DataFrame.add_columns", "resolver"): _OWN_RESOLVER,
     ("Expr.resolve", "resolver"): _OWN_RESOLVER,
     ("Resolver.resolve_id", "to"): "it always returns the entity ID",
     ("Resolver.resolve_id", "include_entity"): "it always returns the entity ID",
@@ -406,6 +409,8 @@ _INTENDED_DIFFERENCES = {
     ("OutputView.bulk", "on_no_value", "default"): "it takes the policy of the view",
     ("Series.resolve", "to", "kind"): _FIRST_ARGUMENT,
     ("Expr.resolve", "to", "kind"): _FIRST_ARGUMENT,
+    ("DataFrame.add_columns", "to", "kind"): _FIRST_ARGUMENT,
+    ("DataFrame.add_columns", "to", "default"): "a column needs an output",
     ("Expr.resolve", "to", "default"): "an expression needs its output type",
 }
 
@@ -464,7 +469,7 @@ def _option_pairs() -> Iterator[tuple[str, Callable[..., Any], Callable[..., Any
         if not name.startswith("_"):
             yield f"OutputView.{name}", method, getattr(resolver, name)
     # An accessor works on a column, so its methods follow bulk().
-    for kind in (pd.Series, pl.Series, pl.Expr):
+    for kind in (pd.Series, pd.DataFrame, pl.Series, pl.DataFrame, pl.Expr):
         for name, method in inspect.getmembers(kind.resolvekit, inspect.isfunction):
             if not name.startswith("_"):
                 yield f"{kind.__name__}.{name}", method, resolver.bulk

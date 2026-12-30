@@ -71,7 +71,21 @@ Name the new column, as `iso3=` does here. Without a name, the codes replace the
 
 `resolver=` takes a resolver of your own. Without `to`, the method of a Series returns the `BulkResult` of the column, as in [Inspect failures](#inspect-failures). An expression always needs `to`, and gives text.
 
-`import resolvekit` adds `.resolvekit` to pandas and Polars if they are already imported. If you get `'Series' object has no attribute 'resolvekit'`, the library was imported later. Import `resolvekit.pandas` or `resolvekit.polars`, which adds it whatever the order:
+### Add several columns at once
+
+`add_columns()` works on a pandas or Polars DataFrame. It resolves the column once, and returns the frame with a new column for each output:
+
+```python
+df = df.resolvekit.add_columns("country", {"code": "iso3", "label": "name"})
+```
+
+The mapping has the new names on the left and the outputs on the right. A list on the right is a fallback, as in `rk.bulk()`. For one output, its name is enough: `df.resolvekit.add_columns("country", "iso2")`. That form raises an error if the frame already has the column, and a mapping replaces it.
+
+It takes the policies, `context=` and `resolver=` too. A `LazyFrame` has no `add_columns()`, so use the expression there.
+
+### Get the accessor
+
+`import resolvekit` adds `.resolvekit` to pandas and Polars if they are already imported. If you get an error such as `'Series' object has no attribute 'resolvekit'`, the library was imported later. Import `resolvekit.pandas` or `resolvekit.polars`, which adds it whatever the order:
 
 ```python
 import resolvekit.pandas
