@@ -71,7 +71,7 @@ If you take out the candidate that was the answer, the text has no match. If you
 
 Each candidate has `entity_id`, `canonical_name`, `matched_name`, `entity_type`, `match_tier`, `score` and `entity`. `matched_name` is the name that the text matched: "Zairre" finds Congo [DRC] through "Zaire". `score` is None in `suggest()`. `entity` is the full record, and is read when you first use it.
 
-You receive at most `candidate_limit` candidates (100), and every exact match. Set `candidate_limit` on your class to change that. In each domain, `suggest()` reads at most 500 entities with a name that contains the text, and the 100 closest misspelt names, whatever the limit. The candidates after the limit stay behind the others, and are not taken out. In `parse()`, you receive only those candidates of your own `search()` that the result lists, which are at most ten.
+You receive at most `candidate_limit` candidates (100), and every exact match. Set `candidate_limit` on your class to change that. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the 100 closest misspelt names, whatever the limit. Records added with `augment()` have their own 500. The candidates after the limit stay behind the others, and are not taken out. In `parse()`, you receive only those candidates of your own `search()` that the result lists, which are at most ten.
 
 ## When you are asked
 
