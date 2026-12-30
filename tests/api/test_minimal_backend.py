@@ -131,9 +131,9 @@ class TestResolveReturnType:
         assert result.status == ResolutionStatus.RESOLVED
 
     def test_a_domain_that_the_backend_does_not_declare_is_refused(self) -> None:
-        with Resolver(_FakeBackend(), warm=False) as resolver:
-            with pytest.raises(UnknownDomainError):
-                resolver.resolve("United States", domain="geo")
+        resolver = Resolver(_FakeBackend(), warm=False)
+        with resolver, pytest.raises(UnknownDomainError):
+            resolver.resolve("United States", domain="geo")
 
     def test_resolve_non_string_returns_no_match(self) -> None:
         resolver, _ = _make_resolver()
