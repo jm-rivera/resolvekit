@@ -69,7 +69,8 @@ UN_STATISTICS_INSTITUTIONS: tuple[str, ...] = (
 # Records in geo.regions of a body that countries set up or join. Data Commons gives
 # them the type of a statistical region, because UN statistics report on their members.
 # The build gives them the type geo.organization and leaves them in geo.regions, so that
-# domain="org" finds them too. Each comment says what the body is.
+# domain="org" finds them too. Each comment says what the body is. The build does not set
+# the type back for an ID that you remove here: set it to geo.region in the pack.
 #
 # The name of the record decides. It is here if the name is that of an organization, a
 # community, a union, a common market or a forum, or if groups.yaml has the same group as

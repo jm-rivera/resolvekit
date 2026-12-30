@@ -186,7 +186,9 @@ def _admits_only_bodies(ctx: GenerationContext) -> bool:
         types = set(ctx.store.entity_types_by_id(set(ctx.allowed_entity_ids)).values())
     else:
         return False
-    return types <= BODY_TYPES
+    # Types of another domain, such as org.institution, admit no place.
+    own = {name for name in types if name.split(".")[0] == "geo"}
+    return bool(own) and own <= BODY_TYPES
 
 
 def _follow_successors(

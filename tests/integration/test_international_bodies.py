@@ -23,6 +23,8 @@ BODIES = {
 }
 PLACES = ("country/", "m49/", "wikidataId/")
 SCOPES = [{"domain": "org"}, {"context": {"entity_types": ["org"]}}]
+BODY_TYPES = ["org.institution", "geo.organization", "geo.continental_union"]
+NAMED_TYPES = {"context": {"entity_types": BODY_TYPES}}
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +33,7 @@ def bundled():
         yield resolver
 
 
-@pytest.mark.parametrize("scope", SCOPES)
+@pytest.mark.parametrize("scope", [*SCOPES, NAMED_TYPES])
 def test_every_call_finds_the_bodies_and_no_place(bundled, scope):
     lists = ["Least Developed Countries", "World Bank Low-Income Countries"]
     # The last one is a region and part of the full name of COMESA.
