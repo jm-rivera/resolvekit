@@ -88,7 +88,38 @@ class Prefixed(Capability):
         return Match(code=("iso3", code)) if code and not found else None
 
 
+def write_recipe_with_dates() -> None:
+    recipe = ResolverSpec(
+        sources=[
+            RecordSource(
+                "companies",
+                name="name",
+                id="key",
+                valid_from="start",
+                valid_until="end",
+                cache=False,
+            )
+        ],
+        overlays=[
+            Overlay(
+                "additions",
+                link_on=["name"],
+                columns={"id": "key"},
+                on_miss="mint",
+                valid_from="start",
+                valid_until="end",
+                cache=False,
+            )
+        ],
+        warm=False,
+    )
+    (HERE / "recipe_with_dates.json").write_text(
+        recipe.model_dump_json(indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def main() -> None:
+    write_recipe_with_dates()
     own = ResolverSpec(
         sources=[Modules(["geo.countries"])],
         capabilities=[DefaultMatching(), ForDomain("geo", [Prefixed("code ")])],

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 # Bump when the build logic or cache layout changes in a way that
 # invalidates all existing cached BYOD packs.
-BYOD_CACHE_VERSION = "15"
+BYOD_CACHE_VERSION = "16"
 
 _TALLY_FILE = "byod_tally.json"
 _MANIFEST_FILE = "byod_cache.json"
@@ -36,6 +36,19 @@ class BuildTally:
     skipped: int
     ambiguous: int
     errors: list[str]
+    unused_dates: int
+
+
+def _identity_fields(record: ByodRecord) -> dict[str, Any]:
+    """Return the fields of a record that identify it.
+
+    Generated entity IDs hold the identity, so a record without dates has the one that
+    it had before records could have dates.
+    """
+    fields = vars(record)
+    if record.period is not None:
+        return fields
+    return {name: value for name, value in fields.items() if name != "period"}
 
 
 def byod_build_identity(
@@ -51,7 +64,7 @@ def byod_build_identity(
     digest = hashlib.sha256()
     # One encoder call per row dominates large tables. Batches bound the memory.
     for batch in batched(records, 1000):
-        rows = [vars(record) for record in batch]
+        rows = [_identity_fields(record) for record in batch]
         digest.update(json.dumps(rows, sort_keys=True, allow_nan=False).encode())
         digest.update(b"\n")
     metadata = {
@@ -157,7 +170,10 @@ def read_cached_tally(pack_dir: Path, key: str, row_count: int) -> BuildTally | 
         tally = BuildTally(**json.loads(tally_bytes))
         counts = (tally.linked, tally.minted, tally.skipped, tally.ambiguous)
         if (
-            any(type(value) is not int or value < 0 for value in counts)
+            any(
+                type(value) is not int or value < 0
+                for value in (*counts, tally.unused_dates)
+            )
             or sum(counts) != row_count
             or not isinstance(tally.errors, list)
             or any(not isinstance(error, str) for error in tally.errors)

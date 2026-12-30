@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import ExitStack, closing
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from resolvekit import Resolver
 from resolvekit._core.errors import OverlayConstraintError, RecordsError
+from resolvekit.errors import ResolvekitWarning
 
 
 def _paths(resolver: Resolver, domain: str = "custom") -> list[Path]:
@@ -488,3 +490,50 @@ def test_words_of_added_names_hide_no_loaded_name() -> None:
         clinic = augmented.resolve("Columbia Road Clinic").entity_id
         assert clinic is not None
         assert augmented.resolve("Columbia Rode Clinic").entity_id == clinic
+
+
+def test_dates_apply_to_new_entities_and_not_to_linked_ones(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    options = {
+        "link_on": ["name"],
+        "columns": {"id": "key"},
+        "add_aliases": "alias",
+        "valid_from": "start",
+        "on_miss": "mint",
+    }
+    rows = [
+        {
+            "name": "Copper Finch",
+            "key": None,
+            "alias": "Sunbird",
+            "start": "2020-01-01",
+        },
+        {"name": "Tern Tools", "key": "t", "alias": "Tern", "start": None},
+        {"name": "Tern Tools", "key": "t", "alias": "Terns", "start": "2015-01-01"},
+    ]
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "key": "c", "end": "2030-01-01"}],
+        name="name",
+        id="key",
+        valid_until="end",
+        warm=False,
+    ) as base:
+        # The second build comes from the cache.
+        for _ in range(2):
+            with (
+                pytest.warns(ResolvekitWarning, match="1 of 3 rows have dates"),
+                base.augment(rows, **options) as grown,
+            ):
+                linked = grown.entity("custom/c")
+                assert linked.valid_from is None
+                assert linked.valid_until == date(2030, 1, 1)
+                assert grown.entity("custom/t").valid_from == date(2015, 1, 1)
+                early = {"as_of": "2010-01-01"}
+                assert grown.resolve_id("Sunbird", context=early) == "custom/c"
+                assert grown.resolve_id("Tern", context=early) is None
+        other = {"name": "Tern Tools", "key": "t", "start": "2016-01-01"}
+        with pytest.raises(RecordsError) as caught:
+            base.augment([*rows[1:], other], **options)
+        assert [(p.row, p.code) for p in caught.value.problems] == [(2, "repeated_id")]

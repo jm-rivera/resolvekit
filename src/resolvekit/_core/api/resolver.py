@@ -3202,6 +3202,8 @@ class Resolver:
         codes: "list[str] | dict[str, str] | None" = None,
         attrs: "list[str] | Literal['rest'] | None" = None,
         entity_type: "str | Column | EntityType | None" = None,
+        valid_from: str | None = None,
+        valid_until: str | None = None,
         cache: bool = True,
         warm: bool = True,
         capabilities: Sequence[Capability] | _Unset = UNSET,
@@ -3243,6 +3245,11 @@ class Resolver:
             entity_type: Column name or literal to stamp on all entities.
                 Defaults to *domain*, also for a row with a blank cell in the
                 column.
+            valid_from: Column of the first day on which a record is valid. A lookup
+                with ``as_of`` in its context leaves out the records that are not
+                valid on that day. Cells take what ``as_of`` takes, and a blank one
+                is no limit.
+            valid_until: Column of the first day on which a record is no longer valid.
             cache: Cache the built pack on disk under the configured cache
                 directory.  ``True`` (default) reuses an identical-input build on
                 subsequent calls; ``False`` always rebuilds to a fresh temp dir.
@@ -3261,13 +3268,14 @@ class Resolver:
             A new :class:`Resolver` resolving against the built pack.
 
         Raises:
-            RecordsError: If records have no name, a repeated ID, or a value
-                that cannot be stored. It lists all of them. Also if a row is not
+            RecordsError: If records have no name, a repeated ID, a value
+                that cannot be stored, or a *valid_until* that is not after
+                *valid_from*. It lists all of them. Also if a row is not
                 a dict, or a CSV row has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard), or *entity_type* is blank.
-            ValueError: If *name* is missing or a *codes* or *attrs* column does not exist
-                in the records.
+            ValueError: If *name* is missing or a *codes*, *attrs*, *valid_from* or
+                *valid_until* column does not exist in the records.
             ValueError: If a listed code system or attribute has a name for which
                 ``to=`` returns a built-in output, such as ``"name"``, or an
                 attribute has the name of a code read from another column.
@@ -3289,6 +3297,8 @@ class Resolver:
                 "codes": codes,
                 "attrs": attrs,
                 "entity_type": entity_type,
+                "valid_from": valid_from,
+                "valid_until": valid_until,
                 "cache": cache,
             },
         )
@@ -3310,6 +3320,8 @@ class Resolver:
         add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
+        valid_from: str | None = None,
+        valid_until: str | None = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
         namespace: str | None = None,
         return_report: Literal[False] = False,
@@ -3326,6 +3338,8 @@ class Resolver:
         add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
+        valid_from: str | None = None,
+        valid_until: str | None = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
         namespace: str | None = None,
         return_report: Literal[True],
@@ -3341,6 +3355,8 @@ class Resolver:
         add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
+        valid_from: str | None = None,
+        valid_until: str | None = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
         namespace: str | None = None,
         return_report: bool = False,
@@ -3372,6 +3388,11 @@ class Resolver:
             add_aliases: Alias column name(s) to add.
             add_attrs: Attribute columns to add, or ``"rest"`` for all
                 unlisted columns.
+            valid_from: Column of the first day on which a new entity is valid, as in
+                :meth:`from_records`. A row that links to a loaded entity does not
+                change its dates.
+            valid_until: Column of the first day on which a new entity is no longer
+                valid.
             on_miss: Behaviour for rows that do not link.
                 ``"skip"`` (default, drops the row),
                 ``"mint"`` (creates a new entity after an evaluated miss with
@@ -3396,21 +3417,23 @@ class Resolver:
 
         Warns:
             ResolvekitWarning: If no row was linked or added, or if the table has no column for an
-                entry in *link_on*. The message gives the row counts.
+                entry in *link_on*. The message gives the row counts. Also if rows
+                with dates link to a loaded entity.
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
-                ID of a loaded one, or give one new entity names, codes or
-                attributes that would be lost. It lists all of them. Also if a
+                ID of a loaded one, or give one new entity names, codes,
+                attributes or dates that would be lost. It lists all of them. Also if a
                 row is not a dict, or a CSV row has more filled cells than the
                 header.
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
                 ``self.code_systems()``.
             ValueError: If the table lacks a column named in *add_codes*,
-                *add_aliases* or *add_attrs*, or one that *columns* maps to.
-                *columns* does not apply to *add_attrs*.
+                *add_aliases*, *add_attrs*, *valid_from* or *valid_until*, or one
+                that *columns* maps to. *columns* does not apply to *add_attrs* and
+                the two dates.
             ValueError: If an added code system or attribute has a name for which
                 ``to=`` returns a built-in output, such as ``"name"``, or an
                 attribute has the name of a code read from another column.
@@ -3444,6 +3467,8 @@ class Resolver:
                 add_codes=add_codes,
                 add_aliases=add_aliases,
                 add_attrs=add_attrs,
+                valid_from=valid_from,
+                valid_until=valid_until,
                 on_miss=on_miss,
                 namespace=namespace,
                 cache=cache,

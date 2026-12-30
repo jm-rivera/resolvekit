@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from resolvekit import Resolver
@@ -37,6 +39,30 @@ def test_from_records_reports_every_problem() -> None:
         (4, "label", "empty_name"),
         *((row, "label", "empty_name") for row in range(5, 25)),
     ]
+
+
+def test_dates_that_give_no_period_are_reported() -> None:
+    cells = [
+        ("2019", None),
+        (2019, None),
+        (None, "2019-06"),
+        ("soon", "2019-01-01"),
+        ("2019-01-02", "2019-01-01"),
+        ("2019-01-01", "2019-01-01"),
+        (pd.Timestamp(np.datetime64("20000-01-01", "s")), None),
+        ("2019-01-01T12:00", "2019-01-02"),
+    ]
+    rows = [{"label": f"Firm {a}{b}", "from": a, "to": b} for a, b in cells]
+    with pytest.raises(RecordsError) as caught:
+        Resolver.from_records(
+            rows, name="label", valid_from="from", valid_until="to", cache=False
+        )
+    columns = ["from", "from", "to", "from", "to", "to", "from"]
+    assert _found(caught.value) == [
+        (row, column, "invalid_value") for row, column in enumerate(columns)
+    ]
+    with pytest.raises(ValueError, match="until"):
+        Resolver.from_records(rows, name="label", valid_until="until", cache=False)
 
 
 def test_the_message_counts_each_kind_of_problem() -> None:

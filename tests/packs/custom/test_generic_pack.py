@@ -107,9 +107,9 @@ class TestGenericPackProtocol:
             "custom_fuzzy",
         ]
 
-    def test_applies_types_and_attributes_of_the_context(self) -> None:
+    def test_applies_types_attributes_and_dates_of_the_context(self) -> None:
         keys = {key for c in GenericPack().constraints for key in c.context_keys}
-        assert keys == {"attributes", "entity_types"}
+        assert keys == {"as_of", "attributes", "entity_types"}
 
     def test_feature_extractor_schema_version(self) -> None:
         pack = GenericPack()

@@ -166,6 +166,7 @@ class PipelineRunner:
             if isinstance(constraint, GroupConstraint)
             else constraint
             for constraint in constraints or ()
+            if store is None or constraint._applies_to(store)
         ]
         empty_context = ResolutionContext()
         self._has_unchecked_scope = any(

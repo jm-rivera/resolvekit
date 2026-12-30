@@ -18,6 +18,7 @@ from resolvekit._core.registry import (
 )
 from resolvekit._core.util.normalization import NormalizationProfile
 from resolvekit._packs._places import UNREPORTED_PLACES, small_place_scope
+from resolvekit._packs.custom.constraints import CustomTemporalConstraint
 from resolvekit._packs.custom.decision import CustomDecisionPolicy
 from resolvekit._packs.custom.extractor import _SCHEMA_VERSION, CustomFeatureExtractor
 from resolvekit._packs.custom.normalizer import CustomNormalizer, CustomRecordNormalizer
@@ -123,6 +124,7 @@ class GenericPack:
 
         self._constraints: list[Constraint] = [
             TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE),
+            CustomTemporalConstraint(),
             AttributeConstraint("custom_attribute_constraint"),
         ]
 

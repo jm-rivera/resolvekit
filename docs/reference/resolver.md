@@ -116,7 +116,7 @@ resolver.close()
 | `Modules()` | The modules that `auto()` loads. |
 | `Modules(["geo.countries", "geo.regions"])` | Installed modules by ID, as in `from_modules()`. One ID can be a string. |
 | `Datapacks(["packs/projects"])` | Datapack directories. Relative paths start from the working directory. |
-| `RecordSource("projects", name="title", ...)` | A table that you pass in `inputs={"projects": ...}`, with the options of [`from_records()`](../how-to/bring-your-own-data.md#column-mapping). |
+| `RecordSource("projects", name="title", ...)` | A table that you pass in `inputs={"projects": ...}`, with the options of [`from_records()`](../how-to/bring-your-own-data.md#column-mapping), such as `valid_from` and `valid_until` for the [dates of the records](../how-to/bring-your-own-data.md#records-with-dates). |
 
 Sources can share a domain. Each `RecordSource` needs an input name and a namespace of its own. Two sources with the same entity ID in one domain raise `ModuleConflictError`. The modules load first, and the other sources follow in the order given.
 

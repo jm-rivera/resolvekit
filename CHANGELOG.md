@@ -78,6 +78,8 @@
 
 **Changed.** The pandas and Polars accessors need no import of their own in most programs. `import resolvekit` adds `.resolvekit` if pandas or Polars is already imported. `import resolvekit.pandas` and `import resolvekit.polars` still add it whatever the order. A Polars Series now has the accessor too. `resolve()` takes the output as its first argument, as in `df["country"].resolvekit.resolve("iso3")`, and `resolver=` for a resolver other than the default one. Without an output, `resolve()` on a Series returns a `BulkResult`.
 
+**Added.** Records of your own can have dates. `valid_from=` and `valid_until=` of `Resolver.from_records()`, `Resolver.augment()`, `RecordSource` and `Overlay` name the columns that hold them, and `context={"as_of": ...}` leaves out the records that are not valid on that day. `valid_until` is the first day on which a record is no longer valid. The same name can stand for one record until 2019 and for another from then on. In `augment()` the dates apply to new entities. An entity that a row links to keeps its own, with a warning.
+
 **Added.** `add_columns()` on pandas and Polars DataFrames, as in `df.resolvekit.add_columns("country", {"code": "iso3", "label": "name"})`. It resolves the column once and returns the frame with a column for each output.
 
 **Added.** `add_columns()` takes `"entity_id"`, `"status"`, `"score"`, `"match_tier"` and `"is_spelling_correction"` as outputs, from the same resolution as the others. A code or attribute of that name in the loaded data comes first. `bulk(to=)` and `resolve(to=)` do not take them, and the hint of `UnknownOutputError` says where to read them.

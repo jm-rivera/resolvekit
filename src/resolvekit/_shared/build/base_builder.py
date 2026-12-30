@@ -424,8 +424,9 @@ class BaseDataPackBuilder:
         If *entity_id* was already written (two rows link to the same base
         entity, or repeat one explicit mint ID), skip the entity insert. The
         first occurrence's canonical name and type are preserved, attributes
-        merge first-value-wins, and codes and names accumulate from this row. A
-        value of *looked_up* is stored only if the entity has no code in its system.
+        merge first-value-wins, the first row with dates gives them, and codes and
+        names accumulate from this row. A value of *looked_up* is stored only if the
+        entity has no code in its system.
         """
         if entity_id not in self._written_entity_ids:
             self.add_entity(
@@ -439,15 +440,23 @@ class BaseDataPackBuilder:
                 _write_canonical=write_canonical,
             )
             self._written_entity_ids.add(entity_id)
-        elif attrs:
+        elif attrs or valid_from or valid_until:
             assert self._conn is not None
             previous = self._conn.execute(
                 "SELECT attrs_json FROM entities WHERE entity_id = ?", (entity_id,)
             ).fetchone()[0]
-            merged = attrs | (json.loads(previous) if previous is not None else {})
+            merged = (attrs or {}) | (
+                json.loads(previous) if previous is not None else {}
+            )
             self._conn.execute(
                 "UPDATE entities SET attrs_json = ? WHERE entity_id = ?",
-                (json.dumps(merged), entity_id),
+                (json.dumps(merged) if merged else None, entity_id),
+            )
+            # The two dates are one value, so they come from one row.
+            self._conn.execute(
+                "UPDATE entities SET valid_from = ?, valid_until = ? "
+                "WHERE entity_id = ? AND valid_from IS NULL AND valid_until IS NULL",
+                (valid_from, valid_until, entity_id),
             )
 
         for system, value in codes.items():
@@ -526,8 +535,10 @@ class BaseDataPackBuilder:
                 ``canonical_name`` when ``None`` and a normalizer is available.
             entity_type: Entity type of a minted entity. A linked row ignores
                 it and keeps the base entity's type.
-            valid_from: Temporal validity start (ISO date string).
-            valid_until: Temporal validity end (ISO date string).
+            valid_from: ISO date from which a minted entity is valid. A linked row
+                ignores it and keeps the base entity's dates.
+            valid_until: ISO date from which a minted entity is no longer valid. A
+                linked row ignores it.
             attrs: Attributes to set on the overlay entity.
             names: Additional name dicts to add (each with keys: name_kind,
                 value, value_norm, and optionally lang, script, is_preferred).
@@ -593,6 +604,8 @@ class BaseDataPackBuilder:
         )
         if write is not None:
             assert result.entity_id is not None
+            if result.action == "link":
+                valid_from = valid_until = None
             self._write_row(
                 entity_id=result.entity_id,
                 codes=write.codes,

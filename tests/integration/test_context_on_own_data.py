@@ -1,6 +1,7 @@
 """The context on the caller's own records, alone and beside the countries."""
 
 from collections.abc import Iterator
+from datetime import date
 from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
@@ -140,3 +141,66 @@ def test_a_key_that_one_domain_applies_is_accepted(mixed):
     context = {"country": "FR"}
     assert mixed.resolve_id("France", context=context) == "country/FRA"
     assert mixed.resolve_id("Germany", context=context) is None
+
+
+_MINISTRIES = [
+    {"id": "old", "name": "Ministry of Trade", "start": None, "end": "2019-01-01"},
+    {"id": "new", "name": "Ministry of Trade", "start": date(2019, 1, 1), "end": " "},
+    {"id": "gone", "name": "Harbour Office", "end": np.datetime64("2005-07-01")},
+    {"id": "always", "name": "Treasury Desk", "start": float("nan")},
+]
+
+
+@pytest.mark.parametrize("domain", ["geo", "org", "custom", "ministries"])
+def test_as_of_finds_the_record_that_is_valid_on_the_day(domain):
+    with Resolver.from_records(
+        _MINISTRIES,
+        name="name",
+        id="id",
+        attrs="rest",
+        domain=domain,
+        valid_from="start",
+        valid_until="end",
+        cache=False,
+        warm=False,
+    ) as own:
+        old, new = f"{domain}/old", f"{domain}/new"
+        name = "Ministry of Trade"
+        assert own.entity(new).valid_from == date(2019, 1, 1)
+        assert own.entity(old).valid_until == date(2019, 1, 1)
+        assert own.entity(new).attributes == {}
+        assert own.resolve(name).is_ambiguous
+
+        for day, expected in {"2018-12-31": old, "2019-01-01": new}.items():
+            context = {"as_of": day}
+            assert own.resolve_id(name, context=context) == expected
+            assert own.resolve_id("Treasury Desk", context=context) is not None
+            [mention] = own.parse(f"The {name} said.", context=context).entities
+            assert mention.entity_id == expected
+            assert (
+                own.snap(query=name, candidates=[old, new], context=context) == expected
+            )
+
+        assert own.resolve_id("Harbour Office") == f"{domain}/gone"
+        gone = own.resolve("Harbour Office", context={"as_of": "2005-07-01"})
+        assert gone.status == "no_match"
+        assert gone.reasons == ("filtered_by_constraint",)
+
+        days = np.array(["2019-01-01", "2018-12-31", "NaT"], dtype="datetime64[D]")
+        rows = own.bulk([name] * 3, context={"as_of": days}).source
+        assert [row.entity_id for row in rows] == [new, old, None]
+        assert rows[2].is_ambiguous
+
+
+def test_a_cached_build_has_the_dates_of_its_own_table():
+    def open_until(day: str | None) -> Resolver:
+        rows = [{"name": "Harbour Office", "end": day}]
+        return Resolver.from_records(rows, name="name", valid_until="end", warm=False)
+
+    for day in ("2005-07-01", "2010-01-01"):
+        with open_until(day) as own:
+            [found] = own.bulk(["Harbour Office"]).source
+            assert own.entity(found.entity_id).valid_until == date.fromisoformat(day)
+    # Blank cells give no date, so nothing can apply one.
+    with open_until(None) as own, pytest.raises(UnknownContextKeyError):
+        own.resolve("Harbour Office", context={"as_of": "2020-01-01"})
