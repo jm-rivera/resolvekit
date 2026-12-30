@@ -9,6 +9,9 @@ whatever the order::
     import resolvekit.polars
 """
 
+# Waits for another thread that is still importing the package. Both threads would
+# otherwise import its private modules in different orders, and block each other.
+import resolvekit  # noqa: F401  # The wait is the purpose.
 from resolvekit._polars_integration import register
 
 register()

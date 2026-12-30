@@ -61,7 +61,7 @@ In Polars it is a method of a Series, and of an expression, so it also works on 
 
 ```python
 import polars as pl
-import resolvekit as rk
+import resolvekit.polars
 
 frame = pl.DataFrame({"country": ["United States", "Brasil"]})
 frame = frame.with_columns(iso3=pl.col("country").resolvekit.resolve("iso3"))

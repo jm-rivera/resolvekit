@@ -59,7 +59,7 @@ df["iso3"] = rk.bulk(df["country"], to="iso3")
 #           n/a  None
 ```
 
-The same call is a method of the column, in pandas and Polars: `df["country"].resolvekit.resolve("iso3")`.
+After `import resolvekit.pandas`, the same call is a method of the column: `df["country"].resolvekit.resolve("iso3")`. `import resolvekit.polars` adds it to Polars.
 
 ## What you can do with it
 
