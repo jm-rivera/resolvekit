@@ -474,7 +474,7 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
                 return
             text, context = mention.hit.surface, mention.context
             if mention.hit.lookup_text is not None:
-                # Only the punctuation differs, so this is no misspelling.
+                # Only the punctuation or an "&" for "and" differs.
                 text = mention.hit.lookup_text
                 context = context.model_copy(update={"detected_names": ()})
             result = (
@@ -775,7 +775,11 @@ def _decide(
     ):
         reason = _unconfirmed(mention, outcome, call)
         outcome = (
-            outcome._replace(is_spelling_correction=mention.hit.lookup_text is None)
+            outcome._replace(
+                # A text that only lacks its accents is a correction too.
+                is_spelling_correction=mention.hit.lookup_text is None
+                or result.is_spelling_correction
+            )
             if reason is None
             else dropped_span(mention.hit, reason)
         )

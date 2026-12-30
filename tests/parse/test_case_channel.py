@@ -436,6 +436,69 @@ def test_organization_names_with_punctuation_are_found(
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "surface", "entity_id"),
+    [
+        (
+            "the Foreign, Commonwealth & Development Office said",
+            "Foreign, Commonwealth & Development Office",
+            "org/oecd:agency:GBR:17",
+        ),
+        ("sold to Johnson and Johnson", "Johnson and Johnson", "figi/BBG001S5SHQ9"),
+        # resolve() needs the full stop, which is not part of the mention.
+        (
+            "Bath and Body Works, Inc. said",
+            "Bath and Body Works, Inc",
+            "figi/BBG001S5SWL1",
+        ),
+        (
+            "in Saint Vincent &amp; the Grenadines",
+            "Saint Vincent &amp; the Grenadines",
+            "country/VCT",
+        ),
+        (
+            "the U.S. Centers for Disease Control & Prevention (CDC) said",
+            "U.S. Centers for Disease Control & Prevention (CDC)",
+            "dc/s/UsCentersForDiseaseControlAndPreventionCdc",
+        ),
+    ],
+)
+def test_and_stands_for_an_ampersand_in_a_name(
+    default_resolver: Resolver, text: str, surface: str, entity_id: str
+) -> None:
+    [entity] = default_resolver.parse(text)
+    assert (entity.surface, entity.entity_id) == (surface, entity_id)
+    assert not entity.is_spelling_correction
+
+
+@pytest.mark.parametrize("domain", ["custom", "org", "geo"])
+def test_an_ampersand_stands_for_each_and_of_a_name(domain: str) -> None:
+    names = ["Arts and Crafts and Music", "Bed & Bath & Beyond", "Café and Bar"]
+    with Resolver.from_records(
+        [{"id": str(key), "name": name} for key, name in enumerate(names)],
+        name="name",
+        id="id",
+        domain=domain,
+        warm=False,
+        cache=False,
+    ) as own:
+
+        def found(text: str) -> list[tuple[str, str | None, bool]]:
+            return [
+                (e.surface, e.entity_id, e.is_spelling_correction)
+                for e in own.parse(text)
+            ]
+
+        for text in ("Arts & Crafts and Music", "Arts&Crafts &amp; Music"):
+            assert found(text) == [(text, f"{domain}/0", False)]
+        assert found("Bed and Bath & Beyond") == [
+            ("Bed and Bath & Beyond", f"{domain}/1", False)
+        ]
+        assert found("Cafe & Bar") == [("Cafe & Bar", f"{domain}/2", True)]
+        # Neither a comma nor a space stands for "and".
+        assert not found("Arts & Crafts, Music") + found("Arts & Crafts Music")
+
+
 def test_ordinary_word_from_the_callers_data_links_in_any_capitals() -> None:
     with Resolver.from_records(
         [{"name": "Found"}], name="name", domain="org", warm=False, cache=False
