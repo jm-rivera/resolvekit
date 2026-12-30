@@ -5,6 +5,8 @@ Tests marked requires_remote_data need tiers that the wheel does not ship.
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 
 from resolvekit import Resolver
@@ -146,12 +148,18 @@ def test_suggest_highlight_ranges_correct_for_prefix_hit(resolver: Resolver) -> 
         )
 
 
-def test_suggest_highlights_across_punctuation() -> None:
+def test_suggest_highlights_the_typed_letters() -> None:
+    # The accents of these names are separate characters.
+    bogota = unicodedata.normalize("NFD", "Bogotá Región")
+    vinh = unicodedata.normalize("NFD", "Vịnh Hạ Long")
     with Resolver.from_records(
         [
             {"name": "Guinea-Bissau"},
             {"name": "Fort St.  Louis"},
             {"name": "Yyork York"},
+            {"name": bogota},
+            {"name": vinh},
+            {"name": "हिन्दी नगर"},
         ],
         name="name",
         cache=False,
@@ -161,6 +169,10 @@ def test_suggest_highlights_across_punctuation() -> None:
             ("guinea bissau", "Guinea-Bissau"),
             ("st louis", "St.  Louis"),
             ("york", "York"),
+            ("bogota", bogota[:7]),
+            ("region", bogota[8:]),
+            ("ha long", vinh[6:]),
+            ("हिन्दी", "हिन्दी"),
         ):
             (hit,) = resolver.suggest(query, fuzzy="never")
             ((start, end),) = hit.highlight_ranges

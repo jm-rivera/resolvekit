@@ -24,6 +24,8 @@
 
 **Changed behaviour.** `Resolver.from_records()` raises `ValueError` for a blank `entity_type`. An empty string used to give the domain as the type, and spaces were stored as the type. Leave the argument out to use the domain. A blank cell in a type column still gives the domain.
 
+**Fixed.** `highlight_ranges` in `suggest()` covers the right letters of a name whose accents are stored as separate characters, as in file names from macOS. It used to be too far left, by one place for each accent before it. The range includes the accents and vowel signs of its last letter, also in Hindi, Thai and Arabic.
+
 **Fixed.** `available_entity_types()` and the warnings about unknown entity types read the types from the loaded records, for resolvekit's own modules too. `org.corporation` and `org.subsidiary`, which no record has, are no longer in `available_entity_types()` or `modules()`. Filtering by them gives the warning for an unknown type.
 
 **Changed behaviour.** A country with a similar name no longer beats places that share the name in the query. With a city and a district that are both called Lagos, `resolve("Lagos")` used to give Laos, and with two places called Philippine it gave the Philippines. It now gives one of the places or lists them. A name with one owner already worked this way. "Guiana" still lists Guyana and French Guiana, and no longer Suriname, so `group("South America").contains("Guiana")` is true. The country is left out before `rerank()` and `diagnostics.search()` too. A name in capitals that only small places have gives no match, also when it is close to that of a country, region or group.

@@ -360,8 +360,8 @@ def fold_with_offsets(text: str) -> tuple[str, list[int]]:
     """Fold ``text`` and return a code-point offset map.
 
     Applies the same folding as :func:`fold_for_match` but also builds
-    ``offset_map`` where ``offset_map[i]`` is the code-point index, in the NFC
-    form of ``text``, for folded index ``i``.  This handles casefold expansions
+    ``offset_map`` where ``offset_map[i]`` is the code-point index in ``text``
+    for folded index ``i``.  This handles casefold expansions
     (``"ß"`` becomes ``"ss"``, both mapping back to index 0) so that
     highlight span detection can round-trip across the normalization boundary.
 
@@ -380,11 +380,10 @@ def fold_with_offsets(text: str) -> tuple[str, list[int]]:
         A 2-tuple ``(folded_str, offset_map)`` where ``offset_map`` has
         one entry per code point in ``folded_str``.
     """
-    nfc = unicodedata.normalize("NFC", text)
     folded_chars: list[str] = []
     offset_map: list[int] = []
 
-    for orig_idx, orig_char in enumerate(nfc):
+    for orig_idx, orig_char in enumerate(text):
         # Casefold may expand one char into several ("ß" becomes "ss").
         expanded = orig_char.casefold()
         # Strip diacritics from the expanded form.
