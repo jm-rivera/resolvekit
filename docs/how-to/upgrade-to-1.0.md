@@ -24,7 +24,7 @@ with open("before.json", "w") as file:
     json.dump({name: rk.resolve(name).entity_id for name in names}, file)
 ```
 
-Upgrade, then list the names whose answer changed:
+Upgrade, then list the names whose answer changed. An ID that 1.0 replaced with another ID for the same entity is not a change:
 
 ```python
 import json
@@ -34,6 +34,8 @@ import resolvekit as rk
 with open("before.json") as file:
     before = json.load(file)
 for name, old in before.items():
+    if old and (entity := rk.entity(old)):
+        old = entity.entity_id  # The ID that replaces an old one.
     if (new := rk.resolve(name).entity_id) != old:
         print(f"{name}: {old} -> {new}")
 ```
@@ -68,6 +70,8 @@ Every loaded domain is now searched, so a resolver with places and organizations
 
 `within()` and `parent_ids` in `context=` now read the published lists of each group, so regions such as "Africa" and "Western Europe" have other members.
 
+A group list whose source does not allow every use now gives a `GroupTermsWarning`, for example `group("SIDS")` or `resolver.within("Small Island Developing States")`. Python run with `-W error` turns it into an error. To silence it, use `warnings.simplefilter("ignore", rk.GroupTermsWarning)`. [`GroupTermsWarning`](../reference/api.md#grouptermswarning) lists the calls that give it.
+
 `Resolver.auto()` and the default resolver load only the data that ships with an installed package. They no longer load modules that you downloaded, and 1.0 does not read data that 0.1 downloaded. Download the modules again, and name every module that you use:
 
 ```python
@@ -84,12 +88,46 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 
 `BulkResult.summary()` has three more fields at the end: `blank`, `ignored` and `corrected`. Rows without text, and texts that `Corrections` ignores, are no longer in `no_match`, and `failures` leaves them out. Code that unpacks five values, or that reads blank rows from `failures`, needs a change. `ParseResult.summary()` has the same fields.
 
+### Group names and members
+
+`groups()` uses new names for 32 of the 55 names that `known_groups()` returned:
+
+| 0.1 name | 1.0 name |
+| --- | --- |
+| `"Africa (DAC)"`, `"America (DAC)"`, `"Asia (DAC)"`, `"Caribbean (DAC)"`, `"Central America (DAC)"`, `"Eastern Africa (DAC)"`, `"Europe (DAC)"`, `"Far East Asia (DAC)"`, `"Melanesia (DAC)"`, `"Micronesia (DAC)"`, `"Middle Africa (DAC)"`, `"Middle East (DAC)"`, `"Northern America (DAC)"`, `"Oceania (DAC)"`, `"Polynesia (DAC)"`, `"South America (DAC)"`, `"Southern Africa (DAC)"`, `"Western Africa (DAC)"` | The same name without `" (DAC)"` |
+| `"Caribbean and Central America (DAC)"` | `"Central America and the Caribbean"` |
+| `"North of Sahara (DAC)"` | `"Northern Africa"` |
+| `"South and Central Asia (DAC)"` | `"Southern and Central Asia"` |
+| `"South of Sahara (DAC)"` | `"Sub-Saharan Africa"` |
+| `"Eurozone"` | `"Euro area"` |
+| `"Landlocked Developing Countries"` | `"Landlocked developing countries"` |
+| `"Least Developed Countries"` | `"Least developed countries"` |
+| `"Small Island Developing States"` | `"Small island developing States"` |
+| `"OECD Development Assistance Committee"` | `"DAC Members"` |
+| `"OECD Non-DAC Countries"` | `"Non-DAC countries"` |
+| `"World Bank High-Income Countries"` | `"High income"` |
+| `"World Bank Low-Income Countries"` | `"Low income"` |
+| `"World Bank Lower-Middle-Income Countries"` | `"Lower middle income"` |
+| `"World Bank Upper-Middle-Income Countries"` | `"Upper middle income"` |
+
+`group()` accepts all 55 old names, so test a name with `group()` and not against the list of `groups()`. Several publishers use the new names of the DAC regions, and `group()` with such a name can return another list. `group("Europe (DAC)")` has 15 countries and `group("Europe")` has 51. `group("Middle East")` raises `AmbiguousGroupError`. To keep the DAC list under its new name, pass `source="OECD"`, as in `group("Europe", source="OECD")`.
+
+These lists have other members:
+
+| Group, by its 0.1 name | 0.1 | 1.0 | Change |
+| --- | --- | --- | --- |
+| `"OECD Development Assistance Committee"` | 32 | 33 | Adds Romania |
+| `"Least Developed Countries"` | 44 | 43 | Removes Laos |
+| `"Small Island Developing States"` | 37 | 53 | Adds 16, such as Aruba and Puerto Rico |
+| `"BRICS"` | 10 | 11 | Adds Saudi Arabia |
+| `"World Bank High-Income Countries"` | 82 | 86 | Adds American Samoa, the Faroe Islands, Greenland and Guam |
+
 ### Code to change
 
 | 0.1 | 1.0 |
 | --- | --- |
 | `result.confidence` | `result.score`. It is not a probability |
-| `Resolver.auto(confidence_threshold=...)` | `min_tier=` on a call |
+| `Resolver.auto(confidence_threshold=...)` | There is no score threshold for `resolve()` or `bulk()`. To apply one, keep an answer when `result.entity_id` is set and `result.score` is at least your threshold. A `no_match` result can carry the score of its closest candidate. `min_tier=` on a call limits the [kinds of match](../reference/api.md#resolve), and takes no number |
 | `parse(text, confidence_threshold=0.8)` | `parse(text, min_score=0.8)` |
 | `rk.configure(default_to="iso3")`, `Resolver.auto(default_to="iso3")` | `rk.to("iso3")`, `Resolver.auto().to("iso3")` |
 | `resolve(text, as_result=True)` | `resolve(text)` |
@@ -104,7 +142,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | `resolver.members_of("EU")` | `resolver.group("EU").countries()` |
 | `resolver.members_of("EU", as_of=day, as_codes="iso3")` | `resolver.group("EU", as_of=day).countries(to="iso3")` |
 | `resolver.is_member("France", "EU")` | `resolver.group("EU").contains("France")` |
-| `resolver.known_groups()` | `[group.name for group in resolver.groups()]` |
+| `resolver.known_groups()` | `[group.name for group in resolver.groups()]`. Many [names differ](#group-names-and-members) |
 | `resolver.resolve_explained(text)` | `result = resolver.resolve(text)`, then `result.explain()` |
 | `resolver.resolve_detailed(text)` | `resolver.resolve(text)`, with the candidates in `result.candidates` and their evidence in `result.explain()` |
 | `features_ms`, `scoring_ms`, `constraints_ms` and `decision_ms` in `scorecard.timing` | Leave them out. They did not measure those steps |
@@ -176,10 +214,13 @@ resolver.bulk(["Congo", "France"], to="iso3")
 | 0.1 | 1.0 |
 | --- | --- |
 | `result.to_crosswalk(review="review.csv")` | `Corrections.from_csv("review.csv")` |
-| `Crosswalk.from_csv(path)` | `Corrections.from_csv(path)`, which also reads the files of `Crosswalk.to_csv()` |
+| `Crosswalk.from_csv(path)` | `Corrections.from_csv(path)`, which also reads the files of `Crosswalk.to_csv()`. Read the warning below first |
 | `Crosswalk.from_dict({"X": rk.IGNORE})` | `Corrections({"X": Reject()})` |
 | `bulk(values, crosswalk=crosswalk)` | `Resolver.auto(capabilities=[corrections]).bulk(values)` |
 | `CrosswalkError`, from `bulk()` | `CorrectionsError`, when the resolver opens |
+
+!!! warning "Load the review file, not the crosswalk file"
+    A file of `Crosswalk.to_csv()` holds the automatic matches of 0.1 as well as the answers of a person, and does not say which is which. `Corrections` treats every row as the answer of a person, so a wrong match of 0.1, such as "Santa" as Vatican City or "Narnia" as Denmark, comes back and wins over the matching of 1.0. Load the review file that you filled in. If you only have the crosswalk file, delete the rows that nobody checked before you load it.
 
 A crosswalk also held the exact matches of the first run, so a later data release did not change them. A review file does not hold them. To keep an answer fixed, write it in the file. `Corrections` does not distinguish capitals, so an answer for "congo" also applies to "Congo", unless that text has its own.
 

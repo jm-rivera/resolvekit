@@ -1,7 +1,5 @@
 # The entity graph
 
-*As of v0.1.0.*
-
 resolvekit's data isn't a flat code table. Entities are nodes; a small set of typed, time-aware relations connect them. That structure lets the library answer questions a code-conversion library can't — "which countries belonged to the EU on a given date?" or "what geographic region contains France?" — without a network call.
 
 ## Nodes and edges

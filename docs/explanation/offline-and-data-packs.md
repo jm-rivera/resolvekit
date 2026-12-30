@@ -1,7 +1,5 @@
 # Offline-first and the data-pack split
 
-*As of v0.1.*
-
 resolvekit never makes a network call when it resolves a query. Every lookup runs against SQLite databases on your local disk. No API key, no rate limit, no request that leaves your machine.
 
 The trade-off: data has to be on disk before it can be queried. Below is how that data gets there, why it's split the way it is, and how to control the trade-off between install footprint and coverage.

@@ -53,7 +53,7 @@ result.to_review("review.csv")
 value,status,match_tier,match_reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
 Congo,ambiguous,,,country/COD,Democratic Republic of the Congo,0.9409,country/COG,Republic of the Congo,0.9343,,,,,
 Frnace,resolved,fuzzy,,country/FRA,France,0.9415,,,,,,,,
-Atlantis,no_match,,,org/oecd:agency:807:41,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Assessed Contributions",0.8500,org/oecd:agency:807:42,"Convention for the Marine and Coastal Environment of the Atlantic Coast of the West, Central and Southern Africa Region - Non-core",0.8500,country/FRO,Faroe Islands,0.7428,,
+Atlantis,no_match,,,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,groups/NATO,North Atlantic Treaty Organization,0.3761,,
 ```
 
 `match_tier` says how a resolved value was matched, and its first candidate is the current match. A value with no match lists the closest names. For an ambiguous value, candidates that cannot be the answer, such as one whose name holds more words than the text, come after the others whatever their score. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
@@ -91,7 +91,13 @@ An answer wins over the stored names, over the built-in matching and over other 
 The pandas and Polars accessors take the resolver as an argument:
 
 ```python
+import pandas as pd
+import resolvekit.pandas  # noqa: F401  (adds .resolvekit to pandas)
+
+df = pd.DataFrame({"country": country})
 df["iso3"] = df["country"].resolvekit.resolve("iso3", resolver=resolver)
+df["iso3"].tolist()
+# ['FRA', 'COG', 'COG', 'FRA', None, 'FRA']
 ```
 
 To use the answers in the module functions too, make the resolver the default one for a block with `rk.override(resolver)`.

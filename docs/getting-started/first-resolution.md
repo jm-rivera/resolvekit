@@ -33,12 +33,12 @@ Republic of Korea -> country/KOR
 XYZZY -> None
 ```
 
-`rk.resolve_id` returns a string entity ID or `None`. The IDs use the format `domain/Value` — for countries this matches the [Data Commons](https://datacommons.org) DCID convention.
+`rk.resolve_id` returns a string entity ID, or `None` when nothing matches. The IDs use the format `domain/Value` — for countries this matches the [Data Commons](https://datacommons.org) DCID convention.
 
 "Brasil" resolves because resolvekit indexes multilingual aliases. "Cote dIvoire" resolves even without the accent. "XYZZY" returns `None` because nothing in the bundled data matches it above the threshold.
 
 !!! note
-    `rk.resolve_id` returns `None` for a non-match and raises `AmbiguousResolutionError` when two entities score equally. If you'd rather have `None` in both cases, pass `on_ambiguous="null"`.
+    `rk.resolve_id` returns `None` for a non-match and raises `AmbiguousResolutionError` when the scores of two entities are too close to choose between them. For `None` in both cases, pass `on_ambiguous="null"`.
 
 ## Get a code directly
 
@@ -54,7 +54,7 @@ print(rk.resolve("Brasil", to="iso3"))
 BRA
 ```
 
-`rk.resolve(..., to="iso3")` returns the code string (or `None` if unresolved), bypassing the result object entirely. Other useful pivots on country data: `"iso2"`, `"name"`, `"flag"`, `"dcid"`.
+`rk.resolve(..., to="iso3")` returns the code string, bypassing the result object. It returns `None` when nothing matches, and raises `AmbiguousResolutionError` when the name is ambiguous, as "Congo" is. A match without the code, such as "Africa", raises `OutputMissingError`. Other useful pivots on country data: `"iso2"`, `"name"`, `"flag"`, `"dcid"`.
 
 ## Use one output for many calls
 
@@ -69,7 +69,7 @@ print(iso3.resolve("Brasil"))      # "BRA"
 print(iso3.resolve("XYZZY"))       # None
 ```
 
-Every `iso3.resolve(...)` call returns the ISO 3166-1 alpha-3 code (or `None` on no match) without repeating the `to=` argument. For the result object, call `rk.resolve(...)` without `to=`. `iso3.resolve_id(...)` returns the canonical entity ID.
+Every `iso3.resolve(...)` call returns the ISO 3166-1 alpha-3 code without repeating the `to=` argument. As above, no match gives `None` and an ambiguous name raises. For the result object, call `rk.resolve(...)` without `to=`. `iso3.resolve_id(...)` returns the canonical entity ID.
 
 For a list of available code systems, fallback chains (`rk.to(["iso3", "name"])`), and what happens when an entity lacks the requested code, see [Convert between code systems](../how-to/convert-between-code-systems.md).
 
@@ -132,7 +132,7 @@ Match Details:
     - matched name "brasil" exactly
     - very close edit-distance match
 
-Trace Events (16):
+Trace Events (17):
 ----------------------------------------
 ...
 

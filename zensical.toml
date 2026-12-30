@@ -1,5 +1,5 @@
 # Zensical site configuration for the resolvekit documentation.
-# Build:  uvx --with mkdocstrings-python zensical build   (output -> site/)
+# Build:  uvx --with mkdocstrings-python zensical build --strict   (output -> site/)
 # Preview: uvx --with mkdocstrings-python zensical serve
 
 [project]

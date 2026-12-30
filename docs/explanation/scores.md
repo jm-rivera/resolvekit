@@ -1,7 +1,5 @@
 # Scores
 
-*As of v0.1.*
-
 The `score` of a `ResolutionResult` runs from 0 to 1. It has not been validated as a probability, so a value of `0.93` does not mean that 93% of such matches are correct. The score is computed from features of the input text and the candidate. For geographic data its scale is fitted on labelled resolution data. For organizations and your own records it follows fixed rules. A higher score means stronger evidence for the match.
 
 Each data pack has a built-in decision threshold (around 0.70 with calibration). A result below the threshold is `no_match`. A result above it is `resolved`, or `ambiguous` when another candidate scores nearly as high.

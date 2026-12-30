@@ -254,10 +254,6 @@ r = Resolver.lite(module_ids=["geo.countries", "geo.admin1"])
     The SymSpell fuzzy-match index for each pack is built lazily on the first
     fuzzy query, so exact-name and code lookups have no extra startup cost.
 
----
-
-As of v0.1.0.
-
 ## Next
 
 - [Explanation: offline data and pack management](../explanation/offline-and-data-packs.md) — why the two-tier bundled/remote split exists, how checksums work, and how to mirror releases for air-gapped environments.

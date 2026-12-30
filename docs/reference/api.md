@@ -1,7 +1,5 @@
 # Module-level API
 
-*As of v0.1.*
-
 The functions below are the primary entry point for most use cases. Lookups use the [active resolver](#default). By default, ResolveKit creates a shared resolver on first use. Use [`override()`](#override) to select one for a single operation. Import convention throughout this reference:
 
 ```python
@@ -815,7 +813,7 @@ import resolvekit as rk
 
 df = rk.parse_bulk(["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
-# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'score', 'start', 'end', 'to']
+# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'score', 'start', 'end', 'to', 'is_spelling_correction']
 ```
 
 ---
@@ -1103,7 +1101,7 @@ An entity type, attribute name or parent ID that nothing loaded has, or a countr
 >>> from resolvekit import ResolutionContext
 >>> ctx = ResolutionContext(country="US", entity_types={"geo.admin1"})
 >>> ctx.replace(as_of=date(2020, 1, 1))
-ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.admin1'}), parent_ids=None, country='US', attributes={})
+ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.admin1'}), parent_ids=None, country='US', attributes={}, hints={})
 ```
 
 ---
@@ -1167,7 +1165,7 @@ ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0, blank=0
      status    entity_id  score
 0  resolved  country/DEU       ≈0.95
 1  resolved  country/FRA       ≈0.96
-2  no_match         None         NaN
+2  no_match          NaN         NaN
 ```
 
 ---
@@ -1625,7 +1623,7 @@ Each public error class has a `code`, a string that does not change with the mes
 try:
     rk.resolve("Germany", to="ISO3")
 except ResolverError as e:
-    print(e.code)  # unknown_code_system
+    print(e.code)  # unknown_output
 ```
 
 A subclass that does not set its own `code` has its parent's.

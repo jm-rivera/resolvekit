@@ -1,7 +1,5 @@
 # Entities, modules, and domains
 
-*As of v0.1.0.*
-
 resolvekit resolves text to *entities* — structured records with a stable ID, a
 canonical name, and codes across many authority systems. This page explains what
 an entity is, how modules organize the data, and how the resolver routes a query

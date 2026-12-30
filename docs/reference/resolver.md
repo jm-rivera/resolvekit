@@ -1,7 +1,5 @@
 # `Resolver`
 
-*As of v0.1.*
-
 `Resolver` is the main class in resolvekit. It owns the loaded data packs and exposes every resolution method. The module-level convenience functions (`rk.resolve`, `rk.bulk`, etc.) use the [active resolver](api.md#default). Use `Resolver` directly when you need lifecycle control, isolated configuration, or multiple resolvers with different module sets.
 
 ```python
@@ -66,12 +64,14 @@ r = Resolver.from_modules(module_ids=["geo.countries"])
 result = r.resolve("Germany")
 result.entity_id   # "country/DEU"
 result.score  # 0.9521...
-result.status      # <ResolutionStatus.resolved: 'resolved'>
+result.status      # <ResolutionStatus.RESOLVED: 'resolved'>
 ```
 
 This is how [downloaded modules](api.md#download) are loaded:
 
 ```python
+import resolvekit as rk
+
 rk.download("geo.cities")
 r = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 ```
