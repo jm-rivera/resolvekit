@@ -1,4 +1,4 @@
-"""A text with another number than a record does not name the record."""
+"""A text with another number or direction than a record does not name the record."""
 
 from __future__ import annotations
 
@@ -19,6 +19,10 @@ NAMES = [
     "Digoxin 125mg",
     "Phase II Trial",
     "Riverside Hospital",
+    "South Quay Surgery",
+    "West Lodge, West Bay",
+    "Southeast Laboratory",
+    "Dispensaire du Nord",
 ]
 
 
@@ -45,14 +49,21 @@ def resolver(request: pytest.FixtureRequest) -> Iterator[Resolver]:
         ("Heparin 5ml", "Heparin 0.5ml"),
         ("Digoxin 0,125mg", "Digoxin 125mg"),
         ("Phase III Trial", "Phase II Trial"),
+        ("North Quay Surgery", "South Quay Surgery"),
+        # The other "West" stays.
+        ("East Lodge, West Bay", "West Lodge, West Bay"),
+        ("Southwest Laboratory", "Southeast Laboratory"),
+        ("Dispensaire du Sud", "Dispensaire du Nord"),
     ],
 )
-def test_another_number_is_no_match(
+def test_another_number_or_direction_is_no_match(
     resolver: Resolver, text: str, nearest: str
 ) -> None:
     result = resolver.resolve(text)
+    other_number = any(char.isdigit() for char in nearest) or "Phase" in text
+    reason = "OTHER_NUMBER" if other_number else "OTHER_DIRECTION"
     assert result.status is ResolutionStatus.NO_MATCH
-    assert result.reasons == (ReasonCode.OTHER_NUMBER,)
+    assert result.reasons == (ReasonCode[reason],)
     assert result.candidates[0].canonical_name == nearest
     assert resolver.resolve_id(text, on_ambiguous="best") is None
     assert resolver.bulk([text], to="name", on_no_match="null") == [None]
@@ -74,9 +85,14 @@ def test_another_number_is_no_match(
         ("Phase 2 Trial", "Phase II Trial"),
         # A number that replaces none may be a footnote.
         ("Riverside Hospital 2", "Riverside Hospital"),
+        ("South Quay Surgry", "South Quay Surgery"),
+        ("South Quay Surgery East", "South Quay Surgery"),
+        ("South-East Laboratry", "Southeast Laboratory"),
+        # "est" is "east" in French, and here "West" cut short.
+        ("est Lodge, West Bay", "West Lodge, West Bay"),
     ],
 )
-def test_the_same_number_still_matches(
+def test_the_same_number_or_direction_still_matches(
     resolver: Resolver, text: str, name: str
 ) -> None:
     assert resolver.resolve(text, to="name") == name

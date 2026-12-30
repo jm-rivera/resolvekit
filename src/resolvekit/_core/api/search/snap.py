@@ -21,7 +21,7 @@ from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.model import ResolutionStatus
 from resolvekit._core.util.lookup_input import coerce_lookup_input
-from resolvekit._core.util.name_words import has_number, has_other_number
+from resolvekit._core.util.name_words import has_number_or_direction, replaced_part
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -214,18 +214,18 @@ def _is_candidate(
     )
 
 
-def _with_other_number(
+def _with_another_part(
     resolver: Resolver, query: str, ranked: list[CandidateSummary]
 ) -> frozenset[str]:
-    """Return the inexact hits whose name has another number than the query."""
-    if not has_number(query):
+    """Return the inexact hits whose name has another number or direction."""
+    if not has_number_or_direction(query):
         return frozenset()
     return frozenset(
         hit.entity_id
         for hit in ranked
         if hit.match_tier is not None
         and not is_exact(hit)
-        and has_other_number(*_query_and_names(resolver, query, hit))
+        and replaced_part(*_query_and_names(resolver, query, hit))
     )
 
 
@@ -383,11 +383,9 @@ def _snap_dispatch(
         failed=failed,
     )
     checked = max_distance <= _DEFAULT_MAX_DISTANCE
-    other_number = (
-        _with_other_number(resolver, query, ranked) if checked else frozenset()
-    )
-    # A name with another number is no rival of the others either.
-    rivals = [hit for hit in ranked if hit.entity_id not in other_number]
+    others = _with_another_part(resolver, query, ranked) if checked else frozenset()
+    # A name with another number or direction is no rival of the others either.
+    rivals = [hit for hit in ranked if hit.entity_id not in others]
     must_resemble = False
     best = None
     unrestricted: list[CandidateSummary] | None = None
@@ -398,9 +396,9 @@ def _snap_dispatch(
             continue
         # A backend outside the package may not report a tier.
         if checked and hit.match_tier is not None and not is_exact(hit):
-            if hit.entity_id in other_number:
+            if hit.entity_id in others:
                 # The search may lead to the next candidate only because it shares
-                # the number.
+                # the number or direction.
                 must_resemble = True
                 continue
             query_norm, names = _query_and_names(resolver, query, hit)
