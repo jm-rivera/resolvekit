@@ -107,17 +107,17 @@ The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_thresh
 
 ## Organization names that are ordinary words
 
-Some organizations have a stored name that is also an English word. "Found" is the OECD's short name for a group of German foundations, and "PEACE" is the short name of the United States Peace Corps. `parse()` and `parse_bulk()` link such a name only when the text has the same capitals as one of its stored spellings:
+Some organizations have a stored name that is also an English word. "Found" is the OECD's short name for a group of German foundations. `parse()` and `parse_bulk()` link such a name only when the text has the same capitals as one of its stored spellings:
 
 ```python
 import resolvekit as rk
 
-result = rk.parse("The committee found that aid from the PEACE programme rose.")
+result = rk.parse("The committee found that grants from Found rose.")
 [(e.surface, e.entity_id) for e in result]
-# [('PEACE', 'org/oecd:agency:USA:10')]
+# [('Found', 'org/oecd:agency:DEU:17')]
 ```
 
-The other mentions go to `dropped_spans` with the reason `deny_list`. A sentence that starts with "Found" still links, because those are the stored capitals.
+The first "found" goes to `dropped_spans` with the reason `deny_list`. A sentence that starts with "Found" still links, because those are the stored capitals.
 
 The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
 

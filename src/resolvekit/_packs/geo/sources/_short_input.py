@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from resolvekit._core.model.query import _SpanContext
 from resolvekit._shared.sources import short_input
 
 if TYPE_CHECKING:
@@ -36,8 +37,10 @@ _SHORT_ALPHA_MAX_LEN = 3
 
 
 def has_geo_code_context(context: ResolutionContext) -> bool:
-    """True when the caller passed a geo entity_type hint."""
+    """True when the caller wants a geo type, or ``parse()`` found a name of one."""
     types = context.entity_types
+    if isinstance(context, _SpanContext):
+        types = context.detected_types
     if not types:
         return False
     return bool(types & _GEO_CODE_CONTEXT_TYPES)

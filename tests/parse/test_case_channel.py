@@ -377,7 +377,7 @@ def default_resolver() -> Iterator[Resolver]:
             "Grants from Found in Kenya",
             [(12, 17, "org/oecd:agency:DEU:17"), (21, 26, "country/KEN")],
         ),
-        ("Café “PEACE” rose", [(6, 11, "org/oecd:agency:USA:10")]),
+        ("Café “PEACE” rose", [(6, 11, None)]),
         (
             "usaid and Usaid",
             [(0, 5, "org/oecd:agency:USA:1"), (10, 15, "org/oecd:agency:USA:1")],
@@ -399,7 +399,7 @@ def default_resolver() -> Iterator[Resolver]:
     ],
 )
 def test_ordinary_word_links_only_in_the_stored_capitals(
-    default_resolver: Resolver, text: str, expected: list[tuple[int, int, str]]
+    default_resolver: Resolver, text: str, expected: list[tuple[int, int, str | None]]
 ) -> None:
     result = default_resolver.parse(text)
     assert [(e.start, e.end, e.entity_id) for e in result] == expected

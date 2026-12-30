@@ -174,7 +174,7 @@ class GeoExactCodeSource(CandidateSource):
                     match_tier=self.tier,
                 )
                 for i, eid in enumerate(
-                    ctx.limit_exact(ctx.retain_eligible([eid for eid, _ in hits]))
+                    ctx.limit_exact(ctx.retain_code_owners([eid for eid, _ in hits]))
                 )
             ]
             if not evidence:

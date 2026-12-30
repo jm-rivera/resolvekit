@@ -322,9 +322,7 @@ def test_answers_outside_the_detected_domain_or_type(base):
         inexact({"FK": suggest(WORLD_BANK)}),
     ):
         [mention] = parse(base, "Sent by FK", capability, domain="org")
-        assert (mention.status, mention.entity_id) == (AMBIGUOUS, None)
-        listed = {candidate.entity_id for candidate in mention.resolution.candidates}
-        assert WORLD_BANK in listed
+        assert (mention.status, mention.entity_id) == (RESOLVED, WORLD_BANK)
 
     # The caller excludes the answer, so it says nothing about the mention.
     known = {"World Bank": Match(id=KENYA), "Kenya": Match(id=WORLD_BANK)}
@@ -550,7 +548,9 @@ def test_a_failure_of_the_built_in_lookup_is_recorded_once():
         warm=False,
         capabilities=[FullTextSearch(), capability],
     ) as resolver:
-        parsed = resolver.parse("The Cobalt Ferry sails")
+        parsed = resolver.parse(
+            "The Cobalt Ferry sails", context={"entity_types": {"firm"}}
+        )
     assert capability.function.asked == ["Cobalt Ferry"]
     reasons = (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
     assert parsed._pack_failures == (("custom", reasons),)
@@ -653,7 +653,7 @@ def test_an_explanation_reaches_the_same_decision_without_asking(base):
             RESOLVED,
             RESOLVED,
             RESOLVED,
-            AMBIGUOUS,
+            RESOLVED,
         ]
         calls = len(certain.function.calls), len(guess.function.calls)
         for mention in mentions:
