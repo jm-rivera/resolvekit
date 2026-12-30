@@ -14,7 +14,7 @@ import math
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
@@ -188,14 +188,30 @@ def missing_declared_ids(
 # ---------------------------------------------------------------------------
 
 
+def _record_rows(rows: Iterable[Any]) -> list[dict[str, Any]]:
+    """Return the rows, and refuse those that do not map column names to values."""
+    records: list[dict[str, Any]] = []
+    problems = []
+    for index, row in enumerate(rows):
+        if isinstance(row, (dict, Mapping)):
+            records.append(cast("dict[str, Any]", row))
+        elif hasattr(row, "keys") and hasattr(row, "__getitem__"):
+            # As dict() does, read a pandas Series or a sqlite3.Row by its keys.
+            records.append(dict(row))
+        else:
+            message = (
+                f"expected a dict of column names and values, got {type(row).__name__}"
+            )
+            problems.append(RecordProblem(index, None, "invalid_value", message))
+    if problems:
+        raise RecordsError(problems)
+    return records
+
+
 def _dict_to_rows(mapping: dict) -> list[dict[str, Any]]:
     """Expand a ``{key: record}`` dict into a row list, injecting ``__id__``."""
-    rows: list[dict[str, Any]] = []
-    for key, record in mapping.items():
-        row = dict(record)
-        row["__id__"] = key
-        rows.append(row)
-    return rows
+    rows = _record_rows(mapping.values())
+    return [{**row, "__id__": key} for key, row in zip(mapping, rows, strict=True)]
 
 
 def read_records(
@@ -227,8 +243,9 @@ def read_records(
         A ``list`` of plain ``dict[str, Any]`` row objects.
 
     Raises:
-        ValueError: For an unsupported file extension or a malformed file path.
-        RecordsError: If a CSV row has more cells than the header.
+        ValueError: For an unsupported file extension or a malformed file.
+        RecordsError: If a row is not a mapping, or a CSV row has more cells than
+            the header.
     """
     # Duck-typed DataFrames — check iter_rows first because polars DataFrames
     # expose BOTH iter_rows and to_dict (the latter taking no arguments in polars).
@@ -239,7 +256,7 @@ def read_records(
         return data.to_dict("records")  # type: ignore[union-attr]
 
     if isinstance(data, list):
-        return cast("list[dict[str, Any]]", list(data))
+        return _record_rows(data)
 
     if isinstance(data, dict):
         return _dict_to_rows(data)
@@ -276,9 +293,11 @@ def _check_row_lengths(rows: list[dict[Any, Any]], header: Sequence[str]) -> Non
 def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
     """Read a CSV, JSON, or JSONL file into a list of row dicts."""
     suffix = path.suffix.lower()
+    # Excel starts a "CSV UTF-8" file with a byte order mark.
+    encoding = "utf-8-sig"
 
     if suffix == ".csv":
-        with path.open(newline="", encoding="utf-8") as fh:
+        with path.open(newline="", encoding=encoding) as fh:
             reader = csv.DictReader(fh)
             header = reader.fieldnames or ()
             if strict_columns and len(header) != len(set(header)):
@@ -290,9 +309,9 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     hook = _unique_fields if strict_columns else None
 
     if suffix == ".json":
-        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=hook)
+        raw = json.loads(path.read_text(encoding=encoding), object_pairs_hook=hook)
         if isinstance(raw, list):
-            return raw
+            return _record_rows(raw)
         if isinstance(raw, dict):
             return _dict_to_rows(raw)
         raise ValueError(
@@ -300,11 +319,19 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
         )
 
     if suffix == ".jsonl":
-        return [
-            json.loads(stripped, object_pairs_hook=hook)
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if (stripped := line.strip())
-        ]
+        rows = []
+        # str.splitlines() also splits at characters that a JSON string may hold.
+        for index, line in enumerate(path.read_text(encoding=encoding).split("\n")):
+            if not (stripped := line.strip()):
+                continue
+            try:
+                rows.append(json.loads(stripped, object_pairs_hook=hook))
+            except json.JSONDecodeError as exc:
+                # The empty lines give the error the line number in the file.
+                raise json.JSONDecodeError(
+                    exc.msg, "\n" * index + line, index + line.index(stripped) + exc.pos
+                ) from None
+        return _record_rows(rows)
 
     raise ValueError(
         f"Unsupported file extension {suffix!r}. Supported: .csv, .json, .jsonl"
