@@ -10,9 +10,9 @@ import pytest
 from resolvekit._core.api.resolver import (
     _on_ambiguous_error,
     _validate_min_score,
-    coerce_as_of,
 )
 from resolvekit._core.errors import UnknownDomainError
+from resolvekit._core.util.dates import coerce_as_of
 
 
 class TestOnAmbiguousValidation:

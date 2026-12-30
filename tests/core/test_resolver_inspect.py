@@ -14,7 +14,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.model.entity import CodeRecord
 from resolvekit._core.model.inspection import InspectionReport, InspectMatch
-from resolvekit._core.util import TextNormalizer
+from resolvekit._core.util.normalization import TextNormalizer
 from tests.conftest import MockEntityStore, single_pack_runner
 
 

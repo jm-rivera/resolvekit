@@ -6,6 +6,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import closing
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 import resolvekit
@@ -128,6 +129,31 @@ def test_a_parent_can_be_an_old_id(auto: Resolver) -> None:
         assert result == "org/oecd:agency:1016:2"
 
 
+def test_the_context_keeps_the_parent_as_it_was_given(
+    auto: Resolver, tmp_path: Path
+) -> None:
+    """A capability and a review file see the parent of the call, in every call."""
+    context = {"parent_ids": ["org/oecd:provider:914"]}
+    columns = {"parent_ids": pd.Series([context["parent_ids"]])}
+    asked = []
+
+    class Asked(Capability):
+        def match(self, question: Question) -> None:
+            asked.append(question.context.parent_ids)
+
+    with auto.variant(capabilities=[*auto.capabilities, Asked()]) as resolver:
+        resolver.resolve("zzz facility", context=context)
+        fixed = resolver.bulk(values=["zzz facility"], context=context)
+        by_row = resolver.bulk(values=["zzz facility"], context=columns)
+    assert asked == [context["parent_ids"]] * len(asked)
+    assert len(asked) >= 2
+    for name, result in {"fixed": fixed, "by_row": by_row}.items():
+        result.to_review(tmp_path / name)
+    review = (tmp_path / "fixed").read_text()
+    assert ",org/oecd:provider:914," in review
+    assert (tmp_path / "by_row").read_text() == review
+
+
 def test_a_candidate_can_be_an_old_id(auto: Resolver) -> None:
     old, older = "undata-geo/G00601300", "UN_Children_Fund"
     candidates = ["country/FRA", old, UNICEF]
@@ -216,6 +242,8 @@ def test_links_of_your_own_to_old_ids_mean_the_replacement(tmp_path: Path) -> No
         for parent in ("UN_Children_Fund", UNICEF):
             context = {"parent_ids": [parent]}
             assert own.resolve_id("Field Office", context=context) == "mine/a"
+            rows = own.bulk(values=["Field Office"], context=context)
+            assert rows[0].entity_id == "mine/a"
         for container in ("undata-geo/G00500210", "EastAfricanCommunity"):
             inside = {entity.entity_id for entity in own.within(container)}
             assert {"mine/a", "country/KEN"} <= inside

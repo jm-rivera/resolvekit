@@ -7,8 +7,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from resolvekit._core.api.query.context import check_day_unit
 from resolvekit._core.model import EntityRecord
+from resolvekit._core.util.dates import check_day_unit
 
 _InputKind = Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
 _BUILTIN_KINDS: tuple[tuple[type, _InputKind], ...] = (

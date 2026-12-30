@@ -248,6 +248,22 @@ class MultiPackRunner:
     def _pack_definition(self, pack_id: str) -> DomainPack | None:
         return self._packs.get(pack_id)
 
+    def _with_retired_parents(self, context: ResolutionContext) -> ResolutionContext:
+        """Return the context with the current ID of each parent and its retired ones.
+
+        The user's own data can link to a parent by an ID that is now retired. The
+        caller keeps the context as it was given, which is what results, review files
+        and capabilities show.
+        """
+        retired = self._view.retired
+        parents: dict[str, None] = {}
+        for parent in context.parent_ids or ():
+            current = retired.replacement_of(parent) or parent
+            parents.update(dict.fromkeys((current, *retired.former_ids(current))))
+        if parents.keys() == set(context.parent_ids or ()):
+            return context
+        return context.model_copy(update={"parent_ids": [*parents]})
+
     def _accepts_parent(self, parent_id: str) -> bool:
         """Whether a constraint of a loaded pack can use *parent_id* without a record."""
         return any(
@@ -481,6 +497,7 @@ class MultiPackRunner:
         *_corrected* says that the text is a corrected word, which is not corrected
         again.
         """
+        context = self._with_retired_parents(context)
         trace = trace_sink if trace_sink is not None else self._trace
         tracing = trace_enabled(trace)
         try:
@@ -886,6 +903,7 @@ class MultiPackRunner:
         deadline: float | None = None,
     ) -> StoredText:
         """Return the owners that the selected exact matching finds for a row."""
+        context = self._with_retired_parents(context)
         found = []
         for pack_id in sorted(self.packs_in_scope(query, context)):
             try:
@@ -995,6 +1013,7 @@ class MultiPackRunner:
         Raises:
             TimeoutError: If a filter has to start after *deadline*.
         """
+        context = self._with_retired_parents(context)
         by_pack: dict[str, list[str]] = {}
         for pack_id, entity_id in found:
             by_pack.setdefault(pack_id, []).append(entity_id)
@@ -1014,6 +1033,7 @@ class MultiPackRunner:
         self, query: Query, context: ResolutionContext, packs: Iterable[str]
     ) -> frozenset[str]:
         """Return every ID of these packs that ``retain_in_scope`` keeps."""
+        context = self._with_retired_parents(context)
         found: frozenset[str] = frozenset()
         for pack_id in sorted(packs):
             try:
