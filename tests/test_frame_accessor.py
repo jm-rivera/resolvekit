@@ -6,6 +6,7 @@ import inspect
 import warnings
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
@@ -173,6 +174,40 @@ def test_loaded_data_comes_before_the_outputs_of_the_match() -> None:
                 "q", {"status": "status", "score": "score"}, resolver=resolver
             )
             assert (result["status"][0], result["score"][0]) == ("sold", 7)
+
+
+def test_a_misspelt_column_is_named_before_the_output() -> None:
+    missing = (KeyError, pl.exceptions.ColumnNotFoundError)
+    for library in (pd, pl):
+        frame = library.DataFrame({"country": ["France"], "iso3": ["FRA"]})
+        with pytest.raises(missing, match="Country"):
+            frame.resolvekit.add_columns("Country", "iso3")
+
+
+def test_two_columns_with_one_name_are_refused() -> None:
+    frame = pd.DataFrame([["France", "Kenya"]], columns=["place", "place"])
+    with pytest.raises(ValueError, match="place"):
+        frame.resolvekit.add_columns("place", "iso3")
+
+
+@pytest.mark.parametrize("column", [["country"], ["country", "value"], slice(0, 2)])
+def test_only_one_column_can_be_resolved(frame: Any, column: Any) -> None:
+    with pytest.raises(TypeError, match="column="):
+        frame.resolvekit.add_columns(column, "iso3")
+
+
+@pytest.mark.parametrize("library", [pd, pl])
+def test_an_array_of_names_is_not_one_column(library: Any) -> None:
+    frame = library.DataFrame({"country": ["France"], "value": [1]})
+    with pytest.raises(TypeError, match="column="):
+        frame.resolvekit.add_columns(np.array(["country", "value"]), "iso3")
+
+
+def test_the_methods_of_a_column_point_to_add_columns(frame: Any) -> None:
+    for name in ("resolve", "bulk"):
+        with pytest.raises(AttributeError, match="add_columns"):
+            getattr(frame.resolvekit, name)
+    assert not hasattr(frame.resolvekit, "missing")
 
 
 def test_a_given_resolver_is_used() -> None:

@@ -196,6 +196,15 @@ def test_different_runtime_warns_once_and_strict_refuses(tmp_path, part, name):
         Resolver.from_bundle(source, strict=True)
 
 
+@pytest.mark.parametrize("place", ["", "0"])
+def test_missing_and_unexpected_files_of_a_bundle_are_told_apart(tmp_path, place):
+    source, _ = _export(tmp_path)
+    removed = "0" if place == "" else "entities.sqlite"
+    (source / place / removed).rename(source / place / "extra")
+    with pytest.raises(BundleError, match=f"(?i)missing[^.]*: {removed}.*: extra"):
+        Resolver.from_bundle(source)
+
+
 def test_bundle_rejects_outside_file_even_with_updated_metadata_digest(tmp_path):
     source, _ = _export(tmp_path)
     metadata_path = source / "0" / "metadata.json"

@@ -23,6 +23,7 @@ from resolvekit.evals._inputs.resolution import (
     Case,
     Expectation,
     Resolved,
+    _CaseInput,
     validate_pack_id,
 )
 from resolvekit.evals._results.comparison import Comparison
@@ -46,7 +47,7 @@ def _fingerprint(resolver: Resolver) -> tuple[str | None, str | None]:
     except Exception as exc:
         return (
             None,
-            f"resolver fingerprint could not be verified ({type(exc).__name__})",
+            f"resolver fingerprint could not be verified ({type(exc).__name__}: {exc})",
         )
     if not isinstance(value, str) or not value:
         return None, "resolver fingerprint is unavailable"
@@ -66,19 +67,20 @@ class Dataset:
     def __init__(
         self,
         *,
-        cases: Iterable[EvaluationCase],
+        # mypy infers the base class for a list that holds several kinds of case.
+        cases: Iterable[EvaluationCase | _CaseInput],
         pack_id: str | None = None,
         evaluators: Iterable[Evaluator] = (),
     ) -> None:
         if pack_id is not None:
             validate_pack_id(pack_id)
-        labelled = tuple(cases)
-        if any(
-            not isinstance(case, (Case, ParseCase, SuggestCase)) for case in labelled
-        ):
-            raise TypeError(
-                "dataset cases must be Case, ParseCase or SuggestCase instances"
-            )
+        labelled: list[EvaluationCase] = []
+        for case in cases:
+            if not isinstance(case, (Case, ParseCase, SuggestCase)):
+                raise TypeError(
+                    "dataset cases must be Case, ParseCase or SuggestCase instances"
+                )
+            labelled.append(case)
         checks = tuple(evaluators)
         if any(not isinstance(check, Evaluator) for check in checks):
             raise TypeError("custom evaluators must be Evaluator instances")
@@ -107,7 +109,7 @@ class Dataset:
             ),
             tuple((check.name, check.version) for check in checks),
         )
-        object.__setattr__(self, "cases", labelled)
+        object.__setattr__(self, "cases", tuple(labelled))
         object.__setattr__(self, "pack_id", pack_id)
         object.__setattr__(self, "contract", contract)
         object.__setattr__(self, "_expectations", expectations)

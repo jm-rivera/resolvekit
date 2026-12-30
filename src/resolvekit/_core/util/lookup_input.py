@@ -1,6 +1,7 @@
 """Convert public lookup values and numeric catalogue codes to consistent text."""
 
 import re
+from collections.abc import Collection
 from decimal import Decimal
 from numbers import Real
 from typing import SupportsInt, cast
@@ -66,11 +67,12 @@ def coerce_lookup_input(value: object) -> str | None:
     # numpy counts a duration as an integer.
     if is_number and type(value).__name__ != "timedelta64":
         return _numeric_to_str(value)
-    if isinstance(value, (list, tuple)) and value:
+    # A pandas or Polars Series and a NumPy array are collections too.
+    if isinstance(value, Collection) and not isinstance(value, (bytes, bytearray)):
         err = TypeError(
             f"expected one str or number, got a {type(value).__name__}; "
-            "rk.bulk([...]) takes many values, each one a str or a number"
+            "rk.bulk(...) takes a column or a list, each value a str or a number"
         )
-        setattr(err, "hint", "rk.bulk([...])")  # noqa: B010
+        setattr(err, "hint", "rk.bulk(...)")  # noqa: B010
         raise err
     raise TypeError(f"expected a str or a number; got {type(value).__name__!r}")

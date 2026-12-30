@@ -111,6 +111,12 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
                 resolve(to="fleet", context=context)
 
 
+def test_an_expression_without_an_output_points_to_bulk():
+    with pytest.raises(TypeError, match=r"bulk\(") as raised:
+        pl.col("country").resolvekit.resolve()
+    assert "<locals>" not in str(raised.value)
+
+
 def test_resolve_bad_to_raises_unknown_output():
     """resolve(to='iso33') must raise UnknownOutputError, not all-None."""
     import resolvekit.polars

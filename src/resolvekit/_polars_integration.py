@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import threading
 from contextlib import contextmanager
+from functools import wraps
 from typing import TYPE_CHECKING, Any
 
 from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 from resolvekit._core.config import UNSET
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from resolvekit._core.api.policies import (
         OnAmbiguous,
@@ -64,6 +65,22 @@ def _errors_for_polars() -> Iterator[None]:
         raise _rebuildable(error) from error
 
 
+def _require_output[**P, T](function: Callable[P, T]) -> Callable[P, T]:
+    """Raise ``TypeError`` with what to write when the output is left out."""
+
+    @wraps(function)
+    def checked(*args: P.args, **kwargs: P.kwargs) -> T:
+        if not args[1:] and "to" not in kwargs:  # Only self was given.
+            raise TypeError(
+                "an expression needs an output, as in "
+                'pl.col("country").resolvekit.resolve("iso3"); for the result of each '
+                'row, use rk.bulk(df["country"])'
+            )
+        return function(*args, **kwargs)
+
+    return checked
+
+
 def register() -> None:
     """Register the ``resolvekit`` Polars namespaces (idempotent)."""
     try:
@@ -90,6 +107,7 @@ def register() -> None:
             self._expr = expr
 
         @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
+        @_require_output
         def resolve(
             self,
             to: str | list[str],

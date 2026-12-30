@@ -157,7 +157,7 @@ class ReasonCode(StrEnum):
     OTHER_NUMBER = "other_number"
     # The best match was weaker than the caller's ``min_tier``.
     BELOW_MIN_TIER = "below_min_tier"
-    # A custom capability named an entity that no loaded domain holds.
+    # A custom capability named an entity that none of its domains holds.
     CAPABILITY_UNKNOWN_ENTITY = "capability_unknown_entity"
     # The match() of a capability said that the text names no entity.
     CAPABILITY_REJECTED = "capability_rejected"

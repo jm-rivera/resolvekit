@@ -1673,6 +1673,33 @@ class Resolver:
         """Return the key *pack_id* stores for the name *text*."""
         return self._normalize(text, pack_id).normalized
 
+    @overload
+    def related(
+        self,
+        entity_or_id: "str | EntityRecord",
+        *,
+        relation: str | None = None,
+        as_of: date | str | None = None,
+        to: None = None,
+    ) -> list[EntityRecord]: ...
+    @overload
+    def related(
+        self,
+        entity_or_id: "str | EntityRecord",
+        *,
+        relation: str | None = None,
+        as_of: date | str | None = None,
+        to: _TextTarget | _BundledCodeSystem,
+    ) -> list[str | None]: ...
+    @overload
+    def related(
+        self,
+        entity_or_id: "str | EntityRecord",
+        *,
+        relation: str | None = None,
+        as_of: date | str | None = None,
+        to: str,
+    ) -> list[_ScalarOutput]: ...
     def related(
         self,
         entity_or_id: "str | EntityRecord",
@@ -1680,7 +1707,7 @@ class Resolver:
         relation: str | None = None,
         as_of: date | str | None = None,
         to: str | None = None,
-    ) -> "list[EntityRecord] | list[_ScalarOutput]":
+    ) -> list[EntityRecord] | list[str | None] | list[_ScalarOutput]:
         """Return resolved related entities for *entity_or_id*, deduped, in edge order.
 
         Resolves the input deterministically (EntityRecord used directly; a
@@ -1759,6 +1786,39 @@ class Resolver:
             ),
         )
 
+    @overload
+    def within(
+        self,
+        container: "str | EntityRecord | Group",
+        *,
+        entity_type: str | list[str] | None = None,
+        recursive: bool = True,
+        max_depth: int | None = None,
+        as_of: date | str | None = None,
+        to: None = None,
+    ) -> list[EntityRecord]: ...
+    @overload
+    def within(
+        self,
+        container: "str | EntityRecord | Group",
+        *,
+        entity_type: str | list[str] | None = None,
+        recursive: bool = True,
+        max_depth: int | None = None,
+        as_of: date | str | None = None,
+        to: _TextTarget | _BundledCodeSystem,
+    ) -> list[str | None]: ...
+    @overload
+    def within(
+        self,
+        container: "str | EntityRecord | Group",
+        *,
+        entity_type: str | list[str] | None = None,
+        recursive: bool = True,
+        max_depth: int | None = None,
+        as_of: date | str | None = None,
+        to: str,
+    ) -> list[_ScalarOutput]: ...
     def within(
         self,
         container: "str | EntityRecord | Group",
@@ -1768,7 +1828,7 @@ class Resolver:
         max_depth: int | None = None,
         as_of: date | str | None = None,
         to: str | None = None,
-    ) -> "list[EntityRecord] | list[_ScalarOutput]":
+    ) -> list[EntityRecord] | list[str | None] | list[_ScalarOutput]:
         """Return entities geographically contained in *container*, recursively.
 
         Reverse-walks ``contained_in`` edges from the resolved container with a

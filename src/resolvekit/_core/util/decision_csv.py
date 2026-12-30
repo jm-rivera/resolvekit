@@ -5,9 +5,14 @@ from __future__ import annotations
 import csv
 import shutil
 import tempfile
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
+
+# A spreadsheet saves with semicolons where the comma is the decimal mark, and a copied
+# table has tabs.
+SEPARATORS = (",", ";", "\t")
 
 
 class CsvTable(NamedTuple):
@@ -22,25 +27,55 @@ class CsvTable(NamedTuple):
     numbers: Sequence[int] = ()
 
 
-def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTable:
+@contextmanager
+def refuse_other_encodings(path: Path) -> Iterator[None]:
+    """Raise ``ValueError`` with the name of the file if it is not UTF-8."""
+    try:
+        yield
+    except UnicodeDecodeError as error:
+        message = f"{path.name}: the file is not UTF-8. Save it again as UTF-8"
+        if path.suffix.lower() == ".csv":
+            message += "; in Excel, choose the file type 'CSV UTF-8 (Comma delimited)'"
+        raise ValueError(message) from error
+
+
+def read_csv_table(
+    path: Path,
+    *,
+    kind: str,
+    required: Collection[str],
+    spell: Callable[[list[str]], list[str]],
+) -> CsvTable:
     """Read a UTF-8 file, with or without a byte order mark.
 
-    A spreadsheet saves with semicolons where the comma is the decimal mark, so
-    either may separate the columns. Cells missing at the end of a row are empty.
+    Commas, semicolons or tabs may separate the columns. Cells missing at the end of
+    a row are empty.
 
     Args:
         path: File to read.
         kind: What the file holds, for the error, such as ``"review"``.
         required: Columns that the file must have.
+        spell: Returns the header with the names of the format as the format writes
+            them.
 
     Raises:
-        ValueError: A required column is missing, two columns have one name, or a
-            row has more cells than the header.
+        ValueError: The file is not UTF-8, a required column is missing, two columns
+            have one name, or a row has more cells than the header.
     """
-    for delimiter in (",", ";"):
+    with refuse_other_encodings(path):
+        return _read(path, kind, required, spell)
+
+
+def _read(
+    path: Path,
+    kind: str,
+    required: Collection[str],
+    spell: Callable[[list[str]], list[str]],
+) -> CsvTable:
+    for delimiter in SEPARATORS:
         with path.open(newline="", encoding="utf-8-sig") as fh:
             reader = csv.reader(fh, delimiter=delimiter)
-            columns = next(reader, [])
+            columns = spell(next(reader, []))
             if set(required) <= set(columns):
                 # An empty line has no cells.
                 found = {n: cells for n, cells in enumerate(reader, start=2) if cells}
@@ -66,7 +101,7 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
         if len(cells) > width:
             raise ValueError(
                 f"{kind} CSV row {number} has too many cells. "
-                "Quote a cell that holds a comma"
+                "Quote a cell that holds a separator"
             )
         rows.append(dict.fromkeys(columns, "") | row)
     return CsvTable(columns, rows, delimiter, tuple(found))

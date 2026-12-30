@@ -145,7 +145,7 @@ class MemberSnapshot(_Snapshot):
         if not self.iso3 and not self.entity and not (self.code and self.label):
             raise ValueError("a member without iso3 or entity needs code and label")
         if self.valid_from and self.valid_until and self.valid_from >= self.valid_until:
-            raise ValueError("a period ends after it starts")
+            raise ValueError("in a period, until must be later than from")
         if self.scheduled and not self.valid_until:
             raise ValueError("a scheduled end needs until")
         return self

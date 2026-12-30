@@ -66,7 +66,7 @@ from resolvekit._core.model.capability_answers import Answer, Rejection, RowAnsw
 from resolvekit._core.model.result import Cause
 from resolvekit._core.util.normalization import NormalizationError
 from resolvekit.capabilities import Candidate, Fail, Match, Question, Reject
-from resolvekit.capabilities._declarations import Raised
+from resolvekit.capabilities._declarations import Raised, signature_fault
 
 if TYPE_CHECKING:
     from resolvekit._core.api.query.codes import CodeLookup
@@ -80,6 +80,11 @@ logger = logging.getLogger(__name__)
 _CAPABILITY_REASONS = (
     (ReasonCode.CAPABILITY_MATCH,),
     (ReasonCode.CAPABILITY_SUGGESTION,),
+)
+
+# The decisions that an answer without a known entity leads to.
+_NAMES_UNKNOWN = frozenset(
+    {ReasonCode.CAPABILITY_UNKNOWN_ENTITY, ReasonCode.CAPABILITY_CONFLICT}
 )
 
 _UNSEARCHED = ResolutionResult(
@@ -115,8 +120,8 @@ class BoundMethod:
     Attributes:
         declared: The capability in the selection, whose attributes apply.
         kind: Which method it is.
-        ask: Returns a reply for each question, in order. It raises when the call
-            as a whole failed or its answer has the wrong form.
+        ask: Returns a reply for each question, in order. It raises when the
+            author's code failed as a whole.
         is_closed: Tells whether the resolver that asks has been closed.
     """
 
@@ -144,30 +149,30 @@ def read_replies(
 ) -> list[Reply]:
     """Call the ``_bulk`` form of a method, and check what it returns.
 
-    An invalid answer fails its own question. The log says why, without the texts.
+    An invalid answer fails its own question, and a method that takes or returns the
+    wrong thing fails them all. The log says why, without the texts.
 
     Raises:
-        TypeError: If the method does not return a dictionary.
-        ValueError: If a key of the dictionary is not one of *questions*.
         ResolverClosedError: If the resolver was closed while the method read its
             catalogue.
     """
-    answered = method(questions)
-    if not isinstance(answered, Mapping):
-        raise TypeError(
-            f"{kind}_bulk() must return a dictionary from questions to answers, "
-            f"got {type(answered).__name__}"
-        )
-    if strangers := answered.keys() - set(questions):
-        raise ValueError(
-            f"{len(strangers)} keys of the reply of {kind}_bulk() are not questions"
-        )
-    replies = [
-        _checked_scores(q, answered.get(q))
-        if kind == "rerank"
-        else _checked(kind, answered.get(q))
-        for q in questions
-    ]
+    replies: list[Reply]
+    try:
+        answered = method(questions)
+    except TypeError:
+        if (fault := signature_fault(f"{kind}_bulk", method)) is None:
+            raise
+        replies = [_Invalid(fault)] * len(questions)
+    else:
+        if fault := _mapping_fault(kind, answered, questions):
+            replies = [_Invalid(fault)] * len(questions)
+        else:
+            replies = [
+                _checked_scores(q, answered.get(q))
+                if kind == "rerank"
+                else _checked(kind, answered.get(q))
+                for q in questions
+            ]
     if raised := [reply for reply in replies if isinstance(reply, Raised)]:
         for reply in raised:
             if isinstance(reply.error, ResolverClosedError) and is_closed():
@@ -188,6 +193,23 @@ def read_replies(
 
 class _Invalid(Fail):
     """An answer that the author did not mean as a failure."""
+
+
+def _mapping_fault(
+    kind: MethodName, answered: object, questions: Sequence[Question]
+) -> str | None:
+    """Say why the reply of a ``_bulk`` method cannot be read, or return None."""
+    if not isinstance(answered, Mapping):
+        return (
+            f"{kind}_bulk() must return a dictionary from questions to answers, "
+            f"got {type(answered).__name__}"
+        )
+    if strangers := answered.keys() - set(questions):
+        return (
+            f"{len(strangers)} keys of the reply of {kind}_bulk() are not questions; "
+            "use the questions that it received"
+        )
+    return None
 
 
 def _checked(kind: MethodName, answer: object) -> Answered:  # noqa: PLR0911 - one return for each kind of answer
@@ -1024,6 +1046,7 @@ class CapabilityStep:
         hits: list[CapabilityHit] = []
         unknown = False
         excluded: list[tuple[Answer, list[tuple[str, str]]]] = []
+        outside: list[str] = []
         for answer in answers.answers:
             # An overriding rejection leaves nothing to say about its domains.
             overruled = frozenset() if answer.overrides else answers.overruled
@@ -1067,6 +1090,9 @@ class CapabilityStep:
                     excluded.append((answer, known))
                 elif not anywhere(overruled):
                     unknown = True
+                    others = self._runner.available_packs - answer.domains
+                    if others and (elsewhere := anywhere(others)):
+                        outside.append(_domain_rule(answer, elsewhere))
         if answers.overriding and hits:
             built = PipelineResult(result=_UNSEARCHED.model_copy())
         else:
@@ -1108,6 +1134,9 @@ class CapabilityStep:
                 dict.fromkeys((*result._applied_rules, *rules))
             )
             settled.result = result
+        elif outside and not _NAMES_UNKNOWN.isdisjoint(result.reasons):
+            settled.result = result.model_copy()
+            settled.result._applied_rules = tuple(dict.fromkeys(outside))
         if trace_enabled(trace):
             trace.emit(_trace_event(answers, settled.result))
         return settled
@@ -1186,6 +1215,18 @@ class CapabilityStep:
         return self._runner.find_name(
             query, context, packs, break_tie=prefer, deadline=deadline
         )
+
+
+def _domain_rule(answer: Answer, found: list[tuple[str, str]]) -> str:
+    """Say that a capability named an entity outside the domains of its answers."""
+    allowed, held = (
+        " and ".join(map(repr, sorted(domains)))
+        for domains in (answer.domains, {pack_id for pack_id, _ in found})
+    )
+    return (
+        f'The answer of "{answer.capability}" is an entity of the domain {held}. '
+        f"ForDomain limits its answers to {allowed}."
+    )
 
 
 def _accepts_suggestions(policy: MatchPolicy | None) -> bool:

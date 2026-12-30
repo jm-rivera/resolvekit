@@ -171,13 +171,24 @@ class FrameAccessor:
             A frame of the same library.
 
         Raises:
-            ValueError: If the frame has a column with the name of the output, or
-                the mapping is empty.
-            TypeError: If *to* is a list.
+            ValueError: If the frame has a column with the name of the output, several
+                columns have the name *column*, or the mapping is empty.
+            TypeError: If *column* is not the name of one column, or *to* is a list.
         """
         from resolvekit._convenience import _get_default
         from resolvekit._core.api.bulk import SeveralOutputs
 
+        source = self._frame[column]
+        if len(source.shape) > 1:
+            # A list, an array or a mask also selects several columns or rows.
+            is_name = isinstance(column, str | int | tuple)
+            count = list(self._frame.columns).count(column) if is_name else 0
+            if count > 1:
+                raise ValueError(
+                    f"{count} columns have the name {column!r}; give the one to resolve "
+                    "a name of its own"
+                )
+            raise TypeError(f"column= must be the name of one column, got {column!r}")
         if isinstance(to, str):
             if to in self._frame.columns:
                 raise ValueError(
@@ -195,7 +206,7 @@ class FrameAccessor:
         if not to:
             raise ValueError("to= names no column")
         values = (_get_default() if resolver is None else resolver).bulk(
-            self._frame[column],
+            source,
             to=SeveralOutputs(tuple(to.values())),
             domain=domain,
             context=context,
@@ -210,3 +221,14 @@ class FrameAccessor:
             timeout=timeout,
         )
         return self._with_columns(dict(zip(to, values, strict=True)))
+
+    if not TYPE_CHECKING:
+        # Hidden from type checkers, which would accept every name because of it.
+        def __getattr__(self, name: str) -> object:
+            if name in ("resolve", "bulk"):
+                raise AttributeError(
+                    f"a DataFrame has no .resolvekit.{name}(); use "
+                    'df.resolvekit.add_columns("country", "iso3"), or '
+                    'df["country"].resolvekit.resolve("iso3") for one column'
+                )
+            return object.__getattribute__(self, name)

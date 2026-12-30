@@ -10,7 +10,7 @@ import shutil
 import stat
 import tempfile
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
@@ -175,6 +175,21 @@ def _directory(path: Path) -> None:
         raise BundleError(f"Expected a bundle directory: {path.name}")
 
 
+def _check_names(directory: Path, expected: Collection[str], place: str) -> None:
+    """Refuse a directory that lacks an expected file or holds another one."""
+    found = {path.name for path in directory.iterdir()}
+    problems = [
+        f"{problem} in {place}: {', '.join(sorted(names))}"
+        for problem, names in (
+            ("Missing files", set(expected) - found),
+            ("Unexpected files", found - set(expected)),
+        )
+        if names
+    ]
+    if problems:
+        raise BundleError(". ".join(problems))
+
+
 def _digest(path: Path) -> str:
     _regular_file(path)
     with path.open("rb") as stream:
@@ -186,8 +201,7 @@ def _copy_pack(
 ) -> DataPackMetadata:
     _directory(source)
     files = entry.files
-    if {file.name for file in source.iterdir()} != files.keys():
-        raise BundleError(f"Unexpected files in bundle module {source.name}")
+    _check_names(source, files, f"bundle module {source.name}")
     destination.mkdir()
     for filename, digest in files.items():
         _regular_file(source / filename)
@@ -340,8 +354,7 @@ def open_bundle(
         manifest = _read_manifest(root / _MANIFEST)
         options = manifest.options.open_options(by_name)
         module_names = [str(index) for index in range(len(manifest.packs))]
-        if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
-            raise BundleError("Unexpected files in bundle directory")
+        _check_names(root, [_MANIFEST, *module_names], "bundle directory")
         with ExitStack() as cleanup:
             private = SharedDirectory(
                 Path(tempfile.mkdtemp(prefix="resolvekit-bundle-"))

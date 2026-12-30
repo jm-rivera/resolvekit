@@ -896,7 +896,7 @@ Match Tier: exact_name
 ...
 ```
 
-When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates, also for a lookup with `from_system=`. If a filter removed the answer of a capability, it names the filter and the capability. The filter `domain` stands for the argument `domain=`. The list is empty when no rule or filter applied.
+When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates, also for a lookup with `from_system=`. If a filter removed the answer of a capability, it names the filter and the capability. The filter `domain` stands for the argument `domain=`. If a capability in `ForDomain` names an entity of another domain, it names both domains. The list is empty when no rule or filter applied.
 
 ```python
 >>> r = rk.resolve("Frnace", min_tier="exact")
@@ -1369,7 +1369,7 @@ These codes appear in `ResolutionResult.reasons`:
 | `capability_match` | `resolved` | `match()` named the entity. |
 | `capability_suggestion` | `resolved` | `search()` accepted the entity, or `rerank()` chose it. |
 | `capability_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
-| `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
+| `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data, or not in the domain of its `ForDomain`. |
 | `capability_rejected` | `no_match` | `match()` or `rerank()` returned `Reject`, or `rerank()` took out the answer or every candidate. |
 | `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid. |
 

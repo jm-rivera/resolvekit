@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 from datetime import date
@@ -17,11 +18,46 @@ DATE = f"{CONTEXT}as_of"
 _SEPARATOR = "|"
 _LISTS = ("entity_types", "parent_ids")
 _MAPPINGS = ("attributes", "hints")
+CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score|conf)")
+# The columns with a fixed name. A crosswalk of 0.1 has the entity ID.
+_ANSWER_COLUMN = re.compile(f"value|chosen|note|entity_id|{FROM_SYSTEM}")
+_RESULTS = frozenset({"status", "match_tier", "match_reason"})
 
 
 def is_question_column(name: str) -> bool:
     """Whether a column of a review file says what a call must have."""
     return name == FROM_SYSTEM or name.startswith(CONTEXT)
+
+
+def standard_columns(columns: list[str]) -> list[str]:
+    """Write the columns of a review file as ``to_review()`` does.
+
+    Capitals and outer spaces do not count. A column that a person added keeps its name,
+    such as "Status" beside "status", or in a file that ``to_review()`` did not write.
+    Two columns for one part of the context get one name, which the reader refuses.
+    """
+    generated = {name.strip().lower() for name in columns} >= _RESULTS
+    return [
+        meant
+        if (meant := _standard(name, generated=generated)) not in columns
+        or is_question_column(meant)
+        else name
+        for name in columns
+    ]
+
+
+def _standard(name: str, *, generated: bool) -> str:
+    text = name.strip()
+    lower = text.lower()
+    if _ANSWER_COLUMN.fullmatch(lower) or (
+        generated and (lower in _RESULTS or CANDIDATE_COLUMN.fullmatch(lower))
+    ):
+        return lower
+    if lower.startswith(CONTEXT):
+        # The name of an attribute or a hint is the user's own.
+        prefix, field, *own = text.split(".", 2)
+        return ".".join([prefix.lower(), field.lower(), *own])
+    return name
 
 
 def question_cells(

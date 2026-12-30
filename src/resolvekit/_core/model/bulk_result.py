@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import weakref
 from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterator, Mapping, Sequence
@@ -27,10 +26,12 @@ from resolvekit._core.model.result import (
     ResolutionStatus,
 )
 from resolvekit._core.model.review_cells import (
+    CANDIDATE_COLUMN,
     DATE,
     is_question_column,
     question_cells,
     read_cells,
+    standard_columns,
 )
 from resolvekit._core.model.row_outcome import is_corrected, matched_tier, was_asked
 from resolvekit._core.util.decision_csv import (
@@ -61,14 +62,17 @@ _UNNESTED = {
     "is_spelling_correction": bool,
 }
 
-_CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score|conf)")
-
 
 def _read_review(path: Path) -> CsvTable:
     """Return the review file at *path*, or an empty table if there is none."""
     if not path.exists() or path.stat().st_size == 0:
         return CsvTable([], [], ",")
-    return read_csv_table(path, kind="review", required=("value", "chosen"))
+    return read_csv_table(
+        path,
+        kind="review",
+        required=("value", "chosen"),
+        spell=standard_columns,
+    )
 
 
 def _key(row: Mapping[str, str]) -> Hashable:
@@ -94,7 +98,7 @@ def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
         name
         for name in earlier.columns
         if name not in ("value", *asked, *written)
-        and not _CANDIDATE_COLUMN.fullmatch(name)
+        and not CANDIDATE_COLUMN.fullmatch(name)
     ]
     fresh = {_key(row): row for row in new.rows}
     kept: list[dict[str, str]] = []

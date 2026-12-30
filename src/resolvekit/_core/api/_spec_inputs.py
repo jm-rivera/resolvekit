@@ -131,7 +131,7 @@ def _freeze_records(
         _check_columns(binding, set(columns), required)
 
     try:
-        rows = read_records(data, strict_columns=True)
+        rows = read_records(data, columns=required, strict_columns=True)
     except RecordsError as exc:
         raise RecordsError(exc.problems, table=binding) from None
     except (OSError, TypeError, ValueError) as exc:
