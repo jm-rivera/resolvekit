@@ -1,11 +1,8 @@
-"""Polars Expr namespace registration — opt-in via ``import resolvekit.polars``.
+"""The ``resolvekit`` namespace of Polars expressions.
 
-Call :func:`register` once (idempotent) to attach the ``resolvekit``
-expression namespace to Polars.
+``import resolvekit.polars`` registers it::
 
-Call site::
-
-    import resolvekit.polars                           # registers the namespace
+    import resolvekit.polars
     df.with_columns(
         pl.col("country").resolvekit.resolve(to="iso3")
     )
@@ -122,7 +119,7 @@ def register() -> None:
         ) -> pl.Expr:
             """Resolve column values and pivot to a code or attribute.
 
-            Evaluates the expression via ``map_batches`` (batched, not per-element)
+            Evaluates the expression in batches with ``map_batches``
             and returns an expression of the same shape.  For large batches, prefer
             ``rk.bulk(values=series, to=to)`` directly. The arguments are those of
             :meth:`Resolver.bulk`. Each batch issues its own warning, at the line that

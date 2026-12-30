@@ -1,12 +1,9 @@
-"""Pandas Series accessor registration — opt-in via ``import resolvekit.pandas``.
+"""The ``resolvekit`` accessor of ``pd.Series``.
 
-Importing ``resolvekit.pandas`` registers the ``resolvekit``
-accessor on ``pd.Series``.
+``import resolvekit.pandas`` registers it::
 
-Call site::
-
-    import resolvekit.pandas          # registers the accessor
-    s.resolvekit.resolve(to="iso3")   # → pd.Series[str]
+    import resolvekit.pandas
+    s.resolvekit.resolve(to="iso3")   # a pd.Series of strings
 """
 
 from __future__ import annotations

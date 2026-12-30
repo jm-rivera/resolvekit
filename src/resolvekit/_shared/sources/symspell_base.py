@@ -57,10 +57,10 @@ SYMSPELL_BASE_SCORE = 0.9
 SYMSPELL_DISTANCE_PENALTY = 0.15
 SYMSPELL_MIN_SCORE = 0.5
 
-# Queries this short get a tighter edit-distance bound: two edits in a ≤6-char
-# string rewrite a third of it, which surfaces unrelated short names as
-# candidates ("paris" → "moris"/Mauritius at distance 2) rather than fixing
-# typos. Longer queries keep the source's configured max distance.
+# Queries of at most this many characters get a tighter edit-distance bound. Two
+# edits rewrite a third of such a string and bring in unrelated short names:
+# "paris" is two edits from "moris" (Mauritius). Longer queries keep the source's
+# maximum distance.
 SYMSPELL_SHORT_QUERY_MAX_LENGTH = 6
 SYMSPELL_SHORT_QUERY_MAX_DISTANCE = 1
 
@@ -77,7 +77,7 @@ _FIRST_UNCHECKED_CHAR = "\u0530"
 SYMSPELL_TYPED_SUGGESTION_MULTIPLE = 4
 
 # Temp cache files older than this are presumed leaked by a crashed writer and
-# safe to reap; live builds finish in seconds.
+# safe to reap. Live builds finish in seconds.
 _STALE_TMP_AGE_SECONDS = 3600.0
 
 # How long a background build works before it pauses, and how long each pause
@@ -197,22 +197,6 @@ class SymSpellSource(CandidateSource):
     Most resolutions terminate at exact-code/exact-name/FTS tiers and never
     trigger the build at all.
 
-    Configurable parameters:
-    - name: Source name for tracing
-    - domain: Domain pack ID this source supports
-    - dictionary_path: Path to SymSpell dictionary file
-    - max_edit_distance: Maximum edit distance for corrections (default: 2)
-    - prefix_length: Prefix length for SymSpell index (default: 7)
-    - min_query_length: Minimum query length to process (default: 3)
-    - matched_field: Field name for evidence (default: "symspell")
-    - name_kinds: Set of name kinds to search (default: None = all)
-    - use_compiled_cache: Cache the built index as an authenticated local file
-      under the resolvekit cache dir; intended for large dictionaries where the
-      text build is expensive.  Keyed on symspellpy version, build params, and
-      source-file fingerprints so stale entries are evicted automatically.
-    - filter_entity_types: Return only entities of the types in the context
-      (default: False)
-
     Subclasses can override:
     - _generate_fallback: Called when SymSpell is unavailable
     """
@@ -245,7 +229,8 @@ class SymSpellSource(CandidateSource):
             prefix_length: Prefix length for SymSpell index
             min_query_length: Minimum query length to process
             matched_field: Field name for evidence
-            name_kinds: Set of name kinds to search when looking up corrected terms
+            name_kinds: Set of name kinds to search when looking up corrected terms.
+                ``None`` searches all.
             use_compiled_cache: Cache the built index as an authenticated
                 local file under the resolvekit cache dir.  Intended for large
                 dictionaries where the text build is expensive.
@@ -301,10 +286,6 @@ class SymSpellSource(CandidateSource):
         if not self._built:
             self._build_attempted = False
             self._sym_spell = None
-
-    # ------------------------------------------------------------------
-    # Lazy build
-    # ------------------------------------------------------------------
 
     def warm(self) -> None:
         """Build the SymSpell index now instead of on first query.
@@ -367,13 +348,12 @@ class SymSpellSource(CandidateSource):
             if self._built:
                 return
             if self._build_attempted:
-                # A previous attempt failed; degrade without retrying.
+                # A previous attempt failed. Do not retry.
                 failed = self if provider is None else provider
                 record_retrieval_failure(error=failed._build_error.error)
                 return
             self._build_attempted = True
             if provider is not None:
-                # Delegate to the provider; share its live instance.
                 provider._ensure_built()
                 self._sym_spell = provider._sym_spell
                 # A shared provider can still be in the failed-build state.
@@ -392,7 +372,6 @@ class SymSpellSource(CandidateSource):
                         file.mark_unverifiable()
                     record_retrieval_failure(error=error)
                     return
-                # Mark built only after _do_build() returns without raising.
                 self._built = True
 
     def _do_build(self) -> None:
@@ -588,8 +567,8 @@ class SymSpellSource(CandidateSource):
         writers and readers never see a partial write.
 
         All save errors are caught and logged at DEBUG; a read-only or full
-        cache dir must never break resolution — and never discard the
-        successfully built in-memory index by propagating out of _do_build().
+        cache dir must never break resolution, or discard the built
+        in-memory index by raising out of _do_build().
         """
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -616,12 +595,10 @@ class SymSpellSource(CandidateSource):
         - Space-separated: term frequency (last token is numeric)
         - Single column: term (uses frequency=1)
         """
-        # Read only first line to detect format (streaming, memory-safe)
         with open(path, encoding="utf-8") as f:
             first_line = f.readline()
 
         if "\t" in first_line:
-            # Tab-separated: term<TAB>frequency
             with open(path, encoding="utf-8") as f:
                 for number, line in enumerate(self._paced(f), 1):
                     fields = line.rstrip().split("\t")
@@ -642,11 +619,9 @@ class SymSpellSource(CandidateSource):
                         continue
                     _add_entry(words, fields[0], count)
         elif self._is_space_delimited_with_count(first_line):
-            # Space-separated: term count (last token is numeric)
-            # Must use rsplit to handle multi-word terms like "world bank 123"
+            # Terms can hold spaces, as in "world bank 123".
             self._load_space_delimited_dictionary(path, words)
         else:
-            # Single column dictionary - create entries with default frequency
             with open(path, encoding="utf-8") as f:
                 for line in self._paced(f):
                     term = line.strip()
@@ -711,10 +686,9 @@ class SymSpellSource(CandidateSource):
             dict_path: Path to symspell dictionary file
         """
         if self._built and self._sym_spell is not None:
-            # Already built — load immediately into the live instance.
             self._load_into_live_index(dict_path)
         else:
-            # Not yet built — replace the primary path; extra paths stay.
+            # Replace the primary path. Extra paths stay.
             self._dict_path = dict_path
             self._observe_dictionary(dict_path)
             # Reset so the next _ensure_built() triggers a fresh build.
@@ -735,10 +709,8 @@ class SymSpellSource(CandidateSource):
             dict_path: Path to an additional symspell dictionary file
         """
         if self._built and self._sym_spell is not None:
-            # Already built — load immediately.
             self._load_into_live_index(dict_path)
         else:
-            # Queue for lazy build.
             self._extra_dict_paths.append(dict_path)
             self._observe_dictionary(dict_path)
 
@@ -775,10 +747,8 @@ class SymSpellSource(CandidateSource):
         if deadline is not None and time.monotonic() >= deadline:
             return []
 
-        # Trigger the lazy build on first query that reaches this source.
         self._ensure_built()
 
-        # Use SymSpell if available, otherwise try fallback
         if self._sym_spell is not None:
             evidence = self._generate_with_symspell(
                 text_norm,
@@ -855,7 +825,7 @@ class SymSpellSource(CandidateSource):
         text_norm: str,
         rank: int,
     ) -> list[CandidateEvidence]:
-        """Build evidence record(s) for one (corrected term → entity_id) pair.
+        """Build evidence record(s) for one (corrected term, entity_id) pair.
 
         The record carries the number of letters changed, which marks it as a
         correction. Subclasses override to change the tier or add records.
@@ -893,9 +863,8 @@ class SymSpellSource(CandidateSource):
     ) -> tuple[list[CandidateEvidence], int]:
         """Convert SymSpell suggestions into candidate evidence.
 
-        Deadline checks are cooperative — they occur between iterations, not
-        within a single SymSpell lookup call. A blocking C-level lookup cannot
-        be preempted mid-call.
+        Deadline checks are cooperative. They run between iterations, and a
+        blocking C-level lookup cannot be preempted.
 
         Returns:
             Tuple of (evidence list, final rank counter).

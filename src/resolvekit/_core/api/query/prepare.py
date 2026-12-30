@@ -1,8 +1,4 @@
-"""Query normalization and validation (``QueryPreparer``).
-
-Owns normalize, prepare-query, and invalid-query-result logic.
-It depends only on the values passed to its constructor.
-"""
+"""Query normalization and validation (``QueryPreparer``)."""
 
 from __future__ import annotations
 

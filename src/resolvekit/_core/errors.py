@@ -1,4 +1,4 @@
-"""Error types for ResolveKit module loading, linking, and composition."""
+"""Error types and warnings, and the helpers that build their messages."""
 
 from __future__ import annotations
 
@@ -28,11 +28,7 @@ __all__ = [
 
 
 class DataPackError(ResolverError):
-    """Base exception for all datapack-related errors.
-
-    All datapack modularity errors inherit from this class,
-    allowing callers to catch all datapack errors with a single handler.
-    """
+    """Base class of all datapack errors."""
 
     code = "datapack_error"
 
@@ -695,8 +691,7 @@ class GroupTermsWarning(ResolvekitWarning):
 
 
 class EntityNotFoundError(ResolutionError):
-    """Raised when an entity_or_id string in related()/unresolved_relations()
-    resolves to no entity."""
+    """No entity matches a reference, such as the ``entity_or_id`` of ``related()``."""
 
     code = "entity_not_found"
 

@@ -1,24 +1,4 @@
-"""Compiled OutputSpec value object and apply-time runtime.
-
-``OutputSpec`` is the frozen, validated representation of an output chain plus
-its miss policy.
-
-Public symbols
---------------
-UNSET               — sentinel distinguishing "omitted" from explicit None
-OutputTarget        — one link in an output chain (re-exported from name_grammar)
-OutputSpec          — compiled chain + on_no_value policy
-parse_name_grammar  — parse a ``name[:<lang|kind>][:<script>]`` token (re-exported)
-compile_target      — decide what one output name reads, or reject it
-compile_output_spec — validate and compile a raw output spec
-read_chain          — walk a chain
-read_target         — read a single ``to=`` output
-apply_output        — walk a chain for one lookup and apply its policy
-apply_target        — read a single ``to=`` output for one lookup
-missing_output      — the error for an entity without the output
-resolved_entity     — the entity of a single lookup, or the lookup's error
-apply_name          — resolve a name-kind target against entity.names (re-exported)
-"""
+"""Compile ``to=`` outputs and read them from entities."""
 
 from __future__ import annotations
 
@@ -28,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 from resolvekit._core.api.policies import ViewOnNoValue, check_policy
 from resolvekit._core.config import (
-    UNSET,  # noqa: F401 — re-export; the api modules import UNSET from here
+    UNSET,  # noqa: F401 - re-export; the api modules import UNSET from here
 )
 from resolvekit._core.errors import (
     OutputMissingError,
@@ -42,7 +22,7 @@ from resolvekit._core.model.entity_attributes import (
     read_stored,
 )
 from resolvekit._core.model.name_grammar import (
-    KNOWN_KINDS,  # noqa: F401 — re-export; tests import KNOWN_KINDS from here
+    KNOWN_KINDS,  # noqa: F401 - re-export; tests import KNOWN_KINDS from here
     OutputTarget,
     apply_name,
     parse_name_grammar,
@@ -52,10 +32,6 @@ from resolvekit._core.model.result import ResolutionStatus
 if TYPE_CHECKING:
     from resolvekit._core.model.entity import EntityRecord
     from resolvekit._core.model.result import ResolutionResult
-
-# ---------------------------------------------------------------------------
-# OutputSpec dataclass
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,11 +46,6 @@ class OutputSpec:
 
     chain: tuple[OutputTarget, ...]
     on_no_value: ViewOnNoValue
-
-
-# ---------------------------------------------------------------------------
-# compile_output_spec
-# ---------------------------------------------------------------------------
 
 
 def compile_target(
@@ -124,7 +95,7 @@ def compile_output_spec(
 ) -> OutputSpec:
     """Normalize, parse, classify, and validate a raw output spec.
 
-    ``output`` is normalised to a list (single string → one-element list), and
+    A single string becomes a one-element list, and
     :func:`compile_target` classifies each token.
 
     Args:
@@ -166,11 +137,6 @@ def compile_output_spec(
     return OutputSpec(
         chain=tuple(targets), on_no_value=cast(ViewOnNoValue, on_no_value)
     )
-
-
-# ---------------------------------------------------------------------------
-# Applying an output to an entity
-# ---------------------------------------------------------------------------
 
 
 def missing_output(

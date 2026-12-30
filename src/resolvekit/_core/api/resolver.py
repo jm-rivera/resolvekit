@@ -187,12 +187,7 @@ _WARMUP_DELAY_SECONDS = 0.05
 
 
 def _validate_min_score(value: object) -> None:
-    """Eagerly validate a ``min_score`` argument.
-
-    Mirrors the eager, named validation ``timeout=`` gets: a non-numeric or
-    out-of-range value raises at the call boundary instead of crashing deep in
-    the parse/link pipeline only when a span happens to resolve.
-    """
+    """Refuse a ``min_score`` that is not a number in [0.0, 1.0], before parsing."""
     if value is None:
         return
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -240,9 +235,7 @@ assert ResolutionContext.model_config.get("frozen", False), (
 )
 
 
-# ExplainedResolution is the canonical type from explain/result_types; re-exported
-# here so existing importers of resolvekit._core.api.resolver.ExplainedResolution
-# continue to work without change.
+# ExplainedResolution is re-exported for importers of this module.
 __all__ = ["ExplainedResolution", "Resolver"]
 
 
@@ -264,13 +257,14 @@ class Resolver:
     2. Module/datapack loading via from_modules() or from_datapacks()
 
     Key methods:
-        resolve / bulk / snap — name/code → EntityRecord or scalar code
-        entity — code or ID → EntityRecord
-        related — forward relation walk (``contained_in``, etc.)
-        within — reverse geographic containment walk (``contained_in``)
-        group / groups — country groups by publisher, and their members
-        parse / parse_bulk — extract entity mentions from free text
-        from_records / augment — bring-your-own-data
+        resolve, bulk: match names and codes to entities
+        snap: pick the closest of your own candidates
+        entity: look up an ``EntityRecord`` by name, code or ID
+        related: follow relations forward (``contained_in``, etc.)
+        within: entities contained in a place or group
+        group, groups: country groups by publisher, and their members
+        parse, parse_bulk: extract entity mentions from free text
+        from_records, augment: bring your own data
 
     Example (multi-pack):
         resolver = Resolver.from_modules(module_ids=["geo.countries", "org.institutions"])
@@ -329,9 +323,8 @@ class Resolver:
                 ``from_*``/``auto`` constructors at store-construction time;
                 when ``None`` they use ``SQLiteTuning()`` defaults
                 (pool_size=2, cache_size_mb=8, mmap_size_mb=128).
-                Pass-through here is for symmetry; the runtime path of
-                ``__init__`` does not consume it (the runner already holds
-                pre-built stores).
+                ``__init__`` opens no store with it, and keeps it for the
+                resolvers that :meth:`variant` and :meth:`augment` open.
             default_timeout: Default per-call timeout in seconds.  Per-call
                 ``timeout=`` overrides this value.  ``None`` means no limit.
                 Any other value must be positive and finite.
@@ -356,8 +349,7 @@ class Resolver:
                 the geo large-tier SymSpell index on remote-data installs,
                 which can take ~6 s).  Queries that arrive mid-build simply
                 block on the per-source build lock for the remainder of the
-                build.  Pass ``False`` to restore the previous fully-lazy
-                behaviour.
+                build.  With ``False``, each index is built on first use.
         """
         if isinstance(runner, PipelineRunner):
             raise TypeError(
@@ -413,7 +405,6 @@ class Resolver:
             }
         )
 
-        # Collaborators — constructed once, reused across all calls.
         self._query_preparer = QueryPreparer(
             runner=runner,
             normalizer=self._normalizer,
@@ -709,10 +700,6 @@ class Resolver:
     def info(self) -> "ResolverInfo":
         """Structured information about this resolver's configuration.
 
-        Returns a :class:`~resolvekit.types.ResolverInfo` typed
-        object with attribute access.  Use ``resolver.info.data_version``
-        instead of the old ``resolver.info()["data_version"]``.
-
         Returns:
             :class:`~resolvekit.types.ResolverInfo` instance.
         """
@@ -740,10 +727,9 @@ class Resolver:
     def available_entity_types(self) -> frozenset[str]:
         """Return the fine-grained entity types of the loaded records.
 
-        Returns dotted types such as ``"geo.country"`` — the same granularity
-        ``ResolutionContext(entity_types=...)`` accepts and that
-        :func:`resolvekit.modules` reports — so callers can feed the result
-        straight into a refinement query.
+        Returns dotted types such as ``"geo.country"``, which is what
+        ``ResolutionContext(entity_types=...)`` accepts and
+        :func:`resolvekit.modules` reports.
 
         The types are read from the loaded records. A resolver built from your own
         runner gives the prefixes that the runner declares.
@@ -891,10 +877,6 @@ class Resolver:
                 store.iter_names(with_name_meta=True),
             )
         )
-
-    # ------------------------------------------------------------------
-    # Groups, delegated to core.api.groups
-    # ------------------------------------------------------------------
 
     @cached_property
     def _context_checks(self) -> ContextChecks:
@@ -1421,7 +1403,7 @@ class Resolver:
             module_ids: Specific module IDs to load (e.g. ``["geo.countries"]``).
                 Authoritative: the load set is exactly these modules. Declared
                 ``module_dependencies`` are advisory cross-references and are
-                NOT auto-loaded — name every module you want (e.g.
+                NOT auto-loaded. Name every module you want (e.g.
                 ``["geo.cities", "geo.countries"]`` for city resolution backed
                 by country context). The load set therefore depends only on this
                 argument, never on which packs happen to be cached or shipped,
@@ -1531,11 +1513,8 @@ class Resolver:
             )
         return cls.from_modules(**options)
 
-    # -- Country-level geo module IDs for the lite preset --
-    # Deliberately excludes geo.admin1 and the deeper admin / cities tiers to
-    # keep cold-start time and resident memory small. Selection is authoritative,
-    # so the load set is exactly these IDs — naming a tier loads only that tier.
-    # To add admin-1 coverage, pass module_ids=["geo.countries", "geo.admin1"].
+    # The lite() preset. The admin and city modules are left out to keep start-up
+    # time and memory small.
     _LITE_GEO_MODULE_IDS: tuple[str, ...] = (
         "geo.countries",
         "geo.regions",
@@ -1559,7 +1538,7 @@ class Resolver:
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         warm: bool = True,
     ) -> "Resolver":
-        """Create a footprint-optimised resolver from a curated small module set.
+        """Create a resolver from a small module set, to save memory and start-up time.
 
         Loads only country-level geo modules by default
         (``geo.countries``, ``geo.regions``, ``geo.continents``,
@@ -1567,9 +1546,8 @@ class Resolver:
         dictionaries, reducing cold-start time and RSS compared with
         :meth:`auto`.
 
-        The SymSpell index for these modules is still built **lazily** on the
-        first fuzzy query — the common exact-name / code resolution path has
-        essentially zero extra cost.
+        The background warm-up builds the SymSpell index for these modules.
+        With ``warm=False``, the first fuzzy query builds it.
 
         Callers that need a custom module set can pass *module_ids* explicitly;
         passing ``None`` (the default) uses the built-in lite selection.
@@ -1646,8 +1624,8 @@ class Resolver:
         the same code. ``PreferTypes`` breaks no ties here.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
-        path (code-lookup and free-text alike) — there's no silent path that
-        masks ambiguity behind ``None``.
+        path, code lookup and free text alike. No path returns ``None`` for an
+        ambiguous match.
 
         Args:
             text_or_id: Entity text, ID or code (e.g. ``"United States"``,
@@ -1703,9 +1681,10 @@ class Resolver:
         """Return resolved related entities for *entity_or_id*, deduped, in edge order.
 
         Resolves the input deterministically (EntityRecord used directly; a
-        string is matched by exact entity ID then exact name/alias — never
-        fuzzy). Names ignore case and follow each pack's normalization. For each
-        relation edge (optionally filtered by *relation* and *as_of*), looks up
+        string is matched by exact entity ID then exact name or alias, without
+        fuzzy matching). Names ignore case and follow each pack's
+        normalization. For each relation edge (optionally filtered by
+        *relation* and *as_of*), looks up
         the target via exact entity-ID lookup; unresolvable targets are
         omitted. With *to* set, each resolved entity is pivoted via
         ``EntityRecord.to(to)`` and the method returns those code/attribute
@@ -1790,7 +1769,8 @@ class Resolver:
         """Return entities geographically contained in *container*, recursively.
 
         Reverse-walks ``contained_in`` edges from the resolved container with a
-        visited-set (the geographic graph is a DAG: Americas ⊃ South America).
+        visited-set (the geographic graph is a DAG, in which the Americas contain
+        South America).
         Results are deduped and sorted by ``entity_id`` (so minted regions sort in
         numeric ``m49/*`` order, NOT geographic order).
 
@@ -1855,7 +1835,7 @@ class Resolver:
                 Accepts a single string or a list of strings, each a full type. A
                 type that no loaded module has matches nothing, with a
                 ``ResolvekitWarning``.
-            recursive: Walk transitively (default). False ⇒ direct children only.
+            recursive: Walk transitively (default). False gives direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
             as_of: Half-open [valid_from, valid_until) filter. Defaults to
@@ -2040,8 +2020,8 @@ class Resolver:
 
         Args:
             text: The text or code to resolve.  ``str`` is used as-is.
-                ``int`` and ``float`` are coerced to string (``840`` →
-                ``"840"``; ``840.0`` → ``"840"``), matching the behaviour of
+                ``int`` and ``float`` are coerced to string (``840`` and
+                ``840.0`` both become ``"840"``), matching the behaviour of
                 :meth:`bulk` on numeric columns.  ``None`` is a text without
                 a match, so it gives a NO_MATCH result, or ``None`` with
                 ``to``.  ``bool`` and all other types raise ``TypeError``.
@@ -2057,7 +2037,7 @@ class Resolver:
                 A chain takes the same names as :meth:`to`.
                 IDE-known canonical values: ``"iso3"``, ``"iso2"``, ``"numeric"``,
                 ``"name"``, ``"flag"``, ``"continent"``, ``"aliases"``.
-            domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+            domain: Optional domain pack(s), ``"geo"`` or ``["geo", "org"]``.
                 Only these are searched.
             context: Optional resolution context (as_of date, entity_types, etc.).
             from_system: Match only this exact code system. When omitted,
@@ -2068,8 +2048,8 @@ class Resolver:
                 effect with ``to``.  Without it, ``iso2``, ``iso3``, ``name``
                 and ``flag`` of the result read the entity when used, and raise
                 ``ResolutionError`` once the resolver is closed.
-            timeout: Maximum seconds to wait.  Falls back to
-                ``Resolver._default_timeout`` when ``None``.
+            timeout: Maximum seconds to wait.  Falls back to the resolver's
+                ``default_timeout`` when ``None``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
                 and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
                 full-text matches. Fuzzy matches and spelling corrections never
@@ -2083,16 +2063,16 @@ class Resolver:
                 leaves ties unbroken.
 
         Returns:
-            - ``to=None`` → :class:`ResolutionResult`.
-            - ``to="iso3"`` (or another code system) → ``str | None``. For a
+            - ``to=None``: :class:`ResolutionResult`.
+            - ``to="iso3"`` (or another code system): ``str | None``. For a
               code system other than ``iso2``, ``iso3`` or ``numeric`` that an
               entity lacks, an attribute of the same name is returned instead.
               The static type assumes no attribute shares a bundled code-system
               name, which holds for the bundled data.
-            - ``to="aliases"`` → ``list[str] | None``. Other attributes use
+            - ``to="aliases"``: ``list[str] | None``. Other attributes use
               their stored value types.
-            - ``to=EntityRecord`` → :class:`EntityRecord` or ``None``.
-            - ``to=[...]`` → ``str | None``.
+            - ``to=EntityRecord``: :class:`EntityRecord` or ``None``.
+            - ``to=[...]``: ``str | None``.
 
             With ``to``, no match gives ``None``.
 
@@ -2164,23 +2144,24 @@ class Resolver:
 
         Args:
             text: Text to resolve.  ``str`` is used as-is.  ``int`` and
-                ``float`` are coerced to string (``840`` → ``"840"``;
-                ``840.0`` → ``"840"``), matching the behaviour of
+                ``float`` are coerced to string (``840`` and ``840.0``
+                both become ``"840"``), matching the behaviour of
                 :meth:`bulk` on numeric columns.  ``None`` returns ``None``
                 silently.  ``bool`` and all other types raise ``TypeError``.
             on_ambiguous: Behavior when multiple entities match.
-                - ``"raise"`` (default): preserves the existing contract;
-                  raises :class:`AmbiguousResolutionError` with candidates.
+                - ``"raise"`` (default): raises
+                  :class:`AmbiguousResolutionError` with candidates.
                 - ``"null"``: returns ``None`` on ambiguity.
-                - ``"best"``: returns the top ranked candidate's entity_id or
-                  raises on an explicit code collision.
+                - ``"best"``: returns the top ranked candidate's entity_id, or
+                  raises on an explicit code collision or incomplete
+                  exact-match evidence.
             from_system: Force-disambiguate input as a specific code system
                 (e.g. ``"iso2"``).  When set, skips name resolution and goes
                 directly to the code-lookup path.
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
-            timeout: Maximum seconds to wait.  Falls back to
-                ``Resolver._default_timeout``.
+            timeout: Maximum seconds to wait.  Falls back to the resolver's
+                ``default_timeout``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
                 and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
                 full-text matches. Fuzzy matches and spelling corrections never
@@ -2200,8 +2181,8 @@ class Resolver:
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, or any
                 other unsupported type.
             AmbiguousResolutionError: If ``on_ambiguous="raise"`` and the
-                resolution is ambiguous, or if ``"best"`` encounters an
-                explicit code collision.
+                resolution is ambiguous, or if ``"best"`` meets an explicit
+                code collision or incomplete exact-match evidence.
             ResolutionError: If the resolution pipeline errored.
             ResolutionTimeoutError: If the time ran out.
             ValueError: If ``on_ambiguous`` is not one of
@@ -2315,7 +2296,7 @@ class Resolver:
           end-exclusive, into ``display``; JS/browser callers must convert.
 
         Args:
-            prefix: Partial query string (e.g. ``"unit"`` → United States, …).
+            prefix: Partial query string (``"unit"`` suggests United States).
             top_k: Maximum suggestions to return; clamped to [1, 100].
                 Default 10.
             domain: Domain pack filter (e.g. ``"geo"``).  Same validation as
@@ -2327,11 +2308,11 @@ class Resolver:
                 (e.g. ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
                 ``canonical_name``.
             fuzzy: Fuzzy-matching policy.
-                ``"auto"`` (default) — fuzzy on up to 25,000 names.
+                ``"auto"`` (default): fuzzy on up to 25,000 names.
                 In the ``geo`` domain it leaves out cities and ``geo.admin2`` to
                 ``geo.admin5``.
-                ``"always"`` — force fuzzy regardless (caller accepts noise).
-                ``"never"`` — exact prefix / infix only.
+                ``"always"``: force fuzzy regardless (caller accepts noise).
+                ``"never"``: exact prefix and infix only.
             context: Hints for capabilities of your own, as ``{"hints": {...}}``.
                 It takes no filters.
             timeout: Per-call time budget in seconds.  Exceeding it returns
@@ -2452,7 +2433,7 @@ class Resolver:
         group are errors and follow ``on_error``.
 
         Args:
-            values: Input collection — ``pd.Series``, ``pl.Series``,
+            values: Input collection: ``pd.Series``, ``pl.Series``,
                 ``numpy.ndarray``, ``list``, ``tuple``, or ``dict``
                 (resolves the values and returns a same-keyed dict).
             to: Output of each row: a code system, an attribute, or
@@ -2771,7 +2752,7 @@ class Resolver:
         one fails, its mentions are dropped and one warning gives their number.
 
         Args:
-            values: Text column — ``list``, ``tuple``, ``pd.Series``,
+            values: Text column: ``list``, ``tuple``, ``pd.Series``,
                 ``pl.Series``, or ``numpy.ndarray``.  Each element is the
                 raw text for one row.
             domain: Pack(s) to detect over.  ``None`` routes to all available.
@@ -2923,10 +2904,6 @@ class Resolver:
                 context=context,
                 timeout=timeout,
             )
-
-    # ------------------------------------------------------------------
-    # Private helpers shared by the methods and OutputView.
-    # ------------------------------------------------------------------
 
     def _resolve_with_spec(
         self,
@@ -3106,10 +3083,6 @@ class Resolver:
         """Validate and prepare query for resolution."""
         return self._query_preparer.prepare_query(text, context, domains)
 
-    # ------------------------------------------------------------------
-    # BYOD verbs: from_records + augment
-    # ------------------------------------------------------------------
-
     @classmethod
     @refuse_arguments(
         **REMOVED_OPTIONS | {"domains": "a table has one domain; set it with domain="}
@@ -3137,17 +3110,13 @@ class Resolver:
         base to link against.  Pass ``attrs="rest"`` to keep all unlisted
         columns as entity attributes; the default drops them.
 
-        ``data`` is positional by convention — consistent with ``resolve(text,
-        *,…)`` / ``parse`` / ``bulk`` where the *subject* is positional and
-        *options* are keyword-only.
-
         Two rows cannot have the same ``id``. Put several aliases of one entity
         in one row, as a list. The build is sized for up to ~1e5 rows. Larger
         inputs are accepted but are slower.
 
         Args:
-            data: Records in any supported form — ``list[dict]``, ``dict``
-                (id→record), CSV/JSON/JSONL file path, or a pandas/polars
+            data: Records in any supported form: ``list[dict]``, ``dict``
+                (ID to record), CSV/JSON/JSONL file path, or a pandas/polars
                 DataFrame (duck-typed; neither library is imported).
             domain: Domain name, such as ``"currency"``. Results show it as
                 ``pack_id``, and ``domain=`` and ``ForDomain`` accept it.
@@ -3156,15 +3125,16 @@ class Resolver:
                 ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             namespace: Entity-ID prefix (e.g. ``"my_widgets"``).  Defaults to
                 *domain*.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
-            name: Required — canonical name column name(s).
-            id: Column whose values become entity-ID seeds.  Sequential integers
-                are assigned when ``None``.
+            name: Required. Canonical name column name(s).
+            id: Column whose values become entity-ID seeds.  With
+                ``None``, the keys of a ``dict`` are the seeds, and other
+                records are numbered in order.
             aliases: Alias column name(s).
-            codes: Code columns.  List form ``["sku"]`` → system name equals
-                column name.  Dict form ``{"sku": "product_code"}`` → system →
-                column.
+            codes: Code columns.  In list form, ``["sku"]``, the system name is
+                the column name.  Dict form, ``{"sku": "product_code"}``, maps
+                system to column.
             attrs: Attribute columns, ``"rest"`` (keep all unlisted), or
-                ``None`` (default — drop unlisted).
+                ``None`` (default, drops unlisted columns).
             entity_type: Column name or literal to stamp on all entities.
                 Defaults to *domain*, also for a row with a blank cell in the
                 column.
@@ -3179,7 +3149,7 @@ class Resolver:
         Note:
             ``from_records`` does not accept a ``columns=`` shorthand (unlike
             :meth:`augment`).  To map a non-standard column name, pass the
-            actual column name directly — e.g. ``name="country_name"`` or
+            actual column name directly, e.g. ``name="country_name"`` or
             ``codes={"iso3": "iso3_col"}``.
 
         Returns:
@@ -3272,29 +3242,28 @@ class Resolver:
         Links each row against the visible catalogue, then creates a resolver
         with a verified overlay and fresh query caches.
 
-        ``data`` is positional — consistent with the rest of the BYOD/resolve
-        surface.
-
         ``"name"`` in *link_on* matches exact stored names and aliases. The
-        input label comes from ``columns["name"]`` or the ordinary ``name``
-        field, with a sole supplied alias as a fallback for legacy rows.
+        input label comes from ``columns["name"]`` or the ``name`` field. A row
+        with neither is named from the *add_aliases* columns or, when none are
+        given, from the first code system in *link_on*, else the first
+        *add_codes* column.
 
         *namespace* is used only when ``on_miss="mint"``; it prefixes newly
         minted entity IDs.  When unset, the base domain is used.
 
         Args:
-            data: Records to augment with — any supported BYOD source.
+            data: Records to attach, in any form that :meth:`from_records` takes.
             link_on: Ordered list of systems to try for linking.  Each entry
                 must be ``"name"`` or a system present in
                 ``self.code_systems()``.  Empty list is rejected (use
                 :meth:`from_records` to stand up a standalone pack).
-            columns: Role/system → column-name override for the record schema.
+            columns: Column name to read for each role or code system.
             add_codes: Code columns to write. A dict maps systems to output
                 columns independently from the lookup columns in ``columns``.
             add_aliases: Alias column name(s) to add.
             add_attrs: Attribute columns to add, or ``"rest"`` for all
                 unlisted columns.
-            on_miss: Behaviour for rows that do not link —
+            on_miss: Behaviour for rows that do not link.
                 ``"skip"`` (default, drops the row),
                 ``"mint"`` (creates a new entity after an evaluated miss with
                 a usable label),
@@ -3307,8 +3276,7 @@ class Resolver:
                 returns only the resolver.  When the overlay is served from
                 the cache (``cache=True`` and identical inputs), tally counters
                 are read from a ``byod_tally.json`` sidecar persisted at build
-                time and returned faithfully — they are identical to those from
-                the original fresh build.
+                time, so they equal those from the first build.
             cache: Reuse an identical overlay build when using the built-in
                 resolver and backend. ``False`` always builds privately.
 

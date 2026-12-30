@@ -45,11 +45,8 @@ def _hierarchy_rank(candidate: Candidate) -> float | None:
 
 # Decision policy defaults
 DEFAULT_SCORE_THRESHOLD = 0.7
-# min_gap of 0.07 from Platt calibration fit on full geo-tier mix.
-# Calibrated-probability gaps scale with slope ratio ≈ 0.62 from the fit (a=-8.50).
-# Empirical validation: South Sudan (country/SSD, fts-match rival of Sudan/SDN) sits
-# at calibrated gap ≈0.074 — within this threshold — which produces the expected
-# Sudan→country/SDN resolution.
+# The gap is between calibrated scores. It was set from a Platt calibration fit on
+# the full geo tier mix.
 DEFAULT_MIN_GAP = 0.07
 DEFAULT_MAX_CANDIDATES = 5
 
@@ -58,10 +55,10 @@ EXACT_CODE_MIN_SCORE = 0.9
 
 _CITY_RANK = GEO_HIERARCHY_RANK["geo.city"]
 
-# Lower min_gap for city/admin2 ties: with live prominence data, a dominant city
-# (prom=1.0) produces a calibrated gap of ≈0.034 vs an obscure same-named peer (prom=0.0).
-# Setting this to 0.03 allows such dominant cities to resolve while equal-prominence
-# pairs (gap≈0) and near-equal cities (gap≈0.004) stay AMBIGUOUS.
+# Lower min_gap for city/admin2 ties. A dominant city (prominence 1.0) has a
+# calibrated gap of about 0.034 over an obscure namesake (prominence 0.0), so it
+# resolves at 0.03. Pairs of equal prominence (gap about 0) and near-equal cities
+# (gap about 0.004) stay AMBIGUOUS.
 CITY_ADMIN_MIN_GAP = 0.03
 
 
@@ -344,10 +341,10 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
 
         When the top candidate sits within ``gap`` of one or more runners-up but
         outranks every one of them in the geo hierarchy (continent > country >
-        region > admin…), it is the unambiguous answer — e.g. the continent
-        "Antarctica" (rank 1.0) over the same-named UN region (rank 0.75). A tie
-        between equal-rank entities (two cities named "Springfield") is left
-        AMBIGUOUS.
+        region > admin…), it is the unambiguous answer. For example,
+        the continent "Antarctica" (rank 1.0) beats the same-named UN region
+        (rank 0.75). A tie between equal-rank entities (two cities named
+        "Springfield") is left AMBIGUOUS.
         """
         top = candidates[0]
         top_rank = _hierarchy_rank(top)

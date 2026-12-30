@@ -102,10 +102,6 @@ class MatchPolicy:
             result = self._enforce_tier(result)
         return result
 
-    # ------------------------------------------------------------------
-    # prefer_types
-    # ------------------------------------------------------------------
-
     def _break_tie(
         self, result: ResolutionResult, get_entity: _GetEntity
     ) -> ResolutionResult:
@@ -209,10 +205,6 @@ class MatchPolicy:
             return None
         scope, kind = max(covering, key=lambda pair: len(pair[1]))
         return f'prefer_types="{kind}"' if scope is None else f'PreferTypes("{kind}")'
-
-    # ------------------------------------------------------------------
-    # min_tier
-    # ------------------------------------------------------------------
 
     def _accepts(self, match: ResolutionResult | CandidateSummary) -> bool:
         """Whether a match reaches the tier without a spelling correction."""

@@ -1,7 +1,7 @@
 """Source-agnostic record intake, column-role schema, and namespace guard.
 
 This module owns the first step of the BYOD pipeline:
-- ``read_records`` normalises any supported source into a plain ``list[dict]``.
+- ``read_records`` normalizes any supported source into a plain ``list[dict]``.
 - ``RecordSchema`` resolves the column-to-role mapping from explicit args + inference.
 - ``validate_namespace`` guards against path-traversal before any filesystem ops.
 """
@@ -28,14 +28,10 @@ from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
 from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
 
-# ---------------------------------------------------------------------------
-# Types
-# ---------------------------------------------------------------------------
-
 #: Accepted ``data`` shapes for ``read_records``.
 #: duck-typed DataFrames (pandas/polars) are passed as ``Any``; they are
 #: dispatched via ``hasattr`` checks, never via type imports.
-ByodData = Any  # str | Path | list[dict] | dict | DataFrame (duck-typed)
+ByodData = Any
 
 
 @dataclass
@@ -54,10 +50,6 @@ class ByodRecord:
     entity_type: str | None
     lookup_codes: dict[str, str | Literal[False]] | None = None
 
-
-# ---------------------------------------------------------------------------
-# Namespace guard
-# ---------------------------------------------------------------------------
 
 _DOMAIN_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]*")
 
@@ -84,11 +76,6 @@ def validate_namespace(namespace: str) -> str:
             r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$ (no slashes, dots, or leading dashes)"
         )
     return namespace
-
-
-# ---------------------------------------------------------------------------
-# Empty-cell detection
-# ---------------------------------------------------------------------------
 
 
 def is_missing_record_value(value: object) -> bool:
@@ -214,11 +201,6 @@ def missing_declared_ids(
     return problems
 
 
-# ---------------------------------------------------------------------------
-# read_records
-# ---------------------------------------------------------------------------
-
-
 def _record_rows(rows: Iterable[Any]) -> list[dict[str, Any]]:
     """Return the rows, and refuse those that do not map column names to values."""
     records: list[dict[str, Any]] = []
@@ -252,19 +234,19 @@ def read_records(
 
     Supported sources:
 
-    - ``list[dict]`` — used as-is.
-    - ``dict`` (id → record mapping) — each value becomes a row; the key is
+    - ``list[dict]``: used as-is.
+    - ``dict`` (id to record mapping): each value becomes a row. The key is
       injected as ``"__id__"`` so callers can promote it to the id column.
     - CSV / JSON / JSONL file path (``str`` or ``pathlib.Path``):
-        - ``.csv`` — parsed with ``csv.DictReader``.
-        - ``.json`` — loaded as a JSON array or object (same dict-of-dicts rule).
-        - ``.jsonl`` — one JSON object per line.
+        - ``.csv``: parsed with ``csv.DictReader``.
+        - ``.json``: loaded as a JSON array or object (same dict-of-dicts rule).
+        - ``.jsonl``: one JSON object per line.
     - Pandas DataFrame: detected via ``hasattr(data, "to_dict")``;
       converted with ``data.to_dict("records")``.
     - Polars DataFrame: detected via ``hasattr(data, "iter_rows")``;
       converted with ``list(data.iter_rows(named=True))``.
 
-    Pandas/polars are never imported; duck-typing keeps them optional.
+    Pandas and polars are never imported, which keeps them optional.
 
     Args:
         data: Any of the supported source shapes.
@@ -278,7 +260,7 @@ def read_records(
         RecordsError: If a row is not a mapping, or a CSV row has more cells than
             the header.
     """
-    # Duck-typed DataFrames — check iter_rows first because polars DataFrames
+    # Check iter_rows first, because polars DataFrames
     # expose BOTH iter_rows and to_dict (the latter taking no arguments in polars).
     if hasattr(data, "iter_rows"):
         return list(data.iter_rows(named=True))  # type: ignore[union-attr]
@@ -380,11 +362,6 @@ def _code_remedy(system: str, column: str) -> str:
     return remedy
 
 
-# ---------------------------------------------------------------------------
-# RecordSchema
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class RecordSchema:
     """Resolved column-to-role mapping for a record set.
@@ -447,16 +424,16 @@ class RecordSchema:
         ``attrs="rest"``.
 
         Args:
-            rows: The already-read row list; the union of all rows' keys defines
+            rows: The already-read row list. The union of all rows' keys defines
                 the available column set for schema inference.
             name: Required canonical name column or list of columns. The
                 first non-empty column names the row.
             id: Column whose values become entity_id seeds.  Auto-sequence when
                 ``None``.
             aliases: Alias column name(s).
-            codes: Explicit code columns.  List form ``["iso3"]`` → system name
-                equals column name.  Dict form ``{"iso3": "country_code"}`` →
-                system → column.
+            codes: Explicit code columns.  In list form, ``["iso3"]``,
+                the system name is the column name.  Dict form,
+                ``{"iso3": "country_code"}``, maps system to column.
             attrs: Explicit attribute columns, ``"rest"`` (keep all unlisted), or
                 ``None`` (drop unlisted).
             entity_type: Column name or a fixed literal to stamp on all entities.
@@ -480,9 +457,9 @@ class RecordSchema:
         if not name:
             raise ValueError("'name' is required and must name at least one column")
 
-        # Determine available columns — union across ALL rows so that ragged
+        # Take the columns of ALL rows, so that ragged
         # record sets (a column present only in later rows, or only in row 0)
-        # are recognised correctly.  Per-record extraction still uses
+        # are recognized correctly.  Per-record extraction still uses
         # row.get(col) and skips absent values. An absent key produces no link
         # or code for that row.
         avail: set[str] = set()
@@ -492,19 +469,16 @@ class RecordSchema:
         elif columns and link_on is None:
             avail = set(columns.values())
 
-        # Normalise name to a list
         name_cols: list[str] = [name] if isinstance(name, str) else list(name)
 
-        # Normalise aliases
         alias_cols: list[str] = []
         if aliases is not None:
             alias_cols = [aliases] if isinstance(aliases, str) else list(aliases)
 
         # Apply column rename overrides.
-        # columns maps {role-or-system token → actual column name in the data}.
-        # avail already holds actual column names (the rename targets), so no
-        # recompute of avail is needed — just remap role references to their
-        # actual columns before any validation.
+        # columns maps a role or system to a column name in the data. avail holds
+        # those column names, so only the role references are remapped, before any
+        # validation.
         if columns:
             name_cols = [columns.get(c, c) for c in name_cols]
             if id is not None:
@@ -554,7 +528,6 @@ class RecordSchema:
                     f"Available columns: {sorted(avail, key=str)}"
                 )
 
-        # Resolve codes dict
         codes_dict: dict[str, str] = {}
         if link_on is not None:
             lookup_codes = {
@@ -564,9 +537,8 @@ class RecordSchema:
             }
         if codes is not None:
             if isinstance(codes, dict):
-                # dict form: {system: column} — column already explicit; columns=
-                # does not further remap it (user named the column directly).
-                # Validate every column is present.
+                # In {system: column} form the user named the column, so columns=
+                # does not remap it again.
                 for system, col in codes.items():
                     mapped_col = (columns or {}).get(system, col)
                     if (
@@ -584,9 +556,8 @@ class RecordSchema:
                         )
                     codes_dict[system] = col
             else:
-                # list form: system key = the token; column = columns.get(token, token)
-                # so the system key stays logical (e.g. "iso3") while the data
-                # column can be renamed via columns=.
+                # In list form the system key stays logical (e.g. "iso3"), while
+                # columns= can rename the data column.
                 for col in codes:
                     actual_col = columns.get(col, col) if columns else col
                     if avail and actual_col not in avail:
@@ -596,7 +567,6 @@ class RecordSchema:
                         )
                     codes_dict[col] = actual_col
         else:
-            # Inference: columns in known_systems become codes
             for col in avail:
                 if col in known_systems:
                     codes_dict[col] = col
@@ -614,14 +584,12 @@ class RecordSchema:
                         f"not found in records. Available columns: {sorted(avail, key=str)}"
                     )
 
-        # Resolve entity_type
         et_is_literal = entity_type_is_literal
         if et_is_literal is None:
             et_is_literal = bool(
                 entity_type is not None and avail and entity_type not in avail
             )
 
-        # Resolve attrs
         resolved_attrs: list[str] | Literal["rest"] | None
         if attrs == "rest":
             resolved_attrs = "rest"
@@ -775,7 +743,7 @@ class RecordSchema:
                 faults if self.ids_required else unused,
             )
 
-        # canonical name — first non-empty name column wins
+        # The first non-empty name column wins.
         canonical_name: str | None = None
         for col, holds_aliases in self._name_columns:
             val = get(col)
@@ -850,7 +818,6 @@ class RecordSchema:
                 ):
                     aliases.append(alias)
 
-        # codes
         codes: dict[str, str] = {}
         for system, col in self._code_columns:
             val = get(col)
@@ -875,7 +842,7 @@ class RecordSchema:
                         # The linker distinguishes a malformed key from an absent key.
                         lookup_values[system] = False
 
-        # attrs. A dataframe can have numbers for column names, which are stored as text.
+        # A dataframe can have numbers for column names, which are stored as text.
         attrs: dict[str, str | int | float | bool] = {}
         for col in self._attribute_columns(row):
             val: Any = get(col)
@@ -893,7 +860,6 @@ class RecordSchema:
             ):
                 attrs[_as_text(col)] = value
 
-        # entity_type
         entity_type: str | None = None
         if self.entity_type is not None:
             if self.entity_type_is_literal:
@@ -914,11 +880,6 @@ class RecordSchema:
             entity_type=entity_type,
             lookup_codes=lookup_values,
         )
-
-
-# ---------------------------------------------------------------------------
-# normalize_records — canonical per-row dict the builder consumes
-# ---------------------------------------------------------------------------
 
 
 def normalize_records(

@@ -54,9 +54,9 @@ def _create_pack_instance(
     ``artifact_rules`` of the pack, which a subclass inherits, choose the group of
     each dictionary. Without rules, every dictionary is in the small group.
 
-    Falls back to the legacy ``symspell_dict_paths`` (plural) or scalar
-    ``symspell_dict_path`` when the factory does not declare the split-index
-    parameters.
+    A factory without the split-index parameters gets ``symspell_dict_paths``
+    if it declares it and there are several modules, and otherwise
+    ``symspell_dict_path`` if it accepts that.
     """
     try:
         sig = inspect.signature(pack_factory)
@@ -75,7 +75,6 @@ def _create_pack_instance(
 
     kwargs: dict[str, Any] = {}
 
-    # -- SymSpell wiring: split-index API (preferred) or legacy scalar/plural --
     has_split_params = (
         "symspell_dict_paths_small" in sig.parameters
         or "symspell_dict_paths_large" in sig.parameters
@@ -107,7 +106,6 @@ def _create_pack_instance(
         if _accepts("symspell_dict_paths_large"):
             kwargs["symspell_dict_paths_large"] = large_paths if large_paths else None
     elif all_loaded and len(all_loaded) > 1 and has_plural_param:
-        # Legacy: merge all into one list (no split).
         paths = [
             str(p)
             for ld in all_loaded
@@ -118,9 +116,8 @@ def _create_pack_instance(
         path = loaded.artifact_path("symspell")
         kwargs["symspell_dict_path"] = str(path) if path else None
 
-    # -- Domain-level artifacts (calibrator, model, etc.: one per domain) --
-    # These are NOT per-module like symspell — scan all loaded packs and take
-    # the first one found.
+    # Unlike the SymSpell dictionaries, these artifacts are one per domain, so
+    # the first loaded pack that has one gives it.
     packs_to_scan = all_loaded if all_loaded is not None else [loaded]
     for artifact_key, param_name in _DOMAIN_ARTIFACT_PARAMS.items():
         if not _accepts(param_name):

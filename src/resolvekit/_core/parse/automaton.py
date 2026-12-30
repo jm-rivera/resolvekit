@@ -76,11 +76,11 @@ class _RawHit(NamedTuple):
     Attributes:
         start: Start offset into the raw input string.
         end: End offset (exclusive) into the raw input string.
-        surface: ``raw[start:end]`` — the raw text at this span.
+        surface: ``raw[start:end]``, the raw text at this span.
         entity_ids: Entity IDs that share this normalized surface form.
         pack_id: The pack this automaton was built from.
         code_shaped: True when every name row contributing to this pattern
-            is a code-shaped alias — a single-case ASCII ``alias`` ("AND",
+            is a code-shaped alias, a single-case ASCII ``alias`` ("AND",
             "per") whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
             ``gate_span`` to gate the case-sensitive code channel.
         ordinary_word: True when the pattern is also an ordinary word and the
@@ -111,10 +111,6 @@ class _RawHit(NamedTuple):
         return bool(self.stored_names)
 
 
-# ---------------------------------------------------------------------------
-# Module-level automaton cache
-# ---------------------------------------------------------------------------
-
 # Scoped automata kept per store, data version, pack and profile. A pack's
 # index_prefixes callback picks the scopes, so the data does not bound them.
 _MAX_SCOPED_AUTOMATA = 4
@@ -144,7 +140,7 @@ def build_or_get_automaton(
         store: EntityStore to enumerate names from.
         profile: Normalization profile for the pack.
         pack_id: Pack identifier (e.g. ``"geo"``).
-        small_or_full: ``"small"`` or ``"full"`` — included in the key.
+        small_or_full: ``"small"`` or ``"full"``, included in the key.
         small_prefixes: Entity-type prefixes for the SMALL tier, or
             ``None`` for the full build.
         data_version_summary: Opaque version string from the caller (e.g.
@@ -200,11 +196,6 @@ def invalidate(store: EntityStore) -> None:
     drop_entries(_AUTOMATON_CACHE, store)
 
 
-# ---------------------------------------------------------------------------
-# PackAutomaton
-# ---------------------------------------------------------------------------
-
-
 def _head(name: str) -> str:
     """Return the start of *name* under which its length is kept."""
     length = len(name)
@@ -251,9 +242,9 @@ class PackAutomaton:
     ) -> None:
         self._profile = profile
         self._pack_id = pack_id
-        # Head of the names → their lengths, as a bit set.
+        # For each head of the names, their lengths as a bit set.
         self._lengths: dict[str, int] = {}
-        # Name → its number of rows with an "&", for a profile that strips it.
+        # For each name, its number of rows with an "&", for a profile that strips it.
         self._ampersands: dict[str, int] = {}
         # Same normalization, but capitals still differ.
         self._cased_profile = profile.model_copy(update={"casefold": False})
@@ -267,7 +258,7 @@ class PackAutomaton:
         """
         words = load_word_lists()
         self._owner_ids = PackedStrings()
-        # Row → the number of its entity ID.
+        # The number of each row's entity ID.
         self._row_owners = array("I")
         spellings: dict[str, set[str]] = {}
         # Track alias casing only for the short keys on which a code and a name
@@ -340,12 +331,12 @@ class PackAutomaton:
         self._names = names = StringTable(read_names())
 
         self._code_shaped = code_keys - noncode.keys()
-        # Short name that is also a code → the owners of the name.
+        # The owners of each short name that is also a code.
         self._mixed = {
             key: frozenset(noncode[key]) for key in code_keys & noncode.keys()
         }
-        # Name that is an ordinary word → its stored spellings. An owner outside the
-        # list brought the name from other data, where any capitals link.
+        # The stored spellings of each name that is an ordinary word. An owner
+        # outside the list brought the name from other data, where any capitals link.
         self._spellings = {
             name: stored
             for name, stored in spellings.items()
@@ -385,7 +376,7 @@ class PackAutomaton:
         # The length of the longest name. Bit n of a bit set stands for length n.
         self._longest = max(map(int.bit_length, self._lengths.values()), default=1) - 1
 
-        # First character of the names → 2 if it is a name itself, otherwise 0.
+        # For each first character of the names, 2 if it is a name itself, otherwise 0.
         self._first_chars = {head[0]: 0 for head in self._lengths}
         for head in self._lengths:
             if len(head) == 1:
@@ -418,11 +409,11 @@ class PackAutomaton:
 
         Args:
             raw: Free-text input string in its original (un-normalized) form.
+            overlapping: Keep overlapping hits, so that the caller can filter by
+                type before leftmost-longest selection.
 
         Returns:
             List of :class:`_RawHit` instances ordered by match position.
-            Set overlapping=True to defer leftmost-longest selection until
-            after caller type filtering.
         """
         if not raw or not self._names:
             return []

@@ -108,49 +108,27 @@ class TextNormalizer:
     Features LRU caching for improved batch performance.
     """
 
-    # Whitespace pattern
     _WHITESPACE = re.compile(r"\s+")
     # Punctuation pattern (preserves hyphens and apostrophes by default)
     _PUNCTUATION = re.compile(r"[^\w\s\-']")
-    # Digits pattern
     _DIGITS = re.compile(r"\d")
 
     def __init__(self, profile: NormalizationProfile | None = None) -> None:
         self._profile = profile or NormalizationProfile()
-        # Create cached version of the core normalization logic
         self._cached_normalize = lru_cache(maxsize=NORMALIZATION_CACHE_SIZE)(
             self._normalize_impl
         )
 
     def _strip_diacritics(self, text: str) -> str:
-        """Remove diacritical marks (accents) from text.
-
-        Uses NFD normalization to decompose characters, then filters
-        out combining diacritical marks.
-
-        Args:
-            text: Input text
-
-        Returns:
-            Text with diacritics removed
-        """
-        # Decompose to base char + combining marks
+        """Remove combining marks of category ``Mn`` from the NFD form of *text*."""
         decomposed = unicodedata.normalize("NFD", text)
-        # Filter out combining diacritical marks (category 'Mn')
         return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
 
     def _normalize_impl(self, text: str) -> str:
-        """Core normalization implementation (cacheable).
-
-        Args:
-            text: Input text (must be non-empty)
-
-        Returns:
-            Normalized text
-        """
+        """Apply the profile to *text*. The result can be empty."""
         result = text
 
-        # Markdown / HTML preprocessing — applied BEFORE NFC so that entity
+        # Markdown and HTML preprocessing runs BEFORE NFC, so that entity
         # decoding and stripped markers don't interfere with Unicode composition.
         # Short-circuit: one cheap regex.search before the heavier unescape/sub calls.
         if (
@@ -163,7 +141,6 @@ class TextNormalizer:
                 result = _MD_LEADING_RE.sub("", result)
                 result = _MD_EMPHASIS_RE.sub(r"\1", result)
 
-        # Unicode NFC normalization
         if self._profile.unicode_nfc:
             result = unicodedata.normalize("NFC", result)
 
@@ -174,25 +151,19 @@ class TextNormalizer:
             if self._profile.unicode_nfc:
                 result = unicodedata.normalize("NFC", result)
 
-        # Whitespace normalization
         if self._profile.strip_whitespace:
             result = self._WHITESPACE.sub(" ", result).strip()
 
-        # Punctuation stripping
         if self._profile.strip_punctuation:
             result = self._PUNCTUATION.sub("", result)
-            # Re-strip whitespace after punctuation removal
             if self._profile.strip_whitespace:
                 result = self._WHITESPACE.sub(" ", result).strip()
 
-        # Digit stripping (when preserve_digits is False)
         if not self._profile.preserve_digits:
             result = self._DIGITS.sub("", result)
-            # Re-strip whitespace after digit removal
             if self._profile.strip_whitespace:
                 result = self._WHITESPACE.sub(" ", result).strip()
 
-        # Casefolding (more aggressive than lower())
         if self._profile.casefold:
             result = result.casefold()
 
@@ -217,7 +188,6 @@ class TextNormalizer:
 
         result = self._cached_normalize(text)
 
-        # Validate non-empty result
         if not result:
             raise NormalizationError(
                 f"Normalization produced empty result from input: {text!r}"
@@ -390,9 +360,9 @@ def fold_with_offsets(text: str) -> tuple[str, list[int]]:
     """Fold ``text`` and return a code-point offset map.
 
     Applies the same folding as :func:`fold_for_match` but also builds
-    ``offset_map`` where ``offset_map[i]`` is the original code-point index
-    for folded index ``i``.  This handles casefold expansions (e.g.
-    ``"ß"`` → ``"ss"``, both mapping back to original index 0) so that
+    ``offset_map`` where ``offset_map[i]`` is the code-point index, in the NFC
+    form of ``text``, for folded index ``i``.  This handles casefold expansions
+    (``"ß"`` becomes ``"ss"``, both mapping back to index 0) so that
     highlight span detection can round-trip across the normalization boundary.
 
     Example::
@@ -415,7 +385,7 @@ def fold_with_offsets(text: str) -> tuple[str, list[int]]:
     offset_map: list[int] = []
 
     for orig_idx, orig_char in enumerate(nfc):
-        # Casefold may expand one char into multiple (e.g. "ß" → "ss").
+        # Casefold may expand one char into several ("ß" becomes "ss").
         expanded = orig_char.casefold()
         # Strip diacritics from the expanded form.
         decomposed = unicodedata.normalize("NFD", expanded)

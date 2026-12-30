@@ -1,9 +1,4 @@
-"""Resolver assembly.
-
-This is the top-level module in the loading subpackage — it imports from its
-siblings (pack_loader, store_builder, module_catalog) and orchestrates the
-full construction sequence.
-"""
+"""Resolver assembly."""
 
 from __future__ import annotations
 

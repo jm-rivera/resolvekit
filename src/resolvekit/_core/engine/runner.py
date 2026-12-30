@@ -200,7 +200,7 @@ class PipelineRunner:
 
         Calls ``_warm_from()`` on every candidate source. A source that raises during
         warm-up is silently skipped (debug-logged); it degrades to its normal
-        lazy-build path. Safe to call concurrently — per-source build locks
+        lazy-build path. Safe to call concurrently. Per-source build locks
         make the operation idempotent.
         """
         for source in self._sources:
@@ -273,9 +273,7 @@ class PipelineRunner:
             (self._pack_id, candidate.entity_id) for candidate in candidates
         ], not candidates
 
-    # ------------------------------------------------------------------
     # Lookups for custom capabilities
-    # ------------------------------------------------------------------
 
     def _exact_sources(self) -> list[CandidateSource]:
         """The selected sources that look a text up as a stored code or name.
@@ -443,9 +441,7 @@ class PipelineRunner:
             raise ValueError("Pipeline requires a store to be configured")
         return self._store
 
-    # ------------------------------------------------------------------
     # What the pack holds and applies
-    # ------------------------------------------------------------------
 
     @cached_property
     def available_code_systems(self) -> frozenset[str]:
@@ -463,9 +459,7 @@ class PipelineRunner:
         """Return the names of all entity attributes in this pack's store."""
         return self._view.available_attributes()
 
-    # ------------------------------------------------------------------
     # Suggestions, which bypass the resolution pipeline
-    # ------------------------------------------------------------------
 
     @cached_property
     def _suggest_names_cache(self):
@@ -757,7 +751,6 @@ class PipelineRunner:
             )
         retain_eligible = scope.retain if scope is not None and scope.filters else None
 
-        # Helper to wrap result in PipelineResult
         def _make_result(
             result: ResolutionResult, final_candidates: list[Candidate] | None = None
         ) -> PipelineResult:
@@ -827,7 +820,6 @@ class PipelineRunner:
 
         token = retrieval_failures.set(NO_FAILURES)
         try:
-            # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
             truncated, code_out_of_scope = _stages.run_primary_sources(
                 query,
@@ -847,7 +839,6 @@ class PipelineRunner:
             if deadline is not None and time.monotonic() >= deadline:
                 return _make_result(_TIMEOUT_RESULT)
 
-            # Merge evidence into Candidate objects (deduplicate by entity_id)
             candidates = _stages.merge_candidates(all_evidence)
             if trace_enabled(trace):
                 trace.emit(
@@ -871,7 +862,6 @@ class PipelineRunner:
                 key=lambda c: c.retrieval.best_raw_score or 0.0, reverse=True
             )
 
-            # Run reranker sources that need existing candidates
             _stages.run_reranker_sources(
                 query,
                 context,
@@ -886,7 +876,6 @@ class PipelineRunner:
             if deadline is not None and time.monotonic() >= deadline:
                 return _make_result(_TIMEOUT_RESULT)
 
-            # Apply constraints (hard filters and soft enrichers)
             candidates = _stages.apply_constraints(
                 query,
                 context,
@@ -907,7 +896,6 @@ class PipelineRunner:
             if deadline is not None and time.monotonic() >= deadline:
                 return _make_result(_TIMEOUT_RESULT)
 
-            # Extract features and score candidates
             probabilities = _stages.score_candidates(
                 query,
                 context,
@@ -922,7 +910,6 @@ class PipelineRunner:
             if deadline is not None and time.monotonic() >= deadline:
                 return _make_result(_TIMEOUT_RESULT)
 
-            # Sort by calibrated score
             candidates.sort(key=lambda c: c.scores.calibrated_score, reverse=True)
 
             if _ranked:

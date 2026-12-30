@@ -1,4 +1,4 @@
-"""``_snap_dispatch`` — closest-match operator dispatch.
+"""The implementation of ``snap()``.
 
 Ranks *query* within the eligible candidate identities. Returns the best match
 at or above ``1 - max_distance`` or ``None``.

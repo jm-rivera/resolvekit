@@ -9,8 +9,8 @@ Return shape
 ``normalize_aligned`` returns ``(normalized, starts, ends)`` where both
 ``starts`` and ``ends`` are ``list[int]`` of length ``len(normalized)``:
 
-- ``starts[i]`` — first raw index that contributed to normalized char ``i``.
-- ``ends[i]``   — one-past the last raw index consumed by normalized char ``i``
+- ``starts[i]``: first raw index that contributed to normalized char ``i``.
+- ``ends[i]``: one-past the last raw index consumed by normalized char ``i``
   (i.e. the raw end is *exclusive*, matching Python slice convention).
 
 A normalized span ``[ns, ne)`` recovers the raw surface as::
@@ -19,12 +19,11 @@ A normalized span ``[ns, ne)`` recovers the raw surface as::
     raw_end   = ends[ne - 1]
     surface   = raw[raw_start:raw_end]
 
-This two-anchor design ensures that trailing dropped characters (e.g. closing
-``**`` after an emphasis group) are absorbed into the *preceding* char's
-``ends`` value and do NOT bleed into the following span's ``starts``.
+Dropped characters, such as the closing ``**`` of an emphasis group, belong to
+no normalized char. A span that ends before them leaves them out.
 
 Raw surface recovery is always clean: ``raw[starts[ns]:ends[ne-1]]`` never
-splits a raw codepoint even when a casefold expansion (e.g. ``ß`` → ``ss``)
+splits a raw codepoint even when a casefold expansion (``ß`` to ``ss``)
 maps multiple normalized chars to the same raw position, because all expansion
 chars share the same ``ends`` value (the one-past position of that codepoint).
 
@@ -32,11 +31,11 @@ Round-trip invariant: holds for spans whose boundary does not fall
 mid-expansion (i.e. ``ne`` does not land between two normalized chars that
 both originated from the same raw codepoint).  When a gazetteer pattern like
 ``weis`` fires on raw ``Weiß``, the recovered surface ``Weiß`` re-normalizes
-to ``weiss``, not ``weis`` — the invariant breaks at ``ne``, but the raw
+to ``weiss``, not ``weis``. The invariant breaks at ``ne``, but the raw
 slice itself is a valid token and the lookup runs through the full
 pipeline independently, so no offset corruption occurs in practice.
 
-Supported profile flags (geo and org today):
+Supported profile flags:
   - unicode_nfc
   - casefold
   - strip_whitespace
@@ -46,9 +45,9 @@ Supported profile flags (geo and org today):
   - strip_markdown_formatting
 
 Unsupported flag:
-  - strip_diacritics=True — neither geo nor org sets this; if passed, the
-    function raises rather than silently emitting wrong offsets.  Add the
-    NFD→filter-Mn→NFC mapping rule when a shipped profile needs it.
+  - strip_diacritics=True: no built-in pack sets it, and the function raises
+    if it is set.  Support for it needs a mapping for the NFD, filter
+    ``Mn``, and NFC steps.
 """
 
 from __future__ import annotations
@@ -88,13 +87,7 @@ def _assert_supported_profile(profile: NormalizationProfile) -> None:
         )
 
 
-# ---------------------------------------------------------------------------
-# Internal state type: (text, starts, ends)
-# Each transform takes and returns this triple.
-# starts[i] = first raw index that produced normalized char i.
-# ends[i]   = one-past the last raw index consumed by normalized char i.
-# ---------------------------------------------------------------------------
-
+# (text, starts, ends), which each transform takes and returns.
 _State = tuple[str, list[int], list[int]]
 
 
@@ -109,11 +102,6 @@ def _seed(raw: str) -> _State:
     return raw, starts, ends
 
 
-# ---------------------------------------------------------------------------
-# Per-transform helpers
-# ---------------------------------------------------------------------------
-
-
 def _apply_regex_sub(
     text: str,
     starts: list[int],
@@ -124,9 +112,8 @@ def _apply_regex_sub(
     """Apply a regex substitution while tracking (starts, ends).
 
     Replacement characters all inherit the match's raw start (``starts``) and
-    the match's raw end (``ends``) — the match is treated as a single unit so
-    leading/trailing dropped chars are absorbed correctly.  Characters outside
-    matches are copied 1:1.
+    the match's raw end (``ends``), so the match counts as one unit.
+    Characters outside matches are copied 1:1.
     """
     out: list[str] = []
     out_starts: list[int] = []
@@ -174,18 +161,13 @@ def _apply_markdown_strip(text: str, starts: list[int], ends: list[int]) -> _Sta
 
     Inline emphasis (``**x**``, ``*x*``, ``_x_``, etc.): the wrapping marker
     chars are dropped.  Each kept char in group(1) maps to its own raw position
-    precisely (per-char ``ends`` copy — no absorption step).  Closing markers
-    produce no output entry; they are simply skipped.  A span ending at the last
-    kept char uses that char's ``ends`` value, which correctly stops before the
-    closing markers.
+    and keeps its own ``ends`` value.  Closing markers produce no output entry,
+    so a span ending at the last kept char stops before them.
     """
-    # Leading block markers: dropped entirely via regex_sub (replacement = "").
     text, starts, ends = _apply_regex_sub(
         text, starts, ends, _MD_LEADING_RE, lambda m: ""
     )
 
-    # Inline emphasis: keep group(1) chars with per-char raw-start precision,
-    # but set the last kept char's raw-end to absorb the closing markers.
     out: list[str] = []
     out_starts: list[int] = []
     out_ends: list[int] = []
@@ -207,10 +189,10 @@ def _apply_markdown_strip(text: str, starts: list[int], ends: list[int]) -> _Sta
 def _apply_nfc(text: str, starts: list[int], ends: list[int]) -> _State:
     """Apply NFC normalization while tracking raw provenance.
 
-    Fast path: NFC doesn't change length -> identity (starts, ends) still
-    correct because character boundaries are preserved.
+    Fast path: NFC doesn't change length, so the given (starts, ends) are
+    still correct because character boundaries are preserved.
 
-    Slow path: composing N raw chars into M normalized chars (typically 2->1
+    Slow path: composing N raw chars into M normalized chars (typically 2 to 1
     for base+combining).  Each output NFC char's raw span covers all the raw
     input chars that composed it.
     """
@@ -218,7 +200,7 @@ def _apply_nfc(text: str, starts: list[int], ends: list[int]) -> _State:
     if len(nfc) == len(text):
         return nfc, starts, ends
 
-    # Slow path: align nfc <-> text window by window.
+    # Slow path: align nfc with text window by window.
     out_starts: list[int] = []
     out_ends: list[int] = []
     raw_i = 0  # cursor into text / starts / ends
@@ -254,8 +236,8 @@ def _apply_nfc(text: str, starts: list[int], ends: list[int]) -> _State:
 def _apply_whitespace_collapse(text: str, starts: list[int], ends: list[int]) -> _State:
     """Collapse whitespace runs to a single space and strip leading/trailing.
 
-    A run of whitespace chars collapses to one space; its raw span covers the
-    whole run (start of first char -> end of last char in the run).  Leading
+    A run of whitespace chars collapses to one space. Its raw span covers the
+    whole run, from the start of the first char to the end of the last.  Leading
     and trailing spaces are dropped entirely.
     """
     text, starts, ends = _apply_regex_sub(
@@ -280,8 +262,8 @@ def _apply_digit_strip(text: str, starts: list[int], ends: list[int]) -> _State:
 def _apply_casefold(text: str, starts: list[int], ends: list[int]) -> _State:
     """Apply str.casefold() while tracking raw provenance.
 
-    Casefold can expand: ß->ss, ff->ff, etc.  All output chars from one input
-    codepoint share that codepoint's raw (start, end).
+    Casefold can expand one char into several, as "ß" into "ss".  All output
+    chars from one input codepoint share that codepoint's raw (start, end).
     """
     folded_text = text.casefold()
     if len(folded_text) == len(text):
@@ -302,11 +284,6 @@ def _apply_casefold(text: str, starts: list[int], ends: list[int]) -> _State:
     return "".join(out_chars), out_starts, out_ends
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
-
 def normalize_aligned(
     raw: str, profile: NormalizationProfile
 ) -> tuple[str, list[int], list[int]]:
@@ -315,8 +292,8 @@ def normalize_aligned(
     Returns ``(normalized, starts, ends)`` where both ``starts`` and ``ends``
     are ``list[int]`` of length ``len(normalized)``:
 
-    - ``starts[i]`` -- first raw index that produced normalized char ``i``.
-    - ``ends[i]``   -- one-past the last raw index consumed by normalized
+    - ``starts[i]``: first raw index that produced normalized char ``i``.
+    - ``ends[i]``: one-past the last raw index consumed by normalized
       char ``i`` (exclusive, matching Python slice convention).
 
     For a normalized span ``[ns, ne)`` produced by automaton matching::
@@ -330,7 +307,7 @@ def normalize_aligned(
     ``normalize_aligned(raw[starts[ns]:ends[ne-1]], profile)[0] == normalized[ns:ne]``
     holds for spans whose ``ne`` boundary does not fall between two normalized
     chars produced by the same raw codepoint (e.g. mid-casefold-expansion of
-    ``ß`` → ``ss``).
+    ``ß`` to ``ss``).
 
     Supported flags: unicode_nfc, casefold, strip_whitespace,
     strip_punctuation, preserve_digits, decode_html_entities,
@@ -338,8 +315,7 @@ def normalize_aligned(
 
     Raises:
         ValueError: If ``profile`` sets an unsupported flag
-            (e.g. ``strip_diacritics=True``) -- never silently emits wrong
-            offsets.
+            (e.g. ``strip_diacritics=True``).
         ValueError: If the structural invariants of the returned maps are
             violated (guards against internal bugs in the transform chain).
     """
@@ -350,8 +326,7 @@ def normalize_aligned(
 
     text, s, e = _seed(raw)
 
-    # --- Step 1: Markdown / HTML preprocessing ---
-    # Replicate the _MD_HTML_HINT_RE short-circuit exactly (I2).
+    # The same short-circuit as in TextNormalizer._normalize_impl.
     if (
         profile.decode_html_entities or profile.strip_markdown_formatting
     ) and _MD_HTML_HINT_RE.search(text) is not None:
@@ -360,33 +335,27 @@ def normalize_aligned(
         if profile.strip_markdown_formatting:
             text, s, e = _apply_markdown_strip(text, s, e)
 
-    # --- Step 2: NFC ---
     if profile.unicode_nfc:
         text, s, e = _apply_nfc(text, s, e)
 
-    # (strip_diacritics + second NFC pass rejected above; not implemented.)
+    # strip_diacritics and its second NFC pass are rejected above.
 
-    # --- Step 3: Whitespace collapse ---
     if profile.strip_whitespace:
         text, s, e = _apply_whitespace_collapse(text, s, e)
 
-    # --- Step 4: Punctuation strip ---
     if profile.strip_punctuation:
         text, s, e = _apply_punctuation_strip(text, s, e)
         if profile.strip_whitespace:
             text, s, e = _apply_whitespace_collapse(text, s, e)
 
-    # --- Step 5: Digit strip ---
     if not profile.preserve_digits:
         text, s, e = _apply_digit_strip(text, s, e)
         if profile.strip_whitespace:
             text, s, e = _apply_whitespace_collapse(text, s, e)
 
-    # --- Step 6: Casefold ---
     if profile.casefold:
         text, s, e = _apply_casefold(text, s, e)
 
-    # --- Guardrail: assert structural invariants ---
     if len(s) != len(text) or len(e) != len(text):
         raise ValueError(
             f"normalize_aligned: map length mismatch -- "
