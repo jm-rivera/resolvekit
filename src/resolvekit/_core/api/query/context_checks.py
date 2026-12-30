@@ -305,6 +305,13 @@ class ContextChecks:
             if kinds is None:
                 return
             known |= kinds
+        if relation == "member_of" and relation not in known:
+            # Memberships of the shipped groups are kept apart from the records.
+            warn_caller(
+                "relation: the loaded modules have no 'member_of' relations; "
+                "groups(member=...) lists the groups that a country belongs to"
+            )
+            return
         warn_unknown_types(
             [relation],
             available=frozenset(known),

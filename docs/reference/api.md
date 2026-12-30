@@ -298,6 +298,8 @@ A code system that no loaded pack has raises [`UnknownCodeSystemError`](#unknown
 
 **Returns** [`EntityRecord`](#entityrecord) or `None`.
 
+**Raises** [`AmbiguousResolutionError`](#ambiguousresolutionerror) when the text could mean several entities, such as `"Congo"`.
+
 **Example**
 
 ```python

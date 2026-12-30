@@ -15,7 +15,7 @@ re-runs only re-fetch coverage units that are not already ``ready``. Set
 re-fetch from Data Commons.
 
 The default public instance (``datacommons.org``) requires a key. Set
-``DATACOMMONS_API_KEY`` or ``DATA_COMMONS`` before running. Set
+``DATACOMMONS_API_KEY`` or ``DATA_COMMONS_API_KEY`` before running. Set
 ``datacommons_instance`` for a custom graph. The public graph omits ONE-specific
 records. Compare against the previous snapshot before releasing.
 

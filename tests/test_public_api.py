@@ -23,6 +23,7 @@ from resolvekit._core.api.groups import Group, GroupList
 from resolvekit._core.api.output_view import OutputView
 from resolvekit._core.api.query.match_policy import MinTier, TypePreference
 from resolvekit._core.model import EntityRecord, ResolutionContext
+from resolvekit._core.model.result import SuggestionResult
 from resolvekit._core.parse.result import ParseResult
 from resolvekit._core.util.lookup_input import _LookupText
 
@@ -428,6 +429,7 @@ _ANNOTATION_NAMES = {
     "ResolutionContext": ResolutionContext,
     "Resolver": resolvekit.Resolver,
     "_LookupText": _LookupText,
+    "SuggestionResult": SuggestionResult,
     "TypePreference": TypePreference,
     "_OutputValue": resolver_module._OutputValue,
     "_ResolveTarget": resolver_module._ResolveTarget,

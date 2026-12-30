@@ -309,7 +309,8 @@ def _normalize_domain(domain: str | Collection[str] | None) -> frozenset[str] | 
     if dotted:
         raise ValueError(
             f"Domain names must be simple strings (e.g., 'geo'), not dotted. "
-            f"Got: {dotted}. Did you mean entity_types={set(dotted)!r} "
-            f"in ResolutionContext?"
+            f"Got: {dotted}. Calls that take a context accept entity types as "
+            f'context={{"entity_types": {dotted}}}, and suggest() as '
+            f"entity_type={dotted}"
         )
     return frozenset(domains)

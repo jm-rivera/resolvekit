@@ -323,6 +323,7 @@ def data_not_available_error(
             for metadata in missing
             if _holds_another_release(metadata)
         ],
+        offline=get_offline(),
     )
 
 

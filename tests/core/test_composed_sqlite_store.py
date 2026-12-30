@@ -649,18 +649,13 @@ def test_concurrent_builds_do_not_corrupt_cache(
         assert len(list(cache_path.parent.parent.glob("*.invalid-*"))) == 1
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="Windows ignores POSIX directory permission bits, so a chmod 0o555 "
-    "cache dir stays writable and the unwritable-cache path can't be simulated.",
-)
 def test_compose_falls_back_to_temp_store_when_cache_unwritable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir(parents=True)
-    os.chmod(cache_dir, 0o555)
+    # No user can write below a file, and root can write to a read-only folder.
+    cache_dir = tmp_path / "file" / "cache"
+    cache_dir.parent.write_text("")
 
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
 
@@ -680,17 +675,14 @@ def test_compose_falls_back_to_temp_store_when_cache_unwritable(
         )
     )
 
-    try:
-        store = compose_base_module_store(domain="geo", loaded_packs=[pack_a, pack_b])
-        assert isinstance(store, TemporarySQLiteEntityStore), (
-            "Should fall back to TemporarySQLiteEntityStore when cache is unwritable"
-        )
-        assert store.all_entity_ids() == {"e/A", "e/B"}
-        db_path = store._db_path
-        store.close()
-        assert not db_path.exists()
-    finally:
-        os.chmod(cache_dir, 0o755)
+    store = compose_base_module_store(domain="geo", loaded_packs=[pack_a, pack_b])
+    assert isinstance(store, TemporarySQLiteEntityStore), (
+        "Should fall back to TemporarySQLiteEntityStore when cache is unwritable"
+    )
+    assert store.all_entity_ids() == {"e/A", "e/B"}
+    db_path = store._db_path
+    store.close()
+    assert not db_path.exists()
 
 
 from resolvekit._core.store.sqlite import SQLiteEntityStore  # noqa: E402

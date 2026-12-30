@@ -11,7 +11,7 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import replace
 from datetime import date
 from functools import cached_property, partial
-from inspect import getattr_static
+from inspect import getattr_static, signature
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
@@ -211,7 +211,8 @@ _NO_STORE = (
 _REMOVED_NAMES = {
     "members_of": (
         'use group("G20").countries(), or group("G20").countries(to="iso3") for '
-        "codes. members() also returns the members that are no country"
+        "codes, with the name of your group. members() also returns the members that "
+        "are no country"
     ),
     "is_member": 'use group("G20").contains("France")',
     "known_groups": "use groups()",
@@ -2272,7 +2273,7 @@ class Resolver:
         fuzzy: SuggestFuzzy = "auto",
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
-    ) -> "list":
+    ) -> "list[SuggestionResult]":
         """Return a ranked typeahead suggestion list for *prefix*.
 
         Unlike :meth:`resolve`, ``suggest()`` always returns a ranked list and
@@ -2397,6 +2398,44 @@ class Resolver:
                 return hits, failures.reasons
             finally:
                 retrieval_failures.reset(token)
+
+    @overload
+    def bulk(
+        self,
+        values: Any,
+        *,
+        to: None = None,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        on_no_match: OnNoMatch = "warn",
+        on_ambiguous: OnAmbiguous = "warn",
+        on_no_value: OnNoValue = "warn",
+        on_error: OnError = "raise",
+        fill_value: str | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
+    ) -> "BulkResult": ...
+
+    @overload
+    def bulk(
+        self,
+        values: Any,
+        *,
+        to: object,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        on_no_match: OnNoMatch = "warn",
+        on_ambiguous: OnAmbiguous = "warn",
+        on_no_value: OnNoValue = "warn",
+        on_error: OnError = "raise",
+        fill_value: str | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
+    ) -> Any: ...
 
     @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
@@ -3171,6 +3210,10 @@ class Resolver:
         """
         from resolvekit._core.api._spec_inputs import RecordTable, open_sources
 
+        try:
+            signature(cls.from_datapacks).bind_partial(**resolver_kwargs)
+        except TypeError as error:
+            raise TypeError(f"from_records() {error}") from None
         table = RecordTable(
             data,
             {
