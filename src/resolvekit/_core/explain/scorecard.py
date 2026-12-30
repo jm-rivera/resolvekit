@@ -352,7 +352,7 @@ class ScorecardBuilder:
                 normalized_text = ""
 
         return Scorecard(
-            query_text=query.raw_text if query else result.query_text or "",
+            query_text=query._typed_text if query else result.query_text or "",
             normalized_text=normalized_text,
             status=result.status,
             entity_id=result.entity_id,

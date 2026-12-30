@@ -92,6 +92,9 @@ def _matched_id(result: ResolutionResult) -> str | None:
     return result.candidates[0].entity_id if _is_rejected(result) else result.entity_id
 
 
+_DEFAULT_NORMALIZER = TextNormalizer()
+
+
 def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
     """Whether the query as typed is a code, name or acronym of the match."""
     return match.match_tier in LITERAL_TIERS and not match.is_spelling_correction
@@ -539,6 +542,9 @@ class MultiPackRunner:
         tracing = trace_enabled(trace)
         try:
             context = self._with_retired_parents(context)
+            if _names_in is None and not _as_typed:
+                closed = self._without_end_stop(query, context, deadline=deadline)
+                query = query if _is_blocked(closed.raw_text) else closed
             if _names_in is not None:
                 target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
@@ -717,6 +723,40 @@ class MultiPackRunner:
                 result=ResolutionResult._from_error(e), candidates=None
             )
 
+    def stores_apart(
+        self, text: str, plain: str, domains: frozenset[str] | None
+    ) -> bool:
+        """Whether a pack stores *text* as a name or code that differs from *plain*.
+
+        The org pack ignores quotation marks, so there `"Hope"` and `Hope` are one name.
+        """
+        for pack_id in domains or self._stores:
+            store = self._stores[pack_id]
+            normalizer = self.pack_normalizers.get(pack_id, _DEFAULT_NORMALIZER)
+            if store.lookup_code_any(text.strip().casefold()):
+                return True
+            try:
+                key, plain_key = map(normalizer.normalize, (text, plain))
+            except NormalizationError:
+                continue
+            if key != plain_key and store.lookup_name_exact(key):
+                return True
+        return False
+
+    def _without_end_stop(
+        self, query: Query, context: ResolutionContext, *, deadline: float | None
+    ) -> Query:
+        """Return *query* without a full stop at its end, if the rest is stored."""
+        typed = query.raw_text
+        closed = _with_text(query, without_end_stop(typed))
+        if (
+            closed.raw_text == typed
+            or not self.stored_text(closed, context, deadline=deadline).owners
+            or self.stores_apart(typed, closed.raw_text, query.domains)
+        ):
+            return query
+        return closed
+
     def _as_written_elsewhere(
         self,
         query: Query,
@@ -729,22 +769,8 @@ class MultiPackRunner:
 
         "Korea (Republic of)" is the stored "Republic of Korea", and "The World Bank"
         is "World Bank". The result is the one of the stored name, so it can be
-        ambiguous. "SE." gives what "SE" does, also for a code. Returns None when no
-        form is stored.
+        ambiguous. Returns None when no form is a stored name.
         """
-        closed = _with_text(query, without_end_stop(query.raw_text))
-        if (
-            closed.raw_text != query.raw_text
-            and not is_blocked(closed.raw_text)
-            and self.stored_text(closed, context, deadline=deadline).owners
-        ):
-            return self._run(
-                closed,
-                context,
-                trace_sink=NullTraceSink(),
-                deadline=deadline,
-                _as_typed=True,
-            )
         packs = frozenset(
             pack
             for pack in self.packs_in_scope(query, context)

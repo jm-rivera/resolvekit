@@ -101,7 +101,9 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
         closed = _SPACED_INITIALS.sub("", ordered)
         for words in (ordered, closed, _INITIALS.sub(_without_stops, closed)):
             for readings in ((words,), _written_out(words)):
-                numerals = map(in_other_numerals, readings)
+                # The same text without its full stop comes later.
+                ended = words == without_end_stop(words)
+                numerals = map(in_other_numerals, readings if ended else ())
                 for joined in (
                     readings,
                     tuple(_AND.sub(" and ", reading) for reading in readings),

@@ -310,7 +310,7 @@ class Question:
     """One text that a capability is asked about.
 
     Attributes:
-        text: The text to match, without quotation marks around it.
+        text: The text to match, as typed.
         context: The filters and hints of the row, or of the call. Do not change it.
         domains: The domains in which the answer counts.
         from_system: The code system that the caller says the text is from, or None.
@@ -338,8 +338,9 @@ class Question:
         Case, accents and punctuation do not count.
         """
         from resolvekit._core.engine.suggest_rank import match_text
+        from resolvekit._core.util.name_forms import plain_text
 
-        text = match_text(self.text)
+        text = match_text(plain_text(self.text))
         return tuple(
             candidate
             for candidate in self.candidates

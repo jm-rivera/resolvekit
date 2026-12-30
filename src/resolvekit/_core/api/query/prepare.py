@@ -91,31 +91,29 @@ class QueryPreparer:
         text = without_lone_surrogates(text)
         if cut:
             text = text[: self._max_query_length]
-        query = self._query(text, domains)
-        if cut and plain_text(text) not in {"", " ".join(text.split())}:
-            query = self._without_wrapping(query, effective_context)
+        plain = self._without_wrapping(text, domains) if cut else text
+        normalized = self.normalize(plain)
+        if normalized.original != plain:
+            normalized = normalized.model_copy(update={"original": plain})
+        query = Query(raw_text=plain, normalized=normalized, domains=domains)
+        query._typed = text
         return query, effective_context
 
-    def _query(self, text: str, domains: frozenset[str] | None) -> Query:
-        normalized = self.normalize(text)
-        if normalized.original != text:
-            normalized = normalized.model_copy(update={"original": text})
-        return Query(raw_text=text, normalized=normalized, domains=domains)
-
-    def _without_wrapping(self, query: Query, context: ResolutionContext) -> Query:
-        """Return *query* with its plain text, or as much of it as is stored."""
-        typed = query.raw_text
-        within = unwrapped(typed)
-        for text in dict.fromkeys((typed, within, without_end_stop(within))):
-            # The search reads the same data next, and reports a failure.
-            with suppress(Exception):
-                form = self._query(text, query.domains)
-                if (
-                    isinstance(self._runner, MultiPackRunner)
-                    and self._runner.stored_text(form, context).owners
-                ):
-                    return form
-        return self._query(plain_text(typed), query.domains)
+    def _without_wrapping(self, text: str, domains: frozenset[str] | None) -> str:
+        """Return the plain text, or as much of it as a name or code is stored with."""
+        plain = plain_text(text)
+        if plain in {"", " ".join(text.split())}:
+            return text
+        within = unwrapped(text)
+        if isinstance(self._runner, MultiPackRunner):
+            for form in dict.fromkeys((text, within, without_end_stop(within))):
+                # The search reads the same data next, and reports a failure.
+                with suppress(Exception):
+                    if form != plain and self._runner.stores_apart(
+                        form, plain, domains
+                    ):
+                        return form
+        return plain
 
     @staticmethod
     def invalid_query_result(

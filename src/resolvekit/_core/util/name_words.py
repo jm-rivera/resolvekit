@@ -81,7 +81,7 @@ _NUMBER: Final = re.compile(
 _ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
 _ROMAN_ONES: Final = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
 _HIGHEST_ROMAN: Final = 39
-_MOST_REWRITTEN: Final = 3
+_MOST_REWRITTEN: Final = 2
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
 _CUT_WORD_LETTERS: Final = 3
@@ -175,9 +175,16 @@ def in_other_numerals(text: str) -> list[str]:
     """Return *text* with some or all of its numbers in the other numerals.
 
     "Phase 2 Block 4" gives "Phase II Block 4", "Phase 2 Block IV" and "Phase II Block
-    IV". A number that begins the text stays, and so does a text with many numbers.
+    IV". The "1" of "A1" and a number that begins the text stay, and so does a text with
+    more than two numbers.
     """
-    numbers = [found for found in _NUMBER.finditer(text) if found.start()]
+    numbers = [
+        found
+        for found in _NUMBER.finditer(text)
+        if found.start()
+        and not text[found.start() - 1].isalnum()
+        and not text[found.end() :][:1].isalnum()
+    ]
     if len(numbers) > _MOST_REWRITTEN:
         return []
     ends = [0, *(number.end() for number in numbers)]

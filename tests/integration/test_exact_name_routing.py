@@ -18,7 +18,7 @@ from resolvekit._core.model import (
     ResolutionStatus,
 )
 from resolvekit._core.store.sqlite import SQLiteEntityStore
-from resolvekit.capabilities import Corrections
+from resolvekit.capabilities import Corrections, Reject
 from resolvekit.errors import ResolutionError
 from resolvekit.evals import Ambiguous, Case, Dataset, QualityError, Resolved
 from resolvekit.specs import EntityType
@@ -682,6 +682,8 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Korea (Republic of).", "country/KOR"),
         ('"Sweden".', "country/SWE"),
         ("\u202aSweden\u202c", "country/SWE"),
+        # The org domain ignores these marks, and has an agency with this name.
+        ('"Russia"', "country/RUS"),
         # Stored with full-width brackets.
         ("\u201c\u521a\u679c\uff08\u5e03\uff09\u201d", "country/COG"),
         ("\u521a\u679c\uff08\u5e03\uff09.", "country/COG"),
@@ -699,7 +701,9 @@ def test_quotation_marks_and_full_width_letters_do_not_hide_a_code(bundled):
     assert bundled.bulk(texts, to="iso3") == ["KEN"] * 3
     assert bundled.bulk(texts, to="iso3", from_system="iso3") == ["KEN"] * 3
     # "AU" is also a name of the African Union.
-    assert bundled.bulk(["KE.", "AU."], to="iso3") == ["KEN", "AUS"]
+    texts = ["KE.", "AU.", '"AUS"', "AUS."]
+    assert bundled.bulk(texts, to="iso3") == ["KEN", *["AUS"] * 3]
+    assert bundled.resolve_id("KEN.", from_system="iso3") == "country/KEN"
     blocked = bundled.resolve('"None"').reasons
     assert blocked == (ReasonCode.SENTINEL_BLOCKED,)
     assert bundled.snap(query='"Kenya"', candidates=["Uganda", "Kenya"]) == "Kenya"
@@ -709,8 +713,12 @@ def test_quotation_marks_and_full_width_letters_do_not_hide_a_code(bundled):
 def test_a_correction_applies_to_quoted_text(text):
     with Resolver.auto(capabilities=[Corrections({"Sweden": "country/NOR"})]) as own:
         assert own.resolve_id(text) == "country/NOR"
-    with Resolver.auto(capabilities=[Corrections({text: "country/NOR"})]) as own:
+    rows = {text: "country/NOR", "Sweden": "country/SWE", "No.": Reject("a number")}
+    with Resolver.auto(capabilities=[Corrections(rows)]) as own:
         assert own.resolve_id(text) == "country/NOR"
+        assert own.resolve_id("Sweden") == "country/SWE"
+        # The row for "No." is not about the code.
+        assert own.resolve_id("NO") == "country/NOR"
 
 
 def test_a_code_stored_with_a_mark_is_found_as_stored():
@@ -751,7 +759,7 @@ def test_a_full_name_wins_over_a_longer_one(domain):
 def test_a_number_finds_the_name_with_its_numeral(domain):
     names = [
         *("Mandera Hospital V", "St. Luke's Mandera Hospital No. 5", "Phase 2"),
-        *("Phase II Block 4", "Phase III Block 4", "Stage 3, Nairobi"),
+        *("Phase II Block 4", "Phase III Block 4", "Stage 3, Nairobi", "Clinic AI"),
     ]
     records = [{"id": str(n), "name": name} for n, name in enumerate(names)]
     with Resolver.from_records(
@@ -764,6 +772,7 @@ def test_a_number_finds_the_name_with_its_numeral(domain):
             assert own.resolve_id(text) == f"{domain}/3"
         assert own.resolve("Stage III, Nairobi").match_tier == "exact_name"
         assert not own.resolve("Phase IV").is_resolved
+        assert own.resolve("Clinic A1").match_tier != "exact_name"
 
 
 def test_entity_finds_a_name_with_a_slash_and_no_similar_id(bundled):

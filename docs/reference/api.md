@@ -1405,7 +1405,7 @@ With `strict=True`, an ID that the loaded data does not have raises [`Correction
 | `from_system` | The code system that the call must give. |
 | `context.country`, `context.as_of`, `context.entity_types`, `context.parent_ids`, `context.attributes.<name>`, `context.hints.<name>` | What the context of the call must have. An empty cell asks for nothing. Separate several values with <code>&#124;</code>. |
 
-A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the", and then the row with the most context wins. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
+A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the" or quotation marks around it, and then the row with the most context wins. A row also applies to its text with a full stop at the end, unless another row has that text. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
 
 ```python
 >>> from resolvekit.capabilities import Corrections, Reject
@@ -1423,7 +1423,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `text` | `str` | The text to match, without quotation marks around it. |
+| `text` | `str` | The text to match, as typed. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
 | `from_system` | `str \| None` | The code system given with `from_system=`. Only a class with `overrides_stored` is asked about such a text. |
