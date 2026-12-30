@@ -66,7 +66,7 @@ if TYPE_CHECKING:
 # The context of a row, its cache key, and the error of a parent group whose list
 # starts after the date of the row.
 type _RowContext = tuple[Any, Any, GroupCoverageError | None]
-# Resolver._ask_capabilities, passed only when the resolver has custom capabilities.
+# CapabilityStep.ask_ahead, passed only when the resolver has custom capabilities.
 type _AskCapabilities = Callable[..., list[RowAnswers | None]]
 
 # The context keys that hold several values.
@@ -302,11 +302,12 @@ def _resolve_rows(
 
     The first decision stands for the empty cells, and exists in every call.
     """
+    flow = resolver._resolve_flow
     ref = weakref.ref(resolver)
     missing = ResolutionResult(
         status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.INVALID_QUERY,)
     )._bind_explanation(ref, source="missing_input")
-    row_budget = resolver._lookup_timeout(None) if call_deadline is None else None
+    row_budget = flow.budget(None) if call_deadline is None else None
     if row_budget is not None:
         timeout = row_budget
     # The capabilities need the context before any row has a time budget.
@@ -375,7 +376,6 @@ def _resolve_rows(
     originals: list[Any] = [None]
     indexer: list[int] = []
 
-    options = {} if policy is None else {"policy": policy}
     records: dict[tuple[str | None, str], Any] | None = (
         {} if include_entity and row_budget is None else None
     )
@@ -438,7 +438,7 @@ def _resolve_rows(
                     resolving_fixed_country = False
                     country_name = None
                     row_context = fixed_context
-                if context_key not in checked_contexts and resolver._uses_context(
+                if context_key not in checked_contexts and flow.uses_context(
                     text, from_system
                 ):
                     checking_context = True
@@ -450,7 +450,7 @@ def _resolve_rows(
                         checked_contexts.add(context_key)
                         if row_context is not None and row_context.parent_ids:
                             used_parents.update(dict.fromkeys(row_context.parent_ids))
-                result = resolver._resolve_inner(
+                result = flow.resolve_row(
                     text,
                     normalized_domain=domains,
                     context=row_context,
@@ -458,10 +458,9 @@ def _resolve_rows(
                     timeout=timeout,
                     from_system=from_system,
                     deadline=deadline,
-                    _self_ref=ref,
                     records=records,
-                    **options,
-                    **({"capability_answers": asked.get(key)} if asked else {}),
+                    policy=policy,
+                    capability_answers=asked.get(key),
                 )
         except GroupCoverageError:
             raise  # The call has one date. No row is at fault.
@@ -545,7 +544,9 @@ def _output_column(
         elif decision.status is ResolutionStatus.ERROR:
             kept = True
         else:
-            entity = answer.entity or resolver._hydrate(answer, records).entity
+            entity = (
+                answer.entity or resolver._resolve_flow.hydrate(answer, records).entity
+            )
             value = None if entity is None else read(entity)
             if value is None:
                 if on_no_value == "raise" and entity is not None:
@@ -628,7 +629,9 @@ def _bulk_dispatch(
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
     """
-    call_deadline = resolver._deadline(timeout) if timeout is not None else None
+    call_deadline = (
+        resolver._resolve_flow.deadline(timeout) if timeout is not None else None
+    )
     check_row_policies(
         on_no_match=on_no_match,
         on_ambiguous=on_ambiguous,
@@ -647,7 +650,7 @@ def _bulk_dispatch(
                 )
 
     batch = _capture_input(values)
-    domains = resolver._validate_lookup_options(domain, from_system)
+    domains = resolver._resolve_flow.check_options(domain, from_system)
     target = None if to is None else _compile_target(to, resolver)
     columns = None
     # Before any row, so that on_error cannot hide a key that has no effect.

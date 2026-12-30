@@ -213,11 +213,11 @@ class TextMatcher:
         A resolver without a query cache asked for none, a custom capability can change
         its answer, and a time limit can cut the evidence short.
         """
-        resolver = self._resolver
+        flow = self._resolver._resolve_flow
         return (
-            resolver._query_cache is not None
-            and resolver._resolve_flow.capabilities is None
-            and resolver._lookup_timeout(None) is None
+            self._resolver._query_cache is not None
+            and flow.capabilities is None
+            and flow.budget(None) is None
         )
 
     def _drop_if_cleared(self) -> None:

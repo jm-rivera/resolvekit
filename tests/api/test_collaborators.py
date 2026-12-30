@@ -308,7 +308,7 @@ class TestQueryDecisions:
 
         with Resolver(runner=runner, cache_size=8) as resolver:
             monkeypatch.setattr(resolver._resolve_flow, "_prefer_group", prefer_group)
-            result = resolver._resolve_inner(
+            result = resolver._resolve_flow.resolve_row(
                 "France",
                 normalized_domain=None,
                 context=None,
@@ -351,7 +351,7 @@ class TestBulkResolution:
     ) -> None:
         runner = _StubRunner()
         with Resolver(runner=runner, cache_size=0, default_timeout=10.0) as resolver:
-            resolve_inner = resolver._resolve_inner
+            resolve_inner = resolver._resolve_flow.resolve_row
             attempts = 0
 
             def timeout_once(text: str, **options: Any) -> ResolutionResult:
@@ -365,7 +365,7 @@ class TestBulkResolution:
                     )
                 return resolve_inner(text, **options)
 
-            monkeypatch.setattr(resolver, "_resolve_inner", timeout_once)
+            monkeypatch.setattr(resolver._resolve_flow, "resolve_row", timeout_once)
             batch = resolver.bulk(values=["Italy"] * 3, to=None, on_error="null")
 
         assert attempts == 2

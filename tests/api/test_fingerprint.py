@@ -70,15 +70,15 @@ def test_fingerprint_rejects_custom_normalizer():
 
 def test_fingerprint_rejects_overridden_resolver_behavior(monkeypatch):
     class CustomResolver(Resolver):
-        def _sentinel_result(self, text):
-            return super()._sentinel_result(text)
+        def _resolve_input(self, text, **options):
+            return super()._resolve_input(text, **options)
 
     records = [{"name": "Copper Finch"}]
     with (
         CustomResolver.from_records(
             records, name="name", cache=False, warm=False
         ) as customized,
-        pytest.raises(FingerprintError, match="_sentinel_result") as raised,
+        pytest.raises(FingerprintError, match="_resolve_input") as raised,
     ):
         customized.fingerprint()
     assert raised.value.hint
@@ -88,8 +88,8 @@ def test_fingerprint_rejects_overridden_resolver_behavior(monkeypatch):
     ) as resolver:
         assert resolver.fingerprint()
         with monkeypatch.context() as patch:
-            patch.setattr(resolver, "_sentinel_result", lambda _text: None)
-            with pytest.raises(FingerprintError, match="_sentinel_result"):
+            patch.setattr(resolver, "_resolve_input", lambda _text: None)
+            with pytest.raises(FingerprintError, match="_resolve_input"):
                 resolver.fingerprint()
 
 

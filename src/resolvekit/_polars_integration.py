@@ -192,7 +192,7 @@ def register() -> None:
             if to == "aliases":
                 raise list_output_error(to)
             domains = list(domain) if isinstance(domain, list) else domain
-            searched = resolver._validate_lookup_options(domains, from_system)
+            searched = resolver._resolve_flow.check_options(domains, from_system)
 
             # Capture bindings now. Country lookups and row validation stay
             # inside bulk dispatch at collection time.

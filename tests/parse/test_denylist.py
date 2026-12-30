@@ -265,20 +265,7 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
             self._resolver = resolver
 
         def _resolve_one(self, text, *, context=None):
-            import weakref
-
-            from resolvekit.core.explain.protocol import Explainer
-
-            resolver_as_explainer: Explainer = self._resolver  # type: ignore[assignment]
-            ref = weakref.ref(resolver_as_explainer)
-            return self._resolver._resolve_inner(
-                text,
-                normalized_domain=None,
-                context=context,
-                include_entity=False,
-                timeout=None,
-                _self_ref=ref,
-            )
+            return self._resolver._resolve_flow.resolve_row(text, context=context)
 
         @property
         def pack_normalizers(self):
@@ -334,20 +321,7 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
             self._resolver = resolver
 
         def _resolve_one(self, text, *, context=None):
-            import weakref
-
-            from resolvekit.core.explain.protocol import Explainer
-
-            resolver_as_explainer: Explainer = self._resolver  # type: ignore[assignment]
-            ref = weakref.ref(resolver_as_explainer)
-            return self._resolver._resolve_inner(
-                text,
-                normalized_domain=None,
-                context=context,
-                include_entity=False,
-                timeout=None,
-                _self_ref=ref,
-            )
+            return self._resolver._resolve_flow.resolve_row(text, context=context)
 
         @property
         def pack_normalizers(self):
@@ -398,20 +372,7 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
             self._resolver = resolver
 
         def _resolve_one(self, text, *, context=None):
-            import weakref
-
-            from resolvekit.core.explain.protocol import Explainer
-
-            resolver_as_explainer: Explainer = self._resolver  # type: ignore[assignment]
-            ref = weakref.ref(resolver_as_explainer)
-            return self._resolver._resolve_inner(
-                text,
-                normalized_domain=None,
-                context=context,
-                include_entity=False,
-                timeout=None,
-                _self_ref=ref,
-            )
+            return self._resolver._resolve_flow.resolve_row(text, context=context)
 
         @property
         def pack_normalizers(self):

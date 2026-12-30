@@ -221,7 +221,9 @@ def test_dedup_calls_resolve_once_per_unique():
         on_error="raise",
         on_ambiguous="null",
     )
-    assert [call.args[0] for call in resolver._resolve_inner.call_args_list] == [
+    assert [
+        call.args[0] for call in resolver._resolve_flow.resolve_row.call_args_list
+    ] == [
         "United States",
         "Germany",
     ]
@@ -336,7 +338,7 @@ def test_options_that_cannot_apply_raise_before_any_row(options):
             on_ambiguous="null",
             **options,
         )
-    resolver._resolve_inner.assert_not_called()
+    resolver._resolve_flow.resolve_row.assert_not_called()
 
 
 def test_on_ambiguous_null_returns_none():

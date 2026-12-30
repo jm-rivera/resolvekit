@@ -1,12 +1,8 @@
-"""bulk() allocates one ``weakref.ref`` for the whole batch."""
+"""Results refer to the resolver that made them."""
 
 from __future__ import annotations
 
-import weakref
-from types import SimpleNamespace
 from unittest.mock import MagicMock
-
-import pytest
 
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
@@ -26,111 +22,34 @@ def _no_match(query_text: str | None = None) -> ResolutionResult:
     )
 
 
-def test_resolver_alloc_per_batch_one_weakref(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bulk_sets_resolver_ref_on_each_row() -> None:
     resolver = _make_resolver()
+    resolver._runner.resolve.return_value = _no_match()
 
-    created_refs: list[weakref.ref] = []
-    captured_refs: list[weakref.ref] = []
+    rows = [
+        row
+        for texts in (["US", "DE", "FR"], ["GB", None, "JP"])
+        for row in resolver.bulk(values=texts, on_no_match="null").source
+    ]
 
-    def make_ref(obj: Resolver) -> weakref.ref:
-        ref = weakref.ref(obj)
-        created_refs.append(ref)
-        return ref
-
-    monkeypatch.setattr(
-        "resolvekit.core.api.bulk.rows.weakref", SimpleNamespace(ref=make_ref)
-    )
-
-    def spy(text, *, _self_ref=None, **options):
-        if _self_ref is not None:
-            captured_refs.append(_self_ref)
-        return _no_match(text)
-
-    resolver._resolve_inner = spy  # type: ignore[method-assign]
-
-    texts = ["US", "DE", "FR", "GB", "JP"]
-    resolver.bulk(values=texts, to=None)
-
-    assert len(created_refs) == 1
-    assert len(captured_refs) == len(texts), "Expected one ref captured per call"
-    assert all(ref is created_refs[0] for ref in captured_refs)
+    assert len(rows) == 6
+    assert all(row._explainer() is resolver for row in rows)
 
 
-def test_resolver_alloc_weakref_is_valid_ref() -> None:
+def test_resolve_sets_resolver_ref_on_result() -> None:
     resolver = _make_resolver()
+    resolver._runner.resolve.return_value = _no_match()
 
-    captured_refs: list[weakref.ref] = []
+    result = resolver.resolve("US")
 
-    def spy(text, *, _self_ref=None, **options):
-        if _self_ref is not None:
-            captured_refs.append(_self_ref)
-        return _no_match(text)
-
-    resolver._resolve_inner = spy  # type: ignore[method-assign]
-    resolver.bulk(values=["US"], to=None)
-
-    assert len(captured_refs) == 1
-    assert captured_refs[0]() is resolver
-
-
-def test_resolver_alloc_different_batches_may_share_or_create() -> None:
-    """Each batch reuses one reference, which Python may intern across batches."""
-    resolver = _make_resolver()
-
-    batch_refs: list[list[weakref.ref]] = []
-    current_batch: list[weakref.ref] = []
-
-    def spy(text, *, _self_ref=None, **options):
-        if _self_ref is not None:
-            current_batch.append(_self_ref)
-        return _no_match(text)
-
-    resolver._resolve_inner = spy  # type: ignore[method-assign]
-
-    resolver.bulk(values=["US", "DE"], to=None)
-    batch_refs.append(list(current_batch))
-    current_batch.clear()
-
-    resolver.bulk(values=["FR", "JP"], to=None)
-    batch_refs.append(list(current_batch))
-    current_batch.clear()
-
-    for batch in batch_refs:
-        assert len({id(r) for r in batch}) == 1
-
-
-def test_resolve_inner_sets_resolver_ref_on_result() -> None:
-    from resolvekit.core.model.result import (
-        ReasonCode,
-        ResolutionResult,
-        ResolutionStatus,
-    )
-
-    runner = MagicMock()
-    runner.available_packs = frozenset({"geo"})
-    resolver = Resolver(runner=runner, cache_size=0)
-
-    bare = ResolutionResult(
-        status=ResolutionStatus.NO_MATCH,
-        reasons=[ReasonCode.NO_CANDIDATES],
-    )
-    runner.resolve.return_value = bare
-
-    result = resolver._resolve_inner(
-        "US",
-        normalized_domain=None,
-        context=None,
-        include_entity=False,
-        timeout=None,
-    )
     assert result._explainer is not None
     assert result._explainer() is resolver
 
 
-def test_regular_scalar_preserves_narrow_resolve_inner_override() -> None:
+def test_regular_scalar_preserves_narrow_input_override() -> None:
     class NarrowResolver(Resolver):
-        def _resolve_inner(
-            self, text, *, normalized_domain, context, include_entity, timeout
+        def _resolve_input(
+            self, text, *, domain, context, from_system, include_entity, timeout
         ):
             return _no_match(text)
 

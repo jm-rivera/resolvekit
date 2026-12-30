@@ -46,7 +46,7 @@ def test_bulk_resolves_each_typed_pair_once(
             entity_id=f"{text}/{context.country}",
         )
 
-    monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+    monkeypatch.setattr(resolver._resolve_flow, "resolve_row", resolve_row)
     values, countries = zip(*(pairs * repeats), strict=True)
     typed_pairs = [(text, country.upper()) for text, country in pairs]
     expected_ids = [f"{text}/{country}" for text, country in typed_pairs * repeats]
@@ -75,7 +75,7 @@ def test_bulk_mixed_context_retains_types_and_canonical_deduplication(
             status=ResolutionStatus.RESOLVED, entity_id="country/FRA"
         )
 
-    monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+    monkeypatch.setattr(resolver._resolve_flow, "resolve_row", resolve_row)
     results = resolver.bulk(
         values=["France"] * 4,
         context={
@@ -109,7 +109,7 @@ def test_fixed_attributes_are_captured_once_per_bulk_call(
             status=ResolutionStatus.RESOLVED, entity_id="country/FRA"
         )
 
-    monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+    monkeypatch.setattr(resolver._resolve_flow, "resolve_row", resolve_row)
     resolver.bulk(
         values=["France"] * 3,
         context={

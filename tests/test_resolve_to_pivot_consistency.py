@@ -59,7 +59,7 @@ def test_resolve_to_iso3_equals_entity_to_iso3() -> None:
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
-    resolver._resolve_inner = MagicMock(return_value=resolved_result)
+    resolver._resolve_flow.resolve_row = MagicMock(return_value=resolved_result)
 
     via_resolve = resolver.resolve("United States", to="iso3")
     via_entity = entity.to("iso3")
@@ -74,7 +74,7 @@ def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
-    resolver._resolve_inner = MagicMock(return_value=resolved_result)
+    resolver._resolve_flow.resolve_row = MagicMock(return_value=resolved_result)
 
     via_resolve = resolver.resolve("United States", to="iso3")
 

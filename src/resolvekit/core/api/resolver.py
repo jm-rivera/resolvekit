@@ -8,7 +8,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, contextmanager, nullcontext, suppress
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import replace
 from datetime import date
 from functools import cached_property, partial
@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
     from resolvekit.core.catalogue import Snapshot
-    from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.bulk_result import BulkResult
     from resolvekit.core.model.capability_answers import RowAnswers
     from resolvekit.core.model.result import SuggestionResult
@@ -90,7 +89,6 @@ from resolvekit.core.api.query.codes import (
 )
 from resolvekit.core.api.query.context import (
     _normalize_domain,
-    check_context_keys,
     coerce_as_of,
     coerce_context,
     hints_only,
@@ -98,7 +96,6 @@ from resolvekit.core.api.query.context import (
 from resolvekit.core.api.query.context_checks import ContextChecks
 from resolvekit.core.api.query.flow import ResolveFlow
 from resolvekit.core.api.query.match_policy import (
-    MatchPolicy,
     MinTier,
     TypePreference,
     match_policy_options,
@@ -118,7 +115,6 @@ from resolvekit.core.catalogue.options import (
     REMOVED_OPTIONS,
     MatchingOptions,
     OpenOptions,
-    check_timeout,
 )
 from resolvekit.core.catalogue.options import (
     ResolverLoadOptions as _ResolverLoadOptions,
@@ -149,7 +145,6 @@ from resolvekit.core.linking.containment import (
     HIERARCHY_TYPES,
     counts_country_links,
 )
-from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -166,9 +161,8 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.renamed import reject_renamed_types
 from resolvekit.core.store.sqlite import SQLiteTuning
-from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
+from resolvekit.core.util.lookup_input import _LookupText
 from resolvekit.core.util.normalization import (
-    NormalizationError,
     NormalizationProfile,
     TextNormalizer,
 )
@@ -440,14 +434,7 @@ class Resolver:
         self._code_lookup = CodeLookup(runner=runner)
         self._group_api = GroupAPI(runner=runner)
         self._containment_api = ContainmentAPI(runner=runner)
-        self._resolve_flow = ResolveFlow(
-            runner=runner,
-            query_preparer=self._query_preparer,
-            prefer_group=self._group_api.apply_group_preference_tiebreak,
-            code_lookup=self._code_lookup,
-            cache=self._query_cache,
-            max_query_length=max_query_length,
-        )
+        self._resolve_flow = ResolveFlow(self)
 
         self._suggest_flow = SuggestFlow(
             runner=runner,
@@ -510,64 +497,11 @@ class Resolver:
             code_lookup=self._code_lookup,
             query_preparer=self._query_preparer,
             prefer_group=self._group_api.apply_group_preference_tiebreak,
-            is_blocked=self._is_blocked,
+            is_blocked=self._resolve_flow.is_blocked,
             overrides=any(bound.capability.overrides_stored for bound in declared),
         )
         self._suggest_flow.capabilities = self._resolve_flow.capabilities
         return self._open_capabilities
-
-    def _ask_capabilities(
-        self,
-        rows: "Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]]",
-        *,
-        from_system: str | None = None,
-        policy: MatchPolicy | None = None,
-        deadline: float | None = None,
-        call: "CapabilityCall | None" = None,
-    ) -> "list[RowAnswers | None]":
-        """Ask the custom capabilities about many rows before matching any of them.
-
-        Pass each item as ``capability_answers=`` to ``_resolve_inner`` or
-        ``_resolve_input`` for its row, which then asks nothing.
-
-        Args:
-            rows: Text, context and domains of each row.
-            from_system: The code system of the texts, or None.
-            policy: The rules of the call. With ``min_tier``, only match() is
-                asked, because the call refuses every suggestion.
-            deadline: Monotonic time after which no further call starts.
-            call: Earlier questions to continue, whose replies are used again.
-
-        Returns:
-            The answers in row order. The item is None for a row that is decided
-            without matching, such as blank text, and for every row of a resolver
-            without capabilities.
-
-        Raises:
-            TimeoutError: If *deadline* passes.
-        """
-        asked: list[RowAnswers | None] = [None] * len(rows)
-        capabilities = self._resolve_flow.capabilities
-        if capabilities is None:
-            return asked
-        prepared = {}
-        for index, (text, context, domains) in enumerate(rows):
-            if not text.strip():
-                continue
-            with suppress(NormalizationError):
-                prepared[index] = self._query_preparer.prepare_query(
-                    text, context, domains
-                )
-        answers = capabilities.ask_ahead(
-            list(prepared.values()),
-            from_system=from_system,
-            policy=policy,
-            deadline=deadline,
-            call=call,
-        )
-        for index, answer in zip(prepared, answers, strict=True):
-            asked[index] = answer
-        return asked
 
     def _reset_after_fork(self) -> None:
         # Only the forking thread survives, so inherited locks may never be
@@ -750,38 +684,6 @@ class Resolver:
             failed=failed,
         )
 
-    def _resolve_label(
-        self,
-        text: str,
-        *,
-        context: ResolutionContext | None = None,
-        timeout: float | None = None,
-        normalized_domain: frozenset[str] | None = None,
-        deadline: float | None = None,
-    ) -> ResolutionResult:
-        """Resolve a nested label using the outer operation's admission.
-
-        Labels are not the text that a caller resolves, so capabilities are not asked.
-        """
-        value = coerce_lookup_input(text)
-        if value is None:
-            return self._invalid_query_result(ReasonCode.INVALID_QUERY)
-        options: dict[str, Any] = {}
-        if self._resolve_flow.capabilities is not None:
-            options["use_capabilities"] = False
-        return self._resolve_inner(
-            value,
-            normalized_domain=normalized_domain,
-            context=context,
-            include_entity=False,
-            # A deadline or an infinite budget overrides the default timeout.
-            timeout=None
-            if deadline is not None or timeout == math.inf
-            else self._lookup_timeout(timeout),
-            deadline=deadline,
-            **options,
-        )
-
     def _resolve_one(
         self,
         text: str,
@@ -792,14 +694,10 @@ class Resolver:
         built: ResolutionResult | None = None,
     ) -> ResolutionResult:
         """Link a detected mention within its owning document operation."""
-        return self._resolve_inner(
+        return self._resolve_flow.resolve_row(
             text,
-            normalized_domain=None,
             context=context,
-            include_entity=False,
-            timeout=None,
             deadline=deadline,
-            _self_ref=weakref.ref(self),
             capability_answers=capability_answers,
             built=built,
             **self._match_rules(None, UNSET),
@@ -2112,303 +2010,15 @@ class Resolver:
                 warn_caller("within: no loaded module has a member of this group")
             return values
 
-    def _validate_lookup_options(
-        self, domain: str | list[str] | None, from_system: str | None
-    ) -> frozenset[str] | None:
-        if domain is None and from_system is None:
-            return None
-        domains = _normalize_domain(domain)
-        self._query_preparer.validate_domains(domains)
-        self._code_lookup.validate_system(from_system)
-        return domains
-
-    def _lookup_timeout(self, timeout: float | None) -> float | None:
-        effective = (
-            check_timeout(timeout) if timeout is not None else self._default_timeout
-        )
-        # Budgets below one nanosecond have already elapsed by the time
-        # a query can run. Coarse clocks may otherwise report the same tick.
-        if effective is not None and effective < 1e-9:
-            return 0.0
-        return effective
-
-    def _deadline(self, timeout: float | None) -> float | None:
-        budget = self._lookup_timeout(timeout)
-        return time.monotonic() + budget if budget is not None else None
-
-    def _is_blocked(self, text: str) -> bool:
-        return (
-            self._sentinel_blocklist is not None
-            and self._sentinel_blocklist.is_blocked(text)
-        )
-
-    def _uses_context(self, text: str, from_system: str | None) -> bool:
-        """Whether the context can change the result for a text or a code."""
-        step = self._resolve_flow.capabilities
-        return (
-            from_system is not None
-            or (step is not None and step.overrides)
-            or not self._is_blocked(text)
-        )
-
-    def _sentinel_result(self, text: str) -> ResolutionResult | None:
-        if self._is_blocked(text):
-            return ResolutionResult(
-                status=ResolutionStatus.NO_MATCH,
-                reasons=(ReasonCode.SENTINEL_BLOCKED,),
-                query_text=text,
-            )
-        return None
-
-    def _resolve_input(
-        self,
-        text: object,
-        *,
-        domain: str | list[str] | None,
-        context: ResolutionContext | dict[str, Any] | None,
-        from_system: str | None,
-        include_entity: bool,
-        timeout: float | None,
-        on_context: Callable[[ResolutionContext], None] | None = None,
-        id_only: bool = False,
-        on_detailed: Callable[[Query, PipelineResult], None] | None = None,
-        trace_sink: TraceSink | None = None,
-        policy: MatchPolicy | None = None,
-        capability_answers: "RowAnswers | None" = None,
-        capability_call: "CapabilityCall | None" = None,
-    ) -> ResolutionResult:
+    def _resolve_input(self, text: object, **options: Any) -> ResolutionResult:
+        """Admit one lookup. ``ResolveFlow.resolve_input`` describes the options."""
         with Operation(self):
-            domains = self._validate_lookup_options(domain, from_system)
-            check_context_keys(context, resolver=self, domains=domains)
-            # result.explain() replays with an infinite budget, which also
-            # overrides the default timeout. Other calls need a finite one.
-            effective_timeout = (
-                None
-                if trace_sink is not None and timeout == math.inf
-                else self._lookup_timeout(timeout)
-            )
-            deadline = (
-                time.monotonic() + effective_timeout
-                if effective_timeout is not None
-                else None
-            )
-            try:
-                value = coerce_lookup_input(text)
-                reason = (
-                    ReasonCode.INVALID_INPUT_TYPE
-                    if text is None
-                    else ReasonCode.INVALID_QUERY
-                )
-            except TypeError:
-                if on_detailed is None:
-                    raise
-                value = None
-                reason = ReasonCode.INVALID_INPUT_TYPE
-            if value is None:
-                return self._invalid_query_result(reason)._bind_explanation(
-                    weakref.ref(self), source="invalid_input"
-                )
-            try:
-                typed_context = coerce_context(
-                    context, resolver=self, domains=domains, deadline=deadline
-                )
-                check_deadline(deadline)
-            except TimeoutError:
-                result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
-                return result._bind_explanation(weakref.ref(self), source="timeout")
-            if on_context is not None:
-                on_context(self._query_preparer.effective_context(typed_context))
-            if self._uses_context(value, from_system):
-                checked = self._context_checks.warn_unmatchable(
-                    typed_context, value, deadline=deadline
-                )
-                if checked and typed_context and typed_context.parent_ids:
-                    self._context_checks.warn_parent_terms(typed_context.parent_ids)
-            options: dict[str, Any] = {}
-            if from_system is not None:
-                options["from_system"] = from_system
-            if deadline is not None:
-                options["deadline"] = deadline
-            if id_only:
-                options["id_only"] = True
-            if on_detailed is not None:
-                options["on_detailed"] = on_detailed
-                options["trace_sink"] = trace_sink
-            if policy is not None:
-                options["policy"] = policy
-            if capability_answers is not None:
-                options["capability_answers"] = capability_answers
-            if capability_call is not None:
-                options["capability_call"] = capability_call
-            return self._resolve_inner(
-                value,
-                normalized_domain=domains,
-                context=typed_context,
-                include_entity=include_entity,
-                timeout=effective_timeout,
-                **options,
-            )
-
-    def _resolve_inner(
-        self,
-        text: str,
-        *,
-        normalized_domain: frozenset[str] | None,
-        context: ResolutionContext | None,
-        include_entity: bool,
-        timeout: float | None,
-        _self_ref: "weakref.ref[Explainer] | None" = None,
-        from_system: str | None = None,
-        records: dict[tuple[str | None, str], EntityRecord | None] | None = None,
-        id_only: bool = False,
-        deadline: float | None = None,
-        on_detailed: Callable[[Query, PipelineResult], None] | None = None,
-        trace_sink: TraceSink | None = None,
-        policy: MatchPolicy | None = None,
-        use_capabilities: bool = True,
-        capability_answers: "RowAnswers | None" = None,
-        capability_call: "CapabilityCall | None" = None,
-        built: ResolutionResult | None = None,
-    ) -> ResolutionResult:
-        """Execute one validated row and bind provenance to the returned decision."""
-        ref = (
-            _self_ref if _self_ref is not None else weakref.ref(cast("Explainer", self))
-        )
-        if not isinstance(text, str):
-            return (
-                self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
-                .model_copy()
-                ._bind_explanation(ref, source="invalid_input")
-            )
-        if deadline is None and timeout is not None:
-            deadline = time.monotonic() + timeout
-        try:
-            check_deadline(deadline)
-        except TimeoutError:
-            return _TIMEOUT_RESULT.model_copy(
-                update={"query_text": text}
-            )._bind_explanation(ref, source="timeout")
-        if not text.strip():
-            return (
-                self._invalid_query_result()
-                .model_copy(update={"query_text": text})
-                ._bind_explanation(
-                    ref,
-                    domain=normalized_domain,
-                    context=context,
-                    source="invalid_input",
-                )
-            )
-        blocked = self._sentinel_result(text) if from_system is None else None
-        if blocked is not None:
-            step = self._resolve_flow.capabilities if use_capabilities else None
-            if step is None or not step.overrides:
-                return blocked._bind_explanation(
-                    ref,
-                    domain=normalized_domain,
-                    context=context,
-                    source="sentinel_blocklist",
-                )
-            built = blocked
-
-        result = self._resolve_flow.decide(
-            text,
-            normalized_domain=normalized_domain,
-            context=context,
-            from_system=from_system,
-            deadline=deadline,
-            on_detailed=on_detailed,
-            trace_sink=trace_sink,
-            id_only=id_only,
-            use_capabilities=use_capabilities,
-            capability_answers=capability_answers,
-            capability_call=capability_call,
-            built=built,
-            policy=policy,
-        )
-        # The cache holds the decision itself, so each call applies its own rules.
-        decision = result
-        if policy is not None:
-            result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
-        changed = result is not decision
-        try:
-            # The decision stands if it finished inside the budget. Hydration is
-            # a point read, so time it spends past the deadline is not a timeout.
-            check_deadline(deadline)
-            if (
-                include_entity
-                and result.entity_id
-                and result.is_resolved
-                and result.entity is None
-            ):
-                result = self._hydrate(result, records)
-        except TimeoutError:
-            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
-            changed = False
-        settled = result
-        result = settled._unless_undecided()
-        changed |= result is not settled
-        source = None
-        if result.query_text is None:
-            result = result.model_copy(update={"query_text": text})
-            source = "invalid_input"
-        elif result.status is ResolutionStatus.ERROR:
-            source = "timeout" if ReasonCode.TIMEOUT in result.reasons else "row_error"
-        elif from_system is not None:
-            source = f"code.{from_system}"
-        elif ReasonCode.SENTINEL_BLOCKED in result.reasons:
-            source = "sentinel_blocklist"
-        if changed:
-            result._raw_decision = decision._bind_explanation(
-                ref,
-                domain=normalized_domain,
-                context=context,
-                timeout=timeout,
-                from_system=from_system,
-                source=source,
-            )
-        if (id_only and result.is_resolved) or (
-            source is None
-            and normalized_domain is None
-            and context is None
-            and timeout is None
-        ):
-            result._explainer = ref
-            return result
-        return result._bind_explanation(
-            ref,
-            domain=normalized_domain,
-            context=context,
-            timeout=timeout,
-            from_system=from_system,
-            source=source,
-        )
+            return self._resolve_flow.resolve_input(text, **options)
 
     def _read_entity(self, pack_id: str | None, entity_id: str) -> EntityRecord | None:
         """Read the record of a result whose caller did not ask for the entity."""
         with Operation(self):
             return self._code_lookup.get_entity(pack_id, entity_id)
-
-    def _hydrate(
-        self,
-        result: ResolutionResult,
-        records: dict[tuple[str | None, str], EntityRecord | None] | None,
-    ) -> ResolutionResult:
-        """Read each pack-qualified record once per batch, isolating alias rows."""
-        assert result.entity_id is not None
-        key = (result.pack_id, result.entity_id)
-        if records is not None and key in records:
-            saved = records[key]
-            entity = saved._detached() if saved is not None else None
-        else:
-            entity = self._code_lookup.get_entity(*key)
-            if records is not None:
-                records[key] = entity
-        return (
-            result.model_copy(update={"entity": entity})
-            if entity is not None
-            else result
-        )
 
     @overload
     def resolve(
@@ -2854,7 +2464,9 @@ class Resolver:
             try:
                 # A typeahead passes 0 once its own budget is spent.
                 spent = timeout == 0 and not isinstance(timeout, bool)
-                deadline = time.monotonic() if spent else self._deadline(timeout)
+                deadline = (
+                    time.monotonic() if spent else self._resolve_flow.deadline(timeout)
+                )
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
@@ -2974,7 +2586,7 @@ class Resolver:
                 on_error=on_error,
                 fill_value=fill_value,
                 ask_capabilities=partial(
-                    self._ask_capabilities,
+                    step.ask_ahead,
                     from_system=from_system,
                     policy=rules.get("policy"),
                 )
@@ -3102,7 +2714,9 @@ class Resolver:
         with Operation(self):
             # default_timeout is a per-lookup budget. One document or column
             # holds many lookups, so only an explicit timeout can cut it short.
-            deadline = self._deadline(timeout) if timeout is not None else None
+            deadline = (
+                self._resolve_flow.deadline(timeout) if timeout is not None else None
+            )
             from resolvekit.core.api._pivot import apply_to_pivot
             from resolvekit.core.parse.engine import (
                 ParseCall,
@@ -3388,12 +3002,12 @@ class Resolver:
         """Find the closest candidate for ``snap()``, or for a view with its *spec*."""
         from resolvekit.core.api.search.snap import _snap_dispatch
 
-        deadline = self._deadline(timeout) if timeout is not None else None
+        deadline = self._resolve_flow.deadline(timeout) if timeout is not None else None
         try:
             context = coerce_context(
                 context,
                 resolver=self,
-                domains=self._validate_lookup_options(domain, None),
+                domains=self._resolve_flow.check_options(domain, None),
                 deadline=deadline,
             )
             candidates = list(candidates)
@@ -3403,7 +3017,9 @@ class Resolver:
                 and self._context_checks.warn_unmatchable(
                     context,
                     query,
-                    deadline=self._deadline(None) if deadline is None else deadline,
+                    deadline=self._resolve_flow.deadline(None)
+                    if deadline is None
+                    else deadline,
                 )
                 and context
                 and context.parent_ids
@@ -3555,12 +3171,6 @@ class Resolver:
             timeout=timeout,
         )
         return pipeline
-
-    def _invalid_query_result(
-        self, reason: ReasonCode = ReasonCode.INVALID_QUERY
-    ) -> ResolutionResult:
-        """Return a stable result for empty / whitespace-only / non-string queries."""
-        return self._query_preparer.invalid_query_result(reason)
 
     def _normalize(self, text: str, pack_id: str | None = None) -> NormalizedText:
         """Normalize text using configured normalizer."""

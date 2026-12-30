@@ -369,14 +369,14 @@ def test_lazy_batch_admission_survives_close_and_rejects_later_calls(monkeypatch
         with rk.override(resolver):
             expr = pl.col("q").resolvekit.resolve(to="iso3", on_error="null")
         plan = pl.LazyFrame({"q": ["France", "Italy"]}).select(expr)
-        resolve_inner = resolver._resolve_inner
+        resolve_inner = resolver._resolve_flow.resolve_row
 
         def close_on_first_row(text, **options):
             if text == "France":
                 resolver.close()
             return resolve_inner(text, **options)
 
-        monkeypatch.setattr(resolver, "_resolve_inner", close_on_first_row)
+        monkeypatch.setattr(resolver._resolve_flow, "resolve_row", close_on_first_row)
         assert plan.collect()["q"].to_list() == ["FRA", "ITA"]
         later = (
             plan,

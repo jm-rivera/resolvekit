@@ -10,6 +10,7 @@ import resolvekit as rk
 import resolvekit.pandas
 from resolvekit import ResolutionTimeoutError, Resolver
 from resolvekit.core.api import resolver as resolver_module
+from resolvekit.core.api.query import flow
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 
 
@@ -25,20 +26,20 @@ def _decision(result):
 
 
 def test_decision_inside_budget_survives_slow_hydration(resolver, monkeypatch):
-    # The resolver module's clock jumps far past the budget during hydration.
+    # The clock of the lookup jumps far past the budget during hydration.
     offset = [0.0]
     monkeypatch.setattr(
-        resolver_module,
+        flow,
         "time",
         types.SimpleNamespace(monotonic=lambda: time.monotonic() + offset[0]),
     )
-    hydrate = resolver._hydrate
+    hydrate = resolver._resolve_flow.hydrate
 
     def slow_hydrate(result, records):
         offset[0] = 1_000.0
         return hydrate(result, records)
 
-    monkeypatch.setattr(resolver, "_hydrate", slow_hydrate)
+    monkeypatch.setattr(resolver._resolve_flow, "hydrate", slow_hydrate)
 
     result = resolver.resolve("France", include_entity=True, timeout=10)
 
@@ -73,7 +74,7 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
     def timed_out_hydrate(result, records):
         raise TimeoutError
 
-    monkeypatch.setattr(resolver, "_hydrate", timed_out_hydrate)
+    monkeypatch.setattr(resolver._resolve_flow, "hydrate", timed_out_hydrate)
 
     result = resolver.resolve("France", include_entity=True, timeout=10)
     card = result.explain()

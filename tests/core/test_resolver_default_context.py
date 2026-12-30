@@ -1,6 +1,6 @@
 """Pin the frozen contract of ``_DEFAULT_CONTEXT``.
 
-``Resolver._resolve_inner`` passes one shared ``ResolutionContext`` when the
+``QueryPreparer`` uses one shared ``ResolutionContext`` when the
 caller passes ``context=None``, and the query cache reuses its default key.
 Mutating it would poison cache entries across calls. ``resolver.py`` asserts the
 frozen config at import. This test also checks that mutation raises, wherever

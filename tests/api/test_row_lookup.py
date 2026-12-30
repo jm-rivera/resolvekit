@@ -207,14 +207,14 @@ def test_explicit_code_collision_honors_scalar_and_bulk_policy(
                 assert error.candidates == direct.value.candidates
                 assert error.hint == direct.value.hint
 
-        resolve_inner = resolver._resolve_inner
+        resolve_inner = resolver._resolve_flow.resolve_row
 
         def resolve_row(text: str, **options: Any) -> ResolutionResult:
             if text == "backend error":
                 raise RuntimeError("later backend error")
             return resolve_inner(text, **options)
 
-        monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+        monkeypatch.setattr(resolver._resolve_flow, "resolve_row", resolve_row)
         with pytest.raises(RuntimeError, match="later backend error"):
             resolver.bulk(
                 values=["CF", "backend error"],
@@ -254,7 +254,9 @@ def test_ranked_best_preserves_the_bulk_raw_decision(
         match_tier=MatchTier.FTS,
     )
     monkeypatch.setattr(countries, "resolve", lambda *args, **kwargs: decision)
-    monkeypatch.setattr(countries, "_resolve_inner", lambda *args, **kwargs: decision)
+    monkeypatch.setattr(
+        countries._resolve_flow, "resolve_row", lambda *args, **kwargs: decision
+    )
     get_entity = countries._code_lookup.get_entity
     hydration: list[tuple[str | None, str]] = []
 

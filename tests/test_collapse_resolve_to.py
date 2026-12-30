@@ -46,7 +46,7 @@ def _make_resolver_with_result(result: ResolutionResult) -> Resolver:
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
-    resolver._resolve_inner = MagicMock(return_value=result)  # type: ignore[method-assign]
+    resolver._resolve_flow.resolve_row = MagicMock(return_value=result)  # type: ignore[method-assign]
     return resolver
 
 

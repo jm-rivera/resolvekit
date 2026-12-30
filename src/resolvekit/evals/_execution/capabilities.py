@@ -16,6 +16,7 @@ from resolvekit.core.api.loading.capabilities import data_identity
 from resolvekit.core.api.query.capabilities import (
     BoundMethod,
     CapabilityCall,
+    CapabilityStep,
     Reply,
     question_key,
 )
@@ -173,7 +174,7 @@ def ask_capabilities(
                 replace(method, ask=ask)
                 for method, ask in zip(methods, asks, strict=True)
             ],
-            is_blocked=resolver._is_blocked,
+            is_blocked=resolver._resolve_flow.is_blocked,
         )
 
     call = start([meter.ask for meter in meters])
@@ -185,13 +186,14 @@ def ask_capabilities(
     asked = AskedCapabilities(call, timed, _meters=meters)
     untimed = [case for case in cases if case.id not in timed]
     with Operation(resolver):
-        _ask_about_lookups(resolver, untimed, call, asked)
+        _ask_about_lookups(resolver, step, untimed, call, asked)
         _ask_about_mentions(resolver, untimed, call, asked)
     return asked
 
 
 def _ask_about_lookups(
     resolver: Resolver,
+    step: CapabilityStep,
     cases: Sequence[EvaluationCase],
     call: CapabilityCall,
     asked: AskedCapabilities,
@@ -205,7 +207,7 @@ def _ask_about_lookups(
         with suppress(Exception):
             text = coerce_lookup_input(case.input)
             if text is not None:
-                domains = resolver._validate_lookup_options(
+                domains = resolver._resolve_flow.check_options(
                     case._call_domain, case.from_system
                 )
                 context = coerce_context(
@@ -219,7 +221,7 @@ def _ask_about_lookups(
                 chosen = rows.setdefault((rules.get("policy"), case.from_system), {})
                 chosen[case.id] = (text, context, domains)
     for (policy, from_system), chosen in rows.items():
-        replies = resolver._ask_capabilities(
+        replies = step.ask_ahead(
             list(chosen.values()),
             from_system=from_system,
             policy=policy,
