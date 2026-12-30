@@ -466,11 +466,12 @@ class PackAutomaton:
                 ]
             if (
                 self._ampersands
-                and "&" not in surface
+                and PUNCTUATION.search(surface)
+                and "&" not in unicodedata.normalize("NFKC", surface)
                 and len(owner_rows)
                 == sum(self._ampersands.get(n, 0) for n in stored_names or (name,))
             ):
-                # An "&" is a word: "Johnson, Johnson" is not "Johnson & Johnson".
+                # A comma does not stand for an "&": "Johnson, Johnson, and Smith".
                 continue
             spellings = self._spellings.get(name)
             hits.append(
