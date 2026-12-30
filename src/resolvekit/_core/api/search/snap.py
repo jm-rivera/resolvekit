@@ -19,6 +19,7 @@ from resolvekit._core.config import UNSET
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
 from resolvekit._core.model import MatchTier, ResolutionStatus
+from resolvekit._core.util.lookup_input import _LookupText, coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -51,7 +52,7 @@ def _entity_for_hit(
 
 def _candidate_identity(
     resolver: Resolver,
-    candidate: str,
+    candidate: _LookupText | None,
     *,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
@@ -59,21 +60,25 @@ def _candidate_identity(
 ) -> tuple[str | None, str] | None:
     """Return the candidate's ID and the pack selected for a label.
 
+    A missing value has no identity, and a number is read as its text.
     Strings containing ``"/"`` are treated as entity IDs. A retired ID becomes the
     ID that replaced it. The caller's filter discards an ID that no store has.
     Plain strings use ordinary label resolution; labels without a single
     resolved entity are skipped.
     """
-    if "/" in candidate:
-        if replacement_of(candidate) is not None:
-            entity = resolver._runner.get_entity(candidate)
-            candidate = candidate if entity is None else entity.entity_id
-        return None, candidate
+    text = coerce_lookup_input(candidate)
+    if text is None:
+        return None
+    if "/" in text:
+        if replacement_of(text) is not None:
+            entity = resolver._runner.get_entity(text)
+            text = text if entity is None else entity.entity_id
+        return None, text
     result = resolver._resolve_flow.resolve_label(
-        candidate, normalized_domain=domains, context=context, deadline=deadline
+        text, normalized_domain=domains, context=context, deadline=deadline
     )
     if result.status == ResolutionStatus.ERROR:
-        raise _resolution_error(candidate, result)
+        raise _resolution_error(text, result)
     if result.is_resolved and result.entity_id is not None:
         return result.pack_id, result.entity_id
     return None

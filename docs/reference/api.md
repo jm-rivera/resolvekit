@@ -802,7 +802,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 
 **Raises**
 
-- **`TypeError`** — When `values` is not a `list`, `tuple`, `pd.Series`, or `pl.Series`.
+- **`TypeError`** — When `values` is not a `list`, `tuple`, `pd.Series`, or `pl.Series`, or holds a value that is neither text nor a number. A missing value (`None`, NaN, NaT or `pandas.NA`) has no mentions.
 
 **Example**
 

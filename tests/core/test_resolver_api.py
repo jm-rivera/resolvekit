@@ -826,7 +826,7 @@ class TestEmptyInputGuard:
         resolver = _make_simple_resolver()
         result = resolver.resolve(None)  # type: ignore[arg-type]
         assert result.status == ResolutionStatus.NO_MATCH
-        assert result.reasons == (ReasonCode.INVALID_INPUT_TYPE,)
+        assert result.reasons == (ReasonCode.INVALID_QUERY,)
 
     def test_resolve_empty_string_returns_no_match(self):
         resolver = _make_simple_resolver()
@@ -842,7 +842,7 @@ class TestEmptyInputGuard:
 
     @pytest.mark.parametrize(
         ("value", "reason"),
-        [(None, ReasonCode.INVALID_INPUT_TYPE), ("", ReasonCode.INVALID_QUERY)],
+        [(None, ReasonCode.INVALID_QUERY), ("", ReasonCode.INVALID_QUERY)],
     )
     def test_text_that_cannot_match_is_explained(self, value, reason):
         resolver = _make_simple_resolver()

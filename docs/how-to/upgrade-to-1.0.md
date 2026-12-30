@@ -120,6 +120,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - `suggest(entity_type=[])` and `within(..., entity_type=[])` raise `ValueError`. They used to give an empty list. Leave the argument out to get every type. A type that nothing loaded has still gives an empty list, now with a warning.
 - An empty list in `domain=` raises `ValueError` in every call. In `resolve()`, `resolve_id()`, `bulk()`, `entity()` and `snap()` it used to mean every domain, and in `suggest()`, `parse()` and lookups with `from_system=` none. Leave the argument out to search every domain.
 - `suggest(domain=...)` raises `UnknownDomainError` for a domain that is not loaded, and `suggest(fuzzy=...)` raises `ValueError` for an unknown value. Load the module, or correct the name.
+- `parse_bulk()` raises `TypeError` for a cell that is neither text nor a number, such as a date, `True` or a list. It used to scan the printed form of the value. Missing values still have no mentions.
 - `rk.download()` raises `DownloadError` in place of the errors of `requests`.
 - `RESOLVEKIT_OFFLINE` and `RESOLVEKIT_AUTO_DOWNLOAD` raise `EnvironmentVariableError` for a value that is not a yes or a no. `RESOLVEKIT_OFFLINE=True` used to be ignored.
 

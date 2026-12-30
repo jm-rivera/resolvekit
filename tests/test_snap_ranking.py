@@ -26,6 +26,13 @@ def test_default_snap_rejects_one_shared_word():
         )
 
 
+def test_snap_skips_missing_candidates_and_reads_numbers():
+    with Resolver.auto(warm=False) as resolver:
+        candidates = [None, float("nan"), 404, "France"]
+        for query, found in (("France", "France"), ("Kenya", 404)):
+            assert resolver.snap(query=query, candidates=candidates) == found
+
+
 def test_default_snap_keeps_partial_names_that_lead_the_search():
     with Resolver.auto(warm=False) as resolver:
         for query, candidate in (

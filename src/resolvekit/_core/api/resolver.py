@@ -151,7 +151,7 @@ from resolvekit._core.model.entity_attributes import (
 )
 from resolvekit._core.store.sqlite import SQLiteTuning
 from resolvekit._core.util.fork import reset_in_forked_child
-from resolvekit._core.util.lookup_input import _LookupText
+from resolvekit._core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
     TextNormalizer,
@@ -2699,7 +2699,6 @@ class Resolver:
                 ), None
             if bulk:
                 from resolvekit._core.api.bulk.native import _capture_input
-                from resolvekit._core.parse.engine import coerce_to_str_list
 
                 batch = _capture_input(text)
                 if batch.kind == "dict":
@@ -2711,15 +2710,13 @@ class Resolver:
                         ResolvekitWarning,
                         stacklevel=3,
                     )
-                rows = coerce_to_str_list(
-                    batch.keys if batch.keys is not None else batch.items
-                )
+                values = batch.keys if batch.keys is not None else batch.items
             else:
-                rows = [text]
+                values = [text]
+            # A missing value holds no mentions.
+            rows = [coerce_lookup_input(value) or "" for value in values]
             for row in rows:
-                if isinstance(row, str) and self._context_checks.warn(
-                    context, row, deadline=deadline
-                ):
+                if self._context_checks.warn(context, row, deadline=deadline):
                     break
             call = ParseCall(
                 backend=self,

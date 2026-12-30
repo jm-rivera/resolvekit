@@ -88,6 +88,18 @@ def test_parse_bulk_nan_cell_no_crash(parse_geo_resolver: Resolver) -> None:
     assert "Somalia" in surfaces
 
 
+def test_cells_are_read_as_in_bulk(parse_geo_resolver: Resolver) -> None:
+    import pandas as pd
+
+    missing = [None, float("nan"), pd.NaT, pd.NA]
+    assert not parse_geo_resolver.parse_bulk(values=missing, include_nil=True).entities
+    for value in [*missing, 5]:
+        assert not parse_geo_resolver.parse(value).entities  # type: ignore[arg-type]  # Not text.
+    for value in (True, b"Kenya", ["Kenya"]):
+        with pytest.raises(TypeError):
+            parse_geo_resolver.parse_bulk(values=[value])
+
+
 def test_parse_bulk_none_list_cell_no_crash(parse_geo_resolver: Resolver) -> None:
     """None in a plain list contributes zero entities and does not crash."""
     result = parse_geo_resolver.parse_bulk(values=["Kenya", None, "Somalia"])

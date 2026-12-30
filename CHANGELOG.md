@@ -40,6 +40,10 @@
 
 **Fixed.** `from_records()` and `augment()` read files that start with a byte order mark, as Excel writes them. The name of the first column used to keep the mark, so `augment()` could skip every row. A JSONL file can hold the characters U+2028, U+2029 and U+0085 in its strings, and an error in it gives the line number. Rows that are not dicts raise `RecordsError` with their positions, where they used to raise an `AttributeError` or `TypeError` without one, or `ValueError` in a recipe. In a dict of records, a list of pairs in place of a record is refused too.
 
+**Fixed.** `None`, NaN, NaT and `pandas.NA` are missing values in every call. `resolve()`, `entity()` and `bulk()` with a list or an array used to raise `TypeError` for NaT and `pandas.NA`. A NumPy context array with a missing value raised too, and now gives that row no hint. `resolve(None)` has the reason `invalid_query`, as a missing row of `bulk()` does. It used to have `invalid_input_type`, which now stands only for a value that is neither text nor a number.
+
+**Changed behaviour.** `parse()` and `parse_bulk()` read cells as `resolve()` and `bulk()` do, and raise `TypeError` for a value that is neither text nor a number, such as `True`, bytes or a list. `parse_bulk()` used to scan the printed form of the value, and `parse()` raised `AttributeError`, also for a number. `snap()` skips missing candidates and reads numbers as text. Both used to raise `TypeError`.
+
 **Added.** `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods accept attributes in `to=`, as `resolve()` does, and `snap()` accepts a fallback list. In `related()` and `within()`, an entity without the code or attribute gives `None`. It used to raise `UnknownCodeSystemError`. `Group` methods return the values of attributes as text.
 
 **Changed behaviour.** An `EntityStore` of your own must implement `code_systems()` and `attribute_names()`. A name that they leave out raises `UnknownOutputError` in `to=`, also when an entity has it.
