@@ -184,7 +184,10 @@ def change(
         attrs.update(centroid_lat=row["lat"], centroid_lon=row["lon"])
         db.execute(
             "UPDATE entities SET attrs_json=? WHERE entity_id=?",
-            (json.dumps(attrs, sort_keys=True, ensure_ascii=False), key),
+            (
+                json.dumps(attrs, sort_keys=True, ensure_ascii=False, allow_nan=False),
+                key,
+            ),
         )
     if op == "recoded":
         old = row["old"]
@@ -255,7 +258,9 @@ def change(
                     row.get("entity_type", module),
                     name,
                     normalized,
-                    json.dumps(attrs, sort_keys=True, ensure_ascii=False),
+                    json.dumps(
+                        attrs, sort_keys=True, ensure_ascii=False, allow_nan=False
+                    ),
                 ),
             )
             db.execute(

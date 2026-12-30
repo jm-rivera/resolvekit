@@ -64,7 +64,7 @@ with Resolver.from_records(
 | `codes` | List of column names to expose as code systems, or a `{"system": "column"}` dict | No |
 | `aliases` | Column or list of columns holding extra resolvable aliases | No |
 | `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them) | No |
-| `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity (defaults to `domain`) | No |
+| `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity. Defaults to `domain`, also for a row with a blank cell in the column. A blank string raises `ValueError` | No |
 | `domain` | Name of the domain; `custom` if omitted | No |
 | `namespace` | Override the entity-ID prefix (defaults to `domain`) | No |
 

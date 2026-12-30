@@ -54,7 +54,7 @@ for name, old in before.items():
 | `context={"country": "RU"}` with "Russia" | No match | `country/RUS` |
 | `resolver.within("EU", entity_type="geo.country")` | An empty list | The 27 member states |
 | `resolver.within("Europe", entity_type="geo.country")` | 59 places, with former countries and overseas territories | 52 places that exist today. Pass `as_of=` for a past date |
-| `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
+| `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list with a warning, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
 | `snap(query="Congo", candidates=["Congo-Brazzaville", "Congo-Kinshasa"])` | One of them | `None`, because the query names both |
 | `snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` | `"country/TZA"` | `"Tanzania"`, as in your list. For the ID, pass `to=EntityRecord` and read `entity_id`. A candidate given as an ID still returns that ID, also when it is an old one |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |
@@ -99,6 +99,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | `resolver.known_groups()` | `[group.name for group in resolver.groups()]` |
 | `resolver.resolve_explained(text)` | `result = resolver.resolve(text)`, then `result.explain()` |
 | `resolver.resolve_detailed(text)` | `resolver.resolve(text)`, with the candidates in `result.candidates` and their evidence in `result.explain()` |
+| `features_ms`, `scoring_ms`, `constraints_ms` and `decision_ms` in `scorecard.timing` | Leave them out. They did not measure those steps |
 | `resolver.available_packs` | `resolver.domains`, a sorted list |
 | `resolver.data_version_summary()` | `resolver.info.data_version`, which is `None` without loaded modules |
 | `entity(iso3="FRA")`, `entity(wikidata="Q142")` | `entity("FRA", from_system="iso3")`, `entity("Q142", from_system="wikidata")` |
@@ -117,6 +118,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - `bulk(context={"country": ["FR", "DE"]})` raises `ValueError`. A list is one value for every row, so in 0.1 nothing matched. Pass a pandas or polars `Series` to give each row its own country. In 0.1 that matched nothing either.
 - A context key that the searched data cannot apply raises `UnknownContextKeyError`. An unknown type or parent gives a warning.
 - `suggest(entity_type=[])` and `within(..., entity_type=[])` raise `ValueError`. They used to give an empty list. Leave the argument out to get every type. A type that nothing loaded has still gives an empty list, now with a warning.
+- An empty list in `domain=` raises `ValueError` in every call. In `resolve()`, `resolve_id()`, `bulk()`, `entity()` and `snap()` it used to mean every domain, and in `suggest()`, `parse()` and lookups with `from_system=` none. Leave the argument out to search every domain.
 - `suggest(domain=...)` raises `UnknownDomainError` for a domain that is not loaded, and `suggest(fuzzy=...)` raises `ValueError` for an unknown value. Load the module, or correct the name.
 - `rk.download()` raises `DownloadError` in place of the errors of `requests`.
 - `RESOLVEKIT_OFFLINE` and `RESOLVEKIT_AUTO_DOWNLOAD` raise `EnvironmentVariableError` for a value that is not a yes or a no. `RESOLVEKIT_OFFLINE=True` used to be ignored.
@@ -134,6 +136,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 
 ### Data to change
 
+- A blank `entity_type` in `from_records()` raises `ValueError`. An empty string used to give the domain as the type. Leave the argument out for that.
 - Two records with the same ID raise `RecordsError`. Put the aliases of one entity in a list, in one record.
 - A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds a comma.
 - A column named in `attrs`, `add_attrs` or `add_aliases` must be in the data.
@@ -175,7 +178,7 @@ To use the corrections in `rk.bulk()` and in the pandas and polars accessors, op
 - Entity IDs: no country ID has changed. 365 IDs of organizations have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
 - Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
 - Pickled results: 1.0 does not open a pickle that 0.1 wrote. Store a `ResolutionResult` with its `to_dict()` or `to_json()`.
-- Saved evaluation datasets: a suggest case with an empty, blank or renamed `entity_type` no longer loads. Remove the field from the file, or use the new name, such as `org.institution` for `org.lending_entity`.
+- Saved evaluation datasets: a suggest case with an empty, blank or renamed `entity_type` no longer loads. Remove the field from the file, or use the new name, such as `org.institution` for `org.lending_entity`. A case with an empty list or a dotted name in `domain` does not load either.
 - Review files of 0.1 still work, in `to_review()` and in `Corrections.from_csv()`. New files have `cand_1_score` in place of `cand_1_conf`, and start with a byte order mark. Read them in Python with `encoding="utf-8-sig"`.
 
 ## You wrote your own matching

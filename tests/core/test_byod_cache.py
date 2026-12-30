@@ -15,7 +15,6 @@ from threading import Barrier
 import pytest
 
 from resolvekit._core.byod.cache import (
-    BYOD_CACHE_VERSION,
     byod_build_identity,
     byod_cache_key,
     cache_key_for_build,
@@ -345,10 +344,16 @@ print(byod_build_identity(records=normalize_records(rows, schema), domain="geo",
 
         assert key_a != key_b
 
-    def test_byod_cache_version_does_not_change_build_identity(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "target",
+        [
+            "resolvekit._core.byod.cache.BYOD_CACHE_VERSION",
+            "sqlite3.sqlite_version",
+        ],
+    )
+    def test_cache_versions_change_the_key_and_not_the_identity(
+        self, monkeypatch: pytest.MonkeyPatch, target: str
     ) -> None:
-        from resolvekit._core.byod import cache
 
         rows = [{"id": "1", "label": "Alpha"}]
         options = {
@@ -360,7 +365,7 @@ print(byod_build_identity(records=normalize_records(rows, schema), domain="geo",
         }
         logical_id = byod_build_identity(**options)
         original_key = cache_key_for_build(logical_id)
-        monkeypatch.setattr(cache, "BYOD_CACHE_VERSION", f"{BYOD_CACHE_VERSION}+1")
+        monkeypatch.setattr(target, "0.0.0")
         assert byod_build_identity(**options) == logical_id
         assert cache_key_for_build(logical_id) != original_key
 

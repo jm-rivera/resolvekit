@@ -93,7 +93,8 @@ def prepare_standalone_pack(
     Raises:
         RecordsError: If a record has no name, a repeated ID or a value that
             cannot be stored.
-        ValueError: If *domain* or *namespace* contains disallowed characters.
+        ValueError: If *domain* or *namespace* contains disallowed characters, or
+            *entity_type* is blank.
     """
     from resolvekit._core.byod.build import build_byod_pack
     from resolvekit._core.byod.intake import (
@@ -112,6 +113,11 @@ def prepare_standalone_pack(
             r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$ (no slashes, dots, or leading dashes)"
         ) from None
     effective_namespace = domain if namespace is None else validate_namespace(namespace)
+
+    if isinstance(entity_type, str) and not entity_type.strip():
+        raise ValueError(
+            "entity_type must not be blank. Leave it out to use the domain as the type"
+        )
 
     # Row adapters may run user code before schema inference.
     if isinstance(name, list):

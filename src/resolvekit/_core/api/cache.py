@@ -126,8 +126,7 @@ class _QueryCache:
         don't collide: ``"US"`` and ``"us"`` are distinct cache entries.
 
         Domains are part of the key, so that a call never gets the result of a
-        call with other domains. An empty scope can exclude all packs for explicit codes,
-        while ``None`` allows all packs.
+        call with other domains. ``None`` allows all packs.
 
         *capability_key* separates decisions that differ in the custom capabilities they
         ask or in how they read the answers. It is None for a call that asks none.

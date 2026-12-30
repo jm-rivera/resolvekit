@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -95,7 +96,6 @@ class TestDataModels:
     def test_pipeline_timing_frozen(self):
         timing = PipelineTiming(
             generation_ms=10.5,
-            scoring_ms=5.2,
             total_ms=25.0,
         )
         assert timing.generation_ms == 10.5
@@ -208,25 +208,37 @@ class TestScorecardBuilder:
         query = self._make_query()
         result = self._make_resolved_result()
 
+        # Two domains, one after the other. The first also scores and decides.
+        steps = [
+            (EventType.DECIDED, "multi_runner", 0),
+            (EventType.QUERY_NORMALIZED, "geo", 1),
+            (EventType.CANDIDATES_GENERATED, "geo_exact_name", 3),
+            (EventType.CANDIDATES_MERGED, None, 4),
+            (EventType.CANDIDATES_GENERATED, "geo_fuzzy", 5),
+            (EventType.SCORED, None, 50),
+            (EventType.QUERY_NORMALIZED, "org", 60),
+            (EventType.CANDIDATES_MERGED, None, 62),
+        ]
+        start = datetime(2026, 1, 1, tzinfo=UTC)
         trace_events = [
             TraceEvent(
-                event_type=EventType.QUERY_NORMALIZED,
-                data={"normalized": "united states"},
-            ),
-            TraceEvent(
-                event_type=EventType.CANDIDATES_GENERATED,
-                source="geo_exact_name",
-                data={"count": 1},
-            ),
+                event_type=event_type,
+                source=source,
+                timestamp=start + timedelta(milliseconds=at),
+            )
+            for event_type, source, at in steps
         ]
 
-        scorecard = builder.build(query, result, trace_events=trace_events)
+        scorecard = builder.build(
+            query, result, trace_events=trace_events, total_ms=70.0
+        )
 
-        assert len(scorecard.trace_events) == 2
-        assert scorecard.trace_events[0]["event_type"] == "query_normalized"
-        assert scorecard.trace_events[1]["source"] == "geo_exact_name"
-
+        assert [
+            (event["event_type"], event["source"]) for event in scorecard.trace_events
+        ] == [(event_type.value, source) for event_type, source, _ in steps]
         assert scorecard.timing is not None
+        assert scorecard.timing.generation_ms == pytest.approx(6.0)
+        assert scorecard.timing.total_ms == 70.0
 
     def test_build_with_full_candidates(self):
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)

@@ -139,7 +139,7 @@ Trace Events (16):
 Timing:
 ----------------------------------------
   Generation: 0.28ms
-  Total: 0.28ms
+  Total: 0.95ms
 ```
 
 !!! note

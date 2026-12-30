@@ -7,6 +7,7 @@ Integration tests marked @pytest.mark.integration require the bundled geo pack.
 from __future__ import annotations
 
 import sqlite3
+import warnings
 from collections.abc import Iterator
 from datetime import date
 from typing import cast
@@ -33,6 +34,7 @@ from resolvekit._core.model import (
 from resolvekit._core.model.entity import CodeRecord, NameRecord
 from resolvekit._packs.geo import GeoPack
 from resolvekit._packs.org import OrgPack
+from resolvekit.errors import ResolvekitWarning
 from tests.conftest import MockEntityStore, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
@@ -722,6 +724,17 @@ def bundled() -> Iterator[Resolver]:
 
 
 @pytest.mark.integration
+def test_unknown_relation_type_warns(bundled: Resolver) -> None:
+    for follow in (bundled.related, bundled.diagnostics.unresolved_relations):
+        with pytest.warns(ResolvekitWarning, match="did you mean 'contained_in'"):
+            assert follow("France", relation="containedin") == []
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            # Organizations have this type, and France does not.
+            assert follow("France", relation="succeeded_by") == []
+
+
+@pytest.mark.integration
 def test_every_id_without_a_slash_is_accepted(bundled: Resolver) -> None:
     ids = {
         entity_id
@@ -732,7 +745,7 @@ def test_every_id_without_a_slash_is_accepted(bundled: Resolver) -> None:
     assert {"European_Investment_Bank", "EuropeanUnion"} <= ids
 
     for entity_id in ids:
-        bundled.related(entity_id, relation="none")
+        bundled.related(entity_id, relation="succeeded_by")
         bundled.within(entity_id, recursive=False)
 
 

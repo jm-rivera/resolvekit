@@ -160,8 +160,14 @@ class TestReadRecordsJSONL:
         path = tmp_path / "data.jsonl"
         path.write_text('{"name": "Aland"}\n\n{"name": \n', encoding="utf-8")
 
-        with pytest.raises(ValueError, match=r"line 3 of data\.jsonl"):
+        with pytest.raises(ValueError, match="line 3 column 9"):
             read_records(path)
+
+    def test_jsonl_ignores_blanks_around_a_line(self, tmp_path: Path):
+        path = tmp_path / "data.jsonl"
+        path.write_text('\x1e{"name": "Aland"}\u00a0\n', encoding="utf-8")
+
+        assert read_records(path) == [{"name": "Aland"}]
 
 
 @pytest.mark.parametrize(
@@ -227,6 +233,14 @@ class TestReadRecordsPandas:
         rows = read_records(df)
         assert len(rows) == 1
         assert rows[0]["name"] == "France"
+
+    def test_a_series_is_a_record(self):
+        pd = pytest.importorskip("pandas")
+        frame = pd.DataFrame({"name": ["Aland", "Bland"]})
+
+        rows = read_records([row for _, row in frame.iterrows()])
+
+        assert [dict(row) for row in rows] == [{"name": "Aland"}, {"name": "Bland"}]
 
     def test_pandas_nan_preserved(self):
         pd = pytest.importorskip("pandas")

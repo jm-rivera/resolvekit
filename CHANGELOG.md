@@ -20,11 +20,17 @@
 
 **Changed behaviour.** `entity_type=` in `suggest()` and `within()` is checked as `prefer_types=` is. A type that no loaded module has, such as `"geo.countri"`, used to give an empty list. It still matches nothing, and gives a `ResolvekitWarning` that names the nearest type or the module that holds the type. An empty list and a blank type raise `ValueError`, where they used to match nothing, and a value that is not text raises `TypeError`. `suggest()` checks the argument for an empty prefix too. A generator, which both used to accept, raises `TypeError` too. `SuggestCase` in `resolvekit.evals` raises the same errors, and still refuses a set with `ValueError`. A saved evaluation dataset with an empty, blank or renamed `entity_type` in a suggest case no longer loads. Remove the field, or use the new name. A blank type in `entity_types` of `context=` raises `ValueError` and used to give a warning. An empty `entity_types` is still no filter, and a value of a wrong Python type still raises the `ValidationError` of pydantic, which is a `ValueError`. The warning for `prefer_types=` and `PreferTypes` names the module that holds a type.
 
+**Changed behaviour.** An empty list in `domain=` raises `ValueError` in every call. It used to mean every domain in `resolve()`, `resolve_id()`, `bulk()`, `entity()` and `snap()`, and no domain in `suggest()`, `names()` and `parse()`, and in a lookup with `from_system=`. Leave the argument out to search every domain. The cases in `resolvekit.evals` raise the same errors for an empty list and for a dotted name such as `"geo.country"`, and a saved evaluation dataset with either no longer loads. `related()` and `diagnostics.unresolved_relations()` give a `ResolvekitWarning` for a `relation` that no loaded module has, such as `"containedin"`, and name the nearest type. They still return an empty list. A relation type that is loaded, and that the entity does not have, gives no warning.
+
+**Changed behaviour.** `Resolver.from_records()` raises `ValueError` for a blank `entity_type`. An empty string used to give the domain as the type, and spaces were stored as the type. Leave the argument out to use the domain. A blank cell in a type column still gives the domain.
+
+**Fixed.** The entity types of your own datapack are read from its records, also when its module ID is that of one of resolvekit's modules, such as `geo.countries`. `context={"entity_types": ["geo.city"]}` used to warn that no loaded module has the type when such a datapack had it, and `available_entity_types()` returned the types of resolvekit's module.
+
 **Fixed.** `suggest()` raises `UnknownDomainError` for a domain that is not loaded, as `resolve()` does, and `ValueError` for an unknown `fuzzy`, also for an empty prefix. `suggest("Fr", domain="goe")` used to return an empty list, a list such as `["geo", "goe"]` gave the results of the loaded domain, and `fuzzy="alway"` used to act as `"never"`. `diagnostics.inspect()` with an unknown domain used to give a report without matches, and `diagnostics.search()` with an empty text used to give an empty list. Both raise `UnknownDomainError`. `rk.to("iso3").snap()` checks `domain`, `context` and `timeout` for an empty list of candidates, and raises `ResolverClosedError` when the resolver is closed, as `snap()` does.
 
 **Changed behaviour.** `from_records()` and `augment()` raise `RecordsError` for a list, a dict, bytes or an infinite number in an ID, name, code or type column, and name the column. They used to store its Python form, such as `"['A', 'B']"`. An alias column still takes a list. A whole number that a dataframe holds as a float gives the ID `"250"`, as it does for a code. It used to give `"250.0"`, so one empty cell changed every ID in the column.
 
-**Fixed.** `from_records()` and `augment()` read files that start with a byte order mark, as Excel writes them. The name of the first column used to keep the mark, so `augment()` could skip every row. A JSONL file can hold the characters U+2028, U+2029 and U+0085 in its strings, and an error in it gives the line number. A row that is not a dict raises `RecordsError` with its position, where it used to raise `AttributeError`.
+**Fixed.** `from_records()` and `augment()` read files that start with a byte order mark, as Excel writes them. The name of the first column used to keep the mark, so `augment()` could skip every row. A JSONL file can hold the characters U+2028, U+2029 and U+0085 in its strings, and an error in it gives the line number. Rows that are not dicts raise `RecordsError` with their positions, where they used to raise an `AttributeError` or `TypeError` without one, or `ValueError` in a recipe.
 
 **Added.** `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods accept attributes in `to=`, as `resolve()` does, and `snap()` accepts a fallback list. In `related()` and `within()`, an entity without the code or attribute gives `None`. It used to raise `UnknownCodeSystemError`. `Group` methods return the values of attributes as text.
 
@@ -57,6 +63,8 @@
 **Fixed.** The name of a column in your own data no longer changes matching. Columns called `prominence` and `country_code` used to change scores, the order of suggestions and the country of a candidate, and `snapshot` made a group ignore `as_of`. They are now attributes like any other.
 
 **Fixed.** `Snapshot.open()` and `Resolver.from_bundle()` no longer raise an error when the cache holds data that another version of SQLite wrote, for example after a Python upgrade. The cache now keeps a file for each version of SQLite.
+
+**Fixed.** `Resolver.from_records()` and `augment()` build cached data again for a new version of SQLite. After an upgrade, a resolver with cached data and one with `cache=False` could have different fingerprints for the same records.
 
 **Fixed.** `country` in `context=` chooses between national agencies with the same name, as the documentation said. `resolve("Ministry of Finance", context={"country": "CZ"})` used to be ambiguous between 19 donors, and returns the Czech ministry. In the bundled data, 427 pairs of an agency name and its donor now resolve. A country without an agency of that name changes nothing. The result stays ambiguous when another organization, such as one of your own, has the name too.
 
@@ -166,13 +174,16 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - The reason codes `MODEL_MISSING_FALLBACK_USED`, `CONTEXT_PARENT_NOT_FOUND` and `CONTEXT_TYPE_MISMATCH`, which no result had.
 - `Scorer.fallback_score()` and `ScoringModel.model_version`. A custom scorer or model can drop them.
 - `get_source()` on the domain packs. Look the source up by name in `pack.sources`.
-- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
-- `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
+- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`.
+- `constraints_ms`, `features_ms`, `scoring_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
 - The methods and attributes of `resolvekit._core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
-- The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
-**Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
+**Changed behaviour.** The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
+
+**Changed behaviour.** The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
+
+**Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, for each source that skips a text as a missing value or as too short.
 
 **Changed behaviour.** `resolvekit.calibration` raises an error in cases that it used to accept. A failed download or parse and an unknown adapter or domain used to be logged and left out. An example whose resolution ends in an error used to be kept without a label. An example with no match is still labelled. An empty evaluation set used to give metrics of 0.0. In `resolvekit.builder`, a failed CLDR, GeoNames or Wikidata request, or a pack's unreadable `metadata.json`, now fails the build. Multilingual country names no longer fall back to Babel, and `resolvekit[data]` no longer installs it.
 
@@ -234,7 +245,9 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
 
-**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. Lookups with `from_system=` do not name it, and neither does a capability's answer that a filter removed.
+**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. This includes lookups with `from_system=`. If a filter removed the answer of a capability, the rule names the capability too. The filter `domain` stands for the argument `domain=`.
+
+**Fixed.** `generation_ms` and `total_ms` in the timing of a scorecard measure what they say. With several domains, `generation_ms` used to include the scoring in all domains but the last. `total_ms` used to leave out the work before the first trace event and after the last one, such as the search for close spellings when nothing matches.
 
 **Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
 

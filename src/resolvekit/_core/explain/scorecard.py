@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from resolvekit._core.explain.events import EventType
 from resolvekit._core.explain.feature_text import describe_features
+from resolvekit._core.explain.helpers import filter_rules
 from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
@@ -29,6 +30,10 @@ if TYPE_CHECKING:
 # The longest lists that a scorecard holds.
 _MAX_ALTERNATIVES = 5
 _MAX_FEATURES = 8
+
+_GENERATION_EVENTS = frozenset(
+    {EventType.CANDIDATES_GENERATED, EventType.CANDIDATES_MERGED}
+)
 
 
 class Verbosity(StrEnum):
@@ -125,20 +130,16 @@ class CandidateScorecard(BaseModel):
 
 
 class PipelineTiming(BaseModel):
-    """Timing breakdown for pipeline stages.
+    """How long the traced replay took.
 
     Attributes:
-        generation_ms: Candidate generation time
-        features_ms: Feature extraction time
-        scoring_ms: Scoring time
-        total_ms: Total pipeline time
+        generation_ms: Time in which the searched domains generated candidates
+        total_ms: Time of the whole replay
     """
 
     model_config = ConfigDict(frozen=True)
 
     generation_ms: float | None = Field(default=None, ge=0.0)
-    features_ms: float | None = Field(default=None, ge=0.0)
-    scoring_ms: float | None = Field(default=None, ge=0.0)
     total_ms: float | None = Field(default=None, ge=0.0)
 
 
@@ -168,7 +169,7 @@ class Scorecard(BaseModel):
         applied_rules: How ``min_tier``, a type preference or the first date of a
             group changed the outcome. For a result with the reason
             ``filtered_by_constraint``, also the filters that removed candidates
-            of the built-in search. A lookup with ``from_system=`` names none
+            or the answer of a capability
     """
 
     model_config = ConfigDict(frozen=True)
@@ -270,6 +271,7 @@ class ScorecardBuilder:
         pack_id: str | None = None,
         source: str | None = None,
         pack_normalizations: tuple[tuple[str, str], ...] | None = None,
+        total_ms: float | None = None,
     ) -> Scorecard:
         """Build a scorecard from resolution result.
 
@@ -280,6 +282,7 @@ class ScorecardBuilder:
                 removed candidates, and FULL verbosity lists them
             candidates: Optional full candidate list for detailed breakdown
             pack_id: Optional domain pack identifier
+            total_ms: How long the traced search took, for FULL verbosity
 
         Returns:
             Scorecard with appropriate detail level
@@ -326,7 +329,15 @@ class ScorecardBuilder:
                     }
                     for e in trace_events
                 ]
-            timing = self._extract_timing(trace_events)
+            if total_ms is not None:
+                timing = PipelineTiming(
+                    generation_ms=_generation_ms(trace_events or []),
+                    total_ms=total_ms,
+                )
+
+        applied_rules = list(result._applied_rules)
+        if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
+            applied_rules += filter_rules(trace_events or (), removed="candidates")
 
         answers = result._capability_answers
         normalized_text = query.normalized.normalized if query else ""
@@ -355,10 +366,7 @@ class ScorecardBuilder:
             timing=timing,
             pack_id=winner_pack_id,
             capability_answers=answers.describe() if answers is not None else [],
-            applied_rules=[
-                *result._applied_rules,
-                *_filter_rules(result, trace_events),
-            ],
+            applied_rules=applied_rules,
         )
 
     def _build_winner_scorecard(
@@ -624,77 +632,23 @@ class ScorecardBuilder:
 
         return {key: value for key, value, _ in scored[:_MAX_FEATURES]}
 
-    def _extract_timing(
-        self, trace_events: list[TraceEvent] | None
-    ) -> PipelineTiming | None:
-        """Extract timing information from trace events.
 
-        Calculates time spans between event types to build a timing breakdown.
-        """
-        if not trace_events or len(trace_events) < 2:
-            return None
+def _generation_ms(trace_events: list[TraceEvent]) -> float | None:
+    """Return the time in which the domains generated candidates.
 
-        sorted_events = sorted(trace_events, key=lambda e: e.timestamp)
-        first_ts = sorted_events[0].timestamp
-        last_ts = sorted_events[-1].timestamp
-        total_ms = max(0.0, (last_ts - first_ts).total_seconds() * 1000)
-
-        # Event timestamps by phase.
-        phases: dict[str, list[datetime]] = {
-            "generation": [],
-            "features": [],
-            "scoring": [],
-        }
-
-        event_to_phase = {
-            EventType.CANDIDATES_GENERATED: "generation",
-            EventType.CANDIDATES_MERGED: "generation",
-            EventType.FEATURES_EXTRACTED: "features",
-            EventType.SCORED: "scoring",
-        }
-
-        for event in sorted_events:
-            if phase := event_to_phase.get(event.event_type):
-                phases[phase].append(event.timestamp)
-
-        def phase_duration_ms(phase_name: str) -> float | None:
-            timestamps = phases[phase_name]
-            if len(timestamps) < 2:
-                return None
-            return max(0.0, (timestamps[-1] - timestamps[0]).total_seconds() * 1000)
-
-        # Generation runs from pipeline start to the last generation event.
-        generation_ms = None
-        if phases["generation"]:
-            generation_ms = max(
-                0.0, (phases["generation"][-1] - first_ts).total_seconds() * 1000
-            )
-
-        return PipelineTiming(
-            generation_ms=generation_ms,
-            features_ms=phase_duration_ms("features"),
-            scoring_ms=phase_duration_ms("scoring"),
-            total_ms=total_ms,
-        )
-
-
-def _filter_rules(
-    result: ResolutionResult, trace_events: list[TraceEvent] | None
-) -> list[str]:
-    """Name the filters behind the reason ``filtered_by_constraint``."""
-    if ReasonCode.FILTERED_BY_CONSTRAINT not in result.reasons:
-        return []
-    names = dict.fromkeys(
-        event.source
-        for event in trace_events or ()
-        if event.event_type is EventType.CONSTRAINT_APPLIED
-        and event.source is not None
-        and event.data.get("filtered")
-    )
-    if not names:
-        return []
-    noun = "filter" if len(names) == 1 else "filters"
-    return [f"The {noun} {' and '.join(names)} removed candidates."]
+    A domain starts with its normalized query. Its search ends with the last event
+    about candidates, because the sources that rerank run after the merge.
+    """
+    spans: list[tuple[datetime, datetime]] = []
+    for event in trace_events:
+        if event.event_type is EventType.QUERY_NORMALIZED:
+            spans.append((event.timestamp, event.timestamp))
+        elif spans and event.event_type in _GENERATION_EVENTS:
+            spans[-1] = (spans[-1][0], event.timestamp)
+    if not spans:
+        return None
+    # The clock can be set back during a search.
+    return sum(max(0.0, (end - begin).total_seconds()) for begin, end in spans) * 1000
 
 
 def _is_capability_answer(
