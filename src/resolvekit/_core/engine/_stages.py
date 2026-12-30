@@ -197,17 +197,13 @@ def _scope_candidate(entity_id: str) -> Candidate:
     )
 
 
-def retrieval_scope(constraint: Constraint, context: ResolutionContext) -> bool | None:
-    return constraint.retrieval_scope(context)
-
-
 def accepts_parent(constraint: Constraint, parent_id: str) -> bool:
     """Whether *constraint* may use a parent that no loaded module describes.
 
     An extension that declares no scope may use any parent.
     """
     context = ResolutionContext(parent_ids=[parent_id])
-    if retrieval_scope(constraint, context) is None:
+    if constraint.retrieval_scope(context) is None:
         return True
     return constraint._accepts_parent(parent_id)
 
@@ -234,7 +230,7 @@ class RetrievalScope:
         self.has_unchecked = False
         self.filtered = False
         for constraint in constraints:
-            scope = retrieval_scope(constraint, context)
+            scope = constraint.retrieval_scope(context)
             if scope is True:
                 self.filters.append(constraint)
                 self._checked[id(constraint)] = {}

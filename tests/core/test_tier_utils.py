@@ -7,19 +7,16 @@ from resolvekit._core.engine.tier_utils import (
     DEFAULT_FALLBACK_SCORE,
     DEFAULT_TOP_K_RESULTS,
     MATCH_TIER_PRIORITY,
-    REASON_TO_MATCH_TIER,
     build_candidate_summary,
     derive_candidate_match_tier,
     match_strength,
     match_tier_rank,
-    reason_to_match_tier,
     truncation_blocks_decision,
 )
 from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     MatchTier,
-    ReasonCode,
     RetrievalSummary,
     ScoreSummary,
 )
@@ -28,7 +25,6 @@ from resolvekit._core.model import (
 class TestTierUtilsImports:
     def test_constants_importable(self):
         assert isinstance(MATCH_TIER_PRIORITY, dict)
-        assert isinstance(REASON_TO_MATCH_TIER, dict)
         assert isinstance(DEFAULT_FALLBACK_SCORE, float)
         assert isinstance(DEFAULT_BUDGET, int)
         assert isinstance(DEFAULT_TOP_K_RESULTS, int)
@@ -67,29 +63,6 @@ class TestMatchTierRank:
         ]
         ranks = [match_tier_rank(t) for t in tiers]
         assert len(set(ranks)) == len(ranks)
-
-
-class TestReasonToMatchTier:
-    def test_none_reason_returns_none(self):
-        assert reason_to_match_tier(None) is None
-
-    def test_exact_code_match_maps_to_exact_code(self):
-        assert reason_to_match_tier(ReasonCode.EXACT_CODE_MATCH) == MatchTier.EXACT_CODE
-
-    def test_exact_name_match_maps_to_exact_name(self):
-        assert reason_to_match_tier(ReasonCode.EXACT_NAME_MATCH) == MatchTier.EXACT_NAME
-
-    def test_acronym_match_maps_to_acronym(self):
-        assert reason_to_match_tier(ReasonCode.ACRONYM_MATCH) == MatchTier.ACRONYM
-
-    def test_acronym_match_ambiguous_maps_to_acronym(self):
-        assert (
-            reason_to_match_tier(ReasonCode.ACRONYM_MATCH_AMBIGUOUS)
-            == MatchTier.ACRONYM
-        )
-
-    def test_unmapped_reason_returns_none(self):
-        assert reason_to_match_tier(ReasonCode.NO_CANDIDATES) is None
 
 
 def _make_candidate(

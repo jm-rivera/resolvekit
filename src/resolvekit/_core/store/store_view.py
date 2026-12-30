@@ -72,7 +72,7 @@ class StoreView:
         return result
 
     def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
-        """Return the type of each entity ``bulk_get_entities`` would return."""
+        """Return the type of each entity. Missing and retired IDs are left out."""
         types: dict[str, str] = {}
         for _, store in self._stores:
             if not (remaining := entity_ids - types.keys()):
@@ -81,7 +81,7 @@ class StoreView:
         return types
 
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
-        """Return the name of each entity ``bulk_get_entities`` would return."""
+        """Return the name of each entity. Missing and retired IDs are left out."""
         names: dict[str, str] = {}
         for _, store in self._stores:
             if not (remaining := entity_ids - names.keys()):
@@ -90,9 +90,9 @@ class StoreView:
         return names
 
     def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
-        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+        """Return the code in *system* of each entity.
 
-        Entities without such a code are left out.
+        Retired IDs and entities without such a code are left out.
         """
         codes: dict[str, str] = {}
         remaining = entity_ids

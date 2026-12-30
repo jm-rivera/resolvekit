@@ -16,9 +16,10 @@ from resolvekit._core.api.output_spec import apply_output, apply_target
 from resolvekit._core.api.query.context import _normalize_domain
 from resolvekit._core.api.search.ranked import decide_among
 from resolvekit._core.config import UNSET
+from resolvekit._core.engine.tier_utils import is_exact
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
-from resolvekit._core.model import MatchTier, ResolutionStatus
+from resolvekit._core.model import ResolutionStatus
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -37,8 +38,6 @@ _DEFAULT_MAX_DISTANCE = 0.5
 # "republic" is 0.73 similar to "czech republic"; "amber trail" is 0.88 similar
 # to "amber trail 74".
 _MIN_NAME_SIMILARITY = 0.75
-
-_EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
 
 
 def _entity_for_hit(
@@ -111,13 +110,9 @@ def _is_similar(query_norm: str, names: set[str]) -> bool:
     )
 
 
-def _is_exact(hit: CandidateSummary) -> bool:
-    return hit.match_tier in _EXACT_TIERS and not hit.is_spelling_correction
-
-
 def _is_named(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
     """Return whether the query is a code or name of the hit."""
-    if _is_exact(hit):
+    if is_exact(hit):
         return True
     # The hit may report a weaker tier when another entity shares the name.
     query_norm, names = _query_and_names(resolver, query, hit)
@@ -135,7 +130,7 @@ def _names_several(
         hit
         for hit in ranked
         if hit.entity_id != best.entity_id
-        and (_is_exact(hit) or hit.match_tier is best.match_tier)
+        and (is_exact(hit) or hit.match_tier is best.match_tier)
     ]
     return (
         bool(rivals)
@@ -206,7 +201,7 @@ def _is_plausible(
     if query_norm in names:
         return True
     if any(
-        _is_exact(other) and not _is_candidate(other, candidates)
+        is_exact(other) and not _is_candidate(other, candidates)
         for other in unrestricted
     ):
         return False
@@ -296,7 +291,7 @@ def _snap_dispatch(
         if (
             max_distance <= _DEFAULT_MAX_DISTANCE
             and hit.match_tier is not None
-            and not _is_exact(hit)
+            and not is_exact(hit)
         ):
             if unrestricted is None:
                 unrestricted = resolver._search_internal(

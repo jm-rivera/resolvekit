@@ -6,7 +6,6 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit._core.engine import CandidateSource, Constraint
-from resolvekit._core.engine._stages import retrieval_scope
 from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.model import (
     CandidateEvidence,
@@ -369,7 +368,7 @@ def test_built_in_constraints_let_sources_stop_early(pack):
     undeclared = [
         constraint.name
         for constraint in pack.constraints
-        if retrieval_scope(constraint, ResolutionContext()) is None
+        if constraint.retrieval_scope(ResolutionContext()) is None
     ]
     assert undeclared == []
 
