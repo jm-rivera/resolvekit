@@ -8,6 +8,8 @@ from typing import Literal, get_args
 # What bulk() does with a row that has no value, for each cause.
 OnNoMatch = Literal["warn", "null", "raise"]
 OnAmbiguous = Literal["warn", "null", "raise", "best"]
+# The policy of resolve_id(), which returns one value.
+IdOnAmbiguous = Literal["raise", "null", "best"]
 OnNoValue = Literal["warn", "null", "raise"]
 OnError = Literal["raise", "warn", "null", "keep"]
 # The policy of a view, which also answers for one value.

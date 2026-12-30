@@ -429,11 +429,11 @@ class TestResolverFromDatapacks:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit._core.api.loading import (
-            _build_domain_stores,
-            _create_pack_instances,
+        from resolvekit._core.api.loading.module_catalog import (
             _load_and_separate_datapacks,
         )
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instances
+        from resolvekit._core.api.loading.store_builder import _build_domain_stores
         from resolvekit._core.registry import _ensure_builtin_factories
 
         def _make_datapack(
@@ -708,7 +708,7 @@ class TestCreatePackInstanceCalibratorWiring:
         return LoadedDataPack(metadata=metadata, base_path=tmp_path)
 
     def test_calibrator_wired_single_module(self, tmp_path):
-        from resolvekit._core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -729,7 +729,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(cal_dir / "cal.json")
 
     def test_calibrator_wired_multi_module_primary_has_it(self, tmp_path):
-        from resolvekit._core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -750,7 +750,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir1 / "cal.json")
 
     def test_calibrator_wired_multi_module_non_primary_has_it(self, tmp_path):
-        from resolvekit._core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -772,7 +772,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir2 / "cal.json")
 
     def test_no_calibrator_backward_compat(self, tmp_path):
-        from resolvekit._core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         call_kwargs: dict = {}
 
@@ -788,7 +788,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert call_kwargs.get("calibrator_path") is None
 
     def test_calibrator_skipped_when_factory_does_not_accept(self, tmp_path):
-        from resolvekit._core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
 
         received: dict = {}
 
@@ -826,7 +826,7 @@ class TestEmptyInputGuard:
         resolver = _make_simple_resolver()
         result = resolver.resolve(None)  # type: ignore[arg-type]
         assert result.status == ResolutionStatus.NO_MATCH
-        assert result.reasons == (ReasonCode.INVALID_INPUT_TYPE,)
+        assert result.reasons == (ReasonCode.INVALID_QUERY,)
 
     def test_resolve_empty_string_returns_no_match(self):
         resolver = _make_simple_resolver()
@@ -840,15 +840,12 @@ class TestEmptyInputGuard:
         assert result.status == ResolutionStatus.NO_MATCH
         assert result.reasons == (ReasonCode.INVALID_QUERY,)
 
-    @pytest.mark.parametrize(
-        ("value", "reason"),
-        [(None, ReasonCode.INVALID_INPUT_TYPE), ("", ReasonCode.INVALID_QUERY)],
-    )
-    def test_text_that_cannot_match_is_explained(self, value, reason):
+    @pytest.mark.parametrize("value", [None, ""])
+    def test_text_that_cannot_match_is_explained(self, value):
         resolver = _make_simple_resolver()
         card = resolver.resolve(value).explain()
         assert card.status == ResolutionStatus.NO_MATCH
-        assert tuple(card.reasons) == (reason,)
+        assert tuple(card.reasons) == (ReasonCode.INVALID_QUERY,)
 
     @pytest.mark.parametrize("value", [float("nan"), 840, 3.14])
     def test_resolve_numeric_coerces_to_no_match(self, value):

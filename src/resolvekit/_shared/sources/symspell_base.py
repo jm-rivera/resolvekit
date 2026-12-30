@@ -608,9 +608,6 @@ class SymSpellSource(CandidateSource):
             )
             return False
 
-    def _init_symspell(self) -> None:
-        """No-op: kept for any subclasses that call super()._init_symspell()."""
-
     def _load_dictionary_from_path(self, path: Path, words: dict[str, int]) -> None:
         """Add a dictionary file to *words*, auto-detecting separator.
 

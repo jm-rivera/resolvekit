@@ -17,7 +17,6 @@ from resolvekit._core.engine.tier_utils import (
     derive_candidate_match_tier,
     is_spelling_correction,
     match_tier_rank,
-    reason_to_match_tier,
     reported_tier,
 )
 from resolvekit._core.model import (
@@ -58,6 +57,11 @@ def first_found(
     return find
 
 
+def _country_code(code: str) -> str:
+    """Return the country of a code. A subdivision code such as "US-VT" gives "US"."""
+    return code.split("-", 1)[0]
+
+
 def derive_parent_context(
     entity: EntityRecord,
     get_entity: Callable[[str], EntityRecord | None] | None,
@@ -68,12 +72,11 @@ def derive_parent_context(
     country of its own.
     """
     # Country records carry iso2. Cities and regions hold their country in the
-    # country_code field. A subdivision code such as "US-VT" is cut to "US".
+    # country_code field.
     if entity.iso2 is not None:
-        raw = entity.iso2
-        parent_country: str | None = raw.split("-", 1)[0] if "-" in raw else raw
+        parent_country: str | None = _country_code(entity.iso2)
     elif entity.country_code is not None:
-        parent_country = entity.country_code.split("-", 1)[0]
+        parent_country = _country_code(entity.country_code)
     else:
         parent_country = None
     parent_name: str | None = None
@@ -86,10 +89,8 @@ def derive_parent_context(
             parent_entity = get_entity(relation.target_id)
             if parent_entity is None:
                 continue
-            iso2 = parent_entity.iso2
-            if iso2 is not None:
-                raw = iso2
-                parent_country = raw.split("-", 1)[0] if "-" in raw else raw
+            if parent_entity.iso2 is not None:
+                parent_country = _country_code(parent_entity.iso2)
                 parent_name = parent_entity.canonical_name
                 break
             # Not a country, so look one level further, as from city to region to country.
@@ -98,8 +99,7 @@ def derive_parent_context(
                     continue
                 grandparent = get_entity(rel2.target_id)
                 if grandparent is not None and grandparent.iso2 is not None:
-                    raw = grandparent.iso2
-                    parent_country = raw.split("-", 1)[0] if "-" in raw else raw
+                    parent_country = _country_code(grandparent.iso2)
                     parent_name = parent_entity.canonical_name
                     break
             if parent_country is not None:
@@ -358,8 +358,6 @@ class ResultEnricher:
                 key=match_tier_rank,
                 default=None,
             )
-        if result.reasons:
-            return reason_to_match_tier(result.reasons[0])
         return None
 
     def _refine_result_reasons(

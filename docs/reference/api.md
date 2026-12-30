@@ -244,7 +244,7 @@ Return the closest matching candidate from a caller-supplied list, as written th
 | Name | Meaning |
 |---|---|
 | `query` | The string to match. |
-| `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
+| `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). Missing values are skipped, and a number is read as its text. |
 | `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
 | `to` | Output of the matched entity (same semantics as `resolve`). Omit it for the candidate. For the entity ID, pass [`EntityRecord`](#entityrecord) and read `entity_id`. |
 | `domain` | Domain filter. |
@@ -745,6 +745,8 @@ Extract and link every pack-known entity mention in free text, returning charact
 
 **Returns** [`ParseResult`](#parseresult).
 
+**Raises** `TypeError` when `text` is neither text nor a number. A missing value has no mentions.
+
 **Example**
 
 ```python
@@ -790,7 +792,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 
 | Name | Meaning |
 |---|---|
-| `values` | Collection of text strings to scan. Accepts a list, tuple, pandas `Series`, or polars `Series`. |
+| `values` | Collection of text strings to scan. Accepts a list, tuple, NumPy array, pandas `Series`, or polars `Series`. |
 | `to` | Pivot each resolved entity, with the same names as in [`parse`](#parse). Stored in `ParsedEntity.output`. |
 | `include_nil` | Include below-threshold spans in the result. Default `False`. |
 | `domain` | Domain filter, broadcast to every row. |
@@ -803,7 +805,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 
 **Raises**
 
-- **`TypeError`** — When `values` is not a `list`, `tuple`, `pd.Series`, or `pl.Series`.
+- **`TypeError`** — When `values` is not a list, tuple, dict, NumPy array, pandas `Series` or polars `Series`, or holds a value that is neither text nor a number. A missing value (`None`, NaN, NaT or `pandas.NA`) has no mentions.
 
 **Example**
 

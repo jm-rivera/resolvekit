@@ -5,13 +5,11 @@ that every returned evidence record's match_tier matches the expected tier
 for that source.
 """
 
-from resolvekit._core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
     NormalizedText,
     Query,
-    ReasonCode,
     ResolutionContext,
 )
 from tests.conftest import MockEntityStore
@@ -82,7 +80,7 @@ class TestGeoFTSTier:
         evidence = source.generate(_ctx(query, FTSMockStore(), null_trace=null_trace))
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.FTS_MATCH)
+        expected_tier = MatchTier.FTS
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"
@@ -143,7 +141,7 @@ class TestGeoFuzzyTier:
         evidence = source.generate(ctx)
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.FUZZY_MATCH)
+        expected_tier = MatchTier.FUZZY
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"
@@ -161,7 +159,7 @@ class TestOrgAcronymTier:
         evidence = source.generate(_ctx(query, store, null_trace=null_trace))
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.ACRONYM_MATCH)
+        expected_tier = MatchTier.ACRONYM
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"
@@ -193,7 +191,7 @@ class TestOrgFTSTier:
         )
 
         assert len(evidence) >= 1
-        expected_tier = REASON_TO_MATCH_TIER.get(ReasonCode.FTS_MATCH)
+        expected_tier = MatchTier.FTS
         for ev in evidence:
             assert ev.match_tier == expected_tier, (
                 f"Expected {expected_tier} on {ev.source_name}, got {ev.match_tier}"

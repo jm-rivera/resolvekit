@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit._core.api.loading import _resolve_datapack_path
+from resolvekit._core.api.loading.module_catalog import _resolve_datapack_path
 from resolvekit._core.datapack import NORMALIZER_VERSION
 from resolvekit._core.errors import (
     DataModuleNotFoundError,

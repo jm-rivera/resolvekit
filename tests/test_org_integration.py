@@ -274,7 +274,7 @@ class TestOrgIntegration:
     def test_acronym_query_resolves_through_source(self, org_test_db):
         """OrgAcronymSource accepts "IBRD" and rejects "ibrd".
 
-        The gate, _is_acronym_like on the original text, needs upper-case input.
+        The gate, is_acronym_like on the original text, needs upper-case input.
         """
         from resolvekit._core.explain import NullTraceSink
         from resolvekit._core.model import (

@@ -53,9 +53,9 @@ class ModuleInfo(BaseModel):
     data_version: str | None = Field(
         default=None,
         description=(
-            "Per-module CalVer (e.g. '2026.04'). Differs from "
-            "Resolver.info()['data_version'], which aggregates "
-            "across all loaded modules into a single string."
+            "CalVer of this module (e.g. '2026.04'). "
+            "Resolver.info.data_version has the version of the first "
+            "loaded module, by domain and module ID."
         ),
     )
     cache_path: Path | None = Field(

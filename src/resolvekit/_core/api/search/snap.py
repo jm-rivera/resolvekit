@@ -16,9 +16,11 @@ from resolvekit._core.api.output_spec import apply_output, apply_target
 from resolvekit._core.api.query.context import _normalize_domain
 from resolvekit._core.api.search.ranked import decide_among
 from resolvekit._core.config import UNSET
+from resolvekit._core.engine.tier_utils import is_exact
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.retired import replacement_of
-from resolvekit._core.model import MatchTier, ResolutionStatus
+from resolvekit._core.model import ResolutionStatus
+from resolvekit._core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit._core.api.output_spec import OutputSpec
@@ -37,8 +39,6 @@ _DEFAULT_MAX_DISTANCE = 0.5
 # "republic" is 0.73 similar to "czech republic"; "amber trail" is 0.88 similar
 # to "amber trail 74".
 _MIN_NAME_SIMILARITY = 0.75
-
-_EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
 
 
 def _entity_for_hit(
@@ -111,13 +111,9 @@ def _is_similar(query_norm: str, names: set[str]) -> bool:
     )
 
 
-def _is_exact(hit: CandidateSummary) -> bool:
-    return hit.match_tier in _EXACT_TIERS and not hit.is_spelling_correction
-
-
 def _is_named(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
     """Return whether the query is a code or name of the hit."""
-    if _is_exact(hit):
+    if is_exact(hit):
         return True
     # The hit may report a weaker tier when another entity shares the name.
     query_norm, names = _query_and_names(resolver, query, hit)
@@ -135,13 +131,37 @@ def _names_several(
         hit
         for hit in ranked
         if hit.entity_id != best.entity_id
-        and (_is_exact(hit) or hit.match_tier is best.match_tier)
+        and (is_exact(hit) or hit.match_tier is best.match_tier)
     ]
     return (
         bool(rivals)
         and _is_named(resolver, query, best)
         and any(_is_named(resolver, query, hit) for hit in rivals)
     )
+
+
+def _identities(
+    resolver: Resolver,
+    candidates: list[str],
+    *,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> dict[tuple[str | None, str], str]:
+    """Return each identity with the first candidate that has it, as written."""
+    written: dict[tuple[str | None, str], str] = {}
+    labels: set[str] = set()
+    for candidate in candidates:
+        label = coerce_lookup_input(candidate)
+        if label is None or label in labels:
+            continue
+        labels.add(label)
+        identity = _candidate_identity(
+            resolver, label, domains=domains, context=context, deadline=deadline
+        )
+        if identity is not None:
+            written.setdefault(identity, candidate)
+    return written
 
 
 def _decide_as_resolve(
@@ -206,7 +226,7 @@ def _is_plausible(
     if query_norm in names:
         return True
     if any(
-        _is_exact(other) and not _is_candidate(other, candidates)
+        is_exact(other) and not _is_candidate(other, candidates)
         for other in unrestricted
     ):
         return False
@@ -220,7 +240,7 @@ def _is_plausible(
 def _snap_dispatch(
     *,
     resolver: Resolver,
-    query: str,
+    query: str | None,
     candidates: list[str],
     max_distance: float,
     to: Any = None,
@@ -233,9 +253,10 @@ def _snap_dispatch(
 
     Args:
         resolver: The resolver instance to search and fetch entities from.
-        query: The query string to match.
+        query: The query string to match. None is a missing value.
         candidates: Entity IDs or free-text labels to constrain the match to.
-            Labels are resolved to entity IDs; unresolvable labels are skipped.
+            Labels are resolved to entity IDs; unresolvable labels and missing
+            values are skipped. A number is read as its text.
         max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match must also pass
             :func:`_is_plausible`.
@@ -255,17 +276,15 @@ def _snap_dispatch(
             if nothing matches and part of the search failed.
         TimeoutError: If a search passes *deadline*.
     """
-    # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
-    # Unresolvable labels are silently dropped; an empty result returns None early.
-    domains = _normalize_domain(domain)
-    written: dict[tuple[str | None, str], str] = {}
-    for candidate in dict.fromkeys(candidates):
-        identity = _candidate_identity(
-            resolver, candidate, domains=domains, context=context, deadline=deadline
+    if query is None or not (
+        written := _identities(
+            resolver,
+            candidates,
+            domains=_normalize_domain(domain),
+            context=context,
+            deadline=deadline,
         )
-        if identity is not None:
-            written.setdefault(identity, candidate)
-    if not written:
+    ):
         return None
     candidate_set = frozenset(written)
 
@@ -296,7 +315,7 @@ def _snap_dispatch(
         if (
             max_distance <= _DEFAULT_MAX_DISTANCE
             and hit.match_tier is not None
-            and not _is_exact(hit)
+            and not is_exact(hit)
         ):
             if unrestricted is None:
                 unrestricted = resolver._search_internal(

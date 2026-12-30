@@ -81,15 +81,3 @@ def identity(value: object) -> str:
 
 def evidence_id(evidence: str) -> str:
     return hashlib.sha256(evidence.encode("ascii")).hexdigest()
-
-
-def is_missing(value: object) -> bool:
-    # pd.NA and pd.NaT do not have a usable truth value.
-    return (
-        value is None
-        or (isinstance(value, float) and value != value)  # noqa: PLR0124
-        or (
-            type(value).__name__ in {"NAType", "NaTType"}
-            and type(value).__module__.startswith("pandas.")
-        )
-    )

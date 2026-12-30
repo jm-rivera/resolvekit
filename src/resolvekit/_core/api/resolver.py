@@ -60,6 +60,7 @@ from resolvekit._core.api.output_spec import (
     resolved_entity,
 )
 from resolvekit._core.api.policies import (
+    IdOnAmbiguous,
     OnAmbiguous,
     OnError,
     OnNoMatch,
@@ -151,7 +152,7 @@ from resolvekit._core.model.entity_attributes import (
 from resolvekit._core.store.sqlite import SQLiteTuning
 from resolvekit._core.util.dates import coerce_as_of
 from resolvekit._core.util.fork import reset_in_forked_child
-from resolvekit._core.util.lookup_input import _LookupText
+from resolvekit._core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
     TextNormalizer,
@@ -183,26 +184,6 @@ logger = logging.getLogger(__name__)
 
 # A query often follows at once, so the background warm-up lets it go first.
 _WARMUP_DELAY_SECONDS = 0.05
-
-# Accepted on_ambiguous policy values for resolve_id().
-_ON_AMBIGUOUS_VALUES = ("raise", "null", "best")
-
-
-def _on_ambiguous_error(value: object) -> str:
-    """Build the ValueError message for an invalid on_ambiguous value."""
-    import difflib
-
-    msg = (
-        f"on_ambiguous={value!r} is not valid; "
-        f"expected one of {', '.join(repr(v) for v in _ON_AMBIGUOUS_VALUES)}"
-    )
-    if isinstance(value, str):
-        close = difflib.get_close_matches(
-            value.lower(), _ON_AMBIGUOUS_VALUES, n=1, cutoff=0.5
-        )
-        if close:
-            msg += f"; did you mean {close[0]!r}?"
-    return msg
 
 
 def _validate_min_score(value: object) -> None:
@@ -1781,8 +1762,6 @@ class Resolver:
                 "list[_ScalarOutput]", [read_target(one, target) for one in records]
             )
 
-    _GEO_HIERARCHY_TYPES: frozenset[str] = HIERARCHY_TYPES
-
     def _resolve_container(self, container: "str | EntityRecord") -> EntityRecord:
         """Resolve a container by exact reference. See ``select_container``."""
         if isinstance(container, EntityRecord):
@@ -1793,7 +1772,7 @@ class Resolver:
             normalize=self._name_key,
             select_owner=lambda owners: select_container(
                 owners,
-                hierarchy_types=self._GEO_HIERARCHY_TYPES,
+                hierarchy_types=HIERARCHY_TYPES,
                 own=self._group_finder.own_records(container),
             ),
         )
@@ -2170,7 +2149,7 @@ class Resolver:
         self,
         text: str,
         *,
-        on_ambiguous: "Literal['raise', 'null', 'best']" = "raise",
+        on_ambiguous: IdOnAmbiguous = "raise",
         from_system: str | None = None,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
@@ -2229,8 +2208,7 @@ class Resolver:
                 ``"raise"``, ``"null"``, or ``"best"``, ``min_tier`` is not
                 a known tier, or ``domain`` is an empty list.
         """
-        if on_ambiguous not in _ON_AMBIGUOUS_VALUES:
-            raise ValueError(_on_ambiguous_error(on_ambiguous))
+        check_policy("on_ambiguous", on_ambiguous, IdOnAmbiguous)
         policy = self._match_rules(min_tier, prefer_types)
         # Overridden scalar methods own their dispatch and result contract.
         if from_system is None and (
@@ -2637,6 +2615,7 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
+            TypeError: If ``text`` is neither text nor a number.
             ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -2701,7 +2680,6 @@ class Resolver:
                 ), None
             if bulk:
                 from resolvekit._core.api.bulk.native import _capture_input
-                from resolvekit._core.parse.engine import coerce_to_str_list
 
                 batch = _capture_input(text)
                 if batch.kind == "dict":
@@ -2713,15 +2691,13 @@ class Resolver:
                         ResolvekitWarning,
                         stacklevel=3,
                     )
-                rows = coerce_to_str_list(
-                    batch.keys if batch.keys is not None else batch.items
-                )
+                values = batch.keys if batch.keys is not None else batch.items
             else:
-                rows = [text]
+                values = [text]
+            # A missing value holds no mentions.
+            rows = [coerce_lookup_input(value) or "" for value in values]
             for row in rows:
-                if isinstance(row, str) and self._context_checks.warn(
-                    context, row, deadline=deadline
-                ):
+                if self._context_checks.warn(context, row, deadline=deadline):
                     break
             call = ParseCall(
                 backend=self,
@@ -2822,7 +2798,8 @@ class Resolver:
 
         Raises:
             ResolverClosedError: If the resolver has been closed.
-            TypeError: If ``values`` is an unsupported type.
+            TypeError: If ``values`` is an unsupported type, or holds a value that
+                is neither text nor a number.
             ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``, or ``domain`` is an empty list.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -2928,7 +2905,8 @@ class Resolver:
             ResolutionTimeoutError: If ``timeout`` runs out.
             ResolutionError: If the lookup of a candidate label fails, or if no
                 candidate is accepted and part of the search failed.
-            TypeError: If *to* is of an unsupported type.
+            TypeError: If *to* is of an unsupported type, or *query* or a candidate
+                is neither text nor a number.
             UnknownOutputError: If nothing loaded has an output named in *to*.
             ValueError: If *domain* is an empty list.
         """
@@ -3000,10 +2978,11 @@ class Resolver:
                 deadline=deadline,
             )
             candidates = list(candidates)
-            if candidates and isinstance(query, str):
+            text = coerce_lookup_input(query)
+            if candidates and text is not None:
                 self._context_checks.warn(
                     context,
-                    query,
+                    text,
                     deadline=self._resolve_flow.deadline(None)
                     if deadline is None
                     else deadline,
@@ -3011,7 +2990,7 @@ class Resolver:
 
             return _snap_dispatch(
                 resolver=self,
-                query=query,
+                query=text,
                 candidates=candidates,
                 max_distance=max_distance,
                 to=to,

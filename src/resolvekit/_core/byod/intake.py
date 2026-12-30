@@ -26,7 +26,7 @@ from typing import Any, Literal, cast
 
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
-from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
 
 # ---------------------------------------------------------------------------
 # Types
@@ -92,24 +92,10 @@ def validate_namespace(namespace: str) -> str:
 
 
 def is_missing_record_value(value: object) -> bool:
-    """Recognize empty cells, including nullable pandas scalars."""
-    if value is None:
-        return True
+    """Recognize empty cells and blank text."""
     if isinstance(value, str):
         return not value.strip()
-    cls = type(value)
-    # Intake checks every configured cell, cache hits included, so exact builtin
-    # numbers skip the much slower ABC check.
-    if cls is float or cls is int or cls is bool or isinstance(value, Real):
-        return bool(value != value)  # noqa: PLR0124 - NaN without narrowing
-    if isinstance(value, Decimal):
-        return value.is_nan()
-    if cls.__module__ == "numpy" and cls.__name__ == "datetime64":
-        return bool(value != value)  # noqa: PLR0124 - NaT without importing numpy
-    return cls.__module__.startswith("pandas.") and cls.__name__ in {
-        "NAType",
-        "NaTType",
-    }
+    return is_missing(value)
 
 
 def _cell_values(value: Any) -> Iterable[Any]:

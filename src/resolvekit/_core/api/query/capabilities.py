@@ -108,11 +108,6 @@ type _Asked = tuple[Question, RowAnswers]
 type BuiltIn = Callable[[frozenset[str] | None, TraceSink | None], PipelineResult]
 
 
-def question_key(question: Question) -> Hashable:
-    """Return what makes a question distinct."""
-    return question._key()
-
-
 @dataclass(frozen=True, slots=True)
 class BoundMethod:
     """One method of an open capability.
@@ -379,7 +374,7 @@ class CapabilityCall:
             capability = method.declared.capability
             replies = self._replies.setdefault((method.name, method.kind), {})
             asked = [
-                (ranking, question, question_key(question))
+                (ranking, question, question._key())
                 for ranking in rankings
                 if ranking.failed is None
                 and (
@@ -430,7 +425,7 @@ class CapabilityCall:
                 domains -= question.domains if known.overriding else known.overruled
             if known.failed is None and domains:
                 scoped = replace(question, domains=domains)
-                key = question_key(scoped)
+                key = scoped._key()
                 if key not in replies:
                     batch[key] = scoped
             waiting.append(((question, known), key))

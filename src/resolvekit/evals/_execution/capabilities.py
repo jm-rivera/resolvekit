@@ -17,7 +17,6 @@ from resolvekit._core.api.query.capabilities import (
     CapabilityCall,
     CapabilityStep,
     Reply,
-    question_key,
 )
 from resolvekit._core.api.query.context import coerce_context
 from resolvekit._core.api.query.match_policy import MatchPolicy, match_policy_options
@@ -82,7 +81,7 @@ class _Meter:
     seconds: float = 0.0
 
     def ask(self, questions: Sequence[Question]) -> list[Reply]:
-        batch = tuple(map(question_key, questions))
+        batch = tuple(question._key() for question in questions)
         if (known := self.batches.get(batch)) is not None:
             self.reused += len(batch)
             return known

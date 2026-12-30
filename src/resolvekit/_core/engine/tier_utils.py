@@ -18,7 +18,7 @@ from resolvekit._core.model import (
     CandidateEvidenceSummary,
     CandidateSummary,
     MatchTier,
-    ReasonCode,
+    ResolutionResult,
 )
 from resolvekit._core.util.normalization import fold_for_match, without_accents
 
@@ -36,14 +36,8 @@ MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
 
 EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
 
-REASON_TO_MATCH_TIER: dict[ReasonCode, MatchTier] = {
-    ReasonCode.EXACT_CODE_MATCH: MatchTier.EXACT_CODE,
-    ReasonCode.EXACT_NAME_MATCH: MatchTier.EXACT_NAME,
-    ReasonCode.ACRONYM_MATCH: MatchTier.ACRONYM,
-    ReasonCode.ACRONYM_MATCH_AMBIGUOUS: MatchTier.ACRONYM,
-    ReasonCode.FTS_MATCH: MatchTier.FTS,
-    ReasonCode.FUZZY_MATCH: MatchTier.FUZZY,
-}
+# Tiers that name an entity by its own code, name or acronym, as typed.
+LITERAL_TIERS = EXACT_TIERS | {MatchTier.ACRONYM}
 
 
 def match_tier_rank(tier: MatchTier | None) -> int:
@@ -69,13 +63,6 @@ def reported_tier(tier: MatchTier | None, *, corrected: bool) -> MatchTier | Non
     typed is not a name of the entity.
     """
     return MatchTier.FUZZY if corrected else tier
-
-
-def reason_to_match_tier(reason: ReasonCode | None) -> MatchTier | None:
-    """Map a reason code to a match tier when possible."""
-    if reason is None:
-        return None
-    return REASON_TO_MATCH_TIER.get(reason)
 
 
 def truncation_blocks_decision(
@@ -275,6 +262,11 @@ def deciding_evidence(candidate: Candidate) -> CandidateEvidence | None:
     return max(candidate.sources, key=strength, default=None)
 
 
+def is_exact(match: ResolutionResult | CandidateSummary) -> bool:
+    """Whether the query as typed is a code or name of the match."""
+    return match.match_tier in EXACT_TIERS and not match.is_spelling_correction
+
+
 def is_literal_exact(candidate: Candidate) -> bool:
     """Return whether the query as typed is a code or name of the candidate."""
     return candidate_reported_tier(candidate) in EXACT_TIERS
@@ -335,15 +327,16 @@ __all__ = [
     "DEFAULT_FALLBACK_SCORE",
     "DEFAULT_TOP_K_RESULTS",
     "EXACT_TIERS",
+    "LITERAL_TIERS",
     "MATCH_TIER_PRIORITY",
     "MAX_RESULT_CANDIDATES",
-    "REASON_TO_MATCH_TIER",
     "SPELLING_EDITS_SIGNAL",
     "SpellingCorrection",
     "build_candidate_summary",
     "candidate_reported_tier",
     "deciding_evidence",
     "derive_candidate_match_tier",
+    "is_exact",
     "is_literal_exact",
     "is_spelling_correction",
     "is_weak_correction",
@@ -351,7 +344,6 @@ __all__ = [
     "match_tier_rank",
     "one_entity_named",
     "only_lacks_letters",
-    "reason_to_match_tier",
     "reported_tier",
     "spelling_correction",
     "truncation_blocks_decision",

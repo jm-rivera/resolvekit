@@ -32,6 +32,9 @@ from resolvekit._core.util.lookup_input import coerce_lookup_input
         (np.int64(4), "4"),
         (np.float64(4.0), "4"),
         (np.float64("nan"), None),
+        (np.datetime64("NaT"), None),
+        (pd.NA, None),
+        (pd.NaT, None),
         (float("inf"), "inf"),
         (Decimal("Infinity"), "Infinity"),
     ],
@@ -40,7 +43,7 @@ def test_numeric_scalars_coerce(value: object, expected: str | None) -> None:
     assert coerce_lookup_input(value) == expected
 
 
-@pytest.mark.parametrize("value", [True, 1 + 2j])
+@pytest.mark.parametrize("value", [True, 1 + 2j, pd.Timestamp("2020-01-01")])
 def test_non_real_numbers_rejected(value: object) -> None:
     with pytest.raises(TypeError):
         coerce_lookup_input(value)
