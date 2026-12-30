@@ -348,7 +348,7 @@ def test_a_question_describes_its_candidates(base):
         candidate = question.answer
         assert candidate is question.candidates[0]
         assert (candidate.canonical_name, candidate.matched_name) == (
-            "Congo [DRC]",
+            "Democratic Republic of the Congo",
             "zaire",
         )
         assert candidate.entity_type == "geo.country"

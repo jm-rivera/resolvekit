@@ -1,3 +1,15 @@
+# Short names to show in place of those of the source data, which are out of date
+# or carry a note in brackets. The replaced name stays as an alias. Names are those of
+# the UN Statistics Division (M49, https://unstats.un.org/unsd/methodology/m49/),
+# with "Republic of the Congo" for its "Congo", which two countries are called.
+short_names:
+  COD: Democratic Republic of the Congo
+  COG: Republic of the Congo
+  CPV: Cabo Verde
+  CZE: Czechia
+  MKD: North Macedonia
+  TLS: Timor-Leste
+  TUR: Türkiye
 # Manual additions for countries whose pycountry official_name
 # is blank or differs from the formal designation most
 # commonly used in resolvers. Keyed by ISO 3166-1 alpha-3.

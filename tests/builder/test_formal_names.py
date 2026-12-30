@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -83,11 +84,48 @@ def test_fyrom_alias_added_for_mkd(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+def test_the_short_name_replaces_the_shown_name_and_keeps_it_as_an_alias(
+    tmp_path: Path,
+) -> None:
+    from resolvekit.builder.formal_names import build_short_name_contribution
+    from resolvekit.builder.pipeline.contribution import apply_contribution
+
+    db_path = _build_mkd_db(tmp_path)
+    with closing(sqlite3.connect(db_path)) as conn, conn:
+        for table, column in (("entities", "canonical_name"), ("names", "value")):
+            conn.execute(
+                f"UPDATE {table} SET {column} = 'Macedonia [FYROM]', "
+                f"{column}_norm = 'macedonia [fyrom]'"
+            )
+    # The second run finds nothing to replace.
+    for _ in range(2):
+        contribution = build_short_name_contribution(db_path)
+        with closing(sqlite3.connect(db_path)) as conn, conn:
+            apply_contribution(conn=conn, contribution=contribution)
+            shown = conn.execute(
+                "SELECT canonical_name, canonical_name_norm FROM entities "
+                "WHERE entity_id = 'country/MKD'"
+            ).fetchall()
+            names = conn.execute(
+                "SELECT value, name_kind, is_preferred FROM names "
+                "WHERE entity_id = 'country/MKD'"
+            ).fetchall()
+        assert shown == [("North Macedonia", "north macedonia")]
+        assert [name for name in names if name[1] == "canonical"] == [
+            ("North Macedonia", "canonical", 1)
+        ]
+        assert ("Macedonia [FYROM]", "alias", 0) in names
+
+
+@pytest.mark.unit
 def test_enrich_formal_names_registered_in_enrichers() -> None:
     from resolvekit.builder.formal_names import (
         COUNTRY_ENTITY_TYPE,
         build_formal_name_contribution,
+        build_short_name_contribution,
     )
     from resolvekit.builder.pipeline.enrich import _ENRICHERS
 
-    assert build_formal_name_contribution in _ENRICHERS[COUNTRY_ENTITY_TYPE]
+    assert {build_formal_name_contribution, build_short_name_contribution} <= {
+        *_ENRICHERS[COUNTRY_ENTITY_TYPE]
+    }

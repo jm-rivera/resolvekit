@@ -104,7 +104,7 @@ def test_a_warning_names_each_reading_of_a_text() -> None:
             with pytest.warns(ResolvekitWarning) as caught:
                 resolver.bulk(values=values, to=target, context=context)
             message = _message(caught)
-            for name in ("Congo [DRC]", "Congo [Republic]"):
+            for name in ("Democratic Republic of the Congo", "Republic of the Congo"):
                 assert names.format(name) in message
 
     kinds = ["a", "b", "c", "d", "e"]
