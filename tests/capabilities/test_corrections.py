@@ -387,6 +387,63 @@ def fill_in(path: Path, *answers: str) -> None:
     pd.DataFrame(rows).to_csv(path, index=False, encoding="utf-8")
 
 
+def test_a_review_points_out_answers_that_new_data_makes_doubtful(tmp_path):
+    path = tmp_path / "review.csv"
+
+    def review_again() -> dict[str, dict[str, str]]:
+        answers = Corrections.from_csv(path, strict=False)
+        rows = [{"id": "1", "name": "Aster"}, {"id": "9", "name": "Acme"}]
+        with Resolver.from_records(
+            rows, name="name", id="id", capabilities=[answers]
+        ) as resolver:
+            resolver.bulk(values=["Birch", "Acme", "Acne"]).to_review(path)
+        return {row["value"]: row for row in reviewed(path)}
+
+    path.write_text(
+        "value,status,match_reason,cand_1_id,chosen\n"
+        "Birch,no_match,,,custom/2\nAcme,no_match,,,IGNORE\nAcne,no_match,,,IGNORE\n"
+    )
+    rows = review_again()
+    assert rows["Birch"]["match_reason"] == "capability_unknown_entity"
+    assert rows["Birch"]["chosen"] == "custom/2"
+    assert rows["Acme"]["match_reason"] == "capability_rejected"
+    assert (rows["Acme"]["cand_1_id"], rows["Acme"]["chosen"]) == ("custom/9", "IGNORE")
+    # "Acne" is only close to a stored name.
+    assert rows["Acne"]["match_reason"] == rows["Acne"]["cand_1_id"] == ""
+
+    # The reviewer keeps the answer, and is not asked about the same record again.
+    path.write_text(path.read_text("utf-8-sig").replace("capability_rejected", ""))
+    assert review_again()["Acme"]["match_reason"] == ""
+
+    # An ID that is loaded makes the first answer good again.
+    path.write_text(path.read_text("utf-8-sig").replace("custom/2", "custom/1"))
+    assert review_again()["Birch"]["match_reason"] == ""
+
+
+def test_a_review_points_out_the_row_that_answered_a_context(tmp_path):
+    path = tmp_path / "review.csv"
+    path.write_text(
+        "value,context.country,context.as_of,match_reason,note,chosen\n"
+        "Birch,FRA,,,,country/XX2\nBirch,,2020-01-01,,,country/XX3\n"
+        "Birch,,2021-01-01,,,country/XX4\nFrance,,,,,IGNORE\nFrance,FR,,,ask Ana,\n"
+    )
+    answers = Corrections.from_csv(path, strict=False)
+    with Resolver.auto(domains=["geo"], capabilities=[answers]) as resolver:
+        resolver.bulk(
+            values=["Birch", "Birch", "Birch", "France", "France"],
+            context={
+                "country": pd.Series(["FR", None, None, None, "FR"]),
+                "as_of": pd.Series(
+                    [None, "2020-01-01", "2021-01-01", "2020-01-01", None]
+                ),
+            },
+        ).to_review(path)
+        # Kenya leaves France out, which says nothing about the name.
+        resolver.bulk(["France"], context={"country": "KE"}).to_review(path)
+    reasons = [row["match_reason"] for row in reviewed(path)]
+    assert reasons == [*["capability_unknown_entity"] * 3, "capability_rejected", ""]
+
+
 def test_a_filled_review_answers_the_same_rows(tmp_path):
     path, name = tmp_path / "review.csv", "Ministry of Health"
     call = {
