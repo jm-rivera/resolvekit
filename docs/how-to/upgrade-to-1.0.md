@@ -182,7 +182,7 @@ The names in `resolvekit.extensions`, such as `CandidateSource`, `Constraint` an
 - Override `should_stop()` in place of `PipelineConfig`.
 - `confidence_band` is `score_band`, and `ConfidenceBand` is `ScoreBand`.
 - An `EntityStore` implements `code_systems()` and `attribute_names()`.
-- `Resolver` no longer has `store_for()`, `store_for_domain()` or `pack_normalizers`. Read the data with `entity()`, `names()`, `related()` and `within()`. A subclass that overrides `store_for_domain()` gets no error, and its method is not called.
+- `Resolver` no longer has `store_for()`, `store_for_domain()` or `pack_normalizers`. Read the data with `entity()`, `names()`, `related()` and `within()`. `resolve_explained()`, `resolve_detailed()`, `available_packs` and `data_version_summary()` are gone too, with the replacements [above](#code-to-change). A subclass that overrides one of these gets no error, and its method is not called.
 
 The changelog lists the changes to `resolvekit.builder` and `resolvekit.calibration`.
 

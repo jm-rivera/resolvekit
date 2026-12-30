@@ -57,7 +57,10 @@ def test_byod_errors_before_caching_unreadable_nested_attributes(
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
+@pytest.mark.parametrize("subclass", [False, True])
+def test_augment_cache_bypasses_opaque_lookups(
+    tmp_path, monkeypatch, reverse, subclass
+):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
 
     class RemappedStore:
@@ -70,17 +73,13 @@ def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
         def lookup_code(self, system, value):
             return self.base.lookup_code(system, {"east": "west"}.get(value, value))
 
-    class RemappedResolver(Resolver):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            original = self._runner.store_for_domain
-            self._runner.store_for_domain = lambda domain: RemappedStore(
-                original(domain)
-            )
+    class LocalResolver(Resolver):
+        pass
 
-    pairs = [(Resolver, "custom/0"), (RemappedResolver, "custom/1")]
+    # The same bytes link another way once the runner gives another store.
+    parents = [(Resolver, False), (LocalResolver if subclass else Resolver, True)]
     if reverse:
-        pairs.reverse()
+        parents.reverse()
     with Resolver.from_records(
         [{"name": "East", "reg": "east"}, {"name": "West", "reg": "west"}],
         name="name",
@@ -89,19 +88,23 @@ def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
         warm=False,
     ) as base:
         path = base._selection.bases[0].load_path
-        for cls, expected in pairs:
-            with (
-                cls.from_datapacks(datapack_paths=[path], warm=False) as parent,
-                parent.augment(
+        for cls, remapped in parents:
+            with cls.from_datapacks(datapack_paths=[path], warm=False) as parent:
+                if remapped:
+                    store = RemappedStore(parent._runner.store_for_domain("custom"))
+                    monkeypatch.setattr(
+                        parent._runner, "store_for_domain", lambda _, store=store: store
+                    )
+                with parent.augment(
                     [{"reg": "east", "alias": "Affiliate"}],
                     link_on=["reg"],
                     add_aliases="alias",
-                ) as child,
-            ):
-                assert child.resolve_id("Affiliate") == expected
-                directory = child._selection.overlays[-1].load_path
-                assert directory.is_relative_to(tmp_path) is (cls is Resolver)
-            if cls is RemappedResolver:
+                ) as child:
+                    expected = "custom/1" if remapped else "custom/0"
+                    assert child.resolve_id("Affiliate") == expected
+                    directory = child._selection.overlays[-1].load_path
+                    assert directory.is_relative_to(tmp_path) is not remapped
+            if remapped:
                 assert not directory.exists()
 
 

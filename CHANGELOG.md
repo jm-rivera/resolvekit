@@ -112,7 +112,7 @@
 
 **Removed.** `Resolver.members_of()`, `Resolver.is_member()` and `Resolver.known_groups()`. Using one raises `AttributeError` with its replacement.
 
-**Removed.** `Resolver.resolve_explained()`, `resolve_detailed()`, `available_packs`, `data_version_summary()`, `store_for()`, `store_for_domain()` and `pack_normalizers`, which served other parts of the package. Use `resolve(...).explain()` for the first, which gives the same scorecard. Use `resolve()` and `explain()` for `resolve_detailed()`, `domains` for `available_packs`, and `info.data_version` for `data_version_summary()`. The stores and the normalizers are internal and have no replacement. Read the data with `entity()`, `names()`, `related()` and `within()`. An old name raises `AttributeError` that says what to use. A subclass that overrides `store_for_domain()` gets no error, and its method is no longer called.
+**Removed.** `Resolver.resolve_explained()`, `resolve_detailed()`, `available_packs`, `data_version_summary()`, `store_for()`, `store_for_domain()` and `pack_normalizers`, which served other parts of the package. Use `resolve(...).explain()` for the first, which gives the same scorecard. Use `resolve()` and `explain()` for `resolve_detailed()`, `domains` for `available_packs`, and `info.data_version` for `data_version_summary()`. The stores and the normalizers are internal and have no replacement. Read the data with `entity()`, `names()`, `related()` and `within()`. An old name raises `AttributeError` that says what to use. A subclass that overrides one of these gets no error, and its method is not called.
 
 | Removed | Use |
 | --- | --- |

@@ -24,6 +24,7 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
+from resolvekit.core.util import NormalizationError, TextNormalizer
 from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Function, Inexact, near
@@ -683,3 +684,23 @@ def test_the_default_selection_takes_capabilities_too():
         domains=["geo"], warm=False, capabilities=[DefaultMatching(), capability]
     ) as resolver:
         assert links(resolver.parse("Aid to Congo")) == {"Congo": "country/COG"}
+
+
+def test_a_mention_without_a_normalized_form_is_explained():
+    class Refusing(TextNormalizer):
+        def normalize(self, text):
+            raise NormalizationError(text)
+
+    # The answer is combined with the match, so the outcome is not a recorded one.
+    capability = exact({"Kenya": Match(id=KENYA)})
+    with Resolver.from_modules(
+        module_ids=["geo.countries"],
+        normalizer=Refusing(),
+        capabilities=[DefaultMatching(), capability],
+        warm=False,
+    ) as resolver:
+        (hit,) = resolver.parse("Trip to Kenya", include_nil=True).entities
+        card = hit.resolution.explain(verbosity="full")
+    assert card.status is NO_MATCH
+    assert tuple(card.reasons) == (ReasonCode.INVALID_QUERY,)
+    assert not card.trace_events

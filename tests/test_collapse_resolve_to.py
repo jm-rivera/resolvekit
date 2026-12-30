@@ -162,6 +162,16 @@ def test_internal_names_are_removed_with_advice(name: str, advice: str) -> None:
     assert advice in str(caught.value)
 
 
+def test_a_subclass_property_with_a_removed_name_keeps_its_own_error() -> None:
+    class Local(Resolver):
+        @property
+        def available_packs(self) -> object:
+            return self._runner.missing
+
+    with pytest.raises(AttributeError, match="missing"):
+        _ = Local(runner=MagicMock(spec=["close"]), cache_size=0).available_packs
+
+
 def test_resolver_resolve_series_removed() -> None:
     runner = MagicMock()
     resolver = Resolver(runner=runner, cache_size=0)

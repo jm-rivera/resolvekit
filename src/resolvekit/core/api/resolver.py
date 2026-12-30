@@ -12,6 +12,7 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import replace
 from datetime import date
 from functools import cached_property, partial
+from inspect import getattr_static
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
@@ -1156,7 +1157,7 @@ class Resolver:
     if not TYPE_CHECKING:
         # Hidden from type checkers, which would accept every name because of it.
         def __getattr__(self, name: str) -> object:
-            if name in _REMOVED_NAMES:
+            if name in _REMOVED_NAMES and not hasattr(type(self), name):
                 raise AttributeError(
                     f"Resolver.{name} is removed; {_REMOVED_NAMES[name]}"
                 )
@@ -3082,7 +3083,7 @@ class Resolver:
             capability_answers=capability_answers,
         )
         builder = ScorecardBuilder(verbosity=Verbosity(verbosity))
-        if details is None or ReasonCode.TIMEOUT in result.reasons:
+        if details is None:  # The text has no normalized form.
             card = builder.build(
                 query=None,
                 result=result,
@@ -3358,6 +3359,8 @@ class Resolver:
                 and type(self) is Resolver
                 and self._opened.compiled is not None
                 and type(self._runner) is MultiPackRunner
+                and getattr_static(self._runner, "store_for_domain")
+                is MultiPackRunner.store_for_domain
             )
             prep = prepare_augment_pack(
                 data=data,
