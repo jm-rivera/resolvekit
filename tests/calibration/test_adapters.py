@@ -171,6 +171,8 @@ def _build_multilingual_zip(zip_path: Path) -> None:
             "GB": "Vereinigtes Königreich",
             "GB-alt-short": "UK",
             "GB-alt-variant": "UK (variant — should be skipped)",
+            "HK": "Sonderverwaltungsregion Hongkong",
+            "HK-alt-short": "Hongkong",
             "001": "Welt",  # numeric, so skipped
             "ZZ": "Unbekannte Region",  # unmappable, as the store returns []
         },
@@ -208,6 +210,7 @@ def test_multilingual_names_generate_rows_with_alt_short(tmp_path: Path) -> None
             ("iso2", "de"): ["country/DEU"],
             ("iso2", "us"): ["country/USA"],
             ("iso2", "gb"): ["country/GBR"],
+            ("iso2", "hk"): ["country/HKG"],
         }
     )
 
@@ -240,7 +243,9 @@ def test_multilingual_names_generate_rows_with_alt_short(tmp_path: Path) -> None
     # Schema sanity: required SQLite columns are populated.
     for r in rows:
         assert r["name_kind"] == "alias"
-        assert r["is_preferred"] == 0
+        assert r["is_preferred"] == (
+            r["value"] not in {"USA", "UK", "Sonderverwaltungsregion Hongkong"}
+        )
         assert r["entity_id"].startswith("country/")
         assert r["lang"] in {"de", "ar", "zh"}
         assert r["value_norm"]  # never empty

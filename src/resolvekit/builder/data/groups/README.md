@@ -52,7 +52,7 @@ It names the file and the member if something is wrong. It also puts the members
 | `code_system` | The system of the `code` of members, such as `oecd:dotstat`. |
 | `note` | What a reader has to know, and the sources of dates. |
 
-A group has an `id`, a `name` and `members`. It can have the publisher's `code`, other `names`, the `entities` in the packs that are the same thing, and the region that it `defines`. `shared_names` also find the group, but other lists use them for other countries, so `group()` never takes this list as the default for them. `group()` finds a group by the group's own names, so add an abbreviation to the group as well as to the publisher.
+A group has an `id`, a `name` and `members`. It can have the publisher's `code`, other `names`, the `entities` in the packs that are the same thing, and the region that it `defines`. `shared_names` also find the group, but other lists use them for other countries, so `group()` never takes this list as the default for them. A name of another publisher belongs here, unless one of the lists is marked `default`: the compiler refuses it among `names`. `group()` finds a group by the group's own names, so add an abbreviation to the group as well as to the publisher. Groups of different publishers can have the same name. `group()` then asks for `source=`, unless one of the lists is marked `default`, so try a new name with `group()` before you add it.
 
 A member is `{iso3: KEN}`, or `{entity: EuropeanUnion}` for a record without an ISO3 code. `from` is the first day of membership and `until` is the first day after it. `label` is the publisher's name, if it could mean another country. `scheduled: true` says that `until` was entered before the source had it. It needs `until`, and it is not compiled.
 
@@ -99,7 +99,7 @@ The IMF publishes the World Economic Outlook each April and October. Its site re
 5. Add the list to `src/resolvekit/NOTICE.md`.
 6. Compile.
 
-`group()` then opens the group. For `resolve()` to find its name too, add it to `../groups.yaml` and rebuild the packs.
+`group()` then opens the group. For `resolve()` to find its name too, add it to `../groups.yaml` and rebuild the packs with `uv run python -m scripts.build.build_data`. This needs a key for the Data Commons API. [data-releases.md](../../../../../data-releases.md) has the steps.
 
 ## A new publisher
 

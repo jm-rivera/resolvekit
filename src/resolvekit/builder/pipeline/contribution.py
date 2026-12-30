@@ -37,8 +37,8 @@ class GraphContribution:
     # Applied before the relation inserts, so an insert always wins.
     relations_to_delete: list[dict[str, Any]] = field(default_factory=list)
     entity_ids_to_delete: list[str] = field(default_factory=list)
-    # Each entry is ``{"entity_id": ..., "value_norm": ...}``. All surface forms
-    # and languages of that normalized name go. Applied after the inserts, so a
+    # Each entry is ``{"entity_id": ..., "value_norm": ...}``, and can have a ``lang``.
+    # Without one, the name goes in every language. Applied after the inserts, so a
     # delete always wins.
     names_to_delete: list[dict[str, Any]] = field(default_factory=list)
     entity_attrs: list[dict[str, Any]] = field(default_factory=list)
@@ -123,6 +123,7 @@ def apply_contribution(
         conn=conn,
         rows=[_name_tuple(n) for n in contribution.names],
     )
+    _prefer_names(conn, contribution.names)
 
     for conflict, codes in (
         ("IGNORE", contribution.codes),
@@ -188,9 +189,10 @@ def apply_contribution(
     if contribution.names_to_delete:
         # After the name inserts, so a delete wins. FTS is rebuilt later.
         conn.executemany(
-            "DELETE FROM names WHERE entity_id = ? AND value_norm = ?",
+            "DELETE FROM names WHERE entity_id = ? AND value_norm = ? "
+            "AND lang = coalesce(?, lang)",
             [
-                (str(row["entity_id"]), str(row["value_norm"]))
+                (str(row["entity_id"]), str(row["value_norm"]), row.get("lang"))
                 for row in contribution.names_to_delete
             ],
         )
@@ -221,9 +223,34 @@ def apply_contribution(
     return {k: after[k] - before[k] for k in after}
 
 
+def _prefer_names(conn: sqlite3.Connection, names: list[dict[str, Any]]) -> None:
+    """Mark the preferred ones of *names*, which can be stored in another spelling.
+
+    Takes the mark from the other aliases of the entity in that language.
+    """
+    for row in names:
+        if row.get("is_preferred") and row["name_kind"] == "alias":
+            conn.execute(
+                "UPDATE names SET is_preferred = (value_norm = ? AND script = ?) "
+                "WHERE entity_id = ? AND lang = ? AND name_kind = 'alias'",
+                (row["value_norm"], row["script"], row["entity_id"], row["lang"]),
+            )
+            conn.execute(
+                "UPDATE names SET value = ? WHERE entity_id = ? AND lang = ? "
+                "AND name_kind = 'alias' AND is_preferred",
+                (row["value"], row["entity_id"], row["lang"]),
+            )
+
+
 def _replace_canonical_name(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
     """Show an entity with another name, and keep the old one as an alias."""
     entity_id = str(row["entity_id"])
+    shown = conn.execute(
+        "SELECT 1 FROM entities WHERE entity_id = ? AND canonical_name = ?",
+        (entity_id, row["value"]),
+    ).fetchone()
+    if shown:
+        return
     conn.execute(
         "INSERT OR IGNORE INTO names "
         "SELECT entity_id, 'alias', value, value_norm, lang, script, 0 FROM names "

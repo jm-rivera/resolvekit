@@ -152,7 +152,7 @@ def no_fts_db(tmp_path: Path) -> Path:
 
 
 class TestIterSuggestNames:
-    def test_yields_5tuples(self, fts_db: Path) -> None:
+    def test_yields_4tuples(self, fts_db: Path) -> None:
         from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
@@ -163,12 +163,11 @@ class TestIterSuggestNames:
 
         assert len(rows) > 0
         for row in rows:
-            assert len(row) == 5
-            value_norm, entity_id, name_kind, is_preferred, value = row
+            assert len(row) == 4
+            value_norm, entity_id, name_kind, value = row
             assert isinstance(value_norm, str)
             assert isinstance(entity_id, str)
             assert isinstance(name_kind, str)
-            assert isinstance(is_preferred, bool)
             assert isinstance(value, str)
 
     def test_filter_by_entity_type_prefix(self, fts_db: Path) -> None:
@@ -188,24 +187,6 @@ class TestIterSuggestNames:
         assert "country/CIV" in entity_ids
         assert "region/NewYork" not in entity_ids
         assert "city/SaoPaulo" not in entity_ids
-
-    def test_preferred_flag_set_correctly(self, fts_db: Path) -> None:
-        from resolvekit._core.store.sqlite import SQLiteEntityStore
-
-        store = SQLiteEntityStore(fts_db)
-        try:
-            rows = list(store.iter_suggest_names())
-        finally:
-            store.close()
-
-        # All canonical names have is_preferred=1 in fixture.
-        preferred_rows = [r for r in rows if r[2] == "canonical"]
-        assert all(r[3] is True for r in preferred_rows)
-
-        # Alias "NY" has is_preferred=0.
-        alias_rows = [r for r in rows if r[0] == "ny"]
-        assert len(alias_rows) == 1
-        assert alias_rows[0][3] is False
 
     def test_no_entity_type_filter_returns_all(self, fts_db: Path) -> None:
         from resolvekit._core.store.sqlite import SQLiteEntityStore

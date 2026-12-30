@@ -16,6 +16,9 @@ short_names:
 # "Short form" marks part of a longer name that is used alone. Matching refuses part of
 # a name unless it is stored, so list only a part that means this place.
 overrides:
+  ATG:
+  # Short form
+  - Antigua
   DDR:
   - East Germany
   - GDR
@@ -529,38 +532,146 @@ overrides:
   # Short form of two territories, so it is ambiguous
   - Virgin Islands
 
+# Names to take out of the pack, whichever source gives them. To correct a name of the
+# lists in this file, write the right one there and move the wrong one here. An English
+# name goes with its "the" form. The name shown for a country cannot be removed.
+removed_names:
+  CAF:
+    en:
+      # The name of the region M49 017 in UN data
+      - Central Africa
+
 # Labels of statistical tables, stored as they are written, without a "the" form.
 table_names:
+  ATF:
+  # UN Comtrade
+  - Fr. South Antarctic Terr.
   BOL:
   # Shortens "Bolivia (Plurinational State of)", the UN name (M49)
   - Bolivia (Plur. State of)
+  CCK:
+  # UN Comtrade
+  - Cocos Isds
   CHN:
   # FAOSTAT
   - China, mainland
   # IMF, Direction of Trade Statistics
   - 'China, P.R.: Mainland'
+  COK:
+  # UN Comtrade
+  - Cook Isds
+  CXR:
+  # UN Comtrade
+  - Christmas Isds
+  CYM:
+  # UN Comtrade
+  - Cayman Isds
+  FLK:
+  # UN Comtrade
+  - Falkland Isds (Malvinas)
+  FSM:
+  # World Integrated Trade Solution (WITS)
+  - FS Micronesia
   HKG:
   # IMF, Direction of Trade Statistics
   - 'China, P.R.: Hong Kong'
+  HMD:
+  # UN Comtrade
+  - Heard Island and McDonald Isds
+  IOT:
+  # UN Comtrade
+  - Br. Indian Ocean Terr.
   MAC:
   # IMF, Direction of Trade Statistics
   - 'China, P.R.: Macao'
+  MHL:
+  # UN Comtrade
+  - Marshall Isds
   MKD:
   # Shortens "The former Yugoslav Republic of Macedonia", the UN name until 2019
   - TFYR of Macedonia
+  MMR:
+  # Eurostat and the European Commission
+  - Myanmar/Burma
+  MNP:
+  # UN Comtrade
+  - N. Mariana Isds
+  NFK:
+  # UN Comtrade
+  - Norfolk Isds
+  PRI:
+  # World Bank
+  - Puerto Rico (US)
   PSE:
+  # World Health Organization
+  - occupied Palestinian territory, including east Jerusalem
   # World Bank, World Development Indicators
   - West Bank and Gaza
+  PYF:
+  # UN Comtrade
+  - Fr. Polynesia
+  SOM:
+  # World Bank, World Development Indicators
+  - Somalia, Fed. Rep.
+  TCA:
+  # UN Comtrade
+  - Turks and Caicos Isds
   VEN:
   # Shortens "Venezuela (Bolivarian Republic of)", the UN name (M49)
   - Venezuela (Bol. Rep. of)
+  VGB:
+  # UN Comtrade
+  - Br. Virgin Isds
+  VIR:
+  # UN Comtrade
+  - US Virgin Isds
+  WLF:
+  # UN Comtrade
+  - Wallis and Futuna Isds
 
 multilingual_overrides:
+  # Everyday names, where CLDR has a longer form or another one. Those with [DC] are the
+  # label in Data Commons (nameWithLanguage), and those with [MFA] are in the country
+  # list of China's foreign ministry, https://www.mfa.gov.cn/web/gjhdq_676201/. The
+  # others are short forms in general use.
+  ARE:
+    ar:
+      - الإمارات
+    zh:
+      - 阿联酋  # [MFA]
+  CAF:
+    fr:
+      # https://minusca.unmissions.org writes "République centrafricaine (RCA)"
+      - RCA
+  CIV:
+    ar:
+      - كوت ديفوار
+  COD:
+    zh:
+      - 刚果(金)  # [MFA]
+  COG:
+    zh:
+      - 刚果(布)  # [MFA]
+  MMR:
+    ar:
+      - ميانمار  # [DC]
+    pt:
+      - Mianmar
+    ru:
+      - Мьянма  # [DC]
+  SAU:
+    ar:
+      - السعودية  # [DC]
+    zh:
+      - 沙特
+  ZAF:
+    ru:
+      - ЮАР  # [DC]
   # Indonesian. Without it the name is read as a republic called Dominika, which is
   # Dominica.
   DOM:
     id:
-      - Republik Dominika
+      - Republik Dominika  # [DC]
   ERI:
     fr:
       - État d'Érythrée
@@ -596,6 +707,8 @@ multilingual_overrides:
   BLR:
     es:
       - Belarús
+    ru:
+      - Белоруссия  # [DC]
   BMU:
     es:
       - Bermuda
@@ -648,6 +761,8 @@ multilingual_overrides:
       - Irán (República Islámica del)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - "Iran (République islamique d')"  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    pt:
+      - Irão  # [DC]
   KEN:
     es:
       - Kenya
@@ -657,6 +772,11 @@ multilingual_overrides:
   KOR:
     fr:
       - République de Corée
+    ru:
+      - Южная Корея
+  PRK:
+    ru:
+      - Северная Корея
   LAO:
     es:
       - República Democrática Popular Lao

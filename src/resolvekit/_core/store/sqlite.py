@@ -55,7 +55,7 @@ _MAX_SCOPED_FTS_WINDOW = 256
 # Above this many matching names, reading a suggestion pool's names by entity
 # costs less than walking the matches again.
 _SUGGEST_MATCH_JOIN_MAX = 2000
-_NAME_COLUMNS = "n.value_norm, n.entity_id, n.name_kind, n.is_preferred, n.value"
+_NAME_COLUMNS = "n.value_norm, n.entity_id, n.name_kind, n.value"
 _ASCII_ALNUM = re.compile(r"[a-z0-9]", re.IGNORECASE | re.ASCII)
 # CROSS JOIN keeps the index as the outer loop.
 _MATCHING_NAMES = "names_fts f CROSS JOIN names n ON n.rowid = f.rowid"
@@ -1461,9 +1461,7 @@ class SQLiteEntityStore(EntityStore):
             with self._connection() as conn:
                 for row in self._suggest_name_rows(conn, entity_ids, query_norm):
                     if (entity := result.get(row[1])) is not None:
-                        entity.names.append(
-                            (row[0], row[1], row[2], bool(row[3]), row[4])
-                        )
+                        entity.names.append((row[0], row[1], row[2], row[3]))
         return result
 
     def _read_suggest_details(self, entity_ids: list[str]) -> dict[str, _SuggestDetail]:
@@ -1532,16 +1530,15 @@ class SQLiteEntityStore(EntityStore):
                 limit,
                 entity_ids,
                 key=lambda entity_id: (
+                    min(row[4] for row in grouped[entity_id]),
                     min(row[5] for row in grouped[entity_id]),
-                    min(row[6] for row in grouped[entity_id]),
                     entity_id,
                 ),
             )
         entities = self._suggest_entities(entity_ids)
         for entity_id, entity in entities.items():
             entity.names.extend(
-                (row[0], row[1], row[2], bool(row[3]), row[4])
-                for row in grouped[entity_id]
+                (row[0], row[1], row[2], row[3]) for row in grouped[entity_id]
             )
         return entities
 
@@ -1570,8 +1567,8 @@ class SQLiteEntityStore(EntityStore):
         *,
         entity_type_prefixes: frozenset[str] | None = None,
         entity_type_exclude_prefixes: frozenset[str] | None = None,
-    ) -> Generator[tuple[str, str, str, bool, str], None, None]:
-        """Yield ``(value_norm, entity_id, name_kind, is_preferred, value)`` 5-tuples.
+    ) -> Generator[tuple[str, str, str, str], None, None]:
+        """Yield ``(value_norm, entity_id, name_kind, value)`` 4-tuples.
 
         Filtered by ``entity_type_prefixes`` when provided. Rows whose entity type
         matches ``entity_type_exclude_prefixes`` are skipped, so exclude wins over
@@ -1587,13 +1584,13 @@ class SQLiteEntityStore(EntityStore):
         join = "JOIN entities e ON n.entity_id = e.entity_id" if clause else ""
         with self._connection() as conn:
             cur = conn.execute(
-                f"SELECT n.value_norm, n.entity_id, n.name_kind, n.is_preferred, n.value"
+                f"SELECT n.value_norm, n.entity_id, n.name_kind, n.value"
                 f" FROM names n {join} WHERE 1 {clause}",
                 (*include_params, *exclude_params),
             )
             with contextlib.closing(cur):
                 for row in cur:
-                    yield row[0], row[1], row[2], bool(row[3]), row[4]
+                    yield row[0], row[1], row[2], row[3]
 
     @override
     def search_token_infix(

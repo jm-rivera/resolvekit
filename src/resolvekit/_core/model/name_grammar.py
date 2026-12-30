@@ -130,7 +130,8 @@ def apply_name(entity: EntityRecord, target: OutputTarget) -> str | None:
 
     Filters ``entity.names`` to records matching the target's lang, kind, and
     script (each filter applied only when the corresponding field is set).
-    Preferred names come first, then declaration order. Empty values are
+    The canonical name or, for a language, its preferred name comes first, then
+    declaration order. Empty values are
     skipped.
 
     ``None`` return means the entity has no matching name (a miss); the caller
@@ -159,5 +160,12 @@ def apply_name(entity: EntityRecord, target: OutputTarget) -> str | None:
     ]
     if not candidates:
         return None
-    candidates.sort(key=lambda pair: (not pair[1].is_preferred, pair[0]))
+    # The mark says which name is preferred in its language.
+    candidates.sort(
+        key=lambda pair: (
+            not pair[1].is_preferred
+            or (target.name_lang is None and pair[1].kind != "canonical"),
+            pair[0],
+        )
+    )
     return candidates[0][1].value

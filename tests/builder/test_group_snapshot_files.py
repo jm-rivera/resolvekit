@@ -263,6 +263,7 @@ def _periods(*periods):
             id="shared-name-in-publisher",
         ),
         pytest.param([_list("A", publisher="WHO")], id="publisher"),
+        pytest.param([_list("A", {"names": ["un"]})], id="name-of-another-publisher"),
         pytest.param(
             [
                 _list("A", {"members": [{"iso3": "COG", "label": "Congo"}]}),

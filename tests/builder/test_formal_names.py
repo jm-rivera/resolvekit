@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+import yaml
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -122,10 +123,29 @@ def test_enrich_formal_names_registered_in_enrichers() -> None:
     from resolvekit.builder.formal_names import (
         COUNTRY_ENTITY_TYPE,
         build_formal_name_contribution,
+        build_removed_name_contribution,
         build_short_name_contribution,
     )
     from resolvekit.builder.pipeline.enrich import _ENRICHERS
 
+    enrichers = _ENRICHERS[COUNTRY_ENTITY_TYPE]
     assert {build_formal_name_contribution, build_short_name_contribution} <= {
-        *_ENRICHERS[COUNTRY_ENTITY_TYPE]
+        *enrichers
     }
+    assert enrichers[-1] is build_removed_name_contribution
+
+
+@pytest.mark.unit
+def test_repeated_country_in_the_names_file_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from resolvekit.builder import formal_names
+
+    path = tmp_path / "formal_names.yaml"
+    path.write_text("overrides:\n  MKD: [FYROM]\n  MKD: [Macedonia]\n")
+    monkeypatch.setattr(formal_names, "_FORMAL_NAMES_YAML_PATH", path)
+    formal_names._load_names.cache_clear()
+    formal_names._load_formal_overrides.cache_clear()
+
+    with pytest.raises(yaml.constructor.ConstructorError):
+        formal_names.build_formal_name_contribution(_build_mkd_db(tmp_path))

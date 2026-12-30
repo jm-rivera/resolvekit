@@ -214,7 +214,7 @@ class TestEntityAliasesDedup:
         assert "Allemagne" in entity.aliases
         assert "Germany" not in entity.aliases
 
-    def test_preferred_names_excluded(self) -> None:
+    def test_preferred_names_of_other_languages_are_aliases(self) -> None:
         entity = _make_country(
             entity_id="country/XXX",
             canonical_name="Test",
@@ -223,8 +223,7 @@ class TestEntityAliasesDedup:
                 ("Real Alias", False),
             ],
         )
-        assert "Preferred Alt" not in entity.aliases
-        assert "Real Alias" in entity.aliases
+        assert entity.aliases == ["Preferred Alt", "Real Alias"]
 
     def test_duplicate_non_canonical_values_deduplicated(self) -> None:
         entity = _make_country(
