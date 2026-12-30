@@ -473,9 +473,9 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
             if call.expired(mention.hit.pack_id):
                 return
             text, context = mention.hit.surface, mention.context
-            if mention.hit.folded and not mention.hit.lacks_accents:
-                # Only the punctuation differs, so look up the stored name itself.
-                text = mention.hit.stored_names[0]
+            if mention.hit.lookup_text is not None:
+                # Only the punctuation differs, so this is no misspelling.
+                text = mention.hit.lookup_text
                 context = context.model_copy(update={"detected_names": ()})
             result = (
                 call.backend._resolve_one(text, context=context, deadline=call.deadline)
@@ -775,10 +775,7 @@ def _decide(
     ):
         reason = _unconfirmed(mention, outcome, call)
         outcome = (
-            outcome._replace(
-                is_spelling_correction=not mention.hit.folded
-                or mention.hit.lacks_accents
-            )
+            outcome._replace(is_spelling_correction=mention.hit.lookup_text is None)
             if reason is None
             else dropped_span(mention.hit, reason)
         )

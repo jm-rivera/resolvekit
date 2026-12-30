@@ -89,8 +89,8 @@ class _RawHit(NamedTuple):
         stored_names: The normalized names that the surface spells without
             their accents, or with other apostrophes and dashes. Empty when the
             surface is a stored name itself.
-        lacks_accents: False for a stored name, and for a surface that differs from
-            one only in the form of its apostrophes and dashes.
+        lookup_text: The text to look up in place of the surface, when the two
+            differ only in the form of their apostrophes and dashes.
     """
 
     start: int
@@ -103,7 +103,7 @@ class _RawHit(NamedTuple):
     noncode_owners: frozenset[str] | None = None
     ordinary_word: bool = False
     stored_names: tuple[str, ...] = ()
-    lacks_accents: bool = False
+    lookup_text: str | None = None
 
     @property
     def folded(self) -> bool:
@@ -442,12 +442,17 @@ class PackAutomaton:
                 end += 1
             surface = raw[start:end]
             stored_names: tuple[str, ...] = ()
+            lookup_text: str | None = None
             owner_rows = rows
             if rows[0] < self._first_unaccented:
                 if (start, neg_end) not in as_typed:
                     stored_names = (name,)
+                    lookup_text = straight[start:end]
             else:
                 stored_names = self._accented_names(rows)
+                # Several stored names are looked up together, so none is preferred.
+                if [name] == [straighten_punctuation(n) for n in stored_names]:
+                    lookup_text = stored_names[0]
                 owner_rows = [
                     row for stored in stored_names for row in self._names.find(stored)
                 ]
@@ -464,8 +469,7 @@ class PackAutomaton:
                     ordinary_word=spellings is not None
                     and self._cased(surface) not in spellings,
                     stored_names=stored_names,
-                    lacks_accents=bool(stored_names)
-                    and name not in map(straighten_punctuation, stored_names),
+                    lookup_text=lookup_text,
                 )
             )
 

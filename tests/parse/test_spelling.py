@@ -674,6 +674,20 @@ def test_the_form_of_an_apostrophe_or_dash_is_no_misspelling() -> None:
         ]
 
 
+@pytest.mark.parametrize(
+    ("names", "text"),
+    [
+        (("Acme \u2013 North", "Acme \u2014 North"), "Acme - North"),
+        (("Côte d\u2019Or", "Cote d\u2019Or"), "Cote d'Or"),
+    ],
+)
+def test_names_that_differ_in_punctuation_are_ambiguous(
+    names: tuple[str, str], text: str
+) -> None:
+    with _open("geo", dict(zip("ab", names, strict=True))) as own:
+        assert [(e.surface, e.status) for e in own.parse(text)] == [(text, "ambiguous")]
+
+
 def test_stored_name_wins_over_an_unaccented_one(places_and_orgs: rk.Resolver) -> None:
     text = "the Lodz Fund visited Tromso and Lodz"
     assert links(places_and_orgs.parse(text)) == [
