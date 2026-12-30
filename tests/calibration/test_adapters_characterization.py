@@ -302,6 +302,7 @@ def test_wikidata_failed_request_raises_and_is_not_cached(tmp_path: Path) -> Non
 def test_wikidata_client_error_is_not_retried() -> None:
     error = urllib.error.HTTPError("http://wdqs", 400, "Bad Request", {}, None)  # type: ignore[arg-type]  # urllib accepts a plain dict of headers
     with (
+        error,
         patch(_WIKIDATA_SLEEP),
         patch(_WIKIDATA_URLOPEN, side_effect=error) as urlopen,
         pytest.raises(urllib.error.HTTPError),
