@@ -142,6 +142,36 @@ def _is_per_row_value(v: Any) -> bool:
     return False
 
 
+def check_same_index(column: Any, index: Any, name: str) -> None:
+    """Refuse a pandas Series whose index differs from that of the values.
+
+    Rows are paired by position, so such a Series would give a row the value of
+    another one.
+
+    Args:
+        column: The Series, or anything else, which has no index to compare.
+        index: The index of the values, or None if they have none.
+        name: The argument that holds the column, for the message.
+
+    Raises:
+        ValueError: If the indexes differ.
+    """
+    if index is None:
+        return
+    import pandas as pd
+
+    if (
+        isinstance(column, pd.Series)
+        and len(column) == len(index)
+        and not column.index.equals(index)
+    ):
+        raise ValueError(
+            f"{name} and the values are pandas Series with different indexes. "
+            "Rows are paired by position. Give both the same index, or pass "
+            f"{name} as an array with .to_numpy() if the positions already match"
+        )
+
+
 def _to_plain_list(v: Any) -> list[Any]:
     """Materialize a column (list, Series or ndarray) to a list.
 
