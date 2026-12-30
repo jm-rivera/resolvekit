@@ -21,7 +21,6 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 
 from __future__ import annotations
 
-import math
 import sqlite3
 import time
 import warnings
@@ -31,7 +30,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import repeat
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from resolvekit._core.errors_base import ResolvekitWarning
 
@@ -989,26 +988,6 @@ def _warn_lost(documents: Iterable[list[DroppedSpan]]) -> None:
             ResolvekitWarning,
             skip_file_prefixes=(_PACKAGE,),
         )
-
-
-def coerce_to_str_list(values: Any) -> list[str]:
-    """Coerce a sequence of values to ``list[str]`` for ``parse_documents``.
-
-    None and NaN-like values become empty strings, which hold no mentions.
-
-    Args:
-        values: Any iterable whose elements will be coerced to strings.
-
-    Returns:
-        List of strings, one per input element.
-    """
-    result: list[str] = []
-    for v in values:
-        if v is None or (isinstance(v, float) and math.isnan(v)):
-            result.append("")
-        else:
-            result.append(str(v))
-    return result
 
 
 def target_packs(domain: str | list[str] | None, backend: ParseBackend) -> list[str]:

@@ -344,7 +344,7 @@ def _is_boundary(raw: str, index: int) -> bool:
     """Whether the character at *index* is missing or not part of a word."""
     if not 0 <= index < len(raw):
         return True
-    while index > 0 and unicodedata.category(raw[index])[0] == "M":
+    while index > 0 and unicodedata.category(raw[index]) in {"Mn", "Mc"}:
         index -= 1  # A mark belongs to the character before it.
     category = unicodedata.category(raw[index])
     return category[0] not in "LN" and category != "Pc"
@@ -360,7 +360,7 @@ def _is_boundary(raw: str, index: int) -> bool:
         "**Sou**th Korea &amp; S&amp;S",
         "\U0001f1e9\U0001f1ea \ufb01 \ufb01s fi",
         "南 南韓 Ⅳ ½",
-        "भारत भारतीय s\u0307 (\u0301s) \u0301s",
+        "भारत भारतीय s\u0307 (\u0301s) \u0301s 1\ufe0f\u20e3s",
         "...",
     ],
 )
