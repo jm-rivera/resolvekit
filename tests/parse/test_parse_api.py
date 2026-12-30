@@ -290,6 +290,7 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
         ("high income families", {}),
         ("That is how it is.", {}),
         ("日本語とフランス語、越南语、大日本印刷", {}),
+        ("La crescita in America Latina, دول المغرب العربي, イギリス連邦", {}),
     ],
 )
 def test_the_longer_form_of_a_name_wins(

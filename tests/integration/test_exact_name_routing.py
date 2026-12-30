@@ -275,6 +275,7 @@ def test_a_text_that_means_something_else_is_not_corrected_to_a_country(bundled)
         "Cyrus",
         "Trevor",
         "Rivers",  # Many agencies have the name Divers.
+        "آسيان",  # ASEAN, one letter from Asia.
     ]
     misspelt = {
         "Rwnda": "country/RWA",

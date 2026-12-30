@@ -92,15 +92,15 @@ To add or correct a country's name, edit `src/resolvekit/builder/data/formal_nam
 
 ```bash
 uv run python -m scripts.data_maintenance.refresh_country_names src/resolvekit/_data/geo/countries
+uv run python -m scripts.release.sync_manifest
 uv run python -m scripts.data_maintenance.build_optional_phrases
 uv run python -m scripts.data_maintenance.build_other_meanings
-uv run python -m scripts.release.sync_manifest
 uv run python -m scripts.release.verify_bundled_data
 ```
 
-If nothing changed in those files, the commands change nothing. `build_other_meanings` takes a few minutes and prints new words to decide in `scripts/data_maintenance/snapshots/other_meanings_review.json`. With `--cldr`, the first one also adds the names of the pinned CLDR version and marks the preferred name of each language.
+If nothing changed in those files, the commands change nothing. Run `sync_manifest` before the scripts below it: until then, resolvekit reads the names of a rebuilt pack as the user's own, and `build_other_meanings` leaves out words that it should list. `build_other_meanings` takes a few minutes and prints new words to decide in `scripts/data_maintenance/snapshots/other_meanings_review.json`. With `--cldr`, the first one also adds the names of the pinned CLDR version and marks the preferred name of each language.
 
-To add a name of an organization, edit `organization_names.yaml` or `institutions.yaml` in the same folder, and run `scripts.build.build_organizations` in place of the first two commands. A name that you change or delete there stays in the pack, because the build starts from the packs. To take out a name that your branch added, restore `src/resolvekit/_data/` from git and build again. List a wrong name of an OECD agency under `drop_names` in `oecd_curation.yaml`. The build also applies `retired_ids.json`, described in [data-releases.md](data-releases.md).
+Names of organizations and groups are in English, French and Spanish. To add one, edit `organization_names.yaml` or `institutions.yaml` in the same folder, and run `scripts.build.build_organizations` in place of `refresh_country_names` and `build_optional_phrases`. A name that you change or delete there stays in the pack, because the build starts from the packs. To take out a name that your branch added, restore `src/resolvekit/_data/` from git and build again. List a wrong name of an OECD agency under `drop_names` in `oecd_curation.yaml`. The build also applies `retired_ids.json`, described in [data-releases.md](data-releases.md).
 
 Each kind of mistake is found in one place:
 

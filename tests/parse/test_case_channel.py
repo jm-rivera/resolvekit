@@ -393,11 +393,10 @@ def default_resolver() -> Iterator[Resolver]:
             "germany, france and turkey",
             [(0, 7, "country/DEU"), (9, 15, "country/FRA"), (20, 26, "country/TUR")],
         ),
-        # "воз" is a cart, and "опек" means "of guardianships".
-        ("Он купил воз сена у органов опек", []),  # noqa: RUF001 - Russian text
+        ("Он живёт в сша", []),
         (
-            "ВОЗ и ОПЕК",  # noqa: RUF001 - Russian text
-            [(0, 3, "org/oecd:provider:928"), (6, 10, "groups/OPEC")],
+            "США и ЮАР",
+            [(0, 3, "country/USA"), (6, 9, "country/ZAF")],
         ),
         ("Puerto Rico is a commonwealth", [(0, 11, "country/PRI")]),
         # Crude oil in several languages.
