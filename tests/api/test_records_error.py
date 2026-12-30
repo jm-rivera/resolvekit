@@ -146,8 +146,8 @@ def test_an_unreadable_id_keeps_its_row() -> None:
     assert _found(caught.value) == [
         (0, "id", "invalid_value"),
         (1, "label", "empty_name"),
-        (2, "size", "invalid_value"),
         (2, "id", "invalid_value"),
+        (2, "size", "invalid_value"),
     ]
 
 
@@ -173,6 +173,18 @@ def test_augment_reports_every_record_without_one_match(base: Resolver) -> None:
         (2, None, "not_found"),
         (3, None, "invalid_key"),
     ]
+
+
+def test_augment_ignores_a_name_that_it_does_not_need(base: Resolver) -> None:
+    rows = [
+        {"sku": "S1", "name": {"common": "Aster"}, "unit": "U1"},
+        {"sku": ["S2"], "unit": "U2"},
+    ]
+    with base.augment(rows, link_on=["sku"], add_codes=["unit"], cache=False) as grown:
+        assert grown.resolve("Aster", to="unit") == "U1"
+    with pytest.raises(RecordsError) as caught:
+        base.augment(rows[:1], link_on=["name"], cache=False)
+    assert _found(caught.value) == [(0, "name", "invalid_value")]
 
 
 def test_augment_reports_every_new_record_with_the_id_of_another(

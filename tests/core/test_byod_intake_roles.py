@@ -7,6 +7,7 @@ from dataclasses import fields
 from decimal import Decimal
 from enum import IntEnum
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -134,6 +135,17 @@ def test_a_cell_without_a_text_form_is_reported(column: str, value: object) -> N
         normalize_records([{"name": "A"} | {column: value}], _schema(), all_new=True)
     assert [(p.row, p.column, p.code) for p in caught.value.problems] == [
         (0, column, "invalid_value")
+    ]
+
+
+def test_a_column_with_two_roles_is_reported_once() -> None:
+    rows = [{"name": "A", "both": ["x", "y"]}, {"name": None, "both": UUID(int=5)}]
+    with pytest.raises(RecordsError) as caught:
+        normalize_records(rows, _schema(aliases=["both"], attrs=["both"]), all_new=True)
+    assert [(p.row, p.column, p.code) for p in caught.value.problems] == [
+        (0, "both", "invalid_value"),
+        (1, "both", "invalid_value"),
+        (1, "name", "empty_name"),
     ]
 
 

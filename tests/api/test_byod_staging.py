@@ -22,8 +22,8 @@ from resolvekit.specs import Datapacks, Modules, Overlay, RecordSource
 def test_byod_key_uses_built_label(tmp_path, monkeypatch, reverse):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     rows = [
-        [{"label": 7}],
-        [{"label": 7.0}],
+        [{"label": 1}],
+        [{"label": True}],
     ]
     if reverse:
         rows.reverse()
@@ -37,7 +37,7 @@ def test_byod_key_uses_built_label(tmp_path, monkeypatch, reverse):
             assert hit.fingerprint() == fresh.fingerprint()
             entity = hit._runner.store_for_domain("custom").get_entity("custom/0")
             assert entity is not None
-            assert entity.canonical_name == "7"
+            assert entity.canonical_name == str(value[0]["label"])
 
 
 @pytest.mark.parametrize("value", [{"a": 1, "b": 2}, {"b": 2, "a": 1}, [1, 2]])
