@@ -77,7 +77,6 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         entity_type: str,
         *,
         typed: str,
-        runner_up: bool,
     ) -> bool:
         """Refuse "Aviation" for an aviation agency, and accept "Samsung".
 

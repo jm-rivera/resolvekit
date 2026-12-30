@@ -28,7 +28,6 @@ from resolvekit._core.engine.tier_utils import (
     MAX_RESULT_CANDIDATES,
     build_candidate_summary,
     candidate_reported_tier,
-    corrected_part,
     is_exact,
     is_spelling_correction,
     match_strength,
@@ -39,7 +38,6 @@ from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import NullTraceSink, TraceSink
 from resolvekit._core.explain.events import EventType, TraceEvent
 from resolvekit._core.explain.helpers import (
-    emit_decision,
     emit_pipeline_error,
     trace_enabled,
 )
@@ -155,19 +153,6 @@ _YIELDING_STRENGTH: Final = (
 
 def _words(text: str) -> frozenset[str]:
     return frozenset(re.findall(r"\w+", text))
-
-
-def _word_corrected_to(
-    result: ResolutionResult, candidates: Sequence[Candidate]
-) -> str | None:
-    """Return the word behind a match, if it was misspelt and is part of the name.
-
-    It is None for a text of several words. Those spelled correctly also say which
-    entity is meant, as in "united emieates".
-    """
-    winner = next((c for c in candidates if c.entity_id == result.entity_id), None)
-    text = corrected_part(winner) if winner is not None else None
-    return text if text is not None and len(text.split()) == 1 else None
 
 
 def _may_reuse_code(result: ResolutionResult) -> bool:
@@ -542,8 +527,7 @@ class MultiPackRunner:
         with None for any pack. *_budget* raises the number of candidates that a
         *_ranked* search takes from each source.
         *_names_in* looks the text up as a stored name in exactly these packs.
-        *_as_typed* reads the text only as it is: the word behind a match is not
-        looked up by itself, and no other form of the name is tried.
+        *_as_typed* reads the text only as it is: no other form of the name is tried.
         *_is_blocked* says which texts name nothing.
         """
         trace = trace_sink if trace_sink is not None else self._trace
@@ -691,24 +675,6 @@ class MultiPackRunner:
                 results, trace, context
             )
 
-            if merged_result.is_resolved and _names_in is None and not _as_typed:
-                word = _word_corrected_to(
-                    merged_result, candidates_by_pack.get(winning_pack_id or "", ())
-                )
-                if word is not None:
-                    merged_result = self._as_spelled_correctly(
-                        merged_result,
-                        word,
-                        query,
-                        context,
-                        deadline=deadline,
-                        allowed=_allowed,
-                    )
-                    if not merged_result.is_resolved:
-                        emit_decision(
-                            trace, merged_result.status, reason=merged_result.reasons[0]
-                        )
-
             if (
                 _names_in is None
                 and _allowed is None
@@ -724,10 +690,7 @@ class MultiPackRunner:
 
             if failures:
                 merged_result = merged_result.model_copy()
-                # The search for a corrected word may have failed too.
-                merged_result._pack_failures = tuple(
-                    dict.fromkeys((*failures, *merged_result._pack_failures))
-                )
+                merged_result._pack_failures = tuple(failures)
                 merged_result._cause = merged_result._cause or cause
 
             winning_candidates = self._find_winning_candidates(
@@ -748,73 +711,6 @@ class MultiPackRunner:
             return PipelineResult(
                 result=ResolutionResult._from_error(e), candidates=None
             )
-
-    def _as_spelled_correctly(
-        self,
-        result: ResolutionResult,
-        word: str,
-        query: Query,
-        context: ResolutionContext,
-        *,
-        deadline: float | None,
-        allowed: frozenset[tuple[str | None, str]] | None,
-    ) -> ResolutionResult:
-        """Refuse a match for a misspelt *word* that the word itself does not have.
-
-        "Atlantis" is corrected to "atlantic", which is part of a name of Bermuda and
-        of the Faroe Islands. The name closer to the misspelt text would win, although
-        "Atlantic" is ambiguous. The result is then the one of the word, with its
-        candidates before the others of the misspelt text.
-        """
-        text = word.upper() if query.raw_text.isupper() else word
-        found = self._run(
-            query.model_copy(
-                update={
-                    "raw_text": text,
-                    "normalized": NormalizedText(original=text, normalized=word),
-                }
-            ),
-            context,
-            trace_sink=NullTraceSink(),
-            deadline=deadline,
-            _allowed=allowed,
-            _as_typed=True,
-        ).result
-        if found.status is ResolutionStatus.ERROR:
-            return found
-        if found.entity_id == result.entity_id:
-            if found._pack_failures:
-                result = result.model_copy()
-                result._pack_failures = found._pack_failures
-                result._cause = found._cause
-            return result
-        if found.is_resolved and result.entity_id is not None:
-            # The word names one entity, and the misspelt text is closer to another.
-            found = found.model_copy(
-                update={
-                    "status": ResolutionStatus.AMBIGUOUS,
-                    "entity_id": None,
-                    "score": None,
-                    "reasons": (ReasonCode.AMBIGUOUS_LOW_GAP,),
-                }
-            )
-            found._rejected_ids |= {result.entity_id}
-        typed = {(c.pack_id, c.entity_id): c for c in result.candidates}
-        corrected = {
-            (c.pack_id, c.entity_id): c.model_copy(
-                update={"match_tier": MatchTier.FUZZY, "is_spelling_correction": True}
-            )
-            for c in found.candidates
-        }
-        candidates = [typed.pop(key, c) for key, c in corrected.items()]
-        candidates += typed.values()
-        return found.model_copy(
-            update={
-                "match_tier": result.match_tier,
-                "is_spelling_correction": True,
-                "candidates": tuple(candidates[:MAX_AMBIGUOUS_CANDIDATES]),
-            }
-        )
 
     def _as_written_elsewhere(
         self,

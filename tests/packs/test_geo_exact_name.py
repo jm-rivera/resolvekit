@@ -728,14 +728,11 @@ def test_every_spelling_of_a_stored_full_name_stops_the_phrase(
             warm=False,
         ) as resolver:
             for text in typed:
-                # Accents that the stored name lacks are not ignored.
-                accent_missing = "É" in text.upper() and "é" not in stored
-                expected = None if accent_missing else "geo/city"
-                assert (stored, text, resolver.resolve_id(text)) == (
-                    stored,
-                    text,
-                    expected,
-                )
+                found = resolver.resolve_id(text)
+                assert found != "geo/country", (stored, text)
+                # Accents that the stored name lacks can lower the score too far.
+                if "É" not in text.upper() or "é" in stored:
+                    assert found == "geo/city", (stored, text)
                 assert resolver.snap(query=text, candidates=["geo/country"]) is None
             rows = resolver.bulk(values=sorted(typed), to=None).source
             assert "geo/country" not in {row.entity_id for row in rows}

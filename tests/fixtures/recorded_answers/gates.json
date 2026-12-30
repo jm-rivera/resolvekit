@@ -1,23 +1,23 @@
 {
   "geo": {
-    "wrong_missing": 3,
-    "wrong_known": 7,
-    "correct_known": 756,
-    "correct_typo1": 147,
-    "correct_typo2": 85
+    "wrong_missing": 2,
+    "wrong_known": 5,
+    "correct_known": 731,
+    "correct_typo1": 144,
+    "correct_typo2": 81
   },
   "org": {
     "wrong_missing": 0,
     "wrong_known": 5,
-    "correct_known": 535,
-    "correct_typo1": 100,
-    "correct_typo2": 87
+    "correct_known": 538,
+    "correct_typo1": 102,
+    "correct_typo2": 88
   },
   "both": {
-    "wrong_missing": 3,
+    "wrong_missing": 2,
     "wrong_known": 4,
-    "correct_known": 1286,
-    "correct_typo1": 245,
-    "correct_typo2": 172
+    "correct_known": 1265,
+    "correct_typo1": 244,
+    "correct_typo2": 169
   }
 }

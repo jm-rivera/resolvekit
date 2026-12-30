@@ -104,16 +104,16 @@ def _words(text: str) -> list[str]:
     return words
 
 
-def _identifying_words(name: str) -> set[str]:
-    """Return the words of *name* that identify its owner.
+def _identifying_words(name: str, kinds: Collection[str] = ()) -> set[str]:
+    """Return the words of *name* that identify its owner, without those in *kinds*.
 
     Some names have only common words. All of them count then, as in "E.ON SE", and
     with a single one the legal form counts too, as in "On AG".
     """
     words = _words(_LEGAL_SUFFIX.sub("", name))
-    return {word for word in words if word not in _COMMON_WORDS} or set(
-        words if len(words) > 1 else _words(name)
-    )
+    return {
+        word for word in words if word not in _COMMON_WORDS and word not in kinds
+    } or set(words if len(words) > 1 else _words(name))
 
 
 def _held(typed: list[str], needed: set[str]) -> set[str]:
@@ -124,7 +124,7 @@ def _held(typed: list[str], needed: set[str]) -> set[str]:
     return held
 
 
-def identifies_owner(text: str, name: str) -> bool:
+def identifies_owner(text: str, name: str, *, kinds: Collection[str] = ()) -> bool:
     """Tell whether *text*, which consists of words of *name*, identifies its owner.
 
     It does when the words it leaves out identify nothing: function words, legal
@@ -133,9 +133,10 @@ def identifies_owner(text: str, name: str) -> bool:
     Civil Aviation" identifies the Croatian Civil Aviation Agency, and "Aviation" does
     not.
 
-    The last word of *text* may be cut short, as in "European Uni".
+    The last word of *text* may be cut short, as in "European Uni". *kinds* are more
+    words that identify nothing, in lower case and without accents.
     """
-    needed = _identifying_words(name)
+    needed = _identifying_words(name, kinds)
     held = _held(_words(text), needed)
     if held == needed:
         return bool(needed)

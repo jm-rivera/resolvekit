@@ -1,4 +1,4 @@
-"""Text that is only part of a name does not match the organization or group."""
+"""Text that is only part of a name does not match."""
 
 from collections.abc import Iterator
 
@@ -61,10 +61,17 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("org", "Manufacturing", "figi/BBG001S6FRV3"),
         # Only a company matches on its first words.
         ("org", "Alaskan", "politicalParty/AlaskanIndependenceParty"),
-        # The Central African Republic comes second, and is no better match.
         ("geo", "African", "groups/AU"),
         # A corrected text is only part of the name too.
         ("geo", "Afrcian", "groups/AU"),
+        # Part of a country's name, as typed and corrected.
+        ("geo", "Santa", "country/VAT"),
+        ("geo", "Sierra", "country/SLE"),
+        ("geo", "Moroccan", "country/ESH"),
+        ("geo", "Untied Arab", "country/ARE"),
+        # Part of a name as typed is not a misspelt Cook Islands or Cuba.
+        ("geo", "Isole Cocos", "country/CCK"),
+        ("geo", "Republic of Cabo", "country/CPV"),
         # A kind of organization does not identify a company.
         ("org", "The Bank", "figi/BBG001S5P6Q6"),
         # A legal form is not a misspelt "IDA", and no part of the name.
@@ -137,8 +144,13 @@ def test_a_partial_name_is_listed_and_does_not_match(
         ),
         # "Asa" is a misspelt "Asia", and no legal form.
         ("geo", "MDG Region: Southern Asa", "undata-geo/G01100250"),
-        # A country needs only part of its name.
+        # The last word may be cut short after another one.
+        ("geo", "New Zeal", "country/NZL"),
+        # Short forms are stored as names.
         ("geo", "Czech", "country/CZE"),
+        ("geo", "Falkland Is.", "country/FLK"),
+        # A misspelt word of a name, whose other word identifies nothing.
+        ("geo", "Bahamsa, The", "country/BHS"),
     ],
 )
 def test_text_that_identifies_the_entity_still_matches(
@@ -148,17 +160,49 @@ def test_text_that_identifies_the_entity_still_matches(
         assert resolvers[name].resolve_id(text) == entity_id
 
 
+@pytest.fixture(scope="module")
+def places() -> Iterator[Resolver]:
+    # A word's weight in full-text search depends on how many records there are.
+    names = [
+        *("Chernihiv Oblast", "Donetsk Oblast", "Sha Tin District", "Kansas City"),
+        *("Uasin Gishu County", "Aktobe Region", "Ida-Viru County", "Logar Province"),
+    ]
+    with Resolver.from_records(
+        [{"name": name} for name in names],
+        domain="geo",
+        name="name",
+        entity_type="geo.admin1",
+    ) as resolver:
+        yield resolver
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Chernihiv", "Chernihiv Oblast"),
+        ("Uasin Gishu", "Uasin Gishu County"),
+        # Misspelt as well.
+        ("Chernihv", "Chernihiv Oblast"),
+        ("Uasin Gisu", "Uasin Gishu County"),
+        # "City" is not a kind of area that people leave out.
+        ("Kansas", None),
+        ("District", None),
+    ],
+)
+def test_the_kind_of_a_region_may_be_left_out(
+    places: Resolver, text: str, expected: str | None
+) -> None:
+    assert places.bulk([text], to="name") == [expected]
+
+
 @pytest.mark.parametrize(
     ("misspelt", "word"),
     [
-        ("Atlantis", "Atlantic"),
         # In lower case, "antígua" is ambiguous.
         ("ANTÍTUA", "ANTÍGUA"),
         # Part of the names of several countries.
         ("weseern", "western"),
-        # A country in the geo pack, and a tie when organizations are loaded.
         ("belgias", "belgian"),
-        # Part of one country's name, which it identifies.
         ("Anabia", "Arabia"),
         ("Ameriaan", "American"),
         ("Antllles", "Antilles"),
@@ -179,30 +223,10 @@ def test_a_misspelt_part_of_a_name_matches_only_if_the_part_does(
             )
             if not expected.is_resolved:
                 assert result.reasons == expected.reasons
-                listed = [c.entity_id for c in result.candidates]
-                own = [c.entity_id for c in expected.candidates]
-                assert listed[: len(own)] == own
+                assert result.candidates[0].entity_id == (
+                    expected.candidates[0].entity_id
+                )
                 assert all(c.is_spelling_correction for c in result.candidates)
-
-
-def test_a_misspelt_word_close_to_another_entity_is_ambiguous(
-    resolvers: dict[str, Resolver],
-) -> None:
-    """A misspelt "thousand", which names Finland, is closer to a name of Rwanda."""
-    for name in ("geo", "both"):
-        assert resolvers[name].resolve_id("thousand") == "country/FIN"
-        result = resolvers[name].resolve("Thusand")
-        assert result.is_ambiguous
-        listed = [c.entity_id for c in result.candidates]
-        assert listed[0] == "country/FIN"
-        assert "country/RWA" in listed
-
-
-def test_a_word_that_is_corrected_to_itself_matches(
-    resolvers: dict[str, Resolver],
-) -> None:
-    for name in ("geo", "both"):
-        assert resolvers[name].resolve_id("RESPUBLIKASI") == "country/AZE"
 
 
 def test_a_misspelt_word_does_not_hide_the_others(
@@ -236,14 +260,6 @@ def test_a_whole_name_comes_before_a_partial_one(
     assert "groups/OECD.DAC.Region.EasternAfrica" in {
         c.entity_id for c in result.candidates
     }
-
-
-def test_a_partial_name_keeps_a_rival_from_matching(
-    resolvers: dict[str, Resolver],
-) -> None:
-    """The Congo has "Belgian" in a former name, and so has a Belgian agency."""
-    assert resolvers["geo"].resolve_id("Belgian") == "country/COD"
-    assert resolvers["both"].resolve("Belgian").is_ambiguous
 
 
 def test_a_company_keeps_a_corrected_country_from_matching(

@@ -2,6 +2,9 @@
 
 import tempfile
 from pathlib import Path
+from unittest.mock import Mock
+
+from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 
 
 class TestGeoSymSpellSource:
@@ -37,7 +40,10 @@ class TestGeoSymSpellSource:
                 return []
 
             def bulk_get_entities(self, entity_ids):
-                return {}
+                return {
+                    entity_id: Mock(names=[Mock(value_norm="united states")])
+                    for entity_id in entity_ids
+                }
 
             def search_prefix(self, query_norm, field, limit=10):
                 if query_norm.startswith("unti"):
@@ -64,6 +70,9 @@ class TestGeoSymSpellSource:
         assert len(evidence) == 1
         assert evidence[0].entity_id == "country/USA"
         assert evidence[0].source_name == "geo_symspell"
+        # The names found are corrections of the text.
+        assert evidence[0].matched_value == "united states"
+        assert evidence[0].signals == {SPELLING_EDITS_SIGNAL: 1.0}
 
     def test_skips_short_queries(self):
         from resolvekit._core.explain import NullTraceSink
@@ -186,7 +195,10 @@ class TestGeoSymSpellSource:
                 return []
 
             def bulk_get_entities(self, entity_ids):
-                return {}
+                return {
+                    entity_id: Mock(names=[Mock(value_norm="united states")])
+                    for entity_id in entity_ids
+                }
 
             def search_prefix(self, query_norm, field, limit=10):
                 all_results = [
@@ -239,7 +251,10 @@ class TestGeoSymSpellSource:
                 return []
 
             def bulk_get_entities(self, entity_ids):
-                return {}
+                return {
+                    entity_id: Mock(names=[Mock(value_norm="united states")])
+                    for entity_id in entity_ids
+                }
 
             def search_prefix(self, query_norm, field, limit=10):
                 return [("country/USA", 1.0, 1)]  # Base score 1.0
@@ -548,7 +563,10 @@ class TestGeoSymSpellSourceWithDictionary:
                 return []
 
             def bulk_get_entities(self, entity_ids):
-                return {}
+                return {
+                    entity_id: Mock(names=[Mock(value_norm="united states")])
+                    for entity_id in entity_ids
+                }
 
             def search_prefix(self, query_norm, field, limit=10):
                 return [("country/USA", 0.9, 1)]

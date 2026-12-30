@@ -170,28 +170,6 @@ def test_a_failure_in_one_domain(monkeypatch):
         assert raised.value.__cause__ is fault
 
 
-def test_a_failure_when_a_corrected_word_is_looked_up(monkeypatch):
-    fault = OSError("disk")
-
-    with Resolver.auto(domains=["geo"], warm=False) as resolver:
-        store = resolver._runner.store_for_domain("geo")
-        search = store.search_fulltext
-        searched = []
-
-        def interrupted(text, *args, **kwargs):
-            """Fail on "atlantic" once the correction to it is made."""
-            if text == "atlantic" and text in searched:
-                record_retrieval_failure(ReasonCode.STORE_ERROR, error=fault)
-                return []
-            searched.append(text)
-            return search(text, *args, **kwargs)
-
-        monkeypatch.setattr(store, "search_fulltext", interrupted)
-        with pytest.raises(ResolutionError) as raised:
-            resolver.resolve_id("Atlantis")
-        assert raised.value.__cause__ is fault
-
-
 def test_an_answer_of_a_capability_stands(broken):
     register = {UNKNOWN: ASTER, "Paper kite": "company/none"}
     for own in (Known(register), Suggested(register)):

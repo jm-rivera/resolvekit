@@ -436,9 +436,10 @@ britische	1
 britische jungferninseln	1
 britisches	1
 britisches territorium im indischen ozean	1
-british	7
+british	9
 british antarctic territory	1
 british indian ocean territory	2
+british virgin is.	1
 british virgin islands	2
 británicas	1
 británico	2
@@ -462,7 +463,7 @@ bulgarien	1
 bulgária	1
 bundesrepublik	1
 bundesrepublik deutschland	1
-burkina	9
+burkina	10
 burkina faso	6
 burkina fasso (alto volta)	1
 burma	2
@@ -521,7 +522,7 @@ caribe neerlandés	1
 caribenhos	1
 caribéens	1
 catar	2
-cayman	5
+cayman	6
 cayman islands	2
 caymans	1
 cazaquistão	1
@@ -737,7 +738,7 @@ cx	1
 cypriot	1
 cyprus	3
 cze	1
-czech	2
+czech	3
 czech republic	1
 czechia	2
 czecho-slovakia	1
@@ -994,7 +995,7 @@ faeroer	1
 faeroerne	1
 faeroes	1
 faeroyene	1
-falkland	10
+falkland	11
 falkland islands	2
 falkland islands (malvinas)	1
 falkland islands dependencies	1
@@ -1007,7 +1008,7 @@ far	1
 far oer	1
 fareo	1
 fareo islands	1
-faroe	6
+faroe	7
 faroe island	1
 faroe islands	2
 faroe isles	1
@@ -1457,6 +1458,7 @@ irán (república islámica del)	1
 irán (república islámica)	1
 irã	1
 is	1
+is.	6
 isla	10
 isla bouvet	1
 isla de malta	1
@@ -1484,7 +1486,7 @@ island,	5
 islanda	1
 islande	1
 islandia	1
-islands	96
+islands	100
 islands,	1
 islas	24
 islas aland	1
@@ -1690,7 +1692,7 @@ kisiwa cha heard na visiwa vya mcdonald	1
 kisiwa cha krismasi	1
 kisiwa cha man	1
 kisiwa cha norfolk	1
-kitts	17
+kitts	23
 kitts & nevis	1
 kitts and nevis	1
 kleinere	1
@@ -2812,7 +2814,7 @@ sahara marocain	1
 sahara occidental	1
 sahara occidentale	1
 saharaui	1
-saint	45
+saint	47
 saint barth	1
 saint barthelemy	1
 saint barths	1
@@ -2825,6 +2827,7 @@ saint helena	2
 saint helena and dependencies	1
 saint helena, ascension and tristan da cunha	1
 saint helena, ascension, and tristan da cunha	1
+saint kitts	1
 saint kitts and nevis	2
 saint kitts e nevis	1
 saint kitts y nevis	1
@@ -3005,7 +3008,8 @@ socialist republic of viet nam	1
 socialist republic of vietnam	1
 socialiste	3
 sol	1
-solomon	4
+solomon	6
+solomon is.	1
 solomon islands	2
 solomon-inseln	1
 somali	1
@@ -3056,7 +3060,7 @@ sri	13
 sri lanka	8
 srilanka	1
 ss	1
-st	26
+st	28
 st barth	1
 st barthelemy	1
 st barths	1
@@ -3069,6 +3073,7 @@ st helena	1
 st helena and dependencies	1
 st helena, ascension and tristan da cunha	1
 st helena, ascension, and tristan da cunha	1
+st kitts	1
 st kitts & nevis	1
 st kitts and nevis	1
 st lucia	1
@@ -3084,7 +3089,7 @@ st vincent and the grenadines	1
 st-pierre	2
 st-pierre & miquelon	1
 st-pierre et miquelon	1
-st.	42
+st.	44
 st. barth	1
 st. barthelemy	2
 st. barths	1
@@ -3099,6 +3104,7 @@ st. helena, ascension & tristan da cunha	1
 st. helena, ascension and tristan da cunha	1
 st. helena, ascension und tristan da cunha	1
 st. helena, ascension, and tristan da cunha	1
+st. kitts	1
 st. kitts & nevis	1
 st. kitts and nevis	1
 st. kitts na nevis	1
@@ -3216,11 +3222,12 @@ syrien	1
 syrienne	1
 sáhara	3
 sáhara occidental	1
-são	16
+são	18
 são bartolomeu	1
 são cristóvão e névis	1
 são martinho	1
 são pedro e miquelão	1
+são tomé	1
 são tomé & príncipe	1
 são tomé and príncipe	1
 são tomé e príncipe	2
@@ -3342,7 +3349,7 @@ thai	2
 thailand	3
 thailandia	1
 thaïlande	1
-the	401
+the	417
 the arab republic of egypt	1
 the argentine republic	1
 the aruba, kingdom of the netherlands	1
@@ -3352,9 +3359,12 @@ the bolivia, plurinational state of	1
 the bonaire, sint eustatius and saba	1
 the bosnia and herzegovina	1
 the british indian ocean territory	1
+the british virgin is.	1
 the british virgin islands	1
 the brunei darussalam	1
+the burkina	1
 the burma	1
+the cayman	1
 the china, taiwan province of	1
 the co-operative republic of guyana	1
 the commonwealth of australia	1
@@ -3377,6 +3387,7 @@ the congo-brazzaville	1
 the congo-kinshasa	1
 the curaçao	1
 the curaçao, kingdom of the netherlands	1
+the czech	1
 the czech republic	1
 the democratic cambodia	1
 the democratic kampuchea	1
@@ -3398,6 +3409,8 @@ the ecuadorian state	1
 the egypt, arab rep.	1
 the emirates	1
 the faeroe islands	1
+the falkland	1
+the faroe	1
 the faroe islands	1
 the federal democratic republic of ethiopia	1
 the federal democratic republic of nepal	1
@@ -3620,14 +3633,18 @@ the rock of gibraltar	1
 the russian federation	1
 the rwandese republic	1
 the saint christopher and nevis	1
+the saint kitts	1
 the sint maarten (dutch part)	1
 the sint maarten (dutch part), kingdom of the netherlands	1
 the slovak republic	1
 the socialist republic of viet nam	1
+the solomon is.	1
 the solomon islands	1
 the somali republic	1
 the somers isles	1
+the st kitts	1
 the st kitts and nevis	1
+the st. kitts	1
 the st. kitts and nevis	1
 the state of eritrea	1
 the state of israel	1
@@ -3644,12 +3661,16 @@ the states	1
 the sudan	1
 the sultanate of oman	1
 the swiss confederation	1
+the são tomé	1
 the taiwan province of china	1
 the taiwan, province of china	1
 the taiwan, republic of china	1
 the togolese republic	1
+the trinidad	1
 the u.a.e.	1
 the u.k.	1
+the u.s.	1
+the u.s. virgin is.	1
 the u.s.a.	1
 the uae	1
 the uk	1
@@ -3670,6 +3691,7 @@ the usa	1
 the vatican	1
 the vatican city state	1
 the venezuela, rb	1
+the virgin islands	2
 the virgin islands of the united states	1
 the yemen, rep.	1
 the yemen, republic of	1
@@ -3697,14 +3719,14 @@ tokelau	8
 tokelau islands	1
 tokélaou	1
 tome	5
-tomé	11
+tomé	13
 tomé-et-principe	2
 tomé-et-príncipe	1
 tonga	8
 tonga islands	1
 toro	1
 trapobana	1
-trinidad	12
+trinidad	13
 trinidad & tobago	1
 trinidad and tobago	2
 trinidad e tobago	2
@@ -3764,9 +3786,10 @@ u k	1
 u.a.e.	1
 u.k	1
 u.k.	1
-u.s.	4
+u.s.	7
 u.s. minor outlying islands	1
 u.s. outlying islands	1
+u.s. virgin is.	1
 u.s. virgin islands	2
 u.s.a.	1
 uae	1
@@ -3906,7 +3929,8 @@ vietnamu	1
 vietnã	1
 vincent	12
 virgens	2
-virgin	15
+virgin	23
+virgin islands	2
 virgin islands (british)	1
 virgin islands (us)	1
 virgin islands of the united kingdom	1
