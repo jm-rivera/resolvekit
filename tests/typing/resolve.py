@@ -5,6 +5,7 @@ from typing import Literal, assert_type
 
 import resolvekit as rk
 from resolvekit import EntityRecord, ResolutionResult, Resolver, resolve
+from resolvekit.types import BulkResult, SuggestionResult
 
 
 def check_direct(
@@ -58,6 +59,13 @@ def check_snap(resolver: Resolver, target: str) -> None:
         str | int | float | bool | list[str] | None,
     )
     assert_type(rk.snap(query="Kenia", candidates=names), str | None)
+
+
+def check_columns(resolver: Resolver) -> None:
+    assert_type(resolver.bulk(["USA"]), BulkResult)
+    assert_type(rk.bulk(["USA"]), BulkResult)
+    assert_type(resolver.suggest("uni"), list[SuggestionResult])
+    assert_type(rk.suggest("uni"), list[SuggestionResult])
 
 
 def check_facade(target: str) -> None:

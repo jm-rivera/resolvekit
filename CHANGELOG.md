@@ -20,6 +20,8 @@
 
 **Removed.** `bulk()` of the pandas accessor. `resolve()` takes the same arguments, and the error says so.
 
+**Fixed.** Type checkers know that `suggest()` returns `list[SuggestionResult]` and that `bulk()` without `to=` returns a `BulkResult`. An unknown argument of `Resolver.from_records()` is no longer reported as one of `from_datapacks()`. Errors name the argument that helps: `fill_value` for `not_found="UNKNOWN"`, `entity_type=` for `suggest(domain="geo.country")`, `groups(member=...)` for `related(relation="member_of")`, and `RESOLVEKIT_OFFLINE` when it stops a download. The Data Commons builder raises an error at once without an API key.
+
 **Fixed.** `ResolutionResult.to_dict()` gives only JSON values, with dates as ISO 8601 text. `json.dumps()` used to raise a `TypeError` for entities with a date, such as South Sudan.
 
 **Fixed.** A text with half of a surrogate pair, which JSON escapes and undecoded bytes can produce, is read with U+FFFD in its place. It used to raise a `ValidationError`, so one such value stopped `bulk()`. This covers names of groups and entities too, as in `group()`, `related()` and `within()`.

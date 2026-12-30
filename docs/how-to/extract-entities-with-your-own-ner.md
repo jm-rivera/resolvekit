@@ -38,7 +38,6 @@ span="Sudan"    entity_id="country/SDN"              entity_type="geo.country"  
 ```python
 import spacy
 import resolvekit as rk
-from resolvekit import ResolutionContext
 
 # Load spaCy NER-only — exclude everything except the NER component.
 # This keeps RSS and latency close to a pure-NER baseline.
@@ -78,32 +77,30 @@ for ent in doc.ents:
 
 `ent.start_char` and `ent.end_char` are byte-safe character offsets into the original string — use them directly to highlight spans or align with upstream tokenization.
 
-## Narrowing with entity type hints
+## Keep places and organizations apart
 
-Short or ambiguous spans — "Georgia", "IS", "Congo" — can link to the wrong entity type when the resolver fans across all loaded packs. Pass `ResolutionContext(entity_types=...)` to hint the expected type:
+One text can name a place and an organization. When the NER label says which, limit the search with `domain=`:
 
 ```python
-# ✅ Constrain to geographic entities when the NER label is GPE or LOC
-# For states and provinces, download "geo.admin1", name it in
-# Resolver.from_modules() and add the type to the set
-geo_context = ResolutionContext(entity_types=frozenset({"geo.country", "geo.region"}))
+domains = {"GPE": "geo", "LOC": "geo", "ORG": None}
 
 for ent in doc.ents:
-    if ent.label_ in {"GPE", "LOC"}:
-        res = resolver.resolve(ent.text, context=geo_context)
-    elif ent.label_ == "ORG":
-        res = resolver.resolve(ent.text)
-    else:
+    if ent.label_ not in domains:
         continue
-
+    res = resolver.resolve(ent.text, domain=domains[ent.label_])
     if res.entity_id:
         ...
 ```
 
-`entity_types` is a `frozenset[str]`. Passing a plain string raises `ValueError` — the validator catches it to prevent silent character-set iteration.
+An `ORG` span is searched in every domain, because the EU, the UN and other bodies with member countries are in `geo`.
 
-!!! info "Why"
-    resolvekit's short-input gate suppresses disambiguation on spans shorter than a few characters unless an `entity_types` hint is supplied. The NER label already tells you the domain, so passing it through unlocks the gate without widening the candidate set.
+To accept only some kinds of place, pass their types in the context. This leaves out every other type, so `"Europe"` and `"EU"` give no match here:
+
+```python
+res = resolver.resolve(ent.text, context={"entity_types": {"geo.country"}})
+```
+
+For states and provinces, download `geo.admin1` and name it in `Resolver.from_modules()`.
 
 ## Reference implementation
 
@@ -121,7 +118,7 @@ Run `python -m spacy download en_core_web_sm` after installing spaCy.
 The loaded resolver only links entities in its packs. An `ORG` span for a company not in the org pack will always be NIL. Check `resolver.info.domains` to see what's loaded.
 
 **`ValueError: entity_types must be a collection of strings, not a single string`**
-Pass a `frozenset` or `set`, not a bare string: `entity_types=frozenset({"geo.country"})`.
+Pass a set or a list, not a bare string: `context={"entity_types": {"geo.country"}}`.
 
 ## Next
 

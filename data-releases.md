@@ -253,7 +253,7 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     Expected output:
 
     ```
-    OK: verified 17 module(s) from .../manifest.json
+    OK: verified 16 module(s) from .../manifest.json
     ```
 
     Bundled modules are checked for sqlite presence + SHA-256 match.

@@ -11,7 +11,10 @@ REMOVED_BULK_ARGUMENTS = {
     "output": (
         "use bulk(...).unnest() for the columns, and bulk(...).to() for the values"
     ),
-    "not_found": "use on_no_match",
+    "not_found": (
+        "use fill_value for a text such as 'UNKNOWN', and on_no_match for a policy "
+        "such as 'raise'"
+    ),
     "on_missing": "use on_no_value",
     "crosswalk": (
         "open the resolver with capabilities=[Corrections(...)], "

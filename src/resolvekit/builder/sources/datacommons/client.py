@@ -247,6 +247,12 @@ class DataCommons:
                 "datacommons-client is required for Data Commons adapters. "
                 "Install the optional data dependencies first."
             )
+        if self.is_public_instance and not self._resolved_api_key():
+            # Without a key the server refuses each request, and each is retried.
+            raise RuntimeError(
+                f"{PUBLIC_DC_INSTANCE} needs an API key. "
+                "Set DATACOMMONS_API_KEY to one from https://apikeys.datacommons.org"
+            )
 
         self._client = client_class(**self._client_kwargs())
         return self._client

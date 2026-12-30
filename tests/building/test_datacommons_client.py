@@ -217,10 +217,16 @@ def test_client_or_raise_uses_public_instance_for_datacommons_org(
     for key in ("DATACOMMONS_API_KEY", "DATA_COMMONS_API_KEY", "DATA_COMMONS"):
         monkeypatch.delenv(key, raising=False)
     runtime = DataCommons(dc_instance="datacommons.org")
+    with pytest.raises(RuntimeError, match="DATACOMMONS_API_KEY"):
+        runtime.client_or_raise()
+    assert _CapturingClient.calls == []
 
+    monkeypatch.setenv("DATACOMMONS_API_KEY", "key")
     runtime.client_or_raise()
 
-    assert _CapturingClient.calls == [{"dc_instance": "datacommons.org"}]
+    assert _CapturingClient.calls == [
+        {"dc_instance": "datacommons.org", "api_key": "key"}
+    ]
 
 
 def test_client_or_raise_uses_custom_instance_and_api_key_for_one_org(

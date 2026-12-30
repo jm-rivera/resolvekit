@@ -65,7 +65,7 @@ Loads a specific list of installed modules.
 r = Resolver.from_modules(module_ids=["geo.countries"])
 result = r.resolve("Germany")
 result.entity_id   # "country/DEU"
-result.score  # 0.9078...
+result.score  # 0.9521...
 result.status      # <ResolutionStatus.resolved: 'resolved'>
 ```
 
@@ -157,18 +157,8 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 | `sentinel_blocklist` | `SentinelBlocklist | None` | `DEFAULT_BLOCKLIST` | Junk-input blocklist. `None` disables it. |
 | `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index and the lists of accented place and organization names). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
 
-!!! warning "Heads up"
-    Use one `Resolver` per worker thread for concurrent workloads. The query cache preserves case, whitespace, context, domain and any explicit input system. Raw and projected outputs reuse a decision. A request for an entity attaches a record after that lookup. A timed call can reuse a stored decision, and stores its own only if it finishes in time. Detailed diagnostics and queries longer than `max_query_length` bypass the decision cache. Errors and unranked exact-code collisions are never stored.
-
-    ```python
-    # ✅ One resolver per worker
-    def worker():
-        r = Resolver.auto()
-        ...
-
-    # ✅ Shared resolver, cache disabled
-    r = Resolver.auto(cache_size=0)
-    ```
+!!! info "Threads and the cache"
+    Several threads can share one `Resolver`. The query cache preserves case, whitespace, context, domain and any explicit input system. Raw and projected outputs reuse a decision. A request for an entity attaches a record after that lookup. A timed call can reuse a stored decision, and stores its own only if it finishes in time. Detailed diagnostics and queries longer than `max_query_length` bypass the decision cache. Errors and unranked exact-code collisions are never stored.
 
 **Threshold** — `resolver.profile` shows the score from which each pack accepts a match. A `NO_MATCH` result caused by a score below the threshold still carries `result.score` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`score=0.66`) from a true no-candidate (`score=None`).
 
@@ -538,6 +528,8 @@ with Resolver.from_records(
     print(list(r.names()))  # [('Aster Marine', 'custom/A17')]
 ```
 
+The examples below use `r = Resolver.auto()`.
+
 ---
 
 ### `group(name, *, source=None, as_of=None)` { #resolvergroup }
@@ -750,8 +742,9 @@ Resolver.lite().domains   # ['geo']
 `ResolverInfo` — Structured metadata about this resolver instance.
 
 ```python
+r = Resolver.auto()
 r.info.data_version         # "2026.12"
-r.info.resolvekit_version   # "0.1.3"
+r.info.resolvekit_version   # "0.1.14"
 r.info.data_versions        # {"geo": {"geo.countries": {"data_version": "2026.12", ...}}}
 r.info.domains              # ("geo", "org")
 r.info.closed               # False

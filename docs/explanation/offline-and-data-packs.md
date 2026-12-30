@@ -35,10 +35,10 @@ Output on a fresh install (remote modules show `is_available=False` until downlo
 ```
 geo.admin1                          remote  (12 MB on disk)
 geo.admin2                          remote  (100 MB on disk)
-geo.admin3                          remote  (160 MB on disk)
-geo.admin4                          remote  (379 MB on disk)
-geo.admin5                          remote  (2 MB on disk)
-geo.cities                          remote  (154 MB on disk)
+geo.admin3                          remote  (162 MB on disk)
+geo.admin4                          remote  (382 MB on disk)
+geo.admin5                          remote  (10 MB on disk)
+geo.cities                          remote  (156 MB on disk)
 geo.continental_unions              bundled
 geo.continents                      bundled
 geo.countries                       bundled

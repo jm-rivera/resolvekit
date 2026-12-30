@@ -29,6 +29,7 @@ The valid context keys are:
 | `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The parent itself is left out. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region, such as `"Africa"`, [means what it does in `within()`](list-entities-in-a-region.md#know-what-the-name-of-a-region-means). A country needs its ID, such as `"country/KEN"`. Entities of a custom data pack are not filtered |
 | `attributes` | `dict` | Restrict to records whose stored attributes have these values, e.g. `{"sex": "Female"}`. A list accepts any of its values |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |
+| `hints` | `dict` | Values for [capabilities of your own](write-your-own-capability.md). They restrict nothing by themselves |
 
 An unknown key raises `UnknownContextKeyError` immediately and lists the valid ones:
 
@@ -37,7 +38,7 @@ try:
     rk.resolve("Germany", context={"region": "Europe"})
 except rk.UnknownContextKeyError as e:
     print(e.valid)
-    # ['as_of', 'attributes', 'country', 'entity_types', 'parent_ids']
+    # ['as_of', 'attributes', 'country', 'entity_types', 'hints', 'parent_ids']
 ```
 
 The same error is raised for a valid key that none of the searched data can apply. Your own records from `from_records()` have no country, parent or dates, so with those records alone only `entity_types` and `attributes` work. Beside the bundled countries, `country` limits the countries and leaves your records as they are. Filter your records by [their attributes](#filter-by-attributes).

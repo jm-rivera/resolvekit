@@ -322,6 +322,7 @@ class DataPackNotAvailableError(DataPackError):
         total_size_mb: float | None = None,
         *,
         other_release_module_ids: Sequence[str] = (),
+        offline: bool = False,
     ) -> None:
         self.module_ids = list(module_ids)
         self.total_size_mb = total_size_mb
@@ -350,9 +351,14 @@ class DataPackNotAvailableError(DataPackError):
             "These modules' data is too large to bundle in the PyPI package\n"
             "and must be downloaded separately.\n"
             "\n"
-            "To download:\n"
-            "    import resolvekit\n"
         )
+        if offline:
+            msg += (
+                "RESOLVEKIT_OFFLINE is set, so nothing is downloaded. Unset it first,\n"
+                "or set RESOLVEKIT_CACHE_DIR to a cache that holds the data.\n"
+                "\n"
+            )
+        msg += "To download:\n    import resolvekit\n"
         if len(module_ids) == 1:
             msg += f'    resolvekit.download("{module_ids[0]}")\n'
         else:

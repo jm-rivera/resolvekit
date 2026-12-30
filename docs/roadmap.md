@@ -1,12 +1,10 @@
 # Roadmap
 
-resolvekit is an offline-first library for resolving messy place and organization strings to canonical entity IDs. It runs with no network call, no API key, and no rate limit: the country tier ships in the wheel, and deeper geographic tiers download on demand from a pinned data release. This is a 0.1 public beta. The resolution surface is stable enough to build on, but the data is still expanding, several documented limits remain, and the version is 0.1.x for a reason — expect API edges to move before 1.0.
+resolvekit is an offline-first library for resolving messy place and organization strings to canonical entity IDs. It runs with no network call, no API key, and no rate limit: the country tier ships in the wheel, and deeper geographic tiers download on demand from a pinned data release. [Stability](reference/stability.md) lists what can change in a release.
 
 Buckets are versions, not dates. Items move between buckets as beta feedback comes in — [issues](https://github.com/jm-rivera/resolvekit/issues) are the right place to push on priorities.
 
-*Data coverage updated for the December 2026 release candidate.*
-
-## Now (0.1)
+## Now (1.0)
 
 Resolution and lookup:
 
@@ -15,7 +13,7 @@ Resolution and lookup:
 - `snap()` — closest match against a caller-supplied candidate list with a score floor.
 - `entity()` — direct lookup by free text, entity ID, or explicit code in any loaded code system.
 - `parse()` / `parse_bulk()` — entity-mention extraction from free text via a dictionary pass, with offsets and per-span resolution.
-- `Resolver.suggest()` — typo-tolerant typeahead returning ranked suggestions with match class and highlight ranges; fuzzy mode auto-enables on the bundled tiers.
+- `suggest()` — typo-tolerant typeahead returning ranked suggestions with match class and highlight ranges; fuzzy mode auto-enables on the bundled tiers.
 
 Entity data:
 
@@ -50,7 +48,7 @@ Engineering surface:
 - `Capability` in `resolvekit.capabilities` is the supported way to add your own matching. [Stability](reference/stability.md) lists what can change in a release.
 - Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~9.5 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
 
-## Next (0.2.x)
+## Next (1.x)
 
 Country-code-system parity with country-converter. resolvekit already covers ISO2/3/numeric, IOC, continent, M49 regions, OECD, UN, EU/EEA/Schengen/Eurozone, G7/8/20, BRICS, Commonwealth, NATO, ASEAN, OPEC, MERCOSUR, AU, G77, World Bank income, OECD.DAC, and UN.LDC/LLDC/SIDS. The remaining coco schemes, grouped for batched data builds:
 
