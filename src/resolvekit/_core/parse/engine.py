@@ -473,6 +473,10 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
             if call.expired(mention.hit.pack_id):
                 return
             text, context = mention.hit.surface, mention.context
+            if mention.hit.folded and not mention.hit.lacks_accents:
+                # Only the punctuation differs, so look up the stored name itself.
+                text = mention.hit.stored_names[0]
+                context = context.model_copy(update={"detected_names": ()})
             result = (
                 call.backend._resolve_one(text, context=context, deadline=call.deadline)
                 if call.capabilities is None

@@ -52,11 +52,6 @@ def _resolve_datapack_path(path_or_name: str | Path) -> Path:
     )
 
 
-def _expand_datapack_input(path_or_name: str | Path) -> list[Path]:
-    """Normalize a datapack input to a single explicit datapack directory."""
-    return [_resolve_datapack_path(path_or_name)]
-
-
 def _ensure_remote_data_available(
     datapack_paths: list[str | Path],
 ) -> None:
@@ -119,21 +114,18 @@ def _load_and_separate_datapacks(
     overlay_packs: dict[str, LoadedDataPack] = {}
 
     for path_or_name in datapack_paths:
-        for resolved_path in _expand_datapack_input(path_or_name):
-            loaded = loader.load(resolved_path)
+        loaded = loader.load(_resolve_datapack_path(path_or_name))
 
-            if loaded.metadata.store_type != "sqlite":
-                raise UnsupportedStoreError(loaded.metadata.store_type)
+        if loaded.metadata.store_type != "sqlite":
+            raise UnsupportedStoreError(loaded.metadata.store_type)
 
-            module_id = loaded.module_id
-            if module_id in base_packs or module_id in overlay_packs:
-                raise OverlayConstraintError(
-                    f"Duplicate datapack module ID {module_id!r}"
-                )
-            if loaded.metadata.is_overlay:
-                overlay_packs[module_id] = loaded
-            else:
-                base_packs[module_id] = loaded
+        module_id = loaded.module_id
+        if module_id in base_packs or module_id in overlay_packs:
+            raise OverlayConstraintError(f"Duplicate datapack module ID {module_id!r}")
+        if loaded.metadata.is_overlay:
+            overlay_packs[module_id] = loaded
+        else:
+            base_packs[module_id] = loaded
 
     return base_packs, overlay_packs
 

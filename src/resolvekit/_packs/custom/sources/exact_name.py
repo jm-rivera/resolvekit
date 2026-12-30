@@ -12,6 +12,7 @@ from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit._shared.sources.exact_name import owners_of_names
 
 
 class CustomExactNameSource(CandidateSource):
@@ -40,16 +41,7 @@ def evidence_for_names(
     A name that differs from the query carries its edit distance, which marks
     the match as a spelling correction.
     """
-    # Merge canonical + alias by entity_id; canonical wins on collision.
-    merged: dict[str, tuple[float, str, str]] = {}
-    for name in names:
-        for eid in ctx.store.lookup_name_exact(name, name_kinds={"canonical"}):
-            merged.setdefault(eid, (1.0, "name.canonical", name))
-    for name in names:
-        for eid in ctx.store.lookup_name_exact(
-            name, name_kinds={"alias", "endonym", "exonym"}
-        ):
-            merged.setdefault(eid, (0.95, "name.alias", name))
+    merged = owners_of_names(ctx.store, names)
 
     # Sort by (name_kind_priority, entity_id) for a deterministic budget cap.
     # No type-specificity ordering, since custom packs have no entity hierarchy.

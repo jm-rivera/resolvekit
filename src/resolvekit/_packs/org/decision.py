@@ -65,7 +65,7 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
     @override
     def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
         """Use stricter gap for acronym-like queries."""
-        if self._is_acronym_like(query.normalized.original):
+        if is_acronym_like(query.normalized.original):
             return self._acronym_gap
         return super()._effective_gap(query, candidates)
 
@@ -157,7 +157,7 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
         if (
             result.status == ResolutionStatus.AMBIGUOUS
-            and self._is_acronym_like(query.normalized.original)
+            and is_acronym_like(query.normalized.original)
             and result.reasons == (ReasonCode.AMBIGUOUS_LOW_GAP,)
         ):
             result = ResolutionResult(
@@ -183,9 +183,6 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             co.role == ConstraintRole.PARENT_SCOPE and co.passed is True
             for co in candidate.constraint_outcomes
         )
-
-    def _is_acronym_like(self, text: str) -> bool:
-        return is_acronym_like(text)
 
 
 def _carries_name(candidate: Candidate) -> bool:

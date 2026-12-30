@@ -135,15 +135,6 @@ class TestGenericPackProtocol:
         pack = GenericPack()
         assert pack.candidate_ordering_key("custom.item") is None
 
-    def test_ignored_init_kwargs(self) -> None:
-        # Accepts artifact paths without error (introspection by _create_pack_instance)
-        pack = GenericPack(
-            symspell_dict_path="/nonexistent",
-            calibrator_path="/nonexistent",
-            model_path="/nonexistent",
-        )
-        assert pack.pack_id == "custom"
-
 
 class TestCustomScorer:
     def _features(self, **kwargs: object) -> CustomFeaturesV1:

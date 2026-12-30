@@ -41,9 +41,7 @@ class OrgExactCodeSource(CandidateSource):
 
         if WIKIDATA_PATTERN.match(text):
             entity_ids = ctx.store.lookup_code("wikidata", text.lower())
-            for i, eid in enumerate(
-                ctx.limit_exact(ctx.retain_code_owners(entity_ids))
-            ):
+            for i, eid in enumerate(ctx.limit_exact(ctx.retain_eligible(entity_ids))):
                 evidence.append(
                     CandidateEvidence(
                         entity_id=eid,

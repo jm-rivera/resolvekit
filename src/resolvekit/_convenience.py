@@ -55,7 +55,6 @@ logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _default: Resolver | None = None
-_default_pid: int | None = None
 _override: ContextVar[tuple[int, Resolver] | None] = ContextVar(
     "resolvekit_override", default=None
 )
@@ -72,10 +71,9 @@ def _reset_default_after_fork() -> None:
     resolver at once. Its connection pools then leave the connections of the
     parent open, and the parent closes them.
     """
-    global _default, _default_pid, _lock
+    global _default, _lock
     _lock = threading.Lock()
     _default = None
-    _default_pid = None
 
 
 if hasattr(os, "register_at_fork"):
@@ -88,7 +86,7 @@ def _get_default() -> Resolver:
     After a fork, ``os.register_at_fork(after_in_child=...)`` clears the
     inherited resolver so the child constructs its own.
     """
-    global _default, _default_pid
+    global _default
     scoped = _override.get()
     if scoped is not None:
         pid, resolver = scoped
@@ -107,8 +105,7 @@ def _get_default() -> Resolver:
         from resolvekit._core.api.resolver import Resolver
 
         _default = Resolver.auto()
-        _default_pid = os.getpid()
-        logger.debug("Resolver initialized for pid %d", _default_pid)
+        logger.debug("Resolver initialized for pid %d", os.getpid())
         return _default
 
 
@@ -195,9 +192,9 @@ def configure(
 
 def _take_default() -> Resolver | None:
     """Discard the process default without closing it, and return it."""
-    global _default, _default_pid
+    global _default
     with _lock:
-        taken, _default, _default_pid = _default, None, None
+        taken, _default = _default, None
     return taken
 
 

@@ -292,6 +292,37 @@ def test_a_similar_country_does_not_beat_places_that_share_a_name():
         assert resolver.resolve_id("Moldva") == "country/MDA"
 
 
+def test_a_shared_place_in_capitals_is_not_read_as_a_similar_region():
+    rows = [
+        {"id": kind, "name": "Amman", "kind": kind}
+        for kind in ("geo.city", "geo.admin2")
+    ]
+    with (
+        Resolver.from_records(
+            rows,
+            domain="geo",
+            name="name",
+            id="id",
+            entity_type="kind",
+            cache=False,
+            warm=False,
+        ) as places,
+        Resolver.from_datapacks(
+            datapack_paths=[
+                _COUNTRIES,
+                _COUNTRIES.with_name("regions"),
+                places._selection.bases[0].load_path,
+            ],
+            warm=False,
+        ) as resolver,
+    ):
+        assert resolver.resolve_id("AMMAN") == "geo/geo.city"
+        assert [e.entity_id for e in resolver.parse("The Amman office")] == [
+            "geo/geo.city"
+        ]
+        assert not resolver.parse("The AMMAN office").entities
+
+
 def test_a_dropped_country_does_not_count_as_cut_off(bundled):
     suriname = Resolved(pack_id="geo", entity_id="country/SUR")
     case = Case("Guiana", expected=Ambiguous(includes=[suriname]))

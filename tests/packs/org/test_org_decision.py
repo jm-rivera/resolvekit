@@ -213,7 +213,7 @@ class TestOrgDecisionPolicy:
 class TestOrgDecisionGapBoundaries:
     """Exact gap boundaries for acronym and other queries.
 
-    ``_is_acronym_like`` reads ``query.normalized.original``, so acronym queries
+    ``is_acronym_like`` reads ``query.normalized.original``, so acronym queries
     set ``original="IDA"`` to require the 0.15 gap. ``context.parent_ids`` stays
     None, so the parent tiebreak cannot hide the gap. The evidence tier sets the
     reason code.
