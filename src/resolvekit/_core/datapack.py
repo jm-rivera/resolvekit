@@ -35,6 +35,7 @@ from resolvekit._core.errors import (
 )
 from resolvekit._core.sqlite_snapshot import (
     FileGeneration,
+    FileState,
     SQLiteSnapshot,
     file_generation,
 )
@@ -457,6 +458,10 @@ class ArtifactFile:
     path: Path
     generation: FileGeneration
     _unverifiable: bool = field(init=False, default=False, repr=False, compare=False)
+    # The ctime and digest of the last read.
+    _hashed: tuple[int, str] | None = field(
+        init=False, default=None, repr=False, compare=False
+    )
 
     def mark_unverifiable(self) -> None:
         """Remember an earlier failed use, even if the path is later restored."""
@@ -482,18 +487,33 @@ class ArtifactFile:
             if not _is_missing(exc):
                 raise
             raise ValueError(f"Datapack artifact changed: {self.path}") from exc
-        if current != self.generation:
+        if current != self.generation or not self._has_known_content():
             raise ValueError(f"Datapack artifact changed: {self.path}")
+
+    def _has_known_content(self) -> bool:
+        """Read a hashed file again if its ctime moved, as in ``SQLiteSnapshot``."""
+        if self._hashed is None:
+            return True
+        hashed_ctime, digest = self._hashed
+        ctime = self.path.stat().st_ctime_ns
+        if ctime != hashed_ctime:
+            with self.path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    return False
+            self._hashed = (ctime, digest)
+        return True
 
     def record_digest(self, digest: str) -> None:
         """Keep a digest the loader has already verified for this generation."""
         self.assert_unchanged()
         self.digest = digest
+        self._hashed = (self.path.stat().st_ctime_ns, digest)
 
     @cached_property
     def digest(self) -> str:
         """Hash the file, refusing a file that changed since it was observed."""
         self.assert_unchanged()
+        ctime = self.path.stat().st_ctime_ns
         with self.path.open("rb") as stream:
             # Windows path stat and descriptor fstat need not describe a file
             # identically. Compare descriptor with descriptor, path with path.
@@ -502,6 +522,7 @@ class ArtifactFile:
             if file_generation(os.fstat(stream.fileno())) != opened:
                 raise ValueError(f"Datapack artifact changed: {self.path}")
         self.assert_unchanged()
+        self._hashed = (ctime, digest)
         return digest
 
 
@@ -538,7 +559,7 @@ class LoadedDataPack:
 
         # Share the digest ``is_cached`` and the checksum validator use, so a
         # verified sidecar or in-process record covers the snapshot too.
-        def remote_digest(path: Path, generation: FileGeneration) -> str:
+        def remote_digest(path: Path, state: FileState) -> str:
             return _file_digest(path, expected=spec.sha256)
 
         return SQLiteSnapshot.capture(self.db_path, known_digest=remote_digest)
