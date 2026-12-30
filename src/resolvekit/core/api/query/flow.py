@@ -210,9 +210,9 @@ class ResolveFlow:
             value,
             normalized_domain=normalized_domain,
             context=context,
-            # A deadline overrides the default timeout.
+            # A deadline overrides the default timeout. An infinite one means no limit.
             timeout=self.budget(None) if deadline is None else None,
-            deadline=deadline,
+            deadline=None if deadline == math.inf else deadline,
             use_capabilities=False,
         )
 
