@@ -14,7 +14,7 @@ FileGeneration = tuple[int, int, int, int]
 
 # A generation and its ctime. Hard links and new permissions change the ctime
 # and leave the content alone, and uv links the files of a wheel into each
-# environment. So a new ctime means that a recorded digest needs a new check,
+# environment. So a new ctime alone means that the content has to be read again,
 # and it does not mean that the file changed.
 FileState = tuple[FileGeneration, int]
 
@@ -123,10 +123,19 @@ class SQLiteSnapshot:
         _require_finalized(self.path)
         try:
             target = self._mount_path.resolve(strict=True)
-            generation = file_generation(_database_stat(self.path))
+            stat = _database_stat(self.path)
         except FileNotFoundError as exc:
             raise ValueError(
                 f"SQLite artifact changed since verification: {self.path}"
             ) from exc
-        if target != self.path or generation != self.generation:
+        if (
+            target != self.path
+            or file_generation(stat) != self.generation
+            or (
+                stat.st_ctime_ns != self.ctime_ns
+                and _read_verified_digest(self.path, self.generation) != self.digest
+            )
+        ):
             raise ValueError(f"SQLite artifact changed since verification: {self.path}")
+        # Threads that write this at the same time have all read the same content.
+        object.__setattr__(self, "ctime_ns", stat.st_ctime_ns)

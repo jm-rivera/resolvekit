@@ -15,7 +15,12 @@ from typing import Any, BinaryIO
 import pytest
 
 from resolvekit._core import remote, sqlite_snapshot
-from resolvekit._core.datapack import NORMALIZER_VERSION, DataPackLoader, LoadedDataPack
+from resolvekit._core.datapack import (
+    NORMALIZER_VERSION,
+    ArtifactFile,
+    DataPackLoader,
+    LoadedDataPack,
+)
 from resolvekit._core.store import composed_sqlite
 from resolvekit._core.store.composed_sqlite import (
     PersistentSQLiteEntityStore,
@@ -293,6 +298,7 @@ def test_a_hard_link_does_not_count_as_a_change(tmp_path: Path) -> None:
     )
     pack = DataPackLoader().load(directory)
     assert pack.content
+    assert pack.verified_artifact("model").digest
     for path in list(directory.iterdir()):
         os.link(path, tmp_path / path.name)
     pack.assert_unchanged()
@@ -303,10 +309,15 @@ def test_a_hard_link_does_not_count_as_a_change(tmp_path: Path) -> None:
     not sqlite_snapshot._RELIABLE_CTIME,
     reason="Windows ctime records creation only, so every open re-reads the file",
 )
-def test_a_file_changed_behind_its_mtime_is_hashed_again(tmp_path: Path) -> None:
+def test_an_observed_file_changed_behind_its_mtime_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "entities.sqlite"
     path.write_bytes(b"first")
-    first, info = sqlite_snapshot.SQLiteSnapshot.capture(path), path.stat()
+    info = path.stat()
+    snapshot = sqlite_snapshot.SQLiteSnapshot.capture(path)
+    artifact = ArtifactFile.observe(path)
+    assert artifact.digest == snapshot.digest
     path.write_bytes(b"other")
     os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
-    assert sqlite_snapshot.SQLiteSnapshot.capture(path).digest != first.digest
+    for observed in (snapshot, artifact):
+        with pytest.raises(ValueError, match="changed"):
+            observed.assert_unchanged()

@@ -458,6 +458,9 @@ class ArtifactFile:
     path: Path
     generation: FileGeneration
     _unverifiable: bool = field(init=False, default=False, repr=False, compare=False)
+    _hashed_ctime: int | None = field(
+        init=False, default=None, repr=False, compare=False
+    )
 
     def mark_unverifiable(self) -> None:
         """Remember an earlier failed use, even if the path is later restored."""
@@ -483,18 +486,32 @@ class ArtifactFile:
             if not _is_missing(exc):
                 raise
             raise ValueError(f"Datapack artifact changed: {self.path}") from exc
-        if current != self.generation:
+        if current != self.generation or not self._has_known_content():
             raise ValueError(f"Datapack artifact changed: {self.path}")
+
+    def _has_known_content(self) -> bool:
+        """Read a hashed file again if its ctime moved, as in ``SQLiteSnapshot``."""
+        if self._hashed_ctime is None:
+            return True
+        ctime = self.path.stat().st_ctime_ns
+        if ctime != self._hashed_ctime:
+            with self.path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != self.digest:
+                    return False
+            self._hashed_ctime = ctime
+        return True
 
     def record_digest(self, digest: str) -> None:
         """Keep a digest the loader has already verified for this generation."""
         self.assert_unchanged()
         self.digest = digest
+        self._hashed_ctime = self.path.stat().st_ctime_ns
 
     @cached_property
     def digest(self) -> str:
         """Hash the file, refusing a file that changed since it was observed."""
         self.assert_unchanged()
+        ctime = self.path.stat().st_ctime_ns
         with self.path.open("rb") as stream:
             # Windows path stat and descriptor fstat need not describe a file
             # identically. Compare descriptor with descriptor, path with path.
@@ -503,6 +520,7 @@ class ArtifactFile:
             if file_generation(os.fstat(stream.fileno())) != opened:
                 raise ValueError(f"Datapack artifact changed: {self.path}")
         self.assert_unchanged()
+        self._hashed_ctime = ctime
         return digest
 
 
