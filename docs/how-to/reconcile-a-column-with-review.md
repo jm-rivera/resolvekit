@@ -189,7 +189,7 @@ resolver.bulk(country).summary().ambiguous   # 0
 
 **`ValueError` from `from_csv`** names the row. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV. It also drops the zeros at the start of a code, so `004` becomes `4`. Import such a column as text.
 
-**An answer is not used.** Case, extra spaces, a leading "the", quotation marks around the text and a full stop at its end do not count, unless the file also has a row with the exact text. Other differences do. Check that the call has every part of the context that the row has.
+**An answer is not used.** Case, extra spaces, a leading "the", quotation marks around the text and a full stop at its end do not count, unless the file also has a row with the exact text. Other differences do. An answer for "Georgia" does not apply to "Georgia (1)", so give that text a row of its own. Check that the call has every part of the context that the row has.
 
 ## See also
 
