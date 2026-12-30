@@ -182,7 +182,6 @@ class _Pack:
     constraints: list[Constraint] = field(default_factory=list)
     feature_extractor: FeatureExtractor | None = None
     scorer: Scorer | None = None
-    group_entity_types: frozenset[str] = frozenset()
     routing_hints: RoutingHints | None = None
     normalization_profile: None = None
     merge_normalizer: None = None
@@ -200,7 +199,6 @@ def single_pack_runner(
     constraints: list[Constraint] | None = None,
     feature_extractor: FeatureExtractor | None = None,
     scorer: Scorer | None = None,
-    group_entity_types: frozenset[str] = frozenset(),
     type_prefixes: frozenset[str] = frozenset(),
     trace_sink: TraceSink | None = None,
     budget: int = 20,
@@ -216,7 +214,6 @@ def single_pack_runner(
         constraints=constraints or [],
         feature_extractor=feature_extractor,
         scorer=scorer,
-        group_entity_types=group_entity_types,
         routing_hints=RoutingHints(type_prefixes=sorted(type_prefixes)),
     )
     return MultiPackRunner(

@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, cast
 
 from resolvekit._core.api.query.capabilities import BoundMethod, read_replies
 from resolvekit._core.config import get_cache_dir
+from resolvekit._core.errors import CorrectionsError
+from resolvekit._core.model import ResolutionContext
 from resolvekit.capabilities import Capability
 
 if TYPE_CHECKING:
@@ -68,7 +70,7 @@ class ResolverCatalogue:
         return path
 
     def names(self) -> Iterator[tuple[str, str]]:
-        return self._resolver._names_in(self.domains)
+        return self._resolver._names_in(self.domains, ResolutionContext())
 
     def entities(self) -> Iterator[EntityRecord]:
         for domain in sorted(self.domains):
@@ -90,7 +92,7 @@ class ResolverCatalogue:
         # A question of your own may leave the domains out.
         domains = self.domains & (question.domains or self.domains)
         query, context = resolver._query_preparer.prepare_query(
-            question.text, question.context, domains
+            question.text, question.context._with_scopes(question._scopes), domains
         )
         runner = cast("MultiPackRunner", resolver._runner)
         if domains == self.domains and runner.admits_all(context, domains):
@@ -142,6 +144,8 @@ class OpenCapabilities:
         try:
             opened = cleanup.enter_context(bound.capability.open(catalogue))
         except Exception as error:
+            if isinstance(error, CorrectionsError):
+                error._name_holders(self._held_elsewhere(error.offenders, bound))
             error.add_note(f"Raised by open() of {bound.path}")
             raise
         if not isinstance(opened, Capability):
@@ -172,6 +176,18 @@ class OpenCapabilities:
             )
             for kind in kinds
         ]
+
+    def _held_elsewhere(
+        self, entity_ids: Iterable[str], bound: BoundCapability
+    ) -> dict[str, str]:
+        """Return the domain of each ID that only another domain than those has."""
+        ids = set(entity_ids)
+        runner = self._resolver._runner
+        return {
+            entity_id: domain
+            for domain in sorted(runner.available_packs - bound.domains)
+            for entity_id in runner.store_for_domain(domain).entity_types_by_id(ids)
+        }
 
     def close(self) -> None:
         """Leave each ``open()``, the last one first."""

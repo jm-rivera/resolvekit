@@ -62,7 +62,12 @@ from resolvekit._core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit._core.model.capability_answers import Answer, Rejection, RowAnswers
+from resolvekit._core.model.capability_answers import (
+    Answer,
+    Rejection,
+    RowAnswers,
+    cause_of,
+)
 from resolvekit._core.model.result import Cause
 from resolvekit._core.util.normalization import NormalizationError
 from resolvekit.capabilities import Candidate, Fail, Match, Question, Reject
@@ -188,8 +193,6 @@ def read_replies(
             len(questions),
             exc_info=_explained(raised[0].error),
         )
-        # Drop the errors, which hold on to the frames of the author's code.
-        replies = [Fail(r.reason) if isinstance(r, Raised) else r for r in replies]
     for fault in sorted({r.reason for r in replies if isinstance(r, _Invalid)}):
         logger.warning("Capability %r gave an invalid answer: %s", name, fault)
     return replies
@@ -304,6 +307,10 @@ def _call(method: BoundMethod, questions: list[Question]) -> list[Reply]:
         ResolverClosedError: If the resolver that asks was closed. A closed resolver
             that the method uses for itself is a failure like any other.
     """
+    questions = [
+        replace(q, context=q.context._with_scopes(None), _scopes=q.context._scopes)
+        for q in questions
+    ]
     try:
         return method.ask(questions)
     except Exception as error:  # The method is the user's code, so any is possible.
@@ -311,7 +318,7 @@ def _call(method: BoundMethod, questions: list[Question]) -> list[Reply]:
             raise
         logger.warning("Capability %r failed", method.name, exc_info=_explained(error))
         batch = "" if len(questions) == 1 else f" in a batch of {len(questions)}"
-        return [Fail(f"{type(error).__name__}{batch}")] * len(questions)
+        return [Raised(f"{type(error).__name__}{batch}", error)] * len(questions)
 
 
 class CapabilityCall:
@@ -439,7 +446,14 @@ class CapabilityCall:
                     yield question, known
                 else:
                     reply = cast(Answered, replies[key])
-                    yield question, _with_reply(known, method, reply)
+                    asked = question.domains & method.declared.domains
+                    if isinstance(reply, Fail) and question.context._is_guest(*asked):
+                        # Another domain, which the call names, can have the answer.
+                        failure = _with_reply(RowAnswers(), method, reply)
+                        set_aside = known.set_aside or failure
+                        yield question, replace(known, set_aside=set_aside)
+                    else:
+                        yield question, _with_reply(known, method, reply)
             waiting.clear()
 
         for question, known in questions:
@@ -466,7 +480,12 @@ def _with_reply(known: RowAnswers, method: BoundMethod, reply: Answered) -> RowA
     """Add what one method said about a row to its answers."""
     domains = method.declared.domains
     if isinstance(reply, Fail):
-        return replace(known, failed=method.name, failure=reply.reason)
+        return replace(
+            known,
+            failed=method.name,
+            failure=reply.reason,
+            cause=cause_of(reply),
+        )
     if isinstance(reply, NoOpinion):
         return replace(known, notes=(*known.notes, f"{method.name}: {reply.reason}"))
     if isinstance(reply, Reject):
@@ -732,6 +751,10 @@ class CapabilityStep:
                     emit_pipeline_error(self.trace_sink, error)
                     answers[index] = RowAnswers(unreadable=Cause(error))
                     continue
+                known = self.with_failure(known, details.result, row[1], policy)
+                if known.failed is not None:
+                    answers[index] = known
+                    continue
                 asked.append(index)
                 yield self.settled(row, known, details)
 
@@ -742,6 +765,29 @@ class CapabilityStep:
             for place, reply in enumerate(reranked):
                 answers[asked[place]] = reply
         return [answers.get(index) for index in range(len(rows))]
+
+    def with_failure(
+        self,
+        answers: RowAnswers,
+        result: ResolutionResult,
+        context: ResolutionContext,
+        policy: MatchPolicy | None,
+    ) -> RowAnswers:
+        """Return *answers*, failed if they set a failure aside that matters.
+
+        It does not matter if *result* is an entity of a domain that the call names.
+        """
+        if answers.set_aside is None or result.status is ResolutionStatus.ERROR:
+            return answers
+        if policy is not None:
+            result = policy.apply(result, get_entity=self._code_lookup.get_entity)
+        if (
+            result.is_resolved
+            and result.pack_id is not None
+            and not context._is_guest(result.pack_id)
+        ):
+            return answers
+        return answers.with_failure()
 
     def settled(
         self, row: Row, answers: RowAnswers, details: PipelineResult
@@ -783,7 +829,12 @@ class CapabilityStep:
                 if ranking is None:
                     yield known
                 elif ranking.failed is not None:
-                    yield replace(known, failed=ranking.failed, failure=ranking.failure)
+                    yield replace(
+                        known,
+                        failed=ranking.failed,
+                        failure=ranking.failure,
+                        cause=ranking.cause,
+                    )
                 else:
                     yield replace(known, reranking=ranking.finish())
             waiting.clear()
@@ -1094,7 +1145,13 @@ class CapabilityStep:
                     prefer=prefer,
                     deadline=deadline,
                 )
-                if known := found or anywhere(domains):
+                known = found or anywhere(domains)
+                if filters._is_guest(*(answer.domains & requested)) and not any(
+                    self._runner.exists_for(hit, filters) for hit in known
+                ):
+                    # The answer is about a domain that the call does not name.
+                    continue
+                if known:
                     excluded.append((answer, known))
                 elif not anywhere(overruled):
                     unknown = True
@@ -1160,8 +1217,15 @@ class CapabilityStep:
     ) -> list[str]:
         """Name the filters of the call that exclude the entity of *answer*."""
         trace = MemoryTraceSink()
-        kept = self._runner.retain_in_scope(query, context, known, trace=trace)
-        if outside := [hit for hit in kept if hit[0] not in requested]:
+        searched, others = [], []
+        for hit in known:
+            inside = hit[0] in requested and self._runner.exists_for(hit, context)
+            (searched if inside else others).append(hit)
+        self._runner.retain_in_scope(query, context, searched, trace=trace)
+        outside = self._runner.retain_in_scope(
+            query, context._with_scopes(None), others, trace=trace
+        )
+        if outside:
             emit_constraint_applied(trace, "domain", filtered=len(outside))
         return filter_rules(
             trace.get_events(), removed=f'the answer of "{answer.capability}"'

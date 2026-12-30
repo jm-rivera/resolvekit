@@ -50,7 +50,6 @@ def runner(normal_entity: EntityRecord) -> MultiPackRunner:
     return single_pack_runner(
         store=store,
         pack_id="geo",
-        group_entity_types=frozenset({"org.group", "geo.region"}),
         type_prefixes=frozenset({"geo"}),
         decision_policy=_DEFAULT_POLICY,
     )
@@ -127,19 +126,6 @@ class TestListEntitiesByType:
     def test_returns_list(self, runner: MultiPackRunner) -> None:
         result = runner.list_entities_by_type(entity_type="geo.country")
         assert isinstance(result, list)
-
-
-class TestGetPackGroupTypes:
-    """get_pack_group_types is kwargs-only and matches pack_id to declared group types."""
-
-    def test_returns_frozenset_for_matching_pack(self, runner: MultiPackRunner) -> None:
-        result = runner.get_pack_group_types(pack_id="geo")
-        assert isinstance(result, frozenset)
-        assert "org.group" in result
-
-    def test_empty_for_wrong_pack(self, runner: MultiPackRunner) -> None:
-        result = runner.get_pack_group_types(pack_id="org")
-        assert result == frozenset()
 
 
 class TestStoreForDomain:
@@ -400,20 +386,6 @@ class TestMultiPackRunnerBackendContract:
         all_entities = two_pack_runner.list_entities_by_type(entity_type="geo.country")
         entity_ids = [e.entity_id for e in all_entities]
         assert len(entity_ids) == len(set(entity_ids)), "No duplicate entity IDs"
-
-    def test_get_pack_group_types_geo(self, two_pack_runner: MultiPackRunner) -> None:
-        geo_types = two_pack_runner.get_pack_group_types(pack_id="geo")
-        assert isinstance(geo_types, frozenset)
-
-    def test_get_pack_group_types_org(self, two_pack_runner: MultiPackRunner) -> None:
-        org_types = two_pack_runner.get_pack_group_types(pack_id="org")
-        assert isinstance(org_types, frozenset)
-
-    def test_get_pack_group_types_unknown_pack_returns_empty(
-        self, two_pack_runner: MultiPackRunner
-    ) -> None:
-        unknown = two_pack_runner.get_pack_group_types(pack_id="nonexistent")
-        assert unknown == frozenset()
 
     def test_lookup_pack_id_returns_none(
         self, two_pack_runner: MultiPackRunner

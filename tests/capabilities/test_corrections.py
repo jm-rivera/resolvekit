@@ -295,6 +295,17 @@ def test_unknown_ids_raise_when_the_resolver_opens(base, tmp_path):
         assert resolver.resolve_id("E") == FRANCE
 
 
+def test_the_error_for_an_id_of_another_domain_names_that_domain():
+    with Resolver.auto(domains=["geo", "org"], warm=False) as both:
+        for entity_id, held in (("groups/UN", True), ("groups/UNN", False)):
+            scoped = ForDomain("org", [Corrections({"UN HQ": entity_id})])
+            with pytest.raises(CorrectionsError) as raised:
+                with_corrections(both, scoped)
+            assert ("ForDomain('geo'" in raised.value.hint) == held
+            [hint] = [n for n in raised.value.__notes__ if n.startswith("Hint")]
+            assert raised.value.hint in hint
+
+
 @pytest.mark.parametrize(
     ("text", "names"),
     [

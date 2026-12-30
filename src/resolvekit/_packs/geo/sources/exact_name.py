@@ -7,6 +7,7 @@ from rapidfuzz.distance import OSA
 
 from resolvekit._core.engine import CandidateSource
 from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.linking.record_links import follow_successors
 from resolvekit._core.model import (
@@ -16,6 +17,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import straighten_punctuation
+from resolvekit._packs._places import BODY_TYPES
 from resolvekit._packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit._packs.geo.constraints.redirects import name_redirects, prefer_active
 from resolvekit._packs.geo.constraints.type_constraint import GeoTypeConstraint
@@ -91,6 +93,8 @@ def evidence_for_names(
 
     eligible = ctx.retain_eligible(merged)
     if not eligible:
+        if merged and _admits_only_bodies(ctx):
+            ctx._mark_name_out_of_scope()
         emit_candidate_evidence(ctx.trace, source_name, (), query=ctx.text_norm)
         return []
 
@@ -168,6 +172,24 @@ def evidence_for_names(
     )
 
     return evidence
+
+
+def _admits_only_bodies(ctx: GenerationContext) -> bool:
+    """Whether the caller's scope has bodies such as the UN and no place.
+
+    "Eastern and Southern Africa" is then no part of the name of COMESA. In a scope of
+    places, part of a name can still be right: "Svalbard and Jan Mayen Islands" is a
+    country and part of the name of an area.
+    """
+    if ctx.context.entity_types:
+        types = GeoTypeConstraint().acceptable_types(ctx.context.entity_types)
+    elif ctx.allowed_entity_ids is not None:
+        types = set(ctx.store.entity_types_by_id(set(ctx.allowed_entity_ids)).values())
+    else:
+        return False
+    # A type of the domain org, such as org.institution, admits no place.
+    own = {name for name in types if not has_type(name, frozenset({"org"}))}
+    return bool(own) and own <= BODY_TYPES
 
 
 def _follow_successors(

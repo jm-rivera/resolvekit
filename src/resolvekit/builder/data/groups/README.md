@@ -99,7 +99,7 @@ The IMF publishes the World Economic Outlook each April and October. Its site re
 5. Name the list in `src/resolvekit/NOTICE.md`, with its ID in backticks, in a section whose heading starts with its `reuse`. The compiler refuses a list that is missing there.
 6. Compile.
 
-`group()` then opens the group. For `resolve()` to find its name too, add it to `../groups.yaml` and rebuild the packs with `uv run python -m scripts.build.build_data`. This needs a key for the Data Commons API. [data-releases.md](../../../../../data-releases.md) has the steps.
+`group()` then opens the group. For `resolve()` to find its name too, add it to `../groups.yaml`, with the type `geo.organization` for a body or `geo.region` for a list of countries, and rebuild the packs with `uv run python -m scripts.build.build_data`. This needs a key for the Data Commons API. [data-releases.md](../../../../../data-releases.md) has the steps.
 
 ## A new publisher
 

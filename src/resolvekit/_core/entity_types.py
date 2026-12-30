@@ -1,6 +1,7 @@
 """The check of the entity types that a caller names."""
 
 from collections.abc import Collection
+from functools import lru_cache
 
 from resolvekit._core.renamed import RENAMED_ENTITY_TYPES
 
@@ -35,3 +36,13 @@ def check_entity_types(
         old, new = renamed[0], RENAMED_ENTITY_TYPES[renamed[0]]
         raise ValueError(f"{argument}: the entity type {old!r} is now {new!r}")
     return checked
+
+
+# Suggestions check the few types of a pack for every candidate.
+@lru_cache(maxsize=256)
+def has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
+    """Whether *entity_type* is one of *prefixes* or nested below one."""
+    return prefixes is None or any(
+        entity_type == prefix or entity_type.startswith(f"{prefix}.")
+        for prefix in prefixes
+    )

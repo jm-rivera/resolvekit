@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._core.errors import AmbiguousResolutionError
+from resolvekit._core.errors import AmbiguousResolutionError, ResolutionError
 from resolvekit._core.model import CandidateSummary, MatchTier, ReasonCode
 from resolvekit.capabilities import (
     Candidate,
@@ -488,6 +488,24 @@ def test_hints_reach_the_rerankers(both):
             context={"hints": {"home": np.array(["NOR", "CZE"])}},
         )
         assert [":NOR:" in ids(rows[0])[0], ":CZE:" in ids(rows[1])[0]] == [True, True]
+
+
+def test_the_domain_org_reranks_the_bodies(both):
+    ranker = Rerank(first("groups/UN"))
+    with both.variant(capabilities=[ranker]) as resolver:
+        found = resolver.suggest("unit", domain="org")
+        assert found[0].entity_id == "groups/UN"
+    assert all("geo" in question.domains for question in ranker.asked)
+
+
+def test_an_exception_in_a_reranker_is_the_cause(both):
+    def fail(question):
+        raise OSError("no connection")
+
+    with both.variant(capabilities=[Rerank(fail)]) as resolver:
+        with pytest.raises(ResolutionError) as raised:
+            resolver.require_id("Asian Developmnt Bnk")
+        assert isinstance(raised.value.__cause__, OSError)
 
 
 class Batches(Capability):

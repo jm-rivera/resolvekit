@@ -39,7 +39,10 @@ from resolvekit.builder.formal_names import (
     build_removed_name_contribution,
     build_short_name_contribution,
 )
-from resolvekit.builder.groups import build_group_contribution
+from resolvekit.builder.groups import (
+    build_group_contribution,
+    build_type_contribution,
+)
 from resolvekit.builder.institutions import build_institution_contributions
 from resolvekit.builder.oecd_curation import (
     build_oecd_curation_contribution,
@@ -460,7 +463,7 @@ def stage_enrich(context: BuildContext) -> None:
 def enrich_organizations(
     databases: Mapping[str, Path],
 ) -> tuple[dict[str, dict[str, Any]], set[Path]]:
-    """Add the OECD lists, join the records of each organization and repair names.
+    """Add the OECD lists, and give each organization one record, its type and names.
 
     Args:
         databases: The staging databases of the ``geo`` and ``org`` domains that the
@@ -481,6 +484,7 @@ def enrich_organizations(
         ),
         "oecd_curation": curate,
         "institutions": lambda: build_institution_contributions(databases),
+        "types": lambda: {"geo": build_type_contribution(), "org": GraphContribution()},
     }
     report: dict[str, dict[str, Any]] = {}
     renamed: set[Path] = set()

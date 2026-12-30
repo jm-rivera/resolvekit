@@ -28,6 +28,8 @@ is kept in a table with the ID that replaced it. The old ID still works wherever
 you pass an ID, and the result has the new one:
 
 ```python
+import resolvekit as rk
+
 rk.entity("UN_Children_Fund").entity_id  # "org/oecd:provider:963"
 ```
 
@@ -111,22 +113,21 @@ resolvekit ships 16 modules across two domains:
 | Module | Entity types | Coverage |
 |---|---|---|
 | `geo.countries` | `geo.country` | Sovereign states and territories (currently 263 entities) |
-| `geo.regions` | `geo.region`, `geo.subregion` | World Bank/UN **statistical** aggregates (LDCs, SIDS, development groups) and UN M.49 **geographic** sub-regions (Western Africa, Eastern Europe, …), IDs like `m49/155` |
+| `geo.regions` | `geo.region`, `geo.subregion`, `geo.organization` | UN M.49 sub-regions (Western Africa, Eastern Europe, …), with IDs like `m49/155`, other areas in published statistics, and bodies such as ECOWAS and CARICOM |
 | `geo.continents` | `geo.continent` | Continental classifications |
-| `geo.continental_unions` | `geo.continental_union` | Unions with membership — EU, AU, ASEAN, and others |
+| `geo.continental_unions` | `geo.continental_union`, `geo.organization`, `geo.region` | Bodies with member countries, such as the EU, the UN, NATO and the G20, and published groups of countries, such as the DAC regions, the World Bank income groups and the least developed countries |
 | `geo.admin1` | `geo.admin1` | First-level administrative divisions (states, provinces) |
 | `geo.admin2` | `geo.admin2` | Second-level (counties, departments) |
 | `geo.admin3` | `geo.admin3` | Third-level |
 | `geo.admin4` | `geo.admin4` | Fourth-level |
 | `geo.admin5` | `geo.admin5` | Fifth-level |
-| `geo.cities` | `geo.city` | Populated places (~155 MB download) |
+| `geo.cities` | `geo.city` | Populated places (156 MB download) |
 
-`geo.region` and `geo.subregion` are distinct entity types, both bundled in the `geo.regions`
-module. Statistical aggregates (`geo.region`) group countries by economic or development criteria;
-geographic sub-regions (`geo.subregion`) follow the UN M.49 geographic hierarchy. Use
-`entity_type="geo.subregion"` to target the latter in
-[containment queries](../how-to/list-entities-in-a-region.md) and `entity_type="geo.region"`
-for statistical aggregates.
+`geo.region` and `geo.subregion` are distinct entity types. A `geo.subregion` is a sub-region of UN M.49. A `geo.region` is another area that the
+UN, the World Bank or the OECD uses in its statistics: an aggregate such as "Africa, regional" or
+"Least developed countries (LDCs)", a part of a country such as Scotland, or a former territory.
+Few of these are linked to the region that contains them, so use `entity_type="geo.subregion"` in
+[containment queries](../how-to/list-entities-in-a-region.md).
 
 ### `org` — organizational entities
 
@@ -145,6 +146,23 @@ the code of a donor and `wb:ids:counterpart` that of a lender in the World Bank'
 statistics. The International Organization for Migration (IOM) and the UN Office for
 Project Services (UNOPS) have an `oecd:agency` code, because the OECD lists them under
 the pooled funds of the UN.
+
+The UN, the EU, NATO, the OECD and other bodies with member countries belong to both
+domains. Their records are in `geo.continental_unions` and `geo.regions`, with the types
+`geo.organization` and `geo.continental_union`, and `domain="org"` and the type `"org"` find them too. So does
+`domain="geo"`. A group of countries that is no body, such as a DAC region or the least developed
+countries, has the type `geo.region`, and `domain="org"` does not find it. A resolver that
+loads only the `org` modules does not have the bodies. Add their modules:
+
+```python
+from resolvekit import Resolver
+
+r = Resolver.from_modules(
+    module_ids=["org.institutions", "geo.continental_unions", "geo.regions"]
+)
+r.resolve_id("NATO", domain="org")  # "groups/NATO"
+r.resolve_id("East African Community", domain="org")  # "EastAfricanCommunity"
+```
 
 The World Bank and its four institutions with a donor code, IBRD, IDA, IFC and MIGA, are
 separate records. The four point to the World Bank with `subsidiary_of`. The European
@@ -195,7 +213,8 @@ The default `Resolver.auto()` loads all bundled modules except `org.channels`.
 Each query is looked up in every loaded domain, and the strongest match wins. Your
 own records are searched in the same way. Pass `domain="geo"` or `domain="org"` to
 search only that domain, or `entity_types` in the context to search the domains
-that hold those types.
+that hold those types. `domain="org"` also finds the
+[bodies with member countries](#org-organizational-entities), such as the UN.
 
 ```python
 rk.resolve_id("United States")  # -> "country/USA"

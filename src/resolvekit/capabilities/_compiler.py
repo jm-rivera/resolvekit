@@ -481,7 +481,11 @@ def _compile_domain(
             detail += f" Full-text index missing for {declarations[FullTextSearch]}."
         if fuzzy.declaration and not fuzzy.enabled:
             detail += f" {fuzzy.reason} ({fuzzy.declaration})."
-        raise ValueError(f"Domain {domain!r} has no candidate generator.{detail}")
+        raise ValueError(
+            f"The selection has no matching method that finds candidates in the domain "
+            f"{domain!r}.{detail} List DefaultMatching() for every domain, or "
+            f"ForDomain({domain!r}, [DefaultMatching()]) for this one"
+        )
 
     if availability.fts == "unavailable" and explicit_fulltext is not None:
         raise ValueError(

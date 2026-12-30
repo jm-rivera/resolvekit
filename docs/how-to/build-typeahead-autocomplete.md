@@ -14,8 +14,8 @@ import resolvekit as rk
 for s in rk.suggest("germ", top_k=3):
     print(s.canonical_name, s.entity_id)
 # Germany  country/DEU
-# German Democratic Republic  country/DDR
 # German Bundestag  org/oecd:agency:DEU:70
+# German Postcode Lottery  org/oecd:provider:1647
 ```
 
 For production services that need fine-grained control (a specific module set,
@@ -58,15 +58,15 @@ from resolvekit import Resolver
 r = Resolver.lite()
 for s in r.suggest("unit", top_k=5):
     print(s.canonical_name, s.entity_id, s.match_class.value)
-# United States   country/USA   exact_prefix
-# Mexico          country/MEX   exact_prefix
-# United Kingdom  country/GBR   exact_prefix
-# Venezuela       country/VEN   exact_prefix
-# Tanzania        country/TZA   exact_prefix
+# United States         country/USA   exact_prefix
+# United Kingdom        country/GBR   exact_prefix
+# United Arab Emirates  country/ARE   exact_prefix
+# Mexico                country/MEX   exact_prefix
+# Venezuela             country/VEN   exact_prefix
 ```
 
-Mexico, Venezuela, and Tanzania match because one of their aliases starts with
-`"unit"` ("United Mexican States", "United Republic of Tanzania", …). The
+Mexico and Venezuela match because one of their aliases starts with
+`"unit"`, such as "United Mexican States". The
 `match_class` reflects the matched name, which isn't always the
 `canonical_name` you display.
 
@@ -121,12 +121,13 @@ simple pack name). Use `entity_type` to return countries only:
 r = Resolver.auto()
 for s in r.suggest("united", top_k=3, entity_type="geo.country"):
     print(s.canonical_name, s.entity_type)
-# United States   geo.country
-# Mexico          geo.country
-# United Kingdom  geo.country
+# United States         geo.country
+# United Kingdom        geo.country
+# United Arab Emirates  geo.country
 ```
 
-`domain` takes a simple name like `"geo"` or `"org"`. A dotted value is a type,
+`domain` takes a simple name like `"geo"` or `"org"`. `"org"` also gives the bodies with
+member countries, such as the UN and the EU. A dotted value is a type,
 not a domain, so it's rejected:
 
 ```python
@@ -147,11 +148,13 @@ to render it as a code or name variant instead — same grammar as
 ```python
 for s in r.suggest("germ", top_k=2, entity_type="geo.country", to="iso3"):
     print(s.canonical_name, "->", s.display)
-# Germany   -> DEU
+# Germany -> DEU
+# German Democratic Republic -> DDR
 
 for s in r.suggest("germ", top_k=2, entity_type="geo.country", to="name:fr"):
     print(s.canonical_name, "->", s.display)
-# Germany   -> Allemagne
+# Germany -> Allemagne
+# German Democratic Republic -> None
 ```
 
 When an entity has no value for the requested output, `display` is `None`.
@@ -237,10 +240,10 @@ for s in r.suggest("new", top_k=4, entity_type="geo.country"):
         print(f"{s.display!r:20} match {s.display[start:end]!r} at [{start}:{end}]")
     if not s.highlight_ranges:
         print(f"{s.display!r:20} (no span — matched on an alias)")
-# 'Australia'          (no span — matched on an alias)
 # 'New Zealand'        match 'New' at [0:3]
-# 'Papua New Guinea'   match 'New' at [6:9]
+# 'Australia'          (no span — matched on an alias)
 # 'New Caledonia'      match 'New' at [0:3]
+# 'Papua New Guinea'   match 'New' at [6:9]
 ```
 
 Two cases return an empty list: fuzzy matches (no reliable literal span) and

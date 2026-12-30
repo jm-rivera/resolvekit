@@ -3,6 +3,7 @@
 import sqlite3
 import time
 import weakref
+from collections import defaultdict
 from collections.abc import Collection, Iterable
 from contextlib import suppress
 from functools import cached_property
@@ -116,7 +117,9 @@ class ContextChecks:
                 "entity_types",
                 allow_prefix=False,
             )
-            checked.update(("entity_types", kind) for kind in kinds)
+            checked.update(
+                ("entity_types", kind) for kind in context.entity_types or ()
+            )
         names = {
             name for name in context.attributes if ("attributes", name) not in checked
         }
@@ -256,11 +259,15 @@ class ContextChecks:
         )
 
     @cached_property
-    def _catalogue_modules_by_type(self) -> dict[str, str]:
-        """Map each entity type in the catalogue to the module that holds it."""
+    def _catalogue_modules_by_type(self) -> dict[str, list[str]]:
+        """Map each entity type in the catalogue to the modules that hold it."""
         from resolvekit._core.api.modules import modules as _list_modules
 
-        return {kind: m.module_id for m in _list_modules() for kind in m.entity_types}
+        holders: defaultdict[str, list[str]] = defaultdict(list)
+        for module in _list_modules():
+            for kind in module.entity_types:
+                holders[kind].append(module.module_id)
+        return holders
 
     @cached_property
     def _country_packs(self) -> frozenset[str]:
@@ -279,12 +286,20 @@ class ContextChecks:
         )
 
     def warn_unknown(
-        self, kinds: Collection[str], argument: str, *, allow_prefix: bool = True
+        self,
+        kinds: Collection[str],
+        argument: str,
+        *,
+        allow_prefix: bool = True,
+        of_domains: bool = True,
     ) -> None:
         """Warn about the types in *argument* that no loaded module has.
 
-        A prefix such as ``"org"`` stands for its subtypes if *allow_prefix* is true.
+        A prefix stands for its subtypes if *allow_prefix* is true. If *of_domains* is
+        true, the name of a domain also stands for the types that it has in any pack.
         """
+        if of_domains and isinstance(self._runner, MultiPackRunner):
+            kinds = frozenset(kinds) - self._runner.domain_names(kinds)
         if kinds and (known := self.known_types()) is not None:
             warn_unknown_types(
                 kinds,

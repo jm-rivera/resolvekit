@@ -82,7 +82,7 @@ for ent in doc.ents:
 One text can name a place and an organization. When the NER label says which, limit the search with `domain=`:
 
 ```python
-domains = {"GPE": "geo", "LOC": "geo", "ORG": None}
+domains = {"GPE": "geo", "LOC": "geo", "ORG": "org"}
 
 for ent in doc.ents:
     if ent.label_ not in domains:
@@ -92,7 +92,7 @@ for ent in doc.ents:
         ...
 ```
 
-An `ORG` span is searched in every domain, because the EU, the UN and other bodies with member countries are in `geo`.
+`domain="org"` also finds the EU, the UN and other bodies with member countries, and no places. `domain="geo"` finds these bodies too.
 
 To accept only some kinds of place, pass their types in the context. This leaves out every other type, so `"Europe"` and `"EU"` give no match here:
 

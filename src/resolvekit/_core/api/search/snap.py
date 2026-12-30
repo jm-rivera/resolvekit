@@ -246,11 +246,14 @@ def _equal_match(
     if "/" in label and isinstance(runner, MultiPackRunner):
         found = runner.find_id(label, runner.available_packs, deadline=deadline)
         if found:
-            query, _ = resolver._query_preparer.prepare_query(label, context, domains)
+            query, scope = resolver._query_preparer.prepare_query(
+                label, context, domains
+            )
+            searched = query.domains or runner.available_packs
             kept = runner.retain_in_scope(
                 query,
-                effective,
-                [each for each in found if domains is None or each[0] in domains],
+                scope,
+                [each for each in found if each[0] in searched],
                 deadline=deadline,
             )
             return (equal, kept[0]) if kept else None

@@ -23,6 +23,8 @@ class EntityFilter(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     include_entity_types: list[str] = Field(default_factory=list)
+    # Included besides the entities of the types above.
+    extra_entity_ids: list[str] = Field(default_factory=list)
     exclude_entity_ids: list[str] = Field(default_factory=list)
     include_relation_targets: bool = True
 

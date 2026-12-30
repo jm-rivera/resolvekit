@@ -355,6 +355,15 @@ def shipped_groups() -> GroupIndex:
     return GroupIndex(catalogue.groups, catalogue.publishers, names=catalogue.names)
 
 
+def is_published_group(entity_id: str) -> bool:
+    """Whether the record is that of a group whose member list is published.
+
+    Other records of the same group, such as the area that a data set reports under
+    the group's name, do not count.
+    """
+    return any(one.id == entity_id for one in shipped_groups().for_entity(entity_id))
+
+
 def members_on(group: GroupDefinition, as_of: date | None = None) -> tuple[Member, ...]:
     """Return the members of a group on a date.
 

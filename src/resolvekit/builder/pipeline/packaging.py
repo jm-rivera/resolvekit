@@ -18,7 +18,7 @@ from resolvekit.builder.models import (
     ModuleRecipe,
     QualityPolicy,
 )
-from resolvekit.builder.module_catalog import module_id_for_entity_type
+from resolvekit.builder.module_catalog import module_id_for_entity
 from resolvekit.builder.pipeline.qa import suspicious_drift_issues
 from resolvekit.builder.pipeline.types import (
     FEATURE_SCHEMA_BY_DOMAIN,
@@ -353,7 +353,7 @@ def _derive_module_dependencies(
         )
         rows = conn.execute(
             """
-            SELECT DISTINCT target.entity_type
+            SELECT DISTINCT target.entity_id, target.entity_type
             FROM relations rel
             INNER JOIN selected_ids selected
                 ON selected.entity_id = rel.entity_id
@@ -362,16 +362,13 @@ def _derive_module_dependencies(
             LEFT JOIN selected_ids selected_target
                 ON selected_target.entity_id = rel.target_id
             WHERE selected_target.entity_id IS NULL
-            ORDER BY target.entity_type
+            ORDER BY target.entity_type, target.entity_id
             """
         ).fetchall()
         conn.execute("DROP TABLE selected_ids")
 
-    for row in rows:
-        entity_type = str(row[0]).strip()
-        if not entity_type:
-            continue
-        module_id = module_id_for_entity_type(entity_type)
+    for entity_id, entity_type in rows:
+        module_id = module_id_for_entity(entity_id, entity_type)
         if module_id is None or module_id == recipe.module_id:
             continue
         if module_id not in dependencies:

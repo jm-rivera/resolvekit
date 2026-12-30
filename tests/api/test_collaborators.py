@@ -119,9 +119,6 @@ class _StubRunner:
     def list_entities_by_type(self, *, entity_type: str) -> list[EntityRecord]:
         return []
 
-    def get_pack_group_types(self, *, pack_id: str) -> frozenset[str]:
-        return frozenset()
-
     def lookup_pack_id(self) -> str | None:
         return "stub"
 

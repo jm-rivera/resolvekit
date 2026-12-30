@@ -69,9 +69,6 @@ class _MockRunner:
     def get_reverse_relations(self, *args: Any, **kwargs: Any) -> list[str]:
         return []
 
-    def get_pack_group_types(self, *args: Any, **kwargs: Any) -> frozenset[str]:
-        return frozenset()
-
     def lookup_pack_id(self) -> str | None:
         return None
 

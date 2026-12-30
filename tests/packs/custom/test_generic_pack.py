@@ -91,10 +91,6 @@ class TestGenericPackProtocol:
         pack = GenericPack()
         assert pack.pack_id == "custom"
 
-    def test_group_entity_types(self) -> None:
-        pack = GenericPack()
-        assert pack.group_entity_types == frozenset()
-
     def test_sources_present_and_ordered(self) -> None:
         pack = GenericPack()
         names = [s.name for s in pack.sources]

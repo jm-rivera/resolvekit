@@ -27,6 +27,7 @@ from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit._core.store import EntityStore
 from resolvekit._shared.sources.fts_base import retrieve_fulltext
 from resolvekit._shared.sources.short_input import emit_short_input
 from resolvekit._shared.sources.symspell_base import (
@@ -187,7 +188,11 @@ class FuzzyRetrievalSource(SymSpellSource):
                     )
                 )
 
-        if not entity_ids and not corrects_to_abbreviation(text_norm, corrected_phrase):
+        if (
+            not entity_ids
+            and not corrects_to_abbreviation(text_norm, corrected_phrase)
+            and not self._is_refused(text_norm, corrected_phrase, ctx.store)
+        ):
             fts_results = retrieve_fulltext(ctx, corrected_phrase)
             found = [entity_id for entity_id, *_ in fts_results]
             for entity_id in without_replaced_names(
@@ -210,3 +215,11 @@ class FuzzyRetrievalSource(SymSpellSource):
                     )
 
         return evidence
+
+    def _is_refused(self, text_norm: str, corrected: str, store: EntityStore) -> bool:
+        """Tell whether no entity with the name *corrected* accepts the correction.
+
+        Other names that hold it, as "ASEAN Free Trade Area" does, are then no better.
+        """
+        owners = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+        return bool(owners) and not self._accepted(text_norm, corrected, owners, store)

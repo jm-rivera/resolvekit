@@ -216,10 +216,15 @@ To load a table without these records, drop them. Of the records with one ID, th
 keeps the first that can be used:
 
 ```python
+import pandas as pd
+
+df = pd.DataFrame(rows)
+try:
+    suppliers = Resolver.from_records(df, name="name", id="id")
 except RecordsError as error:
     bad = {p.row for p in error.problems}
-    rows = df.iloc[[row for row in range(len(df)) if row not in bad]]
-    suppliers = Resolver.from_records(rows, name="supplier", id="supplier_id")
+    good = df.iloc[[row for row in range(len(df)) if row not in bad]]
+    suppliers = Resolver.from_records(good, name="name", id="id")
 ```
 
 A name in a dropped record can then match another entity, so check what you drop.

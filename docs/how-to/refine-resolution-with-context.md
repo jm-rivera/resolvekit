@@ -24,8 +24,8 @@ The valid context keys are:
 
 | Key | Type | What it does |
 |-----|------|-------------|
-| `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts places to that country and what is inside it, and chooses between national agencies with the same name |
-| `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.institution"]`                                  |
+| `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts places to that country and what is inside it, and chooses between national agencies with the same name. The UN, the EU, NATO and other bodies with member countries are in no country, so with any `country` they do not match |
+| `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.institution"]`. `["org"]` stands for every organization, with the UN, the EU and other bodies with member countries, and `["geo"]` for every type of `geo` |
 | `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The parent itself is left out. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region, such as `"Africa"`, [means what it does in `within()`](list-entities-in-a-region.md#know-what-the-name-of-a-region-means). A country needs its ID, such as `"country/KEN"`. Entities of a custom data pack are not filtered |
 | `attributes` | `dict` | Restrict to records whose stored attributes have these values, e.g. `{"sex": "Female"}`. A list accepts any of its values |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |
@@ -45,7 +45,7 @@ The same error is raised for a valid key that none of the searched data can appl
 
 A value that nothing loaded can match raises a `ResolvekitWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
-- `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. With your own records, the types are those of the loaded records. `entity_type=` in `suggest()` and `within()` also warns about a type that is not loaded, and there `geo.city` matches only cities. `suggest()` accepts a prefix such as `"geo"`, and `within()` takes full types.
+- `entity_types` takes a full type or the name of a domain. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. With your own records, the types are those of the loaded records. `entity_type=` in `suggest()` and `within()` also warns about a type that is not loaded, and there `geo.city` matches only cities. `suggest()` and `within()` accept the name of a domain too.
 - A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them.
 - A `parent_ids` entry warns when no loaded module describes that entity or links to it, and it is no group. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
 - An attribute name warns when no loaded record has the attribute.
@@ -119,7 +119,7 @@ rk.resolve_id(name, context={"parent_ids": ["country/CZE"]})
 # 'org/oecd:agency:CZE:9'
 ```
 
-Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way, because the country in a dataset is often the recipient and not the donor. It chooses between agencies with the same name, and part of a name does not match an agency of another country:
+Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way, because the country in a dataset is often the recipient and not the donor. It chooses between agencies with the same name. When only one agency has the name, `country` does not leave it out, whatever country it names. Part of a name does not match an agency of another country:
 
 ```python
 rk.resolve("Ministry of Finance").status
@@ -129,7 +129,7 @@ rk.resolve_id("Ministry of Finance", context={"country": "CZ"})
 # 'org/oecd:agency:CZE:3'
 
 rk.resolve_id("Ministry of Industry and Trade", context={"country": "KE"})
-# 'org/oecd:agency:CZE:9'
+# 'org/oecd:agency:CZE:9' (the Czech agency, so use parent_ids)
 ```
 
 ## Use country names in context

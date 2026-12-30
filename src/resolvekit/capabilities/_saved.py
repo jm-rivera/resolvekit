@@ -78,8 +78,9 @@ def _restored(
     kind = by_name.get(saved.name)
     if kind is None:
         raise CapabilityBindingError(
-            f"The selection names the capability {saved.name!r}, and does not hold its "
-            "code. Pass its class in capability_types=[...]"
+            f"No class is given for the capability {saved.name!r}. A spec keeps the "
+            "settings of a capability, and never its code. Pass the class in "
+            "capability_types=[...]"
         )
     if is_dataclass(kind):
         try:

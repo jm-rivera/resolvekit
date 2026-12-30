@@ -10,10 +10,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
+from resolvekit._core.engine.multi_runner import scoped
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.errors import AmbiguousResolutionError
 from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.linking.retired import retired_records
-from resolvekit._core.model import CandidateSummary
+from resolvekit._core.model import CandidateSummary, ResolutionContext
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
@@ -46,6 +48,7 @@ def entity_owners(
     Raises:
         ResolverClosedError: If the resolver was closed meanwhile.
     """
+    searched, context = scoped(runner, domains, ResolutionContext())
     packs = sorted(runner.available_packs)
     if not packs:
         record = runner.get_entity(entity_id)
@@ -54,7 +57,7 @@ def entity_owners(
     owners: list[OwnedEntity] = []
     failure: Exception | None = None
     for pack_id in packs:
-        if domains and pack_id not in domains:
+        if searched and pack_id not in searched:
             continue
         store = runner.store_for_domain(pack_id)
         try:
@@ -64,7 +67,9 @@ def entity_owners(
         except Exception as error:  # A store may raise any type, as in the runner.
             failure = failure or error
             continue
-        if record is not None:
+        if record is not None and has_type(
+            record.entity_type, context._types_in(pack_id)
+        ):
             owners.append(OwnedEntity(pack_id, record))
     if owners or failure is not None:
         return owners, failure

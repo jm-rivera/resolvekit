@@ -51,6 +51,7 @@ from resolvekit._core.engine.tier_utils import (
     spelling_correction,
     truncation_blocks_decision,
 )
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import NullTraceSink, TraceSink
 from resolvekit._core.explain.events import EventType, TraceEvent
@@ -91,17 +92,6 @@ logger = logging.getLogger(__name__)
 
 # Each entry can hold every ID of the pack.
 _ADMITTED_CACHE_MAX = 8
-
-
-# Suggestions check the few types of a pack for every candidate.
-@lru_cache(maxsize=256)
-def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
-    """Whether *entity_type* is one of *prefixes* or nested below one."""
-    return prefixes is None or any(
-        entity_type == prefix or entity_type.startswith(f"{prefix}.")
-        for prefix in prefixes
-    )
-
 
 # Tiers of the matches that need enough of a stored name.
 _INEXACT_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY})
@@ -239,6 +229,7 @@ class PipelineRunner:
         value: str,
         context: ResolutionContext,
         *,
+        shown: frozenset[str] | None = None,
         pack_filter: frozenset[str] | None,
         deadline: float | None,
         pad: bool,
@@ -253,6 +244,8 @@ class PipelineRunner:
             deadline=deadline,
             pad=pad,
         )
+        if shown is not None:
+            ids = [entity_id for entity_id in ids if entity_id in shown]
         if not ids or not self._constraints:
             return [(self._pack_id, entity_id) for entity_id in ids], False
         ids = follow_successors(ids, store=store, as_of=context.as_of)
@@ -318,9 +311,16 @@ class PipelineRunner:
         ]
 
     def _stored_text(
-        self, query: Query, context: ResolutionContext, *, deadline: float | None
+        self,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        shown: frozenset[str] | None,
+        deadline: float | None,
     ) -> StoredText:
         """Look *query* up with the selected exact sources, within *context*.
+
+        *shown* are the only entities that exist for the call, or None for all.
 
         The number of owners is not limited, so a missing one is no owner.
         """
@@ -332,6 +332,8 @@ class PipelineRunner:
 
         def retain(entity_ids: list[str]) -> list[str]:
             nonlocal offered
+            if shown is not None:
+                entity_ids = [eid for eid in entity_ids if eid in shown]
             offered |= bool(entity_ids)
             return scope.retain(entity_ids)
 
@@ -507,7 +509,7 @@ class PipelineRunner:
         def load(prefixes: frozenset[str] | None, auto: bool) -> list[NameRow] | None:
             if auto and prefixes is not None:
                 # Without a type to look for, the store would read every name.
-                prefixes = frozenset(p for p in prefixes if not _has_type(p, skipped))
+                prefixes = frozenset(p for p in prefixes if not has_type(p, skipped))
                 if not prefixes:
                     return []
             try:
@@ -603,14 +605,14 @@ class PipelineRunner:
         typed = suggest_rank.typed_text(query_norm)
         candidates: dict[str, SuggestCandidate] = {}
         for entity_id, entity in entities.items():
-            if not _has_type(entity.entity_type, entity_type_prefixes):
+            if not has_type(entity.entity_type, entity_type_prefixes):
                 continue
             item = suggest_rank.lexical_candidate(
                 entity_id,
                 entity,
                 query_text,
                 typed=typed,
-                ranked=_has_type(entity.entity_type, self._suggest_rules.ranked_types),
+                ranked=has_type(entity.entity_type, self._suggest_rules.ranked_types),
                 pack_id=self._pack_id,
                 store=store,
             )
@@ -720,13 +722,13 @@ class PipelineRunner:
                     end += 1
                 batch = sorted(match.row[1] for match in ranked[start:end])
                 for entity_id, entity in store._suggest_entities(batch).items():
-                    if _has_type(entity.entity_type, entity_type_prefixes):
+                    if has_type(entity.entity_type, entity_type_prefixes):
                         candidates[entity_id] = best[entity_id].candidate(
                             prominence=entity.prominence,
                             pack_id=self._pack_id,
                             entity_type=entity.entity_type,
                             canonical_name=entity.canonical_name,
-                            ranked=_has_type(
+                            ranked=has_type(
                                 entity.entity_type, self._suggest_rules.ranked_types
                             ),
                             ended=suggest_rank.has_ended(entity),
@@ -815,6 +817,11 @@ class PipelineRunner:
             )
         retain_eligible = scope.retain if scope is not None and scope.filters else None
 
+        def suggested(entity_ids: list[str]) -> list[str]:
+            if _allowed is not None:
+                entity_ids = [eid for eid in entity_ids if eid in _allowed]
+            return retain_eligible(entity_ids) if retain_eligible else entity_ids
+
         def _make_result(
             result: ResolutionResult, final_candidates: list[Candidate] | None = None
         ) -> PipelineResult:
@@ -830,7 +837,7 @@ class PipelineRunner:
                 final_candidates=final_candidates,
                 context=context,
                 query=query,
-                retain_eligible=retain_eligible,
+                retain_eligible=suggested,
             )
             enriched_result._code_out_of_scope = code_out_of_scope
             enriched_result._place_in_capitals = any(

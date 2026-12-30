@@ -175,7 +175,9 @@ python -m scripts.release.sync_manifest
 `scripts.build.build_organizations` applies the OECD lists, `oecd_curation.yaml`,
 `institutions.yaml`, `organization_names.yaml` and
 `_core/linking/data/retired_ids.json` to the packaged organizations and regions, and removes the IDs in `exclude_entity_ids` and
-`REMOVED_ENTITY_IDS` of `builder/module_catalog.py`. The sources are in the comments
+`REMOVED_ENTITY_IDS` of `builder/module_catalog.py`. It gives the bodies in
+`INTERGOVERNMENTAL_BODIES` of that file the type `geo.organization`, and each group the
+`type` in `groups.yaml`. The sources are in the comments
 of the YAML files. It writes only the packs whose rows change, and a second run
 changes nothing.
 
@@ -268,7 +270,8 @@ the organization names that are also English words, with its own source record,
 and those that the review file lists because they are words of another language,
 such as "sida" (AIDS in French and Spanish), or common abbreviations. A language model
 chose the latter among the names that the word frequencies of wordfreq have, on 30
-December 2026.
+December 2026. It also chose "nafta", which is crude oil or petrol in several
+languages and the trade bloc in capitals.
 
 ## Texts with another meaning
 

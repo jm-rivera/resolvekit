@@ -171,7 +171,7 @@ def test_invalid_preferred_types(value, error):
 def test_missing_fulltext_index_removes_a_generator():
     domains = {"custom": DomainAvailability(fts="unavailable")}
     with pytest.raises(
-        ValueError, match=r"custom.*no candidate generator.*Full-text index missing"
+        ValueError, match=r"custom.*Full-text index missing.*DefaultMatching"
     ):
         compile_capabilities((FullTextSearch(),), domains)
     profile = compile_capabilities((DefaultMatching(),), domains).profile.for_domain(

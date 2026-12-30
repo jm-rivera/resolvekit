@@ -5,11 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from resolvekit.capabilities._declarations import Candidate, Match
+from resolvekit._core.model.result import Cause
+from resolvekit.capabilities._declarations import Candidate, Fail, Match, Raised
 
 if TYPE_CHECKING:
     from resolvekit._core.model.query import ResolutionContext
-    from resolvekit._core.model.result import CandidateSummary, Cause, ResolutionResult
+    from resolvekit._core.model.result import CandidateSummary, ResolutionResult
+
+
+def cause_of(reply: Fail) -> Cause | None:
+    """Return the exception behind a failure, or None if the author returned it."""
+    return Cause(reply.error) if isinstance(reply, Raised) else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +133,10 @@ class RowAnswers:
         notes: Why a capability that could answer did not.
         failed: The name of the capability that failed, or None.
         failure: What went wrong, for a failed capability.
+        cause: The exception that the failed capability raised, if it did.
+        set_aside: The failure of a capability in a domain that the call searches only
+            for the entities of another domain. It fails the row unless another domain
+            resolves the text.
         unreadable: Why the loaded data could not be read for this row, so that
             nobody knows which capabilities to ask, or None.
         mention: The scope of the call for a mention in a document, or None when
@@ -145,6 +155,8 @@ class RowAnswers:
     notes: tuple[str, ...] = ()
     failed: str | None = None
     failure: str = ""
+    cause: Cause | None = None
+    set_aside: RowAnswers | None = None
     unreadable: Cause | None = None
     mention: MentionScope | None = None
     preferred: frozenset[tuple[str | None, str]] = frozenset()
@@ -157,6 +169,7 @@ class RowAnswers:
         return (
             not self.answered
             and self.failed is None
+            and self.set_aside is None
             and self.unreadable is None
             and not (self.reranking is not None and self.reranking.changes)
         )
@@ -186,13 +199,30 @@ class RowAnswers:
         return domains - self.rejected_domains
 
     def after_rejections(self, earlier: RowAnswers | None) -> RowAnswers:
-        """Return these answers of search() with the *earlier* rejections."""
+        """Return these answers of search() with what match() left of *earlier*."""
         if earlier is None:
             return self
-        noted = replace(self, notes=(*earlier.notes, *self.notes))
+        both = replace(
+            self,
+            notes=(*earlier.notes, *self.notes),
+            set_aside=earlier.set_aside or self.set_aside,
+        )
         if not earlier.rejections:
-            return noted
-        return replace(noted, rejections=earlier.rejections, exact=not self.answers)
+            return both
+        return replace(both, rejections=earlier.rejections, exact=not self.answers)
+
+    def with_failure(self) -> RowAnswers:
+        """Return these answers as those of a row that failed."""
+        failure = self.set_aside
+        if failure is None:
+            return self
+        return replace(
+            self,
+            failed=failure.failed,
+            failure=failure.failure,
+            cause=failure.cause,
+            set_aside=None,
+        )
 
     def describe(self) -> list[str]:
         """Return each reply as text, or the failure, with the capability's name."""
@@ -210,6 +240,8 @@ class RowAnswers:
             for reply in self.rejections
         ]
         lines += self.notes
+        if self.set_aside is not None:
+            lines += self.set_aside.describe()
         if self.reranking is not None:
             lines += [f"{name}: {what}" for name, what in self.reranking.said]
         return lines

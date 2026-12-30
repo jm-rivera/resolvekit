@@ -302,25 +302,34 @@ def test_suggest_domain_geo_returns_no_org_entities(resolver: Resolver) -> None:
     )
 
 
-def test_suggest_domain_org_returns_no_geo_entities(resolver: Resolver) -> None:
+def test_suggest_domain_org_returns_no_places(resolver: Resolver) -> None:
     results = resolver.suggest("un", top_k=30, domain="org")
-    geo_results = [
-        r
+    assert "groups/UN" in {r.entity_id for r in results}
+    places = [
+        r.entity_id
         for r in results
-        if r.pack_id == "geo" or (r.entity_type or "").startswith("geo.")
+        if r.entity_type.startswith("geo.")
+        and r.entity_type not in {"geo.organization", "geo.continental_union"}
     ]
-    assert geo_results == [], (
-        f"domain='org' leaked geo entities: {[(r.entity_id, r.entity_type) for r in geo_results]}"
-    )
+    assert places == []
 
 
-@pytest.mark.parametrize("domain", ["geo", "org"])
-def test_suggest_domain_gives_what_that_domain_alone_gives(
-    resolver: Resolver, domain: str
+def test_a_type_given_as_the_domain_is_named_in_the_form_of_the_call(
+    resolver: Resolver,
 ) -> None:
-    with Resolver.auto(domains=[domain]) as alone:
+    with pytest.raises(ValueError, match=r"entity_type='geo\.country'"):
+        resolver.suggest("united", domain="geo.country")
+
+
+def test_suggest_domain_gives_what_that_domain_alone_gives(
+    resolver: Resolver,
+) -> None:
+    with Resolver.auto(domains=["geo"]) as alone:
         for prefix in ("b", "c", "e", "ministry", "germny"):
-            assert resolver.suggest(prefix, domain=domain) == alone.suggest(prefix)
+            assert resolver.suggest(prefix, domain="geo") == alone.suggest(prefix)
+    with Resolver.auto(domains=["org"]) as alone:
+        for prefix in ("ministry", "bank of", "germny"):
+            assert resolver.suggest(prefix, domain="org") == alone.suggest(prefix)
 
 
 @pytest.mark.parametrize(

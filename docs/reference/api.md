@@ -38,7 +38,7 @@ Resolve a text string or code against all loaded modules.
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. `None` is a text without a match. |
 | `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. If loaded data has a code or attribute called `flag` or `numeric`, it replaces the built-in output for every entity. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_no_value="null")`](#to). |
-| `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). Leave it out to search every domain. An empty list raises `ValueError`, here and in every other function. |
+| `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). `"org"` includes the [bodies with member countries](../explanation/entities-and-modules.md#org-organizational-entities), such as the UN and the EU, whose records are in `geo`. Leave it out to search every domain. An empty list raises `ValueError`, here and in every other function. |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
@@ -697,7 +697,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 |---|---|
 | `prefix` | Partial query string. Required. |
 | `top_k` | Maximum suggestions to return. Clamped to `[1, 100]`. Default `10`. |
-| `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
+| `domain` | Domain, as in [`resolve`](#resolve). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
 | `entity_type` | Entity types to return, with their subtypes (`"geo.country"`, `["geo.country", "geo.region"]`, `"geo"`). A type that no loaded module has matches nothing and raises a `ResolvekitWarning`. An empty list, a blank type or a renamed type raises `ValueError`, also for an empty `prefix`. |
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
@@ -1090,7 +1090,7 @@ from resolvekit import ResolutionContext
 | Field | Type | Meaning |
 |---|---|---|
 | `as_of` | `date | None` | Resolve against entities valid at this date. Give a `date`, a `datetime`, a `numpy.datetime64` or an ISO string. A time of day is left out. A number, a year, a month or a week raises `ValueError`. For your own records, see [Records with dates](../how-to/bring-your-own-data.md#records-with-dates). |
-| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection. A bare string, a blank type and a renamed type raise `ValueError`. An empty collection is no filter. A type that no loaded module has raises a `ResolvekitWarning`. |
+| `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`), with their subtypes. `"geo"` and `"org"` stand for every type that `domain=` finds with that name. Must be a collection. A bare string, a blank type and a renamed type raise `ValueError`. An empty collection is no filter. A type that no loaded module has raises a `ResolvekitWarning`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |
@@ -1379,7 +1379,7 @@ These codes appear in `ResolutionResult.reasons`:
 | `capability_match` | `resolved` | `match()` named the entity. |
 | `capability_suggestion` | `resolved` | `search()` accepted the entity, or `rerank()` chose it. |
 | `capability_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
-| `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data, or not in the domain of its `ForDomain`. In a file from `to_review()`, two names after the code mean that the ID now belongs to an entity without the name in the file. The candidates of such a row are what matching finds without the answer. |
+| `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data, or not in the domain of its `ForDomain`. With `domain="org"`, an answer in `ForDomain("geo", ...)` that names a place counts as no opinion. In a file from `to_review()`, two names after the code mean that the ID now belongs to an entity without the name in the file. The candidates of such a row are what matching finds without the answer. |
 | `capability_rejected` | `no_match` | `match()` or `rerank()` returned `Reject`, or `rerank()` took out the answer or every candidate. |
 | `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid. |
 
@@ -1436,7 +1436,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 |---|---|---|
 | `text` | `str` | The text to match, as typed. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
-| `domains` | `frozenset[str]` | The domains in which the answer counts. |
+| `domains` | `frozenset[str]` | The domains in which the answer counts. With `domain="org"`, or the type `"org"`, `geo` is one of them for its bodies with member countries, such as the UN. An answer that names a place then counts as no opinion. |
 | `from_system` | `str \| None` | The code system given with `from_system=`. Only a class with `overrides_stored` is asked about such a text. |
 | `candidates` | `tuple[CandidateSummary, ...]` | For `rerank()`: what was found, in the order of `ResolutionResult.candidates`. Empty for the other methods. |
 | `answer` | `CandidateSummary \| None` | For `rerank()`: the candidate that is the answer so far. |
@@ -1509,7 +1509,7 @@ The loaded records, as [`Capability.open()`](#capability) receives them. It cove
 | `names()` | `Iterator[tuple[str, str]]` | Every stored name with its entity ID. |
 | `entities()` | `Iterator[EntityRecord]` | Every record, with its types, codes and attributes. |
 | `get(entity_ids)` | `Mapping[str, EntityRecord]` | The records with these IDs. An unknown ID is left out. |
-| `allowed(question)` | `frozenset[str] \| None` | The IDs that pass the filters of the question, or `None` if it has no filter. |
+| `allowed(question)` | `frozenset[str] \| None` | The IDs that pass the filters of the question and belong to the domains of the call, or `None` if every ID does. |
 | `cache_dir(*depends_on)` | `Path` | A folder that keeps files between opens. It differs for each capability name and version, for each value in `depends_on`, and when the loaded data changes. |
 
 ---
@@ -1909,7 +1909,7 @@ except UnknownContextKeyError as e:
 
 ### `CorrectionsError(ValueError, ResolverError)` { #correctionserror }
 
-Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the file and the first ten rows, with the entity that a text names by its code or its exact name, and `offenders` lists every ID.
+Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. In `ForDomain`, only the records of that domain count, and the UN, the EU and NATO are records of `geo`. If another domain has the ID, the hint names that domain. The message gives the file and the first ten rows, with the entity that a text names by its code or its exact name, and `offenders` lists every ID.
 
 | Attribute | Type | Meaning |
 |---|---|---|

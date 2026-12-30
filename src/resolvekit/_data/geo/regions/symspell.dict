@@ -122,6 +122,7 @@ americas: low income	1
 americas: lower-middle income	1
 americas: middle income	1
 americas: upper-middle income	1
+amu	1
 américa	2
 américa latina e caribe	1
 américa latina y el caribe	1
@@ -132,6 +133,7 @@ amérique latine et caraïbes	1
 amérique latine et les caraïbes	1
 amérique,	1
 amérique, régional	1
+ancom	1
 and	274
 andean	3
 andean common market (ancom)	1
@@ -141,6 +143,7 @@ antarctic fisheries	1
 antarctica	1
 antigua	1
 antilles	2
+apec	1
 arab	11
 arab league	1
 arab maghreb union (amu)	1
@@ -161,6 +164,7 @@ arabo	1
 arctic	3
 area	2
 area:	15
+aripo	1
 armenia,	2
 aruba)	2
 asacr	2
@@ -276,6 +280,7 @@ burden	21
 bureau	1
 by	1
 c.,	1
+cacm	1
 california	2
 cameroon	2
 cameroon (east)	1
@@ -315,6 +320,7 @@ ccg	2
 cedeao	4
 cei	3
 celtic-biscay	1
+cemac	1
 central	106
 central africa	2
 central africa: high income	1
@@ -399,6 +405,7 @@ chungcheongnam-do	1
 cis	1
 coastal	3
 comercio	1
+comesa	1
 comm.	2
 commission	1
 committee	3
@@ -547,6 +554,7 @@ du	7
 dubai	1
 développement,	1
 eac	1
+eapo	1
 east	25
 east africa	1
 east african community	1
@@ -642,13 +650,16 @@ económica	3
 econômica	1
 ecosystem:	66
 ecowas	2
+efta	1
 egypt	1
 el	1
 else	2
+emcca	1
 en	1
 enderbury	1
 england	1
 england and wales	1
+epo	1
 equatorial	2
 equatorial guinea (macias nguema biyogo, bioko)	1
 equatorial guinea (rio muni)	1
@@ -739,6 +750,7 @@ g7	1
 gangwon-do	1
 gaza	1
 gaza strip	1
+gcc	1
 gemeinschaft	3
 gemeinschaft unabhängiger staaten	1
 general	1
@@ -1118,6 +1130,7 @@ muni)	1
 mutual	1
 mélanésie,	1
 mélanésie, régional	1
+nafta	1
 namibia	1
 nations	1
 navigation	1
@@ -1209,6 +1222,7 @@ norway	2
 norway including svalbard and jan mayen islands	1
 norwegian	1
 not	2
+oapi	1
 occidental	1
 occidentale	1
 occidentale,	1
@@ -1240,8 +1254,10 @@ oecd: asia	1
 oecd: europe	1
 oecd: oceania	1
 oecd: western pacific	1
+oecs	1
 of	52
 office	1
+oic	1
 okhotsk	1
 okinawa	1
 okinawa)	1
@@ -1329,8 +1345,10 @@ ryukyu	1
 ryukyu islands	1
 régional	23
 régionale	1
+saarc	1
 saba	1
 sabah	1
+sacu	1
 sahara,	4
 saharan	2
 saint	5
@@ -1444,6 +1462,7 @@ southern europe: lower-middle income	1
 southern europe: middle income	1
 southern europe: upper-middle income	1
 southwest	2
+spc	1
 specified	2
 spécifié	2
 staaten	1

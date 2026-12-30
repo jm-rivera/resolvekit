@@ -128,10 +128,25 @@ def _observe(resolver: Resolver, case: Case, asked: AskedCapabilities) -> Observ
         effective_context_evidence=context,
         pack_failures=result._pack_failures,
         capabilities=asked.used_by(case),
+        error_detail=_error_detail(result),
     )
     if projection and status is not Status.ERROR:
         return _observe_projection(resolver, case, result, observed)
     return observed
+
+
+def _error_detail(result: ResolutionResult) -> str | None:
+    """Say what failed in an error result, or None if that is unknown."""
+    if _status(result) is not Status.ERROR:
+        return None
+    parts = []
+    answers = result._capability_answers
+    if answers is not None and answers.failed is not None:
+        parts.append(f"the capability {answers.failed!r} failed ({answers.failure})")
+    if result._cause is not None:
+        error = result._cause.error
+        parts.append(f"{type(error).__name__}: {error}")
+    return ": ".join(parts) or None
 
 
 def _observe_projection(
@@ -232,7 +247,8 @@ def grade_observation(
     expected: Label, observed: Observation, projection: str | None
 ) -> tuple[bool | None, str]:
     if observed.status is Status.ERROR:
-        return None, "resolution error"
+        cause = f": {observed.error_detail}" if observed.error_detail else ""
+        return None, f"resolution error{cause}"
     if observed.pack_failures and observed.status is Status.NO_MATCH:
         return None, "pack failure prevents verification of a genuine abstention"
     if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in observed.reasons:

@@ -13,6 +13,7 @@ from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
     ExactMatching,
+    ForDomain,
     Match,
     PreferTypes,
     Question,
@@ -198,6 +199,22 @@ def test_a_failed_capability_leaves_the_evidence_incomplete(register, capability
             assert row.observed.status is Status.ERROR
             assert row.observed.reasons == ("capability_failed",)
             assert row.observed.capabilities == ("register",)
+
+
+def test_a_failure_beside_an_answer_of_another_domain_names_the_capability(
+    register, capability
+):
+    register.error = ConnectionError("down")
+    bank = Resolved(pack_id="org", entity_id="org/oecd:provider:915")
+    case = Case("Asian Development Bank", expected=bank, domain="org")
+    with Resolver.auto(
+        domains=["geo", "org"],
+        warm=False,
+        capabilities=[DefaultMatching(), ForDomain("geo", [capability])],
+    ) as resolver:
+        [row] = Dataset(cases=[case]).evaluate(resolver).rows
+    assert row.passed
+    assert row.observed.capabilities == ("register",)
 
 
 def test_a_failed_call_does_not_spoil_the_other_arm(register, capability):

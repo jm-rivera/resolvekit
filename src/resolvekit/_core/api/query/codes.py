@@ -169,6 +169,9 @@ class CodeLookup:
         deadline: float | None,
     ) -> ResolutionResult:
         """Make an unranked exact-code decision from eligible IDs."""
+        from resolvekit._core.engine.multi_runner import scoped
+
+        domains, context = scoped(self._runner, domains, context)
         try:
             check_deadline(deadline)
             matches, filtered = self._matches(

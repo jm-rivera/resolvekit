@@ -1,5 +1,8 @@
 # Groups that resolve() can match: IDs, names, types and validity dates.
 # The members are in groups/, one file per published list.
+# type: geo.organization for a body, and geo.region for a list of countries that a
+#     publisher keeps.
+# module: the module that has the record. The default is geo.continental_unions.
 version: 1
 generated_from:
   wikidata_query_date: 2026-12-20
@@ -239,7 +242,7 @@ groups:
   # ── Development-economic classifications ────────────────────────────────
 
   - id: groups/WB.IncomeGroup.High
-    type: geo.organization
+    type: geo.region
     canonical_name: World Bank High-Income Countries
     aliases: [HIC, "high-income", "World Bank high income", "high income countries",
               "World Bank High-Income Countries"]
@@ -250,7 +253,7 @@ groups:
       - https://datahelpdesk.worldbank.org/knowledgebase/articles/906519-world-bank-country-and-lending-groups
 
   - id: groups/WB.IncomeGroup.UpperMiddle
-    type: geo.organization
+    type: geo.region
     canonical_name: World Bank Upper-Middle-Income Countries
     aliases: [UMIC, "upper-middle-income", "upper middle income countries",
               "World Bank Upper-Middle-Income Countries"]
@@ -261,7 +264,7 @@ groups:
       - https://datahelpdesk.worldbank.org/knowledgebase/articles/906519-world-bank-country-and-lending-groups
 
   - id: groups/WB.IncomeGroup.LowerMiddle
-    type: geo.organization
+    type: geo.region
     canonical_name: World Bank Lower-Middle-Income Countries
     aliases: [LMIC, "lower-middle-income", "lower middle income countries",
               "World Bank Lower-Middle-Income Countries"]
@@ -272,7 +275,7 @@ groups:
       - https://datahelpdesk.worldbank.org/knowledgebase/articles/906519-world-bank-country-and-lending-groups
 
   - id: groups/WB.IncomeGroup.Low
-    type: geo.organization
+    type: geo.region
     canonical_name: World Bank Low-Income Countries
     aliases: [LIC, "low-income", "World Bank low income", "low income countries",
               "World Bank Low-Income Countries"]
@@ -292,7 +295,7 @@ groups:
       - https://www.oecd.org/en/about/committees/development-assistance-committee.html
 
   - id: groups/UN.LDC
-    type: geo.organization
+    type: geo.region
     canonical_name: Least Developed Countries
     aliases: [LDC, LDCs, "Least Developed Countries"]
     snapshot: true
@@ -302,7 +305,7 @@ groups:
       - https://laopdr.un.org/en/327553-post-ldc-graduation-support-lao-pdr-unct-and-development-partners%E2%80%99-dialogue-un-committee
 
   - id: groups/UN.LLDC
-    type: geo.organization
+    type: geo.region
     canonical_name: Landlocked Developing Countries
     aliases: [LLDC, LLDCs, "Landlocked Developing Countries"]
     snapshot: true
@@ -311,7 +314,7 @@ groups:
       - https://www.un.org/ohrlls/content/list-landlocked-developing-countries
 
   - id: groups/UN.SIDS
-    type: geo.organization
+    type: geo.region
     canonical_name: Small Island Developing States
     aliases: [SIDS, "Small Island Developing States"]
     snapshot: true
@@ -320,11 +323,12 @@ groups:
       - https://www.un.org/ohrlls/content/list-sids
   - id: DAC/DacMembers
     type: geo.region
+    module: geo.regions  # a Data Commons record, packaged with the other regions
     canonical_name: "Development Assistance Committee  Members"
     aliases: ["Total DAC", "DAC Countries, Total"]
 
   - id: groups/OECD.NonDAC
-    type: geo.organization
+    type: geo.region
     canonical_name: OECD Non-DAC Countries
     aliases: ["OECD Non-DAC Countries", "Non-DAC", "Non-DAC countries", "Non-DAC members", "Non-DAC providers"]
     snapshot: true
@@ -338,7 +342,7 @@ groups:
   # The regions of the OECD DAC's aid statistics, as published in DAC2A.
 
   - id: groups/OECD.DAC.Region.Africa
-    type: geo.organization
+    type: geo.region
     canonical_name: Africa (DAC)
     aliases: ["Africa (DAC)", "Africa, Total"]
     snapshot: true
@@ -346,7 +350,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.NorthOfSahara
-    type: geo.organization
+    type: geo.region
     canonical_name: North of Sahara (DAC)
     aliases: ["North of Sahara (DAC)", "North of Sahara, Total", "North of Sahara"]
     snapshot: true
@@ -354,7 +358,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.SouthOfSahara
-    type: geo.organization
+    type: geo.region
     canonical_name: South of Sahara (DAC)
     aliases: ["South of Sahara (DAC)", "South of Sahara, Total", "South of Sahara"]
     snapshot: true
@@ -362,7 +366,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.EasternAfrica
-    type: geo.organization
+    type: geo.region
     canonical_name: Eastern Africa (DAC)
     aliases: ["Eastern Africa (DAC)", "Eastern Africa, Total"]
     snapshot: true
@@ -370,7 +374,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.MiddleAfrica
-    type: geo.organization
+    type: geo.region
     canonical_name: Middle Africa (DAC)
     aliases: ["Middle Africa (DAC)", "Middle Africa, Total"]
     snapshot: true
@@ -378,7 +382,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.SouthernAfrica
-    type: geo.organization
+    type: geo.region
     canonical_name: Southern Africa (DAC)
     aliases: ["Southern Africa (DAC)", "Southern Africa, Total"]
     snapshot: true
@@ -386,7 +390,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.WesternAfrica
-    type: geo.organization
+    type: geo.region
     canonical_name: Western Africa (DAC)
     aliases: ["Western Africa (DAC)", "Western Africa, Total"]
     snapshot: true
@@ -394,7 +398,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.America
-    type: geo.organization
+    type: geo.region
     canonical_name: America (DAC)
     aliases: ["America (DAC)", "America, Total"]
     snapshot: true
@@ -402,7 +406,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.NorthernAmerica
-    type: geo.organization
+    type: geo.region
     canonical_name: Northern America (DAC)
     aliases: ["Northern America (DAC)", "Northern America, Total"]
     snapshot: true
@@ -410,7 +414,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.CaribbeanAndCentralAmerica
-    type: geo.organization
+    type: geo.region
     canonical_name: Caribbean and Central America (DAC)
     aliases: ["Caribbean and Central America (DAC)", "Caribbean & Central America (DAC)", "Caribbean & Central America, Total", "Caribbean and Central America, Total", "Caribbean and Central America", "Central America and the Caribbean"]
     snapshot: true
@@ -418,7 +422,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.CentralAmerica
-    type: geo.organization
+    type: geo.region
     canonical_name: Central America (DAC)
     aliases: ["Central America (DAC)", "Central America, Total"]
     snapshot: true
@@ -426,7 +430,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.Caribbean
-    type: geo.organization
+    type: geo.region
     canonical_name: Caribbean (DAC)
     aliases: ["Caribbean (DAC)", "Caribbean, Total"]
     snapshot: true
@@ -434,7 +438,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.SouthAmerica
-    type: geo.organization
+    type: geo.region
     canonical_name: South America (DAC)
     aliases: ["South America (DAC)", "South America, Total"]
     snapshot: true
@@ -442,7 +446,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.Asia
-    type: geo.organization
+    type: geo.region
     canonical_name: Asia (DAC)
     aliases: ["Asia (DAC)", "Asia, Total"]
     snapshot: true
@@ -450,7 +454,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.FarEastAsia
-    type: geo.organization
+    type: geo.region
     canonical_name: Far East Asia (DAC)
     aliases: ["Far East Asia (DAC)", "Far East Asia, Total", "Far East Asia"]
     snapshot: true
@@ -458,7 +462,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.SouthAndCentralAsia
-    type: geo.organization
+    type: geo.region
     canonical_name: South and Central Asia (DAC)
     aliases: ["South and Central Asia (DAC)", "South & Central Asia (DAC)", "South & Central Asia, Total", "South and Central Asia, Total", "South and Central Asia", "South & Central Asia", "Southern and Central Asia"]
     snapshot: true
@@ -466,7 +470,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.MiddleEast
-    type: geo.organization
+    type: geo.region
     canonical_name: Middle East (DAC)
     aliases: ["Middle East (DAC)", "Middle East, Total"]
     snapshot: true
@@ -474,7 +478,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.Europe
-    type: geo.organization
+    type: geo.region
     canonical_name: Europe (DAC)
     aliases: ["Europe (DAC)", "Europe, Total"]
     snapshot: true
@@ -482,7 +486,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.Oceania
-    type: geo.organization
+    type: geo.region
     canonical_name: Oceania (DAC)
     aliases: ["Oceania (DAC)", "Oceania, Total"]
     snapshot: true
@@ -490,7 +494,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.Melanesia
-    type: geo.organization
+    type: geo.region
     canonical_name: Melanesia (DAC)
     aliases: ["Melanesia (DAC)", "Melanesia, Total"]
     snapshot: true
@@ -498,7 +502,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.Micronesia
-    type: geo.organization
+    type: geo.region
     canonical_name: Micronesia (DAC)
     aliases: ["Micronesia (DAC)", "Micronesia, Total"]
     snapshot: true
@@ -506,7 +510,7 @@ groups:
       - https://sdmx.oecd.org/public/rest/dataflow/OECD.DCD.FSD/DSD_DAC2@DF_DAC2A/latest
 
   - id: groups/OECD.DAC.Region.Polynesia
-    type: geo.organization
+    type: geo.region
     canonical_name: Polynesia (DAC)
     aliases: ["Polynesia (DAC)", "Polynesia, Total"]
     snapshot: true

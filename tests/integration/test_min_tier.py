@@ -747,24 +747,24 @@ def test_types_that_are_not_loaded_give_the_same_warning(countries):
     def filtered(kind):
         return countries.resolve("France", context={"entity_types": [kind]})
 
-    # Whether a prefix such as "geo" stands for its subtypes.
     calls = (
-        ("prefer_types", True, lambda k: countries.resolve("France", prefer_types=k)),
-        ("entity_type", True, lambda k: countries.suggest("Fra", entity_type=k)),
-        ("entity_types", False, filtered),
-        ("entity_type", False, lambda k: countries.within("Europe", entity_type=k)),
+        ("prefer_types", lambda k: countries.resolve("France", prefer_types=k)),
+        ("entity_type", lambda k: countries.suggest("Fra", entity_type=k)),
+        ("entity_types", filtered),
+        ("entity_type", lambda k: countries.within("Europe", entity_type=k)),
     )
     for kind, named in (("geo.city", "geo.cities"), ("geo.countyr", "geo.country")):
         messages = set()
-        for argument, _, call in calls:
+        for argument, call in calls:
             (message,) = _context_warnings(lambda c=call, k=kind: c(k))
             assert named in message
             assert message.startswith(f"{argument}:")
             messages.add(message.removeprefix(argument))
         assert len(messages) == 1
-    for argument, takes_prefix, call in calls:
-        silent = _context_warnings(lambda c=call: c("geo")) == []
-        assert silent is takes_prefix, argument
+    # The name of a domain stands for its types.
+    for argument, call in calls:
+        assert _context_warnings(lambda c=call: c("geo")) == [], argument
+    assert filtered("geo").entity_id == "country/FRA"
     # Nothing is looked up for these calls, and data without records has no types.
     for text, timeout in ((" ", None), ("fra", 0), ("fra", 1e-12)):
         call = lambda t=text, s=timeout: countries.suggest(  # noqa: E731 - one call
@@ -859,7 +859,6 @@ class TestUnmatchableContext:
     @pytest.mark.parametrize(
         ("context", "named"),
         [
-            ({"entity_types": {"geo"}}, "'geo'"),
             ({"entity_types": {"geo.countyr"}}, "'geo.country'"),
             ({"entity_types": {"geo.country", "org.institution"}}, "org.institutions"),
             (ResolutionContext(entity_types=frozenset({"geo.city"})), "geo.cities"),

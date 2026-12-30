@@ -17,6 +17,7 @@ from resolvekit._core.explain.helpers import trace_enabled
 from resolvekit._core.model import (
     Candidate,
     ConstraintRole,
+    EntityRecord,
     MatchTier,
     Query,
     ResolutionContext,
@@ -47,6 +48,23 @@ GEO_HIERARCHY_RANK: dict[str, float] = {
     "geo.admin4": 0.35,
     "geo.admin5": 0.25,
 }
+
+
+def _hierarchy_rank_of(entity: EntityRecord) -> float | None:
+    """Return the rank of a type. The records of a published group rank by their part.
+
+    The record of the group ranks as a body. Another record that stands for it, such
+    as its area in published statistics, ranks as a region.
+    """
+    if entity.entity_type not in ("geo.organization", "geo.region"):
+        return GEO_HIERARCHY_RANK.get(entity.entity_type)
+    # Imported here, because most queries need no group.
+    from resolvekit._core.groups import is_published_group, shipped_groups
+
+    if not shipped_groups().for_entity(entity.entity_id):
+        return GEO_HIERARCHY_RANK[entity.entity_type]
+    kind = "geo.organization" if is_published_group(entity.entity_id) else "geo.region"
+    return GEO_HIERARCHY_RANK[kind]
 
 
 def names_place(
@@ -209,7 +227,7 @@ class GeoFeatureExtractor(FeatureExtractor):
         hierarchy_rank = None
         entity = store.get_entity(candidate.entity_id)
         if entity is not None:
-            hierarchy_rank = GEO_HIERARCHY_RANK.get(entity.entity_type)
+            hierarchy_rank = _hierarchy_rank_of(entity)
 
         candidate_prominence = entity.prominence if entity is not None else None
 

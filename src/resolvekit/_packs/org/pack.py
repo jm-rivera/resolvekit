@@ -124,7 +124,6 @@ class OrgPack:
     parse_policy = _ORG_PARSE_POLICY
     record_rules = _ORG_RECORD_RULES
     artifact_rules = _ORG_ARTIFACT_RULES
-    GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(
         self,
@@ -195,10 +194,6 @@ class OrgPack:
     @property
     def pack_id(self) -> str:
         return "org"
-
-    @property
-    def group_entity_types(self) -> frozenset[str]:
-        return self.GROUP_ENTITY_TYPES
 
     @property
     def normalization_profile(self) -> NormalizationProfile:

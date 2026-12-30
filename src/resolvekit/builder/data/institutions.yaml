@@ -1,10 +1,14 @@
-# What no source gives about the records of org.institutions.
+# What no source gives about the records of org.institutions, and the acronyms of the
+# bodies in geo.regions.
 #
 # names: names in common use. "DFO" is the list of donors of the Development Finance
 #     Observatory, in catalogues/data/development_finance.json. "OECD" is
 #     oecd_channels.yaml. A language model gave the names of UNHCR and the MacArthur
 #     Foundation that have a web address, and another one checked them against the
-#     summaries of web search results. No person has checked them.
+#     summaries of web search results. No person has checked them. "UN" is the name that
+#     UN statistics give the record, which ends with the acronym in brackets.
+#     Three such acronyms are left out: LAS is a Spanish article, Laia a first name, and
+#     MRU the currency code of Mauritania.
 # shown: the name to show, where the source abbreviates it or writes it badly. The old
 #     one stays as an alias, unless it holds an underscore. "OECD" is oecd_channels.yaml.
 #     A language model wrote out the abbreviations of the others.
@@ -109,6 +113,45 @@ names:
   Plata_Basin_Financial_Dev_Fund:  # OECD 46027
     - FONPLATA
     - Financial Fund for the Development of the River Plate Basin
+  undata-geo/G00500010:         # African Intellectual Property Organization, UN
+    - OAPI
+  undata-geo/G00500020:         # African Regional Intellectual Property Organization, UN
+    - ARIPO
+  undata-geo/G00500030:         # Andean Common Market, UN
+    - ANCOM
+  undata-geo/G00500060:         # Arab Maghreb Union, UN
+    - AMU
+  undata-geo/G00500080:         # Asia-Pacific Economic Cooperation, UN
+    - APEC
+  undata-geo/G00500140:         # Central American Common Market, UN
+    - CACM
+  undata-geo/G00500159:         # Common Market for Eastern and Southern Africa, UN
+    - COMESA
+  undata-geo/G00500160:         # Commonwealth of Independent States, UN
+    - CIS
+  undata-geo/G00500180:         # Cooperation Council for the Arab States of the Gulf, UN
+    - GCC
+  undata-geo/G00500220:         # Economic and Monetary Community of Central Africa, UN
+    - EMCCA
+    - CEMAC                     # OECD 47113
+  undata-geo/G00500260:         # Eurasian Patent Organization, UN
+    - EAPO
+  undata-geo/G00500290:         # European Free Trade Association, UN
+    - EFTA
+  undata-geo/G00500300:         # European Patent Office, UN
+    - EPO
+  undata-geo/G00500440:         # North American Free Trade Agreement, UN
+    - NAFTA
+  undata-geo/G00500450:         # Organization of Eastern Caribbean States, UN
+    - OECS
+  undata-geo/G00500460:         # Organization of the Islamic Conference, UN
+    - OIC
+  undata-geo/G00500500:         # South Asian Association for Regional Cooperation, UN
+    - SAARC
+  undata-geo/G00500520:         # South Pacific Commission, UN
+    - SPC
+  undata-geo/G00500530:         # Southern African Customs Union, UN
+    - SACU
 shown:
   Dev_Bank_of_the_Central_African_States: Development Bank of the Central African States
   Eastern_Southern_African_Trade_Dev_Bank: Eastern and Southern African Trade and Development Bank  # OECD 46023
@@ -119,6 +162,9 @@ shown:
   Plata_Basin_Financial_Dev_Fund: Financial Fund for the Development of the River Plate Basin  # OECD 46027
   UN_Regular_Programme_of_Technical_Coop: UN Regular Programme of Technical Cooperation
 shared_names:
+  G7:                           # the group and its record in UN statistics
+    - groups/G7
+    - GroupOf7
   ADF:
     - org/oecd:provider:914     # African Development Fund
     - org/oecd:agency:USA:13    # African Development Foundation, oecd_dac.yaml
