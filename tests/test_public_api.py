@@ -97,9 +97,12 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     "resolvekit.types": (
         "BulkResult",
         "CacheInfo",
+        "CandidateEvidenceSummary",
+        "CandidateScorecard",
         "CandidateSummary",
         "CodeRecord",
         "EntityRecord",
+        "EventType",
         "Group",
         "GroupList",
         "InspectMatch",
@@ -111,7 +114,9 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "ModuleInfo",
         "NameRecord",
         "NormalizationProfile",
+        "NormalizedText",
         "OutputView",
+        "PipelineTiming",
         "ReasonCode",
         "RecordProblem",
         "RelationRecord",
@@ -287,6 +292,27 @@ def test_resolvekit_all_excludes_removed_names() -> None:
 @pytest.mark.parametrize("name", ["types", "capabilities", "catalogues", "specs"])
 def test_stable_module_all(name: str) -> None:
     assert _all(f"resolvekit.{name}") == _EXPECTED[f"resolvekit.{name}"]
+
+
+def test_help_names_no_private_path() -> None:
+    documented = {
+        f"{module}.{name}": getattr(importlib.import_module(module), name)
+        for module in ("resolvekit", *(m for m in _EXPECTED if "builder" not in m))
+        for name in _all(module)
+    }
+    for path, value in list(documented.items()):
+        if isinstance(value, type):
+            documented |= {
+                f"{path}.{name}": member
+                for name, member in vars(value).items()
+                if name == "__init__" or not name.startswith("_")
+            }
+    private = [
+        path
+        for path, value in documented.items()
+        if "resolvekit._" in (inspect.getdoc(value) or "")
+    ]
+    assert documented and not private
 
 
 def test_resolvekit_errors_all() -> None:
