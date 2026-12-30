@@ -14,6 +14,7 @@ from resolvekit._core.errors_base import (
     ResolvekitWarning,
 )
 from resolvekit._core.registry import record_rules_for
+from resolvekit._core.util.user_warnings import warn_user
 from resolvekit.specs import Column, EntityType
 
 if TYPE_CHECKING:
@@ -23,11 +24,6 @@ if TYPE_CHECKING:
     from resolvekit._core.store.interface import EntityStore
 
 _PACKAGE = str(Path(__file__).parents[2])
-
-
-def warn_user(message: str) -> None:
-    """Warn at the first caller outside the package."""
-    warnings.warn(message, ResolvekitWarning, skip_file_prefixes=(_PACKAGE,))
 
 
 @contextmanager
@@ -104,6 +100,7 @@ def prepare_standalone_pack(
     from resolvekit._core.byod.build import build_byod_pack
     from resolvekit._core.byod.intake import (
         RecordSchema,
+        lacks_ids,
         missing_declared_ids,
         named_columns,
         read_records,
@@ -205,7 +202,7 @@ def prepare_standalone_pack(
         valid_until=valid_until,
     )
 
-    return build_byod_pack(
+    outcome = build_byod_pack(
         records=records,
         schema=schema,
         domain=domain,
@@ -216,6 +213,7 @@ def prepare_standalone_pack(
         cache=cache,
         byod_missing_declared_id=bool(missing_ids),
     )
+    return outcome._replace(numbered=lacks_ids(records, id))
 
 
 def _augment_name_fallback(

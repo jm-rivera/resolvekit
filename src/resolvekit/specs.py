@@ -188,6 +188,16 @@ class RecordSource(_NamedInput):
     namespace: _Namespace | None = None
     cache: bool = Field(default=True, strict=True)
 
+    @field_validator("entity_type", mode="before")
+    @classmethod
+    def _refuse_bare_type(cls, value: object) -> object:
+        if isinstance(value, str):
+            raise ValueError(
+                f"write Column({value!r}) for the column that holds the types, or "
+                f"EntityType({value!r}) for one type of every record"
+            )
+        return value
+
     if TYPE_CHECKING:
 
         def __init__(

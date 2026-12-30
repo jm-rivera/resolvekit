@@ -369,6 +369,8 @@ class Resolver:
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
+        # Whether from_records() numbered the entities, for want of an id= column.
+        self._ids_follow_rows = False
         # What the open() methods of custom capabilities returned.
         self._open_capabilities: OpenCapabilities | None = None
         self._pack_profiles = pack_profiles or {}
@@ -951,7 +953,7 @@ class Resolver:
         """
         with Operation(self):
             return self._group_finder.group(
-                name, source=source, as_of=coerce_as_of(as_of)
+                name, source=source, as_of=coerce_as_of(as_of, of_groups=True)
             )
 
     def groups(
@@ -1002,7 +1004,7 @@ class Resolver:
                 name,
                 source=source,
                 member=member,
-                as_of=coerce_as_of(as_of),
+                as_of=coerce_as_of(as_of, of_groups=True),
                 reuse=reuse,
             )
 
@@ -1960,7 +1962,7 @@ class Resolver:
             if entity_type is not None:
                 kinds = check_entity_types(entity_type, argument="entity_type")
 
-            as_of = coerce_as_of(as_of)
+            as_of = coerce_as_of(as_of, of_groups=True)
             start = self._group_finder.containment_start(container, as_of)
             if kinds:
                 self._context_checks.warn_unknown(
@@ -2002,6 +2004,48 @@ class Resolver:
         """Read the record of a result whose caller did not ask for the entity."""
         with Operation(self):
             return self._code_lookup.get_entity(pack_id, entity_id)
+
+    def _namesake_labels(self, pack_id: str | None, entity_id: str) -> tuple[str, ...]:
+        """Return what can tell an entity from another one of its name, best first."""
+        from resolvekit._core.engine.enrichment import namesake_labels
+
+        with Operation(self):
+            find = self._find_in(pack_id)
+            entity = find(entity_id)
+            return () if entity is None else namesake_labels(entity, find)
+
+    def _new_name(
+        self, pack_id: str | None, entity: EntityRecord, name: str
+    ) -> str | None:
+        """Return the entity's name if the *name* in a review file is no longer one."""
+        from resolvekit._core.engine.enrichment import new_name
+
+        with Operation(self):
+            return new_name(entity, name, self._find_in(pack_id))
+
+    def _find_in(self, pack_id: str | None) -> "Callable[[str], EntityRecord | None]":
+        """Return a lookup by ID in one domain, and then in the others.
+
+        The country of an organization is in another domain.
+        """
+        from resolvekit._core.engine.enrichment import first_found
+
+        def read(pack: str | None) -> "Callable[[str], EntityRecord | None]":
+            return lambda one: self._code_lookup.get_entity(pack, one)
+
+        return first_found(read(pack_id), read(None))
+
+    def _without_capabilities(self, result: ResolutionResult) -> ResolutionResult:
+        """Match the text of a result again, as if no capability of the user existed."""
+        domain = result._resolve_domain
+        with Operation(self):
+            return self._resolve_flow.resolve_row(
+                result.query_text or "",
+                normalized_domain=None if domain is None else frozenset(domain),
+                context=result._resolve_context,
+                from_system=result._resolve_from_system,
+                use_capabilities=False,
+            )
 
     @overload
     def resolve(
@@ -3550,6 +3594,7 @@ class Resolver:
             else [*self._directories, private],
             cache=self._retained_composition_cache,
             original=selection,
+            ids_follow_rows=self._ids_follow_rows,
         )
 
 

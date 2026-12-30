@@ -35,6 +35,7 @@ def open_catalogue(
     cache: Path | None,
     original: CatalogueSelection | None = None,
     expected_id: str | None = None,
+    ids_follow_rows: bool = False,
 ) -> Resolver:
     """Verify before transferring ownership or starting background work.
 
@@ -48,6 +49,7 @@ def open_catalogue(
     cold = replace(options, warm=False).factory_kwargs(reopening=True)
     with retained_inputs_only(cache) if cache is not None else nullcontext():
         child = cls.from_datapacks(datapack_paths=[*paths], **cold)
+    child._ids_follow_rows = ids_follow_rows
     return finish_open(
         child,
         directories,

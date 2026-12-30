@@ -25,6 +25,7 @@ from resolvekit._core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit._core.module_registry import modules_with_code_system
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.interfaces import ResolverBackend
@@ -69,7 +70,14 @@ class CodeLookup:
             return
         systems = self._runner.available_code_systems
         if system not in systems:
-            raise UnknownCodeSystemError(system, sorted(systems))
+            modules = modules_with_code_system(system)
+            hint = (
+                f"it is in the module {' and '.join(map(repr, modules))}. Name the "
+                "module in Resolver.from_modules() to load it"
+                if modules
+                else None
+            )
+            raise UnknownCodeSystemError(system, sorted(systems), hint=hint)
 
     def _matches(
         self,

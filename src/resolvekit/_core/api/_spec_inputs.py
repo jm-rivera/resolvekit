@@ -12,13 +12,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from resolvekit._core.byod.intake import (
-    is_missing_record_value,
+    lacks_ids,
     missing_declared_ids,
     read_records,
 )
-from resolvekit._core.byod.prepare import warn_user
 from resolvekit._core.errors import RecordsError
 from resolvekit._core.registry import record_rules_for
+from resolvekit._core.util.row_notes import UNSTABLE_IDS
+from resolvekit._core.util.user_warnings import warn_user
 from resolvekit.specs import Column, Datapacks, Modules, Overlay, RecordSource
 
 if TYPE_CHECKING:
@@ -182,13 +183,8 @@ def _freeze_all(
 
 def _warn_unstable_ids(source: RecordSource, rows: list[dict[str, Any]]) -> None:
     """Warn when row order decides entity IDs. Keyed records carry their own."""
-    if source.id is None and any(
-        is_missing_record_value(row.get("__id__")) for row in rows
-    ):
-        warn_user(
-            f"Input {source.input!r} has no id= column, so entity IDs follow the row "
-            "order. Saved IDs can point to other entities when the table changes"
-        )
+    if source.id is None and lacks_ids(rows, None):
+        warn_user(f"Input {source.input!r} has no id= column, so {UNSTABLE_IDS}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,9 +273,13 @@ def open_sources(
                 stores.append_overlay(pack, load_options["sqlite_tuning"])
                 loaded[pack.module_id] = pack
 
+        numbered = False
+
         def build(table: RecordTable) -> Path:
+            nonlocal numbered
             with _named_in_errors(table.input):
                 outcome = prepare_standalone_pack(data=table.data, **table.options)
+            numbered |= outcome.numbered
             return retain(outcome)
 
         paths = [
@@ -298,6 +298,7 @@ def open_sources(
             if overlays
             else cls.from_datapacks(datapack_paths=paths, **cold)
         )
+        resolver._ids_follow_rows = numbered
         return finish_open(resolver, directories, warm=warm), outcomes
 
 

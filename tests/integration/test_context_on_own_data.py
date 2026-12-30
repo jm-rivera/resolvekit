@@ -1,5 +1,6 @@
 """The context on the caller's own records, alone and beside the countries."""
 
+import warnings
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
@@ -7,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from resolvekit import ResolutionContext, Resolver
@@ -187,9 +189,25 @@ def test_as_of_finds_the_record_that_is_valid_on_the_day(domain):
         assert gone.reasons == ("filtered_by_constraint",)
 
         days = np.array(["2019-01-01", "2018-12-31", "NaT"], dtype="datetime64[D]")
-        rows = own.bulk([name] * 3, context={"as_of": days}).source
-        assert [row.entity_id for row in rows] == [new, old, None]
-        assert rows[2].is_ambiguous
+        for column in (days, pd.Series(["2019-01-01", "2018-12-31", " "])):
+            with pytest.warns(UserWarning, match="no date in 1 row"):
+                rows = own.bulk([name] * 3, context={"as_of": column}).source
+            assert [row.entity_id for row in rows] == [new, old, None]
+            assert rows[2].is_ambiguous
+
+        # An error counts the rows and gives the position of the first.
+        for bad in ("01/06/2018", 2018, ["2018-06-01"]):
+            column = pd.Series(["2019-01-01", bad, bad], dtype=object)
+            with pytest.raises(ValueError, match=r"2 rows.* position 1") as raised:
+                own.bulk([name] * 3, context={"as_of": column})
+            assert "World Bank" not in str(raised.value)
+            assert "validation error" not in str(raised.value)
+            rows = own.bulk([name] * 3, context={"as_of": column}, on_error="null")
+            assert [row.status for row in rows] == ["resolved", "error", "error"]
+            # A row without a text asks nothing, so its date does not matter.
+            with warnings.catch_warnings(action="error"):
+                blank = own.bulk([name, "", " "], context={"as_of": column})
+            assert blank.summary().blank == 2
 
 
 def test_a_cached_build_has_the_dates_of_its_own_table():

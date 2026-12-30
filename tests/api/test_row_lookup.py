@@ -172,6 +172,9 @@ def test_invalid_system_raises_even_with_no_rows_to_resolve(
                 from_system="unknown-system",
                 on_error="null",
             )
+    with pytest.raises(UnknownCodeSystemError) as raised:
+        countries.resolve("44000", from_system="oecd:channel")
+    assert "org.channels" in str(raised.value.hint)
 
 
 def test_explicit_code_collision_honors_scalar_and_bulk_policy(

@@ -83,7 +83,7 @@ a misspelt name is found only if its first four letters are right.
 | Kwarg | What it does | Required? |
 |---|---|---|
 | `name` | Column whose value becomes the canonical name | Yes |
-| `id` | Column to use as the entity-ID seed; sequential ints if omitted | No |
+| `id` | Column to use as the entity-ID seed; sequential ints if omitted. Give it if you save IDs, because a new or moved row changes the numbers | No |
 | `codes` | List of column names to expose as code systems, or a `{"system": "column"}` dict | No |
 | `aliases` | Column or list of columns holding extra resolvable aliases | No |
 | `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them) | No |
@@ -134,10 +134,11 @@ with Resolver.from_records(
 ```
 
 Without `as_of` the dates have no effect. For a table with a date in each row, pass the
-column to `bulk()`, as in `context={"as_of": df["date"]}`.
+column to `bulk()`, as in `context={"as_of": df["date"]}`. A row without a date gets no
+date filter, and a warning counts such rows.
 
 A cell takes a `date`, a `datetime`, a `numpy.datetime64` or an ISO string, as `as_of`
-does. A blank cell is no limit. A year, a month, other text, or a `valid_until` that is
+does. Spaces around the text do not count. A blank cell is no limit. A year, a month, other text, or a `valid_until` that is
 not after `valid_from` is listed in `RecordsError`. If no record of a domain with the
 generic rules has a date, `as_of` raises
 [`UnknownContextKeyError`](../reference/api.md#unknowncontextkeyerror) there.
@@ -376,6 +377,12 @@ because they have the same ID, must agree: `augment` raises
 [`RecordsError`](../reference/api.md#recordserror) if a name, a code, an
 attribute or the dates of one row would be lost. A row without dates takes those of the
 others.
+
+A name links a row only to an entity that is valid on some day on which the row is
+valid. A clinic that opens on the day on which another one with its name closed is a new
+record. With `on_miss="skip"`, the errors of the report name the entity whose dates do not
+overlap. A code links whatever the dates are, so a record can change its name and keep its
+code.
 
 The dates of a row apply only if it creates an entity. If it links to a loaded entity,
 that entity keeps its own dates, and `augment` warns with the number of such rows. The

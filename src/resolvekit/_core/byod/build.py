@@ -169,6 +169,7 @@ class ByodBuildOutcome(NamedTuple):
         ambiguous: Rows with >1 base match (always skipped).
         errors: One message for each skipped and ambiguous row.
         unused_dates: Linked rows with dates, which the entity does not take.
+        numbered: Whether the position of a row gave its entity the ID.
     """
 
     pack_dir: Path
@@ -180,6 +181,7 @@ class ByodBuildOutcome(NamedTuple):
     errors: list[str]
     unused_dates: int
     verified_pack: LoadedDataPack | None = None
+    numbered: bool = False
 
 
 def build_byod_pack(

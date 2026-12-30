@@ -58,6 +58,8 @@ class ByodRecord:
     period: Period | None = None
 
 
+_YEAR = re.compile(r"\d{4}(\.0)?")
+_YEAR_LAST = re.compile(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{4}")
 _DOMAIN_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]*")
 
 
@@ -172,14 +174,25 @@ def _cell_text(column: str, value: object) -> str:
 
 def _cell_day(column: str, value: Any, *, after: date | None = None) -> date:
     """Read a non-empty cell as ``as_of`` is read. The day must follow *after*."""
+    if isinstance(value, str):
+        value = value.strip()
     try:
         day = coerce_as_of(value)
     except (TypeError, ValueError):
         day = None
     if day is None:
-        raise ValueError(
+        message = (
             f"column {column!r} must contain a day, such as '2019-01-31', got {value!r}"
         )
+        text = str(value)
+        if _YEAR.fullmatch(text):
+            message += f". For the start of the year, write '{text[:4]}-01-01'"
+        elif _YEAR_LAST.fullmatch(text):
+            message += (
+                ". Write the year first, then the month and the day. pandas reads such "
+                "text with to_datetime(column, dayfirst=True) if the day comes first"
+            )
+        raise ValueError(message)
     if after is not None and day <= after:
         raise ValueError(
             f"column {column!r} must contain a day after {after}, on which the record "
@@ -208,6 +221,14 @@ def _stored[T](
 def _as_text(column: object) -> str:
     """Return a column name as it is stored. An enum of strings gives its value."""
     return str.__str__(column) if isinstance(column, str) else str(column)
+
+
+def lacks_ids(rows: Iterable[Mapping[str, Any]], column: str | None) -> bool:
+    """Whether the position of some row gives its entity the ID.
+
+    Without a column, the keys of a dictionary of records are the IDs.
+    """
+    return any(is_missing_record_value(row.get(column or "__id__")) for row in rows)
 
 
 def missing_declared_ids(

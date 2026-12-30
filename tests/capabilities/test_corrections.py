@@ -1,6 +1,7 @@
 """Corrections, the capability that holds the answers a person has checked."""
 
 import csv
+import pickle
 import warnings
 from pathlib import Path
 
@@ -143,7 +144,11 @@ def test_capitals_and_spaces_count_only_beside_an_exact_text(base):
         for text, entity_id in answers.items():
             assert resolver.resolve_id(text) == entity_id
         # Two spellings disagree, so neither decides a third one.
-        assert resolver.resolve("congo").status is ResolutionStatus.AMBIGUOUS
+        undecided = resolver.resolve("congo")
+        assert undecided.status is ResolutionStatus.AMBIGUOUS
+        [reason] = undecided.explain().capability_answers
+        assert "'Congo'" in reason
+        assert "'CONGO'" in reason
 
 
 def test_a_leading_article_does_not_count(base):
@@ -266,13 +271,24 @@ def test_a_reranker_is_not_asked_about_an_answer(base):
 
 
 def test_unknown_ids_raise_when_the_resolver_opens(base, tmp_path):
-    text = "value,chosen\nA,COG\nB,\nC,Kenya\nD,country/KENN\nE,country/FRA\nF,zzqx\n"
+    text = (
+        "value,chosen\nA,COG\nB,\nC,Kenya\nD,country/KENN\nE,country/FRA\nF,zzqx\n"
+        # CG, KR and DO are codes of other countries in other systems.
+        # AU is Australia and the African Union.
+        "G,CG\nH,cg\nI,DO\nJ,AU\n"
+    )
     with pytest.raises(CorrectionsError) as raised:
         with_corrections(base, read(tmp_path, text))
-    assert raised.value.offenders == ["COG", "Kenya", "country/KENN", "zzqx"]
-    lines = str(raised.value).splitlines()
-    for place, nearest in (("row 2", COG), ("row 4", KENYA), ("row 5", KENYA)):
-        assert any(place in line and nearest in line for line in lines)
+    wrong = ["COG", "Kenya", "country/KENN", "zzqx", "CG", "cg", "DO", "AU"]
+    assert raised.value.offenders == wrong
+    assert "corrections.csv" in str(raised.value)
+    assert "strict=False" in str(raised.value)
+    lines = [line for line in str(raised.value).splitlines() if " row " in line]
+    # A text that is only similar to an ID gets no suggestion.
+    meant = [COG, KENYA, None, None, COG, COG, "country/DOM", None]
+    for line, given, entity_id in zip(lines, wrong, meant, strict=True):
+        named = [one for one in line.split("'") if "/" in one and one != given]
+        assert named == ([entity_id] if entity_id else [])
 
     with with_corrections(base, read(tmp_path, text, strict=False)) as resolver:
         assert resolver.resolve("A").status is NO_MATCH
@@ -418,6 +434,152 @@ def test_a_review_points_out_answers_that_new_data_makes_doubtful(tmp_path):
     # An ID that is loaded makes the first answer good again.
     path.write_text(path.read_text("utf-8-sig").replace("custom/2", "custom/1"))
     assert review_again()["Birch"]["match_reason"] == ""
+
+
+def clinics(*rows: tuple[str, str], **options) -> Resolver:
+    return Resolver.from_records(
+        [{"id": key, "name": name} for key, name in rows],
+        name="name",
+        id="id",
+        **options,
+    )
+
+
+def test_an_id_that_went_to_another_entity_is_pointed_out(tmp_path):
+    path = tmp_path / "review.csv"
+    with clinics(("1", "Cédar Trust"), ("2", "Aster")) as first:
+        first.bulk(["Cedar Trst"]).to_review(path)
+    fill_in(path, "custom/1")
+
+    def review_again(*rows: tuple[str, str]) -> dict[str, str]:
+        with clinics(*rows, capabilities=[Corrections.from_csv(path)]) as resolver:
+            # The answer still applies, because a person has to decide.
+            result = resolver.bulk(["Cedar Trst"])
+            assert result[0].entity_id == "custom/1"
+            result.to_review(path)
+        # A closed resolver cannot show that the row is settled.
+        result.to_review(path)
+        [row] = reviewed(path)
+        return row
+
+    with warnings.catch_warnings(action="error"):
+        # Accents and punctuation do not make another name.
+        assert review_again(("1", "Cedar Trust."))["match_reason"] == ""
+    for _ in range(2):  # The file keeps the old name until a person decides.
+        with pytest.warns(UserWarning, match=r"row 2: custom/1 .*'Fir Logistics'"):
+            row = review_again(("1", "Fir Logistics"), ("3", "Cedar Trust"))
+        assert row["match_reason"].startswith("capability_unknown_entity")
+        # The candidates are those of the new data, and the choice.
+        listed = [row[f"cand_{k}_{part}"] for k in (1, 2) for part in ("id", "name")]
+        assert listed == ["custom/3", "Cedar Trust", "custom/1", "Cédar Trust"]
+        assert row["chosen"] == "custom/1"
+
+    # A recipe and a copy of the answers keep the name too.
+    answers = Corrections.from_csv(path)
+    answers.to_csv(tmp_path / "copy.csv")
+    assert Corrections.from_csv(tmp_path / "copy.csv") == answers
+    spec = ResolverSpec(sources=[Modules("geo.countries")], capabilities=[answers])
+    [saved] = ResolverSpec.model_validate_json(spec.model_dump_json()).capabilities
+    assert saved.settings["rows"] == [dict(row) for row in answers.rows]
+
+    # The new name in the file confirms the answer.
+    path.write_text(path.read_text("utf-8-sig").replace("Cédar Trust", "Fir Logistics"))
+    with warnings.catch_warnings(action="error"):
+        assert review_again(("1", "Fir Logistics"))["match_reason"] == ""
+
+    # So does another choice from the updated file.
+    fill_in(path, "custom/3")
+    answers = Corrections.from_csv(path)
+    with warnings.catch_warnings(action="error"):
+        clinics(("1", "Fir"), ("3", "Cedar Trust"), capabilities=[answers]).close()
+
+
+def test_candidates_with_one_name_are_told_apart(tmp_path):
+    path = tmp_path / "review.csv"
+    with Resolver.auto(domains=["geo", "org"], warm=False) as resolver:
+        rows = resolver.bulk(["Ministry of Health", "Congo"])
+        rows.to_review(path)
+        ministry, congo = reviewed(path)
+        assert ministry["cand_1_name"] == "Ministry of Health (Azerbaijan)"
+        assert congo["cand_1_name"] == "Democratic Republic of the Congo"
+        fill_in(path, ministry["cand_1_id"], "")
+        with (
+            warnings.catch_warnings(action="error"),
+            with_corrections(resolver, Corrections.from_csv(path)) as answered,
+        ):
+            answered.bulk(["Ministry of Health"]).to_review(path)
+        text = path.read_text("utf-8-sig")
+        # A country can be renamed, and the ID can go to the ministry of another one.
+        for country, warns in {"Republic of Azerbaijan": False, "Kenya": True}.items():
+            path.write_text(text.replace("(Azerbaijan)", f"({country})"))
+            with warnings.catch_warnings(record=True, action="always") as caught:
+                with_corrections(resolver, Corrections.from_csv(path)).close()
+            assert ["(Azerbaijan)" in str(one.message) for one in caught] == [
+                True
+            ] * warns
+    # The brackets can also be a part of the name.
+    path.write_text(
+        "value,cand_1_id,cand_1_name,chosen\nX,custom/1,Aster (A),custom/1\n"
+    )
+    with pytest.warns(UserWarning, match=r"'Aster \(A\)'"):
+        clinics(("1", "Aster"), capabilities=[Corrections.from_csv(path)]).close()
+
+
+def test_no_cell_of_a_review_is_a_formula(tmp_path):
+    path = tmp_path / "review.csv"
+    values = ["=1+1", "-Asterr", "+x", "@x", "'=1", "'Aster", "\t=1"]
+    with clinics(("1", "=Aster"), ("2", "=Aster, Ltd")) as resolver:
+        resolver.bulk(values).to_review(path)
+        rows = reviewed(path)
+        assert not {row["value"][0] for row in rows} & set("=+-@\t")
+        names = [cell for row in rows for name, cell in row.items() if "_name" in name]
+        assert "'=Aster" in names
+        frame = pd.DataFrame([row | {"chosen": "custom/1"} for row in rows])
+        frame.assign(change="-5").to_csv(path, index=False)
+
+        answers = Corrections.from_csv(path)
+        assert [row["value"] for row in answers.rows] == values
+        resolver.bulk(values).to_review(path)
+    assert Corrections.from_csv(path) == answers
+    # The column that a person added is left as it is.
+    assert {row["change"] for row in reviewed(path)} == {"-5"}
+
+
+def test_a_row_with_a_note_and_no_answer_is_counted(tmp_path):
+    header = "value,status,chosen,note,my answer\n"
+    text = "A,ambiguous,,country/COG,\nB,no_match,,,country/FRA\nC,no_match,,,\n"
+    with pytest.warns(UserWarning, match=r"2 rows .*row 2, 3\)"):
+        assert len(read(tmp_path, header + text)) == 0
+    # A crosswalk had the ID in this column. Here a person added it.
+    text = "value,status,chosen,Entity_ID\nA,no_match,,custom/1\n"
+    with pytest.warns(UserWarning, match=r"1 row .*row 2\)"):
+        read(tmp_path, text)
+    with clinics(("1", "Aster")) as resolver:
+        resolver.bulk(["B"]).to_review(tmp_path / "corrections.csv")
+    kept = [row["Entity_ID"] for row in reviewed(tmp_path / "corrections.csv")]
+    assert kept == ["custom/1", ""]
+
+
+def test_a_review_of_numbered_records_warns(tmp_path):
+    rows = [{"name": "Aster"}, {"name": "Birch"}]
+    with (
+        Resolver.from_records(rows, name="name") as numbered,
+        with_corrections(numbered) as variant,
+    ):
+        for resolver in (numbered, variant):
+            with pytest.warns(UserWarning, match="row order"):
+                resolver.bulk(["Astr"]).to_review(tmp_path / "numbered.csv")
+        with numbered.snapshot() as snapshot:
+            snapshot.export(tmp_path / "bundle")
+    with Resolver.from_bundle(tmp_path / "bundle") as resolver:
+        result = resolver.bulk(["Astr"])
+    # The result does not need the resolver for the warning.
+    del resolver
+    for part in (result, result.failures, pickle.loads(pickle.dumps(result))):
+        with pytest.warns(UserWarning, match="row order"):
+            part.to_review(tmp_path / "bundle.csv")
+    with clinics(("1", "Aster")) as named, warnings.catch_warnings(action="error"):
+        named.bulk(["Astr"]).to_review(tmp_path / "named.csv")
 
 
 def test_a_review_points_out_the_row_that_answered_a_context(tmp_path):

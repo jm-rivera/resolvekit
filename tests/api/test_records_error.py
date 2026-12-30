@@ -51,6 +51,8 @@ def test_dates_that_give_no_period_are_reported() -> None:
         ("2019-01-01", "2019-01-01"),
         (pd.Timestamp(np.datetime64("20000-01-01", "s")), None),
         ("2019-01-01T12:00", "2019-01-02"),
+        (" 2019-01-01 ", None),
+        ("31/01/2019", None),
     ]
     rows = [{"label": f"Firm {a}{b}", "from": a, "to": b} for a, b in cells]
     with pytest.raises(RecordsError) as caught:
@@ -59,8 +61,12 @@ def test_dates_that_give_no_period_are_reported() -> None:
         )
     columns = ["from", "from", "to", "from", "to", "to", "from"]
     assert _found(caught.value) == [
-        (row, column, "invalid_value") for row, column in enumerate(columns)
+        *((row, column, "invalid_value") for row, column in enumerate(columns)),
+        (9, "from", "invalid_value"),
     ]
+    said = {problem.row: problem.message for problem in caught.value.problems}
+    assert "'2019-01-01'" in said[1]
+    assert "dayfirst=True" in said[9]
     with pytest.raises(ValueError, match="until"):
         Resolver.from_records(rows, name="label", valid_until="until", cache=False)
 

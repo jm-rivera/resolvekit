@@ -145,6 +145,8 @@ class _BundleManifest(BaseModel):
     # The identity covers the options too, but only the exporting runtime can check it.
     options_digest: _Digest
     packs: list[_BundlePack] = Field(min_length=1)
+    # Whether records had no IDs of their own. Older bundles do not say.
+    ids_follow_rows: bool = False
 
 
 def _options_digest(options: object) -> str:
@@ -316,6 +318,7 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
                 options=options,
                 options_digest=_options_digest(options.model_dump(mode="json")),
                 packs=entries,
+                ids_follow_rows=snapshot._ids_follow_rows,
             )
             (stage / _MANIFEST).write_bytes(
                 canonical_json(manifest.model_dump(mode="json"))
@@ -397,6 +400,7 @@ def open_bundle(
                 # The identity includes the runtime, so it can only match on the
                 # same one. The digests are checked on every runtime.
                 expected_id=None if differences else manifest.identity,
+                ids_follow_rows=manifest.ids_follow_rows,
             )
     except CapabilityBindingError:
         # The caller's classes are at fault, and the bundle is valid.

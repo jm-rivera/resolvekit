@@ -298,7 +298,7 @@ def read_dates(as_of: Any, rows: int, changes: Iterable[date]) -> Periods:
         return len(days) if day is None else bisect_right(starts, day)
 
     if (times := _datetimes(as_of)) is not None:
-        check_day_unit(times)
+        check_day_unit(times, of_groups=True)
         return Periods(days, _periods_of(times, starts))
     pandas = sys.modules.get("pandas")
     if pandas is not None and isinstance(as_of, pandas.Series):
@@ -323,7 +323,7 @@ def read_date(value: Any) -> date | None:
         ValueError: If the text is no date, or the value is longer than a day.
     """
     [value] = _to_plain_list([value])
-    return coerce_as_of(value)
+    return coerce_as_of(value, of_groups=True)
 
 
 def _texts(items: Collection[Any]) -> Collection[str | None]:

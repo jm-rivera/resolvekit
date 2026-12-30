@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date
 
 from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.util.decision_csv import CsvTable
 from resolvekit._core.util.iso_codes import ISO3_TO_ISO2
 
 IGNORE = "IGNORE"
@@ -19,14 +20,73 @@ _SEPARATOR = "|"
 _LISTS = ("entity_types", "parent_ids")
 _MAPPINGS = ("attributes", "hints")
 CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score|conf)")
-# The columns with a fixed name. A crosswalk of 0.1 has the entity ID.
-_ANSWER_COLUMN = re.compile(f"value|chosen|note|entity_id|{FROM_SYSTEM}")
+# The columns with a fixed name.
+_ANSWER_COLUMN = re.compile(f"value|chosen|note|{FROM_SYSTEM}")
+# A crosswalk of 0.1 has the ID here. Beside "chosen", it is a column of a person.
+_CROSSWALK_ID = "entity_id"
 _RESULTS = frozenset({"status", "match_tier", "match_reason"})
+# A spreadsheet runs a cell that starts like this. An apostrophe before it makes it
+# text. A text that has one already gets another, so that one can always be removed.
+_FORMULA = re.compile(r"'*[=+\-@\t\r\n]")
 
 
 def is_question_column(name: str) -> bool:
     """Whether a column of a review file says what a call must have."""
     return name == FROM_SYSTEM or name.startswith(CONTEXT)
+
+
+def _is_standard(name: str) -> bool:
+    return (
+        name in _RESULTS
+        or is_question_column(name)
+        or bool(_ANSWER_COLUMN.fullmatch(name) or CANDIDATE_COLUMN.fullmatch(name))
+    )
+
+
+def as_text_cells(table: CsvTable) -> CsvTable:
+    """Return the table so that a spreadsheet reads no cell of it as a formula.
+
+    A column that a person added is left as it is.
+    """
+    return _with_cells(table, lambda cell: f"'{cell}" if _FORMULA.match(cell) else cell)
+
+
+def plain_cells(table: CsvTable) -> CsvTable:
+    """Return the table without what :func:`as_text_cells` added."""
+    return _with_cells(
+        table,
+        lambda cell: (
+            cell[1:] if cell.startswith("'") and _FORMULA.match(cell) else cell
+        ),
+    )
+
+
+def _with_cells(table: CsvTable, change: Callable[[str], str]) -> CsvTable:
+    standard = {name for name in table.columns if _is_standard(name)}
+    rows = [
+        {name: change(cell) if name in standard else cell for name, cell in row.items()}
+        for row in table.rows
+    ]
+    return table._replace(rows=rows)
+
+
+def has_own_text(row: Mapping[str, str]) -> bool:
+    """Whether a person wrote a note, or anything in a column of their own."""
+    return any(
+        cell.strip()
+        for name, cell in row.items()
+        if name == "note" or not _is_standard(name)
+    )
+
+
+def chosen_name(row: Mapping[str, str]) -> str:
+    """Return the name that the row gives to the entity in ``chosen``, or no text."""
+    chosen = row.get("chosen", "").strip()
+    for name, cell in row.items():
+        column = CANDIDATE_COLUMN.fullmatch(name)
+        if chosen and column and column[1] == "id" and cell.strip() == chosen:
+            return row.get(f"{name.removesuffix('id')}name", "").strip()
+    return ""
 
 
 def standard_columns(columns: list[str]) -> list[str]:
@@ -36,7 +96,15 @@ def standard_columns(columns: list[str]) -> list[str]:
     such as "Status" beside "status", or in a file that ``to_review()`` did not write.
     Two columns for one part of the context get one name, which the reader refuses.
     """
-    generated = {name.strip().lower() for name in columns} >= _RESULTS
+    spelt = {name.strip().lower() for name in columns}
+    generated = spelt >= _RESULTS
+    if "chosen" not in spelt:
+        columns = [
+            _CROSSWALK_ID
+            if name.strip().lower() == _CROSSWALK_ID and _CROSSWALK_ID not in columns
+            else name
+            for name in columns
+        ]
     return [
         meant
         if (meant := _standard(name, generated=generated)) not in columns

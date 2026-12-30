@@ -410,19 +410,29 @@ class CorrectionsError(ValueError, ResolverError):
 
     code = "corrections_error"
 
-    def __init__(self, offenders: Sequence[str], *, lines: Sequence[str]) -> None:
+    def __init__(
+        self, offenders: Sequence[str], *, lines: Sequence[str], file: str = ""
+    ) -> None:
         self.offenders = list(offenders)
         count = len(self.offenders)
         text = "answer names an ID" if count == 1 else "answers name IDs"
+        held = f"{file}: " if file else ""
         shown = [f"  {line}" for line in lines]
         if (left := count - len(shown)) > 0:
             shown.append(f"  and {left} more")
         ResolverError.__init__(
             self,
-            "\n".join([f"{count} {text} that the loaded data does not have:", *shown]),
+            "\n".join(
+                [
+                    f"{held}{count} {text} that the loaded data does not have:",
+                    *shown,
+                    "With strict=False the resolver opens, such a text has no match, "
+                    "and to_review() lists the closest candidates of the loaded data.",
+                ]
+            ),
             hint=(
                 "write entity IDs such as 'country/COG', and load the data that holds "
-                "them. With strict=False, such a text has no match"
+                "them"
             ),
         )
 

@@ -26,6 +26,30 @@
 
 **Changed.** Pickling or copying a `Resolver` raises a `TypeError` that says what to do: open the resolver in each worker, or pass the path of a bundle. The error used to name a lock, and `copy.copy()` gave a second object with the same connections.
 
+**Fixed.** An answer in a review file no longer changes its meaning without a word when its ID goes to another entity. `Corrections` keeps the name that the chosen entity had, from the `cand_` columns of the file. If the entity with that ID does not have the name, a warning names the row when the resolver opens, and `to_review()` flags the row with `capability_unknown_entity` and both names. The answer still applies until a person changes it. Capitals, accents and punctuation in a name do not count, and a label such as "(Kenya)" must still fit the entity. `to_review()` lists the candidates that matching finds in the new data, and keeps the chosen entity among them.
+
+**Changed.** `to_review()` warns for records from `from_records()` without `id=`, because their IDs follow the row order. A bundle keeps this fact, in a new optional field of its manifest.
+
+**Fixed.** `CorrectionsError` suggests an ID only for a text that is the code or the exact name of one entity. "CG" was read as the Democratic Republic of the Congo, "KR" as Kiribati and "DO" as Dominica, and they now give `country/COG`, `country/KOR` and `country/DOM`. An ID that is only spelt like another one gets no suggestion, and neither does a text that could mean two entities, such as "AU" for Australia and the African Union. The message names the file and `strict=False`.
+
+**Fixed.** `to_review()` and `Corrections.to_csv()` write an apostrophe before a cell that starts with `=`, `+`, `-` or `@`, which a spreadsheet would run as a formula. `to_review()` and `Corrections.from_csv()` remove it. Columns that a person added are left as they are.
+
+**Changed.** Candidates with the same name have their country, parent or type in brackets after it in a review file, such as "Ministry of Health (Azerbaijan)".
+
+**Changed.** `Corrections.from_csv()` warns with the number of rows that have a note or text in an added column but nothing in `chosen`. It used to skip them without a word.
+
+**Fixed.** `explain()` names the answers for "Congo" and "congo" when they disagree and "CONGO" therefore gets neither.
+
+**Changed.** `bulk()` and the dataframe accessors warn with the number of rows that have no date in a column given as `as_of`. No date filter applies to these rows, as before. The date of a row without a text is not read. Blank text in such a column is no date. It used to raise an error.
+
+**Changed.** The error for a date that cannot be read in a column given as `as_of` counts the rows and gives the position of the first. The remark about the World Bank's data years is left out unless a group is asked for.
+
+**Changed behaviour.** `augment()` links a row by its name only to an entity whose dates overlap with those of the row. A clinic that opened on the day on which another one of its name closed was dropped, and is now a new entity with `on_miss="mint"`. With `on_miss="skip"` or `"error"`, the message names the entity whose dates do not overlap. A code links whatever the dates are.
+
+**Fixed.** `from_records()` and `augment()` accept spaces around a date. The error for a year, or for a date with the year last, says how to write it.
+
+**Changed.** The error of `RecordSource` for `entity_type="kind"` asks for `Column("kind")` or `EntityType("kind")`. `UnknownCodeSystemError` names the bundled module that has the code system, such as `org.channels` for `oecd:channel`. `UnknownOutputError` for `to="entity_id"` says where to read the ID.
+
 **Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" and "CE" still match, as names. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
 
 **Changed.** `print()` of a result, a candidate or an `EntityRecord` gives a short text, as `repr()` of an `EntityRecord` now does. A result with its entity used to print about 7,000 characters. `model_dump()` still gives every field.

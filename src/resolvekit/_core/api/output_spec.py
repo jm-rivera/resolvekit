@@ -86,7 +86,13 @@ def compile_target(
     if name in DERIVED_OUTPUTS:
         return OutputTarget(raw=name, kind="computed")
     hint = None
-    if name in MATCH_OUTPUTS:
+    if name == "entity_id":
+        hint = (
+            "for the ID of one text, use resolve_id(). For a column, read entity_id "
+            "from each result of bulk() without to=, or name it as one output of "
+            "add_columns()"
+        )
+    elif name in MATCH_OUTPUTS:
         hint = (
             f"{name!r} describes the match and not the entity. Read it from the result "
             "of bulk() without to=, or name it as one output of add_columns()"

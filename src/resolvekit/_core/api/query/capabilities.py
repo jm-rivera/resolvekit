@@ -66,7 +66,11 @@ from resolvekit._core.model.capability_answers import Answer, Rejection, RowAnsw
 from resolvekit._core.model.result import Cause
 from resolvekit._core.util.normalization import NormalizationError
 from resolvekit.capabilities import Candidate, Fail, Match, Question, Reject
-from resolvekit.capabilities._declarations import Raised, signature_fault
+from resolvekit.capabilities._declarations import (
+    NoOpinion,
+    Raised,
+    signature_fault,
+)
 
 if TYPE_CHECKING:
     from resolvekit._core.api.query.codes import CodeLookup
@@ -98,7 +102,7 @@ type Row = tuple[Query, ResolutionContext]
 type MethodName = Literal["match", "search", "rerank"]
 
 # What match() or search() said about one question. An empty tuple is no opinion.
-type Answered = tuple[Match | Candidate, ...] | Reject | Fail
+type Answered = tuple[Match | Candidate, ...] | Reject | Fail | NoOpinion
 
 # What rerank() said: a score for each candidate, or None in place of one that it
 # takes out.
@@ -216,6 +220,8 @@ def _checked(kind: MethodName, answer: object) -> Answered:  # noqa: PLR0911 - o
     """Return the engine's form of one answer."""
     if answer is None:
         return ()
+    if isinstance(answer, NoOpinion):
+        return answer
     if isinstance(answer, Fail) or (isinstance(answer, Reject) and kind != "search"):
         return answer
     if kind == "match":
@@ -461,6 +467,8 @@ def _with_reply(known: RowAnswers, method: BoundMethod, reply: Answered) -> RowA
     domains = method.declared.domains
     if isinstance(reply, Fail):
         return replace(known, failed=method.name, failure=reply.reason)
+    if isinstance(reply, NoOpinion):
+        return replace(known, notes=(*known.notes, f"{method.name}: {reply.reason}"))
     if isinstance(reply, Reject):
         rejection = Rejection(method.name, domains, reply.reason, method.overrides)
         return replace(known, rejections=(*known.rejections, rejection))

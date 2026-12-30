@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import weakref
 from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from itertools import chain
 from pathlib import Path
@@ -30,7 +32,12 @@ from resolvekit._core.model.review_cells import (
     CANDIDATE_COLUMN,
     DATE,
     IGNORE,
+    as_text_cells,
+    chosen_name,
+    folded,
+    has_own_text,
     is_question_column,
+    plain_cells,
     question_cells,
     read_cells,
     standard_columns,
@@ -41,6 +48,8 @@ from resolvekit._core.util.decision_csv import (
     read_csv_table,
     write_csv_table,
 )
+from resolvekit._core.util.row_notes import UNSTABLE_IDS
+from resolvekit._core.util.user_warnings import warn_user
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -69,11 +78,13 @@ def _read_review(path: Path) -> CsvTable:
     """Return the review file at *path*, or an empty table if there is none."""
     if not path.exists() or path.stat().st_size == 0:
         return CsvTable([], [], ",")
-    return read_csv_table(
-        path,
-        kind="review",
-        required=("value", "chosen"),
-        spell=standard_columns,
+    return plain_cells(
+        read_csv_table(
+            path,
+            kind="review",
+            required=("value", "chosen"),
+            spell=standard_columns,
+        )
     )
 
 
@@ -83,6 +94,7 @@ class _Asked:
 
     question: _Question
     context: Mapping[str, object]
+    result: ResolutionResult
     # What the file says of it, or None if it needs no decision.
     cells: dict[str, str] | None
     # The entities whose name or code is the text, although an answer ignores it.
@@ -144,7 +156,9 @@ def _choice(row: Mapping[str, str]) -> str:
     return row.get("chosen", "").strip()
 
 
-def _news(row: Mapping[str, str], settled: Sequence[_Asked]) -> dict[str, str]:
+def _news(
+    row: Mapping[str, str], settled: Sequence[_Asked], top_n: int, resolver: Any
+) -> dict[str, str]:
     """Return the cells to update in a file row that a person filled in.
 
     An ``IGNORE`` is pointed out once for each entity: the file lists it from then on.
@@ -168,12 +182,84 @@ def _news(row: Mapping[str, str], settled: Sequence[_Asked]) -> dict[str, str]:
         return {} if row.get("status") else next(updates, {})
     if update := next(updates, None):
         return update
+    if not _choice(row):
+        return {}
     # The ID in the row is loaded and applies.
-    return {"match_reason": ""} if _choice(row) else {}
+    renamed = (_renamed(row, one, top_n, resolver) for one in settled)
+    return next(filter(None, renamed), {"match_reason": ""})
+
+
+def _renamed(
+    row: Mapping[str, str], one: _Asked, top_n: int, resolver: Any
+) -> dict[str, str]:
+    """Return the cells of a row whose ID has another name than when it was chosen.
+
+    The candidates are what matching finds now without the answer. The cells are empty
+    if the entity still has the name.
+    """
+    from resolvekit._core.errors import ResolutionError
+
+    chosen, name, result = _choice(row), chosen_name(row), one.result
+    if not name or result.entity_id != chosen:
+        return {}
+    renamed = f"{ReasonCode.CAPABILITY_UNKNOWN_ENTITY.value}: {chosen} was {name!r} and"
+    reason = row.get("match_reason", "")
+    # Without an open resolver, nothing shows that what the file says is settled.
+    unchecked = {"match_reason": reason} if reason.startswith(renamed) else {}
+    if resolver is None:
+        return unchecked
+    try:
+        entity = result._shortcut_entity()
+        if entity is None or not (
+            now := resolver._new_name(result.pack_id, entity, name)
+        ):
+            return {}
+        found = resolver._without_capabilities(result)
+    except (ResolutionError, ResolverClosedError):
+        return unchecked
+    return {
+        **_review_cells(one.question, found, top_n, resolver),
+        "match_reason": f"{renamed} is {now!r}",
+    }
+
+
+def _keeping_the_choice(
+    row: Mapping[str, str], updated: dict[str, str], written: Sequence[str]
+) -> dict[str, str]:
+    """Return the updated row with the chosen entity as it was when it was chosen.
+
+    Its old name shows later that the ID went to another entity. If it is no longer
+    among the candidates, it takes an empty place or the last one.
+    """
+    if not (name := chosen_name(row)):
+        return updated
+    chosen = _choice(row)
+    places = [column for column in written if re.fullmatch(r"cand_\d+_id", column)]
+    place = next(
+        (
+            column
+            for held in (chosen, "")
+            for column in places
+            if updated.get(column, "").strip() == held
+        ),
+        places[-1] if places else None,
+    )
+    if place is None:
+        return updated
+    prefix = place.removesuffix("id")
+    kept = {place: chosen, f"{prefix}name": name}
+    if updated.get(place, "").strip() != chosen:
+        kept[f"{prefix}score"] = ""
+    return {**updated, **kept}
 
 
 def _with_filled_rows(
-    earlier: CsvTable, written: Sequence[str], asked: Iterable[_Asked]
+    earlier: CsvTable,
+    written: Sequence[str],
+    asked: Iterable[_Asked],
+    *,
+    top_n: int,
+    resolver: Any,
 ) -> CsvTable:
     """Put the rows that a person filled in before the ones that need a decision.
 
@@ -186,21 +272,18 @@ def _with_filled_rows(
         and not is_question_column(name)
         and not CANDIDATE_COLUMN.fullmatch(name)
     ]
-    by_hand = ("chosen", "note", *added)
-    filled = [
-        row for row in earlier.rows if any(row.get(k, "").strip() for k in by_hand)
-    ]
+    filled = [row for row in earlier.rows if _choice(row) or has_own_text(row)]
     settled, new = _by_file_row(filled, asked)
     kept = []
     for row, about in zip(filled, settled, strict=True):
-        update = _news(row, about)
+        update = _news(row, about, top_n, resolver)
         if "status" in update:
             update = {
                 **dict.fromkeys(filter(CANDIDATE_COLUMN.fullmatch, row), ""),
                 **update,
             }
         found = {name: cell for name, cell in update.items() if name in written}
-        kept.append({**row, **found})
+        kept.append(_keeping_the_choice(row, {**row, **found}, written))
     questions = sorted(
         filter(is_question_column, {*earlier.columns, *chain.from_iterable(new)})
     )
@@ -233,7 +316,7 @@ def _ignored_owners(row: ResolutionResult, top_n: int) -> frozenset[str]:
 
 
 def _review_cells(
-    question: _Question, result: ResolutionResult, top_n: int
+    question: _Question, result: ResolutionResult, top_n: int, resolver: Any
 ) -> dict[str, str]:
     """Return what the review file says of a result."""
     tier = winning_match(result).match_tier if result.is_resolved else None
@@ -245,12 +328,47 @@ def _review_cells(
         "match_tier": tier.value if tier is not None else "",
         "match_reason": _review_reason(result),
     }
-    for k, candidate in enumerate(_review_candidates(result)[:top_n], start=1):
+    candidates = _review_candidates(result)[:top_n]
+    names = _names_apart(candidates, resolver)
+    for k, (candidate, name) in enumerate(zip(candidates, names, strict=True), start=1):
         score = candidate.score
         row[f"cand_{k}_id"] = candidate.entity_id
-        row[f"cand_{k}_name"] = candidate.canonical_name or ""
+        row[f"cand_{k}_name"] = name
         row[f"cand_{k}_score"] = f"{score:.4f}" if score is not None else ""
     return row
+
+
+def _names_apart(candidates: Sequence[CandidateSummary], resolver: Any) -> list[str]:
+    """Return the names, with a label after those that several candidates have.
+
+    The label is the first of country, parent and type that differs between them.
+    """
+    names = [candidate.canonical_name or "" for candidate in candidates]
+    alike: defaultdict[str, list[int]] = defaultdict(list)
+    for place, name in enumerate(names):
+        if name:
+            alike[folded(name)].append(place)
+    for places in alike.values():
+        if len(places) == 1:
+            continue
+        labels = [_labels(candidates[place], resolver) for place in places]
+        differing = (kind for kind in zip(*labels, strict=True) if len({*kind}) > 1)
+        for place, label in zip(places, next(differing, ()), strict=False):
+            if label:
+                names[place] += f" ({label})"
+    return names
+
+
+def _labels(candidate: CandidateSummary, resolver: Any) -> tuple[str, str, str]:
+    """Return the country, the parent and the type of a candidate."""
+    if resolver is not None:
+        with suppress(ResolverClosedError):
+            if found := resolver._namesake_labels(
+                candidate.pack_id, candidate.entity_id
+            ):
+                return found
+    place = candidate.parent_name or candidate.parent_country or ""
+    return place, "", candidate.entity_type or ""
 
 
 def _review_candidates(row: ResolutionResult) -> tuple[CandidateSummary, ...]:
@@ -333,10 +451,12 @@ class BulkResult:
     kind: Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
     # The resolver that made the result.
     _resolver: weakref.ref[Any] | None = field(default=None, repr=False, compare=False)
+    # Whether the records had no IDs of their own.
+    _ids_follow_rows: bool = field(default=False, repr=False, compare=False)
 
     def __getstate__(self) -> list[Any]:
         """Leave out the weak reference, which cannot be pickled."""
-        return [self.values, self.source, self.kind, None]
+        return [self.values, self.source, self.kind, None, self._ids_follow_rows]
 
     def __copy__(self) -> BulkResult:
         return replace(self)
@@ -474,6 +594,7 @@ class BulkResult:
             source=[self.source[i] for i in failed],
             kind=kind,
             _resolver=self._resolver,
+            _ids_follow_rows=self._ids_follow_rows,
         )
 
     def explain(
@@ -614,6 +735,7 @@ class BulkResult:
         only its status, reason and candidates are updated. So are those of an
         ``IGNORE`` whose text has become a stored name or code. Rows that nobody filled
         in are replaced. The file has the header even when no value needs a decision.
+        The chosen entity stays among the candidates with the name that it had.
 
         The columns are:
 
@@ -627,16 +749,26 @@ class BulkResult:
           rejected the text, ``filtered_by_constraint``, if the filters of the call
           left no match, ``capability_unknown_entity``, if the loaded data does not
           have the entity of an answer, or ``capability_conflict``, if an answer
-          disagrees with a stored name or code.
+          disagrees with a stored name or code. ``capability_unknown_entity`` with two
+          names marks an answer whose ID now has another name than in the file.
         - ``cand_1_id``, ``cand_1_name``, ``cand_1_score`` and so on: the candidates.
           For a resolved row the first is the current match, so copy ``cand_1_id``
-          to ``chosen`` to accept it.
+          to ``chosen`` to accept it. Candidates with the same name have their
+          country, parent or type in brackets after it.
         - ``chosen`` and ``note``: empty, for the person.
+
+        A cell that starts with ``=``, ``+``, ``-`` or ``@`` gets an apostrophe before
+        it, because a spreadsheet would run it as a formula. ``to_review()`` and
+        ``Corrections.from_csv()`` remove it. Columns that a person added are left as
+        they are.
+
+        Records from ``from_records()`` without ``id=`` give a warning, because their IDs
+        follow the row order.
 
         Args:
             path: Review file to create or update, as UTF-8 with a byte order mark.
             top_n: Number of candidates to write. With 0, a stored name that the file
-                ignores is not pointed out.
+                ignores is not pointed out, nor is an ID that went to another entity.
             min_tier: Weakest kind of match that needs no review, as in ``resolve``.
                 ``"exact"`` (default) accepts codes, names and the answers that a
                 capability gave with ``match()``. ``"acronym"`` adds acronym matches
@@ -652,6 +784,7 @@ class BulkResult:
         path = Path(path)
         earlier = _read_review(path)
         weakest = weakest_accepted(min_tier)
+        resolver = self._resolver() if self._resolver is not None else None
 
         asked: dict[Hashable, _Asked] = {}
         for question, given, result in self._questions():
@@ -661,15 +794,20 @@ class BulkResult:
             settled = result._is_overruled and not ignored
             cells = None
             if not settled and not _is_certain(result, weakest):
-                cells = _review_cells(question, result, top_n)
+                cells = _review_cells(question, result, top_n, resolver)
             context = read_cells(dict(given))
-            asked[question, given] = _Asked(question, context, cells, ignored)
+            asked[question, given] = _Asked(question, context, result, cells, ignored)
 
         columns = ["status", "match_tier", "match_reason"]
         for k in range(1, top_n + 1):
             columns += [f"cand_{k}_id", f"cand_{k}_name", f"cand_{k}_score"]
         columns += ["chosen", "note"]
-        write_csv_table(path, _with_filled_rows(earlier, columns, asked.values()))
+        table = _with_filled_rows(
+            earlier, columns, asked.values(), top_n=top_n, resolver=resolver
+        )
+        write_csv_table(path, as_text_cells(table))
+        if self._ids_follow_rows and table.rows:
+            warn_user(f"The records have no id= column, so {UNSTABLE_IDS}")
 
     if not TYPE_CHECKING:
         # Hidden from type checkers, which would accept every name because of it.
