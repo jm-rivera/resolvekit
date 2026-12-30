@@ -318,9 +318,7 @@ entity ID. Generated IDs stay stable for the same rows, options, and parents wit
 build identity version. Use explicit ID seeds to preserve minted IDs when
 rebuilding an older layer across versions.
 Within one `augment()` call, new rows that repeat an explicit ID refer to one
-entity. The first
-canonical name and the last value for each code system win. Two minted
-rows can therefore produce one entity. Use distinct IDs for distinct records.
+entity, so use distinct IDs for distinct records.
 
 !!! warning "Heads up"
     `augment` requires a **single-domain** base resolver — pass `Resolver.lite()`,

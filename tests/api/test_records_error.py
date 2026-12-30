@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -112,6 +113,25 @@ def test_a_csv_row_with_more_cells_than_the_header_is_reported(
     path.write_text("")
     with Resolver.from_records(path, name="label", cache=False) as empty:
         assert empty.resolve("Aster", to="name") is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [[{"label": "Aster"}, None, "Birch"], {"a": {"label": "Aster"}, "b": None, "c": 5}],
+)
+def test_rows_that_are_not_records_are_reported(base: Resolver, data: Any) -> None:
+    recipe = {"sources": [RecordSource("firms", name="label", id="id", cache=False)]}
+    for load in (
+        lambda: base.augment(data, link_on=["name"], columns={"name": "label"}),
+        lambda: Resolver.from_records(data, name="label", cache=False),
+        lambda: Resolver.from_spec(recipe, inputs={"firms": data}),
+    ):
+        with pytest.raises(RecordsError) as caught:
+            load()
+        assert _found(caught.value) == [
+            (1, None, "invalid_value"),
+            (2, None, "invalid_value"),
+        ]
 
 
 def test_an_unreadable_id_keeps_its_row() -> None:
