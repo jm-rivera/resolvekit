@@ -193,7 +193,7 @@ Separate codes with commas, slashes, tabs or line breaks. In "USA IT", `parse()`
 
 `parse()` finds a name in these forms too, and `surface` has the text as written:
 
-- Common abbreviations: "N. Korea", "N Korea", "Eq. Guinea", "Czech Rep." and "EE.UU.".
+- Common abbreviations: "N. Korea", "N Korea", "Eq. Guinea", "Am. Samoa", "Czech Rep." and "EE.UU.".
 - Without its hyphens, or with hyphens for its spaces: "Guinea Bissau" and "South-Sudan".
 - With characters that are not seen, such as a soft hyphen, or in full-width letters: "Ｊａｐａｎ".
 

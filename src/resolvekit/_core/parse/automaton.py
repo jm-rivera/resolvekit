@@ -58,11 +58,19 @@ _SPACED_INITIALS = re.compile(r"(?:\w{1,3}\. )+\w{1,3}\.")
 # The words that text abbreviates in a name. resolve() needs no form for "Papua N.
 # Guinea", because it searches the full text.
 _ABBREVIATED = {
-    word: short.capitalize()
-    for short, words in ABBREVIATIONS.items()
-    if short != "isl"
-    for word in words
-} | {"new": "N", "northern": "N", "southern": "S", "eastern": "E", "western": "W"}
+    **{
+        word: tuple(
+            short.capitalize()
+            for short, words in ABBREVIATIONS.items()
+            if word in words and short != "isl"
+        )
+        for word in chain.from_iterable(ABBREVIATIONS.values())
+    },
+    **dict.fromkeys(("new", "northern"), ("N",)),
+    "southern": ("S",),
+    "eastern": ("E",),
+    "western": ("W",),
+}
 _LONG_WORD = re.compile(
     rf"\b(?ai:{'|'.join(sorted(_ABBREVIATED, key=len, reverse=True))})\b(?!-)"
 )
@@ -308,19 +316,17 @@ def _shortened(name: str) -> Iterator[tuple[str, int]]:
     words = [word for word in _LONG_WORD.finditer(name) if word[0][0].isupper()]
     if not words or len(words) > _MOST_ABBREVIATIONS:
         return
-    for picks in product((False, True), repeat=len(words)):
+    for picks in product(*(("", *_ABBREVIATED[word[0].casefold()]) for word in words)):
+        count = sum(map(bool, picks))
         # Something else has to be left: "N. Is." is no name.
-        if not any(picks) or sum(picks) == len(name.split()):
+        if not count or count == len(name.split()):
             continue
         parts, at = [], 0
-        for word, is_picked in zip(words, picks, strict=True):
-            if is_picked:
-                parts += (
-                    name[at : word.start()],
-                    f"{_ABBREVIATED[word[0].casefold()]}.",
-                )
+        for word, short in zip(words, picks, strict=True):
+            if short:
+                parts += (name[at : word.start()], f"{short}.")
                 at = word.end()
-        yield "".join([*parts, name[at:]]), sum(picks)
+        yield "".join([*parts, name[at:]]), count
 
 
 def unaccented_spelling(name: str) -> str | None:

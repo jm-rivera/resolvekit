@@ -62,9 +62,12 @@ _CONJUNCTIONS: Final = frozenset({"and", "e", "et", "i", "och", "und", "y"})
 _AND_SIGN: Final = re.compile(r"(?<=\s)&(?=\s)")
 # What each abbreviation can stand for in the name of a place or organization.
 ABBREVIATIONS: Final = {
+    "am": ("american",),
+    "amer": ("american",),
     "dem": ("democratic",),
     "e": ("east",),
     "eq": ("equatorial",),
+    "equat": ("equatorial",),
     "fed": ("federated", "federal"),
     "is": ("islands", "island"),
     "isl": ("islands", "island"),
