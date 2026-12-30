@@ -83,6 +83,19 @@ def _load_multilingual_overrides() -> dict[str, dict[str, list[str]]]:
     }
 
 
+@cache
+def _load_short_names() -> dict[str, str]:
+    """Load the short names to show, keyed by iso3, cached for the process."""
+    if _yaml is None:
+        raise ImportError(
+            "formal_names enricher requires pyyaml. "
+            "Install with: pip install 'resolvekit[data]'"
+        )
+    with _FORMAL_NAMES_YAML_PATH.open("r", encoding="utf-8") as fh:
+        data = _yaml.safe_load(fh) or {}
+    return data.get("short_names") or {}
+
+
 def _iso3_from_entity_id(entity_id: str) -> str | None:
     """Return the ISO 3166-1 alpha-3 code embedded in a ``country/XXX`` ID."""
     prefix = "country/"
@@ -173,6 +186,31 @@ def build_formal_name_contribution(db_path: Path) -> GraphContribution:
                 )
 
     return GraphContribution(names=rows)
+
+
+def build_short_name_contribution(db_path: Path) -> GraphContribution:
+    """Compute the countries whose shown name differs from ``short_names`` (pure read)."""
+    normalizer = TextNormalizer()
+    with connect_sqlite(db_path) as conn:
+        shown = dict(
+            conn.execute(
+                "SELECT entity_id, canonical_name FROM entities WHERE entity_type = ?",
+                (COUNTRY_ENTITY_TYPE,),
+            )
+        )
+    return GraphContribution(
+        canonical_names=[
+            name_row(
+                entity_id,
+                name,
+                value_norm=normalizer.normalize(name),
+                name_kind="canonical",
+                is_preferred=1,
+            )
+            for iso3, name in _load_short_names().items()
+            if shown.get(entity_id := f"country/{iso3}", name) != name
+        ]
+    )
 
 
 def _with_the_prefix(name: str) -> list[str]:

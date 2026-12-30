@@ -24,7 +24,8 @@ class GraphContribution:
     ``insert_normalized_payload`` consumes. ``relations_to_delete`` removes single
     edges, so an enricher can drop one or re-emit it with other dates.
     ``entity_ids_to_delete`` removes whole entities. ``names_to_delete`` removes
-    single alias rows and keeps the entity.
+    single alias rows and keeps the entity. ``canonical_names`` replaces the name that
+    is shown for an entity, and keeps the old one as an alias.
     """
 
     entities: list[dict[str, Any]] = field(default_factory=list)
@@ -41,6 +42,8 @@ class GraphContribution:
     names_to_delete: list[dict[str, Any]] = field(default_factory=list)
     entity_attrs: list[dict[str, Any]] = field(default_factory=list)
     entity_validity_updates: list[dict[str, Any]] = field(default_factory=list)
+    # Each entry is a row of ``name_row()``.
+    canonical_names: list[dict[str, Any]] = field(default_factory=list)
 
 
 def name_row(
@@ -172,6 +175,9 @@ def apply_contribution(
             ids,
         )
 
+    for row in contribution.canonical_names:
+        _replace_canonical_name(conn, row)
+
     if contribution.names_to_delete:
         # After the name inserts, so a delete wins. FTS is rebuilt later.
         conn.executemany(
@@ -206,6 +212,27 @@ def apply_contribution(
 
     after = _count_tables(conn)
     return {k: after[k] - before[k] for k in after}
+
+
+def _replace_canonical_name(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """Show an entity with another name, and keep the old one as an alias."""
+    entity_id = str(row["entity_id"])
+    conn.execute(
+        "INSERT OR IGNORE INTO names "
+        "SELECT entity_id, 'alias', value, value_norm, lang, script, 0 FROM names "
+        "WHERE entity_id = ? AND name_kind = 'canonical'",
+        (entity_id,),
+    )
+    conn.execute(
+        "DELETE FROM names WHERE entity_id = ? AND name_kind = 'canonical'",
+        (entity_id,),
+    )
+    apply_name_rows(conn=conn, rows=[_name_tuple(row)])
+    conn.execute(
+        "UPDATE entities SET canonical_name = ?, canonical_name_norm = ? "
+        "WHERE entity_id = ?",
+        (row["value"], row["value_norm"], entity_id),
+    )
 
 
 def _count_tables(conn: sqlite3.Connection) -> dict[str, int]:
