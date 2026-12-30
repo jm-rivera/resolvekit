@@ -25,7 +25,8 @@ class GraphContribution:
     edges, so an enricher can drop one or re-emit it with other dates.
     ``entity_ids_to_delete`` removes whole entities. ``names_to_delete`` removes
     single alias rows and keeps the entity. ``canonical_names`` replaces the name that
-    is shown for an entity, and keeps the old one as an alias.
+    is shown for an entity, and keeps the old one as an alias. ``corrected_codes``
+    replaces a code that the source data has wrong.
     """
 
     entities: list[dict[str, Any]] = field(default_factory=list)
@@ -44,6 +45,8 @@ class GraphContribution:
     entity_validity_updates: list[dict[str, Any]] = field(default_factory=list)
     # Each entry is a row of ``name_row()``.
     canonical_names: list[dict[str, Any]] = field(default_factory=list)
+    # Rows of ``codes`` that replace the entity's code in the same system.
+    corrected_codes: list[dict[str, Any]] = field(default_factory=list)
 
 
 def name_row(
@@ -99,7 +102,7 @@ def apply_contribution(
     """
     before = _count_tables(conn)
 
-    # OR IGNORE keeps existing rows. OR REPLACE would overwrite them.
+    # OR IGNORE keeps existing rows. OR REPLACE overwrites them.
     conn.executemany(
         insert_prefix("entities", conflict="IGNORE") + " VALUES (?, ?, ?, ?, ?, ?, ?)",
         [
@@ -121,18 +124,22 @@ def apply_contribution(
         rows=[_name_tuple(n) for n in contribution.names],
     )
 
-    conn.executemany(
-        insert_prefix("codes", conflict="IGNORE") + " VALUES (?, ?, ?, ?)",
-        [
-            (
-                row["entity_id"],
-                row["system"],
-                row["value"],
-                row["value_norm"],
-            )
-            for row in contribution.codes
-        ],
-    )
+    for conflict, codes in (
+        ("IGNORE", contribution.codes),
+        ("REPLACE", contribution.corrected_codes),
+    ):
+        conn.executemany(
+            insert_prefix("codes", conflict=conflict) + " VALUES (?, ?, ?, ?)",
+            [
+                (
+                    row["entity_id"],
+                    row["system"],
+                    row["value"],
+                    row["value_norm"],
+                )
+                for row in codes
+            ],
+        )
 
     if contribution.relations_to_delete:
         conn.executemany(

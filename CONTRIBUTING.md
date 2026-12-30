@@ -88,6 +88,15 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 
 Packs in `src/resolvekit/_data/` are generated. To change one, edit the source data or the build script, rebuild, and run `scripts.release.verify_bundled_data`. Cite the source of each new code, name or relation next to it.
 
+To add or correct a country's name, edit `src/resolvekit/builder/data/formal_names.yaml`. For a code, edit `build_country_code_contribution` in `src/resolvekit/builder/pipeline/enrich.py`. Then update the pack:
+
+```bash
+uv run python -m scripts.data_maintenance.refresh_country_names src/resolvekit/_data/geo/countries
+uv run python -m scripts.data_maintenance.build_optional_phrases
+uv run python -m scripts.release.sync_manifest
+uv run python -m scripts.release.verify_bundled_data
+```
+
 Country groups are in `src/resolvekit/builder/data/groups/`, one file per published list. `uv run python -m scripts.data_maintenance.refresh_groups` reads the official sources again, and with `--check` it prints the lists that are due for a check. Edit a list kept by hand in its file, then run `scripts.build.compile_groups`, which also writes `docs/reference/country-groups.md`. The [guide to the list files](src/resolvekit/builder/data/groups/README.md) has the fields and the steps.
 
 Data releases are separate from package releases, and each package version downloads the data release it is pinned to. Do not rename or change published assets. Released versions must be able to read the metadata. The steps are in [data-releases.md](data-releases.md).

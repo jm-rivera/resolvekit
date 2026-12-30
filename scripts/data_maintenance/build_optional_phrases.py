@@ -8,7 +8,8 @@ countries needs a decision there.
 
 A phrase never leads to a country in ``exceptions``. The script adds a country
 when the catalogue gives "<phrase> <its name>" to another one, as "Republic of
-China" is a name of Taiwan. The review file adds those the catalogue cannot show.
+China" is a name of Taiwan. The review file adds those the catalogue cannot show, and
+under ``kept`` it names those for which the phrase still means the country itself.
 The shipped file lists every name of these countries without accents, so that
 they also apply to a user's own list, whatever its IDs.
 
@@ -102,8 +103,8 @@ def build(*, store: EntityStore, config: BuildConfig) -> dict[str, object]:
     """Return the content of the shipped file.
 
     Raises:
-        ValueError: If a candidate has no decision, or an accepted phrase is no
-            longer a candidate.
+        ValueError: If a candidate has no decision, an accepted phrase is no longer
+            a candidate, or a kept country is no longer in conflict.
     """
     review = json.loads(config.review.read_text("utf-8"))
     names = country_names(store)
@@ -123,9 +124,13 @@ def build(*, store: EntityStore, config: BuildConfig) -> dict[str, object]:
     phrases = sorted(
         accepted | {phrase.replace(_CURLY, _STRAIGHT) for phrase in accepted}
     )
+    conflicting = conflicting_countries(names, phrases)
+    if stale := set(review["kept"]) - set(conflicting):
+        raise ValueError(f"No longer in conflict, remove: {sorted(stale)}")
     conflicts = {
         entity_id: f'"{name}" is a name of another country.'
-        for entity_id, name in conflicting_countries(names, phrases).items()
+        for entity_id, name in conflicting.items()
+        if entity_id not in review["kept"]
     }
     reasons = {**conflicts, **review["exceptions"]}
     return {

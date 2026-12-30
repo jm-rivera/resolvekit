@@ -72,11 +72,11 @@ _ZERO_DELTAS: dict[str, int] = {
 }
 
 
-def _country_code_supplements(db_path: Path) -> GraphContribution:
-    """Fill ISO gaps before CLDR, group and containment lookups.
+def build_country_code_contribution(db_path: Path) -> GraphContribution:
+    """Fill ISO gaps before CLDR, group and containment lookups, and correct IOC codes.
 
     Data Commons omits some current ISO 3166-1 codes and the former
-    alpha-3 codes recorded in ISO 3166-3. Never overwrite upstream codes.
+    alpha-3 codes recorded in ISO 3166-3. Never overwrite upstream ISO codes.
     """
     codes = {
         "country/ALA": {"iso2": "AX", "iso3": "ALA", "iso_numeric": "248"},
@@ -87,6 +87,14 @@ def _country_code_supplements(db_path: Path) -> GraphContribution:
         "country/DDR": {"iso3": "DDR"},
         "country/YUG": {"iso3": "YUG"},
     }
+    # Codes in use at the Games. Data Commons has the former codes ROC for Taiwan and
+    # LIB for Lebanon, and none for Puerto Rico.
+    # https://www.olympics.com/ioc/national-olympic-committees
+    ioc_codes = {
+        "country/LBN": {"ioccountrycode": "LBN"},
+        "country/PRI": {"ioccountrycode": "PUR"},
+        "country/TWN": {"ioccountrycode": "TPE"},
+    }
     with connect_sqlite(db_path) as conn:
         countries = {
             row[0]
@@ -95,8 +103,9 @@ def _country_code_supplements(db_path: Path) -> GraphContribution:
                 (COUNTRY_ENTITY_TYPE,),
             )
         }
-    return GraphContribution(
-        codes=[
+
+    def rows(codes: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
+        return [
             {
                 "entity_id": eid,
                 "system": system,
@@ -107,7 +116,8 @@ def _country_code_supplements(db_path: Path) -> GraphContribution:
             if eid in countries
             for system, value in systems.items()
         ]
-    )
+
+    return GraphContribution(codes=rows(codes), corrected_codes=rows(ioc_codes))
 
 
 def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
@@ -307,7 +317,7 @@ def _build_region_filter_contribution(db_path: Path) -> GraphContribution:
 # complete shared store, so scripts/build/enrich_prominence.py runs it separately.
 _ENRICHERS: dict[str, list[EnricherFn]] = {
     COUNTRY_ENTITY_TYPE: [
-        _country_code_supplements,
+        build_country_code_contribution,
         build_un_geography_contribution,
         build_entity_validity_contribution,
         build_formal_name_contribution,

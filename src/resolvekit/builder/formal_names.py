@@ -11,7 +11,8 @@ the formal designation. This module takes those from two sources:
    etc.).
 
 For every formal name we add, we also emit a "the X" prefixed variant
-("the Republic of Albania") because hdx-style sources phrase it that way.
+("the Republic of Albania") because hdx-style sources phrase it that way. The labels
+of statistical tables, ``table_names`` in the same file, are added as written.
 
 All injected names use ``name_kind='alias'`` and ``is_preferred=0`` so the
 existing canonical short name (and its preferred flag) is untouched.
@@ -64,6 +65,12 @@ def _load_formal_overrides() -> dict[str, list[str]]:
     return {
         str(iso3): [str(name) for name in names] for iso3, names in overrides.items()
     }
+
+
+@cache
+def _load_table_names() -> dict[str, list[str]]:
+    """Load the labels of statistical tables from YAML, keyed by iso3."""
+    return _load_names().get("table_names") or {}
 
 
 @cache
@@ -144,17 +151,15 @@ def build_formal_name_contribution(db_path: Path) -> GraphContribution:
         if iso3 is None:
             continue
 
-        names = _formal_names_for_iso3(iso3)
-        if not names:
-            continue
-
-        for name in names:
-            for variant in _with_the_prefix(name):
-                rows.append(
-                    name_row(
-                        entity_id, variant, value_norm=normalizer.normalize(variant)
-                    )
-                )
+        names = [
+            variant
+            for name in _formal_names_for_iso3(iso3)
+            for variant in _with_the_prefix(name)
+        ]
+        for name in [*names, *_load_table_names().get(iso3, ())]:
+            rows.append(
+                name_row(entity_id, name, value_norm=normalizer.normalize(name))
+            )
 
         # French and Spanish articles (la, le) are written out in the YAML, so
         # the English "the" rule is off.

@@ -71,6 +71,9 @@ def test_catalogue_codes_round_trip(development_finance: resolvekit.Resolver) ->
     )
     assert imf is not None
     assert imf.entity_id == "dfo_graph/InternationalMonetaryFund"
+    ida = development_finance.entity("905", from_system="dac")
+    assert ida is not None
+    assert ida.entity_id == "dfo_graph/InternationalDevelopmentAssociation"
     adb = development_finance.entity("915", from_system="dac")
     assert adb is not None
     assert adb.entity_id == "dfo_graph/AsianDevelopmentBank"
