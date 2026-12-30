@@ -434,8 +434,6 @@ class EntityRecord(_Record):
     def to(self, system: str) -> object:
         """Pivot this entity to a specific code system or computed property.
 
-        Delegates to :func:`resolvekit._core.model.entity_attributes.dispatch_pivot`.
-
         Args:
             system: Target pivot, which is a known computed property (``"iso2"``,
                 ``"iso3"``, ``"name"``, ``"flag"``, ``"continent"``,

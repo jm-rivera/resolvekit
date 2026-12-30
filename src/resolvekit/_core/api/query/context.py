@@ -385,15 +385,22 @@ def _with_resolved_country(
     )
 
 
-def _normalize_domain(domain: str | list[str] | None) -> frozenset[str] | None:
+def _normalize_domain(domain: str | Collection[str] | None) -> frozenset[str] | None:
     """Convert the public ``domain`` parameter to an internal ``frozenset[str] | None``.
 
     Returns a frozenset (immutable + hashable) so callers can use it as a
     pack_filter without defensive copying.
+
+    Raises:
+        ValueError: If there is no domain, or one with a dotted name.
     """
     if domain is None:
         return None
     domains = {domain} if isinstance(domain, str) else set(domain)
+    if not domains:
+        raise ValueError(
+            "domain must name at least one domain. Leave it out for every domain"
+        )
     dotted = sorted(d for d in domains if "." in d)
     if dotted:
         raise ValueError(

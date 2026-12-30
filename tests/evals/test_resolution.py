@@ -187,6 +187,8 @@ def test_match_rules_reach_the_call_and_the_contract():
         SuggestCase("x", expected=[], entity_type=[])
     with pytest.raises(TypeError, match="entity_type"):
         SuggestCase("x", expected=[], entity_type=[3])
+    with pytest.raises(ValueError, match="domain must name at least one"):
+        Case("x", expected=NoMatch(), domain=[])
 
 
 def test_no_match_discriminates_sentinel_and_invalid_inputs():

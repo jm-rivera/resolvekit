@@ -210,7 +210,7 @@ class TextNormalizer:
             Normalized text (guaranteed non-empty)
 
         Raises:
-            NormalizationError: If input is empty or normalization produces empty result
+            ValueError: If input is empty or normalization produces empty result
         """
         if not text:
             raise NormalizationError("Cannot normalize empty string")
@@ -235,7 +235,7 @@ class TextNormalizer:
             NormalizedText with both forms
 
         Raises:
-            NormalizationError: If input is empty or normalization produces empty result
+            ValueError: If input is empty or normalization produces empty result
         """
         return NormalizedText(
             original=text,

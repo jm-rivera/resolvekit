@@ -14,14 +14,21 @@ from resolvekit._core.api.info import ResolverInfo
 from resolvekit._core.api.modules import ModuleInfo
 from resolvekit._core.api.output_view import OutputView
 from resolvekit._core.errors import RecordProblem
-from resolvekit._core.explain.events import TraceEvent
-from resolvekit._core.explain.scorecard import Scorecard, Verbosity
+from resolvekit._core.explain.events import EventType, TraceEvent
+from resolvekit._core.explain.scorecard import (
+    CandidateScorecard,
+    PipelineTiming,
+    Scorecard,
+    Verbosity,
+)
 from resolvekit._core.explain.sink import LoggingTraceSink, TraceSink
 from resolvekit._core.model import EntityRecord, ResolutionContext, ResolutionResult
 from resolvekit._core.model.bulk_result import BulkResult, ResolutionSummary
 from resolvekit._core.model.entity import CodeRecord, NameRecord, RelationRecord
 from resolvekit._core.model.inspection import InspectionReport, InspectMatch
+from resolvekit._core.model.query import NormalizedText
 from resolvekit._core.model.result import (
+    CandidateEvidenceSummary,
     CandidateSummary,
     MatchClass,
     MatchTier,
@@ -35,9 +42,12 @@ from resolvekit._core.util.normalization import NormalizationProfile, TextNormal
 __all__ = [
     "BulkResult",
     "CacheInfo",
+    "CandidateEvidenceSummary",
+    "CandidateScorecard",
     "CandidateSummary",
     "CodeRecord",
     "EntityRecord",
+    "EventType",
     "Group",
     "GroupList",
     "InspectMatch",
@@ -49,7 +59,9 @@ __all__ = [
     "ModuleInfo",
     "NameRecord",
     "NormalizationProfile",
+    "NormalizedText",
     "OutputView",
+    "PipelineTiming",
     "ReasonCode",
     "RecordProblem",
     "RelationRecord",
