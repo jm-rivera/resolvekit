@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from resolvekit._core.engine.name_lookup import has_user_alias_hit
 from resolvekit._core.parse.automaton import _SHORT_ALPHA_MAX_LEN
+from resolvekit._core.parse.offsets import normalize_aligned
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -172,7 +173,7 @@ def gate_span(
     if (
         not blocked
         and policy.blocks_short_input
-        and policy.blocks_short_input(hit.surface, ctx)
+        and policy.blocks_short_input(hit.lookup_text or hit.surface, ctx)
     ):
         return dropped_span(hit, "short_input")
     return ctx
@@ -333,6 +334,41 @@ def finish_span(
     )
 
 
+def is_common_name(
+    hit: _RawHit,
+    span: _LinkedSpan,
+    *,
+    backend: ParseBackend,
+) -> bool:
+    """Whether the text of a mention is a common word that data lists as a name.
+
+    One kind is the name of a national agency that leads to no single one, such as
+    "ministry of health" without the country. The other is the name of
+    a country that data also gives to its agency.
+    """
+    from resolvekit._core.model.result import ResolutionStatus
+
+    result = span.result
+    if result.status is ResolutionStatus.NO_MATCH or any(
+        has_user_alias_hit(candidate, backend._runner.store_for_domain(hit.pack_id))
+        for candidate in result.candidates
+    ):
+        return False
+    if result.is_ambiguous:
+        is_common = backend._parse_policy_for(hit.pack_id).is_common_name
+        candidates = {candidate.entity_id for candidate in result.candidates}
+        return is_common is not None and is_common(hit.entity_ids, candidates)
+    country = result._named_after
+    if country is None or country == result.entity_id:
+        return False
+    for pack_id in backend._runner.available_packs:
+        profile = backend._parse_policy_for(pack_id).profile
+        name = normalize_aligned(hit.surface, profile)[0]
+        if country in backend._runner.store_for_domain(pack_id).lookup_name_exact(name):
+            return True
+    return False
+
+
 def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:
     from resolvekit._core.parse.result import DroppedSpan
 
@@ -416,5 +452,6 @@ __all__ = [
     "dropped_span",
     "finish_span",
     "gate_span",
+    "is_common_name",
     "names_an_entity",
 ]

@@ -9,7 +9,7 @@ from resolvekit._core.util.name_words import in_other_numerals
 
 # Characters that are not seen: control characters, marks of the direction of text, and
 # the byte order mark that a CSV file can begin with.
-_UNSEEN: Final = dict.fromkeys(
+UNSEEN: Final = dict.fromkeys(
     code
     for code in (
         *(*range(0x20), 0x7F, 0xAD, 0x061C, 0x200B, 0x200E, 0x200F, 0xFEFF),
@@ -20,7 +20,7 @@ _UNSEEN: Final = dict.fromkeys(
 # These shape letters in Persian and in Indian scripts, so they count within a text.
 _JOINERS: Final = " \u200c\u200d"
 # Full-width characters, as Chinese and Japanese keyboards give.
-_NARROW: Final = {code: chr(code - 0xFEE0) for code in range(0xFF01, 0xFF5F)}
+NARROW: Final = {code: chr(code - 0xFEE0) for code in range(0xFF01, 0xFF5F)}
 QUOTES: Final = (
     '"\uff02\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f'
 )
@@ -53,7 +53,7 @@ _INITIALS: Final = re.compile(r"\b(?:[^\W\d_]\.){2,}")
 _AND: Final = re.compile(r"\s+and\s+|\s*&\s*", re.IGNORECASE)
 
 # What each abbreviation can stand for in the name of a place or organization.
-_ABBREVIATIONS: Final = {
+ABBREVIATIONS: Final = {
     "dem": ("democratic",),
     "e": ("east", "eastern"),
     "eq": ("equatorial",),
@@ -66,14 +66,14 @@ _ABBREVIATIONS: Final = {
     "w": ("west", "western"),
 }
 _ABBREVIATION: Final = re.compile(
-    rf"\b({'|'.join(_ABBREVIATIONS)})\.(?=\s|$)", re.IGNORECASE
+    rf"\b({'|'.join(ABBREVIATIONS)})\.(?=\s|$)", re.IGNORECASE
 )
 _MOST_ABBREVIATIONS: Final = 3
 
 
 def unwrapped(text: str) -> str:
     """Return *text* without quotation marks around the whole and unseen characters."""
-    shown = " ".join(text.translate(_UNSEEN).split()).strip(_JOINERS)
+    shown = " ".join(text.translate(UNSEEN).split()).strip(_JOINERS)
     quoted = _QUOTED.fullmatch(shown) or _SINGLE_QUOTED.fullmatch(shown)
     return quoted[1].strip() if quoted else shown
 
@@ -83,7 +83,7 @@ def plain_text(text: str) -> str:
 
     That is what :func:`unwrapped` leaves out, and the width of full-width letters.
     """
-    return unwrapped(text).translate(_NARROW)
+    return unwrapped(text).translate(NARROW)
 
 
 def without_end_stop(text: str) -> str:
@@ -155,7 +155,7 @@ def _written_out(text: str) -> tuple[str, ...]:
     ):
         return (text,)
     choices = [
-        _ABBREVIATIONS[part.casefold()] if place % 2 else (part,)
+        ABBREVIATIONS[part.casefold()] if place % 2 else (part,)
         for place, part in enumerate(parts)
     ]
     return tuple("".join(reading) for reading in product(*choices))

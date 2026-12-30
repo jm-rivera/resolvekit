@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from resolvekit._core.engine import (
     CandidateSource,
     Constraint,
@@ -19,6 +21,7 @@ from resolvekit._core.util.normalization import NormalizationProfile
 from resolvekit._packs._artifacts import load_scoring_artifacts
 from resolvekit._packs._places import UNREPORTED_PLACES, small_place_scope
 from resolvekit._packs.org._company import may_name
+from resolvekit._packs.org._donor import agency_donor
 from resolvekit._packs.org.constraints import (
     CountryRelevanceConstraint,
     DonorScopeConstraint,
@@ -53,10 +56,23 @@ ORG_NORMALIZATION_PROFILE = NormalizationProfile(
     preserve_digits=True,
 )
 
+
+def _is_agency_of_no_country(owners: Collection[str], others: Collection[str]) -> bool:
+    """Whether only agencies have a name, and the match is not one donor's.
+
+    Agencies of multilateral donors count if a national agency has the name too.
+    """
+    donors = {agency_donor(entity_id) for entity_id in owners}
+    if None in donors or not any(donor and donor.isalpha() for donor in donors):
+        return False
+    return len(donors | {agency_donor(entity_id) for entity_id in others}) > 1
+
+
 _ORG_PARSE_POLICY = ParsePolicy(
     profile=ORG_NORMALIZATION_PROFILE,
     index_prefixes=small_place_scope,
     excluded_types=UNREPORTED_PLACES,
+    is_common_name=_is_agency_of_no_country,
     tie_rank=1,
 )
 

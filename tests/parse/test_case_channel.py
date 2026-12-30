@@ -10,6 +10,7 @@ stored capitals.
 
 from __future__ import annotations
 
+import importlib.resources
 import json
 import sqlite3
 from collections.abc import Iterator
@@ -377,9 +378,8 @@ def default_resolver() -> Iterator[Resolver]:
             "Grants from Found in Kenya",
             [(12, 17, "org/oecd:agency:DEU:17"), (21, 26, "country/KEN")],
         ),
-        ("Café “PEACE” rose", [(6, 11, None)]),
+        ("Café “USAID” rose", [(6, 11, "org/oecd:agency:USA:1")]),
         ("Talks with AU staff", [(11, 13, "groups/AU")]),
-        ("Le Ministère de l\u2019industrie", [(3, 27, None)]),
         (
             "usaid and Usaid",
             [(0, 5, "org/oecd:agency:USA:1"), (10, 15, "org/oecd:agency:USA:1")],
@@ -404,7 +404,6 @@ def default_resolver() -> Iterator[Resolver]:
         "stored-capitals",
         "offsets-after-accents",
         "code-of-another-type",
-        "shared-name-with-a-curly-apostrophe",
         "not-a-word",
         "lowercase-countries",
         "lowercase-in-cyrillic",
@@ -426,6 +425,146 @@ def test_ordinary_word_links_only_in_the_stored_capitals(
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
+        ("Chicago, IL, Boston, MA, and Mobile, AL", []),
+        ("Our IT team has AI and ML on TV in Washington, DC", []),
+        ("Our HR, IT and PR teams", []),
+        ("The US, UK, EU and UN met", ["The US", "UK", "EU", "UN"]),
+        ("Georgia, GA; Panama (PA)", ["Georgia", "Panama", "PA"]),
+        ("France (FRA), Senegal [SN]", ["France", "FRA", "Senegal", "SN"]),
+        ("COL,Colombia,12", ["COL", "Colombia"]),
+        ("Codes: (FR) (DE) (GB)", ["FR", "DE", "GB"]),
+        ("the region (KE, UG and TZ) grew", ["KE", "UG", "TZ"]),
+        ("USA 40, CHN 40, GBR 14", ["USA", "CHN", "GBR"]),
+        ("Staff from GBR, FRA and DEU came", ["GBR", "FRA", "DEU"]),
+        ("Schools: IL, MA, NJ", []),
+        ("KE, UG, TZ teams met", []),
+        ("KE, UG, TZ (2019) met", []),
+        ("Members: KE, UG, TZ (2019)", ["KE", "UG", "TZ"]),
+        ("Exports: KE (5%), UG (3%), TZ (2%)", ["KE", "UG", "TZ"]),
+        ("Members: FR, DE, IT\r\nThe end", ["FR", "DE", "IT"]),
+        ("iso2\r\nKE\r\nUG\r\nTZ\r\nThe end", ["KE", "UG", "TZ"]),
+        ("city\tcode\r\nMain office\tKE\r\nThe end", ["KE"]),
+        ("Weight: 5 KG, 3 LB, 2 MG", []),
+        ("Time: 5 AM, 6 PM, ID", []),
+        ("Weight: 5\u00a0KG, 3\u00a0LB, 2\u00a0MG", []),
+        ("In 2020 GBR, FRA and DEU came", ["GBR", "FRA", "DEU"]),
+        ("Exports: KE 5 UG 3.1 TZ 2", ["KE", "UG", "TZ"]),
+        ("Ranks:\n- 1 KE\n- 2 UG\n- 3 TZ\nthe end", ["KE", "UG", "TZ"]),
+        ("Namibia (NA)", ["Namibia", "NA"]),
+        ("Members: FR, DE", []),
+        ("| KE | 5 |", ["KE"]),
+        *((text, []) for text in ("| DE | 5 |", "NO", "10 AM", "| ID | NAME |")),
+        ("2020,KE,KEN,Kenya", ["KE", "KEN", "Kenya"]),
+        ('"Kenya","KEN","KE"', ["Kenya", "KEN", "KE"]),
+        ("**Kenya** (KE), Peru's (PE)", ["Kenya", "KE", "Peru", "PE"]),
+        ("肯尼亚（KE）", ["肯尼亚", "KE"]),  # noqa: RUF001 - full-width text
+        ("<td>Kenya</td><td>KE</td>", ["Kenya", "KE"]),
+        ('["KE","UG","TZ"]', ["KE", "UG", "TZ"]),
+        ("DE\u2013FR\u2013IT\nKenya. `KE` grew", ["DE", "FR", "IT", "Kenya"]),
+        ("ＫＥ、ＵＧ、ＴＺ", ["ＫＥ", "ＵＧ", "ＴＺ"]),  # noqa: RUF001 - full-width text
+        ("ＩＴ 部門, I\u00adT team", []),  # noqa: RUF001 - full-width text
+    ],
+)
+def test_a_code_of_two_letters_links_where_the_text_shows_a_code(
+    default_resolver: Resolver, text: str, expected: list[str]
+) -> None:
+    assert [mention.surface for mention in default_resolver.parse(text)] == expected
+
+
+def test_a_code_in_a_list_is_read_as_a_code(default_resolver: Resolver) -> None:
+    """ "AU" is the African Union in a sentence and beside other names."""
+    for text, entity_id in (
+        ("AU, NZ, FJ", "country/AUS"),
+        ("AU, NZ, UK", "country/AUS"),
+        ("Australia (AU)", "country/AUS"),
+        ("Talks with AU staff", "groups/AU"),
+        ("AU, EU, UN", "groups/AU"),
+    ):
+        result = default_resolver.parse(text)
+        assert {m.surface: m.entity_id for m in result}["AU"] == entity_id
+        assert "AU" not in {span.surface for span in result.dropped_spans}
+
+
+def test_short_names_that_the_caller_added_link_in_a_sentence() -> None:
+    with (
+        Resolver.auto(domains=["geo"], warm=False) as geo,
+        geo.augment(
+            [{"name": "Italy", "short": "IT"}],
+            link_on=["name"],
+            add_aliases="short",
+            cache=False,
+        ) as own,
+    ):
+        assert [m.surface for m in own.parse("our IT team, our PR team")] == ["IT"]
+    # An added name of an agency is no common word either.
+    with (
+        Resolver.auto(domains=["org"], warm=False) as org,
+        org.augment(
+            [{"name": "USAID", "short": "police"}],
+            link_on=["name"],
+            add_aliases="short",
+            cache=False,
+        ) as own,
+    ):
+        found = own.parse("the police and the central bank")
+        assert [m.surface for m in found] == ["police"]
+    with (
+        Resolver.auto(domains=["geo"], warm=False) as geo,
+        geo.augment(
+            [{"name": "Fjordland", "short": "FJ"}],
+            link_on=["name"],
+            add_aliases="short",
+            on_miss="mint",
+            cache=False,
+        ) as own,
+    ):
+        links = {m.surface: m.entity_id for m in own.parse("AU, NZ, FJ")}
+        assert links == {
+            "AU": "country/AUS",
+            "NZ": "country/NZL",
+            "FJ": own.resolve("Fjordland").entity_id,
+        }
+
+
+def test_a_text_is_not_dropped_when_another_domain_links_it() -> None:
+    geo = importlib.resources.files("resolvekit") / "_data/geo/countries"
+    with (
+        Resolver.from_records([{"name": "IT"}], name="name", cache=False) as source,
+        Resolver.from_datapacks(
+            datapack_paths=[source._selection.bases[0].load_path, Path(str(geo))],
+            warm=False,
+        ) as resolver,
+    ):
+        result = resolver.parse("our IT team")
+        assert [m.pack_id for m in result] == ["custom"]
+        assert result.dropped_spans == []
+
+
+def test_a_name_that_agencies_of_several_countries_share_needs_a_country(
+    default_resolver: Resolver,
+) -> None:
+    text = "Police, the central bank and the Ministère de l\u2019industrie"
+    result = default_resolver.parse(text)
+    assert result.entities == []
+    assert {"Police", "central bank", "Ministère de l\u2019industrie"} <= {
+        dropped.surface for dropped in result.dropped_spans
+    }
+    [health] = default_resolver.parse(
+        "the ministry of health", context={"country": "BR"}
+    )
+    assert health.entity_id == "org/oecd:agency:BRA:13"
+
+
+def test_an_agency_with_the_name_of_its_country_is_no_mention(
+    default_resolver: Resolver,
+) -> None:
+    result = default_resolver.parse("Russia and USAID", domain="org")
+    assert [mention.surface for mention in result] == ["USAID"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
         ("TURKEY AND GREECE MEET AS NATO WATCHES", ["TURKEY", "GREECE", "NATO"]),
         ("IT IS SO, SAYS PM", []),
         ("WE'RE OFF: IT\u2019S TIME", []),
@@ -433,7 +572,7 @@ def test_ordinary_word_links_only_in_the_stored_capitals(
         ("LA FIRES", []),
         ("Doors close at 9 PM.", []),
         ("US AND EU", ["US", "EU"]),
-        ("sent to IT and FR", ["IT"]),
+        ("sent to IT and FR", []),
         ("OECD: IT, SO, AND", ["OECD", "IT", "SO", "AND"]),
         ("USA, UK, DRC", ["USA", "UK", "DRC"]),
         ("IT\nSO\nPM", ["IT", "SO", "PM"]),

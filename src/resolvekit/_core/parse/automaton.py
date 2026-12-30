@@ -20,6 +20,7 @@ from array import array
 from bisect import bisect_left
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
+from itertools import chain, product
 from typing import NamedTuple, cast
 
 from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
@@ -29,8 +30,10 @@ from resolvekit._core.parse.denylist import (
     reads_as_phrase,
 )
 from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
+from resolvekit._core.parse.readings import Reading, SourceText, without_unseen
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.store.interface import EntityStore
+from resolvekit._core.util.name_forms import ABBREVIATIONS
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
     fold_to_ascii,
@@ -47,8 +50,25 @@ _LONG_HEAD = 5
 _SHORT_HEAD = 2
 
 _SPACED_AMPERSAND = re.compile(r"\s+&\s+")
-_AMPERSAND = re.compile(r"\s*&(?:amp;)?\s*")
 _AND = " and "
+
+# "EE. UU.", which text also has without the space.
+_SPACED_INITIALS = re.compile(r"(?:\w{1,3}\. )+\w{1,3}\.")
+# The words that text abbreviates in a name. resolve() needs no form for "Papua N.
+# Guinea", because it searches the full text.
+_ABBREVIATED = {
+    word: short.capitalize()
+    for short, words in ABBREVIATIONS.items()
+    if short != "isl"
+    for word in words
+} | {"new": "N"}
+_LONG_WORD = re.compile(
+    rf"\b(?ai:{'|'.join(sorted(_ABBREVIATED, key=len, reverse=True))})\b(?!-)"
+)
+_MOST_ABBREVIATIONS = 3
+_POINT_STOP = re.compile(r"(?<=\b[NSEW])\.(?= )")
+# An invisible hyphen inside a word.
+_SOFT_HYPHEN = "\u00ad"
 
 # Han, Hiragana and Thai, which are written without spaces between words.
 _UNSPACED = (
@@ -128,6 +148,10 @@ class _RawHit(NamedTuple):
             them has "&" and the other "and".
         word_in_capitals: True when the surface is an ordinary word among other
             words in capitals: "AND" in "TURKEY AND GREECE".
+        is_word: True when the surface is a code that the text does not show to be
+            one: "IT" in "our IT team". Only a custom capability can link it.
+        stands_for: The stored names that the surface abbreviates, each with an owner:
+            "South Africa" and "Southern Africa" for "S. Africa".
     """
 
     start: int
@@ -142,6 +166,8 @@ class _RawHit(NamedTuple):
     stored_names: tuple[str, ...] = ()
     lookup_text: str | None = None
     word_in_capitals: bool = False
+    is_word: bool = False
+    stands_for: tuple[tuple[str, str], ...] = ()
 
     @property
     def is_phrase(self) -> bool:
@@ -153,6 +179,12 @@ class _RawHit(NamedTuple):
         """Whether the surface is another spelling of the names in ``stored_names``."""
         return bool(self.stored_names)
 
+
+# What ``PackAutomaton._matches`` returns for a name.
+type _Match = tuple[int, int, int, int, str, list[int]]
+
+# How many offsets to look at before asking whether the time is over.
+_STARTS_BETWEEN_CHECKS = 4096
 
 # Scoped automata kept per store, data version, pack and profile. A pack's
 # index_prefixes callback picks the scopes, so the data does not bound them.
@@ -245,6 +277,48 @@ def _head(name: str) -> str:
     return name[: _LONG_HEAD if length >= _LONG_HEAD else _SHORT_HEAD]
 
 
+def _respelled(name: str) -> str | None:
+    """Return a stored name as text also spells it, or None.
+
+    A proper name loses its hyphens: "Guinea-Bissau". Its last part has a capital,
+    unlike in "high-income". A name with a shorter part at either end is left out,
+    because "A-Mark" would match the text "a mark". Two capitals can come first, as
+    in "UN-Habitat".
+    """
+    if _SPACED_INITIALS.fullmatch(name):
+        return name.replace(" ", "")
+    first, _, rest = name.partition("-")
+    last = rest.rpartition("-")[2]
+    if (
+        min(len(first) + (len(first) > 1 and first.isupper()), len(last))
+        < _SHORT_ALPHA_MAX_LEN
+        or not first[-1].isalpha()
+        or not last[0].isupper()
+    ):
+        return None
+    return name.replace("-", " ")
+
+
+def _shortened(name: str) -> Iterator[tuple[str, int]]:
+    """Yield a stored name with abbreviated words, and how many: "N. Mariana Is."."""
+    words = [word for word in _LONG_WORD.finditer(name) if word[0][0].isupper()]
+    if not words or len(words) > _MOST_ABBREVIATIONS:
+        return
+    for picks in product((False, True), repeat=len(words)):
+        # Something else has to be left: "N. Is." is no name.
+        if not any(picks) or sum(picks) == len(name.split()):
+            continue
+        parts, at = [], 0
+        for word, is_picked in zip(words, picks, strict=True):
+            if is_picked:
+                parts += (
+                    name[at : word.start()],
+                    f"{_ABBREVIATED[word[0].casefold()]}.",
+                )
+                at = word.end()
+        yield "".join([*parts, name[at:]]), sum(picks)
+
+
 def unaccented_spelling(name: str) -> str | None:
     """Return the normalized *name* as typed without its accents.
 
@@ -311,10 +385,12 @@ class PackAutomaton:
         code_keys: set[str] = set()
         noncode: dict[str, set[str]] = {}
         accented_rows = array("I")
-        # The stored spellings of each name that is also kept with "and" for its "&".
-        self._joined: dict[str, set[str]] = {}
-        # The rows of each such name, under the spelling with "and".
-        joined: dict[str, list[int]] = {}
+        # The other spellings of stored names, as text writes them: with "and" for "&",
+        # without hyphens, or abbreviated. For each, the stored names and their rows.
+        self._joined: dict[str, list[tuple[str, int]]] = {}
+        # The abbreviated ones among them, with their full stops, and how many
+        # abbreviations each has.
+        self._shortened: dict[str, tuple[str, int]] = {}
 
         def read_names() -> Iterator[str]:
             owner_ids, row_owners = self._owner_ids, self._row_owners
@@ -345,14 +421,10 @@ class PackAutomaton:
                             value_norm = key
                     if "&" in value:
                         ampersands[value_norm] = ampersands.get(value_norm, 0) + 1
-                # Without spaces, "AT&T" would match the text "look at and t".
-                if "&" in value and _SPACED_AMPERSAND.search(value):
-                    written = _SPACED_AMPERSAND.sub(_AND, value)
-                    if strips_punctuation:
-                        written = straighten_punctuation(written)
-                    written = normalize_aligned(written, self._profile)[0]
-                    joined.setdefault(written, []).append(len(row_owners))
-                    self._joined.setdefault(written, set()).add(value)
+                for written in self._other_spellings(value):
+                    self._joined.setdefault(written, []).append(
+                        (value, len(row_owners))
+                    )
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
                 # Stores list the names of an entity together, so this drops most
@@ -385,13 +457,19 @@ class PackAutomaton:
                 yield value_norm
 
         self._names = names = StringTable(read_names())
-        # "Johnson and Johnson" for "Johnson & Johnson". A stored name that has the
-        # "and" itself keeps its own owners.
+        # A stored name that is spelled in the same way keeps its own owners.
+        self._joined = {
+            name: stored for name, stored in self._joined.items() if name not in names
+        }
+        for name, (short, _) in [*self._shortened.items()]:
+            if name not in self._joined:
+                del self._shortened[name]
+                continue
+            # "N Hill" is also the name that is stored as "N. Hill".
+            self._joined[name] += [(short, row) for row in names.find(self._key(short))]
         written_out = [
-            (name, row) for name in joined if name not in names for row in joined[name]
+            (name, row) for name, stored in self._joined.items() for _, row in stored
         ]
-        # What is left are the names that have no row of their own.
-        self._joined = {name: self._joined[name] for name, _ in written_out}
         for name, row in written_out:
             if not name.isascii():
                 accented_rows.append(len(self._row_owners))
@@ -464,6 +542,33 @@ class PackAutomaton:
             if len(head) == 1:
                 self._first_chars[head] = 2
 
+    def _key(self, text: str) -> str:
+        if self._profile.strip_punctuation:
+            text = straighten_punctuation(text)
+        return normalize_aligned(text, self._profile)[0]
+
+    def _other_spellings(self, name: str) -> set[str]:
+        """Return the keys of what text writes for a stored name."""
+
+        key = self._key
+        # Without spaces, "AT&T" would match the text "look at and t".
+        if "&" in name and _SPACED_AMPERSAND.search(name):
+            other = _SPACED_AMPERSAND.sub(_AND, name)
+        else:
+            other = _respelled(name)
+        keys = set() if other is None else {key(other)}
+        for shortened, count in chain(_shortened(name), _shortened(other or "")):
+            # "N. Korea", "N Korea" and "N.Korea".
+            for written in {
+                shortened,
+                _POINT_STOP.sub("", shortened),
+                shortened.replace(". ", "."),
+            }:
+                spelled = key(written)
+                self._shortened.setdefault(spelled, (shortened, count))
+                keys.add(spelled)
+        return keys
+
     def _cased(self, text: str) -> str:
         return normalize_aligned(text, self._cased_profile)[0]
 
@@ -481,7 +586,13 @@ class PackAutomaton:
         """Number of unique surface patterns, unaccented spellings included."""
         return len(set(self._names)) - len(self._phrases)
 
-    def find(self, raw: str, *, overlapping: bool = False) -> list[_RawHit]:
+    def find(
+        self,
+        source: SourceText | str,
+        *,
+        overlapping: bool = False,
+        expired: Callable[[], bool] = lambda: False,
+    ) -> list[_RawHit]:
         """Detect surface forms in raw text, returning raw-offset hits.
 
         Normalizes raw with this pack's profile (offset-aligned), looks up the
@@ -490,44 +601,43 @@ class PackAutomaton:
         (start, end, surface=raw[start:end], entity_ids).
 
         Args:
-            raw: Free-text input string in its original (un-normalized) form.
+            source: Free-text input in its original (un-normalized) form.
             overlapping: Keep overlapping hits, so that the caller can filter by
                 type before leftmost-longest selection. The phrases that only hold
                 a name are among them, without entity IDs.
+            expired: Whether to stop, asked again and again during the search. The
+                result then has only some of the names.
 
         Returns:
             List of :class:`_RawHit` instances ordered by match position.
         """
+        source = SourceText(source) if isinstance(source, str) else source
+        raw, straight = source.raw, source.straight
         if not raw or not self._names:
             return []
 
         edges = _word_edges(raw)
-        matches = self._matches(raw, edges)
+        matches = self._matches(raw, edges, expired)
         as_typed = {match[:2] for match in matches}
-        straight = straighten_punctuation(raw)
         if straight != raw:
             # Each character stands for one of *raw*, so the offsets are the same.
             # A name that is stored as typed keeps its own owners.
             matches += [
                 match
-                for match in self._matches(straight, edges)
+                for match in self._matches(straight, edges, expired)
                 if match[:2] not in as_typed
             ]
-        # The names that the text writes with "&" for "and", with the "and".
+        # The names that another reading of the text has, as they are in it.
         written_out: dict[tuple[int, int], str] = {}
-        if "&" in raw:
-            found = {match[:2] for match in matches}
-            text, origins = _with_and(straight)
-            for first, neg_last, ne, ns, name, rows in self._matches(
-                text, _word_edges(text)
-            ):
-                start, end = origins[first], origins[-neg_last - 1] + 1
-                # Both ends are characters of the raw text, around an "&".
-                if start < 0 or end <= 0 or "&" not in raw[start:end]:
-                    continue
-                if (start, -end) not in found:
-                    matches.append((start, -end, ne, ns, name, rows))
-                    written_out[start, -end] = text[first:-neg_last]
+        found = {match[:2] for match in matches}
+        for reading in (source.with_and, source.seen, *source.without_hyphens):
+            if reading is None:
+                continue
+            for match, text in self._matches_in(reading, straight, expired):
+                if match[:2] not in found:
+                    found.add(match[:2])
+                    matches.append(match)
+                    written_out[match[:2]] = text
 
         hits: list[_RawHit] = []
         for start, neg_end, _, _, name, rows in sorted(matches):
@@ -539,20 +649,48 @@ class PackAutomaton:
             ):
                 end += 1
                 lookup_text = lookup_text and f"{lookup_text})"
+            if raw[end : end + 1] == _SOFT_HYPHEN and raw[end + 1 : end + 2].isalpha():
+                continue
             surface = raw[start:end]
             if self._first_phrase <= rows[0] < self._first_unaccented:
-                if reads_as_phrase(surface):
+                # "泰国语" is the Thai language, and "泰国语言" the languages of Thailand.
+                if reads_as_phrase(surface) and not (
+                    surface[-1] in "\u8bed\u8a9e" and raw[end : end + 1] == "\u8a00"
+                ):
                     hits.append(_RawHit(start, end, surface, [], self._pack_id))
                 continue
             stored_names: tuple[str, ...] = ()
+            stands_for: tuple[tuple[str, str], ...] = ()
             owner_rows = rows
-            if rows[0] < self._first_unaccented:
+            if (shortened := self._shortened.get(name)) is not None:
+                lookup_text, count = shortened
+                if source.count_abbreviations(start, end) < count:
+                    continue
+                if lookup_text[-1] == "." == raw[end : end + 1]:
+                    end += 1
+                    surface = raw[start:end]
+                stands_for = tuple(
+                    zip(
+                        [stored for stored, _ in self._joined[name]],
+                        self._entity_ids([row for _, row in self._joined[name]]),
+                        strict=True,
+                    )
+                )
+            elif rows[0] < self._first_unaccented:
                 if (start, neg_end) not in as_typed and lookup_text is None:
                     stored_names = (name,)
                     lookup_text = straight[start:end]
-                elif len(values := self._joined.get(name, ())) == 1:
+                elif joined := self._joined.get(name):
+                    stored = {value for value, _ in joined}
+                    # "un habitat" is no way to write "UN-Habitat".
+                    if name.find(" ") == _SHORT_HEAD and not any(
+                        without_unseen(surface).startswith(value[:_SHORT_HEAD])
+                        for value in stored
+                    ):
+                        continue
                     # The span leaves out the last full stop of "Works, Inc.".
-                    (lookup_text,) = values
+                    if len(stored) == 1 or len(set(self._entity_ids(rows))) == 1:
+                        lookup_text = min(stored)
             else:
                 stored_names = self._accented_names(rows)
                 # Several stored names are looked up together, so none is preferred.
@@ -587,6 +725,7 @@ class PackAutomaton:
                     stored_names=stored_names,
                     lookup_text=lookup_text,
                     word_in_capitals=is_word_in_capitals(raw, start, end),
+                    stands_for=stands_for,
                 )
             )
 
@@ -594,9 +733,23 @@ class PackAutomaton:
             return hits
         return [hit for hit in leftmost_longest(hits) if not hit.is_phrase]
 
+    def _matches_in(
+        self, reading: Reading, raw: str, expired: Callable[[], bool]
+    ) -> Iterator[tuple[_Match, str]]:
+        """Yield the names that only *reading* has, with their text in it."""
+        text = reading.text
+        for first, neg_last, ne, ns, name, rows in self._matches(
+            text, _word_edges(text), expired
+        ):
+            written = text[first:-neg_last]
+            span = reading.span(first, -neg_last)
+            # The same text is no other reading. The one around it was only cut.
+            if span is not None and written != raw[slice(*span)]:
+                yield (span[0], -span[1], ne, ns, name, rows), written
+
     def _matches(
-        self, text: str, edges: _WordEdges
-    ) -> list[tuple[int, int, int, int, str, list[int]]]:
+        self, text: str, edges: _WordEdges, expired: Callable[[], bool]
+    ) -> list[_Match]:
         """Return the names in *text*, in no set order.
 
         Each is ``(raw start, -raw end, normalized end, normalized start, name, rows)``,
@@ -620,19 +773,21 @@ class PackAutomaton:
                 | lengths_of(normalized[ns : ns + _LONG_HEAD], 0)
             )
         ]
-        if not starts:
+        if not starts or expired():
             return []
         ends = [ne for ne, end in enumerate(raw_ends, 1) if not after[end]]
 
         rows_of = self._names.find
-        matches: list[tuple[int, int, int, int, str, list[int]]] = []
+        matches: list[_Match] = []
         # Bit n is set when a name of n characters from the current start would end
         # at a word boundary. Longer names than any stored are left out. Going
         # backwards, each start moves the bits up and adds the ends before them.
         all_lengths = (2 << self._longest) - 1
         reachable = 0
         previous = len(normalized)
-        for ns, wanted in reversed(starts):
+        for count, (ns, wanted) in enumerate(reversed(starts), 1):
+            if not count % _STARTS_BETWEEN_CHECKS and expired():
+                break
             reachable = reachable << min(previous - ns, self._longest) & all_lengths
             previous = ns
             while ends and ends[-1] > ns:
@@ -656,23 +811,6 @@ class PackAutomaton:
                     continue
                 matches.append((start, -end, ne, ns, name, rows))
         return matches
-
-
-def _with_and(raw: str) -> tuple[str, list[int]]:
-    """Return *raw* with "and" for each "&", and where each character comes from.
-
-    A character of an "and" that is put in comes from -1.
-    """
-    parts: list[str] = []
-    origins: list[int] = []
-    end = 0
-    for sign in _AMPERSAND.finditer(raw):
-        parts += raw[end : sign.start()], _AND
-        origins += [*range(end, sign.start()), *[-1] * len(_AND)]
-        end = sign.end()
-    parts.append(raw[end:])
-    origins += range(end, len(raw))
-    return "".join(parts), origins
 
 
 def _glued(raw: str) -> list[bool | None]:

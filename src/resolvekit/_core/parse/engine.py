@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from resolvekit._core.model.query import ResolutionContext
     from resolvekit._core.model.result import ReasonCode, ResolutionResult
     from resolvekit._core.parse.automaton import _RawHit
+    from resolvekit._core.parse.codes import PackCodes
     from resolvekit._core.parse.detect import _LinkedSpan
     from resolvekit._core.parse.link import MentionCapabilities, ParseBackend
     from resolvekit._core.parse.result import DroppedSpan, ParsedEntity
@@ -92,6 +93,7 @@ class ParseCall:
         deadline: Monotonic time at which the call runs out of time.
         failures: Collects the failures of each pack.
         contexts: Prepared contexts, shared by mentions with the same scope.
+        codes: The codes of each pack that the texts have.
     """
 
     backend: ParseBackend
@@ -101,10 +103,15 @@ class ParseCall:
     deadline: float | None = None
     failures: list[tuple[str, tuple[ReasonCode, ...]]] = field(default_factory=list)
     contexts: dict = field(default_factory=dict)
+    codes: dict[str, PackCodes] = field(default_factory=dict)
+
+    def is_late(self) -> bool:
+        """Whether the call has run out of time."""
+        return self.deadline is not None and time.monotonic() >= self.deadline
 
     def expired(self, pack_id: str = "parse") -> bool:
         """Check between units of work, keeping completed results intact."""
-        if self.deadline is None or time.monotonic() < self.deadline:
+        if not self.is_late():
             return False
         self.timed_out(pack_id)
         return True
@@ -152,6 +159,7 @@ class Document:
         exact_hits: Every stored name found, if misspelt names are wanted too.
         unaccented: The names typed without their accents that each pack found,
             with the types of their owners. They may overlap.
+        addresses: The offsets of the web and file addresses, which hold no names.
     """
 
     raw: str
@@ -162,6 +170,7 @@ class Document:
     unaccented: dict[str, list[tuple[_RawHit, frozenset[str]]]] = field(
         default_factory=dict
     )
+    addresses: list[tuple[int, int]] = field(default_factory=list)
 
     @property
     def mentions(self) -> list[_Mention]:
@@ -234,16 +243,22 @@ def detect(
     the names typed without their accents against the stored ones.
     """
     from resolvekit._core.model.result import ReasonCode
+    from resolvekit._core.parse.addresses import address_spans, outside_addresses
     from resolvekit._core.parse.automaton import (
         build_or_get_automaton,
         hide_nested,
         without_ended_lists,
     )
+    from resolvekit._core.parse.codes import PackCodes, read_codes
     from resolvekit._core.parse.link import dropped_span
+    from resolvekit._core.parse.readings import SourceText
 
     document = Document(raw or "", scope, row_idx)
     if not document.raw.strip():
         return document
+    # Its readings are the same for all packs.
+    source = SourceText(raw)
+    document.addresses = address_spans(raw)
     backend = call.backend
     entity_types_hint = scope.context.entity_types if scope.context else None
     for pack_id in scope.packs:
@@ -272,7 +287,19 @@ def detect(
         )
         if call.expired(pack_id):
             break
-        hits = automaton.find(raw, overlapping=True)
+        hits = outside_addresses(
+            automaton.find(source, overlapping=True, expired=call.is_late),
+            document.addresses,
+        )
+        hits = source.without_cut_names(hits)
+        try:
+            if pack_id not in call.codes:
+                call.codes[pack_id] = PackCodes(store, policy, pack_id)
+            hits = read_codes(
+                source, hits, call.codes[pack_id], addresses=document.addresses
+            )
+        except (OSError, sqlite3.Error):
+            call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
         if not hits:
             continue
         if call.correct_spelling:
@@ -295,6 +322,9 @@ def detect(
                 if not hit.is_phrase
             ]
             continue
+        hits = [
+            _with_one_meaning(hit, types, policy, entity_types_hint) for hit in hits
+        ]
         if entity_types_hint:
             allowed = _with_compatible(entity_types_hint, policy)
             types = {eid: kind for eid, kind in types.items() if kind in allowed}
@@ -328,6 +358,35 @@ def detect(
         document.unaccented[pack_id] = [(h, kinds(h)) for h in hits if h.folded]
     _share_names(document, call)
     return document
+
+
+def _with_one_meaning(
+    hit: _RawHit,
+    types: dict[str, str],
+    policy: ParsePolicy,
+    wanted: frozenset[str] | None,
+) -> _RawHit:
+    """Return an abbreviated name with the owners that it can mean.
+
+    A country goes before a region: "S. Africa" is South Africa and not Southern
+    Africa. With one owner left, the name is looked up as it is stored. Otherwise the
+    match is ambiguous, as in resolve().
+    """
+    if not hit.stands_for:
+        return hit
+    allowed = _with_compatible(wanted, policy) if wanted else frozenset(types.values())
+    owners = [eid for eid in hit.entity_ids if types.get(eid) in allowed]
+    first = [eid for eid in owners if types[eid] in policy.spelling_types]
+    if first and all(
+        types[eid] in policy.spelling_types | policy.spelling_rivals for eid in owners
+    ):
+        owners = first
+    if len(set(owners)) != 1:
+        return hit
+    return hit._replace(
+        entity_ids=owners,
+        lookup_text=min(name for name, owner in hit.stands_for if owner == owners[0]),
+    )
 
 
 def _have_ended(store: EntityStore, day: date, entity_ids: tuple[str, ...]) -> bool:
@@ -378,8 +437,10 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
     ``resolve()`` judges each one again, under the caller's context and
     threshold. A correction stands only when it leads to the same entity.
     """
+    from resolvekit._core.parse.addresses import outside_addresses
     from resolvekit._core.parse.automaton import _RawHit
     from resolvekit._core.parse.link import names_an_entity
+    from resolvekit._core.parse.readings import SourceText
     from resolvekit._core.parse.spelling import build_or_get_index
 
     backend, context = call.backend, document.scope.context
@@ -407,14 +468,19 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
         (hit.start, hit.end) for hit in document.exact_hits if names_an_entity(hit)
     }
     found = []
-    for item in index.find(document.raw, taken=taken):
-        hit = _RawHit(
+    corrections = [
+        _RawHit(
             start=item.start,
             end=item.end,
             surface=item.surface,
             entity_ids=[item.entity_id],
             pack_id=pack_id,
         )
+        for item in index.find(document.raw, taken=taken)
+    ]
+    corrections = outside_addresses(corrections, document.addresses)
+    corrections = SourceText(document.raw).without_cut_names(corrections)
+    for hit in corrections:
         found.append(
             _gate(document, hit, policy, types, call, corrected_to=hit.entity_ids)
         )
@@ -435,6 +501,8 @@ def _gate(
     from resolvekit._core.parse.link import dropped_span, gate_span
     from resolvekit._core.parse.result import DroppedSpan
 
+    if hit.is_word and call.capabilities is None:
+        return dropped_span(hit, "deny_list")
     gated = gate_span(
         hit,
         backend=call.backend,
@@ -515,7 +583,7 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
                 if call.capabilities is None
                 else call.capabilities.match(text, context=context)
             )
-            _decide(mention, result, call)
+            _decide(mention, result, call, built_in=True)
             _combine(mention, answers, call)
     except TimeoutError:
         call.timed_out()
@@ -786,10 +854,20 @@ def _combine(
 
 
 def _decide(
-    mention: _Mention, result: ResolutionResult, call: ParseCall, *, record: bool = True
+    mention: _Mention,
+    result: ResolutionResult,
+    call: ParseCall,
+    *,
+    record: bool = True,
+    built_in: bool = False,
 ) -> None:
-    """Set what the document reports for a mention, given its match."""
-    from resolvekit._core.parse.link import dropped_span, finish_span
+    """Set what the document reports for a mention, given its match.
+
+    With *built_in*, no custom capability has a part in the match. A common word is
+    then no mention.
+    """
+    from resolvekit._core.parse.detect import _LinkedSpan
+    from resolvekit._core.parse.link import dropped_span, finish_span, is_common_name
     from resolvekit._core.parse.result import DroppedSpan
 
     outcome = finish_span(
@@ -801,6 +879,14 @@ def _decide(
         failures=call.failures if record else None,
     )
     overridden = mention.answers is not None and mention.answers.overriding
+    if built_in and (
+        mention.hit.is_word
+        or (
+            isinstance(outcome, _LinkedSpan)
+            and is_common_name(mention.hit, outcome, backend=call.backend)
+        )
+    ):
+        outcome = dropped_span(mention.hit, "deny_list")
     if (
         mention.corrected_to is not None
         and not overridden
@@ -878,8 +964,8 @@ def _open_mentions(document: Document) -> list[_Mention]:
         if not _open_scope(mention).domains:
             continue
         if (
-            _is_settled(mention)
-            and mention.corrected_to is None
+            mention.corrected_to is None
+            and (_is_settled(mention) or result.is_ambiguous)
             and not (result.is_ambiguous and not _shares_name(mention.hit, result))
         ):
             continue
@@ -1010,7 +1096,17 @@ def _assemble(document: Document) -> tuple[list[ParsedEntity], list[DroppedSpan]
         span if isinstance(span, DroppedSpan) else span.outcome
         for span in document.spans
     ]
-    return entities, [span for span in outcomes if isinstance(span, DroppedSpan)]
+    # Another pack can link what one pack dropped. A failed pack is reported even so.
+    linked = {(entity.start, entity.end) for entity in entities}
+    return entities, [
+        span
+        for span in outcomes
+        if isinstance(span, DroppedSpan)
+        and (
+            span.reason in ("lookup_failed", "capability_failed")
+            or (span.start, span.end) not in linked
+        )
+    ]
 
 
 def _warn_lost(documents: Iterable[list[DroppedSpan]]) -> None:

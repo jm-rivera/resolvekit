@@ -1,6 +1,6 @@
 """Domain pack registry for managing available packs."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Protocol
@@ -63,10 +63,19 @@ class ParsePolicy:
     # List only types with few names: in a large set most words are close to one.
     spelling_types: frozenset[str] = frozenset()
     # Other types whose misspelt names must not be read as one of the above:
-    # "Northern Irelnd" is a region, so its last word is not Ireland.
+    # "Northern Irelnd" is a region, so its last word is not Ireland. An abbreviation
+    # that stands for names of both kinds means the first: "S. Africa".
     spelling_rivals: frozenset[str] = frozenset()
     # Entity types whose links are dropped from the output.
     excluded_types: frozenset[str] = frozenset()
+    # The code systems whose codes are found where a text shows a code: "France (FR)".
+    code_systems: tuple[str, ...] = ()
+    # Whether a name in up to three capitals is a code of the entity. It then links
+    # only where the text shows a code. None if every name can link.
+    reads_as_code: Callable[[str, "EntityRecord"], bool] | None = None
+    # Whether a name with these owners is a common word when the match is ambiguous
+    # among these candidates: "ministry of health". It is then no mention.
+    is_common_name: Callable[[Collection[str], Collection[str]], bool] | None = None
     # Settles overlapping links of two packs with the same score. The lower wins.
     tie_rank: int = 99
 

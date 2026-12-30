@@ -188,7 +188,7 @@ def test_inexact_capabilities_see_only_unlinked_mentions(base):
     assert capability.function.asked == ["FK", "AG"]
 
 
-@pytest.mark.parametrize(("text", "linked"), [("LA", "LA"), ("FR-MF", "FR-MF")])
+@pytest.mark.parametrize(("text", "linked"), [("| LA |", "LA"), ("FR-MF", "FR-MF")])
 def test_a_suggestion_loses_every_overlap(base, text, linked):
     """Org detects "LA" and "MF" without linking them. Geo links a code there."""
     capability = inexact({"LA": suggest(USAID, 1), "MF": suggest(USAID, 1)})
