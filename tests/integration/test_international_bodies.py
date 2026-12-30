@@ -8,6 +8,7 @@ import pytest
 from resolvekit import Resolver
 from resolvekit._core.model import ReasonCode
 from resolvekit.capabilities import Corrections
+from resolvekit.specs import Column
 
 BODIES = {
     "UN": "groups/UN",
@@ -215,3 +216,17 @@ def test_a_resolver_of_organizations_can_add_the_module_with_the_bodies():
         texts = ["NATO", "Asian Development Bank", "France"]
         found = [resolver.resolve_id(text, domain="org") for text in texts]
     assert found == ["groups/NATO", "org/oecd:provider:915", None]
+
+
+@pytest.mark.parametrize("types", [["clinic", "geo.organization"], ["org.clinic"]])
+def test_part_of_a_name_finds_a_type_of_the_user(types):
+    # One rare name is too weak a match, so the table has more.
+    regions = ["Port Zuma Harbour", "Kitale Lakeside", "Verda Coastal Zone"]
+    rows = [{"name": name, "type": "geo.region"} for name in regions]
+    rows += [{"name": f"{name} Clinic", "type": types[0]} for name in regions]
+    kind = Column("type")
+    with Resolver.from_records(
+        rows, name="name", entity_type=kind, domain="geo"
+    ) as resolver:
+        found = resolver.resolve_id(regions[0], context={"entity_types": types})
+        assert resolver.entity(found).canonical_name == f"{regions[0]} Clinic"

@@ -7,6 +7,7 @@ from rapidfuzz.distance import OSA
 
 from resolvekit._core.engine import CandidateSource
 from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.linking.record_links import follow_successors
 from resolvekit._core.model import (
@@ -186,8 +187,8 @@ def _admits_only_bodies(ctx: GenerationContext) -> bool:
         types = set(ctx.store.entity_types_by_id(set(ctx.allowed_entity_ids)).values())
     else:
         return False
-    # Types of another domain, such as org.institution, admit no place.
-    own = {name for name in types if name.split(".")[0] == "geo"}
+    # A type of the domain org, such as org.institution, admits no place.
+    own = {name for name in types if not has_type(name, frozenset({"org"}))}
     return bool(own) and own <= BODY_TYPES
 
 
