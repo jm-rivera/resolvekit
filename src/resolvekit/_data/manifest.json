@@ -10,7 +10,7 @@
       ],
       "size_mb": 2.52,
       "checksums": {
-        "sqlite": "1f9de1740b98101250eff265fcf924e01d41dabc6d537db70969209427f1c9c0"
+        "sqlite": "799215623487cbbdfed30ff15067d58c455e00599d29815931629ec01ae22473"
       }
     },
     {
@@ -159,9 +159,9 @@
         "geo.region",
         "geo.subregion"
       ],
-      "size_mb": 1.08,
+      "size_mb": 1.07,
       "checksums": {
-        "sqlite": "d4e09669a5d50e923f4d18b57eb849850820199c52e63104449cecb4ee80d38f"
+        "sqlite": "1767fce0069ad29ae6cc0415207ba4041b4c35a00e3c379806867e6172d4e9f0"
       }
     },
     {
@@ -172,9 +172,9 @@
         "geo.continental_union",
         "geo.organization"
       ],
-      "size_mb": 0.12,
+      "size_mb": 0.13,
       "checksums": {
-        "sqlite": "8ae9daf7fbeff293cc9545435660335f59dae2134238c4ac9093a8e673461aa9"
+        "sqlite": "19a9fe88a0885d2d19ccedd289a6b2ce0825f43a8c995dcadf504dec3292b022"
       }
     },
     {
@@ -236,7 +236,7 @@
       ],
       "size_mb": 1.75,
       "checksums": {
-        "sqlite": "e4e3b13319ad2882d1e883ab538ef5e2fd2e6e61aaa3f57b9b66c985fdea169a"
+        "sqlite": "56b233a2c646956bdc711caa8ac67182da10bc47bf69f015815c17cc2b4390fd"
       }
     },
     {

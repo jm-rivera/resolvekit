@@ -15,7 +15,6 @@ groups:
 - id: groups/Commonwealth
   name: Commonwealth of Nations
   names: [Commonwealth countries, Commonwealth member countries, Commonwealth]
-  entities: [undata-geo/G00500170]
   members:
   - {iso3: ATG, from: 1981-11-01}
   - {iso3: AUS}
