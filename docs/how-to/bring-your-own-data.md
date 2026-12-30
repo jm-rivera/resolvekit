@@ -55,6 +55,29 @@ with Resolver.from_records(
 
 `"geo"` and `"org"` use the matching rules for places and organizations. Every other name uses the same generic rules as `"custom"`, so a misspelt `"orgs"` gets those too.
 
+With `"org"`, misspelt names are corrected, and the result has `is_spelling_correction=True`:
+
+```
+org/S1
+True
+```
+
+```python
+with Resolver.from_records(
+    [{"id": "S1", "supplier": "Horizon Logistics"}],
+    name="supplier", id="id", domain="org",
+) as suppliers:
+    result = suppliers.resolve("Horizonn Logistics")
+    print(result.entity_id)
+    print(result.is_spelling_correction)
+```
+
+A text that is one or two letters from a record can also be the name of something that
+your data does not have. Pass `min_tier="exact"` to refuse corrections.
+
+The generic rules correct misspelt names in data with up to 25,000 names. With `"geo"`,
+a misspelt name is found only if its first four letters are right.
+
 ### Column mapping
 
 | Kwarg | What it does | Required? |
@@ -263,6 +286,27 @@ to the same entity.
 
 `AugmentResult` fields: `resolver`, `linked`, `minted`, `skipped`, `ambiguous`, `errors`.
 
+`errors` has one message for each skipped and ambiguous row. It gives the position of the row, counted from 0, and the reason:
+
+```
+record 1: No match for any link key
+record 2: Multiple entities match: country/COD, country/COG
+```
+
+```python
+report = Resolver.lite().augment(
+    [{"name": "Kenya", "desk": "Nairobi"},
+     {"name": "Atlantis", "desk": "Lisbon"},
+     {"name": "Congo", "desk": "Kinshasa"}],
+    link_on=["name"],
+    add_attrs=["desk"],
+    return_report=True,
+)
+print("\n".join(report.errors))
+```
+
+If the loaded data corrects misspelt names, those that `augment` added are corrected too.
+
 `augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases` or `add_attrs`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, which names its columns itself. A code or attribute that a [built-in output](#column-mapping) would hide also raises `ValueError`.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
@@ -299,8 +343,7 @@ augmentations.
 
 With `on_miss="mint"`, a row can create an entity after a usable key was checked
 and no match was found. The row needs a name or a sole supplied alias for its
-label. Ambiguity stops key evaluation. Rows without a usable key are skipped
-with a diagnostic. A key that stands in for a missing name, such as a list in a code
+label. Ambiguity stops key evaluation. Rows without a usable key are skipped. A key that stands in for a missing name, such as a list in a code
 column, raises `RecordsError` if it cannot be stored. Use `on_miss="error"` to raise
 [`RecordsError`](../reference/api.md#recordserror) with every unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.

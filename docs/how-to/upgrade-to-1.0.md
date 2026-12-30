@@ -144,6 +144,8 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - A new entity from `augment()` gets another ID. With an ID column it is `my_data/<your ID>`, and without one `my_data/<hash>-0`. Both used to be `my_data/0`. Name an ID column if you store the IDs.
 - An ID that a dataframe holds as a float, such as `250.0`, gives `custom/250`. It used to give `custom/250.0`. Update the IDs that you saved. Names, aliases and types lose the ".0" too.
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
+- `from_records(domain="org")`, and `augment()` on data that has a spelling dictionary, now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
+- `errors` in the report of `augment()` has a message for each skipped and ambiguous row. It was always empty.
 
 ### Data to change
 

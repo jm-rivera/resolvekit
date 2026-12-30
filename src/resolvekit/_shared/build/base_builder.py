@@ -13,11 +13,13 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 from resolvekit._core.datapack import (
     ENTITY_SCHEMA_VERSION,
     NORMALIZER_VERSION,
+    ArtifactFile,
     ByodOverlayMetadata,
     DataPackMetadata,
 )
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._shared.build.schema import SCHEMA_SQL
+from resolvekit._shared.build.spelling import build_symspell_dictionary
 
 if TYPE_CHECKING:
     from resolvekit._core.linking.base_linker import NameLinkKey
@@ -60,6 +62,7 @@ class BaseDataPackBuilder:
         self._linker: Any = None
         self._normalizer: Any = None
         self._byod_write_mode: ByodWriteMode | None = None
+        self._spelling_dictionary: Path | None = None
         # Track entity_ids written in this build: when a row links to an
         # entity already seen (e.g. two input rows for one base entity), skip
         # add_entity. The canonical name and type from the first occurrence
@@ -239,6 +242,19 @@ class BaseDataPackBuilder:
         )
         self._conn.commit()
 
+    def write_spelling_dictionary(self) -> None:
+        """Write the dictionary of the stored names, which the metadata then declares.
+
+        Call it after ``finalize`` and before the metadata is built.
+        """
+        if self._db_path is None:
+            raise RuntimeError("Database not created. Call create_database first.")
+        path = self._output_dir / "symspell.txt"
+        # A word of an added name ("Columbia" in "Columbia Road Clinic") would be an
+        # exact term, and hide a loaded name that is one letter away.
+        build_symspell_dictionary(self._db_path, path, include_words=False)
+        self._spelling_dictionary = path
+
     def _build_metadata(
         self,
         *,
@@ -272,6 +288,11 @@ class BaseDataPackBuilder:
             else {}
         )
 
+        artifacts = checksums = None
+        if (dictionary := self._spelling_dictionary) is not None:
+            artifacts = {"symspell": dictionary.name}
+            checksums = {"symspell": ArtifactFile.observe(dictionary).digest}
+
         metadata = DataPackMetadata(
             datapack_id=datapack_id,
             module_id=module_id or datapack_id,
@@ -282,6 +303,10 @@ class BaseDataPackBuilder:
             or self.FEATURE_SCHEMA_VERSION
             or f"{pack_id}.features.v1",
             normalizer_version=NORMALIZER_VERSION,
+            artifacts=artifacts,
+            checksums=checksums,
+            # The content digest covers these versions, and overlays take the IDs of
+            # their records from it. So the dictionary is not named here.
             index_versions={
                 "fts": "fts5",
                 "symspell": None,

@@ -12,7 +12,7 @@ else:
         {
             "resolvekit._shared.build.base_builder": ["BaseDataPackBuilder"],
         },
-        submodules=["base_builder", "schema"],
+        submodules=["base_builder", "schema", "spelling"],
     )
 
 __all__ = [

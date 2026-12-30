@@ -23,8 +23,10 @@ class AugmentResult:
         minted: Number of rows that became new entities (``on_miss="mint"``).
         skipped: Number of rows left unlinked and unminted, excluding ambiguity.
         ambiguous: Number of rows with >1 base match (always skipped).
-        errors: Diagnostics for skipped rows, such as a missing or invalid link
-            key or a missing mint label. ``on_miss="error"`` raises
+        errors: One message for each skipped and ambiguous row, in the order of the
+            rows. It gives the position of the row, counted from 0, and the reason,
+            such as no match, a missing or invalid link key, or the IDs of the
+            entities that match. ``on_miss="error"`` raises
             :class:`~resolvekit.errors.RecordsError` instead.
 
     Note:

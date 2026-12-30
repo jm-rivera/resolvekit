@@ -332,6 +332,16 @@ def record_rules_for(domain: str) -> RecordRules:
     return builtin_record_rules(domain)
 
 
+def needs_spelling_dictionary(domain: str) -> bool:
+    """Tell whether the pack of a domain corrects spelling only with a dictionary."""
+    factory = _pack_factories.get(domain) or _builtin_pack_type(domain)
+    rules = getattr(factory, "artifact_rules", None)
+    if not isinstance(rules, ArtifactRules) or rules.fuzzy_retrieval is None:
+        return False
+    availability, _reason = rules.fuzzy_retrieval["unavailable"]
+    return availability == "unavailable"
+
+
 # A dict, so that default_registry() needs no global statement.
 _registry_state: dict[str, DomainRegistry | None] = {"instance": None}
 
