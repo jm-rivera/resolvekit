@@ -67,8 +67,9 @@ _LONG_WORD = re.compile(
 )
 _MOST_ABBREVIATIONS = 3
 _POINT_STOP = re.compile(r"(?<=\b[NSEW])\.(?= )")
-# What stands between the names of two rows, or of two cells of a pasted table.
-_ROW_GAP = re.compile(r"(?=[. ]*[\t\r\n])[.\s]*")
+# What stands between the names of two rows, or of two cells of a pasted table: any
+# white space but a single space.
+_ROW_GAP = re.compile(r"(?=[. ]*(?:[^\S \xa0]|\s\s))[.\s]*")
 # An invisible hyphen inside a word.
 _SOFT_HYPHEN = "\u00ad"
 

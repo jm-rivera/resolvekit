@@ -118,7 +118,7 @@
 
 **Fixed.** `parse()` reads "Korea, Democratic Republic of the Congo" as two countries of a list. A stored name with a comma, such as "Korea, Democratic Republic", gives way when a longer name starts after its comma.
 
-**Fixed.** `parse()` finds the country in the line after "Congo, Dem. Rep." or "Korea, Dem. People's Rep.". In a list with one World Bank name per line, "Congo, Rep." and "Korea, Rep." were left out.
+**Fixed.** `parse()` finds the name in the line after "Congo, Dem. Rep." or "Korea, Dem. People's Rep.". In a list with one World Bank name per line, "Congo, Rep." and "Korea, Rep." were left out.
 
 **Changed behaviour.** "CE" no longer matches Sri Lanka. It is the country's FIPS 10-4 code, which matches with `from_system="fips104"`. "971" no longer matches Guadeloupe.
 

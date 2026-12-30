@@ -44,6 +44,7 @@ _DEMOCRATIC = re.compile(
     r"\b(?ai:Dem\.\s(?:People's\s)?Rep\.)(?P<of>\s(?:of\s)?)?(?P<the>the\s)?"
 )
 _BEFORE_DEMOCRATIC = re.compile(r"\s?[,(]?\s?$")
+_LINE_OR_CELL_END = re.compile(r"[^\S \xa0]")
 
 # A proper name with hyphens. "long-term" cannot be one.
 _HYPHENATED = re.compile(r"(?<![\w-])[^\W\d_a-z]\w*(?:-\w+)+")
@@ -231,34 +232,27 @@ class SourceText:
         """Drop the names of which the text around them makes another name.
 
         "N. Ireland" is not Ireland, and "Korea, Dem. Rep." is not South Korea, whether
-        or not the whole is a stored name. In a list, "Korea, Dem. Rep." may stand
-        before "Korea, Rep.", and then its last words belong to the first name.
+        or not the whole is a stored name.
         """
         if self._cut_starts:
             hits = [hit for hit in hits if hit.start not in self._cut_starts]
         if not self._democratic:
             return hits
         known = {hit.start for hit in hits}
-        first_start: dict[int, int] = {}
-        for hit in hits:
-            first_start[hit.end] = min(hit.start, first_start.get(hit.end, hit.start))
         starts, ends = set(), set()
-        for republic, before, after in self._democratic:
-            # A stored name can end before the last full stop, or after "of the".
-            first, last = republic
-            held = any(
-                first_start.get(end, first) < first
-                for end in range(last - 1, max(after, default=last) + 1)
-            )
-            if not held:
-                starts |= after
-            if held or known.isdisjoint(after):
+        for before, after in self._democratic:
+            starts |= after
+            if known.isdisjoint(after):
                 ends.add(before)
         return [hit for hit in hits if hit.start not in starts and hit.end not in ends]
 
     @cached_property
-    def _democratic(self) -> list[tuple[tuple[int, int], int, frozenset[int]]]:
-        """Each "Dem. Rep.", where a name can end before it, and start after it."""
+    def _democratic(self) -> list[tuple[int, frozenset[int]]]:
+        """Where a name can end before each "Dem. Rep.", and where one can start.
+
+        None starts after "Congo, Dem. Rep." at the end of a line or cell, because the
+        next one holds another name.
+        """
         text, starts, ends = self.plain
         found = []
         for republic in _DEMOCRATIC.finditer(text):
@@ -266,10 +260,11 @@ class SourceText:
             before = _BEFORE_DEMOCRATIC.search(text, max(0, first - 3), first)
             last = (before.start() if before else first) - 1
             after = {republic.end(), republic.start("the")} if republic["of"] else set()
-            last_word = republic.start("of") if republic["of"] else republic.end()
+            joint = (republic["of"] or "") + (republic["the"] or "")
+            if _LINE_OR_CELL_END.search(joint) and before and before[0].strip():
+                after = set()
             found.append(
                 (
-                    (starts[first], ends[last_word - 1]),
                     ends[last] if last >= 0 else -1,
                     frozenset(
                         starts[place] for place in after if 0 <= place < len(text)
