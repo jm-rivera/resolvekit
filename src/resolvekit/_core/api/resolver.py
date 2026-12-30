@@ -604,7 +604,7 @@ class Resolver:
         ]
         try:
             for pack_id in self._runner.available_packs:
-                with contextlib.suppress(ValueError, AttributeError):
+                with contextlib.suppress(ValueError):
                     store = self._runner.store_for_domain(pack_id)
                     for module in caches:
                         module.invalidate(store)
@@ -3132,6 +3132,7 @@ class Resolver:
             nonlocal query, details
             query, details = prepared, pipeline
 
+        started = time.perf_counter()
         result = self._resolve_input(
             text,
             domain=domain,
@@ -3143,6 +3144,7 @@ class Resolver:
             trace_sink=sink,
             capability_answers=capability_answers,
         )
+        total_ms = (time.perf_counter() - started) * 1000
         builder = ScorecardBuilder(verbosity=Verbosity(verbosity))
         if details is None:  # The text has no normalized form.
             card = builder.build(
@@ -3160,6 +3162,7 @@ class Resolver:
                 trace_events=sink.get_events(),
                 source=result._explanation_source,
                 pack_normalizations=details._pack_normalizations,
+                total_ms=total_ms,
             )
         return ExplainedResolution(result, card)
 

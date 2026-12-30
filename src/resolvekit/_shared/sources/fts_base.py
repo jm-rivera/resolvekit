@@ -16,6 +16,7 @@ from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit._shared.sources.short_input import emit_short_input
 
 _EDGE_PUNCTUATION = re.compile(r"^[\W_]+|[\W_]+$")
 
@@ -174,6 +175,7 @@ class FTSSource(CandidateSource):
 
         # Skip very short queries (likely codes handled elsewhere)
         if len(text_norm) < self._min_query_length:
+            emit_short_input(ctx, self.name)
             return []
 
         results = self._retrieve(ctx, text_norm)

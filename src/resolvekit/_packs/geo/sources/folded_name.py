@@ -20,7 +20,7 @@ from resolvekit._core.util.string_table import PackedStrings, StringTable
 from resolvekit._packs._places import small_place_scope
 from resolvekit._packs.geo.sources._short_input import (
     _SHORT_ALPHA_MAX_LEN,
-    short_input_blocked,
+    stops_source,
 )
 from resolvekit._packs.geo.sources.exact_name import (
     evidence_for_names,
@@ -105,6 +105,12 @@ class GeoFoldedNameSource(CandidateSource):
 
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
+        if (
+            not ctx._detected_names
+            and not names_short_place(ctx)
+            and stops_source(ctx, self.name)
+        ):
+            return []
         names = self._stored_spellings(ctx)
         if not names:
             emit_candidate_evidence(ctx.trace, self.name, (), query=ctx.text_norm)
@@ -138,10 +144,7 @@ class GeoFoldedNameSource(CandidateSource):
         if folded is None:
             return ()
         # Short unaccented texts read as codes: CAD is not Çad.
-        if not names_short_place(ctx) and (
-            len(folded) <= _SHORT_ALPHA_MAX_LEN
-            or short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context)
-        ):
+        if not names_short_place(ctx) and len(folded) <= _SHORT_ALPHA_MAX_LEN:
             return ()
         if ctx.retain_eligible(ctx.store.lookup_name_exact(ctx.text_norm)):
             return ()

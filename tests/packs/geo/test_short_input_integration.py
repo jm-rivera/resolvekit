@@ -88,6 +88,24 @@ def test_bad_inputs_return_no_match(resolver, query, reason):
     )
 
 
+@pytest.mark.parametrize("query", ["us", "i", "#N/A"])
+def test_explain_says_that_the_gate_stopped_each_source(resolver, query):
+    reasons = {
+        event["source"]: event["data"].get("reason")
+        for event in resolver.resolve(query).explain(verbosity="full").trace_events
+        if event["event_type"] == "candidates_generated"
+    }
+    for source in (
+        "geo_exact_code",
+        "geo_exact_name",
+        "geo_folded_exact_name",
+        "geo_fts",
+        "geo_symspell",
+        "geo_fuzzy_retrieval",
+    ):
+        assert reasons[source] == "short_input", source
+
+
 @pytest.mark.parametrize("query,expected", _GOOD_INPUTS)
 def test_good_inputs_still_resolve(resolver, query, expected):
     result = resolver.resolve(query)

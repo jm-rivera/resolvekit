@@ -163,12 +163,12 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - `Scorer.fallback_score()` and `ScoringModel.model_version`. A custom scorer or model can drop them.
 - `get_source()` on the domain packs. Look the source up by name in `pack.sources`.
 - `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`. The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
-- `constraints_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
+- `constraints_ms`, `features_ms`, `scoring_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
 - The methods and attributes of `resolvekit._core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
 - The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
-**Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
+**Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, for each source that skips a text as a missing value or as too short.
 
 **Changed behaviour.** `resolvekit.calibration` raises an error in cases that it used to accept. A failed download or parse and an unknown adapter or domain used to be logged and left out. An example whose resolution ends in an error used to be kept without a label. An example with no match is still labelled. An empty evaluation set used to give metrics of 0.0. In `resolvekit.builder`, a failed CLDR, GeoNames or Wikidata request, or a pack's unreadable `metadata.json`, now fails the build. Multilingual country names no longer fall back to Babel, and `resolvekit[data]` no longer installs it.
 
@@ -230,7 +230,9 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
 
-**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. Lookups with `from_system=` do not name it, and neither does a capability's answer that a filter removed.
+**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. This includes lookups with `from_system=`. If a filter removed the answer of a capability, the rule names the capability too. The filter `domain` stands for the argument `domain=`.
+
+**Fixed.** `generation_ms` and `total_ms` in the timing of a scorecard measure what they say. With several domains, `generation_ms` used to include the scoring in all domains but the last. `total_ms` used to leave out the work before the first trace event and after the last one, such as the search for close spellings when nothing matches.
 
 **Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
 

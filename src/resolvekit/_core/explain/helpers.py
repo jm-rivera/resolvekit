@@ -9,7 +9,7 @@ from resolvekit._core.explain.events import EventType, TraceEvent
 from resolvekit._core.explain.sink import NullTraceSink, TraceSink
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from resolvekit._core.model.candidate import CandidateEvidence
     from resolvekit._core.model.result import ReasonCode, ResolutionStatus
@@ -133,3 +133,23 @@ def emit_constraint_applied(
     trace.emit(
         TraceEvent(event_type=EventType.CONSTRAINT_APPLIED, source=source, data=data)
     )
+
+
+def filter_rules(events: Iterable[TraceEvent], *, removed: str) -> list[str]:
+    """Say which filters took something out, as one sentence, or as none.
+
+    Args:
+        events: The events of the search.
+        removed: What the filters took out, such as ``"candidates"``.
+    """
+    names = dict.fromkeys(
+        event.source
+        for event in events
+        if event.event_type is EventType.CONSTRAINT_APPLIED
+        and event.source is not None
+        and event.data.get("filtered")
+    )
+    if not names:
+        return []
+    noun = "filter" if len(names) == 1 else "filters"
+    return [f"The {noun} {' and '.join(names)} removed {removed}."]

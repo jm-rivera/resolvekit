@@ -370,6 +370,7 @@ class MultiPackRunner:
         *,
         pack_filter: frozenset[str] | None,
         deadline: float | None,
+        trace: TraceSink | None = None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
         candidates = [
             runner
@@ -390,6 +391,7 @@ class MultiPackRunner:
                     pack_filter=pack_filter,
                     deadline=deadline,
                     pad=pad,
+                    trace=trace,
                 )
                 filtered |= pack_filtered
                 for hit in hits:
@@ -984,8 +986,11 @@ class MultiPackRunner:
         found: Iterable[tuple[str, str]],
         *,
         deadline: float | None = None,
+        trace: TraceSink | None = None,
     ) -> list[tuple[str, str]]:
         """Keep the entities that pass the row's hard filters, one pack for each.
+
+        *trace* receives what each filter removed.
 
         Raises:
             TimeoutError: If a filter has to start after *deadline*.
@@ -1000,7 +1005,7 @@ class MultiPackRunner:
             except NormalizationError:
                 pack_query = query
             for entity_id in self._runners[pack_id]._retain(
-                pack_query, context, entity_ids, deadline=deadline
+                pack_query, context, entity_ids, deadline=deadline, trace=trace
             ):
                 kept.setdefault(entity_id, pack_id)
         return [(pack_id, entity_id) for entity_id, pack_id in kept.items()]
