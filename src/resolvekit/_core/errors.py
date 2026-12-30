@@ -933,7 +933,7 @@ class RecordsError(ValueError, ResolverError):
 
     Attributes:
         problems: Every problem found, in record order. A check that needs valid
-            records runs once an earlier one passes: rows that are not records come
+            records runs once an earlier one passes: rows that cannot be read come
             first, ``augment()`` links rows once every value is valid, and a recipe
             looks for missing IDs before invalid values.
         table: Name of the recipe input, or None outside a recipe.

@@ -160,8 +160,10 @@ class TestReadRecordsJSONL:
         path = tmp_path / "data.jsonl"
         path.write_text('{"name": "Aland"}\n\n{"name": \n', encoding="utf-8")
 
-        with pytest.raises(ValueError, match="line 3 column 9"):
+        with pytest.raises(json.JSONDecodeError) as error:
             read_records(path)
+
+        assert (error.value.lineno, error.value.colno) == (3, 9)
 
     def test_jsonl_ignores_blanks_around_a_line(self, tmp_path: Path):
         path = tmp_path / "data.jsonl"
@@ -240,7 +242,7 @@ class TestReadRecordsPandas:
 
         rows = read_records([row for _, row in frame.iterrows()])
 
-        assert [dict(row) for row in rows] == [{"name": "Aland"}, {"name": "Bland"}]
+        assert rows == [{"name": "Aland"}, {"name": "Bland"}]
 
     def test_pandas_nan_preserved(self):
         pd = pytest.importorskip("pandas")

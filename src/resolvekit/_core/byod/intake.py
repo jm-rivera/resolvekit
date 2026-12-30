@@ -188,27 +188,30 @@ def missing_declared_ids(
 # ---------------------------------------------------------------------------
 
 
-def _check_rows(rows: Iterable[Any]) -> None:
-    """Refuse rows that do not map column names to values."""
-    problems = [
-        RecordProblem(
-            index,
-            None,
-            "invalid_value",
-            f"expected a dict of column names and values, got {type(row).__name__}",
-        )
-        for index, row in enumerate(rows)
-        # As dict() does, take any object with keys(), such as a pandas Series.
-        if not (isinstance(row, (dict, Mapping)) or hasattr(row, "keys"))
-    ]
+def _record_rows(rows: Iterable[Any]) -> list[dict[str, Any]]:
+    """Return the rows, and refuse those that do not map column names to values."""
+    records: list[dict[str, Any]] = []
+    problems = []
+    for index, row in enumerate(rows):
+        if isinstance(row, (dict, Mapping)):
+            records.append(cast("dict[str, Any]", row))
+        elif hasattr(row, "keys") and hasattr(row, "__getitem__"):
+            # As dict() does, read a pandas Series or a sqlite3.Row by its keys.
+            records.append(dict(row))
+        else:
+            message = (
+                f"expected a dict of column names and values, got {type(row).__name__}"
+            )
+            problems.append(RecordProblem(index, None, "invalid_value", message))
     if problems:
         raise RecordsError(problems)
+    return records
 
 
 def _dict_to_rows(mapping: dict) -> list[dict[str, Any]]:
     """Expand a ``{key: record}`` dict into a row list, injecting ``__id__``."""
-    _check_rows(mapping.values())
-    return [{**record, "__id__": key} for key, record in mapping.items()]
+    rows = _record_rows(mapping.values())
+    return [{**row, "__id__": key} for key, row in zip(mapping, rows, strict=True)]
 
 
 def read_records(
@@ -253,8 +256,7 @@ def read_records(
         return data.to_dict("records")  # type: ignore[union-attr]
 
     if isinstance(data, list):
-        _check_rows(data)
-        return cast("list[dict[str, Any]]", list(data))
+        return _record_rows(data)
 
     if isinstance(data, dict):
         return _dict_to_rows(data)
@@ -309,8 +311,7 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     if suffix == ".json":
         raw = json.loads(path.read_text(encoding=encoding), object_pairs_hook=hook)
         if isinstance(raw, list):
-            _check_rows(raw)
-            return raw
+            return _record_rows(raw)
         if isinstance(raw, dict):
             return _dict_to_rows(raw)
         raise ValueError(
@@ -330,8 +331,7 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
                 raise json.JSONDecodeError(
                     exc.msg, "\n" * index + line, index + line.index(stripped) + exc.pos
                 ) from None
-        _check_rows(rows)
-        return rows
+        return _record_rows(rows)
 
     raise ValueError(
         f"Unsupported file extension {suffix!r}. Supported: .csv, .json, .jsonl"
