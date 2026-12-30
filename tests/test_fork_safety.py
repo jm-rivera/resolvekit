@@ -12,7 +12,7 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit._core.datapack import NORMALIZER_VERSION
 
 # The fixture records each connection of the parent that a child closes.
 from tests.core.test_fork_pools import (

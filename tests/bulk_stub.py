@@ -4,8 +4,8 @@ from functools import partial
 from unittest.mock import MagicMock
 
 from resolvekit import Resolver
-from resolvekit.core.api.query.flow import ResolveFlow
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.api.query.flow import ResolveFlow
+from resolvekit._core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 
 
 def mock_resolver(

@@ -17,14 +17,14 @@ import pytest
 
 import resolvekit
 from resolvekit import _convenience
-from resolvekit.core.api import policies
-from resolvekit.core.api import resolver as resolver_module
-from resolvekit.core.api.groups import Group, GroupList
-from resolvekit.core.api.output_view import OutputView
-from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-from resolvekit.core.model import EntityRecord, ResolutionContext
-from resolvekit.core.parse.result import ParseResult
-from resolvekit.core.util.lookup_input import _LookupText
+from resolvekit._core.api import policies
+from resolvekit._core.api import resolver as resolver_module
+from resolvekit._core.api.groups import Group, GroupList
+from resolvekit._core.api.output_view import OutputView
+from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+from resolvekit._core.model import EntityRecord, ResolutionContext
+from resolvekit._core.parse.result import ParseResult
+from resolvekit._core.util.lookup_input import _LookupText
 
 _requires_calibration = pytest.mark.skipif(
     any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas")),
@@ -161,7 +161,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownOutputError",
         "UnsupportedStoreError",
     ),
-    "resolvekit.core": (
+    "resolvekit._core": (
         "AmbiguousLinkError",
         "AmbiguousResolutionError",
         "Candidate",
@@ -233,22 +233,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "presets",
         "resume",
     ),
-    "resolvekit.extensions": (
-        "CandidateEvidence",
-        "CandidateSource",
-        "Constraint",
-        "ConstraintRole",
-        "EntityRecord",
-        "EntityStore",
-        "FeatureExtractor",
-        "FeatureVector",
-        "FeaturesV1",
-        "GenerationContext",
-        "MatchTier",
-        "Scorer",
-        "SourcePhase",
-        "TraceSink",
-    ),
     "resolvekit.builder.pipeline": (
         "ADAPTER_FACTORIES",
         "BuildContext",
@@ -318,16 +302,12 @@ def test_resolvekit_errors_all() -> None:
 
 
 def test_resolvekit_core_all() -> None:
-    assert _all("resolvekit.core") == _EXPECTED["resolvekit.core"]
+    assert _all("resolvekit._core") == _EXPECTED["resolvekit._core"]
 
 
 @_requires_calibration
 def test_resolvekit_builder_all() -> None:
     assert _all("resolvekit.builder") == _EXPECTED["resolvekit.builder"]
-
-
-def test_resolvekit_extensions_all() -> None:
-    assert _all("resolvekit.extensions") == _EXPECTED["resolvekit.extensions"]
 
 
 @_requires_calibration

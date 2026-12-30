@@ -6,22 +6,22 @@ from pathlib import Path
 
 class TestGeoSymSpellSource:
     def test_source_properties(self):
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         source = GeoSymSpellSource()
         assert source.name == "geo_symspell"
 
     def test_finds_with_prefix_search_fallback(self):
         """When no dictionary is provided, falls back to prefix search."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -66,15 +66,15 @@ class TestGeoSymSpellSource:
         assert evidence[0].source_name == "geo_symspell"
 
     def test_skips_short_queries(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -114,15 +114,15 @@ class TestGeoSymSpellSource:
         assert len(evidence) == 0
 
     def test_skips_code_like_queries(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -162,15 +162,15 @@ class TestGeoSymSpellSource:
         assert len(evidence) == 0
 
     def test_respects_budget_limit(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -215,15 +215,15 @@ class TestGeoSymSpellSource:
         assert len(evidence) == 2
 
     def test_applies_discount_to_prefix_scores(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -273,7 +273,7 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
@@ -299,15 +299,15 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
@@ -375,15 +375,15 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
@@ -458,15 +458,15 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
@@ -524,15 +524,15 @@ class TestGeoSymSpellSourceWithDictionary:
         """The source uses prefix search when symspellpy cannot be imported."""
         import sys
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -556,7 +556,7 @@ class TestGeoSymSpellSourceWithDictionary:
         # The index module imports symspellpy, so drop it to make it import again.
         monkeypatch.setitem(sys.modules, "symspellpy", None)
         monkeypatch.delitem(
-            sys.modules, "resolvekit.shared.sources._symspell_index", raising=False
+            sys.modules, "resolvekit._shared.sources._symspell_index", raising=False
         )
 
         dictionary = tmp_path / "symspell.dict"
@@ -590,7 +590,7 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
@@ -617,7 +617,7 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
@@ -647,15 +647,15 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         # The dictionary holds single words, so lookup_compound can correct each.
         with tempfile.NamedTemporaryFile(
@@ -721,7 +721,7 @@ class TestGeoSymSpellSourceWithDictionary:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False

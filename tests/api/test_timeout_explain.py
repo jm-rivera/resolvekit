@@ -9,9 +9,9 @@ import pytest
 import resolvekit as rk
 import resolvekit.pandas
 from resolvekit import ResolutionTimeoutError, Resolver
-from resolvekit.core.api import resolver as resolver_module
-from resolvekit.core.api.query import flow
-from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.api import resolver as resolver_module
+from resolvekit._core.api.query import flow
+from resolvekit._core.model import ReasonCode, ResolutionStatus
 
 
 @pytest.fixture(scope="module")

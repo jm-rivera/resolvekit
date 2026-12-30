@@ -15,13 +15,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from resolvekit._core.model.entity import EntityRecord
 from resolvekit.calibration.adapters._wikidata_client import ORG_ENTITY_TYPES
 from resolvekit.calibration.adapters.geonames import geonames_generate_geo_pairs
 from resolvekit.calibration.adapters.wikidata import (
     wikidata_generate_geo_pairs,
     wikidata_generate_org_pairs,
 )
-from resolvekit.core.model.entity import EntityRecord
 from tests.conftest import MockEntityStore
 
 _WIKIDATA_URLOPEN = (

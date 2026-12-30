@@ -14,6 +14,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from resolvekit._core.datapack import DataPackMetadata
+from resolvekit._core.module_registry import module_id_to_suffix
 from resolvekit.builder.datapack_layout import iter_datapack_dirs
 from resolvekit.builder.pipeline.changelog import stage_changelog
 from resolvekit.builder.pipeline.chunk import (
@@ -33,8 +35,6 @@ from resolvekit.builder.sqlite import (
     validate_domain_db,
 )
 from resolvekit.builder.utils import ensure_dir, json_write, utc_now_iso
-from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.module_registry import module_id_to_suffix
 
 if TYPE_CHECKING:
     from resolvekit.builder.models import ModuleRecipe

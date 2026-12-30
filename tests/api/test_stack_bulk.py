@@ -3,8 +3,8 @@ import csv
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.capabilities import Corrections, Reject
-from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
 
 
 def test_a_rejected_text_is_explained_but_not_queued_for_review(tmp_path):

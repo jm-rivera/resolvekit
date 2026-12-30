@@ -3,21 +3,21 @@
 
 class TestGeoFTSSource:
     def test_source_properties(self):
-        from resolvekit.packs.geo.sources.fts import GeoFTSSource
+        from resolvekit._packs.geo.sources.fts import GeoFTSSource
 
         source = GeoFTSSource()
         assert source.name == "geo_fts"
 
     def test_generates_ranked_evidence(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fts import GeoFTSSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fts import GeoFTSSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -61,15 +61,15 @@ class TestGeoFTSSource:
         assert evidence[0].raw_score > evidence[1].raw_score
 
     def test_skips_short_queries(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fts import GeoFTSSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fts import GeoFTSSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -106,15 +106,15 @@ class TestGeoFTSSource:
         assert len(evidence) == 0
 
     def test_skips_code_like_queries(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fts import GeoFTSSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fts import GeoFTSSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):

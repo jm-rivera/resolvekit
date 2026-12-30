@@ -8,12 +8,12 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from resolvekit.core.api.query.prepare import QueryPreparer
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.engine import PipelineResult
-from resolvekit.core.errors import UnknownDomainError
-from resolvekit.core.explain import MemoryTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.api.query.prepare import QueryPreparer
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.engine import PipelineResult
+from resolvekit._core.errors import UnknownDomainError
+from resolvekit._core.explain import MemoryTraceSink
+from resolvekit._core.model import (
     CandidateSummary,
     EntityRecord,
     MatchTier,
@@ -23,7 +23,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit._core.util.normalization import TextNormalizer
 
 
 @dataclass

@@ -5,13 +5,13 @@ import sqlite3
 
 import pytest
 
-from resolvekit.packs.org.normalizer import OrgNormalizer
+from resolvekit._packs.org.normalizer import OrgNormalizer
 from tests.base_link import link_to_base
 
 
 class TestOrgDataPackBuilderInit:
     def test_init_creates_output_directory(self, tmp_path):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 
         output_dir = tmp_path / "new_dir"
         _builder = OrgDataPackBuilder(output_dir=output_dir)
@@ -19,8 +19,8 @@ class TestOrgDataPackBuilderInit:
         assert output_dir.exists()
 
     def test_inherits_base_functionality(self, tmp_path):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
-        from resolvekit.shared import BaseDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._shared import BaseDataPackBuilder
 
         builder = OrgDataPackBuilder(output_dir=tmp_path)
 
@@ -29,7 +29,7 @@ class TestOrgDataPackBuilderInit:
 
 class TestBuildMetadataOverride:
     def test_build_metadata_uses_org_defaults(self, tmp_path):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 
         builder = OrgDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_metadata(
@@ -51,7 +51,7 @@ class TestBuildMetadataOverride:
 
 class TestOrgOverlayMetadata:
     def test_builds_overlay_metadata_with_org_defaults(self, tmp_path):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 
         builder = OrgDataPackBuilder(output_dir=tmp_path)
         metadata = builder.build_overlay_metadata(
@@ -70,7 +70,7 @@ class TestOrgOverlayMetadata:
         assert metadata["allow_new_entities"] is False
 
     def test_overlay_metadata_rejects_empty_base_id(self, tmp_path):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 
         builder = OrgDataPackBuilder(output_dir=tmp_path)
 
@@ -85,7 +85,7 @@ class TestOrgOverlayMetadata:
 
 class TestOrgLinkAndAdd:
     def _create_base_module(self, base_dir):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 
         base_dir.mkdir(parents=True, exist_ok=True)
         with OrgDataPackBuilder(output_dir=base_dir) as builder:
@@ -117,7 +117,7 @@ class TestOrgLinkAndAdd:
             builder.finalize()
 
     def test_link_and_add_end_to_end(self, tmp_path):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)
@@ -155,7 +155,7 @@ class TestOrgLinkAndAdd:
         assert json.loads(row[1])["revenue_usd"] == 394000000000
 
     def test_link_and_add_not_found(self, tmp_path):
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+        from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 
         base_dir = tmp_path / "base"
         self._create_base_module(base_dir)

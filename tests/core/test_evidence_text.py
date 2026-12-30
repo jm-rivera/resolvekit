@@ -1,10 +1,10 @@
 """Tests for evidence_text: describe_features and renderer integration."""
 
-from resolvekit.core.explain import Scorecard
-from resolvekit.core.explain.feature_text import describe_features
-from resolvekit.core.explain.renderers import MarkdownRenderer, TextRenderer
-from resolvekit.core.explain.scorecard import CandidateScorecard, SourceContribution
-from resolvekit.core.model import ResolutionStatus
+from resolvekit._core.explain import Scorecard
+from resolvekit._core.explain.feature_text import describe_features
+from resolvekit._core.explain.renderers import MarkdownRenderer, TextRenderer
+from resolvekit._core.explain.scorecard import CandidateScorecard, SourceContribution
+from resolvekit._core.model import ResolutionStatus
 
 
 class TestDescribeFeatures:

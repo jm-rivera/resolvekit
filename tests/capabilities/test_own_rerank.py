@@ -12,6 +12,8 @@ import numpy as np
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.errors import AmbiguousResolutionError
+from resolvekit._core.model import CandidateSummary, MatchTier, ReasonCode
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -21,8 +23,6 @@ from resolvekit.capabilities import (
     Question,
     Reject,
 )
-from resolvekit.core.errors import AmbiguousResolutionError
-from resolvekit.core.model import CandidateSummary, MatchTier, ReasonCode
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Inexact, fixed
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.errors import OverlayConstraintError, RecordsError
+from resolvekit._core.errors import OverlayConstraintError, RecordsError
 
 
 def _paths(resolver: Resolver, domain: str = "custom") -> list[Path]:

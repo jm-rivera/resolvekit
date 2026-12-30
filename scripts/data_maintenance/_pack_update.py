@@ -7,6 +7,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
+from resolvekit._core.datapack import DataPackMetadata
 from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
     apply_contribution,
@@ -17,7 +18,6 @@ from resolvekit.builder.sqlite import (
     validate_domain_db,
 )
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.datapack import DataPackMetadata
 
 
 def update_pack(folder: Path, contribution: GraphContribution) -> None:

@@ -35,12 +35,12 @@ from pydantic import (
 )
 from pydantic_core import CoreSchema, PydanticSerializationError
 
-from resolvekit.core.entity_types import check_entity_types
+from resolvekit._core.entity_types import check_entity_types
 
 # typing.get_type_hints(Question) reads this name.
-from resolvekit.core.model.entity import EntityRecord
-from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import CandidateSummary, MatchTier
+from resolvekit._core.model.entity import EntityRecord
+from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.model.result import CandidateSummary, MatchTier
 
 
 class Capability:
@@ -337,7 +337,7 @@ class Question:
 
         Case, accents and punctuation do not count.
         """
-        from resolvekit.core.engine.suggest_rank import match_text
+        from resolvekit._core.engine.suggest_rank import match_text
 
         text = match_text(self.text)
         return tuple(

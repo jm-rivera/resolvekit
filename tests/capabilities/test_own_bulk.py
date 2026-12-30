@@ -11,9 +11,9 @@ import resolvekit as rk
 import resolvekit.pandas
 import resolvekit.polars
 from resolvekit import Resolver
+from resolvekit._core.errors import ResolutionError, UnknownCodeSystemError
+from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.capabilities import Corrections, DefaultMatching, Match, Reject
-from resolvekit.core.errors import ResolutionError, UnknownCodeSystemError
-from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Function, Inexact, near
 

@@ -6,10 +6,10 @@ from collections import Counter
 from time import monotonic
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.query.context import _normalize_domain
-from resolvekit.core.errors import UnknownDomainError
-from resolvekit.core.linking.retired import replacement_of
-from resolvekit.core.model import ResolutionContext
+from resolvekit._core.api.query.context import _normalize_domain
+from resolvekit._core.errors import UnknownDomainError
+from resolvekit._core.linking.retired import replacement_of
+from resolvekit._core.model import ResolutionContext
 from resolvekit.evals._inputs.collections import (
     ParseCase,
     ParseExpectation,

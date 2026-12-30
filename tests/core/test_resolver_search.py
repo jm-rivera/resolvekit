@@ -2,8 +2,8 @@
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.model import CandidateSummary
+from resolvekit._core.api import Resolver
+from resolvekit._core.model import CandidateSummary
 
 
 @pytest.fixture

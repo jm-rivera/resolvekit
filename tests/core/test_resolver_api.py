@@ -5,16 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION, LoadedDataPack
-from resolvekit.core.engine import CandidateSource, PipelineRunner
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.errors import (
+from resolvekit._core.api import Resolver
+from resolvekit._core.datapack import NORMALIZER_VERSION, LoadedDataPack
+from resolvekit._core.engine import CandidateSource, PipelineRunner
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.errors import (
     AmbiguousResolutionError,
     ResolutionError,
 )
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     CandidateEvidence,
     EntityRecord,
     GenerationContext,
@@ -23,8 +23,8 @@ from resolvekit.core.model import (
     RelationRecord,
     ResolutionStatus,
 )
-from resolvekit.core.util import TextNormalizer
-from resolvekit.packs.geo.constraints import GeoContainmentConstraint
+from resolvekit._core.util import TextNormalizer
+from resolvekit._packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore, single_pack_runner
 from tests.packs.sources import find_source
 
@@ -302,7 +302,7 @@ class TestResolverFromDatapacks:
     def test_resolve_with_context(self, geo_test_datapack):
         from datetime import date
 
-        from resolvekit.core.model import ResolutionContext
+        from resolvekit._core.model import ResolutionContext
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
@@ -325,7 +325,7 @@ class TestResolverFromDatapacks:
         """explain(verbosity=FULL) must not crash
         with PipelineTiming ValidationError when concurrent trace events
         produce slightly out-of-order timestamps."""
-        from resolvekit.core.explain import Verbosity
+        from resolvekit._core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
@@ -380,7 +380,7 @@ class TestResolverFromDatapacks:
 
         import pytest
 
-        from resolvekit.core import IncompatibleFeatureSchemaError
+        from resolvekit._core import IncompatibleFeatureSchemaError
 
         metadata_path = geo_test_datapack / "metadata.json"
         original = metadata_path.read_text()
@@ -405,7 +405,7 @@ class TestResolverFromDatapacks:
         assert result.explain().entity_id == result.entity_id
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
-        from resolvekit.core.explain import Verbosity
+        from resolvekit._core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
@@ -431,12 +431,12 @@ class TestResolverFromDatapacks:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.core.api.loading import (
+        from resolvekit._core.api.loading import (
             _build_domain_stores,
             _create_pack_instances,
             _load_and_separate_datapacks,
         )
-        from resolvekit.core.registry import _ensure_builtin_factories
+        from resolvekit._core.registry import _ensure_builtin_factories
 
         def _make_datapack(
             base: Path, module_id: str, symspell_terms: list[str], feature_version: str
@@ -693,7 +693,7 @@ class TestGetEntity:
 class TestCreatePackInstanceCalibratorWiring:
     def _make_loaded(self, tmp_path, module_id: str, artifacts: dict) -> LoadedDataPack:
         """Build a minimal LoadedDataPack with given artifact filenames."""
-        from resolvekit.core.datapack import DataPackMetadata
+        from resolvekit._core.datapack import DataPackMetadata
 
         for filename in artifacts.values():
             (tmp_path / filename).write_text("{}")  # placeholder content
@@ -710,7 +710,7 @@ class TestCreatePackInstanceCalibratorWiring:
         return LoadedDataPack(metadata=metadata, base_path=tmp_path)
 
     def test_calibrator_wired_single_module(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading import _create_pack_instance
 
         received: dict = {}
 
@@ -731,7 +731,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(cal_dir / "cal.json")
 
     def test_calibrator_wired_multi_module_primary_has_it(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading import _create_pack_instance
 
         received: dict = {}
 
@@ -752,7 +752,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir1 / "cal.json")
 
     def test_calibrator_wired_multi_module_non_primary_has_it(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading import _create_pack_instance
 
         received: dict = {}
 
@@ -774,7 +774,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert received["calibrator_path"] == str(dir2 / "cal.json")
 
     def test_no_calibrator_backward_compat(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading import _create_pack_instance
 
         call_kwargs: dict = {}
 
@@ -790,7 +790,7 @@ class TestCreatePackInstanceCalibratorWiring:
         assert call_kwargs.get("calibrator_path") is None
 
     def test_calibrator_skipped_when_factory_does_not_accept(self, tmp_path):
-        from resolvekit.core.api.loading import _create_pack_instance
+        from resolvekit._core.api.loading import _create_pack_instance
 
         received: dict = {}
 
@@ -882,7 +882,7 @@ class TestResolveIdErrorRaise:
     def test_resolve_id_raises_on_error_status(self):
         from typing import ClassVar
 
-        from resolvekit.core.model import ResolutionResult
+        from resolvekit._core.model import ResolutionResult
 
         class ErrorRunner:
             available_packs: ClassVar[list] = []

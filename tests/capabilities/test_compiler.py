@@ -4,6 +4,8 @@ from itertools import combinations, permutations
 
 import pytest
 
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._packs.custom import GenericPack
 from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
@@ -18,8 +20,6 @@ from resolvekit.capabilities._compiler import (
     compile_capabilities,
     freeze_capabilities,
 )
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.packs.custom import GenericPack
 
 _FAMILIES = (
     (ExactMatching(), ("custom_exact_code", "custom_exact_name")),

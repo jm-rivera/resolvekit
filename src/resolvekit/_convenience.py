@@ -17,39 +17,39 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
-from resolvekit._lazy import load_core
-from resolvekit.core.arguments import (
+from resolvekit._core.arguments import (
     REMOVED_BULK_ARGUMENTS,
     refuse_arguments,
     refuse_code_arguments,
 )
-from resolvekit.core.config import UNSET
-from resolvekit.core.config import configure as _configure_core
+from resolvekit._core.config import UNSET
+from resolvekit._core.config import configure as _configure_core
+from resolvekit._lazy import load_core
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import date
 
-    from resolvekit.core.api.groups import Group, GroupList
-    from resolvekit.core.api.modules import ModuleInfo
-    from resolvekit.core.api.output_view import OutputView
-    from resolvekit.core.api.policies import (
+    from resolvekit._core.api.groups import Group, GroupList
+    from resolvekit._core.api.modules import ModuleInfo
+    from resolvekit._core.api.output_view import OutputView
+    from resolvekit._core.api.policies import (
         OnAmbiguous,
         OnError,
         OnNoMatch,
         OnNoValue,
         ViewOnNoValue,
     )
-    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-    from resolvekit.core.api.resolver import (
+    from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.api.resolver import (
         Resolver,
         _OutputValue,
         _ResolveTarget,
         _ResolveValue,
     )
-    from resolvekit.core.model import EntityRecord, ResolutionContext
-    from resolvekit.core.parse.result import ParseResult
-    from resolvekit.core.util.lookup_input import _LookupText
+    from resolvekit._core.model import EntityRecord, ResolutionContext
+    from resolvekit._core.parse.result import ParseResult
+    from resolvekit._core.util.lookup_input import _LookupText
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def _get_default() -> Resolver:
     with _lock:
         if _default is not None:
             return _default
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         _default = Resolver.auto()
         _default_pid = os.getpid()
@@ -124,12 +124,12 @@ def override(resolver: Resolver) -> Iterator[Resolver]:
         TypeError: If ``resolver`` is not a :class:`Resolver`.
         ResolverClosedError: If ``resolver`` is closed.
     """
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     if not isinstance(resolver, Resolver):
         raise TypeError("resolver must be a Resolver")
     if resolver._closed:
-        from resolvekit.core.errors_base import ResolverClosedError
+        from resolvekit._core.errors_base import ResolverClosedError
 
         raise ResolverClosedError("Cannot override with a closed Resolver")
     token = _override.set((os.getpid(), resolver))
@@ -216,7 +216,7 @@ def to(
     *,
     on_no_value: ViewOnNoValue = "auto",
 ) -> OutputView:
-    """Return an :class:`~resolvekit.core.api.output_view.OutputView` from the active resolver.
+    """Return an :class:`~resolvekit.types.OutputView` from the active resolver.
 
     Convenience wrapper around :meth:`Resolver.to` on the active
     resolver.  The view binds *output* as a fixed output spec so every call
@@ -231,7 +231,7 @@ def to(
             ``None``.
 
     Returns:
-        An :class:`~resolvekit.core.api.output_view.OutputView` bound to
+        An :class:`~resolvekit.types.OutputView` bound to
         *output*.
     """
     return _get_default().to(output, on_no_value=on_no_value)
@@ -610,11 +610,11 @@ def modules() -> list[ModuleInfo]:
     in :meth:`Resolver.from_modules` to load them.
 
     Returns:
-        List of :class:`~resolvekit.core.api.modules.ModuleInfo`, sorted by
+        List of :class:`~resolvekit.types.ModuleInfo`, sorted by
         ``module_id``.
     """
     load_core()
-    from resolvekit.core.api.modules import modules as _modules
+    from resolvekit._core.api.modules import modules as _modules
 
     return _modules()
 
@@ -638,7 +638,7 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
         DownloadError: If the download fails for any reason.
     """
     load_core()
-    from resolvekit.core.download_api import download as _download
+    from resolvekit._core.download_api import download as _download
 
     return _download(target, force=force)
 
@@ -659,7 +659,7 @@ def download_all(*, force: bool = False) -> dict[str, Path]:
         DownloadError: If the download fails for any reason.
     """
     load_core()
-    from resolvekit.core.download_api import download_all as _download_all
+    from resolvekit._core.download_api import download_all as _download_all
 
     return _download_all(force=force)
 
@@ -671,7 +671,7 @@ def clear_cache(target: str | None = None) -> None:
         target: Module ID to clear, or None to clear all.
     """
     load_core()
-    from resolvekit.core.download_api import clear_cache as _clear_cache
+    from resolvekit._core.download_api import clear_cache as _clear_cache
 
     _clear_cache(target)
 
@@ -691,10 +691,10 @@ def parse(
     """Extract and link every pack-known entity mention in ``text``.
 
     Delegates to the active resolver's
-    :meth:`~resolvekit.core.api.resolver.Resolver.parse`.
+    :meth:`~resolvekit.Resolver.parse`.
 
-    Returns a :class:`~resolvekit.core.parse.result.ParseResult` of
-    :class:`~resolvekit.core.parse.result.ParsedEntity` objects with
+    Returns a :class:`~resolvekit.ParseResult` of
+    :class:`~resolvekit.ParsedEntity` objects with
     raw-input offsets, score, type, and full ``.resolution.explain()``,
     ordered by ascending start offset.
 
@@ -731,7 +731,7 @@ def parse(
             means no limit.
 
     Returns:
-        :class:`~resolvekit.core.parse.result.ParseResult` with entities
+        :class:`~resolvekit.ParseResult` with entities
         sorted by start offset and a ``dropped_spans`` debug channel.
     """
     return _get_default().parse(
@@ -760,7 +760,7 @@ def suggest(
     """Return a ranked typeahead suggestion list for *prefix*.
 
     Delegates to the active resolver's
-    :meth:`~resolvekit.core.api.resolver.Resolver.suggest`.
+    :meth:`~resolvekit.Resolver.suggest`.
 
     Args:
         prefix: Partial query string (e.g. ``"unit"`` → United States, …).
@@ -821,10 +821,10 @@ def parse_bulk(
     """Parse a column of free-text values into a ragged ParseResult.
 
     Delegates to the active resolver's
-    :meth:`~resolvekit.core.api.resolver.Resolver.parse_bulk`.
+    :meth:`~resolvekit.Resolver.parse_bulk`.
 
     Each row produces zero or more
-    :class:`~resolvekit.core.parse.result.ParsedEntity` objects.
+    :class:`~resolvekit.ParsedEntity` objects.
     ``ParsedEntity.row_idx`` tags the source row (0-based).
     ``.to_dataframe()`` yields the exploded table with columns
     ``[row_idx, surface, entity_id, entity_type, pack_id, status,
@@ -857,7 +857,7 @@ def parse_bulk(
             ``None`` means no limit.
 
     Returns:
-        :class:`~resolvekit.core.parse.result.ParseResult` with all rows
+        :class:`~resolvekit.ParseResult` with all rows
         concatenated.
 
     Raises:

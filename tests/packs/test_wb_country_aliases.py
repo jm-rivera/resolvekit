@@ -170,7 +170,7 @@ _COUNTRY_ALIAS_CASES = [
 @pytest.fixture(scope="module")
 def countries_resolver():
     """Resolver backed solely by the bundled geo.countries pack."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     resolver = Resolver.from_datapacks(datapack_paths=[COUNTRIES_PACK_PATH])
     yield resolver
@@ -181,7 +181,7 @@ def countries_resolver():
 def lite_resolver():
     """Resolver backed by the full Resolver.lite() pack set (countries + regions +
     continents + continental_unions), needed for aggregate and World cases."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     resolver = Resolver.from_datapacks(
         datapack_paths=[
@@ -204,7 +204,7 @@ def test_country_alias_resolves_to_expected_entity(
     countries_resolver, text: str, expected_id: str
 ) -> None:
     """Each WB alias resolves to the expected country/XXX entity at EXACT_NAME tier."""
-    from resolvekit.core.model import MatchTier
+    from resolvekit._core.model import MatchTier
 
     result = countries_resolver.resolve(text)
     assert result.is_resolved, (
@@ -226,7 +226,7 @@ def test_taiwan_province_of_china_single_candidate(countries_resolver) -> None:
     G00003070 is deleted from the pack, so the single-candidate early accept
     applies at EXACT_NAME tier.
     """
-    from resolvekit.core.model import MatchTier
+    from resolvekit._core.model import MatchTier
 
     result = countries_resolver.resolve("Taiwan Province of China")
     assert result.is_resolved, (
@@ -247,7 +247,7 @@ def test_eu_institutions_resolves_to_dac_entity(lite_resolver) -> None:
     oecd_dac.py does not add the alias to EuropeanUnion. The test checks the
     tier because an FTS match could hide a second owner.
     """
-    from resolvekit.core.model import MatchTier
+    from resolvekit._core.model import MatchTier
 
     result = lite_resolver.resolve("EU Institutions")
     assert result.is_resolved, (

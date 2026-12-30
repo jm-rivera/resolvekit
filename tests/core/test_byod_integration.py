@@ -12,17 +12,17 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.byod.build import build_byod_pack
-from resolvekit.core.byod.intake import RecordSchema
-from resolvekit.core.byod.result import AugmentResult
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.errors import UnknownCodeSystemError
-from resolvekit.core.model import MatchTier, ResolutionStatus
-from resolvekit.core.util.normalization import TextNormalizer
-from resolvekit.packs.org.build.builder import OrgDataPackBuilder
-from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.byod.build import build_byod_pack
+from resolvekit._core.byod.intake import RecordSchema
+from resolvekit._core.byod.result import AugmentResult
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.errors import UnknownCodeSystemError
+from resolvekit._core.model import MatchTier, ResolutionStatus
+from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit._packs.org.build.builder import OrgDataPackBuilder
+from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE
+from resolvekit._shared import BaseDataPackBuilder
 
 
 def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:

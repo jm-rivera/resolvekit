@@ -10,16 +10,16 @@ import pytest
 from rapidfuzz import fuzz, process
 
 from resolvekit import Resolver
-from resolvekit.core.engine import runner as runner_module
-from resolvekit.core.engine import suggest_rank
-from resolvekit.core.engine.suggest_rank import (
+from resolvekit._core.engine import runner as runner_module
+from resolvekit._core.engine import suggest_rank
+from resolvekit._core.engine.suggest_rank import (
     FuzzyMatch,
     FuzzyNameIndex,
     SuggestCandidate,
     fuzzy_matches,
     sort_key,
 )
-from resolvekit.packs.geo import GeoPack
+from resolvekit._packs.geo import GeoPack
 
 type Hits = list[tuple[str, float, int]]
 

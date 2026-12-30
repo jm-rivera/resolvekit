@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit._core.datapack import NORMALIZER_VERSION
 
 
 @pytest.fixture
@@ -154,8 +154,8 @@ class TestMultiPackIntegration:
     """Cross-domain resolution tests."""
 
     def test_routes_eu_to_org(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.model import ResolutionStatus
+        from resolvekit._core.api import Resolver
+        from resolvekit._core.model import ResolutionStatus
 
         resolver = Resolver.from_datapacks(datapack_paths=multi_test_datapacks)
 
@@ -165,8 +165,8 @@ class TestMultiPackIntegration:
         assert result.entity_id == "org/EU"
 
     def test_routes_paris_to_geo_by_default(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.model import ResolutionStatus
+        from resolvekit._core.api import Resolver
+        from resolvekit._core.model import ResolutionStatus
 
         resolver = Resolver.from_datapacks(datapack_paths=multi_test_datapacks)
 
@@ -199,8 +199,8 @@ class TestMultiPackIntegration:
     def test_domain_searches_only_the_named_packs(
         self, multi_test_datapacks, text, domain, entity_type, expected
     ):
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.model import ResolutionContext
+        from resolvekit._core.api import Resolver
+        from resolvekit._core.model import ResolutionContext
 
         types = {entity_type} if entity_type else None
         options = {
@@ -222,8 +222,8 @@ class TestMultiPackIntegration:
             assert view.bulk(values=[text], **options, on_no_match="null") == [name]
 
     def test_us_code_routes_to_geo(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.model import ResolutionStatus
+        from resolvekit._core.api import Resolver
+        from resolvekit._core.model import ResolutionStatus
 
         resolver = Resolver.from_datapacks(datapack_paths=multi_test_datapacks)
 
@@ -233,8 +233,8 @@ class TestMultiPackIntegration:
         assert result.entity_id == "country/USA"
 
     def test_bulk_mixed_domains(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.model import ResolutionStatus
+        from resolvekit._core.api import Resolver
+        from resolvekit._core.model import ResolutionStatus
 
         resolver = Resolver.from_datapacks(datapack_paths=multi_test_datapacks)
 
@@ -260,10 +260,10 @@ class TestCustomPackFactory:
         import json
         import sqlite3
 
-        from resolvekit.core import register_pack_factory
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.engine import ThresholdDecisionPolicy
-        from resolvekit.core.registry import _pack_factories
+        from resolvekit._core import register_pack_factory
+        from resolvekit._core.api import Resolver
+        from resolvekit._core.engine import ThresholdDecisionPolicy
+        from resolvekit._core.registry import _pack_factories
 
         # Create a minimal custom pack that doesn't accept symspell_dict_path
         class CustomPack:

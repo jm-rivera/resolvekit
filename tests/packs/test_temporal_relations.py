@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.model.entity import RelationRecord
+from resolvekit._core.model.entity import RelationRecord
 
 
 @pytest.mark.unit
@@ -94,7 +94,7 @@ def _build_test_db(
 @pytest.mark.unit
 def test_get_relations_as_of_in_range(tmp_path: Path) -> None:
     """Date inside [valid_from, valid_until) returns the target."""
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
     store = SQLiteEntityStore(db_path)
@@ -108,7 +108,7 @@ def test_get_relations_as_of_in_range(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_get_relations_as_of_at_valid_from(tmp_path: Path) -> None:
     """The interval includes valid_from."""
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
     store = SQLiteEntityStore(db_path)
@@ -121,7 +121,7 @@ def test_get_relations_as_of_at_valid_from(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_get_relations_as_of_before_valid_from(tmp_path: Path) -> None:
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
     store = SQLiteEntityStore(db_path)
@@ -137,7 +137,7 @@ def test_get_relations_as_of_before_valid_from(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_get_relations_as_of_at_valid_until(tmp_path: Path) -> None:
     """The interval excludes valid_until."""
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
     store = SQLiteEntityStore(db_path)
@@ -150,7 +150,7 @@ def test_get_relations_as_of_at_valid_until(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_get_relations_as_of_after_valid_until(tmp_path: Path) -> None:
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
     store = SQLiteEntityStore(db_path)
@@ -164,7 +164,7 @@ def test_get_relations_as_of_after_valid_until(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_get_relations_as_of_null_bounds(tmp_path: Path) -> None:
     """Null bounds mean the relation holds on any date."""
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, None, None)
     store = SQLiteEntityStore(db_path)
@@ -177,7 +177,7 @@ def test_get_relations_as_of_null_bounds(tmp_path: Path) -> None:
 
 
 def _make_candidate(entity_id: str):  # type: ignore[no-untyped-def]
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         Candidate,
         CandidateEvidence,
         MatchTier,

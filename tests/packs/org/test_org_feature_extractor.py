@@ -3,8 +3,8 @@
 
 class TestOrgFeatureExtractor:
     def test_extracts_acronym_features(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -14,13 +14,13 @@ class TestOrgFeatureExtractor:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.feature_extractor import OrgFeatureExtractor
-        from resolvekit.packs.org.features import OrgFeaturesV1
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.feature_extractor import OrgFeatureExtractor
+        from resolvekit._packs.org.features import OrgFeaturesV1
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
-                from resolvekit.core.model import EntityRecord
+                from resolvekit._core.model import EntityRecord
 
                 if entity_id == "org/EU":
                     return EntityRecord(
@@ -74,8 +74,8 @@ class TestOrgFeatureExtractor:
         assert features.query_is_acronym_like is True
 
     def test_extracts_context_alignment_features(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             ConstraintOutcome,
@@ -88,12 +88,12 @@ class TestOrgFeatureExtractor:
             ScoreSummary,
             Severity,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.feature_extractor import OrgFeatureExtractor
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.feature_extractor import OrgFeatureExtractor
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
-                from resolvekit.core.model import EntityRecord
+                from resolvekit._core.model import EntityRecord
 
                 return EntityRecord(
                     entity_id="org/IDA",

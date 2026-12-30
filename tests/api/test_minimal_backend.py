@@ -6,9 +6,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.engine.interfaces import PipelineResult
-from resolvekit.core.model import (
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.model import (
     EntityRecord,
     Query,
     ReasonCode,
@@ -192,7 +192,7 @@ class _AmbiguousGroupBackend(_FakeBackend):
     """
 
     def _raw_ambiguous(self, query: Query) -> ResolutionResult:
-        from resolvekit.core.model import CandidateSummary
+        from resolvekit._core.model import CandidateSummary
 
         return ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
@@ -251,7 +251,7 @@ def test_group_preference_is_applied_and_explained() -> None:
 
 
 def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         Candidate,
         CandidateEvidence,
         CandidateSummary,

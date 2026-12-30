@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import pytest
 
+from resolvekit._core.model.entity import EntityRecord, NameRecord
 from resolvekit.calibration.dataset import LabeledExample
 from resolvekit.calibration.train import ADAPTER_REGISTRY, run_adapters
-from resolvekit.core.model.entity import EntityRecord, NameRecord
 from tests.conftest import MockEntityStore
 
 

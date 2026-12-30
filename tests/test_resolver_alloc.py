@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 
 
 def _make_resolver() -> Resolver:

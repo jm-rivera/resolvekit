@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from resolvekit.calibration.vectorize import features_dict_to_vector
 
 if TYPE_CHECKING:
-    from resolvekit.core.model import FeatureVector
+    from resolvekit._core.model import FeatureVector
 
 
 class LogisticScoringModel(BaseModel):

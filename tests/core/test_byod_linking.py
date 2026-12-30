@@ -15,8 +15,8 @@ def _entity_ids(pack_dir: Path) -> set[str]:
 
 class TestMintedEntities:
     def test_pure_mint_from_records_all_rows_minted(self, tmp_path: Path) -> None:
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.byod.intake import RecordSchema
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.byod.intake import RecordSchema
 
         rows = [
             {"id": "w1", "label": "Widget"},
@@ -42,8 +42,8 @@ class TestMintedEntities:
         assert "my_items/w2" in ids
 
     def test_minted_entities_use_namespace_prefix(self, tmp_path: Path) -> None:
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.byod.intake import RecordSchema
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.byod.intake import RecordSchema
 
         rows = [
             {"id": "r1", "name": "Alpha"},
@@ -69,8 +69,8 @@ class TestMintedEntities:
     def test_two_minted_rows_same_name_are_distinct_entities(
         self, tmp_path: Path
     ) -> None:
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.byod.intake import RecordSchema
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.byod.intake import RecordSchema
 
         rows = [
             {"id": "a", "name": "Duplicate"},

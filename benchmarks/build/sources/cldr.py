@@ -12,7 +12,7 @@ from resolvekit.calibration.adapters._cldr_source import (
 )
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 DEFAULT_LANGUAGES: tuple[str, ...] = ("en", "es", "fr", "de")
 

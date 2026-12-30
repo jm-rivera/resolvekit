@@ -17,13 +17,13 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import (
+from resolvekit._core.datapack import (
     NORMALIZER_VERSION,
     DataPackLoader,
     LoadedDataPack,
 )
-from resolvekit.core.errors import ModuleConflictError
-from resolvekit.core.store.composed_sqlite import (
+from resolvekit._core.errors import ModuleConflictError
+from resolvekit._core.store.composed_sqlite import (
     PersistentSQLiteEntityStore,
     TemporarySQLiteEntityStore,
     _compose_cache_key,
@@ -472,7 +472,7 @@ def test_composed_cache_uses_content_instead_of_file_stat(
 
 
 def test_snapshot_rejects_live_wal_at_symlink_target(tmp_path: Path) -> None:
-    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit._core.sqlite_snapshot import SQLiteSnapshot
 
     db_path = tmp_path / "source.sqlite"
     alias = tmp_path / "alias.sqlite"
@@ -494,7 +494,7 @@ def test_snapshot_rejects_live_wal_at_symlink_target(tmp_path: Path) -> None:
 def test_snapshot_rehashes_when_ctime_is_unreliable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from resolvekit.core import sqlite_snapshot
+    from resolvekit._core import sqlite_snapshot
 
     db_path = tmp_path / "source.sqlite"
     db_path.write_bytes(b"first")
@@ -517,7 +517,7 @@ def test_snapshot_rehashes_when_ctime_is_unreliable(
 def test_composition_does_not_publish_if_a_source_changes_during_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from resolvekit.core.store import composed_sqlite
+    from resolvekit._core.store import composed_sqlite
 
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     loader = DataPackLoader()
@@ -636,7 +636,7 @@ def test_concurrent_builds_do_not_corrupt_cache(
         assert s.all_entity_ids() == {"e/A", "e/B"}
         s.close()
 
-    from resolvekit.core.store.composed_sqlite import (
+    from resolvekit._core.store.composed_sqlite import (
         _cache_path_for_key,
         _compose_cache_key,
     )
@@ -693,12 +693,12 @@ def test_compose_falls_back_to_temp_store_when_cache_unwritable(
         os.chmod(cache_dir, 0o755)
 
 
-from resolvekit.core.store.sqlite import SQLiteEntityStore  # noqa: E402
+from resolvekit._core.store.sqlite import SQLiteEntityStore  # noqa: E402
 
 
 @pytest.mark.parametrize("damage", ["db", "manifest", "missing"])
 def test_corrupt_composition_is_repaired_once(tmp_path, monkeypatch, damage):
-    from resolvekit.core.store import composed_sqlite
+    from resolvekit._core.store import composed_sqlite
 
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     packs = [
@@ -897,7 +897,7 @@ def test_code_systems_come_from_the_manifest_when_it_lists_them(
 def test_a_build_moves_to_the_temporary_directory_only_when_the_cache_is_at_fault(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    from resolvekit.core.store import composed_sqlite
+    from resolvekit._core.store import composed_sqlite
 
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
@@ -1027,8 +1027,8 @@ def test_a_build_that_cannot_be_published_is_served_where_it_is(
 _OPEN_PACKS = """
 import sys
 from pathlib import Path
-from resolvekit.core.datapack import DataPackLoader
-from resolvekit.core.store.composed_sqlite import compose_base_module_store
+from resolvekit._core.datapack import DataPackLoader
+from resolvekit._core.store.composed_sqlite import compose_base_module_store
 packs = [DataPackLoader().load(Path(path).parent) for path in sys.argv[1:]]
 store = compose_base_module_store(domain="geo", loaded_packs=packs)
 print(type(store).__name__)

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
+from resolvekit._core.api.resolver import Resolver
 
 
 class TestEmptyNameCell:

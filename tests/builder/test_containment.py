@@ -474,9 +474,9 @@ def test_continent_reuse_edges_constant() -> None:
 
 @pytest.mark.unit
 def test_build_continents_writes_reuse_edges(tmp_path: Path) -> None:
+    from resolvekit._core.util.normalization import TextNormalizer
     from resolvekit.builder.sqlite import ensure_sqlite_schema
     from resolvekit.builder.sqlite.context import connect_sqlite
-    from resolvekit.core.util.normalization import TextNormalizer
     from scripts.build.build_continents import build_continents_sqlite
 
     db_path = tmp_path / "continents.sqlite"

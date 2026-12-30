@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from resolvekit.core.errors import AmbiguousResolutionError, OutputMissingError
-from resolvekit.core.model import ReasonCode, ResolutionStatus
-from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.errors import AmbiguousResolutionError, OutputMissingError
+from resolvekit._core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit.evals._execution.capabilities import AskedCapabilities
 from resolvekit.evals._execution.collections import (
     absent_issue,
@@ -30,7 +30,7 @@ from resolvekit.evals._results.report import Label, Observation, Row, Status
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
-    from resolvekit.core.model import ResolutionContext, ResolutionResult
+    from resolvekit._core.model import ResolutionContext, ResolutionResult
 
 
 def _status(result: ResolutionResult) -> Status:

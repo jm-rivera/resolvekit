@@ -3,7 +3,7 @@
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
+from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
 
 class TestSentinelBlocklistDefaults:
@@ -145,7 +145,7 @@ class TestSentinelBlocklistCustomisation:
 
 class TestReasonCode:
     def test_sentinel_blocked_exists(self) -> None:
-        from resolvekit.core.model import ReasonCode
+        from resolvekit._core.model import ReasonCode
 
         assert ReasonCode.SENTINEL_BLOCKED.value == "sentinel_blocked"
 
@@ -158,9 +158,9 @@ class TestResolverSentinelIntegration:
         """Stub resolver using a minimal backend so tests don't need data files."""
         from unittest.mock import MagicMock
 
-        from resolvekit.core.api.resolver import Resolver
-        from resolvekit.core.engine.interfaces import ResolverBackend
-        from resolvekit.core.model import ResolutionResult, ResolutionStatus
+        from resolvekit._core.api.resolver import Resolver
+        from resolvekit._core.engine.interfaces import ResolverBackend
+        from resolvekit._core.model import ResolutionResult, ResolutionStatus
 
         backend = MagicMock(spec=ResolverBackend)
         # Sentinel inputs must not reach the backend. Any call gets a plain NO_MATCH.
@@ -192,7 +192,7 @@ class TestResolverSentinelIntegration:
         ],
     )
     def test_sentinel_inputs_return_no_match(self, resolver, text: str) -> None:
-        from resolvekit.core.model import ReasonCode, ResolutionStatus
+        from resolvekit._core.model import ReasonCode, ResolutionStatus
 
         result = resolver.resolve(text)
         assert result.status == ResolutionStatus.NO_MATCH
@@ -211,7 +211,7 @@ class TestResolverSentinelIntegration:
         ],
     )
     def test_real_queries_reach_backend(self, resolver, text: str) -> None:
-        from resolvekit.core.model import ReasonCode
+        from resolvekit._core.model import ReasonCode
 
         result = resolver.resolve(text)
         assert ReasonCode.SENTINEL_BLOCKED not in result.reasons
@@ -219,9 +219,13 @@ class TestResolverSentinelIntegration:
     def test_disabled_blocklist_passes_through(self) -> None:
         from unittest.mock import MagicMock
 
-        from resolvekit.core.api.resolver import Resolver
-        from resolvekit.core.engine.interfaces import ResolverBackend
-        from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
+        from resolvekit._core.api.resolver import Resolver
+        from resolvekit._core.engine.interfaces import ResolverBackend
+        from resolvekit._core.model import (
+            ReasonCode,
+            ResolutionResult,
+            ResolutionStatus,
+        )
 
         backend = MagicMock(spec=ResolverBackend)
         backend.resolve.return_value = ResolutionResult(
@@ -239,10 +243,14 @@ class TestResolverSentinelIntegration:
     def test_custom_extra_blocklist(self) -> None:
         from unittest.mock import MagicMock
 
-        from resolvekit.core.api.resolver import Resolver
-        from resolvekit.core.engine.interfaces import ResolverBackend
-        from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
-        from resolvekit.core.util.sentinel import SentinelBlocklist
+        from resolvekit._core.api.resolver import Resolver
+        from resolvekit._core.engine.interfaces import ResolverBackend
+        from resolvekit._core.model import (
+            ReasonCode,
+            ResolutionResult,
+            ResolutionStatus,
+        )
+        from resolvekit._core.util.sentinel import SentinelBlocklist
 
         backend = MagicMock(spec=ResolverBackend)
         backend.resolve.return_value = ResolutionResult(

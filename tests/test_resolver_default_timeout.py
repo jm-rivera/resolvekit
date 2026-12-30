@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
+from resolvekit._core.api.resolver import Resolver
 
 _COUNTRIES = Path(__file__).parents[1] / "src/resolvekit/_data/geo/countries"
 
@@ -79,7 +79,7 @@ def test_resolver_resolve_uses_default_timeout() -> None:
         **options,
     ):
         calls.append(timeout)
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             ReasonCode,
             ResolutionResult,
             ResolutionStatus,
@@ -105,7 +105,7 @@ def test_resolver_resolve_per_call_timeout_overrides_default() -> None:
         **options,
     ):
         calls.append(timeout)
-        from resolvekit.core.model.result import (
+        from resolvekit._core.model.result import (
             ReasonCode,
             ResolutionResult,
             ResolutionStatus,

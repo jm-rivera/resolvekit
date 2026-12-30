@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from resolvekit.core.datapack import DataPackLoader
+from resolvekit._core.datapack import DataPackLoader
 
 _GOLDEN_V0 = Path(__file__).parent / "fixtures" / "golden_datapack_v0"
 

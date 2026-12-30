@@ -12,14 +12,14 @@ import pytest
 
 import resolvekit
 from resolvekit import Resolver
-from resolvekit.core import registry
-from resolvekit.packs.geo import GeoPack
+from resolvekit._core import registry
+from resolvekit._packs.geo import GeoPack
 from tests.packs.sources import find_source
 
 
 class TestSymSpellLazyBuild:
     def test_index_not_built_at_construction(self):
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -38,7 +38,7 @@ class TestSymSpellLazyBuild:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -56,15 +56,15 @@ class TestSymSpellLazyBuild:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -118,7 +118,7 @@ class TestSymSpellLazyBuild:
 
         from symspellpy import SymSpell, Verbosity
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         terms = ["france\t100", "germany\t80", "nigeria\t60"]
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
@@ -155,7 +155,7 @@ class TestSymSpellLazyBuild:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f1:
             f1.write("france\t100\n")
@@ -188,7 +188,7 @@ class TestSymSpellLazyBuild:
             Path(path2).unlink(missing_ok=True)
 
     def test_no_dict_no_index(self):
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         source = GeoSymSpellSource(dictionary_path=None)
         source._ensure_built()
@@ -199,7 +199,7 @@ class TestSymSpellLazyBuild:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -223,7 +223,7 @@ class TestSymSpellThreadSafety:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\ngermany\t80\n")
@@ -265,8 +265,10 @@ class TestSymSpellShareFrom:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -291,7 +293,7 @@ class TestSymSpellShareFrom:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -322,7 +324,7 @@ class TestSymSpellPerTierIndexes:
     """
 
     def test_small_source_uses_full_params(self):
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         sym_src = find_source(pack, "geo_symspell")
@@ -331,14 +333,14 @@ class TestSymSpellPerTierIndexes:
         assert sym_src._max_edit == 2
 
     def test_no_large_source_when_no_large_paths(self):
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         assert find_source(pack, "geo_symspell_large") is None
         assert find_source(pack, "geo_fuzzy_retrieval_large") is None
 
     def test_large_source_created_when_large_paths_provided(self, tmp_path):
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         large_dict = tmp_path / "large.txt"
         large_dict.write_text("karachi\t1000\n")
@@ -351,7 +353,7 @@ class TestSymSpellPerTierIndexes:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         large_dict = tmp_path / "large.txt"
         large_dict.write_text("karachi\t1000\n")
@@ -362,7 +364,7 @@ class TestSymSpellPerTierIndexes:
         assert large_src._max_edit == 2
 
     def test_large_source_has_large_tier_flag(self, tmp_path):
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         large_dict = tmp_path / "large.txt"
         large_dict.write_text("karachi\t1000\n")
@@ -372,7 +374,7 @@ class TestSymSpellPerTierIndexes:
         assert large_src._large_tier is True
 
     def test_small_source_large_tier_flag_false(self):
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         pack = GeoPack()
         sym_src = find_source(pack, "geo_symspell")
@@ -380,7 +382,7 @@ class TestSymSpellPerTierIndexes:
         assert sym_src._large_tier is False
 
     def test_both_indexes_lazy_at_construction(self, tmp_path):
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         small_dict = tmp_path / "small.txt"
         small_dict.write_text("france\t100\n")
@@ -402,7 +404,7 @@ class TestSymSpellPerTierIndexes:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._packs.geo import GeoPack
 
         small_dict = tmp_path / "small.txt"
         small_dict.write_text("france\t100\n")
@@ -443,8 +445,8 @@ class TestSymSpellPerTierLoaderWiring:
         return _StubLoaded(module_id)
 
     def test_small_only_load_no_large_source(self):
-        from resolvekit.core.api.loading.pack_loader import _create_pack_instance
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
+        from resolvekit._packs.geo import GeoPack
 
         all_loaded = [
             self._make_stub_loaded("geo.countries"),
@@ -504,8 +506,8 @@ class TestSymSpellPerTierLoaderWiring:
                 ]
 
     def test_large_only_load_routes_to_large_source(self):
-        from resolvekit.core.api.loading.pack_loader import _create_pack_instance
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
+        from resolvekit._packs.geo import GeoPack
 
         all_loaded = [
             self._make_stub_loaded("geo.admin2"),
@@ -524,15 +526,15 @@ class TestEntityTypeHintSkipsLargeIndex:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -594,15 +596,15 @@ class TestEntityTypeHintSkipsLargeIndex:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -657,15 +659,15 @@ class TestEntityTypeHintSkipsLargeIndex:
 
         pytest.importorskip("symspellpy")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo import GeoPack
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -735,7 +737,7 @@ class TestSymSpellRaceAndFailure:
         import time
         from pathlib import Path
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\ngermany\t80\nitaly\t60\n")
@@ -795,7 +797,7 @@ class TestSymSpellRaceAndFailure:
         Later _ensure_built() calls do not retry or raise, and _sym_spell stays
         None.
         """
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         source = GeoSymSpellSource(dictionary_path="/nonexistent/path.txt")
 
@@ -832,8 +834,10 @@ class TestSymSpellRaceAndFailure:
         import threading
         from pathlib import Path
 
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -884,7 +888,7 @@ class TestAfterForkReset:
 
     def test_inflight_build_state_reset(self):
         """A source forked mid-build gets a fresh lock and rebuilds from scratch."""
-        from resolvekit.shared.sources.symspell_base import SymSpellSource
+        from resolvekit._shared.sources.symspell_base import SymSpellSource
 
         source = SymSpellSource(name="fork_test", domain="x")
         # The state a child inherits from a parent forked mid-build. The lock is
@@ -909,7 +913,7 @@ class TestAfterForkReset:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.shared.sources.symspell_base import SymSpellSource
+        from resolvekit._shared.sources.symspell_base import SymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -937,14 +941,14 @@ class TestAfterForkReset:
 
 class TestLitePreset:
     def test_lite_module_ids_attribute(self):
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         assert "geo.countries" in Resolver._LITE_GEO_MODULE_IDS
         assert "geo.admin2" not in Resolver._LITE_GEO_MODULE_IDS
         assert "geo.cities" not in Resolver._LITE_GEO_MODULE_IDS
 
     def test_lite_resolves_country(self):
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.lite()
         try:
@@ -954,7 +958,7 @@ class TestLitePreset:
             r.close()
 
     def test_lite_custom_module_ids(self):
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.lite(module_ids=["geo.countries"])
         try:
@@ -970,7 +974,7 @@ class TestLitePreset:
         warm=False stops the background warm-up thread, which would build the
         index shortly after.
         """
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.lite(warm=False)
         try:

@@ -8,16 +8,16 @@ from typing import Any
 
 import pytest
 
-from resolvekit.capabilities import Corrections
-from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import (
+from resolvekit._core.model.bulk_result import BulkResult
+from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.model.result import (
     CandidateSummary,
     MatchTier,
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.capabilities import Corrections
 
 
 def _make_resolved(
@@ -26,7 +26,7 @@ def _make_resolved(
     iso3: str = "FRA",
     **fields: Any,
 ) -> ResolutionResult:
-    from resolvekit.core.model.entity import CodeRecord, EntityRecord
+    from resolvekit._core.model.entity import CodeRecord, EntityRecord
 
     entity = EntityRecord(
         entity_id=entity_id,

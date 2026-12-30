@@ -6,13 +6,13 @@ from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
 
+from resolvekit._core.linking.retired import retired_ids
 from resolvekit.builder.models import (
     BuildOptions,
     BuildPlan,
     EntityFilter,
     ModuleRecipe,
 )
-from resolvekit.core.linking.retired import retired_ids
 
 GEO_MAX_ADMIN_DEPTH = 6
 
@@ -40,7 +40,7 @@ REMOTE_MODULE_IDS: frozenset[str] = frozenset(
 # UN statistics records (undata-geo) of an organization that is not an OECD donor.
 # Data Commons gives them the type of a statistical region. The build moves them to
 # org.institutions and keeps their ID. The records of the donors are in
-# core/linking/data/retired_ids.json instead, because they join the donor record.
+# _core/linking/data/retired_ids.json instead, because they join the donor record.
 # The records of member states, such as "World Health Organization (WHO) Member
 # States: Africa", are areas and stay in geo.regions.
 UN_STATISTICS_INSTITUTIONS: tuple[str, ...] = (
@@ -185,7 +185,7 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
         ),
         # Sourced from Data Commons `Source` nodes (national statistics offices,
         # research institutes, etc.). Those of an organization that has a record
-        # elsewhere are in core/linking/data/retired_ids.json.
+        # elsewhere are in _core/linking/data/retired_ids.json.
         ModuleCatalogEntry(
             module_id="org.data_sources",
             domain="org",
@@ -195,7 +195,7 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
         ),
         # Written by the OECD enricher from its code lists. A channel often has the
         # name of a provider or an agency, so Resolver.auto() leaves this module out
-        # (ON_REQUEST_MODULE_IDS in core/api/loading/module_catalog.py).
+        # (ON_REQUEST_MODULE_IDS in _core/api/loading/module_catalog.py).
         ModuleCatalogEntry(
             module_id="org.channels",
             domain="org",

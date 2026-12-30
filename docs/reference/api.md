@@ -1227,10 +1227,10 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 
 ### `SuggestionResult` { #suggestionresult }
 
-Frozen Pydantic model. One ranked suggestion returned by [`Resolver.suggest()`](resolver.md#resolversuggest). `suggest()` returns a `list[SuggestionResult]`, best-first. Not root-exported; import the type from `resolvekit.core.model`:
+Frozen Pydantic model. One ranked suggestion returned by [`Resolver.suggest()`](resolver.md#resolversuggest). `suggest()` returns a `list[SuggestionResult]`, best-first. Not root-exported; import the type from `resolvekit._core.model`:
 
 ```python
-from resolvekit.core.model import SuggestionResult, MatchClass
+from resolvekit._core.model import SuggestionResult, MatchClass
 ```
 
 **Fields**
@@ -1272,7 +1272,7 @@ from resolvekit.core.model import SuggestionResult, MatchClass
 `StrEnum`. Reports how a [`SuggestionResult`](#suggestionresult) candidate was matched. Not root-exported:
 
 ```python
-from resolvekit.core.model import MatchClass
+from resolvekit._core.model import MatchClass
 ```
 
 The four values, in ranking order (best first):
@@ -1436,7 +1436,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 
 ### `CandidateSummary` { #candidatesummary }
 
-An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it from `resolvekit.core.model`.
+An entity in `ResolutionResult.candidates` or `Question.candidates`. Import it from `resolvekit._core.model`.
 
 | Attribute | Type | Meaning |
 |---|---|---|

@@ -8,12 +8,12 @@ from collections import defaultdict
 
 import pytest
 
-from resolvekit.core.engine import _stages
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import CandidateSource, Constraint, SourcePhase
-from resolvekit.core.engine.tier_utils import DEFAULT_FALLBACK_SCORE
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.engine import _stages
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.interfaces import CandidateSource, Constraint, SourcePhase
+from resolvekit._core.engine.tier_utils import DEFAULT_FALLBACK_SCORE
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     GenerationContext,
@@ -24,9 +24,9 @@ from resolvekit.core.model import (
     RetrievalSummary,
     ScoreSummary,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.custom.sources import CustomFuzzyRetrievalSource
-from resolvekit.packs.geo.sources import (
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.custom.sources import CustomFuzzyRetrievalSource
+from resolvekit._packs.geo.sources import (
     GeoExactCodeSource,
     GeoExactNameSource,
     GeoFuzzyRetrievalSource,
@@ -57,7 +57,7 @@ class _MockStore(EntityStore):
 def _make_runner(*, sources=None, store=None):
     """Build a PipelineRunner for the config and budget attributes that the stage
     functions take as arguments."""
-    from resolvekit.core.engine.runner import PipelineRunner
+    from resolvekit._core.engine.runner import PipelineRunner
 
     return PipelineRunner(
         trace_sink=NullTraceSink(),

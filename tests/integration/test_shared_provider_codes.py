@@ -7,15 +7,15 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.linking.record_links import (
+from resolvekit._core.linking.record_links import (
     drop_shared_codes,
     follow_successors,
     shares_code_relation,
 )
-from resolvekit.core.model import EntityRecord, RelationRecord
+from resolvekit._core.model import EntityRecord, RelationRecord
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 
 @pytest.fixture(scope="module")

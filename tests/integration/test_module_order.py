@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ResolutionStatus
+from resolvekit._core.model import ResolutionStatus
 
 
 @pytest.mark.integration
@@ -77,8 +77,8 @@ def test_auto_mode_orders_third_party_modules_by_id(
 ) -> None:
     from types import SimpleNamespace
 
-    from resolvekit.core import module_registry
-    from resolvekit.core.api.loading import module_catalog
+    from resolvekit._core import module_registry
+    from resolvekit._core.api.loading import module_catalog
 
     available = {module_id: tmp_path / module_id for module_id in discovery_order}
     monkeypatch.setattr(module_catalog, "list_available_modules", lambda: available)

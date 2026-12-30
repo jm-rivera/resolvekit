@@ -3,7 +3,7 @@
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import ReasonCode
+from resolvekit._core.model import ReasonCode
 
 
 def test_explicit_code_work_is_shared_by_duplicate_rows(

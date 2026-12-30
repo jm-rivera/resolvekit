@@ -6,29 +6,35 @@ from pathlib import Path
 
 class TestGeoFuzzyRetrievalSource:
     def test_source_properties(self):
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         source = GeoFuzzyRetrievalSource()
         assert source.name == "geo_fuzzy_retrieval"
 
     def test_retrieves_candidates(self):
         """The source runs in the retrieval phase."""
-        from resolvekit.extensions import SourcePhase
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
+        from resolvekit._core.engine.interfaces import SourcePhase
 
         source = GeoFuzzyRetrievalSource()
         assert source.phase is SourcePhase.RETRIEVE
 
     def test_no_dict_returns_empty(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -73,15 +79,17 @@ class TestGeoFuzzyRetrievalSource:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -132,15 +140,17 @@ class TestGeoFuzzyRetrievalSource:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         class MockStore(EntityStore):
             called = False
@@ -194,15 +204,17 @@ class TestGeoFuzzyRetrievalSource:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -265,15 +277,17 @@ class TestGeoFuzzyRetrievalSource:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -332,15 +346,17 @@ class TestGeoFuzzyRetrievalSource:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -386,17 +402,21 @@ class TestGeoFuzzyRetrievalSource:
             Path(dict_path).unlink()
 
     def test_geo_pack_includes_source(self):
-        from resolvekit.packs.geo import GeoPack
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._packs.geo import GeoPack
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         pack = GeoPack()
         source_types = [type(s) for s in pack.sources]
         assert GeoFuzzyRetrievalSource in source_types
 
     def test_geo_pack_fuzzy_retrieval_before_fuzzy_reranker(self):
-        from resolvekit.packs.geo import GeoPack
-        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._packs.geo import GeoPack
+        from resolvekit._packs.geo.sources.fuzzy import GeoFuzzySource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         pack = GeoPack()
         names = [s.name for s in pack.sources]

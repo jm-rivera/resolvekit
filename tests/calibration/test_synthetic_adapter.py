@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from resolvekit._core.model.entity import EntityRecord, NameRecord
 from resolvekit.calibration.adapters.synthetic import (
     _drop_word,
     _edit_characters,
@@ -16,7 +17,6 @@ from resolvekit.calibration.adapters.synthetic import (
     synthetic_generate_geo_pairs,
     synthetic_generate_org_pairs,
 )
-from resolvekit.core.model.entity import EntityRecord, NameRecord
 from tests.conftest import MockEntityStore
 
 

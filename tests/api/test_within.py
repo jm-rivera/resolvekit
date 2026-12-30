@@ -19,25 +19,25 @@ from typing import cast
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.errors import (
+from resolvekit._core.api import Resolver
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.errors import (
     AmbiguousGroupError,
     AmbiguousResolutionError,
     EntityNotFoundError,
     GroupCoverageError,
     UnknownOutputError,
 )
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     EntityRecord,
     RelationRecord,
     ResolutionContext,
 )
-from resolvekit.core.model.entity import CodeRecord
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.constraints import GeoContainmentConstraint
+from resolvekit._core.model.entity import CodeRecord
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore, make_query, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
@@ -1597,7 +1597,7 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
     from functools import cache
     from types import SimpleNamespace
 
-    from resolvekit.core.groups import shipped_groups
+    from resolvekit._core.groups import shipped_groups
 
     # The constraint ignores validity dates, so it also accepts states that
     # within() leaves out because their link has ended.
@@ -1697,7 +1697,7 @@ def _custom_pack(
 
 def _with_bundled(path: Path) -> Resolver:
     from resolvekit import Resolver as PublicResolver
-    from resolvekit.core.module_registry import get_module_path
+    from resolvekit._core.module_registry import get_module_path
 
     modules = ("geo.countries", "geo.continents", "geo.regions")
     return PublicResolver.from_datapacks(
@@ -1914,8 +1914,8 @@ def test_the_name_of_a_region_and_its_id_can_differ(geo_containment_resolver) ->
 @pytest.mark.integration
 def test_an_ordinary_place_does_not_load_the_groups(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     from resolvekit import Resolver as PublicResolver
-    from resolvekit.core import groups
-    from resolvekit.core.linking.containment import PLACE_TYPES
+    from resolvekit._core import groups
+    from resolvekit._core.linking.containment import PLACE_TYPES
 
     with PublicResolver.auto() as resolver:
         # The types of ordinary places are the types that no group has.

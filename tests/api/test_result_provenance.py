@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 
 from resolvekit import ResolutionContext, Resolver
+from resolvekit._core.errors_base import ExplainNotAvailableError
+from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit._core.util.sentinel import SentinelBlocklist
 from resolvekit.capabilities import Corrections, Reject
-from resolvekit.core.errors_base import ExplainNotAvailableError
-from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
-from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
 @pytest.fixture(scope="module")

@@ -13,10 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.formal_names import COUNTRY_ENTITY_TYPE
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.pipeline.enrich import stage_enrich
-from resolvekit.core.util.normalization import TextNormalizer
 
 # Schema as in test_oecd_dac.py and the geo DB
 

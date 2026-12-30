@@ -9,14 +9,14 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.byod.cache import byod_build_identity
-from resolvekit.core.byod.intake import (
+from resolvekit._core.byod.cache import byod_build_identity
+from resolvekit._core.byod.intake import (
     ByodRecord,
     RecordSchema,
     missing_declared_ids,
     normalize_records,
 )
-from resolvekit.core.errors import RecordsError
+from resolvekit._core.errors import RecordsError
 
 
 class _Level(IntEnum):

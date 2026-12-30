@@ -14,7 +14,7 @@ from threading import Barrier
 
 import pytest
 
-from resolvekit.core.byod.cache import (
+from resolvekit._core.byod.cache import (
     BYOD_CACHE_VERSION,
     byod_build_identity,
     byod_cache_key,
@@ -24,9 +24,9 @@ from resolvekit.core.byod.cache import (
     prepare_build_dir,
     read_cached_tally,
 )
-from resolvekit.core.byod.intake import RecordSchema, normalize_records
-from resolvekit.core.datapack import PackContent
-from resolvekit.core.errors import OverlayConstraintError
+from resolvekit._core.byod.intake import RecordSchema, normalize_records
+from resolvekit._core.datapack import PackContent
+from resolvekit._core.errors import OverlayConstraintError
 
 
 def _simple_schema(rows: list[dict]) -> RecordSchema:
@@ -48,7 +48,7 @@ def _key_for(rows: list[dict], *, namespace: str = "ns") -> str:
 
 def _make_minimal_pack(pack_dir: Path) -> None:
     """Write a minimal valid pack directory (entities.sqlite + metadata.json)."""
-    from resolvekit.shared.build.schema import SCHEMA_SQL
+    from resolvekit._shared.build.schema import SCHEMA_SQL
 
     pack_dir.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(pack_dir / "entities.sqlite")
@@ -190,7 +190,7 @@ def test_separate_lookup_and_enrichment_codes_for_same_system() -> None:
 def test_byod_cache_rejects_missing_tally(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from resolvekit.core.byod.build import build_byod_pack
+    from resolvekit._core.byod.build import build_byod_pack
 
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     rows = [{"id": "1", "label": "Widget"}]
@@ -261,8 +261,8 @@ class TestCacheKeyStability:
 
     def test_inferred_code_keys_are_stable_across_hash_seeds(self) -> None:
         script = """
-from resolvekit.core.byod.cache import byod_build_identity
-from resolvekit.core.byod.intake import RecordSchema, normalize_records
+from resolvekit._core.byod.cache import byod_build_identity
+from resolvekit._core.byod.intake import RecordSchema, normalize_records
 rows = [{"label": "France", "iso2": "FR", "iso3": "FRA", "wikidata": "Q142"}]
 schema = RecordSchema.resolve(
     rows, name="label", known_systems=frozenset({"iso2", "iso3", "wikidata"})
@@ -348,7 +348,7 @@ print(byod_build_identity(records=normalize_records(rows, schema), domain="geo",
     def test_byod_cache_version_does_not_change_build_identity(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from resolvekit.core.byod import cache
+        from resolvekit._core.byod import cache
 
         rows = [{"id": "1", "label": "Alpha"}]
         options = {
@@ -377,7 +377,7 @@ class TestCacheHitMiss:
             read_cached_tally(pack_dir, "key", 0)
 
     def test_cached_pack_dir_returns_expected_path(self, tmp_path: Path) -> None:
-        from resolvekit.core.config import _reset_config, configure
+        from resolvekit._core.config import _reset_config, configure
 
         configure(cache_dir=str(tmp_path / "cache"))
         try:
@@ -394,8 +394,8 @@ class TestBuildByodPackCache:
         return rows, schema
 
     def test_cache_hit_reuses_dir_mtime_unchanged(self, tmp_path: Path) -> None:
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.config import _reset_config, configure
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.config import _reset_config, configure
 
         configure(cache_dir=str(tmp_path / "cache"))
         try:
@@ -432,8 +432,8 @@ class TestBuildByodPackCache:
             _reset_config()
 
     def test_changed_record_builds_to_new_dir(self, tmp_path: Path) -> None:
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.config import _reset_config, configure
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.config import _reset_config, configure
 
         configure(cache_dir=str(tmp_path / "cache"))
         try:
@@ -469,8 +469,8 @@ class TestBuildByodPackCache:
             _reset_config()
 
     def test_cache_false_always_builds_fresh(self, tmp_path: Path) -> None:
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.config import _reset_config, configure
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.config import _reset_config, configure
 
         configure(cache_dir=str(tmp_path / "cache"))
         try:
@@ -508,7 +508,7 @@ class TestAtomicWrite:
     def test_simultaneous_builds_return_the_published_report(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from resolvekit.core.byod import build
+        from resolvekit._core.byod import build
 
         monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
         barrier = Barrier(2, timeout=5)
@@ -542,7 +542,7 @@ class TestAtomicWrite:
     def test_interrupted_build_does_not_publish_or_retain_staging(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from resolvekit.core.byod import build
+        from resolvekit._core.byod import build
 
         monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
 
@@ -563,8 +563,8 @@ class TestAtomicWrite:
         assert list((tmp_path / "cache" / "byod").iterdir()) == []
 
     def test_no_tmp_dir_left_after_successful_cache_build(self, tmp_path: Path) -> None:
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.config import _reset_config, configure
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.config import _reset_config, configure
 
         configure(cache_dir=str(tmp_path / "cache"))
         try:
@@ -593,7 +593,7 @@ class TestAtomicWrite:
     def test_prepare_build_dir_cache_false_not_under_cache(
         self, tmp_path: Path
     ) -> None:
-        from resolvekit.core.config import _reset_config, configure
+        from resolvekit._core.config import _reset_config, configure
 
         configure(cache_dir=str(tmp_path / "cache"))
         try:
@@ -673,7 +673,7 @@ class TestCommitBuildIdempotency:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """An OSError unrelated to a populated target is re-raised."""
-        import resolvekit.core.byod.cache as cache_mod
+        import resolvekit._core.byod.cache as cache_mod
 
         build_dir = tmp_path / "build"
         _make_minimal_pack(build_dir)
@@ -691,9 +691,9 @@ class TestCommitBuildIdempotency:
 class TestCacheHitPersistedTally:
     def test_cache_hit_returns_persisted_tallies(self, tmp_path: Path) -> None:
         """A cache hit returns the fresh build's tallies from the ``byod_tally.json`` sidecar."""
-        from resolvekit.core.byod.build import build_byod_pack
-        from resolvekit.core.byod.cache import _TALLY_FILE
-        from resolvekit.core.config import _reset_config, configure
+        from resolvekit._core.byod.build import build_byod_pack
+        from resolvekit._core.byod.cache import _TALLY_FILE
+        from resolvekit._core.config import _reset_config, configure
 
         rows = [{"id": "a", "label": "Alpha"}, {"id": "b", "label": "Beta"}]
         schema = _simple_schema(rows)

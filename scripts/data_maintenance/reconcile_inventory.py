@@ -11,10 +11,10 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.util.normalization import TextNormalizer
-from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
-from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
+from resolvekit._core.datapack import DataPackMetadata
+from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
+from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE
 
 SNAPSHOT = Path(__file__).with_name("snapshots") / "inventory-2026-12.json.gz"
 

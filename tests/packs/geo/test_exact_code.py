@@ -1,8 +1,8 @@
 import pytest
 
 from resolvekit import AmbiguousResolutionError, Resolver
-from resolvekit.core.model import ResolutionStatus
-from resolvekit.packs.geo.sources import GeoExactCodeSource
+from resolvekit._core.model import ResolutionStatus
+from resolvekit._packs.geo.sources import GeoExactCodeSource
 
 
 @pytest.fixture(scope="module")

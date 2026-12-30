@@ -1,7 +1,7 @@
 """One record for each organization, from the several that the sources have.
 
 Data Commons, the OECD, the World Bank and UN statistics each list the same
-organizations. ``core/linking/data/retired_ids.json`` says which record stands for
+organizations. ``_core/linking/data/retired_ids.json`` says which record stands for
 each one. This step copies the names, codes and links of the others to it.
 Packaging then leaves out the retired records.
 
@@ -18,6 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from resolvekit._core.linking.record_links import SHARES_CODE_PREFIX
+from resolvekit._core.linking.retired import retired_ids
+from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE
 from resolvekit.builder.module_catalog import UN_STATISTICS_INSTITUTIONS
 from resolvekit.builder.oecd_dac import (
     INSTITUTION_ENTITY_TYPE,
@@ -26,10 +30,6 @@ from resolvekit.builder.oecd_dac import (
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.sqlite.context import connect_sqlite
-from resolvekit.core.linking.record_links import SHARES_CODE_PREFIX
-from resolvekit.core.linking.retired import retired_ids
-from resolvekit.core.util.normalization import TextNormalizer
-from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 
 # How a query for each domain is normalized. A name stored in the same form is also
 # found with a typing error.

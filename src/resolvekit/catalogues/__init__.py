@@ -3,7 +3,7 @@
 import json
 from importlib.resources import files
 
-from resolvekit.core.api import Resolver
+from resolvekit._core.api import Resolver
 
 __all__ = ["china_statistical_areas_2023", "development_finance"]
 

@@ -1,12 +1,12 @@
 """Integration tests for resolution."""
 
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.explain.events import EventType
-from resolvekit.core.model import (
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.explain.events import EventType
+from resolvekit._core.model import (
     ReasonCode,
     ResolutionStatus,
 )
-from resolvekit.packs.geo import GeoExactCodeSource
+from resolvekit._packs.geo import GeoExactCodeSource
 from tests.conftest import make_query, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(

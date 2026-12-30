@@ -1,14 +1,14 @@
 """Tests for the code-system allowlist of the GeoExactCodeSource catch-all."""
 
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     GenerationContext,
     NormalizedText,
     Query,
     ResolutionContext,
 )
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.geo.sources.exact_code import GeoExactCodeSource
 
 
 def _make_ctx(

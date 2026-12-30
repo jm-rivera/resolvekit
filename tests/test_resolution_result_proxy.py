@@ -12,9 +12,9 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import ResolutionError, Resolver
-from resolvekit.core.errors_base import ExplainNotAvailableError
-from resolvekit.core.model.entity import CodeRecord, EntityRecord
-from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
+from resolvekit._core.errors_base import ExplainNotAvailableError
+from resolvekit._core.model.entity import CodeRecord, EntityRecord
+from resolvekit._core.model.result import ResolutionResult, ResolutionStatus
 
 
 def _make_entity(

@@ -33,14 +33,14 @@ from resolvekit import (
     UnknownGroupSourceError,
     UnknownOutputError,
 )
-from resolvekit.core.api import cache
-from resolvekit.core.engine import MultiPackRunner, loaded_groups
-from resolvekit.core.groups import lookup as group_lookup
-from resolvekit.core.model import ResolutionStatus
-from resolvekit.core.module_registry import get_module_path
-from resolvekit.core.store import EntityStore
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.packs.geo import GeoPack
+from resolvekit._core.api import cache
+from resolvekit._core.engine import MultiPackRunner, loaded_groups
+from resolvekit._core.groups import lookup as group_lookup
+from resolvekit._core.model import ResolutionStatus
+from resolvekit._core.module_registry import get_module_path
+from resolvekit._core.store import EntityStore
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._packs.geo import GeoPack
 from tests.conftest import MockEntityStore
 
 GEO = ["geo.countries", "geo.regions", "geo.continental_unions"]

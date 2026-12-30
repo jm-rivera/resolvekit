@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._shared import BaseDataPackBuilder
 
 
 def _write_geo_base(path: Path, name: str = "geo.base") -> Path:

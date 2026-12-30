@@ -3,21 +3,21 @@
 
 class TestOrgExactNameSource:
     def test_source_properties(self):
-        from resolvekit.packs.org.sources.exact_name import OrgExactNameSource
+        from resolvekit._packs.org.sources.exact_name import OrgExactNameSource
 
         source = OrgExactNameSource()
         assert source.name == "org_exact_name"
 
     def test_finds_by_canonical_name(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.exact_name import OrgExactNameSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.exact_name import OrgExactNameSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -62,15 +62,15 @@ class TestOrgExactNameSource:
         assert evidence[0].raw_score == 1.0
 
     def test_finds_by_legal_name(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.exact_name import OrgExactNameSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.exact_name import OrgExactNameSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):
@@ -115,15 +115,15 @@ class TestOrgExactNameSource:
         assert evidence[0].raw_score == 0.98
 
     def test_finds_by_short_name(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.org.sources.exact_name import OrgExactNameSource
+        from resolvekit._core.store import EntityStore
+        from resolvekit._packs.org.sources.exact_name import OrgExactNameSource
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id):

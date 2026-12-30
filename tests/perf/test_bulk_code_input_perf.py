@@ -55,14 +55,14 @@ def _measure(fn: Callable[[], None], runs: int) -> list[float]:
     strict=False,
 )
 def test_bulk_code_input_speedup() -> None:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     resolver = Resolver.auto(cache_size=0)
 
     codes = _make_list(ISO2_CODES, N_ROWS)
     names = _make_list(COUNTRY_NAMES, N_ROWS)
 
-    from resolvekit.core.api.bulk import _bulk_dispatch
+    from resolvekit._core.api.bulk import _bulk_dispatch
 
     def _bulk_codes() -> None:
         _bulk_dispatch(

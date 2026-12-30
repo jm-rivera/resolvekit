@@ -4,7 +4,7 @@ The exception and warning classes that the resolver, its data packs and the
 module-level functions raise are re-exported here. Catch from this namespace to
 stay independent of internal paths. Import the errors of evaluation, such as
 ``EvaluationError``, from ``resolvekit.evals``. The errors of the data build tools
-stay in ``resolvekit.builder``, and ``NormalizationError`` in ``resolvekit.core.util``.
+are in ``resolvekit.builder``.
 
 Example::
 
@@ -13,7 +13,7 @@ Example::
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.errors import (
+from resolvekit._core.errors import (
     AmbiguousGroupError,
     AmbiguousLinkError,
     AmbiguousResolutionError,
@@ -49,7 +49,7 @@ from resolvekit.core.errors import (
     UnknownOutputError,
     UnsupportedStoreError,
 )
-from resolvekit.core.errors_base import (
+from resolvekit._core.errors_base import (
     BundleError,
     CapabilityBindingError,
     EnvironmentVariableError,

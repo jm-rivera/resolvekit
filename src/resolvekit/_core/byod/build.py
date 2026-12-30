@@ -1,0 +1,552 @@
+"""Build BYOD packs.
+
+``build_byod_pack`` serves both ``Resolver.from_records``, which mints every row,
+and ``Resolver.augment``, which builds an overlay linked to a base."""
+
+from __future__ import annotations
+
+import itertools
+import shutil
+from collections.abc import Callable, Iterator, Sequence
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+
+from resolvekit._core.byod.cache import (
+    BuildTally,
+    byod_build_identity,
+    cache_key_for_build,
+    cached_pack_dir,
+    commit_build,
+    prepare_build_dir,
+    read_cached_tally,
+    write_cache_manifest,
+)
+from resolvekit._core.byod.intake import ByodRecord, RecordSchema, normalize_records
+from resolvekit._core.datapack import (
+    ByodOverlayMetadata,
+    DataPackLoader,
+    LoadedDataPack,
+)
+from resolvekit._core.errors import RecordProblem, RecordsError
+from resolvekit._core.linking.base_linker import NameLinkKey
+from resolvekit._core.overlay_loader import OverlayLoader, is_legacy_byod
+from resolvekit._core.registry import (
+    builtin_record_rules,
+    record_rules_for,
+)
+from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
+from resolvekit._shared.build.base_builder import BaseDataPackBuilder, looked_up_codes
+
+if TYPE_CHECKING:
+    from resolvekit._core.datapack import PackContent
+    from resolvekit._core.registry import RecordRules
+    from resolvekit._core.store.interface import EntityStore
+    from resolvekit._shared.build.base_builder import ByodWriteMode
+
+
+class _CreatingRow(NamedTuple):
+    """A row of ``augment()`` for an entity that the loaded data does not have.
+
+    Attributes:
+        row: Position of the row.
+        record: The row.
+        forms: The normalized forms of its name.
+        aliases: The normalized aliases of the row.
+        looked_up: The codes of the row that stand in for output codes.
+        named: The row gives a name, and not only an alias or a code.
+    """
+
+    row: int
+    record: ByodRecord
+    forms: tuple[str, ...]
+    aliases: frozenset[str]
+    looked_up: dict[str, str]
+    named: bool
+
+
+# The message about one row names this many of the values that it would lose.
+_LISTED_VALUES = 3
+
+
+def _lost_values(
+    rows: Sequence[_CreatingRow],
+    id_column: str | None,
+    *,
+    normalize: Callable[[str, str], str],
+) -> Iterator[RecordProblem]:
+    """Report the rows of one new entity with values that would not be stored.
+
+    An entity has the name of its first row, the aliases of all, and one value for
+    each code system and attribute. A looked-up code counts only in a system for
+    which no row gives an output code.
+    """
+    first = rows[0]
+    stored = set(first.forms).union(*(row.aliases for row in rows))
+    given = set().union(*(row.record.codes for row in rows))
+    kept: dict[tuple[str, str], tuple[object, object, int]] = {}
+    for row in rows:
+        lost = []
+        if row.named and row.forms and stored.isdisjoint(row.forms):
+            lost.append(
+                f"the name {row.record.canonical_name!r} (record {first.row} has "
+                f"{first.record.canonical_name!r}, so put it in an alias column)"
+            )
+        codes = row.record.codes | {
+            system: value
+            for system, value in row.looked_up.items()
+            if system not in given
+        }
+        values: list[tuple[str, str, object, object]] = [
+            ("code", system, value, normalize(system, value))
+            for system, value in codes.items()
+        ]
+        values += [
+            # True equals 1, and is stored as another value.
+            ("attribute", name, value, (isinstance(value, bool), value))
+            for name, value in row.record.attrs.items()
+        ]
+        for role, name, value, key in values:
+            held, shown, holder = kept.setdefault((role, name), (key, value, row.row))
+            if held != key:
+                lost.append(
+                    f"the {name!r} {role} {value!r} (record {holder} has {shown!r})"
+                )
+        if lost:
+            listed = ", ".join(lost[:_LISTED_VALUES])
+            if (left := len(lost) - _LISTED_VALUES) > 0:
+                listed += f" and {left} more"
+            yield RecordProblem(
+                row.row,
+                id_column,
+                "repeated_id",
+                f"the ID {row.record.entity_id_seed!r} is repeated, and these values "
+                f"would be lost: {listed}",
+                same_as=first.row,
+            )
+
+
+class _IdInUseError(ValueError):
+    """A record that creates an entity has the ID of a visible one."""
+
+
+class ByodBuildOutcome(NamedTuple):
+    """Result of a ``build_byod_pack`` call.
+
+    Attributes:
+        pack_dir: Path to the finished pack directory.
+        private: Whether the directory belongs to the caller, who removes it. A cached
+            build may be shared.
+        linked: Rows linked to an existing base entity.
+        minted: Rows minted as new entities.
+        skipped: Unlinked rows silently dropped (``on_miss="skip"``).
+        ambiguous: Rows with >1 base match (always skipped).
+        errors: Diagnostic messages collected during the build.
+    """
+
+    pack_dir: Path
+    private: bool
+    linked: int
+    minted: int
+    skipped: int
+    ambiguous: int
+    errors: list[str]
+    verified_pack: LoadedDataPack | None = None
+
+
+def build_byod_pack(
+    *,
+    records: list[dict[str, Any]],
+    schema: RecordSchema,
+    domain: str,
+    namespace: str,
+    pack_type: str,
+    link_on: list[str] | None = None,
+    on_miss: Literal["mint", "skip", "error"] = "skip",
+    cache: bool = True,
+    base_packs: Sequence[LoadedDataPack] = (),
+    parents: Sequence[LoadedDataPack] | None = None,
+    borrowed_store: EntityStore | None = None,
+    byod_missing_declared_id: bool = False,
+    parents_verified: bool = False,
+) -> ByodBuildOutcome:
+    """Build a BYOD DataPack directory from normalised records.
+
+    Called by both ``Resolver.from_records`` (``pack_type="base"``,
+    all rows mint) and ``Resolver.augment``
+    (``pack_type="overlay"``, ``borrowed_store`` given).
+
+    Args:
+        records: Raw row dicts from ``read_records``.
+        schema: Resolved ``RecordSchema`` for the row set.
+        domain: Domain string. Its pack declares how records are stored.
+        namespace: Entity-ID prefix (e.g. ``"my_cities"``).
+        pack_type: ``"base"`` or ``"overlay"``.
+        link_on: Ordered list of systems to try for linking.  ``None`` or
+            ``[]`` means pure-mint (all rows become new entities).
+        on_miss: What to do with a row that does not link: ``"mint"``, ``"skip"``
+            or ``"error"``.
+        cache: Whether to cache the built pack.  ``False`` builds to a fresh
+            temp dir kept for the resolver's lifetime, and so does a pack from
+            outside that declares record rules.
+        base_packs: Already loaded base artifact snapshots, in lookup order.
+        parents: Prior overlay artifacts in visible composition order.
+        borrowed_store: Live read-only catalogue used by public augmentation.
+        byod_missing_declared_id: Whether an explicit ID was missing during standalone intake.
+        parents_verified: The staged loader has already validated the parent prefix.
+
+    Returns:
+        A ``ByodBuildOutcome`` with the pack directory and tally counters.
+    """
+    resolved_link_on: list[str] = list(link_on) if link_on else []
+
+    key_options: dict[str, Any] = {
+        "link_on": resolved_link_on,
+        "on_miss": on_miss,
+        "pack_type": pack_type,
+    }
+
+    declared_outputs = schema.output_names(records)
+    # A column without values leaves the normalized records unchanged.
+    key_options["declared_outputs"] = declared_outputs
+    if byod_missing_declared_id:
+        key_options["byod_missing_declared_id"] = True
+    rules = record_rules_for(domain)
+    # Nothing in the key identifies the rules of a pack from outside.
+    cache = cache and rules is builtin_record_rules(domain)
+
+    base_packs = tuple(base_packs)
+    mode: ByodWriteMode = "verified" if borrowed_store is not None else "standalone"
+    parents = tuple(parents) if parents is not None else ()
+    for pack in parents:
+        if is_legacy_byod(pack.metadata):
+            raise ValueError(
+                f"Unverified legacy BYOD overlay {pack.module_id!r}. "
+                "Rebuild it from its original rows and verified parents before augmenting."
+            )
+    if mode == "verified":
+        key_options["verified_overlay"] = True
+        key_options["parents"] = [
+            pack.content.model_dump(mode="json") for pack in parents
+        ]
+    inputs = (*base_packs, *parents)
+    for pack in inputs:
+        pack.assert_unchanged()
+
+    def validate_output(
+        path: Path, staged_content: PackContent | None = None
+    ) -> LoadedDataPack | None:
+        pack = None
+        if mode == "verified":
+            pack = DataPackLoader().load(path)
+            if pack.metadata.byod is None:
+                raise ValueError(f"Missing verified BYOD metadata at {path}")
+            if staged_content is None or pack.content != staged_content:
+                OverlayLoader().validate_stack(
+                    {base.module_id: base for base in base_packs},
+                    [pack] if parents_verified else [*parents, pack],
+                    _verified_prefix=parents if parents_verified else (),
+                )
+        for source in inputs:
+            source.assert_unchanged()
+        return pack
+
+    normalized = normalize_records(records, schema, all_new=not resolved_link_on)
+    identity = byod_build_identity(
+        records=normalized,
+        domain=domain,
+        namespace=namespace,
+        pack_type=pack_type,
+        options=key_options,
+        base_identity=[pack.content for pack in base_packs],
+    )
+    key = cache_key_for_build(identity)
+
+    if cache:
+        hit_dir = cached_pack_dir(key)
+        if hit_dir.exists():
+            verified_pack = validate_output(hit_dir)
+            tally = read_cached_tally(hit_dir, key, len(records))
+            if tally is not None:
+                if verified_pack is not None:
+                    verified_pack.assert_unchanged()
+                return ByodBuildOutcome(
+                    hit_dir, False, *_report_fields(tally), verified_pack
+                )
+
+    build_dir, final_dir = prepare_build_dir(key, cache=cache)
+
+    try:
+        tally = _run_build(
+            records=normalized,
+            rows=records,
+            schema=schema,
+            domain=domain,
+            rules=rules,
+            namespace=namespace,
+            pack_type=pack_type,
+            mode=mode,
+            base_packs=base_packs,
+            resolved_link_on=resolved_link_on,
+            on_miss=on_miss,
+            build_dir=build_dir,
+            identity=identity,
+            parents=parents,
+            borrowed_store=borrowed_store,
+            byod_missing_declared_id=byod_missing_declared_id,
+            declared_outputs=declared_outputs,
+        )
+        verified_pack = validate_output(build_dir)
+        if final_dir is None:
+            return ByodBuildOutcome(
+                build_dir, True, *_report_fields(tally), verified_pack
+            )
+
+        write_cache_manifest(build_dir, key, tally)
+        staged_content = verified_pack.content if verified_pack is not None else None
+        for pack in inputs:
+            pack.assert_unchanged()
+        commit_build(build_dir, final_dir)
+        verified_pack = validate_output(final_dir, staged_content)
+        winner = read_cached_tally(final_dir, key, len(records))
+        if winner is None:
+            raise ValueError(f"Published BYOD cache entry is missing: {final_dir}")
+        if verified_pack is not None:
+            verified_pack.assert_unchanged()
+        return ByodBuildOutcome(
+            final_dir, False, *_report_fields(winner), verified_pack
+        )
+    except BaseException:
+        shutil.rmtree(build_dir, ignore_errors=True)
+        raise
+    finally:
+        if final_dir is not None:
+            shutil.rmtree(build_dir, ignore_errors=True)
+
+
+def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
+    return tally.linked, tally.minted, tally.skipped, tally.ambiguous, tally.errors
+
+
+def _run_build(
+    *,
+    records: list[ByodRecord],
+    rows: Sequence[dict[str, Any]],
+    schema: RecordSchema,
+    domain: str,
+    rules: RecordRules,
+    namespace: str,
+    pack_type: str,
+    mode: ByodWriteMode,
+    base_packs: Sequence[LoadedDataPack],
+    resolved_link_on: list[str],
+    on_miss: Literal["mint", "skip", "error"],
+    build_dir: Path,
+    identity: str,
+    parents: Sequence[LoadedDataPack],
+    borrowed_store: EntityStore | None,
+    byod_missing_declared_id: bool,
+    declared_outputs: tuple[str, ...],
+) -> BuildTally:
+    """Execute the build inside *build_dir* and return tallies."""
+    verified = mode == "verified"
+    normalizer = rules.normalizer
+    with BaseDataPackBuilder(output_dir=build_dir) as builder:
+        builder.configure_byod(mode, normalizer=normalizer)
+        valid_systems = (
+            borrowed_store.code_systems() if borrowed_store is not None else None
+        )
+
+        builder.create_database()
+
+        linked = 0
+        minted = 0
+        skipped = 0
+        ambiguous = 0
+        errors: list[str] = []
+        problems: list[RecordProblem] = []
+        created: dict[str, list[_CreatingRow]] = {}
+
+        reserved_seeds = {
+            seed for record in records if (seed := record.entity_id_seed) is not None
+        }
+        counter = itertools.count()
+        scope = f"{identity[:24]}-" if verified else ""
+
+        def allocate_id(seed: str | None) -> str:
+            if seed is not None:
+                entity_id = f"{namespace}/{seed}"
+                if (
+                    borrowed_store is not None
+                    and borrowed_store.get_entity(entity_id) is not None
+                ):
+                    raise _IdInUseError(f"Cannot mint existing entity {entity_id!r}")
+                return entity_id
+            for index in counter:
+                generated = f"{scope}{index}"
+                entity_id = f"{namespace}/{generated}"
+                if generated in reserved_seeds:
+                    continue
+                if (
+                    borrowed_store is None
+                    or borrowed_store.get_entity(entity_id) is None
+                ):
+                    return entity_id
+            raise RuntimeError("Entity ID allocator exhausted")
+
+        query_normalizer = (
+            TextNormalizer(rules.name_profile) if rules.name_profile else None
+        )
+
+        def name_forms(name: str) -> tuple[str, ...]:
+            stored = normalizer.normalize_name(name)
+            if query_normalizer is not None:
+                try:
+                    return tuple(
+                        dict.fromkeys(
+                            filter(None, (query_normalizer.normalize(name), stored))
+                        )
+                    )
+                except NormalizationError:
+                    pass
+            return (stored,) if stored else ()
+
+        for row_index, record in enumerate(records):
+            canonical_name = record.canonical_name
+            if verified and canonical_name is None and len(record.aliases) == 1:
+                canonical_name = record.aliases[0]
+            forms = name_forms(canonical_name) if canonical_name is not None else ()
+            # Older org packs store names under the build normalizer's key, so
+            # a name link tries the current key before that legacy key.
+            name_value_norm: tuple[str, ...] | NameLinkKey = forms
+            if canonical_name is not None and len(forms) == 2:
+                name_value_norm = NameLinkKey(
+                    current=forms[0],
+                    legacy=forms[1],
+                    original=canonical_name,
+                    may_link=partial(rules.may_link, canonical_name)
+                    if rules.may_link is not None
+                    else None,
+                )
+            names: list[dict[str, Any]] = [
+                {
+                    "name_kind": "alias",
+                    "value": alias,
+                    "value_norm": alias_forms[0],
+                    "is_preferred": False,
+                }
+                for alias in record.aliases
+                if (alias_forms := name_forms(alias))
+            ]
+
+            # A row's name stands in for a name only on a minted entity. A linked
+            # row keeps the base entity's name and type.
+            try:
+                result = builder.link_and_add(
+                    codes=record.codes,
+                    names=names or None,
+                    attrs=record.attrs or None,
+                    link_keys=resolved_link_on,
+                    name_value_norm=name_value_norm,
+                    valid_systems=valid_systems,
+                    # A miss is reported below, with every other one.
+                    on_miss="skip" if on_miss == "error" else on_miss,
+                    mint_entity_id=partial(allocate_id, record.entity_id_seed),
+                    mint_canonical_name=canonical_name,
+                    mint_canonical_name_norm=forms[0] if forms else None,
+                    mint_entity_type=record.entity_type or domain,
+                    borrowed_store=borrowed_store,
+                    lookup_codes=record.lookup_codes if verified else None,
+                )
+            except _IdInUseError as exc:
+                problems.append(RecordProblem(row_index, None, "id_in_use", str(exc)))
+                continue
+            except ValueError as exc:
+                if not verified:
+                    raise
+                raise ValueError(f"record {row_index}: {exc}") from exc
+
+            if result.action == "link":
+                linked += 1
+            elif result.action == "mint":
+                minted += 1
+                assert result.entity_id is not None
+                if pack_type == "overlay":
+                    created.setdefault(result.entity_id, []).append(
+                        _CreatingRow(
+                            row_index,
+                            record,
+                            forms,
+                            frozenset(name["value_norm"] for name in names),
+                            looked_up_codes(
+                                record.codes,
+                                record.lookup_codes if verified else None,
+                                normalize=normalizer.normalize_code,
+                            ),
+                            schema.gives_name(rows[row_index]),
+                        )
+                    )
+            elif on_miss == "error":
+                assert result.status != "linked"
+                problems.append(
+                    RecordProblem(
+                        row_index,
+                        None,
+                        result.status,
+                        f"no single entity to link to ({result.status}): "
+                        f"{result.message}",
+                    )
+                )
+            elif result.status == "ambiguous":
+                ambiguous += 1
+            else:
+                skipped += 1
+                if result.status == "invalid_key":
+                    errors.append(f"record {row_index}: {result.message}")
+
+        for creating in created.values():
+            problems += _lost_values(
+                creating, schema.id, normalize=normalizer.normalize_code
+            )
+        if problems:
+            raise RecordsError(sorted(problems, key=lambda problem: problem.row))
+        builder.finalize()
+
+        if pack_type == "overlay":
+            byod = ByodOverlayMetadata(
+                version=1,
+                base=tuple(pack.content for pack in base_packs),
+                parents=tuple(pack.content for pack in parents),
+                created_ids=tuple(created),
+            )
+            builder.build_overlay_metadata(
+                datapack_id=f"{namespace}-byod-{identity[:24]}",
+                source_datasets=[namespace],
+                domain_pack_id=domain,
+                # An overlay must declare the feature schema of its base.
+                feature_schema_version=base_packs[0].metadata.feature_schema_version,
+                link_keys=resolved_link_on,
+                base_module_ids=[pack.module_id for pack in base_packs],
+                allow_new_entities=True,
+                byod=byod,
+                declared_outputs=declared_outputs,
+            )
+        else:
+            datapack_id = f"{namespace}-byod"
+            builder.build_metadata(
+                datapack_id=datapack_id,
+                source_datasets=[namespace],
+                domain_pack_id=domain,
+                feature_schema_version=rules.feature_schema_version,
+                module_id=namespace,
+                byod_missing_declared_id=byod_missing_declared_id,
+                declared_outputs=declared_outputs,
+            )
+
+    return BuildTally(
+        linked=linked,
+        minted=minted,
+        skipped=skipped,
+        ambiguous=ambiguous,
+        errors=errors,
+    )

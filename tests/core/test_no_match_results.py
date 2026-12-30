@@ -1,8 +1,8 @@
 """Unmatched queries share one internal result, which must never reach a caller."""
 
 from resolvekit import Resolver
-from resolvekit.core.engine import runner
-from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.engine import runner
+from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
 
 _SHARED = (runner._NO_CANDIDATES_RESULT, runner._FILTERED_RESULT)
 

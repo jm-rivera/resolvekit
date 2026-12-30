@@ -8,6 +8,9 @@ from pathlib import Path
 import pytest
 
 import resolvekit as rk
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.geo.extractor import GeoFeatureExtractor
+from resolvekit._packs.org import OrgPack
 from resolvekit.calibration.dataset import LabeledExample
 from resolvekit.calibration.fitting import fit_scoring_model
 from resolvekit.calibration.scoring_model import (
@@ -15,9 +18,6 @@ from resolvekit.calibration.scoring_model import (
     save_scoring_model,
 )
 from resolvekit.capabilities import ExactMatching
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.geo.extractor import GeoFeatureExtractor
-from resolvekit.packs.org import OrgPack
 from resolvekit.specs import Modules
 
 

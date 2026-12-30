@@ -6,9 +6,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.model.entity import CodeRecord, EntityRecord
-from resolvekit.core.model.result import (
+from resolvekit._core.api.resolver import Resolver
+from resolvekit._core.model.entity import CodeRecord, EntityRecord
+from resolvekit._core.model.result import (
     CandidateSummary,
     ReasonCode,
     ResolutionResult,
@@ -95,7 +95,7 @@ def test_resolve_with_list_input_raises_typeerror_with_hint() -> None:
 
 
 def test_resolve_to_iso3_ambiguous_raises() -> None:
-    from resolvekit.core.errors import AmbiguousResolutionError
+    from resolvekit._core.errors import AmbiguousResolutionError
 
     ambiguous = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
@@ -214,7 +214,7 @@ def test_resolve_id_on_ambiguous_best_returns_top_entity_id() -> None:
 
 
 def test_resolve_id_on_ambiguous_raise_default() -> None:
-    from resolvekit.core.errors import AmbiguousResolutionError
+    from resolvekit._core.errors import AmbiguousResolutionError
 
     ambiguous = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,

@@ -31,7 +31,7 @@ REGIONS_PACK_PATH = (
 @pytest.fixture(scope="module")
 def regions_resolver():
     """Resolver backed solely by the bundled geo.regions pack."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     resolver = Resolver.from_datapacks(datapack_paths=[REGIONS_PACK_PATH])
     yield resolver

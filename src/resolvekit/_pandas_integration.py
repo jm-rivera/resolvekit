@@ -13,18 +13,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit._core.api.output_spec import UNSET
+from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.policies import (
+    from resolvekit._core.api.policies import (
         OnAmbiguous,
         OnError,
         OnNoMatch,
         OnNoValue,
     )
-    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.model import ResolutionContext
 
 _REGISTERED: bool = False
 

@@ -9,9 +9,9 @@ import pytest
 from pydantic.json_schema import GenerateJsonSchema
 
 from resolvekit import Resolver
-from resolvekit.core.engine import MultiPackRunner
-from resolvekit.core.engine.interfaces import PipelineResult
-from resolvekit.core.model import (
+from resolvekit._core.engine import MultiPackRunner
+from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.model import (
     Candidate,
     EntityRecord,
     MatchTier,
@@ -19,8 +19,8 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.org import OrgPack
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.org import OrgPack
 from tests.conftest import MockEntityStore
 
 

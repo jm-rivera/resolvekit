@@ -1,20 +1,20 @@
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine.suggest_rank import fuzzy_candidates
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.model import (
+from resolvekit._core.engine.suggest_rank import fuzzy_candidates
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.linking import BaseNormalizer
+from resolvekit._core.model import (
     GenerationContext,
     NormalizedText,
     Query,
     ReasonCode,
     ResolutionContext,
 )
-from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
-from resolvekit.core.store.sqlite import SQLiteTuning
-from resolvekit.packs.custom.pack import GenericPack
-from resolvekit.shared.constraints.type_constraint import TypeConstraint
+from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
+from resolvekit._core.store.sqlite import SQLiteTuning
+from resolvekit._packs.custom.pack import GenericPack
+from resolvekit._shared.constraints.type_constraint import TypeConstraint
 from resolvekit.specs import Column
 from tests.conftest import single_pack_runner
 

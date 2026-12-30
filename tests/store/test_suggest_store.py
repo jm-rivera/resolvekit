@@ -153,7 +153,7 @@ def no_fts_db(tmp_path: Path) -> Path:
 
 class TestIterSuggestNames:
     def test_yields_5tuples(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -172,7 +172,7 @@ class TestIterSuggestNames:
             assert isinstance(value, str)
 
     def test_filter_by_entity_type_prefix(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -190,7 +190,7 @@ class TestIterSuggestNames:
         assert "city/SaoPaulo" not in entity_ids
 
     def test_preferred_flag_set_correctly(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -208,7 +208,7 @@ class TestIterSuggestNames:
         assert alias_rows[0][3] is False
 
     def test_no_entity_type_filter_returns_all(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -224,7 +224,7 @@ class TestIterSuggestNames:
 
 class TestSearchTokenInfixFts:
     def test_york_finds_new_york(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -236,7 +236,7 @@ class TestSearchTokenInfixFts:
         assert "region/NewYork" in entity_ids
 
     def test_returns_3tuples(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -252,7 +252,7 @@ class TestSearchTokenInfixFts:
             assert isinstance(rank, int)
 
     def test_empty_query_returns_empty(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -263,7 +263,7 @@ class TestSearchTokenInfixFts:
         assert results == []
 
     def test_entity_type_prefix_filter(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -280,7 +280,7 @@ class TestSearchTokenInfixFts:
         assert "region/NewYork" not in entity_ids
 
     def test_limit_respected(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -293,7 +293,7 @@ class TestSearchTokenInfixFts:
 
 class TestSearchTokenInfixLike:
     def test_like_fallback_finds_substring(self, no_fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(no_fts_db)
         assert not store._has_fts, "fixture must be non-FTS for this test"
@@ -306,7 +306,7 @@ class TestSearchTokenInfixLike:
         assert "city/SaoPaulo" in entity_ids
 
     def test_like_fallback_empty_query_returns_empty(self, no_fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(no_fts_db)
         assert not store._has_fts
@@ -321,7 +321,7 @@ class TestSearchTokenInfixLike:
 class TestSearchPrefixLikeDiacriticFold:
     def test_sao_finds_sao_paulo(self, no_fts_db: Path) -> None:
         """'sao' (no diacritic) must match 'são paulo' via fold_for_match."""
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(no_fts_db)
         assert not store._has_fts, "fixture must be non-FTS for this test"
@@ -336,7 +336,7 @@ class TestSearchPrefixLikeDiacriticFold:
         )
 
     def test_exact_match_still_works(self, no_fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(no_fts_db)
         assert not store._has_fts
@@ -349,7 +349,7 @@ class TestSearchPrefixLikeDiacriticFold:
         assert "city/SaoPaulo" in entity_ids
 
     def test_no_false_positives(self, no_fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(no_fts_db)
         assert not store._has_fts
@@ -363,7 +363,7 @@ class TestSearchPrefixLikeDiacriticFold:
 
 class TestSearchPrefixFtsUnchanged:
     def test_prefix_match_returns_results(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -375,7 +375,7 @@ class TestSearchPrefixFtsUnchanged:
         assert "region/NewYork" in entity_ids
 
     def test_wrong_field_returns_empty(self, fts_db: Path) -> None:
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
+        from resolvekit._core.store.sqlite import SQLiteEntityStore
 
         store = SQLiteEntityStore(fts_db)
         try:
@@ -388,8 +388,8 @@ class TestSearchPrefixFtsUnchanged:
 
 class TestStoreSuggestDefaults:
     def test_search_token_infix_default_empty(self) -> None:
-        from resolvekit.core.model import EntityRecord
-        from resolvekit.core.store.interface import EntityStore
+        from resolvekit._core.model import EntityRecord
+        from resolvekit._core.store.interface import EntityStore
 
         class MinimalStore(EntityStore):
             def get_entity(self, entity_id: str) -> EntityRecord | None:

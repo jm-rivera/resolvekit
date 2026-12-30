@@ -27,6 +27,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.containment import build_containment_contribution
 from resolvekit.builder.country_geonames_aliases import (
     build_geonames_country_aliases_contribution,
@@ -51,7 +52,6 @@ from resolvekit.builder.pipeline.geo_staging import canonical_staging_db
 from resolvekit.builder.sqlite import rebuild_fts
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
 from resolvekit.builder.un_geography import build_un_geography_contribution
-from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.builder.pipeline.core import BuildContext
@@ -118,10 +118,10 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
     """
     # Import the leaf module. The adapters package imports NumPy and pandas via
     # synthetic.py, which a geo build with only the `data` extra lacks.
+    from resolvekit._core.store import SQLiteEntityStore
     from resolvekit.calibration.adapters.multilingual_names import (
         generate_name_rows,
     )
-    from resolvekit.core.store import SQLiteEntityStore
 
     store = SQLiteEntityStore(db_path)
     try:

@@ -1,6 +1,6 @@
 """Tests for InspectionReport._repr_html_."""
 
-from resolvekit.core.model.inspection import InspectionReport, InspectMatch
+from resolvekit._core.model.inspection import InspectionReport, InspectMatch
 
 
 def _make_match(

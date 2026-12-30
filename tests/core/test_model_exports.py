@@ -2,7 +2,7 @@
 
 
 def test_model_exports():
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         ResolutionStatus,
         Severity,
     )

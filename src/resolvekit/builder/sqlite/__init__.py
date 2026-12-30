@@ -1,5 +1,6 @@
 """SQLite package for builder schema, context, and operations."""
 
+from resolvekit._shared.build.schema import SCHEMA_SQL
 from resolvekit.builder.sqlite.context import attached_db, connect_sqlite, transaction
 from resolvekit.builder.sqlite.diff import (
     TABLE_DIFF_SPECS,
@@ -27,7 +28,6 @@ from resolvekit.builder.sqlite.write import (
     rebuild_fts,
     staging_db_path,
 )
-from resolvekit.shared.build.schema import SCHEMA_SQL
 
 __all__ = [
     "REQUIRED_TABLES",

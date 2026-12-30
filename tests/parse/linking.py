@@ -1,8 +1,8 @@
 """Take one detected name through the gates, the lookup and the threshold."""
 
-from resolvekit.core.parse.detect import _LinkedSpan
-from resolvekit.core.parse.link import finish_span, gate_span
-from resolvekit.core.parse.result import DroppedSpan
+from resolvekit._core.parse.detect import _LinkedSpan
+from resolvekit._core.parse.link import finish_span, gate_span
+from resolvekit._core.parse.result import DroppedSpan
 
 
 def link_span(

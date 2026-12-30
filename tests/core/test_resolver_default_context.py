@@ -12,8 +12,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from resolvekit.core.api.resolver import _DEFAULT_CONTEXT
-from resolvekit.core.model import ResolutionContext
+from resolvekit._core.api.resolver import _DEFAULT_CONTEXT
+from resolvekit._core.model import ResolutionContext
 
 
 class TestDefaultContextFrozenContract:

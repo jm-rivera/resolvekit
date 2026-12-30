@@ -14,25 +14,25 @@ from typing import cast
 import pytest
 
 import resolvekit
-from resolvekit.core.api import Resolver
-from resolvekit.core.engine import MultiPackRunner
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.errors import (
+from resolvekit._core.api import Resolver
+from resolvekit._core.engine import MultiPackRunner
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.errors import (
     AmbiguousGroupError,
     AmbiguousResolutionError,
     EntityNotFoundError,
     ResolutionError,
     UnknownOutputError,
 )
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import (
     EntityRecord,
     RelationRecord,
     ResolutionStatus,
 )
-from resolvekit.core.model.entity import CodeRecord, NameRecord
-from resolvekit.packs.geo import GeoPack
-from resolvekit.packs.org import OrgPack
+from resolvekit._core.model.entity import CodeRecord, NameRecord
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.org import OrgPack
 from tests.conftest import MockEntityStore, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(

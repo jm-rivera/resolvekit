@@ -7,11 +7,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from resolvekit._shared.build.schema import SCHEMA_SQL
 from resolvekit.builder.models import EntityFilter
 from resolvekit.builder.sqlite.context import attached_db, connect_sqlite, transaction
 from resolvekit.builder.sqlite.specs import insert_prefix
 from resolvekit.builder.sqlite.write import ensure_sqlite_schema
-from resolvekit.shared.build.schema import SCHEMA_SQL
 
 
 def compute_selected_ids(source_db: Path, entity_filter: EntityFilter) -> set[str]:

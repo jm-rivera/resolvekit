@@ -6,7 +6,7 @@ import pytest
 
 
 def test_descriptor_generation_uses_consistent_stat_source(tmp_path, monkeypatch):
-    from resolvekit.core import sqlite_snapshot
+    from resolvekit._core import sqlite_snapshot
 
     path = tmp_path / "source.sqlite"
     path.write_bytes(b"first")

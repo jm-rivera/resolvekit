@@ -81,7 +81,7 @@ def test_bulk_dispatch_pandas_overhead_and_throughput() -> None:
     except ImportError:
         pass
 
-    from resolvekit.core.api.bulk import _bulk_dispatch
+    from resolvekit._core.api.bulk import _bulk_dispatch
 
     results: dict[str, tuple[float, float, float]] = {}
 

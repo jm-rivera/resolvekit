@@ -8,6 +8,8 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver, ResolverSpec
+from resolvekit._core.errors import CorrectionsError
+from resolvekit._core.model import ReasonCode, ResolutionStatus
 from resolvekit.capabilities import (
     Capability,
     Corrections,
@@ -16,8 +18,6 @@ from resolvekit.capabilities import (
     Match,
     Reject,
 )
-from resolvekit.core.errors import CorrectionsError
-from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.specs import Modules
 
 COG, COD, FRANCE, KENYA = "country/COG", "country/COD", "country/FRA", "country/KEN"

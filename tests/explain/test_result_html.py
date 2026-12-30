@@ -4,8 +4,8 @@ status, including HTML escaping.
 
 from __future__ import annotations
 
-from resolvekit.core.explain import result_html as rh
-from resolvekit.core.model.result import (
+from resolvekit._core.explain import result_html as rh
+from resolvekit._core.model.result import (
     CandidateSummary,
     ReasonCode,
     ResolutionResult,

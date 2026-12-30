@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.api.loading import module_catalog
-from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
+from resolvekit._core.api.loading import module_catalog
+from resolvekit._core.datapack import DataPackMetadata, LoadedDataPack
 
 
 def _metadata(
@@ -36,7 +36,7 @@ def _metadata(
         "module_dependencies": module_dependencies or [],
     }
     if distribution == "remote":
-        from resolvekit.core.datapack import RemoteArtifactSpec
+        from resolvekit._core.datapack import RemoteArtifactSpec
 
         kwargs["remote_artifacts"] = {
             "sqlite": RemoteArtifactSpec(
@@ -104,17 +104,17 @@ def fake_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         module_catalog, "list_available_modules", fake_list_available_modules
     )
     monkeypatch.setattr(
-        "resolvekit.core.module_registry.list_available_modules",
+        "resolvekit._core.module_registry.list_available_modules",
         fake_list_available_modules,
     )
     monkeypatch.setattr(
-        "resolvekit.core.module_registry.load_module_metadata",
+        "resolvekit._core.module_registry.load_module_metadata",
         fake_load_module_metadata,
     )
     monkeypatch.setattr(
-        "resolvekit.core.module_registry.get_manifest_overrides", lambda: {}
+        "resolvekit._core.module_registry.get_manifest_overrides", lambda: {}
     )
-    monkeypatch.setattr("resolvekit.core.remote.is_cached", fake_is_cached)
+    monkeypatch.setattr("resolvekit._core.remote.is_cached", fake_is_cached)
     return register
 
 
@@ -238,7 +238,7 @@ class TestResolveRequestedModulePaths:
         for key in ["geo.z", "geo.b", "geo.a", "geo.c"]:
             fake_registry(key)
         monkeypatch.setattr(
-            "resolvekit.core.module_registry.get_canonical_manifest_paths",
+            "resolvekit._core.module_registry.get_canonical_manifest_paths",
             lambda: {"geo.c": Path("c"), "geo.b": Path("b")},
         )
         resolved = module_catalog._resolve_requested_module_paths(
@@ -278,7 +278,7 @@ def test_named_resolver_with_only_admin1_downloaded(
 ) -> None:
     """Download one remote tier into a fresh cache, then load it by name."""
     import resolvekit
-    from resolvekit.core.config import _reset_config
+    from resolvekit._core.config import _reset_config
 
     _reset_config()
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))

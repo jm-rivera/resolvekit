@@ -8,8 +8,8 @@ from importlib.resources import files
 
 
 def test_parse_modules_do_not_import_api_or_packs() -> None:
-    parse_package = "resolvekit.core.parse"
-    forbidden_packages = ("resolvekit.core.api", "resolvekit.packs")
+    parse_package = "resolvekit._core.parse"
+    forbidden_packages = ("resolvekit._core.api", "resolvekit._packs")
     violations: list[str] = []
     for path in files(parse_package).iterdir():
         if not path.name.endswith(".py"):

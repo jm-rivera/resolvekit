@@ -22,13 +22,13 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api.query.context import (
+from resolvekit._core.api.query.context import (
     _VALID_CONTEXT_KEYS,
     _VALID_CONTEXT_KEYS_SORTED,
     coerce_context,
 )
-from resolvekit.core.errors import UnknownContextKeyError
-from resolvekit.core.model import ResolutionContext
+from resolvekit._core.errors import UnknownContextKeyError
+from resolvekit._core.model import ResolutionContext
 
 
 class _StoreReadError(RuntimeError):
@@ -215,7 +215,7 @@ class TestSuggestExport:
 
 def _build_country_datapack(tmp_path: Path) -> Path:
     """Build a minimal geo datapack with France, Georgia, and both Koreas."""
-    from resolvekit.core.datapack import NORMALIZER_VERSION
+    from resolvekit._core.datapack import NORMALIZER_VERSION
 
     pack_dir = Path(tmp_path) / "country_name_pack"
     pack_dir.mkdir(parents=True, exist_ok=True)
@@ -310,7 +310,7 @@ def _build_country_datapack(tmp_path: Path) -> Path:
 @pytest.fixture(scope="module")
 def country_name_resolver(tmp_path_factory: pytest.TempPathFactory):
     """Resolver backed by a fixture datapack with France, Georgia, and both Koreas."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     tmp = tmp_path_factory.mktemp("country_name_resolver")
     pack_dir = _build_country_datapack(tmp)

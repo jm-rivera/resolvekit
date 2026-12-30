@@ -7,8 +7,8 @@ configured maximum.
 
 from __future__ import annotations
 
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
 
 class _FakeSuggestion:

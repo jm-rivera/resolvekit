@@ -7,9 +7,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.errors import AmbiguousResolutionError
-from resolvekit.core.model import (
+from resolvekit._core.api.output_spec import UNSET
+from resolvekit._core.errors import AmbiguousResolutionError
+from resolvekit._core.model import (
     CandidateSummary,
     ResolutionResult,
     ResolutionStatus,
@@ -32,7 +32,7 @@ def _make_ambiguous_result(top_id: str = "country/USA") -> ResolutionResult:
 class TestResolveIdOnAmbiguous:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         return Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
@@ -117,7 +117,7 @@ class TestModuleLevelResolveId:
 class TestResolveIdIntegration:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         return Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
@@ -166,7 +166,7 @@ bundled = pytest.mark.skipif(
 class TestNumericCoercionResolveId:
     @pytest.fixture(scope="class")
     def resolver(self) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.from_modules(module_ids=["geo.countries"])
         yield r

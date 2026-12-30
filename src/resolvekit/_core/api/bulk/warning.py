@@ -1,0 +1,152 @@
+"""The warning of ``bulk(to=)`` about rows without a value."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
+from typing import Any
+
+from resolvekit._core.api.output_spec import OutputSpec, OutputTarget
+from resolvekit._core.api.query.match_policy import warn_caller
+from resolvekit._core.errors import GroupCoverageError
+from resolvekit._core.model import ResolutionResult
+from resolvekit._core.util.row_notes import (
+    LISTED,
+    ambiguous_note,
+    corrected_note,
+    counted,
+    listed,
+    row_message,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Rows:
+    """The distinct rows of a column.
+
+    Attributes:
+        decisions: What the resolver found for each distinct row.
+        answers: What the policies make of each decision: a resolved result, None, or
+            the input that ``on_error="keep"`` keeps.
+        indexer: The position of each row in the other two.
+    """
+
+    decisions: list[ResolutionResult]
+    answers: list[Any]
+    indexer: list[int]
+
+
+def _was_asked(decision: ResolutionResult) -> bool:
+    """Whether a row has text whose entity nobody has settled as none."""
+    if decision.is_resolved:
+        return True
+    if decision._explanation_source == "missing_input" or decision._is_overruled:
+        return False
+    return decision.query_text is None or decision.query_text.strip() != ""
+
+
+def _warn_rows(
+    rows: _Rows,
+    target: Any,
+    *,
+    resolver: Any,
+    causes: dict[str, list[int]],
+    corrected: Collection[int] = (),
+    advice: str = "",
+) -> None:
+    """Issue one warning about the rows without a value and the corrected ones.
+
+    Args:
+        rows: The distinct rows.
+        target: The output that was asked for.
+        resolver: Gives the names of the entities.
+        causes: Positions of the distinct rows without a value, by the policy that
+            accepts them.
+        corrected: Positions of the distinct rows read by correcting the spelling.
+        advice: Where to find the reasons.
+    """
+    causes = {policy: found for policy, found in causes.items() if found}
+    if not causes and not corrected:
+        return
+    decisions = rows.decisions
+    counts = Counter(rows.indexer)
+
+    def count(positions: Iterable[int]) -> str:
+        return counted(sum(counts[position] for position in positions))
+
+    def text(position: int) -> str:
+        return decisions[position].query_text or ""
+
+    def read_as(positions: Iterable[int]) -> dict[tuple[str, str], None]:
+        # The context of a row can change what its text means.
+        return dict.fromkeys(
+            (text(position), rows.answers[position].entity_id) for position in positions
+        )
+
+    def name(entity_id: str) -> str:
+        return resolver._runner.canonical_names_by_id({entity_id}).get(
+            entity_id, entity_id
+        )
+
+    label = target.raw if isinstance(target, OutputTarget) else target
+    if isinstance(target, OutputSpec):
+        chain = [one.raw for one in target.chain]
+        label = chain[0] if len(chain) == 1 else chain
+    label = repr(label) if isinstance(label, (str, list)) else label.__name__
+
+    notes = []
+    unmatched = causes.get("on_no_match", [])
+    if uncovered := [
+        position
+        for position in unmatched
+        if decisions[position]._explanation_source == "group_coverage"
+    ]:
+        causes_of = (decisions[position]._cause for position in uncovered)
+        starts = dict.fromkeys(
+            f"{cause.error.name} on {cause.error.history_from}"
+            for cause in causes_of
+            if cause is not None and isinstance(cause.error, GroupCoverageError)
+        )
+        notes.append(
+            f"{count(uncovered)} with a date before the first date of a group in "
+            f"parent_ids: {listed(starts)}."
+        )
+        unmatched = sorted({*unmatched} - {*uncovered})
+    if unmatched:
+        texts = dict.fromkeys(map(text, unmatched))
+        notes.append(f"{count(unmatched)} without a match: {listed(texts, repr)}.")
+    if ambiguous := causes.get("on_ambiguous"):
+        # Only the listed candidates count, so that no example repeats.
+        meanings = dict.fromkeys(
+            (
+                text(position),
+                tuple(c.entity_id for c in decisions[position].candidates[:LISTED]),
+            )
+            for position in ambiguous
+        )
+        notes.append(ambiguous_note(count(ambiguous), meanings))
+    if lacking := causes.get("on_no_value"):
+        found = listed(read_as(lacking), lambda one: f"{one[0]!r} ({name(one[1])})")
+        notes.append(f"{count(lacking)} matched, but without {label}: {found}.")
+    if failed := causes.get("on_error"):
+        reasons = dict.fromkeys(
+            (decisions[position].query_text, *decisions[position].reasons[:1])
+            for position in failed
+        )
+        found = listed(
+            reasons,
+            lambda one: (
+                ("a value" if one[0] is None else repr(one[0]))
+                + "".join(f" ({reason})" for reason in one[1:])
+            ),
+        )
+        notes.append(f"{count(failed)} with an error: {found}.")
+    guesses = []
+    if corrected:
+        guesses.append(corrected_note(count(corrected), read_as(corrected), name))
+    if causes:
+        accept = " or ".join(f'{policy}="null"' for policy in causes)
+        advice += f" To accept rows without a value, pass {accept}."
+    message = row_message(f"to={label}", "gives no value for these", notes, guesses)
+    warn_caller(f"{message}\n{advice.strip()}")

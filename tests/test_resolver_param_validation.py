@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.resolver import (
+from resolvekit._core.api.resolver import (
     _on_ambiguous_error,
     _validate_min_score,
     coerce_as_of,
 )
-from resolvekit.core.errors import UnknownDomainError
+from resolvekit._core.errors import UnknownDomainError
 
 
 class TestOnAmbiguousValidation:
@@ -82,7 +82,7 @@ class TestMinScoreValidation:
 class TestResolveIdOnAmbiguousValidation:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         yield r
@@ -101,7 +101,7 @@ class TestResolveIdOnAmbiguousValidation:
 class TestParseValidation:
     @pytest.fixture
     def resolver(self, geo_test_datapack: Any) -> Any:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         r = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         yield r

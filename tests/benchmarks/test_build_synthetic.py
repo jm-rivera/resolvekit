@@ -14,7 +14,7 @@ from benchmarks.build.sources.synthetic import build
 
 def _make_mock_store(entities: dict[str, str]) -> MagicMock:
     """Build a minimal mock EntityStore from {entity_id: canonical_name}."""
-    from resolvekit.core.model.entity import EntityRecord
+    from resolvekit._core.model.entity import EntityRecord
 
     records: dict[str, EntityRecord] = {
         eid: EntityRecord(

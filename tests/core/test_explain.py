@@ -3,7 +3,7 @@
 
 class TestEventTypes:
     def test_event_type_enum(self):
-        from resolvekit.core.explain.events import EventType
+        from resolvekit._core.explain.events import EventType
 
         assert EventType.QUERY_NORMALIZED == "query_normalized"
         assert EventType.CANDIDATES_GENERATED == "candidates_generated"
@@ -16,7 +16,7 @@ class TestEventTypes:
 
 class TestTraceEvent:
     def test_create_event(self):
-        from resolvekit.core.explain.events import EventType, TraceEvent
+        from resolvekit._core.explain.events import EventType, TraceEvent
 
         event = TraceEvent(
             event_type=EventType.CANDIDATES_GENERATED,
@@ -31,7 +31,7 @@ class TestTraceEvent:
     def test_event_has_timestamp(self):
         from datetime import datetime
 
-        from resolvekit.core.explain.events import EventType, TraceEvent
+        from resolvekit._core.explain.events import EventType, TraceEvent
 
         event = TraceEvent(
             event_type=EventType.QUERY_NORMALIZED,
@@ -42,8 +42,8 @@ class TestTraceEvent:
 
 class TestTraceSink:
     def test_memory_sink_collects_events(self):
-        from resolvekit.core.explain.events import EventType, TraceEvent
-        from resolvekit.core.explain.sink import MemoryTraceSink
+        from resolvekit._core.explain.events import EventType, TraceEvent
+        from resolvekit._core.explain.sink import MemoryTraceSink
 
         sink = MemoryTraceSink()
 
@@ -67,8 +67,8 @@ class TestTraceSink:
         assert events[1].event_type == EventType.CANDIDATES_GENERATED
 
     def test_null_sink_discards_events(self):
-        from resolvekit.core.explain.events import EventType, TraceEvent
-        from resolvekit.core.explain.sink import NullTraceSink
+        from resolvekit._core.explain.events import EventType, TraceEvent
+        from resolvekit._core.explain.sink import NullTraceSink
 
         sink = NullTraceSink()
         sink.emit(
@@ -81,8 +81,8 @@ class TestTraceSink:
         assert sink.get_events() == []
 
     def test_memory_sink_clear(self):
-        from resolvekit.core.explain.events import EventType, TraceEvent
-        from resolvekit.core.explain.sink import MemoryTraceSink
+        from resolvekit._core.explain.events import EventType, TraceEvent
+        from resolvekit._core.explain.sink import MemoryTraceSink
 
         sink = MemoryTraceSink()
         sink.emit(TraceEvent(event_type=EventType.QUERY_NORMALIZED, data={}))

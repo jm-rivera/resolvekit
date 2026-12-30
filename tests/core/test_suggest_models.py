@@ -5,7 +5,7 @@ import pytest
 
 class TestMatchClass:
     def test_values(self) -> None:
-        from resolvekit.core.model.result import MatchClass
+        from resolvekit._core.model.result import MatchClass
 
         assert MatchClass.EXACT_PREFIX == "exact_prefix"
         assert MatchClass.TOKEN_PREFIX == "token_prefix"
@@ -13,14 +13,14 @@ class TestMatchClass:
         assert MatchClass.FUZZY == "fuzzy"
 
     def test_is_str(self) -> None:
-        from resolvekit.core.model.result import MatchClass
+        from resolvekit._core.model.result import MatchClass
 
         assert isinstance(MatchClass.EXACT_PREFIX, str)
 
 
 class TestSuggestionResult:
     def test_minimal_construction(self) -> None:
-        from resolvekit.core.model.result import MatchClass, SuggestionResult
+        from resolvekit._core.model.result import MatchClass, SuggestionResult
 
         r = SuggestionResult(
             entity_id="country/USA",
@@ -33,7 +33,7 @@ class TestSuggestionResult:
         assert r.highlight_ranges == []
 
     def test_frozen_enforcement(self) -> None:
-        from resolvekit.core.model.result import MatchClass, SuggestionResult
+        from resolvekit._core.model.result import MatchClass, SuggestionResult
 
         r = SuggestionResult(
             entity_id="country/USA",
@@ -47,7 +47,7 @@ class TestSuggestionResult:
             r.entity_id = "country/GBR"  # type: ignore[misc]
 
     def test_fuzzy_score_field(self) -> None:
-        from resolvekit.core.model.result import MatchClass, SuggestionResult
+        from resolvekit._core.model.result import MatchClass, SuggestionResult
 
         r = SuggestionResult(
             entity_id="country/FRA",
@@ -58,7 +58,7 @@ class TestSuggestionResult:
         assert r.fuzzy_score == 72.0
 
     def test_highlight_ranges_default_factory(self) -> None:
-        from resolvekit.core.model.result import MatchClass, SuggestionResult
+        from resolvekit._core.model.result import MatchClass, SuggestionResult
 
         r1 = SuggestionResult(
             entity_id="a",
@@ -74,7 +74,7 @@ class TestSuggestionResult:
         assert r1.highlight_ranges is not r2.highlight_ranges
 
     def test_ranking_quality_literals(self) -> None:
-        from resolvekit.core.model.result import MatchClass, SuggestionResult
+        from resolvekit._core.model.result import MatchClass, SuggestionResult
 
         for quality in ("ranked", "unranked"):
             r = SuggestionResult(
@@ -85,7 +85,7 @@ class TestSuggestionResult:
             assert r.ranking_quality == quality
 
     def test_exported_from_model_init(self) -> None:
-        from resolvekit.core.model import MatchClass, SuggestionResult
+        from resolvekit._core.model import MatchClass, SuggestionResult
 
         assert MatchClass is not None
         assert SuggestionResult is not None
@@ -93,27 +93,27 @@ class TestSuggestionResult:
 
 class TestFoldForMatch:
     def test_sao_paulo(self) -> None:
-        from resolvekit.core.util.normalization import fold_for_match
+        from resolvekit._core.util.normalization import fold_for_match
 
         assert fold_for_match("São Paulo") == "sao paulo"
 
     def test_cote(self) -> None:
-        from resolvekit.core.util.normalization import fold_for_match
+        from resolvekit._core.util.normalization import fold_for_match
 
         assert fold_for_match("Côte d'Ivoire") == "cote d'ivoire"
 
     def test_casefold(self) -> None:
-        from resolvekit.core.util.normalization import fold_for_match
+        from resolvekit._core.util.normalization import fold_for_match
 
         assert fold_for_match("São") == "sao"
 
     def test_plain_ascii(self) -> None:
-        from resolvekit.core.util.normalization import fold_for_match
+        from resolvekit._core.util.normalization import fold_for_match
 
         assert fold_for_match("United States") == "united states"
 
     def test_eszett_expansion(self) -> None:
-        from resolvekit.core.util.normalization import fold_for_match
+        from resolvekit._core.util.normalization import fold_for_match
 
         # "ß" casefolds to "ss"
         result = fold_for_match("Straße")
@@ -123,7 +123,7 @@ class TestFoldForMatch:
 
 class TestFoldWithOffsets:
     def test_plain_ascii_offset_identity(self) -> None:
-        from resolvekit.core.util.normalization import fold_with_offsets
+        from resolvekit._core.util.normalization import fold_with_offsets
 
         folded, offsets = fold_with_offsets("abc")
         assert folded == "abc"
@@ -131,7 +131,7 @@ class TestFoldWithOffsets:
 
     def test_cote_offsets(self) -> None:
         """Diacritic fold of "Côte" to "cote" with correct code-point offsets."""
-        from resolvekit.core.util.normalization import fold_with_offsets
+        from resolvekit._core.util.normalization import fold_with_offsets
 
         folded, offsets = fold_with_offsets("Côte")
         assert folded == "cote"
@@ -144,7 +144,7 @@ class TestFoldWithOffsets:
 
     def test_eszett_both_map_to_original_index(self) -> None:
         """fold_with_offsets("ß") maps both "s" chars back to original index 0."""
-        from resolvekit.core.util.normalization import fold_with_offsets
+        from resolvekit._core.util.normalization import fold_with_offsets
 
         folded, offsets = fold_with_offsets("ß")
         assert folded == "ss"
@@ -152,7 +152,7 @@ class TestFoldWithOffsets:
 
     def test_round_trip_span_extraction(self) -> None:
         """Slicing original through offset_map recovers the original span."""
-        from resolvekit.core.util.normalization import fold_with_offsets
+        from resolvekit._core.util.normalization import fold_with_offsets
 
         text = "Côte d'Ivoire"
         folded, offsets = fold_with_offsets(text)
@@ -167,7 +167,7 @@ class TestFoldWithOffsets:
         assert text[orig_start:orig_end] == "Côte"
 
     def test_length_relationship(self) -> None:
-        from resolvekit.core.util.normalization import fold_with_offsets
+        from resolvekit._core.util.normalization import fold_with_offsets
 
         for text in ("abc", "São", "ß", "Côte d'Ivoire"):
             folded, offsets = fold_with_offsets(text)

@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.store import SQLiteEntityStore
-from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._core.linking import BaseNormalizer
+from resolvekit._core.store import SQLiteEntityStore
+from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
+from resolvekit._shared import BaseDataPackBuilder
 
 
 class RecordingStore:

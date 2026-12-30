@@ -25,7 +25,7 @@ from resolvekit.calibration.adapters.wikidata import (
 from resolvekit.calibration.dataset import LabeledExample
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 logger = logging.getLogger(__name__)
 

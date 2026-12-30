@@ -87,7 +87,7 @@ def test_reopen_chained_augmentation_without_runtime_defaults(tmp_path, monkeypa
 
 
 def test_enrichment_of_a_prior_mint_survives_parent_close(tmp_path, monkeypatch):
-    from resolvekit.core.explain import MemoryTraceSink
+    from resolvekit._core.explain import MemoryTraceSink
 
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     trace = MemoryTraceSink()
@@ -233,10 +233,10 @@ def test_augment_reopens_remote_origin_and_uses_effective_artifacts(
     from hashlib import sha256
     from shutil import copyfile
 
-    from resolvekit.core import module_registry
-    from resolvekit.core.api.loading import pack_loader
-    from resolvekit.core.datapack import DataPackMetadata
-    from resolvekit.packs.custom.pack import GenericPack
+    from resolvekit._core import module_registry
+    from resolvekit._core.api.loading import pack_loader
+    from resolvekit._core.datapack import DataPackMetadata
+    from resolvekit._packs.custom.pack import GenericPack
 
     cache = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
@@ -356,8 +356,8 @@ def test_augment_reopens_remote_origin_and_uses_effective_artifacts(
 def test_augment_keeps_selected_bases_and_overlays_through_row_intake(
     tmp_path, monkeypatch
 ):
-    from resolvekit.core.byod import build
-    from resolvekit.shared.build import base_builder
+    from resolvekit._core.byod import build
+    from resolvekit._shared.build import base_builder
 
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     fixed_time = "2024-01-15T10:00:00+00:00"
@@ -518,9 +518,9 @@ def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_
     from pathlib import Path
     from shutil import copyfile
 
-    from resolvekit.core.api.loading import pack_loader
-    from resolvekit.core.datapack import DataPackMetadata
-    from resolvekit.packs.custom.pack import GenericPack
+    from resolvekit._core.api.loading import pack_loader
+    from resolvekit._core.datapack import DataPackMetadata
+    from resolvekit._packs.custom.pack import GenericPack
 
     origin = tmp_path / "pack"
     origin.mkdir()

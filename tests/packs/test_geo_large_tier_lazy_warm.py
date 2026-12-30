@@ -49,7 +49,7 @@ class TestGeoSymSpellLargeTierLazyWarm:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         dict_path = _make_dict_file(["united states", "canada"])
         try:
@@ -71,7 +71,7 @@ class TestGeoSymSpellLargeTierLazyWarm:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         dict_path = _make_dict_file(["france", "germany"])
         try:
@@ -92,14 +92,14 @@ class TestGeoSymSpellLargeTierLazyWarm:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         dict_path = _make_dict_file(["untied states", "united states"])
         try:
@@ -137,8 +137,10 @@ class TestGeoFuzzyRetrievalLargeTierLazyWarm:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         dict_path = _make_dict_file(["united states", "canada"])
         try:
@@ -165,7 +167,9 @@ class TestGeoFuzzyRetrievalLargeTierLazyWarm:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
 
         dict_path = _make_dict_file(["france", "germany"])
         try:
@@ -188,15 +192,17 @@ class TestGeoFuzzyRetrievalLargeTierLazyWarm:
         except ImportError:
             pytest.skip("symspellpy not installed")
 
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             GenerationContext,
             NormalizedText,
             Query,
             ResolutionContext,
         )
-        from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
-        from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
+        from resolvekit._packs.geo.sources.fuzzy_retrieval import (
+            GeoFuzzyRetrievalSource,
+        )
+        from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
 
         dict_path = _make_dict_file(["united", "states"])
         try:

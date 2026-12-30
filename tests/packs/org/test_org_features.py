@@ -3,13 +3,13 @@
 
 class TestOrgFeaturesV1:
     def test_schema_version(self):
-        from resolvekit.packs.org.features import OrgFeaturesV1
+        from resolvekit._packs.org.features import OrgFeaturesV1
 
         features = OrgFeaturesV1()
         assert features.schema_version == "org.features.v1"
 
     def test_acronym_features(self):
-        from resolvekit.packs.org.features import OrgFeaturesV1
+        from resolvekit._packs.org.features import OrgFeaturesV1
 
         features = OrgFeaturesV1(
             acronym_hit=True,
@@ -21,7 +21,7 @@ class TestOrgFeaturesV1:
         assert features.acronym_exact is True
 
     def test_context_alignment_features(self):
-        from resolvekit.packs.org.features import OrgFeaturesV1
+        from resolvekit._packs.org.features import OrgFeaturesV1
 
         features = OrgFeaturesV1(
             parent_org_match=True,

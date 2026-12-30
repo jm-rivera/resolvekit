@@ -5,13 +5,13 @@ import pytest
 
 class TestEntityStoreInterface:
     def test_interface_is_abstract(self):
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.store import EntityStore
 
         with pytest.raises(TypeError):
             EntityStore()  # type: ignore
 
     def test_interface_defines_required_methods(self):
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.store import EntityStore
 
         methods = [
             "get_entity",
@@ -27,8 +27,8 @@ class TestEntityStoreInterface:
 
 class TestMockStore:
     def test_mock_store_implements_interface(self):
-        from resolvekit.core.model import EntityRecord
-        from resolvekit.core.store import EntityStore
+        from resolvekit._core.model import EntityRecord
+        from resolvekit._core.store import EntityStore
 
         class MockStore(EntityStore):
             def get_entity(self, entity_id: str) -> EntityRecord | None:

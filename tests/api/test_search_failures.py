@@ -8,6 +8,9 @@ from dataclasses import dataclass
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core._retrieval_health import record_retrieval_failure
+from resolvekit._core.model import ReasonCode, ResolutionStatus
+from resolvekit._core.store import sqlite as sqlite_store
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -16,9 +19,6 @@ from resolvekit.capabilities import (
     Match,
     Reject,
 )
-from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.model import ReasonCode, ResolutionStatus
-from resolvekit.core.store import sqlite as sqlite_store
 from resolvekit.errors import ResolutionError
 
 UNKNOWN = "Weather balloon"

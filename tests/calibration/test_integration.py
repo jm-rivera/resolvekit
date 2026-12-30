@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit._packs.geo.scoring import GeoScorer
+from resolvekit._packs.org.scoring import OrgScorer
 from resolvekit.calibration.models import (
     IsotonicCalibrator,
     PlattCalibrator,
@@ -18,8 +20,6 @@ from resolvekit.calibration.scoring_model import (
     save_scoring_model,
 )
 from resolvekit.calibration.vectorize import GEO_FEATURE_NAMES
-from resolvekit.packs.geo.scoring import GeoScorer
-from resolvekit.packs.org.scoring import OrgScorer
 
 pytestmark = pytest.mark.integration
 
@@ -69,7 +69,7 @@ class TestGeoScorerCalibration:
 
 class TestPackCalibration:
     def test_geo_pack_with_calibrator_path(self):
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.pack import GeoPack
 
         cal = PlattCalibrator(a=-1.0, b=0.0, domain="geo", fit_n_samples=100)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -83,7 +83,7 @@ class TestPackCalibration:
         assert isinstance(scorer._calibrator, PlattCalibrator)
 
     def test_org_pack_with_calibrator_path(self):
-        from resolvekit.packs.org.pack import OrgPack
+        from resolvekit._packs.org.pack import OrgPack
 
         cal = IsotonicCalibrator(
             xs=[0.0, 1.0],
@@ -102,14 +102,14 @@ class TestPackCalibration:
         assert isinstance(scorer._calibrator, IsotonicCalibrator)
 
     def test_geo_pack_no_calibrator(self):
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.pack import GeoPack
 
         pack = GeoPack()
         scorer = pack.scorer
         assert scorer._calibrator is None
 
     def test_org_pack_no_calibrator(self):
-        from resolvekit.packs.org.pack import OrgPack
+        from resolvekit._packs.org.pack import OrgPack
 
         pack = OrgPack()
         scorer = pack.scorer
@@ -118,7 +118,7 @@ class TestPackCalibration:
 
 class TestStratifiedCalibrationIntegration:
     def test_geo_scorer_with_stratified(self):
-        from resolvekit.core.model import NormalizedText, Query
+        from resolvekit._core.model import NormalizedText, Query
 
         short_cal = PlattCalibrator(a=-2.0, b=0.5, domain="geo", fit_n_samples=50)
         long_cal = PlattCalibrator(a=-5.0, b=2.0, domain="geo", fit_n_samples=50)
@@ -152,7 +152,7 @@ class TestStratifiedCalibrationIntegration:
         assert abs(long_result - long_cal.predict(0.7)) < 1e-9
 
     def test_geo_pack_with_stratified_calibrator_path(self):
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.pack import GeoPack
 
         strat = StratifiedCalibrator(
             short_query_threshold=6,
@@ -178,7 +178,7 @@ class TestStratifiedCalibrationIntegration:
 
 class TestGeoPackWithScoringModel:
     def test_geo_pack_with_model_path(self):
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.pack import GeoPack
 
         model = _make_test_model()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -192,8 +192,8 @@ class TestGeoPackWithScoringModel:
         assert isinstance(scorer._model, LogisticScoringModel)
 
     def test_geo_pack_model_predict_returns_probability(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.pack import GeoPack
 
         model = _make_test_model()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -208,7 +208,7 @@ class TestGeoPackWithScoringModel:
         assert 0.0 <= score <= 1.0
 
     def test_geo_pack_model_score_band_is_none(self):
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.pack import GeoPack
 
         model = _make_test_model()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -221,7 +221,7 @@ class TestGeoPackWithScoringModel:
         assert scorer.score_band is None
 
     def test_geo_pack_model_scorer_type_is_model(self):
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.pack import GeoPack
 
         model = _make_test_model()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -234,14 +234,14 @@ class TestGeoPackWithScoringModel:
         assert scorer.scorer_type == "model"
 
     def test_geo_pack_no_model_has_score_band(self):
-        from resolvekit.packs.geo.pack import GeoPack
+        from resolvekit._packs.geo.pack import GeoPack
 
         pack = GeoPack()
         scorer = pack.scorer
         assert scorer.score_band is not None
 
     def test_geo_scorer_model_takes_precedence_in_score(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.features import GeoFeaturesV1
 
         model = LogisticScoringModel(
             feature_names=GEO_FEATURE_NAMES,

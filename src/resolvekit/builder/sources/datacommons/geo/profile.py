@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from resolvekit._packs.geo.normalizer import GeoNormalizer
 from resolvekit.builder.inspection import DiscoveredEntityFacts
 from resolvekit.builder.sources.datacommons import DataCommonsDomainProfile
 from resolvekit.builder.sources.datacommons.constants import DATACOMMONS_SOURCE
@@ -22,7 +23,6 @@ from resolvekit.builder.sources.datacommons.geo.mappings import (
     to_name_kind,
 )
 from resolvekit.builder.sources.datacommons.specs import DataCommonsDomainSpec
-from resolvekit.packs.geo.normalizer import GeoNormalizer
 
 GEO_DOMAIN_PROFILE = DataCommonsDomainProfile(
     domain=GEO_DOMAIN,

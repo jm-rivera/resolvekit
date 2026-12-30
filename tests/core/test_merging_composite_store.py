@@ -7,22 +7,22 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.model.entity import (
+from resolvekit._core.linking import BaseNormalizer
+from resolvekit._core.model.entity import (
     CodeRecord,
     EntityRecord,
     NameRecord,
     RelationRecord,
 )
-from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
-from resolvekit.core.store import EntityStore, SQLiteEntityStore
-from resolvekit.core.store.merging import (
+from resolvekit._core.sqlite_snapshot import SQLiteSnapshot
+from resolvekit._core.store import EntityStore, SQLiteEntityStore
+from resolvekit._core.store.merging import (
     MergingCompositeStore,
     OverlayPolicy,
     bounded_merged_suggest_name_count,
 )
-from resolvekit.core.store.sqlite import SQLiteTuning
-from resolvekit.shared import BaseDataPackBuilder
+from resolvekit._core.store.sqlite import SQLiteTuning
+from resolvekit._shared import BaseDataPackBuilder
 
 
 class MockNormalizer:
@@ -84,7 +84,7 @@ class MockStore(EntityStore):
 
 class TestMergingCompositeStore:
     def test_get_entity_merges_base_and_overlay(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         base_entity = EntityRecord(
             entity_id="geo/FRA",
@@ -122,7 +122,7 @@ class TestMergingCompositeStore:
         assert merged.attributes["gdp_usd"] == 2700000000000  # From overlay
 
     def test_get_entity_returns_none_if_not_found(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         store = MergingCompositeStore(
             stores=[MockStore()],
@@ -132,7 +132,7 @@ class TestMergingCompositeStore:
         assert store.get_entity("nonexistent") is None
 
     def test_get_entity_single_store_no_merge(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         entity = EntityRecord(
             entity_id="geo/FRA",
@@ -154,7 +154,7 @@ class TestMergingCompositeStore:
         assert result.entity_id == "geo/FRA"
 
     def test_get_entity_merges_names_from_all_stores(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         base_entity = EntityRecord(
             entity_id="geo/FRA",
@@ -199,7 +199,7 @@ class TestMergingCompositeStore:
         assert len(merged.names) == 2
 
     def test_get_entity_merges_codes_from_all_stores(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         base_entity = EntityRecord(
             entity_id="geo/FRA",
@@ -237,7 +237,7 @@ class TestMergingCompositeStore:
         assert len(merged.codes) == 2
 
     def test_bulk_get_entities_merges_all(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         base_entity = EntityRecord(
             entity_id="geo/FRA",
@@ -271,7 +271,7 @@ class TestMergingCompositeStore:
         assert results["geo/FRA"].canonical_name == "French Republic"
 
     def test_lookup_code_merges_results(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         base_entity = EntityRecord(
             entity_id="geo/FRA",
@@ -295,7 +295,7 @@ class TestMergingCompositeStore:
         assert ids == ["geo/FRA"]
 
     def test_multiple_overlays_merge_in_order(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -343,7 +343,7 @@ class TestMergingCompositeStore:
         assert merged.attributes["area_km2"] == 643801  # From overlay1
 
     def test_entity_only_in_overlay_returned(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         overlay_entity = EntityRecord(
             entity_id="geo/NEW",
@@ -366,7 +366,7 @@ class TestMergingCompositeStore:
         assert result.canonical_name == "New Country"
 
     def test_get_relations_merges_base_and_overlay(self):
-        from resolvekit.core.store.merging import MergingCompositeStore
+        from resolvekit._core.store.merging import MergingCompositeStore
 
         base_store = MockStore()
         base_store.add_entity(

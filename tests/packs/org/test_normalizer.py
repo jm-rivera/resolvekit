@@ -1,24 +1,24 @@
 """Tests for OrgNormalizer."""
 
-from resolvekit.core.linking import Normalizer
+from resolvekit._core.linking import Normalizer
 
 
 class TestOrgNormalizer:
     def test_satisfies_normalizer_protocol(self):
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert isinstance(normalizer, Normalizer)
 
     def test_normalize_name_lowercases(self):
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_name("APPLE") == "apple"
         assert normalizer.normalize_name("Microsoft") == "microsoft"
 
     def test_normalize_name_strips_legal_suffixes(self):
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_name("Apple Inc.") == "apple"
@@ -37,21 +37,21 @@ class TestOrgNormalizer:
         assert normalizer.normalize_name("Samsung LLC") == "samsung"
 
     def test_normalize_name_collapses_whitespace(self):
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_name("General   Electric") == "general electric"
         assert normalizer.normalize_name("  Tesla  ") == "tesla"
 
     def test_normalize_name_applies_nfkc(self):
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_name("ﬁdelity") == "fidelity"
 
     def test_normalize_code_lei_casefolds(self):
         """The builder stores codes in lowercase."""
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert (
@@ -60,7 +60,7 @@ class TestOrgNormalizer:
         )
 
     def test_normalize_code_duns_strips_dashes(self):
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_code("duns", "06-100-7705") == "061007705"
@@ -68,7 +68,7 @@ class TestOrgNormalizer:
 
     def test_normalize_code_ticker_casefolds(self):
         """The builder stores codes in lowercase."""
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_code("ticker", "AAPL") == "aapl"
@@ -76,13 +76,13 @@ class TestOrgNormalizer:
 
     def test_normalize_code_dcid_casefolds(self):
         """The builder stores codes in lowercase."""
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_code("dcid", "org/Apple") == "org/apple"
 
     def test_normalize_code_permid_strips_whitespace(self):
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         normalizer = OrgNormalizer()
         assert normalizer.normalize_code("permid", " 5037066765 ") == "5037066765"

@@ -1,7 +1,7 @@
 """Tests for OrgExactCodeSource."""
 
-from resolvekit.core.model import GenerationContext
-from resolvekit.packs.org.sources.exact_code import OrgExactCodeSource
+from resolvekit._core.model import GenerationContext
+from resolvekit._packs.org.sources.exact_code import OrgExactCodeSource
 from tests.conftest import MockEntityStore, make_query
 
 

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from benchmarks.core.kernel import Query
 
 if TYPE_CHECKING:
-    from resolvekit.core.store import EntityStore
+    from resolvekit._core.store import EntityStore
 
 
 # Notes, the entity type the queries are read as, and the queries.

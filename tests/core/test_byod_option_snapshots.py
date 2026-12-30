@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.byod import build
-from resolvekit.core.byod.result import AugmentResult
-from resolvekit.core.store import EntityStore
+from resolvekit._core.byod import build
+from resolvekit._core.byod.result import AugmentResult
+from resolvekit._core.store import EntityStore
 
 
 class _AliasedMapping(dict[str, str]):

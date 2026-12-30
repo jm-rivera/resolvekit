@@ -13,13 +13,13 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import Resolver
-from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader
-from resolvekit.core.errors import OverlayConstraintError
-from resolvekit.core.overlay_loader import OverlayLoader
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-from resolvekit.packs.geo.normalizer import GeoNormalizer
-from resolvekit.shared.build.schema import SCHEMA_SQL
+from resolvekit._core.datapack import NORMALIZER_VERSION, DataPackLoader
+from resolvekit._core.errors import OverlayConstraintError
+from resolvekit._core.overlay_loader import OverlayLoader
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._packs.geo.build.builder import GeoDataPackBuilder
+from resolvekit._packs.geo.normalizer import GeoNormalizer
+from resolvekit._shared.build.schema import SCHEMA_SQL
 
 
 def _write_pack(

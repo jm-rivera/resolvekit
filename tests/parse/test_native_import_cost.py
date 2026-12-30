@@ -49,7 +49,7 @@ def test_custom_metaclass_does_not_spoof_builtin_classification(
 ) -> None:
     import builtins
 
-    from resolvekit.core.api.bulk.native import _detect_input_kind, _is_per_row_value
+    from resolvekit._core.api.bulk.native import _detect_input_kind, _is_per_row_value
 
     class SpoofingMeta(type):
         __hash__ = None

@@ -15,8 +15,8 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import EntityRecord, OutputMissingError, ResolutionResult, Resolver
-from resolvekit.core.errors import UnknownOutputError
-from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit._core.errors import UnknownOutputError
+from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit.errors import ResolvekitWarning
 
 UNKNOWN = "zzz_not_a_place_xyzzy"

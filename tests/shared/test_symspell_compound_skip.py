@@ -14,9 +14,9 @@ pytest.importorskip("symspellpy")
 from rapidfuzz.distance import OSA
 from symspellpy import Verbosity
 
-from resolvekit.shared.sources import _name_gap
-from resolvekit.shared.sources._symspell_index import SymSpellIndex
-from resolvekit.shared.sources.symspell_base import SymSpellSource
+from resolvekit._shared.sources import _name_gap
+from resolvekit._shared.sources._symspell_index import SymSpellIndex
+from resolvekit._shared.sources.symspell_base import SymSpellSource
 from tests.shared.test_symspell_short_query_gate import _NameStore
 
 WORDS = ["united", "states", "france"]

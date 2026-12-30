@@ -10,6 +10,9 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import AmbiguousResolutionError, Resolver, SentinelBlocklist
+from resolvekit._core.model import ReasonCode
+from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
+from resolvekit._packs.custom.sources import CustomExactCodeSource
 from resolvekit.capabilities import (
     DefaultMatching,
     ExactMatching,
@@ -19,9 +22,6 @@ from resolvekit.capabilities import (
     PreferTypes,
     ResolverSettings,
 )
-from resolvekit.core.model import ReasonCode
-from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
-from resolvekit.packs.custom.sources import CustomExactCodeSource
 from resolvekit.specs import Column
 
 ROWS = [
@@ -294,8 +294,8 @@ def test_override_receives_an_explicit_none():
 
 
 def test_scoped_preference_concerns_candidates_of_its_domain(monkeypatch, tmp_path):
-    from resolvekit.core import registry
-    from resolvekit.packs.custom import GenericPack
+    from resolvekit._core import registry
+    from resolvekit._packs.custom import GenericPack
 
     registry._ensure_builtin_factories()
     monkeypatch.setitem(registry._pack_factories, "products", GenericPack)
@@ -325,7 +325,7 @@ def test_scoped_preference_concerns_candidates_of_its_domain(monkeypatch, tmp_pa
 
 
 def test_exact_only_skips_custom_name_counts(monkeypatch):
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     def unexpected(*args):
         pytest.fail("disabled retrieval counted names")
@@ -347,7 +347,7 @@ def test_exact_only_skips_custom_name_counts(monkeypatch):
 
 @pytest.mark.parametrize("count", [0, 25_001])
 def test_unavailable_generation_keeps_reranking(monkeypatch, count):
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     def unexpected(*args, **kwargs):
         pytest.fail("unavailable retrieval read the full name stream")
@@ -366,8 +366,8 @@ def test_unavailable_generation_keeps_reranking(monkeypatch, count):
 
 
 def test_auto_suggestions_stop_early_and_forced_suggestions_still_run(monkeypatch):
-    from resolvekit.core.engine import suggest_rank
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit._core.engine import suggest_rank
+    from resolvekit._core.store.sqlite import SQLiteEntityStore
 
     read = SQLiteEntityStore.iter_suggest_names
     streams = []
@@ -405,9 +405,9 @@ def test_auto_suggestions_stop_early_and_forced_suggestions_still_run(monkeypatc
     ("domain", "subclassed"), [("products", False), ("products", True), ("org", False)]
 )
 def test_registered_pack_on_another_domain(monkeypatch, tmp_path, domain, subclassed):
-    from resolvekit.core import registry
-    from resolvekit.packs.custom import GenericPack
-    from resolvekit.packs.geo import GeoPack
+    from resolvekit._core import registry
+    from resolvekit._packs.custom import GenericPack
+    from resolvekit._packs.geo import GeoPack
 
     class ProductPack(GenericPack):
         """A subclass owns its matching, so only the default can be declared."""

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from resolvekit.core.model.result import (
+from resolvekit._core.model.result import (
     CandidateSummary,
     ReasonCode,
     ResolutionResult,

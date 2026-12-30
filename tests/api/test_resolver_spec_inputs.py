@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec
-from resolvekit.core.datapack import DataPackMetadata
+from resolvekit._core.datapack import DataPackMetadata
 from resolvekit.errors import RecordsError, ResolvekitWarning
 from resolvekit.specs import (
     Column,
@@ -171,14 +171,14 @@ def test_runtime_multi_domain_rejects_before_reading_rows(
         pack = custom._selection.bases[0]
         with (
             patch(
-                "resolvekit.core.api.loading.module_catalog.list_available_modules",
+                "resolvekit._core.api.loading.module_catalog.list_available_modules",
                 return_value={
                     "geo.countries": geo_test_datapack,
                     pack.module_id: pack.load_path,
                 },
             ),
             patch(
-                "resolvekit.core.api.loading.pack_loader._create_pack_instances"
+                "resolvekit._core.api.loading.pack_loader._create_pack_instances"
             ) as build,
             pytest.raises(ValueError, match=r"one domain.*'geo', 'custom'"),
         ):
@@ -510,7 +510,7 @@ def test_named_overlay_on_existing_datapack(geo_test_datapack: Path, kind: str):
     )
     with (
         patch(
-            "resolvekit.core.api.loading.module_catalog.list_available_modules",
+            "resolvekit._core.api.loading.module_catalog.list_available_modules",
             return_value={"geo.countries": geo_test_datapack},
         ),
         LocalResolver.from_spec(

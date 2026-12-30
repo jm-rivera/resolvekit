@@ -8,9 +8,9 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.explain.events import EventType, TraceEvent
-from resolvekit.core.explain.sink import MemoryTraceSink, NullTraceSink
-from resolvekit.core.model import (
+from resolvekit._core.explain.events import EventType, TraceEvent
+from resolvekit._core.explain.sink import MemoryTraceSink, NullTraceSink
+from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     MatchTier,
@@ -22,9 +22,9 @@ from resolvekit.core.model import (
     RetrievalSummary,
     ScoreSummary,
 )
-from resolvekit.packs.geo.decision import GeoDecisionPolicy
-from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
-from resolvekit.packs.geo.features import GeoFeaturesV1
+from resolvekit._packs.geo.decision import GeoDecisionPolicy
+from resolvekit._packs.geo.extractor import GEO_HIERARCHY_RANK
+from resolvekit._packs.geo.features import GeoFeaturesV1
 
 _DATA = Path(str(files("resolvekit") / "_data" / "geo"))
 _PATHS = [_DATA / module for module in ("countries", "regions", "continents")]

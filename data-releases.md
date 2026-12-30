@@ -96,7 +96,7 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     !!! warning "Schema-version changes require rebuilding geo.continents too"
         `build_data.py` does **not** rebuild `geo.continents` — that pack
         is produced by a separate seed-driven script.  If you bumped
-        `ENTITY_SCHEMA_VERSION` in `src/resolvekit/core/datapack.py`, use
+        `ENTITY_SCHEMA_VERSION` in `src/resolvekit/_core/datapack.py`, use
         `build_all_bundles()` instead to rebuild all packs in one pass:
 
         ```python
@@ -141,7 +141,7 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     ```
 
     **Join two records of one organization** with a row in
-    `src/resolvekit/core/linking/data/retired_ids.json`. The key is the ID to
+    `src/resolvekit/_core/linking/data/retired_ids.json`. The key is the ID to
     retire and `replacement` is the ID to keep. A donor keeps the ID with its
     OECD donor code. List in `codes` the codes that the kept record has another
     value for. Rows are never removed.
@@ -495,9 +495,9 @@ then `git stash pop`.
   lifting in step 2. Read `_prepare_remote_module` for the per-artifact
   gzip + spec generation.
 - `scripts/release/sync_manifest.py` — manifest regeneration.
-- `src/resolvekit/core/datapack.py` — `RemoteArtifactSpec` and the
+- `src/resolvekit/_core/datapack.py` — `RemoteArtifactSpec` and the
   `DataPackMetadata` validator that enforces the artifacts /
   remote_artifacts key parity.
-- `src/resolvekit/core/remote.py` — runtime download flow. The atomic
+- `src/resolvekit/_core/remote.py` — runtime download flow. The atomic
   guarantee (clear cache on partial failure) lives in
   `download_module_data`.

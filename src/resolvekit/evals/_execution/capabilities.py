@@ -11,36 +11,36 @@ from itertools import groupby
 from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.capabilities import Fail
-from resolvekit.core.api.loading.capabilities import data_identity
-from resolvekit.core.api.query.capabilities import (
+from resolvekit._core.api.loading.capabilities import data_identity
+from resolvekit._core.api.query.capabilities import (
     BoundMethod,
     CapabilityCall,
     CapabilityStep,
     Reply,
     question_key,
 )
-from resolvekit.core.api.query.context import _normalize_domain, coerce_context
-from resolvekit.core.api.query.match_policy import MatchPolicy, match_policy_options
-from resolvekit.core.api.query.mentions import ResolverMentionCapabilities
-from resolvekit.core.api.query.operation import Operation
-from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
-from resolvekit.core.parse.engine import (
+from resolvekit._core.api.query.context import _normalize_domain, coerce_context
+from resolvekit._core.api.query.match_policy import MatchPolicy, match_policy_options
+from resolvekit._core.api.query.mentions import ResolverMentionCapabilities
+from resolvekit._core.api.query.operation import Operation
+from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.parse.engine import (
     ParseCall,
     ParseScope,
     detect,
     link_documents,
     target_packs,
 )
-from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit.capabilities import Fail
 from resolvekit.evals._inputs.collections import ParseCase
 from resolvekit.evals._inputs.resolution import Case, CaseId
 from resolvekit.evals._results.report import CapabilityUse
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
+    from resolvekit._core.model.capability_answers import RowAnswers
     from resolvekit.capabilities import Capability, Question
-    from resolvekit.core.model.capability_answers import RowAnswers
     from resolvekit.evals._execution.custom import EvaluationCase
 
 # The replies of a method to each batch that it was sent.

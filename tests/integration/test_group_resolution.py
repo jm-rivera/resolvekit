@@ -6,8 +6,8 @@ resolve to their expected entity IDs in the geo pack.
 
 import pytest
 
+from resolvekit._core.model.result import ReasonCode, ResolutionStatus
 from resolvekit.capabilities import Corrections
-from resolvekit.core.model.result import ReasonCode, ResolutionStatus
 
 _RESOLUTION_CASES = [
     # (input_string, expected_entity_id)

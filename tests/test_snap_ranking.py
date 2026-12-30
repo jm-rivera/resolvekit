@@ -134,8 +134,8 @@ def test_default_snap_accepts_similar_names_beyond_the_fts_budget():
 def test_snap_skips_an_implausible_leader():
     from unittest.mock import MagicMock
 
-    from resolvekit.core.api.search.snap import _snap_dispatch
-    from resolvekit.core.model import CandidateSummary, MatchTier
+    from resolvekit._core.api.search.snap import _snap_dispatch
+    from resolvekit._core.model import CandidateSummary, MatchTier
 
     leader = CandidateSummary(entity_id="x/a", score=0.9, match_tier=MatchTier.FTS)
     second = CandidateSummary(entity_id="x/b", score=0.8, match_tier=MatchTier.FTS)
@@ -170,9 +170,9 @@ def test_snap_empty_domain_means_no_filter():
 
 
 def _two_pack_runner(geo_store, org_store):
-    from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.packs.geo.pack import GeoPack
-    from resolvekit.packs.org.pack import OrgPack
+    from resolvekit._core.engine.multi_runner import MultiPackRunner
+    from resolvekit._packs.geo.pack import GeoPack
+    from resolvekit._packs.org.pack import OrgPack
 
     return MultiPackRunner(
         {"geo": GeoPack(), "org": OrgPack()},
@@ -181,7 +181,7 @@ def _two_pack_runner(geo_store, org_store):
 
 
 def _springfields():
-    from resolvekit.core.model import EntityRecord
+    from resolvekit._core.model import EntityRecord
     from tests.conftest import MockEntityStore
 
     return MockEntityStore(
@@ -212,7 +212,7 @@ def test_diagnostics_search_keeps_parent_country():
 
 
 def _candidate(entity_id, tier, score):
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         Candidate,
         CandidateEvidence,
         RetrievalSummary,
@@ -230,8 +230,8 @@ def _candidate(entity_id, tier, score):
 
 
 def test_ranked_packs_merge_by_tier_then_normalized_score():
-    from resolvekit.core.engine.interfaces import PipelineResult, ScoreBand
-    from resolvekit.core.model import MatchTier, ResolutionResult, ResolutionStatus
+    from resolvekit._core.engine.interfaces import PipelineResult, ScoreBand
+    from resolvekit._core.model import MatchTier, ResolutionResult, ResolutionStatus
     from tests.conftest import MockEntityStore
 
     runner = _two_pack_runner(MockEntityStore(), MockEntityStore())
@@ -258,7 +258,7 @@ def test_ranked_packs_merge_by_tier_then_normalized_score():
 
 
 def test_snap_loads_no_records_for_the_hits_it_ranks(monkeypatch):
-    from resolvekit.core.api.search import ranked
+    from resolvekit._core.api.search import ranked
 
     with Resolver.auto(warm=False) as resolver:
 

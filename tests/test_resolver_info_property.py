@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.info import ResolverInfo
-from resolvekit.core.api.resolver import Resolver
+from resolvekit._core.api.info import ResolverInfo
+from resolvekit._core.api.resolver import Resolver
 
 
 def _make_resolver(cache_size: int = 0) -> Resolver:
@@ -67,7 +67,7 @@ def test_resolver_info_cache_is_none_when_disabled() -> None:
 
 
 def test_resolver_info_cache_has_stats_when_enabled() -> None:
-    from resolvekit.core.api.cache import CacheInfo
+    from resolvekit._core.api.cache import CacheInfo
 
     r = _make_resolver(cache_size=64)
     assert isinstance(r.info.cache, CacheInfo)
@@ -95,7 +95,7 @@ def test_resolver_info_repr() -> None:
 def test_build_resolver_info_without_resolver() -> None:
     from unittest.mock import MagicMock
 
-    from resolvekit.core.api.info import ResolverInfo, build_resolver_info
+    from resolvekit._core.api.info import ResolverInfo, build_resolver_info
 
     fake_module = MagicMock()
     fake_module.module_id = "geo.countries"

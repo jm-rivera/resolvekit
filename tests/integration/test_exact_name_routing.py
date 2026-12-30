@@ -12,12 +12,12 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import (
+from resolvekit._core.model import (
     MatchTier,
     ReasonCode,
     ResolutionStatus,
 )
-from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit.errors import ResolutionError
 from resolvekit.specs import EntityType
 

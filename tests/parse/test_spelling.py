@@ -18,11 +18,11 @@ from typing import Any
 import pytest
 
 import resolvekit as rk
+from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.parse import engine, spelling
+from resolvekit._core.parse.automaton import PackAutomaton
+from resolvekit._core.parse.result import ParseResult
 from resolvekit.capabilities import ExactMatching
-from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.parse import engine, spelling
-from resolvekit.core.parse.automaton import PackAutomaton
-from resolvekit.core.parse.result import ParseResult
 
 NEAR_MISS_WORDS = ("chifre", "australe", "malaria", "standards", "vienna")
 

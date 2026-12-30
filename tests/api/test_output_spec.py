@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.api.output_spec import (
+from resolvekit._core.api.output_spec import (
     KNOWN_KINDS,
     OutputSpec,
     OutputTarget,
@@ -13,9 +13,9 @@ from resolvekit.core.api.output_spec import (
     compile_output_spec,
     parse_name_grammar,
 )
-from resolvekit.core.config import UNSET, _Unset
-from resolvekit.core.errors import OutputMissingError, UnknownOutputError
-from resolvekit.core.model.entity import EntityRecord, NameRecord
+from resolvekit._core.config import UNSET, _Unset
+from resolvekit._core.errors import OutputMissingError, UnknownOutputError
+from resolvekit._core.model.entity import EntityRecord, NameRecord
 
 
 def _make_entity(
@@ -25,7 +25,7 @@ def _make_entity(
     codes: list[tuple[str, str]] | None = None,
     names: list[NameRecord] | None = None,
 ) -> EntityRecord:
-    from resolvekit.core.model.entity import CodeRecord
+    from resolvekit._core.model.entity import CodeRecord
 
     code_records = [
         CodeRecord(system=sys, value=val, value_norm=val.lower())
@@ -244,7 +244,7 @@ class TestApplyName:
     def test_empty_value_filtered_returns_none(self) -> None:
         """Zero-length name values are treated as a miss."""
         # NameRecord has min_length=1, so we must construct it via model_construct.
-        from resolvekit.core.model.entity import NameRecord as _NameRecord
+        from resolvekit._core.model.entity import NameRecord as _NameRecord
 
         empty_name = _NameRecord.model_construct(
             value="",

@@ -1,6 +1,6 @@
 import pytest
 
-from resolvekit.core.api.output_spec import UNSET
+from resolvekit._core.api.output_spec import UNSET
 from resolvekit.evals import Dataset, InvalidInput, NoMatch, Resolved
 
 

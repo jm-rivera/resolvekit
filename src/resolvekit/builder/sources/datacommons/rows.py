@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from resolvekit._core.linking.base_normalizer import BaseNormalizer
 from resolvekit.builder.sources.datacommons.constants import DEFAULT_LANGUAGE
 from resolvekit.builder.sources.datacommons.models import (
     DataCommonsDomainProfile,
@@ -19,7 +20,6 @@ from resolvekit.builder.sources.datacommons.models import (
     RawEntity,
     RawRelation,
 )
-from resolvekit.core.linking.base_normalizer import BaseNormalizer
 
 _CANONICAL_NAME_KIND = "canonical"
 _DCID_CODE_SYSTEM = "dcid"

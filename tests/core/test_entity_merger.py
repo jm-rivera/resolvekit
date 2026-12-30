@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from resolvekit.core.model.entity import (
+from resolvekit._core.model.entity import (
     CodeRecord,
     EntityRecord,
     NameRecord,
@@ -20,7 +20,7 @@ class MockNormalizer:
 
 class TestEntityMerger:
     def test_merge_replaces_scalar_fields(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -43,7 +43,7 @@ class TestEntityMerger:
         assert merged.canonical_name_norm == "french republic"
 
     def test_merge_unions_names_with_dedup(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -86,7 +86,7 @@ class TestEntityMerger:
         assert name_values == {"France", "La France", "République française"}
 
     def test_merge_unions_codes_with_dedup(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -118,7 +118,7 @@ class TestEntityMerger:
         assert code_systems == {"iso3", "iso2", "geonameid"}
 
     def test_merge_unions_relations_with_dedup(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/Paris",
@@ -153,7 +153,7 @@ class TestEntityMerger:
         assert targets == {"geo/FRA", "geo/IDF"}
 
     def test_merge_deep_merges_attributes(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -179,7 +179,7 @@ class TestEntityMerger:
         assert merged.attributes["gdp_usd"] == 2700000000000  # New from overlay
 
     def test_merge_preserves_dates_from_overlay(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -206,7 +206,7 @@ class TestEntityMerger:
         assert merged.prominence == 0.0
 
     def test_merge_keeps_base_dates_when_overlay_null(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -236,7 +236,7 @@ class TestEntityMerger:
         assert (merged.prominence, merged.country_code) == (0.9, "FR")
 
     def test_merge_preserves_entity_id_and_type(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -259,7 +259,7 @@ class TestEntityMerger:
         assert merged.entity_type == "geo.country"
 
     def test_merge_chain_multiple_overlays(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",
@@ -294,7 +294,7 @@ class TestEntityMerger:
         assert merged.attributes["gdp_usd"] == 2700000000000
 
     def test_merge_name_dedup_uses_normalizer(self):
-        from resolvekit.core.merge import EntityMerger
+        from resolvekit._core.merge import EntityMerger
 
         base = EntityRecord(
             entity_id="geo/FRA",

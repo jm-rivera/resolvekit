@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader
-from resolvekit.core.errors import DataPackNormalizerVersionError
+from resolvekit._core.datapack import NORMALIZER_VERSION, DataPackLoader
+from resolvekit._core.errors import DataPackNormalizerVersionError
 
 
 def _write_sqlite(path: Path) -> None:
@@ -45,22 +45,22 @@ def _base_metadata(**overrides: object) -> dict[str, object]:
 
 class TestNormalizerCasefolds:
     def test_geo_iso3_casefolds(self) -> None:
-        from resolvekit.packs.geo.normalizer import GeoNormalizer
+        from resolvekit._packs.geo.normalizer import GeoNormalizer
 
         assert GeoNormalizer().normalize_code("iso3", "FRA") == "fra"
 
     def test_geo_iso2_casefolds(self) -> None:
-        from resolvekit.packs.geo.normalizer import GeoNormalizer
+        from resolvekit._packs.geo.normalizer import GeoNormalizer
 
         assert GeoNormalizer().normalize_code("iso2", "US") == "us"
 
     def test_org_duns_strips_dashes(self) -> None:
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         assert OrgNormalizer().normalize_code("duns", "12-345-6789") == "123456789"
 
     def test_org_lei_casefolds(self) -> None:
-        from resolvekit.packs.org.normalizer import OrgNormalizer
+        from resolvekit._packs.org.normalizer import OrgNormalizer
 
         assert OrgNormalizer().normalize_code("lei", "ABC") == "abc"
 
@@ -111,7 +111,7 @@ class TestNormalizerVersionGate:
 class TestNormalizeCodeValueAccessor:
     @pytest.fixture(scope="class")
     def lite_resolver(self):
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         return Resolver.lite()
 
@@ -124,7 +124,7 @@ class TestNormalizeCodeValueAccessor:
         assert result == "fra"
 
     def test_org_duns_strips_dashes_via_runner(self) -> None:
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         with Resolver.from_records(
             [{"label": "Acme", "duns": "123456789"}],
@@ -149,7 +149,7 @@ class TestResolveParity:
 
     @pytest.fixture(scope="class")
     def lite_resolver(self):
-        from resolvekit.core.api.resolver import Resolver
+        from resolvekit._core.api.resolver import Resolver
 
         return Resolver.lite()
 

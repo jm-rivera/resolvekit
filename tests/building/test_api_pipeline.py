@@ -9,6 +9,9 @@ from typing import Any
 
 import pytest
 
+from resolvekit._core.api import Resolver
+from resolvekit._core.datapack import DataPackLoader, DataPackMetadata
+from resolvekit._core.model import ResolutionStatus
 from resolvekit.builder import pipeline as building_pipeline
 from resolvekit.builder import presets
 from resolvekit.builder.api import (
@@ -47,9 +50,6 @@ from resolvekit.builder.sources.datacommons.models import (
 )
 from resolvekit.builder.sources.seed.continents import CONTINENTS as _CONTINENT_SEED
 from resolvekit.builder.state import RunStateStore
-from resolvekit.core.api import Resolver
-from resolvekit.core.datapack import DataPackLoader, DataPackMetadata
-from resolvekit.core.model import ResolutionStatus
 
 # Continents that the containment enricher (pipeline/enrich.py) points M.49
 # sub-regions at with ``contained_in`` edges. Real geo builds include the
@@ -1890,7 +1890,7 @@ def test_inplace_rebuild_preserves_stamped_data_version(
     monkeypatch, tmp_path: Path
 ) -> None:
     """A plain build() keeps the data_version that release_data stamped."""
-    from resolvekit.core.datapack import DataPackMetadata
+    from resolvekit._core.datapack import DataPackMetadata
     from scripts.release import release_data
 
     geo_adapter = StaticAdapter(domain="geo", entities=make_geo_entities())

@@ -7,7 +7,7 @@ equal-prominence pairs stay AMBIGUOUS.
 
 from __future__ import annotations
 
-from resolvekit.core.model import RetrievalSummary
+from resolvekit._core.model import RetrievalSummary
 
 _STUB_RETRIEVAL = RetrievalSummary(best_source="test")
 
@@ -20,14 +20,14 @@ def _city_candidate(
     hierarchy_rank: float = 0.70,
 ):
     """Build a synthetic city-tier candidate with the given calibrated score."""
-    from resolvekit.core.model import (
+    from resolvekit._core.model import (
         Candidate,
         CandidateEvidence,
         MatchTier,
         RetrievalSummary,
         ScoreSummary,
     )
-    from resolvekit.packs.geo.features import GeoFeaturesV1
+    from resolvekit._packs.geo.features import GeoFeaturesV1
 
     return Candidate(
         entity_id=entity_id,
@@ -53,13 +53,13 @@ def _city_candidate(
 
 class TestProminenceFactor:
     def test_factor_value(self):
-        from resolvekit.packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR
+        from resolvekit._packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR
 
         assert PROMINENCE_TIEBREAK_FACTOR == 0.12
 
     def test_dominant_city_outscores_obscure_peer_by_full_factor(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR, GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import PROMINENCE_TIEBREAK_FACTOR, GeoScorer
 
         scorer = GeoScorer()
         dominant = GeoFeaturesV1(exact_name_hit=True, candidate_prominence=1.0)
@@ -71,8 +71,8 @@ class TestProminenceFactor:
         assert abs(gap - PROMINENCE_TIEBREAK_FACTOR) < 1e-9
 
     def test_equal_prominence_produces_zero_gap(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         city_a = GeoFeaturesV1(exact_name_hit=True, candidate_prominence=0.5)
@@ -83,8 +83,8 @@ class TestProminenceFactor:
         )
 
     def test_exact_code_with_max_prominence_beats_exact_name_with_max_prominence(self):
-        from resolvekit.packs.geo.features import GeoFeaturesV1
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
         exact_code = GeoFeaturesV1(exact_code_hit=True, candidate_prominence=1.0)
@@ -97,26 +97,26 @@ class TestProminenceFactor:
 
 class TestCityAdminDecision:
     def test_city_admin_min_gap_is_below_default(self):
-        from resolvekit.packs.geo.decision import CITY_ADMIN_MIN_GAP, DEFAULT_MIN_GAP
+        from resolvekit._packs.geo.decision import CITY_ADMIN_MIN_GAP, DEFAULT_MIN_GAP
 
         assert CITY_ADMIN_MIN_GAP < DEFAULT_MIN_GAP
         assert CITY_ADMIN_MIN_GAP == 0.03
 
     def test_dominant_city_resolves_over_obscure_peer(self):
         """The score gap is about PROMINENCE_TIEBREAK_FACTOR, above CITY_ADMIN_MIN_GAP."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
 
-        from resolvekit.packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.features import GeoFeaturesV1
 
         feats_fr = GeoFeaturesV1(
             exact_name_hit=True, hierarchy_rank=0.70, candidate_prominence=1.0
@@ -147,19 +147,19 @@ class TestCityAdminDecision:
         assert result.entity_id == "city/Paris_FR"
 
     def test_equal_prominence_cities_stay_ambiguous(self):
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
-        from resolvekit.packs.geo.scoring import GeoScorer
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
 
-        from resolvekit.packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.features import GeoFeaturesV1
 
         feats = GeoFeaturesV1(
             exact_name_hit=True, hierarchy_rank=0.70, candidate_prominence=0.5
@@ -190,8 +190,8 @@ class TestCityAdminDecision:
         A gap of 0.05 is between CITY_ADMIN_MIN_GAP=0.03 and DEFAULT_MIN_GAP=0.07,
         so it stays AMBIGUOUS.
         """
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             Candidate,
             CandidateEvidence,
             MatchTier,
@@ -202,8 +202,8 @@ class TestCityAdminDecision:
             RetrievalSummary,
             ScoreSummary,
         )
-        from resolvekit.packs.geo.decision import GeoDecisionPolicy
-        from resolvekit.packs.geo.features import GeoFeaturesV1
+        from resolvekit._packs.geo.decision import GeoDecisionPolicy
+        from resolvekit._packs.geo.features import GeoFeaturesV1
 
         policy = GeoDecisionPolicy()
         query = Query(
@@ -249,14 +249,14 @@ class TestCityAdminDecision:
 
     def test_city_gap_above_city_threshold_resolves(self):
         """A city-tier score gap > CITY_ADMIN_MIN_GAP resolves the top candidate."""
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.model import (
+        from resolvekit._core.explain import NullTraceSink
+        from resolvekit._core.model import (
             NormalizedText,
             Query,
             ResolutionContext,
             ResolutionStatus,
         )
-        from resolvekit.packs.geo.decision import CITY_ADMIN_MIN_GAP, GeoDecisionPolicy
+        from resolvekit._packs.geo.decision import CITY_ADMIN_MIN_GAP, GeoDecisionPolicy
 
         policy = GeoDecisionPolicy()
         query = Query(

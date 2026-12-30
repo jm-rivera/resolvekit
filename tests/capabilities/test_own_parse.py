@@ -9,6 +9,14 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import Resolver
+from resolvekit._core.errors import UnknownCodeSystemError
+from resolvekit._core.model import (
+    MatchTier,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionStatus,
+)
+from resolvekit._core.util import NormalizationError, TextNormalizer
 from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
@@ -17,14 +25,6 @@ from resolvekit.capabilities import (
     Match,
     Reject,
 )
-from resolvekit.core.errors import UnknownCodeSystemError
-from resolvekit.core.model import (
-    MatchTier,
-    ReasonCode,
-    ResolutionContext,
-    ResolutionStatus,
-)
-from resolvekit.core.util import NormalizationError, TextNormalizer
 from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Function, Inexact, near

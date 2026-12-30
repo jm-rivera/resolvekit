@@ -14,8 +14,8 @@ import pytest
 
 pytest.importorskip("symspellpy")
 
-from resolvekit.shared.sources import _name_gap
-from resolvekit.shared.sources._symspell_index import SymSpellIndex
+from resolvekit._shared.sources import _name_gap
+from resolvekit._shared.sources._symspell_index import SymSpellIndex
 
 
 def _make_dict(path, terms):
@@ -27,18 +27,18 @@ def _patch_cache_dir(monkeypatch, tmp_path):
     """Redirect get_cache_dir as imported by symspell_base to tmp_path/cache."""
     cache_dir = tmp_path / "cache"
     monkeypatch.setattr(
-        "resolvekit.shared.sources.symspell_base.get_cache_dir",
+        "resolvekit._shared.sources.symspell_base.get_cache_dir",
         lambda: cache_dir,
     )
     monkeypatch.setattr(
-        "resolvekit.shared.sources._symspell_cache._key_path",
+        "resolvekit._shared.sources._symspell_cache._key_path",
         lambda: tmp_path / "local-state" / "cache-key",
     )
     return cache_dir
 
 
 def _make_source(dict_path, name="test_ss", use_compiled_cache=True):
-    from resolvekit.shared.sources.symspell_base import SymSpellSource
+    from resolvekit._shared.sources.symspell_base import SymSpellSource
 
     return SymSpellSource(
         name=name,
@@ -86,7 +86,7 @@ class TestCompiledCacheLoad:
 
         # A text load fails the test.
         monkeypatch.setattr(
-            "resolvekit.shared.sources.symspell_base.SymSpellSource._load_dictionary_from_path",
+            "resolvekit._shared.sources.symspell_base.SymSpellSource._load_dictionary_from_path",
             lambda *args, **kwargs: (_ for _ in ()).throw(
                 AssertionError("text load was invoked; should have loaded from cache")
             ),
@@ -207,7 +207,7 @@ class TestCompiledCacheSaveFailure:
             raise OSError("simulated read-only cache dir")
 
         monkeypatch.setattr(
-            "resolvekit.shared.sources.symspell_base.os.replace", _failing_replace
+            "resolvekit._shared.sources.symspell_base.os.replace", _failing_replace
         )
 
         source = _make_source(d)
@@ -346,7 +346,7 @@ def test_compiled_cache_uses_content_not_file_location_or_timestamps(
 def test_verified_dictionary_ignores_cache_without_trusted_derivation(
     tmp_path, monkeypatch
 ):
-    from resolvekit.core.datapack import ArtifactFile
+    from resolvekit._core.datapack import ArtifactFile
 
     _patch_cache_dir(monkeypatch, tmp_path)
     dictionary = tmp_path / "dict.txt"
@@ -376,7 +376,7 @@ def test_verified_dictionary_ignores_cache_without_trusted_derivation(
 
 
 def test_verified_derivation_reused_by_a_fresh_process(tmp_path, monkeypatch):
-    from resolvekit.core.datapack import ArtifactFile
+    from resolvekit._core.datapack import ArtifactFile
 
     cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
     dictionary = tmp_path / "dict.txt"
@@ -388,8 +388,8 @@ def test_verified_derivation_reused_by_a_fresh_process(tmp_path, monkeypatch):
     script = """
 import sys
 from pathlib import Path
-from resolvekit.core.datapack import ArtifactFile
-from resolvekit.shared.sources import _symspell_cache, symspell_base
+from resolvekit._core.datapack import ArtifactFile
+from resolvekit._shared.sources import _symspell_cache, symspell_base
 
 dictionary, cache, key = map(Path, sys.argv[1:])
 _symspell_cache._key_path = lambda: key
@@ -420,7 +420,7 @@ assert source.spelling_suggestions("frannce")[0].term == "france"
 
 
 def test_concurrent_builders_create_one_local_key(tmp_path, monkeypatch):
-    from resolvekit.shared.sources._symspell_cache import _authentication_key
+    from resolvekit._shared.sources._symspell_cache import _authentication_key
 
     _patch_cache_dir(monkeypatch, tmp_path)
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -433,7 +433,7 @@ def test_concurrent_builders_create_one_local_key(tmp_path, monkeypatch):
 def test_verified_cache_mismatch_never_reaches_the_loader(
     change, tmp_path, monkeypatch
 ):
-    from resolvekit.core.datapack import ArtifactFile
+    from resolvekit._core.datapack import ArtifactFile
 
     cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
     dictionary = tmp_path / "dict.txt"
@@ -482,7 +482,7 @@ def test_verified_cache_mismatch_never_reaches_the_loader(
 def test_verified_dictionary_preserves_failed_lazy_build_evidence(
     tmp_path, monkeypatch
 ):
-    from resolvekit.core.datapack import ArtifactFile
+    from resolvekit._core.datapack import ArtifactFile
 
     dictionary = tmp_path / "dict.txt"
     _make_dict(dictionary, [("france", 100)])
@@ -504,14 +504,14 @@ def test_verified_dictionary_preserves_failed_lazy_build_evidence(
 def test_configured_key_directory_replaces_an_unusable_home(
     tmp_path, monkeypatch, caplog
 ):
-    from resolvekit.shared.sources._symspell_cache import _warn_cache_disabled
+    from resolvekit._shared.sources._symspell_cache import _warn_cache_disabled
 
     home, cache_dir = tmp_path / "home", tmp_path / "cache"
     home.mkdir()
     home.chmod(0o777)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(
-        "resolvekit.shared.sources.symspell_base.get_cache_dir", lambda: cache_dir
+        "resolvekit._shared.sources.symspell_base.get_cache_dir", lambda: cache_dir
     )
     dictionary = tmp_path / "dict.txt"
     _make_dict(dictionary, [("france", 100)])

@@ -4,7 +4,7 @@ Each file in ``builder/data/groups/`` holds one list as its publisher issued it,
 with one line per member and period. ``publishers.yaml`` beside them holds the
 publishers' names. ``compile_catalogue`` checks the files against each other and
 against the bundled packs, and returns the bytes of ``_data/groups/groups.json``,
-which ``core/groups/`` reads. ``render_page`` writes the reference page of the lists
+which ``_core/groups/`` reads. ``render_page`` writes the reference page of the lists
 from the same snapshots.
 
 Files are written by ``write_list``, so a refresh that finds no change leaves
@@ -34,16 +34,16 @@ from pydantic import (
     model_validator,
 )
 
-from resolvekit.core.groups import (
+from resolvekit._core.groups import (
     GroupDefinition,
     GroupIndex,
     PublishedList,
     Publisher,
     Reuse,
 )
-from resolvekit.core.groups.catalogue import FIELD_SEPARATOR
-from resolvekit.core.groups.lookup import positions_by_name
-from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit._core.groups.catalogue import FIELD_SEPARATOR
+from resolvekit._core.groups.lookup import positions_by_name
+from resolvekit._core.util.normalization import TextNormalizer
 
 SNAPSHOTS_DIR = Path(__file__).parent / "data" / "groups"
 PUBLISHERS_FILE = "publishers.yaml"

@@ -25,8 +25,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from resolvekit.core.store import EntityStore
-from resolvekit.core.util.normalization import fold_for_match
+from resolvekit._core.store import EntityStore
+from resolvekit._core.util.normalization import fold_for_match
 
 _REPO_ROOT = Path(__file__).parents[2]
 _COUNTRY = "geo.country"
@@ -44,7 +44,7 @@ class BuildConfig:
 
     min_countries: int = 3
     review: Path = Path(__file__).parent / "snapshots" / "optional_phrases_review.json"
-    output: Path = _REPO_ROOT / "src/resolvekit/packs/geo/data/optional_phrases.json"
+    output: Path = _REPO_ROOT / "src/resolvekit/_packs/geo/data/optional_phrases.json"
 
 
 def country_names(store: EntityStore) -> dict[str, set[str]]:

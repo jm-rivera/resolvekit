@@ -10,21 +10,21 @@ from unittest.mock import patch
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
-from resolvekit.core.parse.automaton import _RawHit
-from resolvekit.core.parse.result import DroppedSpan
+from resolvekit._core.datapack import NORMALIZER_VERSION
+from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.model.result import ResolutionResult, ResolutionStatus
+from resolvekit._core.parse.automaton import _RawHit
+from resolvekit._core.parse.result import DroppedSpan
 from tests.parse.linking import link_span
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
 
 @pytest.fixture(scope="module")
 def geo_resolver(geo_test_datapack: Any) -> Resolver:
     """Resolver backed by the minimal geo test fixture."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     return Resolver.from_datapacks(
         datapack_paths=[geo_test_datapack],
@@ -133,7 +133,7 @@ def test_nil_surfacing_appear_only_with_include_nil(
     geo_resolver: Resolver,
 ) -> None:
     """A rejected span is a _LinkedSpan with include_nil, else a DroppedSpan."""
-    from resolvekit.core.parse.detect import _LinkedSpan
+    from resolvekit._core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
     context = ResolutionContext(entity_types=frozenset({"geo.country"}))
@@ -168,7 +168,7 @@ def test_nil_surfacing_appear_only_with_include_nil(
 
 def test_near_miss_score_is_float(geo_resolver: Resolver) -> None:
     """When the engine finds candidates but rejects on threshold, score is a float."""
-    from resolvekit.core.parse.detect import _LinkedSpan
+    from resolvekit._core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
     context = ResolutionContext(entity_types=frozenset({"geo.country"}))
@@ -239,8 +239,8 @@ def test_unknown_surface_drops_as_sentinel(geo_resolver: Resolver) -> None:
 
 
 def test_explain_survives_on_resolved_span(geo_resolver: Resolver) -> None:
-    from resolvekit.core.explain.scorecard import Scorecard
-    from resolvekit.core.parse.detect import _LinkedSpan
+    from resolvekit._core.explain.scorecard import Scorecard
+    from resolvekit._core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
     context = ResolutionContext(entity_types=frozenset({"geo.country"}))
@@ -266,7 +266,7 @@ def test_explain_survives_on_resolved_span(geo_resolver: Resolver) -> None:
 
 
 def test_explain_weakref_is_live_resolver(geo_resolver: Resolver) -> None:
-    from resolvekit.core.parse.detect import _LinkedSpan
+    from resolvekit._core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
     context = ResolutionContext(entity_types=frozenset({"geo.country"}))
@@ -289,7 +289,7 @@ def test_explain_weakref_is_live_resolver(geo_resolver: Resolver) -> None:
 
 
 def test_context_interning_same_typed_spans() -> None:
-    from resolvekit.core.parse.link import _intern_context
+    from resolvekit._core.parse.link import _intern_context
 
     entity_types = frozenset({"geo.country"})
     ctx_cache: dict = {}
@@ -312,7 +312,7 @@ def test_context_interning_same_typed_spans() -> None:
 
 
 def test_context_interning_different_types_different_objects() -> None:
-    from resolvekit.core.parse.link import _intern_context
+    from resolvekit._core.parse.link import _intern_context
 
     ctx_cache: dict = {}
     ctx_geo = _intern_context(
@@ -329,7 +329,7 @@ def test_context_interning_different_types_different_objects() -> None:
 
 
 def test_context_interning_different_country_different_objects() -> None:
-    from resolvekit.core.parse.link import _intern_context
+    from resolvekit._core.parse.link import _intern_context
 
     entity_types = frozenset({"geo.country"})
     ctx_cache: dict = {}
@@ -429,7 +429,7 @@ def geo_continent_datapack(tmp_path_factory: pytest.TempPathFactory) -> Any:
 @pytest.fixture(scope="module")
 def continent_resolver(geo_continent_datapack: Any) -> Resolver:
     """Resolver backed by the continent fixture (South America + Brazil)."""
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit._core.api.resolver import Resolver
 
     return Resolver.from_datapacks(
         datapack_paths=[geo_continent_datapack],
@@ -457,7 +457,7 @@ def test_continent_excluded(continent_resolver: Resolver) -> None:
 
 def test_country_span_untouched(continent_resolver: Resolver) -> None:
     """A geo.country span ('Brazil') passes the continent gate."""
-    from resolvekit.core.parse.detect import _LinkedSpan
+    from resolvekit._core.parse.detect import _LinkedSpan
 
     hit = _make_hit("Brazil", entity_ids=["country/BRA"], pack_id="geo")
 
@@ -478,11 +478,11 @@ def test_country_span_untouched(continent_resolver: Resolver) -> None:
 
 
 def test_dropped_span_still_reports_its_lookup_failure():
-    from resolvekit.core.model.result import (
+    from resolvekit._core.model.result import (
         ReasonCode,
         ResolutionStatus,
     )
-    from resolvekit.core.parse.link import _record_failures
+    from resolvekit._core.parse.link import _record_failures
 
     failed = (("geo", (ReasonCode.STORE_ERROR,)),)
     result = ResolutionResult(status=ResolutionStatus.NO_MATCH)

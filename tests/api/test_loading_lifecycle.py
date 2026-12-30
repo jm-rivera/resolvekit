@@ -10,12 +10,12 @@ from shutil import copytree
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.api.loading import pack_loader, paths, store_builder
-from resolvekit.core.errors import IncompatibleFeatureSchemaError
-from resolvekit.core.linking import BaseNormalizer
-from resolvekit.core.registry import _pack_factories, register_pack_factory
-from resolvekit.core.store.sqlite import SQLiteEntityStore
-from resolvekit.packs.custom import GenericPack
+from resolvekit._core.api.loading import pack_loader, paths, store_builder
+from resolvekit._core.errors import IncompatibleFeatureSchemaError
+from resolvekit._core.linking import BaseNormalizer
+from resolvekit._core.registry import _pack_factories, register_pack_factory
+from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit._packs.custom import GenericPack
 
 
 @pytest.fixture

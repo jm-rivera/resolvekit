@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from resolvekit.core.api.modules import ModuleInfo, modules
+from resolvekit._core.api.modules import ModuleInfo, modules
 
 
 def test_modules_returns_non_empty_list_with_bundled_geo_modules() -> None:
@@ -52,7 +52,7 @@ def test_module_info_is_frozen() -> None:
 
 
 def test_modules_no_network_call(monkeypatch: pytest.MonkeyPatch) -> None:
-    import resolvekit.core.remote as remote_mod
+    import resolvekit._core.remote as remote_mod
 
     def _sentinel(*args: object, **kwargs: object) -> object:
         raise AssertionError("modules() must not trigger a download")

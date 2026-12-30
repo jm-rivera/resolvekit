@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit.core.api import Resolver
-from resolvekit.core.explain import LoggingTraceSink, MemoryTraceSink, NullTraceSink
-from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit._core.api import Resolver
+from resolvekit._core.explain import LoggingTraceSink, MemoryTraceSink, NullTraceSink
+from resolvekit._core.explain.events import EventType, TraceEvent
 
 
 def _make_event(

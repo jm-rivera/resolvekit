@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from resolvekit import Resolver, SentinelBlocklist
+from resolvekit._core.model import ReasonCode, ResolutionStatus
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -14,7 +15,6 @@ from resolvekit.capabilities import (
     Match,
     Reject,
 )
-from resolvekit.core.model import ReasonCode, ResolutionStatus
 
 RESOLVED = ResolutionStatus.RESOLVED
 AMBIGUOUS = ResolutionStatus.AMBIGUOUS

@@ -2,7 +2,7 @@
 
 import pytest
 
-from resolvekit.core.version import (
+from resolvekit._core.version import (
     Version,
     VersionCheck,
     check_version_compatibility,

@@ -56,9 +56,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from resolvekit import Resolver
-from resolvekit.core.parse.automaton import unaccented_spelling
-from resolvekit.core.parse.spelling import SpellingIndex
-from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE, GeoPack
+from resolvekit._core.parse.automaton import unaccented_spelling
+from resolvekit._core.parse.spelling import SpellingIndex
+from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE, GeoPack
 
 _REPO_ROOT = Path(__file__).parents[2]
 _MANIFEST = _REPO_ROOT / "src/resolvekit/_data/manifest.json"

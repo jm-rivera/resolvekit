@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import MatchClass, SuggestionResult
+from resolvekit._core.model import MatchClass, SuggestionResult
 
 
 @pytest.fixture(scope="module")
@@ -138,7 +138,7 @@ def test_suggest_highlight_ranges_correct_for_prefix_hit(resolver: Resolver) -> 
         start, end = r.highlight_ranges[0]
         assert r.display is not None
         snippet = r.display[start:end]
-        from resolvekit.core.util.normalization import fold_for_match
+        from resolvekit._core.util.normalization import fold_for_match
 
         assert fold_for_match(snippet).startswith(fold_for_match("unit")), (
             f"highlight span {snippet!r} does not fold to start of 'unit'; "

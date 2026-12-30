@@ -23,16 +23,16 @@ from resolvekit import (
     ResolutionContext,
     Resolver,
 )
-from resolvekit.capabilities import Corrections, PreferTypes, Reject
-from resolvekit.core.api import modules as modules_catalogue
-from resolvekit.core.api.query.match_policy import match_policy_options
-from resolvekit.core.model import (
+from resolvekit._core.api import modules as modules_catalogue
+from resolvekit._core.api.query.match_policy import match_policy_options
+from resolvekit._core.model import (
     CandidateSummary,
     MatchTier,
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.capabilities import Corrections, PreferTypes, Reject
 from resolvekit.errors import ResolvekitWarning
 from tests.core.test_context_input import _build_country_datapack
 

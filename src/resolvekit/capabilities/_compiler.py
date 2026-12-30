@@ -8,6 +8,9 @@ from itertools import count
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
+from resolvekit._core.engine.decision import ThresholdDecisionPolicy
+from resolvekit._core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
+from resolvekit._shared.scoring_base import PackScorer
 from resolvekit.capabilities._declarations import (
     Capability,
     DefaultMatching,
@@ -27,13 +30,10 @@ from resolvekit.capabilities._profile import (
     ResolverProfile,
     ResolverSettings,
 )
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
-from resolvekit.shared.scoring_base import PackScorer
 
 if TYPE_CHECKING:
-    from resolvekit.core.engine.interfaces import DecisionPolicy
-    from resolvekit.core.registry import DomainPack
+    from resolvekit._core.engine.interfaces import DecisionPolicy
+    from resolvekit._core.registry import DomainPack
 
 __all__ = [
     "BoundCapability",

@@ -2,12 +2,12 @@
 
 import pytest
 
-from resolvekit.core.api.query.codes import CodeLookup
-from resolvekit.core.engine.multi_runner import MultiPackRunner
-from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import ResolutionContext
-from resolvekit.core.store import EntityStore
-from resolvekit.packs.org import OrgPack
+from resolvekit._core.api.query.codes import CodeLookup
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.explain import NullTraceSink
+from resolvekit._core.model import ResolutionContext
+from resolvekit._core.store import EntityStore
+from resolvekit._packs.org import OrgPack
 
 
 class _CodeStore(EntityStore):
