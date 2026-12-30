@@ -29,6 +29,14 @@ _FAMILIES = (
         ("custom_folded_exact_name", "custom_fuzzy_retrieval", "custom_fuzzy"),
     ),
 )
+_SOURCE_ORDER = (
+    "custom_exact_code",
+    "custom_exact_name",
+    "custom_folded_exact_name",
+    "custom_fts",
+    "custom_fuzzy_retrieval",
+    "custom_fuzzy",
+)
 _FAMILY_SUBSETS = [
     subset
     for size in range(1, len(_FAMILIES) + 1)
@@ -40,7 +48,8 @@ _CUSTOM = {"custom": DomainAvailability(fts="available", code_systems_complete=T
 @pytest.mark.parametrize("families", _FAMILY_SUBSETS)
 def test_custom_source_families(families):
     capabilities = tuple(matching for matching, _ in families)
-    expected_names = [name for _, names in families for name in names]
+    selected = {name for _, names in families for name in names}
+    expected_names = [name for name in _SOURCE_ORDER if name in selected]
     identity = compile_capabilities(capabilities, _CUSTOM).identity
     for permutation in permutations(capabilities):
         compiled = compile_capabilities(permutation, _CUSTOM)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import Resolver, SentinelBlocklist
 from resolvekit._core.model import (
     MatchTier,
     ReasonCode,
@@ -654,6 +654,145 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
 def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
     result = bundled.resolve(text)
     assert (result.entity_id, result.is_spelling_correction) == (expected, True)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The World Bank", "undata-geo/G00700300"),
+        ("the EU", "EuropeanUnion"),
+        ("Netherlands (the)", "country/NLD"),
+        ("Korea (Republic of)", "country/KOR"),
+        ("China, People's Republic of", "country/CHN"),
+        ("Korea (Democratic People's Rep. of)", "country/PRK"),
+        ("S. Korea", "country/KOR"),
+        ("Lao P.D.R.", "country/LAO"),
+        ("Saint Vincent & the Grenadines", "country/VCT"),
+        ("Foreign, Commonwealth & Development Office", "org/oecd:agency:GBR:17"),
+    ],
+)
+def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected):
+    result = bundled.resolve(text)
+    assert result.entity_id == expected
+    assert result.match_tier is MatchTier.EXACT_NAME
+    assert not result.is_spelling_correction
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Congo", "Congo (the)"),
+        ("Department of Finance", "the Department of Finance"),
+    ],
+)
+def test_another_form_of_a_shared_name_is_ambiguous(bundled, name, text):
+    shared, result = bundled.resolve(name), bundled.resolve(text)
+    assert shared.is_ambiguous and result.is_ambiguous
+    assert [c.entity_id for c in result.candidates] == [
+        c.entity_id for c in shared.candidates
+    ]
+
+
+def test_an_abbreviation_with_two_readings_is_ambiguous(bundled):
+    result = bundled.resolve("S. Asia: low income")
+    assert result.is_ambiguous
+    assert {c.canonical_name for c in result.candidates} == {
+        "South Asia: Low income",
+        "Southern Asia: Low income",
+    }
+
+
+@pytest.mark.parametrize("domain", ["custom", "org", "geo"])
+def test_every_reading_keeps_the_records_that_share_it(domain):
+    names = ["South Works", "South Works", "Southern Works", "Southern Works"]
+    records = [{"id": str(key), "name": name} for key, name in enumerate(names)]
+    with Resolver.from_records(
+        records, name="name", id="id", domain=domain, cache=False
+    ) as own:
+        result = own.resolve("S. Works")
+    assert result.is_ambiguous
+    assert {c.match_tier for c in result.candidates} == {MatchTier.EXACT_NAME}
+    assert {c.entity_id for c in result.candidates} == {
+        f"{domain}/{n}" for n in range(4)
+    }
+
+
+def test_an_acronym_behind_an_article_is_not_only_a_code(bundled):
+    assert bundled.resolve_id("EC") == "country/ECU"
+    result = bundled.resolve("the EC")
+    assert result.is_ambiguous
+    assert {c.entity_id for c in result.candidates} == {
+        "country/ECU",
+        "org/oecd:agency:918:1",
+    }
+
+
+@pytest.mark.parametrize("text", ["(the)", ", the", "the who", "the other"])
+def test_an_ordinary_word_behind_an_article_is_no_name(bundled, text):
+    assert bundled.resolve(text).status == "no_match"
+
+
+def test_blocked_text_is_no_name_in_another_form():
+    blocklist = SentinelBlocklist(extra={"World Bank"})
+    with Resolver.auto(sentinel_blocklist=blocklist, warm=False) as resolver:
+        assert resolver.resolve("The World Bank").status == "no_match"
+
+
+@pytest.mark.parametrize("domain", ["custom", "org", "geo"])
+def test_the_closest_form_of_a_name_wins(domain):
+    names = {
+        "a": "The Bridge",
+        "b": "Bridge",
+        "c": "Q.B. Trading",
+        "d": "Smith and Sons",
+        "e": "Smith & Sons",
+        "f": "Smith & Sons",
+    }
+    records = [{"id": key, "name": name} for key, name in names.items()]
+    with Resolver.from_records(
+        records, name="name", id="id", domain=domain, cache=False
+    ) as own:
+        assert own.resolve_id("Bridge, The") == f"{domain}/a"
+        assert own.resolve_id("Q. B. Trading") == f"{domain}/c"
+        # The other form belongs to one record, and the text as typed to two.
+        assert own.resolve("Smith & Sons").is_ambiguous
+
+
+@pytest.mark.parametrize("domain", ["custom", "org"])
+@pytest.mark.parametrize(
+    ("text", "expected", "corrected"),
+    [
+        ("Children's Aid", "b", False),
+        ("Rhône-Alpes Fund", "c", False),
+        ("Cafe Bonn", "d", True),
+        # The text as typed is the code of another record.
+        ("Lodz", "f", False),
+    ],
+)
+def test_own_name_is_found_without_its_accents_and_punctuation(
+    domain, text, expected, corrected
+):
+    records = [
+        {"id": "b", "name": "Children\u2019s Aid"},
+        {"id": "c", "name": "Rhône\u2013Alpes Fund"},
+        {"id": "d", "name": "Café Bonn"},
+        {"id": "e", "name": "Łódź"},
+        {"id": "f", "name": "Works", "code": "LODZ"},
+        {"id": "g", "name": "Cafe Bonn GmbH"},
+    ]
+    with Resolver.from_records(
+        records, name="name", id="id", codes=["code"], domain=domain, cache=False
+    ) as own:
+        result = own.resolve(text)
+    assert result.entity_id == f"{domain}/{expected}"
+    assert result.match_tier is (
+        MatchTier.EXACT_CODE
+        if expected == "f"
+        else MatchTier.FUZZY
+        if corrected
+        else MatchTier.EXACT_NAME
+    )
+    assert result.is_spelling_correction is corrected
 
 
 def test_stored_name_of_another_domain_wins_over_an_unaccented_one(custom):

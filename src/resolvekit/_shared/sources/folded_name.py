@@ -7,11 +7,15 @@ from typing import Protocol, override
 from weakref import WeakKeyDictionary
 
 from resolvekit._core.engine import CandidateSource
+from resolvekit._core.engine.tier_utils import LITERAL_TIERS
 from resolvekit._core.model import CandidateEvidence, GenerationContext, MatchTier
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.fork import reset_in_forked_child
 from resolvekit._core.util.normalization import fold_to_ascii, straighten_punctuation
 from resolvekit._core.util.string_table import PackedStrings, StringTable
+
+# A shorter text without accents reads as an abbreviation.
+_SHORTEST_NAME = 4
 
 
 class _FoldedNames:
@@ -163,10 +167,12 @@ class NameEvidence(Protocol):
 
 
 class FoldedNameSource(CandidateSource):
-    """Link a mention that ``parse()`` found to the owners of the accented name.
+    """Find the owners of an accented name that was typed without its accents.
 
-    The detector supplies the stored names. Without them, as in ``resolve()``,
-    this source finds nothing. Its matches are spelling corrections.
+    For a mention that ``parse()`` found, the detector supplies the stored names.
+    Otherwise they are looked up in the store, unless an eligible entity has the
+    text as typed for its name. The matches are spelling corrections, except when
+    only the form of an apostrophe or dash differs.
     """
 
     tier = MatchTier.EXACT_NAME
@@ -181,6 +187,7 @@ class FoldedNameSource(CandidateSource):
         """
         self._name = name
         self._evidence_for_names = evidence_for_names
+        self._names = AccentedNames()
 
     @property
     @override
@@ -188,12 +195,34 @@ class FoldedNameSource(CandidateSource):
         return self._name
 
     @override
+    def _warm_from(self, store: EntityStore) -> None:
+        self._names.warm(store)
+
+    @override
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Skip when the text as typed is a code, name or acronym."""
+        return any(
+            item.match_tier in LITERAL_TIERS
+            for items in found.values()
+            for item in items
+        )
+
+    @override
     def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
-        """Stop on any hit, because the detector found every owner of the name."""
+        """Stop on any hit: a name that only lacks accents beats other corrections."""
         return True
 
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        if not ctx._detected_names:
+        names = ctx._detected_names or self._stored_spellings(ctx, ctx.text_norm)
+        if not names:
             return []
-        return self._evidence_for_names(ctx, ctx._detected_names, source_name=self.name)
+        return self._evidence_for_names(ctx, names, source_name=self.name)
+
+    def _stored_spellings(self, ctx: GenerationContext, text: str) -> tuple[str, ...]:
+        if len(text) < _SHORTEST_NAME:
+            return ()
+        names = self._names.accented_names(ctx.store, text, deadline=ctx.deadline)
+        if names and ctx.retain_eligible(ctx.store.lookup_name_exact(text)):
+            return ()
+        return names

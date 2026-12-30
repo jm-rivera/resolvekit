@@ -927,6 +927,7 @@ class CapabilityStep:
             context,
             deadline=deadline,
             trace_sink=trace_sink,
+            _is_blocked=self._is_blocked,
         )
         details.result = self._prefer_group(details.result)
         return details

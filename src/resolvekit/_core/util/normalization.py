@@ -155,7 +155,8 @@ class TextNormalizer:
             result = self._WHITESPACE.sub(" ", result).strip()
 
         if self._profile.strip_punctuation:
-            result = self._PUNCTUATION.sub("", result)
+            # A curly apostrophe or a dash is kept as its plain form is.
+            result = self._PUNCTUATION.sub("", straighten_punctuation(result))
             if self._profile.strip_whitespace:
                 result = self._WHITESPACE.sub(" ", result).strip()
 

@@ -12,6 +12,7 @@ from resolvekit._core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit._core.util.normalization import straighten_punctuation
 from resolvekit._shared.sources.exact_name import owners_of_names
 
 
@@ -39,7 +40,8 @@ def evidence_for_names(
     """Return exact-name evidence for the eligible owners of stored *names*.
 
     A name that differs from the query carries its edit distance, which marks
-    the match as a spelling correction.
+    the match as a spelling correction. The form of an apostrophe or dash is no
+    difference.
     """
     merged = owners_of_names(ctx.store, names)
 
@@ -54,7 +56,7 @@ def evidence_for_names(
     evidence: list[CandidateEvidence] = []
     for rank, eid in enumerate(ctx.limit_exact(ordered), start=1):
         raw_score, matched_field, name = merged[eid]
-        distance = OSA.distance(ctx.text_norm, name)
+        distance = OSA.distance(ctx.text_norm, name, processor=straighten_punctuation)
         evidence.append(
             CandidateEvidence(
                 entity_id=eid,
