@@ -6,7 +6,7 @@ from typing import override
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.tier_utils import is_literal_exact
 from resolvekit._core.explain import TraceSink
-from resolvekit._core.explain.helpers import emit_decision
+from resolvekit._core.explain.helpers import emit_constraint_applied, emit_decision
 from resolvekit._core.model import (
     Candidate,
     MatchTier,
@@ -35,6 +35,36 @@ def _canonical_hit(c: Candidate) -> bool:
 
 def _unaccented_hit(c: Candidate) -> bool:
     return any(e.source_name == FOLDED_NAME_SOURCE for e in c.sources)
+
+
+def _without_similar_leaders(
+    candidates: list[Candidate], trace: TraceSink
+) -> list[Candidate]:
+    """Drop those that outrank every owner of the text without being one.
+
+    A similar place that ranks below an owner stays, because it can show that the
+    text is ambiguous: "Middle East" is a region and part of the name of a group. So
+    does one with the text as its name but for accents.
+    """
+    best = max(
+        (c.scores.calibrated_score for c in candidates if is_literal_exact(c)),
+        default=None,
+    )
+    if best is None:
+        return candidates
+    kept = [
+        c
+        for c in candidates
+        if c.scores.calibrated_score < best or is_literal_exact(c) or _unaccented_hit(c)
+    ]
+    if len(kept) < len(candidates):
+        emit_constraint_applied(
+            trace,
+            "geo_similar_place",
+            filtered=len(candidates) - len(kept),
+            remaining=len(kept),
+        )
+    return kept
 
 
 def _hierarchy_rank(candidate: Candidate) -> float | None:
@@ -146,7 +176,11 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         ISO codes in their standard form first, so "076" is Brazil. An owner that
         ranks above the others in the hierarchy wins, so "ALA" is the country and
         not the Finnish region with the same code.
+
+        A place that is only close to the text gives way to those that have it as a
+        name or code, so "Merlin" is not Berlin where several places are Merlin.
         """
+        candidates = _without_similar_leaders(candidates, trace)
         refused = self._refused_place(query, candidates)
         if refused is not None:
             emit_decision(trace, refused.status)

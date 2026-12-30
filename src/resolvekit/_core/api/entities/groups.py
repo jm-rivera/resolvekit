@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit._core.engine.tier_utils import reported_tier
+from resolvekit._core.engine.tier_utils import is_exact, reported_tier
 from resolvekit._core.model import (
     CandidateSummary,
     ReasonCode,
@@ -34,7 +34,9 @@ class GroupAPI:
         Fires only when result.is_ambiguous, the top 2 candidates contain
         exactly one entity whose type is in its pack's group_entity_types,
         and that group candidate is at rank 1 or 2. A candidate that was refused as a
-        weak spelling correction or as a partial name cannot be promoted.
+        weak spelling correction or as a partial name cannot be promoted. Neither can
+        a group that only resembles the text when the other candidate has it as its
+        name or code: "Nanto" is not NATO.
         """
         if (
             not result.is_ambiguous
@@ -55,6 +57,8 @@ class GroupAPI:
             return result
         winner = group_typed[0]
         if winner.entity_id in result._rejected_ids:
+            return result
+        if not is_exact(winner) and any(map(is_exact, top_two)):
             return result
         return result.model_copy(
             update={
