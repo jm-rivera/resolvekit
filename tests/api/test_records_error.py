@@ -124,10 +124,10 @@ def test_an_unreadable_id_keeps_its_row() -> None:
     with pytest.raises(RecordsError) as caught:
         Resolver.from_records(rows, name="label", id="id", attrs=["size"], cache=False)
     assert _found(caught.value) == [
-        (0, None, "invalid_value"),
+        (0, "id", "invalid_value"),
         (1, "label", "empty_name"),
         (2, "size", "invalid_value"),
-        (2, None, "invalid_value"),
+        (2, "id", "invalid_value"),
     ]
 
 

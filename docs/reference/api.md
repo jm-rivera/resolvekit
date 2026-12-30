@@ -1810,7 +1810,7 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `missing_id` | The ID column has no value. Only recipes require one. |
 | `repeated_id` | An earlier record that can be used has the same ID. In `augment()`, it also has a name, code or attribute that would be lost. |
 | `empty_name` | No name column has a value. |
-| `invalid_value` | An attribute is not a finite scalar, or a CSV row has more filled cells than the header. |
+| `invalid_value` | A cell holds a value that its column cannot store, such as a list in a code column or an infinite number, a row is not a dict, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 

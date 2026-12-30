@@ -305,8 +305,8 @@ Selected attribute values are validated before linking, even for rows that
 would otherwise be skipped. Encode a list or object as text before supplying
 it as an attribute.
 
-Supply numeric codes as text when the spelling matters. For example, numeric
-`4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
+Supply numeric IDs, names, and codes as text when the spelling matters. For
+example, numeric `4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
 Older packs may contain `"4.0"` for a numeric source column. Link to those
 packs using the stored string, or rebuild the base and its dependent layers
 from the source rows. Check matches before using `on_miss="mint"` to avoid

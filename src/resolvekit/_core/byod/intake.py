@@ -14,14 +14,16 @@ import math
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
-from functools import cached_property
+from functools import cached_property, partial
+from itertools import islice
 from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Literal, cast
+from uuid import UUID
 
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
@@ -101,6 +103,8 @@ def is_missing_record_value(value: object) -> bool:
     # numbers skip the much slower ABC check.
     if cls is float or cls is int or cls is bool or isinstance(value, Real):
         return bool(value != value)  # noqa: PLR0124 - NaN without narrowing
+    if isinstance(value, Decimal):
+        return value.is_nan()
     return cls.__module__.startswith("pandas.") and cls.__name__ in {
         "NAType",
         "NaTType",
@@ -145,8 +149,6 @@ def _attribute_value(column: str, value: object) -> str | int | float | bool | N
         return value
     if type(value) is not float and isinstance(value, Integral):
         return int(value)
-    if isinstance(value, Decimal) and value.is_nan():
-        return None
     if isinstance(value, (float, Real, Decimal)):
         number = float(value)
         if math.isfinite(number):
@@ -159,6 +161,30 @@ def _attribute_value(column: str, value: object) -> str | int | float | bool | N
     raise ValueError(
         f"attribute column {column!r} must contain a finite scalar value, "
         f"got {type(value).__name__}"
+    )
+
+
+def _cell_text(column: str, value: object) -> str | None:
+    """Convert a non-empty ID, name, alias, code or type to text.
+
+    A dataframe column of whole numbers becomes floats once a value is missing, so
+    ``250.0`` reads as ``"250"``. Returns None for a null scalar.
+    """
+    if isinstance(value, str):
+        return str(value)
+    scalar = _from_numpy(value)
+    if isinstance(scalar, (bool, date, time, UUID)):
+        return str(scalar)
+    found = type(value).__name__
+    if isinstance(scalar, (Real, Decimal)):
+        # An integer can be too large for the float that isfinite() reads.
+        if isinstance(scalar, Integral) or math.isfinite(scalar):
+            return coerce_lookup_input(scalar)
+        found = str(scalar)
+    if scalar is None:
+        return None
+    raise ValueError(
+        f"column {column!r} must contain text, a finite number or a date, got {found}"
     )
 
 
@@ -711,16 +737,37 @@ class RecordSchema:
                 return sorted(columns, key=_as_text)
         return self._listed_attrs
 
-    def attribute_faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
-        """Give the column and the fault of each attribute that cannot be stored."""
-        for column in dict.fromkeys(self._attribute_columns(row)):
-            value = row.get(column)
-            if is_missing_record_value(value):
-                continue
-            try:
-                _attribute_value(column, value)
-            except ValueError as exc:
-                yield column, str(exc)
+    def faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
+        """Give the column and the fault of each value that cannot be stored."""
+        read: dict[str, Callable[[str, Any], object]] = dict.fromkeys(
+            self._attribute_columns(row), _attribute_value
+        )
+        text_columns = [
+            self._seed_column,
+            # The columns after the first one with a name are not read.
+            *islice(filter(partial(self._holds_value, row), self.names), 1),
+            *self.aliases,
+            *self.codes.values(),
+        ]
+        if self.entity_type is not None and not self.entity_type_is_literal:
+            text_columns.append(self.entity_type)
+        read.update(dict.fromkeys(text_columns, _cell_text))
+        for column, convert in read.items():
+            for value in self._values(row, column):
+                try:
+                    convert(column, value)
+                except ValueError as exc:
+                    yield column, str(exc)
+                    break
+
+    def _values(self, row: dict[str, Any], column: str) -> Iterator[Any]:
+        """Give the values of a cell that are not empty. An alias cell can hold many."""
+        cell = row.get(column)
+        values = _cell_values(cell) if column in self.aliases else (cell,)
+        return (value for value in values if not is_missing_record_value(value))
+
+    def _holds_value(self, row: dict[str, Any], column: str) -> bool:
+        return any(True for _ in self._values(row, column))
 
     def identity(self, row: dict[str, Any]) -> tuple[str | None, str | None]:
         """Return the entity ID and the name that *row* gives, or None for each."""
@@ -731,7 +778,7 @@ class RecordSchema:
         if type(val) is str and val.strip():
             seed = val
         elif not is_missing_record_value(val):
-            seed = str(val)
+            seed = _cell_text(self._seed_column, val)
 
         # canonical name — first non-empty name column wins
         canonical_name: str | None = None
@@ -750,7 +797,7 @@ class RecordSchema:
                     None,
                 )
             if not is_missing_record_value(val):
-                canonical_name = str(val)
+                canonical_name = _cell_text(col, val)
                 break
         return seed, canonical_name
 
@@ -792,9 +839,9 @@ class RecordSchema:
                 aliases.append(val)
                 continue
             aliases.extend(
-                str(value)
-                for value in _cell_values(val)
-                if not is_missing_record_value(value)
+                text
+                for value in self._values(row, col)
+                if (text := _cell_text(col, value)) is not None
             )
 
         # codes
@@ -803,15 +850,10 @@ class RecordSchema:
             val = get(col)
             if type(val) is str and val.strip():
                 codes[system] = val
-            elif not is_missing_record_value(val):
-                # Float columns are common after a dataframe acquires missing
-                # values. Match numeric lookup semantics and preserve literal text.
-                if isinstance(val, Real) and not isinstance(val, bool):
-                    value = coerce_lookup_input(val)
-                    if value is not None:
-                        codes[system] = value
-                else:
-                    codes[system] = str(val)
+            elif not is_missing_record_value(val) and (
+                (code := _cell_text(col, val)) is not None
+            ):
+                codes[system] = code
         lookup_values: dict[str, str | Literal[False]] | None = None
         if self.lookup_codes is not None:
             lookup_values = {}
@@ -855,7 +897,7 @@ class RecordSchema:
                 if type(val) is str and val.strip():
                     entity_type = val
                 elif not is_missing_record_value(val):
-                    entity_type = str(val)
+                    entity_type = _cell_text(self.entity_type, val)
 
         return ByodRecord(
             entity_id_seed=seed,
@@ -895,20 +937,15 @@ def normalize_records(
         usable = True
         try:
             record = schema.row_to_record(row)
-        except ValueError as exc:
-            faults = list(schema.attribute_faults(row))
-            if not faults:  # The ID, a name or a code cannot be read.
-                problems.append(RecordProblem(index, None, "invalid_value", str(exc)))
-                continue
+        except ValueError:
             problems.extend(
                 RecordProblem(index, column, "invalid_value", message)
-                for column, message in faults
+                for column, message in schema.faults(row)
             )
             usable = False
             try:
                 seed, name = schema.identity(row)
-            except ValueError as error:
-                problems.append(RecordProblem(index, None, "invalid_value", str(error)))
+            except ValueError:
                 continue
         else:
             records.append(record)

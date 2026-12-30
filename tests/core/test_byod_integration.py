@@ -498,17 +498,6 @@ class TestFromRecordsOrgDomain:
                     name.value for name in result.entity.names if name.kind == "alias"
                 } == {"Norfund", "NORFUND AS"}
 
-    def test_dict_alias_cell_is_one_value(self) -> None:
-        with Resolver.from_records(
-            [{"id": "fund", "name": "Norfund", "alias": {"en": "Norfund"}}],
-            domain="org",
-            name="name",
-            id="id",
-            aliases="alias",
-            cache=False,
-        ) as resolver:
-            assert resolver.resolve("en").entity_id != "org/fund"
-
     def test_alias_shared_with_another_org_canonical_name(self) -> None:
         with Resolver.from_records(
             [
