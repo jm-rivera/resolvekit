@@ -255,6 +255,8 @@ def _ask_ahead(
                 if uncovered is not None:
                     continue
                 rows.setdefault((text, context_key), (text, context, domains))
+        except ResolverClosedError:
+            raise
         except Exception:
             continue
     try:

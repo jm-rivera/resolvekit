@@ -748,7 +748,7 @@ class SQLiteEntityStore(EntityStore):
 
     def _iter_name_pages(self) -> Iterator[tuple[str, str, str, str]]:
         """Yield the rows of ``_iter_names_meta`` without holding a connection."""
-        # Below every rowid. names_fts reads names by rowid, so the table has them.
+        # Below every rowid. The packs that resolvekit builds have no table without them.
         last = -math.inf
         while True:
             with self._connection() as conn:
