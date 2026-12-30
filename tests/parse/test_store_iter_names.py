@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 import sqlite3
 from collections.abc import Generator
@@ -254,6 +255,17 @@ def test_iter_names_meta_yields_4_tuples(alias_store: SQLiteEntityStore) -> None
     assert all(len(row) == 4 for row in rows), (
         "with_name_meta=True must yield 4-tuples only"
     )
+
+
+def test_iter_names_meta_reads_rows_numbered_below_one(
+    alias_store: SQLiteEntityStore, tmp_path: Path
+) -> None:
+    expected = list(alias_store.iter_names(with_name_meta=True))
+    with contextlib.closing(sqlite3.connect(tmp_path / "aliases.sqlite")) as conn:
+        for rowid, number in ((1, -(2**63)), (2, -5), (3, 0)):
+            conn.execute("UPDATE names SET rowid = ? WHERE rowid = ?", (number, rowid))
+        conn.commit()
+    assert list(alias_store.iter_names(with_name_meta=True)) == expected
 
 
 def test_iter_names_meta_preserves_original_casing(
