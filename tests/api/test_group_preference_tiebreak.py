@@ -220,6 +220,11 @@ def test_rule_fires_when_group_at_rank_two() -> None:
     out = group_api.apply_group_preference_tiebreak(_ambiguous([other, corrected]))
     assert (out.match_tier, out.is_spelling_correction) == (MatchTier.FUZZY, True)
 
+    # "Nanto" is the name of a place, and not a misspelt NATO.
+    owner = other.model_copy(update={"match_tier": MatchTier.EXACT_NAME})
+    tie = _ambiguous([owner, corrected])
+    assert group_api.apply_group_preference_tiebreak(tie) is tie
+
 
 def test_rule_no_op_when_group_at_rank_three() -> None:
     other1 = _non_group_cand("region/A", score=0.93)
