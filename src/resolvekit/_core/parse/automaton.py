@@ -295,7 +295,9 @@ class PackAutomaton:
                 value_norm = stored_norm
                 # Older packs keep the punctuation that the profile strips from text.
                 if strips_punctuation and PUNCTUATION.search(value_norm):
-                    key = normalize_aligned(value_norm, self._profile)[0]
+                    key = normalize_aligned(
+                        straighten_punctuation(value_norm), self._profile
+                    )[0]
                     # Without its sign, "ASAP+" would match an ordinary word.
                     if " " in key:
                         value_norm = key
