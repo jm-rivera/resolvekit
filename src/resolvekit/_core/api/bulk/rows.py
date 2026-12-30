@@ -20,6 +20,7 @@ from resolvekit._core.api.bulk.native import (
     _capture_input,
     _is_per_row_value,
     _to_plain_list,
+    check_same_index,
 )
 from resolvekit._core.api.bulk.warning import _Rows, _warn_rows, _was_asked
 from resolvekit._core.api.output_spec import (
@@ -116,9 +117,9 @@ def _varies(key: str, value: Any) -> bool:
     return _is_per_row_value(value)
 
 
-def _hint_rows(hints: dict[str, Any], n: int) -> list[dict[str, Any]]:
+def _hint_rows(hints: dict[str, Any], n: int, index: Any) -> list[dict[str, Any]]:
     """Return the hints of each row, without the keys that the row leaves empty."""
-    fixed, columns = _context_columns(hints, n)
+    fixed, columns = _context_columns(hints, n, index)
     return [
         fixed
         | {
@@ -130,27 +131,29 @@ def _hint_rows(hints: dict[str, Any], n: int) -> list[dict[str, Any]]:
     ]
 
 
-def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
+def _extract_scalar_list(v: Any, n: int, index: Any, key: str) -> list[Any]:
     """Extract a Python list of length *n* from a per-row context value *v*.
 
-    Raises ``ValueError`` when the length differs from *n*.
+    Raises ``ValueError`` when the length differs from *n*, or the pandas index
+    differs from *index*.
     """
     values = _to_plain_list(v)
     if len(values) != n:
         raise ValueError(f"context[{key!r}] length {len(values)} != {n}")
+    check_same_index(v, index, f"context[{key!r}]")
     return values
 
 
 def _context_columns(
-    context: dict[str, Any], n: int
+    context: dict[str, Any], n: int, index: Any
 ) -> tuple[dict[str, Any], dict[str, list[Any]]]:
     fixed = {}
     columns = {}
     for key, value in context.items():
         if key == "hints" and _varies(key, value) and isinstance(value, dict):
-            columns[key] = _hint_rows(value, n)
+            columns[key] = _hint_rows(value, n, index)
         elif _is_per_row_value(value):
-            columns[key] = _extract_scalar_list(value, n, key)
+            columns[key] = _extract_scalar_list(value, n, index, key)
         else:
             # Row memoization assumes one stable set of fixed hints per call.
             fixed[key] = value.copy() if isinstance(value, (dict, set, list)) else value
@@ -702,7 +705,7 @@ def _bulk_dispatch(
     columns = None
     # Before any row, so that on_error cannot hide a key that has no effect.
     if check_bulk_context(context, resolver=resolver, domains=domains):
-        context, columns = _context_columns(context, len(batch.items))
+        context, columns = _context_columns(context, len(batch.items), batch.index)
 
     decisions, originals, indexer = _resolve_rows(
         resolver=resolver,

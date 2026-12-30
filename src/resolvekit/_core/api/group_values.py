@@ -12,7 +12,7 @@ from datetime import date
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from resolvekit._core.api.bulk.native import _is_per_row_value
+from resolvekit._core.api.bulk.native import _is_per_row_value, check_same_index
 from resolvekit._core.api.group_columns import (
     Cell,
     Column,
@@ -362,7 +362,8 @@ def group_of(
         )
     placed = finder._index.placements(published.id)
     periods = cells = None
-    if dated:
+    if dated and column.batch is not None:
+        check_same_index(as_of, column.batch.index, "as_of")
         changes = {
             on
             for held in placed.values()
