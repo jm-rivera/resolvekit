@@ -1,9 +1,9 @@
 """Apply the builder's region rules to a packaged geo.countries pack.
 
-Rewrites the ``contained_in`` edges that ``builder/containment.py`` derives for
-countries, then rebuilds the search indexes and reissues ``metadata.json``.
-Names, codes and other relations stay as they are. Run
-``scripts.release.sync_manifest`` afterwards.
+Rewrites the ``contained_in`` edges and the ``continent`` that
+``builder/containment.py`` derives for countries, then rebuilds the search indexes
+and reissues ``metadata.json``. Names, codes and other relations stay as they are.
+Run ``scripts.release.sync_manifest`` afterwards.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ def country_edges(database: Path) -> GraphContribution:
     return GraphContribution(
         relations=[r for r in contribution.relations if r["entity_id"] not in regions],
         relations_to_delete=contribution.relations_to_delete,
+        entity_attrs=contribution.entity_attrs,
     )
 
 

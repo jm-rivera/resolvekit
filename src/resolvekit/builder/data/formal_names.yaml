@@ -529,7 +529,38 @@ overrides:
   # Short form of two territories, so it is ambiguous
   - Virgin Islands
 
+# Labels of statistical tables, stored as they are written, without a "the" form.
+table_names:
+  BOL:
+  # Shortens "Bolivia (Plurinational State of)", the UN name (M49)
+  - Bolivia (Plur. State of)
+  CHN:
+  # FAOSTAT
+  - China, mainland
+  # IMF, Direction of Trade Statistics
+  - 'China, P.R.: Mainland'
+  HKG:
+  # IMF, Direction of Trade Statistics
+  - 'China, P.R.: Hong Kong'
+  MAC:
+  # IMF, Direction of Trade Statistics
+  - 'China, P.R.: Macao'
+  MKD:
+  # Shortens "The former Yugoslav Republic of Macedonia", the UN name until 2019
+  - TFYR of Macedonia
+  PSE:
+  # World Bank, World Development Indicators
+  - West Bank and Gaza
+  VEN:
+  # Shortens "Venezuela (Bolivarian Republic of)", the UN name (M49)
+  - Venezuela (Bol. Rep. of)
+
 multilingual_overrides:
+  # Indonesian. Without it the name is read as a republic called Dominika, which is
+  # Dominica.
+  DOM:
+    id:
+      - Republik Dominika
   ERI:
     fr:
       - État d'Érythrée

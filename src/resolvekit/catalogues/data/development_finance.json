@@ -1592,13 +1592,13 @@
   {
     "id": "InternationalDevelopmentAssociation",
     "dcid": "InternationalDevelopmentAssociation",
-    "dac_code": "904",
+    "dac_code": "905",
     "name": "International Development Association",
     "aliases": [
       "IDA",
       "IDA-MDRI",
       "World Bank-IDA",
-      "905",
+      "904",
       "World Bank"
     ],
     "entity_type": "org.organisation"

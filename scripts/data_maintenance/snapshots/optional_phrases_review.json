@@ -53,6 +53,9 @@
     "\u00eele": "Part of the name of an island or island group, which can differ from the country.",
     "\u00eeles": "Part of the name of an island or island group, which can differ from the country."
   },
+  "kept": {
+    "country/DMA": "Dominica is a republic. \"Republik Dominika\", the Indonesian name of the Dominican Republic, is stored, so it is found first."
+  },
   "exceptions": {
     "country/VNM": "The Republic of Vietnam was South Vietnam, 1955 to 1975 (https://www.wikidata.org/wiki/Q180573)."
   }

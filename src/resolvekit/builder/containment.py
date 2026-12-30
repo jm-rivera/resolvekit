@@ -30,7 +30,12 @@ from resolvekit.builder.pipeline.contribution import (
     name_row,
     relation_row,
 )
-from resolvekit.builder.sources.seed.m49 import M49_COUNTRY_ASSIGNMENTS, M49_REGIONS
+from resolvekit.builder.sources.seed.continents import CONTINENTS
+from resolvekit.builder.sources.seed.m49 import (
+    CONTINENT_REUSE_EDGES,
+    M49_COUNTRY_ASSIGNMENTS,
+    M49_REGIONS,
+)
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 logger = logging.getLogger(__name__)
@@ -66,6 +71,17 @@ SUPPLEMENTARY_ASSIGNMENTS = {
 }
 
 
+_PARENTS = {r.entity_id: r.parent_id for r in M49_REGIONS} | dict(CONTINENT_REUSE_EDGES)
+_CONTINENT_NAMES = {c.entity_id: c.canonical_name for c in CONTINENTS}
+
+
+def _continent(region_id: str) -> str:
+    """Return the name of the M.49 region that *region_id* is in."""
+    while region_id in _PARENTS:
+        region_id = _PARENTS[region_id]
+    return _CONTINENT_NAMES[region_id]
+
+
 def build_containment_contribution(db_path: Path) -> GraphContribution:
     """Compute M.49 region entities, names, codes, and ``contained_in`` relations.
 
@@ -83,6 +99,8 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
     - One ``contained_in`` relation per former country (dated) and per
       supplementary assignment found in the DB. Existing M.49 edges of former
       countries are deleted first.
+    - The attribute ``continent`` of each country with such a relation. It is the
+      M.49 region, so the United States and Brazil are both in the Americas.
 
     Does not emit ``CONTINENT_REUSE_EDGES``. ``build_continents.py`` writes them.
     """
@@ -128,10 +146,8 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             if eid in SUPPLEMENTARY_ASSIGNMENTS
         ]
 
-    contribution = GraphContribution(
-        relations=[*dated_edges, *supplementary_edges],
-        relations_to_delete=stale_edges,
-    )
+    placed = [*dated_edges, *supplementary_edges]
+    contribution = GraphContribution(relations_to_delete=stale_edges)
 
     for region in M49_REGIONS:
         name_norm = normalizer.normalize(region.canonical_name)
@@ -185,9 +201,16 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
         if country_entity_id is None:
             unknown_iso3.append(iso3)
             continue
-        contribution.relations.append(
-            relation_row(country_entity_id, "contained_in", leaf_id)
-        )
+        placed.append(relation_row(country_entity_id, "contained_in", leaf_id))
+
+    contribution.relations.extend(placed)
+    contribution.entity_attrs = [
+        {
+            "entity_id": edge["entity_id"],
+            "attrs": {"continent": _continent(edge["target_id"])},
+        }
+        for edge in placed
+    ]
 
     if unknown_iso3:
         logger.warning(

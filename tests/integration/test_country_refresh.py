@@ -40,6 +40,42 @@ def test_countries_have_their_current_names(geo: Resolver) -> None:
     assert geo.bulk(list(current), to="name") == list(current.values())
 
 
+def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
+    names = {
+        "China, mainland": "CHN",
+        "China, P.R.: Mainland": "CHN",
+        "China, P.R.: Hong Kong": "HKG",
+        "China, P.R.: Macao": "MAC",
+        "West Bank and Gaza": "PSE",
+        "Venezuela (Bol. Rep. of)": "VEN",
+        "Bolivia (Plur. State of)": "BOL",
+        "TFYR of Macedonia": "MKD",
+        "Republik Dominika": "DOM",
+        "Republic of Dominica": "DMA",
+        "República Árabe Siria": "SYR",
+    }
+    assert geo.bulk(list(names), to="iso3") == list(names.values())
+
+
+def test_countries_have_their_current_ioc_codes(geo: Resolver) -> None:
+    codes = {"Lebanon": "LBN", "Puerto Rico": "PUR", "Taiwan": "TPE"}
+    assert geo.bulk(list(codes), to="ioccountrycode") == list(codes.values())
+
+
+def test_countries_have_their_un_continent(geo: Resolver) -> None:
+    continents = {
+        "Kenya": "Africa",
+        "United States": "Americas",
+        "Brazil": "Americas",
+        "Türkiye": "Asia",
+        "Russia": "Europe",
+        "Kosovo": "Europe",
+        "New Caledonia": "Oceania",
+        "British Antarctic Territory": "Antarctica",
+    }
+    assert geo.bulk(list(continents), to="continent") == list(continents.values())
+
+
 def test_current_iso_codes_round_trip(geo: Resolver) -> None:
     pycountry = pytest.importorskip("pycountry")
     for country in pycountry.countries:

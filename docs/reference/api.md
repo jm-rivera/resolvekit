@@ -939,7 +939,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 | `.iso3` | ISO 3166-1 alpha-3 code, or `None`. |
 | `.numeric` | ISO 3166-1 numeric code string, or `None`. |
 | `.flag` | Flag emoji derived from `iso2`, or `None`. |
-| `.continent` | Continent name from `attributes`, or `None`. |
+| `.continent` | Continent name from `attributes`, or `None`. A bundled country has its region in UN M.49, so both the United States and Brazil are in the `Americas`. A few entries, such as Metropolitan France, have none. |
 | `.aliases` | Non-preferred name strings, in declaration order. |
 | `.codes_dict` | `{system: value}` mapping from all `CodeRecord` entries. |
 

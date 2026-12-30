@@ -15,6 +15,10 @@ DFO_ALIASES = (
     "curated_aliases.json"
 )
 UN_NODE_URL = "https://unsd-datacommons.gcp.un-icc.cloud/core/api/v2/node"
+# The DFO list has 904 for IDA, with 905 as an alias. In the OECD's provider list
+# (https://development-finance-codelists.oecd.org/CodesList.aspx) IDA is 905, and no
+# provider is 904, which stays as the alias.
+IDA = "InternationalDevelopmentAssociation"
 UN_ORG_TYPE = "undata/INTERNATIONAL_ORGANIZATION"
 OUTPUT = Path(__file__).resolve().parents[2] / "src/resolvekit/catalogues/data"
 
@@ -73,6 +77,14 @@ def main() -> None:
         }
         for entity in entities
     ]
+    [ida] = [record for record in records if record["id"] == IDA]
+    if ida["dac_code"] != "904" or "905" not in ida["aliases"]:
+        raise ValueError(
+            "DFO changed the codes of IDA. Remove or update the correction"
+        )
+    ida["dac_code"] = "905"
+    ida["aliases"] = ["904" if name == "905" else name for name in ida["aliases"]]
+
     by_name = {}
     for record in records:
         by_name.setdefault(record["name"], []).append(record)

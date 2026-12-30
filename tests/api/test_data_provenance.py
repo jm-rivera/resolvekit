@@ -258,6 +258,7 @@ def test_build_fields_are_not_outputs_or_hints() -> None:
         assert resolver.entity("country/FRA").attributes.keys() == {
             "centroid_lat",
             "centroid_lon",
+            "continent",
         }
         for name in _BUILD_FIELDS:
             with pytest.raises(UnknownOutputError):
