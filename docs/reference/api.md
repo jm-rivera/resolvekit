@@ -1814,7 +1814,7 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
 
-Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others, except for rows that are not records.
+Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others, except for rows that cannot be read.
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 

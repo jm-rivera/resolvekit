@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -160,8 +161,10 @@ class TestReadRecordsJSONL:
         path = tmp_path / "data.jsonl"
         path.write_text('{"name": "Aland"}\n\n{"name": \n', encoding="utf-8")
 
-        with pytest.raises(ValueError, match="line 3 column 9"):
+        with pytest.raises(json.JSONDecodeError) as error:
             read_records(path)
+
+        assert (error.value.lineno, error.value.colno) == (3, 9)
 
     def test_jsonl_ignores_blanks_around_a_line(self, tmp_path: Path):
         path = tmp_path / "data.jsonl"
@@ -187,7 +190,12 @@ def test_a_byte_order_mark_is_not_data(tmp_path: Path, name: str, text: str):
 
 class TestReadRecordsRowsThatAreNotMappings:
     @pytest.mark.parametrize(
-        "data", [[{"name": "Aland"}, None, "Bland"], {"a": {}, "b": None, "c": "Bland"}]
+        "data",
+        [
+            [{"name": "Aland"}, None, "Bland"],
+            [{"name": "Aland"}, SimpleNamespace(keys=list), "Bland"],
+            {"a": {}, "b": None, "c": "Bland"},
+        ],
     )
     def test_every_such_row_is_reported(self, data):
         with pytest.raises(RecordsError) as error:
@@ -240,7 +248,7 @@ class TestReadRecordsPandas:
 
         rows = read_records([row for _, row in frame.iterrows()])
 
-        assert [dict(row) for row in rows] == [{"name": "Aland"}, {"name": "Bland"}]
+        assert rows == [{"name": "Aland"}, {"name": "Bland"}]
 
     def test_pandas_nan_preserved(self):
         pd = pytest.importorskip("pandas")

@@ -6,8 +6,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+import pytest
+
 from resolvekit._core.api.resolver import Resolver
 from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.errors import UnknownDomainError
 from resolvekit._core.model import (
     EntityRecord,
     Query,
@@ -126,6 +129,11 @@ class TestResolveReturnType:
         resolver, _ = _make_resolver()
         result = resolver.resolve("United States")
         assert result.status == ResolutionStatus.RESOLVED
+
+    def test_a_domain_that_the_backend_does_not_declare_is_refused(self) -> None:
+        resolver = Resolver(_FakeBackend(), warm=False)
+        with resolver, pytest.raises(UnknownDomainError):
+            resolver.resolve("United States", domain="geo")
 
     def test_resolve_non_string_returns_no_match(self) -> None:
         resolver, _ = _make_resolver()
