@@ -378,6 +378,7 @@ def default_resolver() -> Iterator[Resolver]:
             [(12, 17, "org/oecd:agency:DEU:17"), (21, 26, "country/KEN")],
         ),
         ("Café “PEACE” rose", [(6, 11, None)]),
+        ("Talks with AU staff", [(11, 13, "groups/AU")]),
         (
             "usaid and Usaid",
             [(0, 5, "org/oecd:agency:USA:1"), (10, 15, "org/oecd:agency:USA:1")],
@@ -394,6 +395,7 @@ def default_resolver() -> Iterator[Resolver]:
         "full-name",
         "stored-capitals",
         "offsets-after-accents",
+        "code-of-another-type",
         "not-a-word",
         "lowercase-countries",
     ],
