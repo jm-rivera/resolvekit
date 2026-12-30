@@ -310,7 +310,7 @@ class Question:
     """One text that a capability is asked about.
 
     Attributes:
-        text: The text to match.
+        text: The text to match, without quotation marks around it.
         context: The filters and hints of the row, or of the call. Do not change it.
         domains: The domains in which the answer counts.
         from_system: The code system that the caller says the text is from, or None.

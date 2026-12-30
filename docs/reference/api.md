@@ -1423,7 +1423,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `text` | `str` | The text to match. |
+| `text` | `str` | The text to match, without quotation marks around it. |
 | `context` | `ResolutionContext` | The filters and hints of the row, or of the call. Do not change it. |
 | `domains` | `frozenset[str]` | The domains in which the answer counts. |
 | `from_system` | `str \| None` | The code system given with `from_system=`. Only a class with `overrides_stored` is asked about such a text. |

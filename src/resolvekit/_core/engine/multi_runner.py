@@ -59,7 +59,7 @@ from resolvekit._core.model.result import Cause
 from resolvekit._core.registry import DomainPack
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.store_view import StoreView
-from resolvekit._core.util.name_forms import other_forms, plain_text
+from resolvekit._core.util.name_forms import other_forms, without_end_stop
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
 
 # Cross-pack ambiguity threshold - when top results from different packs
@@ -539,8 +539,6 @@ class MultiPackRunner:
         tracing = trace_enabled(trace)
         try:
             context = self._with_retired_parents(context)
-            if _names_in is None and not _as_typed:
-                query = self._without_wrapping(query, is_blocked=_is_blocked)
             if _names_in is not None:
                 target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
@@ -719,24 +717,6 @@ class MultiPackRunner:
                 result=ResolutionResult._from_error(e), candidates=None
             )
 
-    def _without_wrapping(
-        self, query: Query, *, is_blocked: Callable[[str], bool]
-    ) -> Query:
-        """Return *query* without its quotation marks and unseen characters.
-
-        A text that is stored with them stays as it is, and so does one that is
-        blocked without them.
-        """
-        typed = " ".join(query.raw_text.split())
-        plain = plain_text(typed)
-        if (
-            plain in {"", typed}
-            or is_blocked(plain)
-            or self._view.lookup_name_exact(value=typed.casefold())
-        ):
-            return query
-        return _with_text(query, plain)
-
     def _as_written_elsewhere(
         self,
         query: Query,
@@ -749,8 +729,22 @@ class MultiPackRunner:
 
         "Korea (Republic of)" is the stored "Republic of Korea", and "The World Bank"
         is "World Bank". The result is the one of the stored name, so it can be
-        ambiguous. Returns None when no form is a stored name.
+        ambiguous. "SE." gives what "SE" does, also for a code. Returns None when no
+        form is stored.
         """
+        closed = _with_text(query, without_end_stop(query.raw_text))
+        if (
+            closed.raw_text != query.raw_text
+            and not is_blocked(closed.raw_text)
+            and self.stored_text(closed, context, deadline=deadline).owners
+        ):
+            return self._run(
+                closed,
+                context,
+                trace_sink=NullTraceSink(),
+                deadline=deadline,
+                _as_typed=True,
+            )
         packs = frozenset(
             pack
             for pack in self.packs_in_scope(query, context)

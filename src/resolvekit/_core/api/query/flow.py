@@ -33,6 +33,7 @@ from resolvekit._core.model import (
     ResolutionStatus,
 )
 from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.name_forms import plain_text
 
 if TYPE_CHECKING:
     from resolvekit._core.api.query.capabilities import CapabilityCall, CapabilityStep
@@ -106,9 +107,9 @@ class ResolveFlow:
 
     def is_blocked(self, text: str) -> bool:
         """Whether *text* is on the blocklist."""
-        return (
-            self._sentinel_blocklist is not None
-            and self._sentinel_blocklist.is_blocked(text)
+        return self._sentinel_blocklist is not None and (
+            self._sentinel_blocklist.is_blocked(text)
+            or self._sentinel_blocklist.is_blocked(plain_text(text))
         )
 
     def uses_context(self, text: str, from_system: str | None) -> bool:
@@ -489,13 +490,22 @@ class ResolveFlow:
         context: ResolutionContext | None,
         deadline: float | None,
     ) -> ResolutionResult:
-        return self._code_lookup.resolve(
-            text,
-            from_system,
-            domains=normalized_domain,
-            context=self._query_preparer.effective_context(context),
-            deadline=deadline,
-        )
+        effective = self._query_preparer.effective_context(context)
+
+        def look_up(code: str) -> ResolutionResult:
+            return self._code_lookup.resolve(
+                code,
+                from_system,
+                domains=normalized_domain,
+                context=effective,
+                deadline=deadline,
+            )
+
+        result = look_up(text)
+        plain = plain_text(text)
+        if result.status is not ResolutionStatus.NO_MATCH or plain in {"", text}:
+            return result
+        return look_up(plain).model_copy(update={"query_text": text})
 
     def _resolve_with_capabilities(
         self,

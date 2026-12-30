@@ -18,6 +18,7 @@ from resolvekit._core.model import (
     ResolutionStatus,
 )
 from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit.capabilities import Corrections
 from resolvekit.errors import ResolutionError
 from resolvekit.evals import Ambiguous, Case, Dataset, QualityError, Resolved
 from resolvekit.specs import EntityType
@@ -678,6 +679,12 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
             "\uff37\uff4f\uff52\uff4c\uff44\u3000\uff22\uff41\uff4e\uff4b",
             "undata-geo/G00700300",
         ),
+        ("Korea (Republic of).", "country/KOR"),
+        ('"Sweden".', "country/SWE"),
+        ("\u202aSweden\u202c", "country/SWE"),
+        # Stored with full-width brackets.
+        ("\u201c\u521a\u679c\uff08\u5e03\uff09\u201d", "country/COG"),
+        ("\u521a\u679c\uff08\u5e03\uff09.", "country/COG"),
     ],
 )
 def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected):
@@ -690,7 +697,29 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
 def test_quotation_marks_and_full_width_letters_do_not_hide_a_code(bundled):
     texts = ['"KEN"', "\ufeffKEN", "\uff2b\uff25\uff2e"]
     assert bundled.bulk(texts, to="iso3") == ["KEN"] * 3
+    assert bundled.bulk(texts, to="iso3", from_system="iso3") == ["KEN"] * 3
+    # "AU" is also a name of the African Union.
+    assert bundled.bulk(["KE.", "AU."], to="iso3") == ["KEN", "AUS"]
+    blocked = bundled.resolve('"None"').reasons
+    assert blocked == (ReasonCode.SENTINEL_BLOCKED,)
     assert bundled.snap(query='"Kenya"', candidates=["Uganda", "Kenya"]) == "Kenya"
+
+
+@pytest.mark.parametrize("text", ['"Sweden"', "\ufeffSweden", "Sweden."])
+def test_a_correction_applies_to_quoted_text(text):
+    with Resolver.auto(capabilities=[Corrections({"Sweden": "country/NOR"})]) as own:
+        assert own.resolve_id(text) == "country/NOR"
+    with Resolver.auto(capabilities=[Corrections({text: "country/NOR"})]) as own:
+        assert own.resolve_id(text) == "country/NOR"
+
+
+def test_a_code_stored_with_a_mark_is_found_as_stored():
+    codes = ["\ufeffAC-01", '"BC-02"', "\uff23-03", "DC-04."]
+    records = [{"id": c, "name": f"Clinic {c}", "code": c} for c in codes]
+    with Resolver.from_records(
+        records, name="name", id="id", codes=["code"], cache=False
+    ) as own:
+        assert [own.resolve(c).match_tier for c in codes] == ["exact_code"] * 4
 
 
 # The org domain ignores quotation marks in names, so there both records match.
@@ -720,14 +749,21 @@ def test_a_full_name_wins_over_a_longer_one(domain):
 
 @pytest.mark.parametrize("domain", ["custom", "org", "geo"])
 def test_a_number_finds_the_name_with_its_numeral(domain):
-    names = ["Mandera Hospital V", "St. Luke's Mandera Hospital No. 5", "Phase 2"]
+    names = [
+        *("Mandera Hospital V", "St. Luke's Mandera Hospital No. 5", "Phase 2"),
+        *("Phase II Block 4", "Phase III Block 4", "Stage 3, Nairobi"),
+    ]
     records = [{"id": str(n), "name": name} for n, name in enumerate(names)]
     with Resolver.from_records(
         records, name="name", id="id", domain=domain, cache=False
     ) as own:
         assert own.resolve_id("Mandera Hospital 5") == f"{domain}/0"
         assert own.resolve_id("phase ii.") == f"{domain}/2"
-        assert not own.resolve("Phase III").is_resolved
+        for text in ("Phase 2 Block 4", "Phase II Block IV", "Phase 2 Block IV"):
+            assert own.resolve(text).match_tier == "exact_name"
+            assert own.resolve_id(text) == f"{domain}/3"
+        assert own.resolve("Stage III, Nairobi").match_tier == "exact_name"
+        assert not own.resolve("Phase IV").is_resolved
 
 
 def test_entity_finds_a_name_with_a_slash_and_no_similar_id(bundled):
