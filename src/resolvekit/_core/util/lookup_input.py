@@ -26,8 +26,6 @@ def _numeric_to_str(value: Real | Decimal | int | float) -> str:
 
 def without_lone_surrogates(text: str) -> str:
     """Replace each half of a surrogate pair with U+FFFD, for an unreadable character."""
-    if text.isascii():
-        return text
     return _LONE_SURROGATE.sub("\N{REPLACEMENT CHARACTER}", text)
 
 

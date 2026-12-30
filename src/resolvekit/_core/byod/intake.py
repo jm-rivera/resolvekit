@@ -22,7 +22,7 @@ from decimal import Decimal
 from functools import cached_property
 from numbers import Integral, Real
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, TextIO, cast
 
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
@@ -312,26 +312,37 @@ def _read_csv(
         ValueError: If a quotation mark is out of place, or two columns have a name.
             One that is never closed would make the rest of the file one value.
     """
-    rows: list[dict[Any, Any]] = []
     with path.open(newline="", encoding=encoding) as fh:
         reader = csv.DictReader(fh, strict=True)
-        line = 1
         try:
             header = reader.fieldnames or ()
-            line = reader.line_num + 1
-            for row in reader:
-                rows.append(row)
-                line = reader.line_num + 1
+            rows: list[dict[Any, Any]] = list(reader)
         except csv.Error as exc:
+            fh.seek(0)
+            line = _unreadable_line(fh)
             raise ValueError(
                 f"{path.name}: the record that starts on line {line} cannot be read "
                 f"({exc}). Check its quotation marks; one inside a value is written twice"
             ) from exc
-    repeated = sorted({name for name in header if name and header.count(name) > 1})
+    # Excel pads the header with blank names.
+    repeated = sorted(
+        {name for name in header if name.strip() and header.count(name) > 1}
+    )
     if repeated:
         names = ", ".join(map(repr, repeated))
         raise ValueError(f"{path.name}: duplicate column names: {names}")
     return rows, header
+
+
+def _unreadable_line(file: TextIO) -> int:
+    """Return the line on which the first record that is not valid CSV starts."""
+    # DictReader passes over empty lines without saying so.
+    reader = csv.reader(file, strict=True)
+    line = 1
+    with contextlib.suppress(csv.Error):
+        for _ in reader:
+            line = reader.line_num + 1
+    return line
 
 
 def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
@@ -770,6 +781,7 @@ class RecordSchema:
                 val,
                 faults if self.ids_required else unused,
             )
+            seed = seed and seed.strip()
 
         # The first non-empty name column wins.
         canonical_name: str | None = None

@@ -413,6 +413,12 @@ def test_a_character_that_cannot_be_encoded_affects_only_its_row(
     assert birds.snap(query=broken, candidates=["Copper Finch"]) == birds.snap(
         query=read, candidates=["Copper Finch"]
     )
+    for refused in (birds.related, birds.within, birds.group):
+        with pytest.raises(rk.ResolutionError, match="\N{REPLACEMENT CHARACTER}"):
+            refused(broken)
+    inside = {"parent_ids": [broken]}
+    assert rk.resolve("France", context=inside).status == "no_match"
+    assert birds.diagnostics.inspect(broken).model_dump_json()
 
 
 def test_failures_can_be_joined_back_to_the_column(birds: Resolver) -> None:

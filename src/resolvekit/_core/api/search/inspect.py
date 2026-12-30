@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from resolvekit._core.engine.interfaces import PipelineResult
 from resolvekit._core.linking.exact_code import padded_cik
 from resolvekit._core.model.inspection import InspectionReport, InspectMatch
+from resolvekit._core.util.lookup_input import without_lone_surrogates
 from resolvekit._core.util.normalization import NormalizationError
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ def _run_inspection(
         return InspectionReport(
             query=text if isinstance(text, str) else "", normalized=""
         )
+    text = without_lone_surrogates(text)
 
     try:
         query, context = resolver._prepare_query(text, None, _normalize_domain(domain))

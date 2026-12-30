@@ -14,9 +14,9 @@
 
 **Fixed.** `ResolutionResult.to_dict()` gives only JSON values, with dates as ISO 8601 text. `json.dumps()` used to raise a `TypeError` for entities with a date, such as South Sudan.
 
-**Fixed.** A text with half of a surrogate pair, which JSON escapes and undecoded bytes can produce, is read with U+FFFD in its place. It used to raise a `ValidationError`, so one such value stopped `bulk()`.
+**Fixed.** A text with half of a surrogate pair, which JSON escapes and undecoded bytes can produce, is read with U+FFFD in its place. It used to raise a `ValidationError`, so one such value stopped `bulk()`. This covers names of groups and entities too, as in `group()`, `related()` and `within()`.
 
-**Fixed.** `BulkResult.unnest()` has its five columns for empty input too, and `BulkResult.failures` keeps the index of a pandas column, so failed rows can be joined back to the frame. Its `values` used to be a list for every input.
+**Fixed.** `BulkResult.unnest()` has its five columns for an empty dataframe column too, and `BulkResult.failures` keeps the index of a pandas column, so failed rows can be joined back to the frame. Its `values` used to be a list for every input.
 
 **Changed behaviour.** `from_records()` and `augment()` raise `ValueError` for a CSV file with a quotation mark that is out of place or never closed, and for one with two columns of the same name. The records after an open quotation mark used to be lost, and the last column of a name used to win. Spaces around an ID are left out, so `"F1 "` repeats the ID `"F1"`.
 
