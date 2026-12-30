@@ -82,5 +82,3 @@ def test_printed_result_is_as_short_as_its_repr() -> None:
         assert len(str(shown)) < 400
     assert "country/FRA" in str(france)
     assert "'France'" in str(record)
-    counts = (len(record.names), len(record.codes), len(record.relations))
-    assert "names={}, codes={}, relations={}".format(*counts) in str(record)

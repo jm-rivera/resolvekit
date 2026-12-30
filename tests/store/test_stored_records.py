@@ -191,6 +191,12 @@ def test_records_outlive_their_store(database: Path) -> None:
     assert records == [_EXPECTED, _EXPECTED]
 
 
+def test_printing_an_unread_record_counts_its_parts(
+    read: Callable[[], EntityRecord],
+) -> None:
+    assert "names=2, codes=1, relations=1" in str(read())
+
+
 def test_callers_own_what_they_change(read: Callable[[], EntityRecord]) -> None:
     changed = read()
     changed.names.clear()
