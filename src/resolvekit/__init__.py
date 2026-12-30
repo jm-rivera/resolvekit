@@ -28,6 +28,7 @@ With explanation::
 """
 
 import pkgutil
+import sys
 from typing import TYPE_CHECKING
 
 from resolvekit._lazy import PUBLIC_MODULES as _PUBLIC_MODULES
@@ -234,3 +235,14 @@ __all__ = [
     "to",
     "warm",
 ]
+
+# Importing pandas or Polars here would slow down every program that uses neither. A
+# module without ``api`` is a stub, or is still loading.
+if hasattr(sys.modules.get("pandas"), "api"):
+    from resolvekit._pandas_integration import register as _register_pandas
+
+    _register_pandas()
+if hasattr(sys.modules.get("polars"), "api"):
+    from resolvekit._polars_integration import register as _register_polars
+
+    _register_polars()

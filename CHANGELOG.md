@@ -12,6 +12,10 @@
 
 **Changed.** `bulk()` and `parse_bulk()` take the column as their first argument, as in `rk.bulk(df["country"], to="iso3")`. This includes `rk.to(...).bulk()` and the methods of `Resolver`. `values=` still works.
 
+**Changed.** The pandas and Polars accessors need no import of their own in most programs. `import resolvekit` adds `.resolvekit` if pandas or Polars is already imported. `import resolvekit.pandas` and `import resolvekit.polars` still add it whatever the order. A Polars Series now has the accessor too. `resolve()` takes the output as its first argument, as in `df["country"].resolvekit.resolve("iso3")`, and `resolver=` for a resolver other than the default one. Without an output, `resolve()` on a Series returns a `BulkResult`.
+
+**Removed.** `bulk()` of the pandas accessor. `resolve()` takes the same arguments, and the error says so.
+
 **Removed.** `resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared`. An import from them raises an `ImportError` that names the public modules. The code is in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, which can change in any release. [Stability](docs/reference/stability.md) lists what is stable, provisional and private.
 
 **Added.** `resolvekit.types` has `SuggestionResult`, `MatchClass`, `ResolutionSummary`, `OutputView`, `CodeRecord`, `NameRecord`, `RelationRecord`, `CandidateScorecard`, `CandidateEvidenceSummary`, `PipelineTiming`, `TraceSink`, `TraceEvent`, `EventType`, `TextNormalizer`, `NormalizationProfile` and `NormalizedText`.

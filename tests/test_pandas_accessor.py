@@ -1,37 +1,10 @@
-"""Tests for the opt-in pandas accessor."""
+"""Tests for the pandas accessor."""
 
 from __future__ import annotations
-
-import sys
 
 import pytest
 
 pd = pytest.importorskip("pandas")
-
-
-def test_accessor_not_available_before_import():
-    # A registered accessor cannot be removed, so skip once the module is imported.
-    if (
-        "resolvekit.pandas" in sys.modules
-        or "resolvekit._pandas_integration" in sys.modules
-    ):
-        # Check that registration happened.
-        from resolvekit._pandas_integration import _REGISTERED
-
-        assert _REGISTERED
-        pytest.skip("accessor already registered from a previous test")
-
-    s = pd.Series(["US", "DE"])
-    with pytest.raises(AttributeError):
-        _ = s.resolvekit  # type: ignore[attr-defined]
-
-
-def test_accessor_available_after_import():
-    import resolvekit.pandas  # noqa: F401
-
-    s = pd.Series(["US"])
-    acc = s.resolvekit
-    assert acc is not None
 
 
 def test_register_idempotent():
@@ -45,12 +18,9 @@ def test_register_idempotent():
     assert acc is not None
 
 
-def test_accessor_bulk_method_exists():
-    import resolvekit.pandas  # noqa: F401
-
-    s = pd.Series(["US"])
-    acc = s.resolvekit
-    assert hasattr(acc, "bulk")
+def test_bulk_names_its_replacement():
+    with pytest.raises(AttributeError, match=r"use resolve\(\)"):
+        _ = pd.Series(["US"]).resolvekit.bulk
 
 
 def test_resolve_bad_to_raises_unknown_output():
@@ -92,8 +62,8 @@ def test_resolve_valid_call_still_works():
     chain = s.resolvekit.resolve(to=["iso3", "name"])
     assert chain.tolist() == ["FRA", "DEU"]
     unmatched = pd.Series(["zzznotacountry"])
-    for call in (unmatched.resolvekit.resolve, unmatched.resolvekit.bulk):
-        assert call(to="iso3", fill_value="?", on_no_match="null").tolist() == ["?"]
+    filled = unmatched.resolvekit.resolve("iso3", fill_value="?", on_no_match="null")
+    assert filled.tolist() == ["?"]
 
 
 def test_resolve_on_error_null_returns_none_rows():
@@ -108,14 +78,32 @@ def test_resolve_on_error_null_returns_none_rows():
         s.resolvekit.resolve(to="iso3", from_system="bad_sys", on_error="null")
 
 
-def test_bulk_on_error_default_is_raise():
-    """bulk() must default on_error='raise', not 'null'."""
-    import resolvekit.pandas  # noqa: F401
-    from resolvekit._core.errors import UnknownOutputError
+def test_resolve_without_an_output_returns_the_results():
+    import resolvekit as rk
+    import resolvekit.pandas
 
-    s = pd.Series(["France"])
-    with pytest.raises(UnknownOutputError):
-        s.resolvekit.bulk(to="iso33")
+    result = pd.Series(["France", "zzz"]).resolvekit.resolve()
+    assert isinstance(result, rk.BulkResult)
+    assert [row.entity_id for row in result.source] == ["country/FRA", None]
+
+
+def test_resolve_uses_the_resolver_that_is_passed():
+    import resolvekit as rk
+    import resolvekit.pandas
+
+    column = pd.Series(["France"], index=[7], name="country")
+    with rk.Resolver.from_records(
+        [{"name": "France", "ref": "R1"}],
+        name="name",
+        codes=["ref"],
+        entity_type="office",
+        cache=False,
+        warm=False,
+    ) as offices:
+        result = column.resolvekit.resolve("ref", resolver=offices)
+        pd.testing.assert_series_equal(
+            result, pd.Series(["R1"], index=[7], name="country", dtype=object)
+        )
 
 
 def test_resolve_uses_scoped_resolver():
@@ -192,9 +180,6 @@ def test_resolver_preference_yields_to_the_call(rule, expected):
         assert accessor.resolve(to="ref", **rule, on_ambiguous="null").tolist() == [
             expected
         ]
-        assert accessor.bulk(to="ref", **rule, on_ambiguous="null").tolist() == [
-            expected
-        ]
 
 
 def test_the_terms_warning_points_at_the_callers_line():
@@ -203,7 +188,6 @@ def test_the_terms_warning_points_at_the_callers_line():
 
     scope = rk.ResolutionContext(parent_ids=["groups/IMF.Region.SSA"])
     column = pd.Series(["Kenya", "Ghana"])
-    for ask in (column.resolvekit.resolve, column.resolvekit.bulk):
-        with pytest.warns(rk.GroupTermsWarning) as caught:
-            ask(to="iso3", context=scope)
-        assert [warning.filename for warning in caught] == [__file__]
+    with pytest.warns(rk.GroupTermsWarning) as caught:
+        column.resolvekit.resolve("iso3", context=scope)
+    assert [warning.filename for warning in caught] == [__file__]

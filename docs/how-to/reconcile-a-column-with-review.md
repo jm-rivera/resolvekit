@@ -88,14 +88,13 @@ resolver.bulk(country, to="iso3")
 
 An answer wins over the stored names, over the built-in matching and over other capabilities. A [reranker](rerank-candidates.md) is not asked about it. `resolve()`, `bulk()` and `group_of()` all follow it. A value that is not in the file is resolved as usual. A value marked `IGNORE` gives `None`, is not counted in the warning, and does not get the `fill_value`.
 
-To use the answers in the module functions and in the pandas and polars accessors, make the resolver the default one for a block:
+The pandas and Polars accessors take the resolver as an argument:
 
 ```python
-import resolvekit.pandas  # adds the .resolvekit accessor
-
-with rk.override(resolver):
-    df["iso3"] = df["country"].resolvekit.resolve(to="iso3")
+df["iso3"] = df["country"].resolvekit.resolve("iso3", resolver=resolver)
 ```
+
+To use the answers in the module functions too, make the resolver the default one for a block with `rk.override(resolver)`.
 
 ### 5. Keep the file for the next extract
 

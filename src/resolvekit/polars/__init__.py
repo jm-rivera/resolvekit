@@ -1,15 +1,12 @@
-"""Opt-in polars integration for resolvekit.
+"""The ``resolvekit`` namespace of Polars expressions and Series::
 
-Importing this module registers the ``resolvekit`` expression namespace on
-Polars, enabling::
+    df.with_columns(iso3=pl.col("country").resolvekit.resolve("iso3"))
+    df["country"].resolvekit.resolve("iso3")
+
+``import resolvekit`` adds both too if Polars is already imported. This module adds them
+whatever the order::
 
     import resolvekit.polars
-    df.with_columns(
-        pl.col("country").resolvekit.resolve(to="iso3").alias("iso3")
-    )
-
-The namespace is registered once. The core ``resolvekit`` package does not
-register it, so import this module to use it.
 """
 
 from resolvekit._polars_integration import register

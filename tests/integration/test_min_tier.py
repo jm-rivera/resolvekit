@@ -549,12 +549,6 @@ def test_module_functions_and_accessors(resolver):
             "FRA",
             None,
         ]
-        assert column.resolvekit.bulk(
-            to="iso3", min_tier="exact", on_no_match="null"
-        ).tolist() == [
-            "FRA",
-            None,
-        ]
         frame = pl.DataFrame({"c": ["France", TYPO]})
         out = frame.select(
             pl.col("c").resolvekit.resolve(
