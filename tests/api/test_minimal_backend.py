@@ -1,14 +1,10 @@
-"""Tests for the return types of resolve() and resolve_detailed(), and for
-turning a timeout into a deadline.
-"""
+"""Tests for resolve() over a minimal backend, and for the deadline it passes on."""
 
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
 from typing import Any
-
-import pytest
 
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.engine.interfaces import PipelineResult
@@ -144,82 +140,31 @@ class TestResolveReturnType:
         assert result.status == ResolutionStatus.NO_MATCH
 
 
-class TestResolveDetailed:
-    def test_resolve_detailed_returns_pipeline_result(self) -> None:
-        resolver, _ = _make_resolver()
-        result = resolver.resolve_detailed("United States")
-        assert isinstance(result, PipelineResult)
-
-    def test_resolve_detailed_has_result_attribute(self) -> None:
-        resolver, _ = _make_resolver()
-        pipeline = resolver.resolve_detailed("United States")
-        assert hasattr(pipeline, "result")
-        assert isinstance(pipeline.result, ResolutionResult)
-
-    def test_resolve_detailed_result_is_resolved(self) -> None:
-        resolver, _ = _make_resolver()
-        pipeline = resolver.resolve_detailed("United States")
-        assert pipeline.result.status == ResolutionStatus.RESOLVED
-
-    def test_resolve_detailed_empty_string_returns_no_match(self) -> None:
-        resolver, _ = _make_resolver()
-        pipeline = resolver.resolve_detailed("")
-        assert isinstance(pipeline, PipelineResult)
-        assert pipeline.result.status == ResolutionStatus.NO_MATCH
-
-    def test_resolve_detailed_non_string_returns_no_match(self) -> None:
-        resolver, _ = _make_resolver()
-        pipeline = resolver.resolve_detailed(None)  # type: ignore[arg-type]
-        assert isinstance(pipeline, PipelineResult)
-        assert pipeline.result.status == ResolutionStatus.NO_MATCH
-
-    def test_resolve_detailed_closed_resolver_raises(self) -> None:
-        resolver, _ = _make_resolver()
-        resolver.close()
-        with pytest.raises(RuntimeError, match="closed"):
-            resolver.resolve_detailed("US")
-
-    def test_resolve_detailed_negative_timeout_raises(self) -> None:
-        resolver, _ = _make_resolver()
-        with pytest.raises(
-            ValueError, match="timeout must be a positive finite number"
-        ):
-            resolver.resolve_detailed("US", timeout=-1.0)
-
-    def test_resolve_and_resolve_detailed_agree_on_entity(self) -> None:
-        resolver, _ = _make_resolver()
-        simple = resolver.resolve("United States")
-        detailed = resolver.resolve_detailed("United States")
-        assert simple.entity_id == detailed.result.entity_id
-
-
 @dataclass
 class _DeadlineCapturingBackend(_FakeBackend):
-    """Records the deadline passed by resolve_detailed for inspection."""
+    """Records the deadline passed by resolve for inspection."""
 
     captured_deadline: float | None = field(default=None, init=False)
 
-    def resolve_detailed(
+    def resolve(
         self,
         query: Query,
         context: ResolutionContext,
         *,
         trace_sink: Any = None,
         deadline: float | None = None,
-    ) -> PipelineResult:
+    ) -> ResolutionResult:
         self.captured_deadline = deadline
-        return super().resolve_detailed(
-            query, context, trace_sink=trace_sink, deadline=deadline
-        )
+        return super().resolve(query, context, trace_sink=trace_sink, deadline=deadline)
 
 
-class TestResolveDetailedDeadline:
+class TestDeadline:
     def test_positive_timeout_produces_future_deadline(self) -> None:
         """The deadline is a monotonic timestamp, so it is later than now."""
         backend = _DeadlineCapturingBackend()
         resolver = Resolver(backend, cache_size=0)
         before = time.monotonic()
-        resolver.resolve_detailed("United States", timeout=5.0)
+        resolver.resolve("United States", timeout=5.0)
         assert backend.captured_deadline is not None
         assert backend.captured_deadline > before
 
@@ -227,7 +172,7 @@ class TestResolveDetailedDeadline:
         backend = _DeadlineCapturingBackend()
         resolver = Resolver(backend, cache_size=0)
         before = time.monotonic()
-        resolver.resolve_detailed("United States", timeout=0.001)
+        resolver.resolve("United States", timeout=0.001)
         after = time.monotonic()
         assert backend.captured_deadline is not None
         assert backend.captured_deadline >= before + 0.001
@@ -236,23 +181,8 @@ class TestResolveDetailedDeadline:
     def test_no_timeout_passes_none_deadline(self) -> None:
         backend = _DeadlineCapturingBackend()
         resolver = Resolver(backend, cache_size=0)
-        resolver.resolve_detailed("United States")
+        resolver.resolve("United States")
         assert backend.captured_deadline is None
-
-
-class TestResolveExplainedExplainerRef:
-    def test_resolve_explained_result_has_explainer_set(self) -> None:
-        """result._explainer must be set after resolve_explained so .explain() works."""
-        resolver, _ = _make_resolver()
-        explained = resolver.resolve_explained("United States")
-        assert explained.result._explainer is not None
-
-    def test_resolve_explained_result_explainer_refs_resolver(self) -> None:
-        resolver, _ = _make_resolver()
-        explained = resolver.resolve_explained("United States")
-        ref = explained.result._explainer
-        assert ref is not None
-        assert ref() is resolver
 
 
 @dataclass
@@ -308,32 +238,16 @@ class _AmbiguousGroupBackend(_FakeBackend):
         return frozenset({"geo.group"}) if pack_id == "geo" else frozenset()
 
 
-class TestResolveDetailedFinalization:
-    def test_resolve_detailed_applies_group_preference_tiebreak(self) -> None:
-        """resolve() and resolve_detailed().result both promote the group candidate."""
-        with Resolver(_AmbiguousGroupBackend(), cache_size=8) as resolver:
-            simple = resolver.resolve("EU")
-            cached = resolver.resolve("EU")
-            detailed = resolver.resolve_detailed("EU")
-            explained = resolver.resolve_explained("EU")
-
-            for result in (simple, cached, detailed.result, explained.result):
-                assert result.status == ResolutionStatus.RESOLVED
-                assert result.entity_id == "group/EU"
-                assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
-            assert explained.scorecard.status == ResolutionStatus.RESOLVED
-            assert explained.scorecard.entity_id == "group/EU"
-            info = resolver.diagnostics.cache.info()
-            assert info is not None and info.hits == 1
-
-    def test_resolve_detailed_sets_explainer_ref(self) -> None:
-        """result._explainer is set so .result.explain() works, matching resolve()."""
-        backend = _AmbiguousGroupBackend()
-        resolver = Resolver(backend, cache_size=0)
-        detailed = resolver.resolve_detailed("EU")
-        ref = detailed.result._explainer
-        assert ref is not None
-        assert ref() is resolver
+def test_group_preference_is_applied_and_explained() -> None:
+    with Resolver(_AmbiguousGroupBackend(), cache_size=8) as resolver:
+        first = resolver.resolve("EU")
+        cached = resolver.resolve("EU")
+        for shown in (first, cached, first.explain()):
+            assert shown.status == ResolutionStatus.RESOLVED
+            assert shown.entity_id == "group/EU"
+            assert tuple(shown.reasons) == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
+        info = resolver.diagnostics.cache.info()
+        assert info is not None and info.hits == 1
 
 
 def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
@@ -372,6 +286,9 @@ def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
                 ],
             )
 
+        def resolve(self, query, context, *, trace_sink=None, deadline=None):
+            return self.resolve_detailed(query, context).result
+
         def get_entity(self, entity_id: str) -> EntityRecord | None:
             assert entity_id == "legacy/2"
             return EntityRecord(
@@ -388,5 +305,5 @@ def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
         assert overflow.pack_id == "legacy"
         assert overflow.canonical_name == "Legacy item"
         assert overflow.entity_type == "legacy.item"
-        explained = resolver.resolve_explained("legacy").scorecard
+        explained = resolver.resolve("legacy").explain()
         assert explained.primary_source == "legacy"

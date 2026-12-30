@@ -136,6 +136,7 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.denylist import is_denied
     from resolvekit.core.parse.result import DroppedSpan
+    from resolvekit.packs.geo import GeoPack
     from tests.parse.linking import link_span
 
     assert is_denied("la")
@@ -164,19 +165,8 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
                 query_text=text,
             )
 
-        @property
-        def pack_normalizers(self):
-            return {}
-
-        @property
-        def available_packs(self):
-            return frozenset({"geo"})
-
-        def store_for(self, pack_id):
-            raise ValueError(pack_id)
-
-        def data_version_summary(self):
-            return ""
+        def _parse_policy_for(self, pack_id):
+            return GeoPack.parse_policy
 
     stub = _StubBackend()
 
@@ -258,31 +248,6 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
     from resolvekit.core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
 
-    class _Adapter:
-        _sentinel_blocklist = DEFAULT_BLOCKLIST
-
-        def __init__(self, resolver) -> None:
-            self._resolver = resolver
-
-        def _resolve_one(self, text, *, context=None):
-            return self._resolver._resolve_flow.resolve_row(text, context=context)
-
-        @property
-        def pack_normalizers(self):
-            return self._resolver._pack_normalizers
-
-        @property
-        def available_packs(self):
-            return self._resolver._runner.available_packs
-
-        def store_for(self, pack_id):
-            return self._resolver.store_for_domain(pack_id)
-
-        def data_version_summary(self):
-            return self._resolver._summary_data_version() or ""
-
-    adapter = _Adapter(parse_geo_resolver)
-
     hit = _RawHit(
         start=10,
         end=12,
@@ -293,7 +258,7 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
 
     outcome = link_span(
         hit,
-        backend=adapter,
+        backend=parse_geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -314,31 +279,6 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
     from resolvekit.core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
 
-    class _Adapter:
-        _sentinel_blocklist = DEFAULT_BLOCKLIST
-
-        def __init__(self, resolver) -> None:
-            self._resolver = resolver
-
-        def _resolve_one(self, text, *, context=None):
-            return self._resolver._resolve_flow.resolve_row(text, context=context)
-
-        @property
-        def pack_normalizers(self):
-            return self._resolver._pack_normalizers
-
-        @property
-        def available_packs(self):
-            return self._resolver._runner.available_packs
-
-        def store_for(self, pack_id):
-            return self._resolver.store_for_domain(pack_id)
-
-        def data_version_summary(self):
-            return self._resolver._summary_data_version() or ""
-
-    adapter = _Adapter(parse_geo_resolver)
-
     hit = _RawHit(
         start=0,
         end=3,
@@ -349,7 +289,7 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
 
     outcome = link_span(
         hit,
-        backend=adapter,
+        backend=parse_geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -365,31 +305,6 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
     from resolvekit.core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
 
-    class _Adapter:
-        _sentinel_blocklist = DEFAULT_BLOCKLIST
-
-        def __init__(self, resolver) -> None:
-            self._resolver = resolver
-
-        def _resolve_one(self, text, *, context=None):
-            return self._resolver._resolve_flow.resolve_row(text, context=context)
-
-        @property
-        def pack_normalizers(self):
-            return self._resolver._pack_normalizers
-
-        @property
-        def available_packs(self):
-            return self._resolver._runner.available_packs
-
-        def store_for(self, pack_id):
-            return self._resolver.store_for_domain(pack_id)
-
-        def data_version_summary(self):
-            return self._resolver._summary_data_version() or ""
-
-    adapter = _Adapter(parse_geo_resolver)
-
     for surface, entity_ids in [
         ("Kenya", ["country/KEN"]),
         ("Somalia", ["country/SOM"]),
@@ -403,7 +318,7 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
         )
         outcome = link_span(
             hit,
-            backend=adapter,
+            backend=parse_geo_resolver,
             base_context=None,
             min_score=None,
             ctx_cache={},

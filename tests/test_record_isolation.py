@@ -21,7 +21,7 @@ def test_mutating_one_record_cannot_change_a_later_projection(route: str) -> Non
         elif route == "batch":
             record = r.bulk(values=["France"], to=EntityRecord)[0]
         else:
-            record = r.store_for_domain("geo").get_entity("country/FRA")
+            record = r._runner.store_for_domain("geo").get_entity("country/FRA")
 
         assert isinstance(record, EntityRecord)
         record.names.clear()

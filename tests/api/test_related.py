@@ -91,7 +91,9 @@ def test_reference_and_date_error_order(monkeypatch: pytest.MonkeyPatch) -> None
     def get_entity(entity_id: str) -> None:
         reads.append(entity_id)
 
-    monkeypatch.setattr(resolver.store_for_domain("geo"), "get_entity", get_entity)
+    monkeypatch.setattr(
+        resolver._runner.store_for_domain("geo"), "get_entity", get_entity
+    )
 
     with pytest.raises(EntityNotFoundError, match="no entity found for id"):
         resolver.related("missing/id", as_of="invalid")
@@ -724,7 +726,7 @@ def test_every_id_without_a_slash_is_accepted(bundled: Resolver) -> None:
     ids = {
         entity_id
         for domain in bundled.domains
-        for _, entity_id in bundled.store_for_domain(domain).iter_names()
+        for _, entity_id in bundled._runner.store_for_domain(domain).iter_names()
         if "/" not in entity_id
     }
     assert {"European_Investment_Bank", "EuropeanUnion"} <= ids

@@ -59,8 +59,8 @@ def _domain_backend(
     """Return the runner and the store that hold *domain*."""
     from resolvekit.core.engine.multi_runner import MultiPackRunner
 
-    store = resolver.store_for_domain(domain)
     runner = resolver._runner
+    store = runner.store_for_domain(domain)
     if isinstance(runner, MultiPackRunner):
         return runner._runners[domain], store
     return runner, store

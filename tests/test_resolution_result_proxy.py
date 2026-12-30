@@ -102,7 +102,7 @@ def test_result_shortcuts_raise_when_detached(shortcut: str) -> None:
 
 
 def test_shortcuts_read_the_entity_once_and_only_when_used(resolver) -> None:
-    store = resolver.store_for_domain("geo")
+    store = resolver._runner.store_for_domain("geo")
     # The first call reads what the decision itself needs.
     resolver.resolve("Germany")
     with patch.object(store, "get_entity", wraps=store.get_entity) as read:

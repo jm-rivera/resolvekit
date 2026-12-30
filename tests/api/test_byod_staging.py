@@ -35,7 +35,7 @@ def test_byod_key_uses_built_label(tmp_path, monkeypatch, reverse):
             ) as fresh,
         ):
             assert hit.fingerprint() == fresh.fingerprint()
-            entity = hit.store_for_domain("custom").get_entity("custom/0")
+            entity = hit._runner.store_for_domain("custom").get_entity("custom/0")
             assert entity is not None
             assert entity.canonical_name == str(value[0]["label"])
 
@@ -57,10 +57,7 @@ def test_byod_errors_before_caching_unreadable_nested_attributes(
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-@pytest.mark.parametrize("lookup_override", ["resolver", "runner"])
-def test_augment_cache_bypasses_opaque_lookups(
-    tmp_path, monkeypatch, reverse, lookup_override
-):
+def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
 
     class RemappedStore:
@@ -73,24 +70,14 @@ def test_augment_cache_bypasses_opaque_lookups(
         def lookup_code(self, system, value):
             return self.base.lookup_code(system, {"east": "west"}.get(value, value))
 
-    class RemappedResolver(Resolver):
-        def store_for_domain(self, domain):
-            return RemappedStore(super().store_for_domain(domain))
+    class LocalResolver(Resolver):
+        pass
 
-    class RemappedRunnerResolver(Resolver):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            original = self._runner.store_for_domain
-            self._runner.store_for_domain = lambda domain: RemappedStore(
-                original(domain)
-            )
-
-    subclass = (
-        RemappedResolver if lookup_override == "resolver" else RemappedRunnerResolver
-    )
-    pairs = [(Resolver, "custom/0"), (subclass, "custom/1")]
+    # The same bytes link another way once the runner gives another store, and a
+    # subclass can open them its own way.
+    parents = [(Resolver, False), (Resolver, True), (LocalResolver, False)]
     if reverse:
-        pairs.reverse()
+        parents.reverse()
     with Resolver.from_records(
         [{"name": "East", "reg": "east"}, {"name": "West", "reg": "west"}],
         name="name",
@@ -99,19 +86,24 @@ def test_augment_cache_bypasses_opaque_lookups(
         warm=False,
     ) as base:
         path = base._selection.bases[0].load_path
-        for cls, expected in pairs:
-            with (
-                cls.from_datapacks(datapack_paths=[path], warm=False) as parent,
-                parent.augment(
+        for cls, remapped in parents:
+            with cls.from_datapacks(datapack_paths=[path], warm=False) as parent:
+                if remapped:
+                    store = RemappedStore(parent._runner.store_for_domain("custom"))
+                    monkeypatch.setattr(
+                        parent._runner, "store_for_domain", lambda _, store=store: store
+                    )
+                with parent.augment(
                     [{"reg": "east", "alias": "Affiliate"}],
                     link_on=["reg"],
                     add_aliases="alias",
-                ) as child,
-            ):
-                assert child.resolve_id("Affiliate") == expected
-                directory = child._selection.overlays[-1].load_path
-                assert directory.is_relative_to(tmp_path) is (cls is Resolver)
-            if cls is subclass:
+                ) as child:
+                    expected = "custom/1" if remapped else "custom/0"
+                    assert child.resolve_id("Affiliate") == expected
+                    directory = child._selection.overlays[-1].load_path
+                    shared = cls is Resolver and not remapped
+                    assert directory.is_relative_to(tmp_path) is shared
+            if not shared:
                 assert not directory.exists()
 
 
@@ -183,7 +175,7 @@ def test_nullable_id_and_scalar_date_agree_between_cached_and_private_builds(
                 rows, name="name", id="key", attrs="rest", cache=cache, warm=False
             ) as resolver,
         ):
-            entity = resolver.store_for_domain("custom").get_entity("custom/0")
+            entity = resolver._runner.store_for_domain("custom").get_entity("custom/0")
             assert entity is not None
             assert entity.attributes == {"date": "2026-06-10"}
             identities.append(resolver._selection.bases[0].content)
@@ -233,7 +225,7 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
                 "reg" in resolver.profile.for_domain("custom").code_systems
             ) is visible
             assert (
-                "reg" in resolver.store_for_domain("custom").code_systems()
+                "reg" in resolver._runner.store_for_domain("custom").code_systems()
             ) is visible
             if not visible:
                 with pytest.raises(ValueError, match="link_on contains unknown system"):
@@ -257,7 +249,7 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
     ("source", "method"),
     [
         (RecordSource("base", name="name"), "augment"),
-        (Modules(), "store_for_domain"),
+        (Modules(), "augment"),
         (Datapacks(["unused"]), "from_datapacks"),
     ],
 )

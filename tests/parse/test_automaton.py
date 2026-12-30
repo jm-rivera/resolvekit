@@ -1061,7 +1061,7 @@ def test_resolver_close_evicts_via_resolver(tmp_path: Path) -> None:
     # parse() builds and caches the automaton for this store.
     resolver.parse("Kenya")
 
-    store = resolver.store_for("geo")
+    store = resolver._runner.store_for_domain("geo")
     assert id(store) in _AUTOMATON_CACHE, "Cache should have an entry after parse()"
     before_size = len(_AUTOMATON_CACHE)
 

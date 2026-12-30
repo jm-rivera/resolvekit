@@ -61,9 +61,9 @@ def test_concurrent_snapshot_opens_get_independent_stores():
             futures[0].result(timeout=5) as first,
             futures[1].result(timeout=5) as second,
         ):
-            assert first.store_for_domain("custom") is not second.store_for_domain(
+            assert first._runner.store_for_domain(
                 "custom"
-            )
+            ) is not second._runner.store_for_domain("custom")
             assert first.resolve_id("Copper Finch") == second.resolve_id("Copper Finch")
 
 

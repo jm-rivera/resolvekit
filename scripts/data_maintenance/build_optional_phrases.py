@@ -153,7 +153,7 @@ def main(*, config: BuildConfig) -> int:
     from resolvekit import Resolver
 
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
-        payload = build(store=resolver.store_for("geo"), config=config)
+        payload = build(store=resolver._runner.store_for_domain("geo"), config=config)
     config.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"written to {config.output}")
     return 0

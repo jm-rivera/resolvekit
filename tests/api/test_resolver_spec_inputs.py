@@ -273,7 +273,7 @@ def test_entity_type_column_and_literal_are_distinct(kind: Column | EntityType) 
     rows = [{"key": "0017", "name": "Lunar Supply", "category": "manufacturer"}]
     expected = "manufacturer" if isinstance(kind, Column) else "category"
     with Resolver.from_spec(spec, inputs={"companies": rows}) as resolver:
-        entity = resolver.store_for_domain("custom").get_entity("company/0017")
+        entity = resolver._runner.store_for_domain("custom").get_entity("company/0017")
         assert entity is not None
         assert entity.entity_type == expected
 

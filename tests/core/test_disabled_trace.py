@@ -158,7 +158,8 @@ def test_null_sink_subclass_and_explanation_preserve_enabled_event_order(truthy)
     with Resolver.from_datapacks(
         datapack_paths=_PATHS, trace=sink, warm=False, cache_size=0
     ) as resolver:
-        assert resolver.resolve_id("France") == "country/FRA"
+        result = resolver.resolve("France")
+        assert result.entity_id == "country/FRA"
         expected = list(sink.events)
         assert [
             x.event_type
@@ -175,12 +176,12 @@ def test_null_sink_subclass_and_explanation_preserve_enabled_event_order(truthy)
             EventType.DECIDED,
             EventType.DECIDED,
         ]
-        explained = resolver.resolve_explained("France", verbosity="full")
+        card = result.explain(verbosity="full")
 
     assert sink.events == expected
     assert [e.model_dump(exclude={"timestamp"}) for e in expected] == [
         {key: value for key, value in e.items() if key != "timestamp"}
-        for e in explained.scorecard.trace_events
+        for e in card.trace_events
     ]
 
 

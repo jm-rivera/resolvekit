@@ -38,12 +38,13 @@ class TestResolverClose:
         with pytest.raises(ResolverClosedError):
             resolver.resolve("US")
 
-    def test_resolve_explained_after_close_raises(self):
+    def test_explain_after_close_raises(self):
         resolver = _make_resolver()
+        result = resolver.resolve("US")
         resolver.close()
 
         with pytest.raises(ResolverClosedError):
-            resolver.resolve_explained("US")
+            result.explain()
 
     def test_context_manager_closes(self):
         with _make_resolver() as resolver:

@@ -242,7 +242,7 @@ def test_suggestion_infix_failure_is_kept_alongside_prefix_hits(monkeypatch):
         yield FailingConnection()
 
     with companies() as resolver:
-        store = resolver.store_for_domain("custom")
+        store = resolver._runner.store_for_domain("custom")
         # A backend may need a separate infix pass; SQLite's prefix index can
         # cover both without it in normal operation.
         monkeypatch.setattr(type(store), "_suggest_prefix_covers_infix", False)

@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from resolvekit.core.model.result import SuggestionResult
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.registry import ParsePolicy
-    from resolvekit.core.store import EntityStore
     from resolvekit.specs import Column, EntityType
 
 from resolvekit.capabilities import (
@@ -230,13 +229,29 @@ def _validate_min_score(value: object) -> None:
 # Shared default used when callers pass context=None.
 _DEFAULT_CONTEXT = ResolutionContext()
 
-_REMOVED_METHODS = {
+_NO_STORE = (
+    "there is no replacement, because the stores are internal; read the data with "
+    "entity(), names(), related() and within()"
+)
+_REMOVED_NAMES = {
     "members_of": (
-        'group("G20").countries(), or group("G20").countries(to="iso3") for codes. '
-        "members() also returns the members that are no country"
+        'use group("G20").countries(), or group("G20").countries(to="iso3") for '
+        "codes. members() also returns the members that are no country"
     ),
-    "is_member": 'group("G20").contains("France")',
-    "known_groups": "groups()",
+    "is_member": 'use group("G20").contains("France")',
+    "known_groups": "use groups()",
+    "resolve_explained": "use resolve(...).explain()",
+    "resolve_detailed": (
+        "use resolve(), which gives the candidates, and explain() on its result for "
+        "their evidence"
+    ),
+    "available_packs": "use domains",
+    "data_version_summary": "use info.data_version",
+    "pack_normalizers": (
+        "there is no replacement, because the normalizers are internal"
+    ),
+    "store_for": _NO_STORE,
+    "store_for_domain": _NO_STORE,
 }
 
 assert ResolutionContext.model_config.get("frozen", False), (
@@ -710,37 +725,12 @@ class Resolver:
             **self._match_rules(None, UNSET),
         )
 
-    # ------------------------------------------------------------------
-    # ParseBackend protocol adapters
-    # ------------------------------------------------------------------
-
-    @property
-    def pack_normalizers(self) -> dict[str, "TextNormalizer"]:
-        """Per-pack ``TextNormalizer`` instances keyed by pack ID."""
-        return self._pack_normalizers
-
     def _parse_policy_for(self, pack_id: str) -> "ParsePolicy":
         from resolvekit.core.registry.parsing import _resolve_parse_policy
 
         get_pack = getattr(self._runner, "_pack_definition", None)
         pack = get_pack(pack_id) if callable(get_pack) else None
-        return _resolve_parse_policy(pack_id, self.pack_normalizers.get(pack_id), pack)
-
-    @property
-    def available_packs(self) -> frozenset[str]:
-        """Set of pack IDs loaded in this resolver."""
-        return self._runner.available_packs
-
-    def store_for(self, pack_id: str) -> "EntityStore":
-        """Return the ``EntityStore`` backing *pack_id*.
-
-        Delegates to ``store_for_domain``; raises ``ValueError`` when not found.
-        """
-        return self.store_for_domain(pack_id)
-
-    def data_version_summary(self) -> str:
-        """Return the opaque data-version string, or empty string."""
-        return self._summary_data_version() or ""
+        return _resolve_parse_policy(pack_id, self._pack_normalizers.get(pack_id), pack)
 
     @property
     def domains(self) -> list[str]:
@@ -1170,9 +1160,9 @@ class Resolver:
     if not TYPE_CHECKING:
         # Hidden from type checkers, which would accept every name because of it.
         def __getattr__(self, name: str) -> object:
-            if name in _REMOVED_METHODS:
+            if name in _REMOVED_NAMES and not hasattr(type(self), name):
                 raise AttributeError(
-                    f"Resolver.{name}() is removed; use {_REMOVED_METHODS[name]}"
+                    f"Resolver.{name} is removed; {_REMOVED_NAMES[name]}"
                 )
             # Raises the usual error, or the one that a property raised.
             return object.__getattribute__(self, name)
@@ -1380,8 +1370,8 @@ class Resolver:
             ValueError: If the recipe has overlays and its sources hold several
                 domains.
             ValueError: If the recipe has overlays and this class overrides
-                ``from_datapacks``, ``augment`` or ``store_for_domain``. Open the
-                base and call ``augment()`` for each layer instead.
+                ``from_datapacks`` or ``augment``. Open the base and call
+                ``augment()`` for each layer instead.
         """
         spec = ResolverSpec.model_validate(spec)
         if return_report and not spec.overlays:
@@ -3120,102 +3110,58 @@ class Resolver:
             _spec=self._compile_output(output, on_no_value),
         )
 
-    def _describe_lookup(
+    def _resolve_explained(
         self,
-        text: object,
+        text: str,
         *,
-        domain: str | list[str] | None,
-        context: ResolutionContext | None,
-        from_system: str | None,
-        timeout: float | None,
-        trace_sink: TraceSink | None = None,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | None = None,
+        verbosity: "Verbosity | str" = Verbosity.STANDARD,
+        timeout: float | None = None,
         capability_answers: "RowAnswers | None" = None,
-    ) -> tuple[Query | None, PipelineResult]:
-        query: Query | None = None
-        pipeline: PipelineResult | None = None
+    ) -> ExplainedResolution:
+        """Resolve with tracing, for ``result.explain()``.
 
-        def collect(prepared: Query, details: PipelineResult) -> None:
-            nonlocal query, pipeline
-            query, pipeline = prepared, details
+        Implements the ``Explainer`` protocol.
+        """
+        sink = MemoryTraceSink()
+        query: Query | None = None
+        details: PipelineResult | None = None
+
+        def collect(prepared: Query, pipeline: PipelineResult) -> None:
+            nonlocal query, details
+            query, details = prepared, pipeline
 
         result = self._resolve_input(
             text,
             domain=domain,
             context=context,
-            from_system=from_system,
+            from_system=None,
             include_entity=False,
             timeout=timeout,
             on_detailed=collect,
-            trace_sink=trace_sink,
+            trace_sink=sink,
             capability_answers=capability_answers,
         )
-        if from_system is not None and result._explicit_candidates:
-            raise code_collision_error(result._explicit_candidates)
-        if pipeline is None or ReasonCode.TIMEOUT in result.reasons:
-            return None, PipelineResult(result=result, pack_id=result.pack_id)
-        details = PipelineResult(
-            result=result, candidates=pipeline.candidates, pack_id=pipeline.pack_id
-        )
-        details._set_pack_normalizations(pipeline._pack_normalizations)
-        return query, details
-
-    def resolve_explained(
-        self,
-        text: object,
-        *,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | None = None,
-        from_system: str | None = None,
-        verbosity: "Verbosity | str" = Verbosity.STANDARD,
-        timeout: float | None = None,
-        _capability_answers: "RowAnswers | None" = None,
-    ) -> ExplainedResolution:
-        """Resolve with tracing and return the decision and its scorecard.
-
-        This method implements the ``Explainer`` protocol used by
-        ``result.explain()`` to replay a query.
-        """
-        if isinstance(verbosity, str):
-            verbosity = Verbosity(verbosity)
-        sink = MemoryTraceSink()
-        query, pipeline = self._describe_lookup(
-            text,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            timeout=timeout,
-            trace_sink=sink,
-            capability_answers=_capability_answers,
-        )
-        card = ScorecardBuilder(verbosity=verbosity).build(
-            query=query,
-            result=pipeline.result,
-            candidates=pipeline.candidates,
-            pack_id=pipeline.pack_id,
-            trace_events=sink.get_events() if query is not None else None,
-            source=pipeline.result._explanation_source,
-            pack_normalizations=pipeline._pack_normalizations,
-        )
-        return ExplainedResolution(pipeline.result, card)
-
-    def resolve_detailed(
-        self,
-        text: object,
-        *,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | None = None,
-        from_system: str | None = None,
-        timeout: float | None = None,
-    ) -> PipelineResult:
-        """Resolve and return the full pipeline result with available candidates."""
-        _, pipeline = self._describe_lookup(
-            text,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            timeout=timeout,
-        )
-        return pipeline
+        builder = ScorecardBuilder(verbosity=Verbosity(verbosity))
+        if details is None:  # The text has no normalized form.
+            card = builder.build(
+                query=None,
+                result=result,
+                pack_id=result.pack_id,
+                source=result._explanation_source,
+            )
+        else:
+            card = builder.build(
+                query=query,
+                result=result,
+                candidates=details.candidates,
+                pack_id=details.pack_id,
+                trace_events=sink.get_events(),
+                source=result._explanation_source,
+                pack_normalizations=details._pack_normalizations,
+            )
+        return ExplainedResolution(result, card)
 
     def _normalize(self, text: str, pack_id: str | None = None) -> NormalizedText:
         """Normalize text using configured normalizer."""
@@ -3229,20 +3175,6 @@ class Resolver:
     ) -> tuple[Query, ResolutionContext]:
         """Validate and prepare query for resolution."""
         return self._query_preparer.prepare_query(text, context, domains)
-
-    def store_for_domain(self, domain: str) -> "EntityStore":
-        """Return the EntityStore backing this resolver for the given domain.
-
-        Args:
-            domain: Exact domain pack ID (e.g. ``"geo"`` or ``"org"``).
-
-        Returns:
-            The :class:`~resolvekit.core.store.EntityStore` for that domain.
-
-        Raises:
-            ValueError: If no store is found for the given domain.
-        """
-        return self._runner.store_for_domain(domain)
 
     # ------------------------------------------------------------------
     # BYOD verbs: from_records + augment
@@ -3483,10 +3415,6 @@ class Resolver:
         )
         from resolvekit.core.byod.result import overlay_report
 
-        # Bind subclass callbacks only after preparation captures the options.
-        def get_store(domain: str) -> "EntityStore":
-            return self.store_for_domain(domain)
-
         # Keep the runtime through intake and pin files independently.
         # A custom loader may close a reader before it finishes reopening.
         with Operation(self), self._reserve_files():
@@ -3496,8 +3424,6 @@ class Resolver:
                 and type(self) is Resolver
                 and self._opened.compiled is not None
                 and type(self._runner) is MultiPackRunner
-                and getattr_static(self, "store_for_domain")
-                is Resolver.store_for_domain
                 and getattr_static(self._runner, "store_for_domain")
                 is MultiPackRunner.store_for_domain
             )
@@ -3513,7 +3439,7 @@ class Resolver:
                 cache=cache,
                 loaded_modules=self._loaded_modules,
                 loaded_overlays=self._loaded_overlays,
-                store_for_domain=get_store,
+                store_for_domain=self._runner.store_for_domain,
             )
 
             with cleanup_failed_open(prep.outcome):

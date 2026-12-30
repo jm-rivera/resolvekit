@@ -1,12 +1,12 @@
 """Tests for link_span, which links a detected span with the resolution engine.
 
-The tests wrap a real Resolver in a small ParseBackend adapter over the private
-``ResolveFlow.resolve_row``. The datapacks are minimal ones without a calibrator.
+The datapacks are minimal ones without a calibrator.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 import pytest
 
@@ -15,45 +15,10 @@ from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
 from resolvekit.core.parse.automaton import _RawHit
 from resolvekit.core.parse.result import DroppedSpan
-from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
 from tests.parse.linking import link_span
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
-
-
-class _ResolverAdapter:
-    """Minimal ParseBackend adapter over a real Resolver."""
-
-    _sentinel_blocklist = DEFAULT_BLOCKLIST
-
-    def __init__(self, resolver: Resolver) -> None:
-        self._resolver = resolver
-        self._resolve_calls: list[dict] = []
-
-    def _resolve_one(
-        self,
-        text: str,
-        *,
-        context: ResolutionContext | None = None,
-    ) -> ResolutionResult:
-        self._resolve_calls.append({"text": text, "context": context})
-        # context.entity_types selects the packs.
-        return self._resolver._resolve_flow.resolve_row(text, context=context)
-
-    @property
-    def pack_normalizers(self) -> dict:
-        return self._resolver._pack_normalizers
-
-    @property
-    def available_packs(self) -> frozenset[str]:
-        return self._resolver._runner.available_packs
-
-    def store_for(self, pack_id: str):
-        return self._resolver.store_for_domain(pack_id)
-
-    def data_version_summary(self) -> str:
-        return self._resolver._summary_data_version() or ""
 
 
 @pytest.fixture(scope="module")
@@ -64,11 +29,6 @@ def geo_resolver(geo_test_datapack: Any) -> Resolver:
     return Resolver.from_datapacks(
         datapack_paths=[geo_test_datapack],
     )
-
-
-@pytest.fixture(scope="module")
-def geo_backend(geo_resolver: Resolver) -> _ResolverAdapter:
-    return _ResolverAdapter(geo_resolver)
 
 
 def _make_hit(
@@ -89,7 +49,7 @@ def _make_hit(
 
 
 def test_short_input_unlocked_with_entity_type_hint(
-    geo_backend: _ResolverAdapter,
+    geo_resolver: Resolver,
 ) -> None:
     """entity_types derived from the hit's entity_ids bypass the short-input gate.
 
@@ -101,7 +61,7 @@ def test_short_input_unlocked_with_entity_type_hint(
     hit_upper = _make_hit("US", entity_ids=entity_ids, pack_id="geo")
     outcome_upper = link_span(
         hit_upper,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -114,7 +74,7 @@ def test_short_input_unlocked_with_entity_type_hint(
     hit_lower = _make_hit("us", entity_ids=entity_ids, pack_id="geo")
     outcome_lower = link_span(
         hit_lower,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -129,13 +89,13 @@ def test_short_input_unlocked_with_entity_type_hint(
 
 
 def test_short_input_blocked_when_no_entity_ids_in_payload(
-    geo_backend: _ResolverAdapter,
+    geo_resolver: Resolver,
 ) -> None:
     """With no entity_ids there are no entity_types, so lowercase 'us' is dropped."""
     hit = _make_hit("us", entity_ids=[], pack_id="geo")
     outcome = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -149,40 +109,28 @@ def test_short_input_blocked_when_no_entity_ids_in_payload(
 
 def test_resolve_one_called_with_entity_types_context(geo_resolver: Resolver) -> None:
     """link_span passes _resolve_one a context that carries entity_types."""
-    spy_calls: list[dict] = []
-
-    class _SpyAdapter(_ResolverAdapter):
-        def _resolve_one(
-            self,
-            text: str,
-            *,
-            context: ResolutionContext | None = None,
-        ) -> ResolutionResult:
-            spy_calls.append({"text": text, "context": context})
-            return super()._resolve_one(text, context=context)
-
-    adapter = _SpyAdapter(geo_resolver)
     entity_ids = ["country/USA"]
     context = ResolutionContext(entity_types=frozenset({"geo.country"}))
     hit = _make_hit("United States", entity_ids=entity_ids, pack_id="geo")
 
-    link_span(
-        hit,
-        backend=adapter,
-        base_context=context,
-        min_score=None,
-        ctx_cache={},
-        include_nil=True,
-    )
+    with patch.object(
+        geo_resolver, "_resolve_one", wraps=geo_resolver._resolve_one
+    ) as resolve_one:
+        link_span(
+            hit,
+            backend=geo_resolver,
+            base_context=context,
+            min_score=None,
+            ctx_cache={},
+            include_nil=True,
+        )
 
-    assert spy_calls, "_resolve_one was not called"
-    call = spy_calls[-1]
-    assert call["context"] is not None
-    assert "geo.country" in (call["context"].entity_types or frozenset())
+    resolve_one.assert_called_once()
+    assert resolve_one.call_args.kwargs["context"].entity_types == {"geo.country"}
 
 
 def test_nil_surfacing_appear_only_with_include_nil(
-    geo_backend: _ResolverAdapter,
+    geo_resolver: Resolver,
 ) -> None:
     """A rejected span is a _LinkedSpan with include_nil, else a DroppedSpan."""
     from resolvekit.core.parse.detect import _LinkedSpan
@@ -194,7 +142,7 @@ def test_nil_surfacing_appear_only_with_include_nil(
     # Very high threshold forces NO_MATCH.
     outcome_nil = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=context,
         min_score=0.9999,
         ctx_cache={},
@@ -202,7 +150,7 @@ def test_nil_surfacing_appear_only_with_include_nil(
     )
     outcome_drop = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=context,
         min_score=0.9999,
         ctx_cache={},
@@ -218,7 +166,7 @@ def test_nil_surfacing_appear_only_with_include_nil(
         assert outcome_drop.reason in {"below_threshold", "sentinel", "short_input"}
 
 
-def test_near_miss_score_is_float(geo_backend: _ResolverAdapter) -> None:
+def test_near_miss_score_is_float(geo_resolver: Resolver) -> None:
     """When the engine finds candidates but rejects on threshold, score is a float."""
     from resolvekit.core.parse.detect import _LinkedSpan
 
@@ -228,7 +176,7 @@ def test_near_miss_score_is_float(geo_backend: _ResolverAdapter) -> None:
 
     outcome = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=context,
         min_score=0.9999,
         ctx_cache={},
@@ -243,13 +191,13 @@ def test_near_miss_score_is_float(geo_backend: _ResolverAdapter) -> None:
         assert 0.0 <= outcome.score <= 1.0
 
 
-def test_sentinel_blocked_surface_drops(geo_backend: _ResolverAdapter) -> None:
+def test_sentinel_blocked_surface_drops(geo_resolver: Resolver) -> None:
     entity_ids = ["country/UNKNOWN"]
     hit = _make_hit("unknown", entity_ids=entity_ids, pack_id="geo")
 
     outcome = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -261,11 +209,11 @@ def test_sentinel_blocked_surface_drops(geo_backend: _ResolverAdapter) -> None:
     assert outcome.reason == "sentinel"
 
 
-def test_null_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> None:
+def test_null_surface_drops_as_sentinel(geo_resolver: Resolver) -> None:
     hit = _make_hit("null", entity_ids=[], pack_id="geo")
     outcome = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -275,12 +223,12 @@ def test_null_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> None:
     assert outcome.reason == "sentinel"
 
 
-def test_unknown_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> None:
+def test_unknown_surface_drops_as_sentinel(geo_resolver: Resolver) -> None:
     """'NA' is not a sentinel, as it is Namibia's ISO-2 code."""
     hit = _make_hit("unknown", entity_ids=[], pack_id="geo")
     outcome = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -290,7 +238,7 @@ def test_unknown_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> Non
     assert outcome.reason == "sentinel"
 
 
-def test_explain_survives_on_resolved_span(geo_backend: _ResolverAdapter) -> None:
+def test_explain_survives_on_resolved_span(geo_resolver: Resolver) -> None:
     from resolvekit.core.explain.scorecard import Scorecard
     from resolvekit.core.parse.detect import _LinkedSpan
 
@@ -300,7 +248,7 @@ def test_explain_survives_on_resolved_span(geo_backend: _ResolverAdapter) -> Non
 
     outcome = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=context,
         min_score=None,
         ctx_cache={},
@@ -317,7 +265,7 @@ def test_explain_survives_on_resolved_span(geo_backend: _ResolverAdapter) -> Non
     assert isinstance(scorecard, Scorecard)
 
 
-def test_explain_weakref_is_live_resolver(geo_backend: _ResolverAdapter) -> None:
+def test_explain_weakref_is_live_resolver(geo_resolver: Resolver) -> None:
     from resolvekit.core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
@@ -326,7 +274,7 @@ def test_explain_weakref_is_live_resolver(geo_backend: _ResolverAdapter) -> None
 
     outcome = link_span(
         hit,
-        backend=geo_backend,
+        backend=geo_resolver,
         base_context=context,
         min_score=None,
         ctx_cache={},
@@ -488,18 +436,13 @@ def continent_resolver(geo_continent_datapack: Any) -> Resolver:
     )
 
 
-@pytest.fixture(scope="module")
-def continent_backend(continent_resolver: Resolver) -> _ResolverAdapter:
-    return _ResolverAdapter(continent_resolver)
-
-
-def test_continent_excluded(continent_backend: _ResolverAdapter) -> None:
+def test_continent_excluded(continent_resolver: Resolver) -> None:
     """'South America' is a geo.continent entity, which the continent gate drops."""
     hit = _make_hit("South America", entity_ids=["continent/SAM"], pack_id="geo")
 
     outcome = link_span(
         hit,
-        backend=continent_backend,
+        backend=continent_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -512,7 +455,7 @@ def test_continent_excluded(continent_backend: _ResolverAdapter) -> None:
     assert outcome.reason == "continent_excluded"
 
 
-def test_country_span_untouched(continent_backend: _ResolverAdapter) -> None:
+def test_country_span_untouched(continent_resolver: Resolver) -> None:
     """A geo.country span ('Brazil') passes the continent gate."""
     from resolvekit.core.parse.detect import _LinkedSpan
 
@@ -520,7 +463,7 @@ def test_country_span_untouched(continent_backend: _ResolverAdapter) -> None:
 
     outcome = link_span(
         hit,
-        backend=continent_backend,
+        backend=continent_resolver,
         base_context=None,
         min_score=None,
         ctx_cache={},
@@ -537,7 +480,6 @@ def test_country_span_untouched(continent_backend: _ResolverAdapter) -> None:
 def test_dropped_span_still_reports_its_lookup_failure():
     from resolvekit.core.model.result import (
         ReasonCode,
-        ResolutionResult,
         ResolutionStatus,
     )
     from resolvekit.core.parse.link import _record_failures

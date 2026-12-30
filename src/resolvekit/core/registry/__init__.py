@@ -188,9 +188,8 @@ class DomainPack(Protocol):
     def group_entity_types(self) -> frozenset[str]:
         """Entity types this pack treats as 'group-like' for tiebreak rules.
 
-        ``Resolver.resolve()`` and ``resolve_explained()`` use these to settle
-        an AMBIGUOUS result in which exactly one of the top two candidates is a
-        group.
+        ``Resolver.resolve()`` uses these to settle an AMBIGUOUS result in
+        which exactly one of the top two candidates is a group.
 
         Name types whose entities aggregate others, such as G7 or NATO, where a
         query for the group name should win over an exact name match against a

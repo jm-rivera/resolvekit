@@ -1610,7 +1610,7 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
         "wikidataId/Q828": {"country/ANT"},
     }
 
-    store = geo_containment_resolver.store_for("geo")
+    store = geo_containment_resolver._runner.store_for_domain("geo")
     monkeypatch.setattr(store, "get_relations", cache(store.get_relations))
     entity_ids = {entity_id for _, entity_id in store.iter_names()}
     containers = {

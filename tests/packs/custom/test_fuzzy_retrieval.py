@@ -78,10 +78,10 @@ class TestCustomFuzzyRetrieval:
         assert r.score is not None and r.score >= 0.9, r
 
     def test_new_source_surfaces(self, resolver: Resolver) -> None:
-        """``custom_fuzzy_retrieval`` is among the sources of a candidate."""
-        det = resolver.resolve_detailed("Andean Watr Trust")
-        assert det.candidates is not None, "resolve_detailed returned no candidates"
-        source_names = {ev.source_name for c in det.candidates for ev in c.sources}
+        """``custom_fuzzy_retrieval`` is among the sources of the winner."""
+        card = resolver.resolve("Andean Watr Trust").explain()
+        assert card.winner is not None
+        source_names = {source.name for source in card.winner.sources}
         assert "custom_fuzzy_retrieval" in source_names, (
             f"Expected 'custom_fuzzy_retrieval' in sources; saw: {source_names}"
         )

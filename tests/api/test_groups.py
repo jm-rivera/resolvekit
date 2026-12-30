@@ -831,7 +831,7 @@ def test_resolvers_do_not_share_groups(tmp_path, geo):
         pack = resolver._runner._pack_definition("geo")
         other = MultiPackRunner(
             packs={"geo": pack},
-            stores={"geo": geo.store_for("geo")},
+            stores={"geo": geo._runner.store_for_domain("geo")},
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

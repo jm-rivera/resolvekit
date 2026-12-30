@@ -78,7 +78,7 @@ def test_hidden_and_bulk_failures_are_kept(nil):
         capabilities=[FuzzyMatching()],
     ) as resolver:
         with patch.object(
-            resolver.store_for("custom"),
+            resolver._runner.store_for_domain("custom"),
             "iter_suggest_names",
             side_effect=OSError("unavailable"),
         ):
@@ -180,7 +180,7 @@ def test_names_found_at_the_deadline_are_not_looked_up():
             time.sleep(0.6)
             return hits
 
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         with (
             patch.object(PackAutomaton, "find", slow_find),
             patch.object(store, "entity_types_by_id") as read,
@@ -255,7 +255,7 @@ def test_detector_pins_link_output_and_replay(fault):
                 assert hit.resolution.pack_id == domain
                 assert hit.resolution.explain().normalized_text == "france"
             with patch.object(
-                resolver.store_for("custom"),
+                resolver._runner.store_for_domain("custom"),
                 "entity_types_by_id",
                 side_effect=fault,
             ):
@@ -270,7 +270,7 @@ def test_detector_pins_link_output_and_replay(fault):
 @pytest.mark.parametrize(
     ("read", "fault"),
     [
-        ("store_for", AttributeError("typo")),
+        ("store_for_domain", AttributeError("typo")),
         ("iter_names", AttributeError("typo")),
         ("iter_names", sqlite3.DatabaseError("malformed")),
         ("iter_names", OSError("offline")),
@@ -279,7 +279,10 @@ def test_detector_pins_link_output_and_replay(fault):
 def test_a_fault_without_a_span_is_raised(read, fault):
     with Resolver.auto(domains=["geo"], warm=False) as resolver:
         assert resolver.parse("France").entities
-        broken = resolver if read == "store_for" else resolver.store_for("geo")
+        runner = resolver._runner
+        broken = (
+            runner if read == "store_for_domain" else runner.store_for_domain("geo")
+        )
         with (
             patch.object(broken, read, side_effect=fault),
             pytest.raises(type(fault)),

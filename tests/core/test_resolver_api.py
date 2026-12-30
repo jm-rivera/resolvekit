@@ -193,8 +193,8 @@ def test_blank_query_with_explanation_returns_scorecard():
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
-    explained = resolver.resolve_explained("   ")
-    result, scorecard = explained.result, explained.scorecard
+    result = resolver.resolve("   ")
+    scorecard = result.explain()
 
     assert result.status == ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.INVALID_QUERY,)
@@ -321,19 +321,15 @@ class TestResolverFromDatapacks:
             "qzwxz-no-match-here",  # no match
         ],
     )
-    def test_resolve_explained_full_verbosity_does_not_crash(
-        self, geo_test_datapack, query
-    ):
-        """resolve_explained(verbosity=FULL) must not crash
+    def test_explain_with_full_verbosity_does_not_crash(self, geo_test_datapack, query):
+        """explain(verbosity=FULL) must not crash
         with PipelineTiming ValidationError when concurrent trace events
         produce slightly out-of-order timestamps."""
         from resolvekit.core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
-        explained = resolver.resolve_explained(query, verbosity=Verbosity.FULL)
-
-        timing = explained.scorecard.timing
+        timing = resolver.resolve(query).explain(verbosity=Verbosity.FULL).timing
         if timing is not None:
             for value in (
                 timing.generation_ms,
@@ -404,10 +400,9 @@ class TestResolverFromDatapacks:
         )
 
         result = resolver.resolve("US", domain="geo")
-        explained = resolver.resolve_explained("US", domain="geo")
 
         assert result.status == ResolutionStatus.RESOLVED
-        assert explained.result.entity_id == result.entity_id
+        assert result.explain().entity_id == result.entity_id
 
     def test_query_length_guardrail_applied_to_raw_text(self, geo_test_datapack):
         from resolvekit.core.explain import Verbosity
@@ -417,11 +412,8 @@ class TestResolverFromDatapacks:
             max_query_length=10,
         )
 
-        explained = resolver.resolve_explained(
-            "United States of America is a country",
-            verbosity=Verbosity.MINIMAL,
-        )
-        scorecard = explained.scorecard
+        result = resolver.resolve("United States of America is a country")
+        scorecard = result.explain(verbosity=Verbosity.MINIMAL)
 
         assert len(scorecard.query_text) == 10
         assert scorecard.query_text == "United Sta"
@@ -632,15 +624,13 @@ class TestResolutionResultRepr:
 class TestScorecardRepr:
     def test_scorecard_repr(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
-        explained = resolver.resolve_explained("US")
-        r = repr(explained.scorecard)
+        r = repr(resolver.resolve("US").explain())
         assert "Scorecard" in r
         assert "resolved" in r
 
     def test_scorecard_repr_html(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
-        explained = resolver.resolve_explained("US")
-        html = explained.scorecard._repr_html_()
+        html = resolver.resolve("US").explain()._repr_html_()
         assert "<table" in html
         assert "resolved" in html
 
@@ -852,17 +842,15 @@ class TestEmptyInputGuard:
         assert result.status == ResolutionStatus.NO_MATCH
         assert result.reasons == (ReasonCode.INVALID_QUERY,)
 
-    def test_resolve_explained_none_returns_no_match(self):
+    @pytest.mark.parametrize(
+        ("value", "reason"),
+        [(None, ReasonCode.INVALID_INPUT_TYPE), ("", ReasonCode.INVALID_QUERY)],
+    )
+    def test_text_that_cannot_match_is_explained(self, value, reason):
         resolver = _make_simple_resolver()
-        explained = resolver.resolve_explained(None)  # type: ignore[arg-type]
-        assert explained.result.status == ResolutionStatus.NO_MATCH
-        assert explained.result.reasons == (ReasonCode.INVALID_INPUT_TYPE,)
-
-    def test_resolve_explained_empty_returns_no_match(self):
-        resolver = _make_simple_resolver()
-        explained = resolver.resolve_explained("")
-        assert explained.result.status == ResolutionStatus.NO_MATCH
-        assert explained.result.reasons == (ReasonCode.INVALID_QUERY,)
+        card = resolver.resolve(value).explain()
+        assert card.status == ResolutionStatus.NO_MATCH
+        assert tuple(card.reasons) == (reason,)
 
     @pytest.mark.parametrize("value", [float("nan"), 840, 3.14])
     def test_resolve_numeric_coerces_to_no_match(self, value):
@@ -961,7 +949,7 @@ class TestExplainedResolutionRepr:
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
         )
-        explained = resolver.resolve_explained("US")
+        explained = resolver._resolve_explained("US")
         r = repr(explained)
         assert "ExplainedResolution" in r
         assert "resolved" in r
@@ -972,7 +960,7 @@ class TestExplainedResolutionRepr:
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
         )
-        explained = resolver.resolve_explained("xyzzy_no_entity")
+        explained = resolver._resolve_explained("xyzzy_no_entity")
         r = repr(explained)
         assert "ExplainedResolution" in r
         assert "no_match" in r or "(no match)" in r
@@ -997,13 +985,6 @@ class TestTimeoutParam:
         resolver = _make_simple_resolver()
         result = resolver.resolve("US", timeout=5.0)
         assert result.status == ResolutionStatus.RESOLVED
-
-    def test_resolve_explained_rejects_nonpositive_timeout(self):
-        resolver = _make_simple_resolver()
-        with pytest.raises(
-            ValueError, match="timeout must be a positive finite number"
-        ):
-            resolver.resolve_explained("US", timeout=0)
 
 
 def test_a_pipeline_of_one_pack_is_no_backend():

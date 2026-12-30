@@ -86,6 +86,9 @@ class MockRunner:
     ) -> MockPipelineResult:
         return self._build_pipeline_result(query, context)
 
+    def store_for_domain(self, domain: str) -> None:
+        return None
+
 
 class MockQuery:
     def __init__(self, raw_text: str) -> None:
@@ -95,9 +98,6 @@ class MockQuery:
 class MockResolver:
     def __init__(self, results: dict[str, tuple[str | None, float | None]]) -> None:
         self._runner = MockRunner(results)
-
-    def store_for_domain(self, domain: str) -> None:
-        return None
 
     def _prepare_query(
         self,
@@ -226,7 +226,7 @@ def test_label_examples_failed_resolution_raises(custom_resolver, monkeypatch):
 
 def test_label_examples_partial_retrieval_failure_raises(custom_resolver, monkeypatch):
     """An interrupted full-text search leaves the exact match, with evidence missing."""
-    store = custom_resolver.store_for_domain("custom")
+    store = custom_resolver._runner.store_for_domain("custom")
     search = store.search_fulltext
 
     def interrupt(*args, **kwargs):

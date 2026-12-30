@@ -31,6 +31,7 @@ from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
+    from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.model.capability_answers import MentionScope, RowAnswers
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ReasonCode, ResolutionResult
@@ -38,8 +39,6 @@ if TYPE_CHECKING:
     from resolvekit.core.parse.detect import _LinkedSpan
     from resolvekit.core.parse.result import DroppedSpan
     from resolvekit.core.registry import ParsePolicy
-    from resolvekit.core.store.interface import EntityStore
-    from resolvekit.core.util.normalization import TextNormalizer
     from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
@@ -62,8 +61,8 @@ class ParseBackend(Protocol):
         ...
 
     @property
-    def pack_normalizers(self) -> dict[str, TextNormalizer]:
-        """Per-pack ``TextNormalizer`` instances keyed by pack ID."""
+    def _runner(self) -> ResolverBackend:
+        """The runner, which has the loaded packs and their stores."""
         ...
 
     @property
@@ -71,21 +70,12 @@ class ParseBackend(Protocol):
         """The texts that never match, or None when nothing is blocked."""
         ...
 
-    @property
-    def available_packs(self) -> frozenset[str]:
-        """Set of valid pack IDs this backend has loaded."""
+    def _parse_policy_for(self, pack_id: str) -> ParsePolicy:
+        """Return the parse policy of a pack, with the resolver's normalizer."""
         ...
 
-    def store_for(self, pack_id: str) -> EntityStore:
-        """Return the ``EntityStore`` backing the given pack.
-
-        Raises:
-            ValueError: If the pack has no store.
-        """
-        ...
-
-    def data_version_summary(self) -> str:
-        """Opaque data-version string (e.g. ``"2026.06"``), or empty string."""
+    def _summary_data_version(self) -> str | None:
+        """Opaque data-version string (e.g. ``"2026.06"``), if any data has one."""
         ...
 
 
@@ -243,7 +233,6 @@ def finish_span(
     """
     from resolvekit.core.model.result import ReasonCode, ResolutionStatus
     from resolvekit.core.parse.detect import _LinkedSpan
-    from resolvekit.core.registry.parsing import parse_policy_for
 
     def _dropped(reason: str) -> DroppedSpan:
         return dropped_span(hit, reason)
@@ -303,7 +292,7 @@ def finish_span(
             score=result.score,
             entity_id=None,
             entity_type=None,
-            tie_rank=parse_policy_for(backend, hit.pack_id).tie_rank,
+            tie_rank=backend._parse_policy_for(hit.pack_id).tie_rank,
         )
 
     entity_type: str | None = None
@@ -320,7 +309,7 @@ def finish_span(
 
     # Without the domain that detected it, a mention can link to another one.
     pack_id = result.pack_id or hit.pack_id
-    policy = parse_policy_for(backend, pack_id)
+    policy = backend._parse_policy_for(pack_id)
     if entity_type in policy.excluded_types:
         return _dropped("continent_excluded")
 
@@ -338,7 +327,7 @@ def finish_span(
         tie_rank=policy.tie_rank,
         yields_to_place=result._named_after is not None
         and not any(
-            has_user_alias_hit(candidate, backend.store_for(hit.pack_id))
+            has_user_alias_hit(candidate, backend._runner.store_for_domain(hit.pack_id))
             for candidate in result.candidates
         ),
     )

@@ -109,7 +109,7 @@ def test_child_forked_while_accented_names_are_read(monkeypatch) -> None:
         cache=False,
         warm=False,
     ) as resolver:
-        store = resolver.store_for("geo")
+        store = resolver._runner.store_for_domain("geo")
         read = store.iter_names
         reading, forked = threading.Event(), threading.Event()
 

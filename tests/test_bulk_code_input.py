@@ -10,7 +10,7 @@ def test_explicit_code_work_is_shared_by_duplicate_rows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
-        store = resolver.store_for_domain("geo")
+        store = resolver._runner.store_for_domain("geo")
         original_lookup = store.lookup_code
         calls: list[tuple[str, str]] = []
 

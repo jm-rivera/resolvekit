@@ -1153,7 +1153,7 @@ def test_no_lookup_of_an_answer_starts_after_the_deadline(reference, monkeypatch
         capabilities=[DefaultMatching(), capability],
     ) as resolver:
         assert len(ids(resolver.resolve("zzqx"))) > 1
-        store = resolver.store_for_domain("custom")
+        store = resolver._runner.store_for_domain("custom")
         late = []
         deadline = None
 
@@ -1225,8 +1225,7 @@ def test_every_lookup_method_uses_capabilities(world):
         assert resolver.resolve_id(UNKNOWN) == world.other
         assert resolver.require_id(UNKNOWN) == world.other
         assert resolver.resolve(UNKNOWN, to="name") == name
-        assert resolver.resolve_detailed(UNKNOWN).result.entity_id == world.other
-        assert resolver.resolve_explained(UNKNOWN).result.entity_id == world.other
+        assert resolver.resolve(UNKNOWN).explain().entity_id == world.other
         assert resolver.entity(UNKNOWN).entity_id == world.other
         assert resolver.to("name").resolve(UNKNOWN) == name
         assert rk.resolve_id(UNKNOWN) == world.other

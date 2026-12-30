@@ -319,19 +319,18 @@ class TestCacheOn:
         assert info.currsize == 0
 
 
-class TestResolveExplainedNotCached:
-    def test_resolve_explained_does_not_use_cache(self) -> None:
-        """resolve_explained() must bypass the cache (scorecard is per-call)."""
+class TestExplainNotCached:
+    def test_explain_does_not_use_cache(self) -> None:
+        """explain() must bypass the cache, because it traces the query."""
         backend = _FakeBackend()
         resolver = Resolver(backend, cache_size=128)
-        # Seed with a plain resolve so there is something in the cache.
-        resolver.resolve("hello")
+        result = resolver.resolve("hello")
         info = resolver.diagnostics.cache.info()
         assert info is not None
         assert info.misses == 1
         initial_call_count = backend.call_count
 
-        resolver.resolve_explained("hello")
+        result.explain()
         info = resolver.diagnostics.cache.info()
         assert info is not None
         assert info.hits == 0  # no new hits

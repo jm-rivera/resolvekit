@@ -229,7 +229,6 @@ def detect(
     from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import build_or_get_automaton, hide_nested
     from resolvekit.core.parse.link import dropped_span
-    from resolvekit.core.registry.parsing import parse_policy_for
 
     document = Document(raw or "", scope, row_idx)
     if not document.raw.strip():
@@ -240,12 +239,12 @@ def detect(
         if call.expired(pack_id):
             break
         try:
-            store = backend.store_for(pack_id)
+            store = backend._runner.store_for_domain(pack_id)
         except ValueError:  # The pack has no store.
             call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
             continue
 
-        policy = parse_policy_for(backend, pack_id)
+        policy = backend._parse_policy_for(pack_id)
         small_prefixes = (
             policy.index_prefixes(entity_types_hint) if policy.index_prefixes else None
         )
@@ -258,7 +257,7 @@ def detect(
             pack_id=pack_id,
             small_or_full="small" if small_prefixes is not None else "full",
             small_prefixes=small_prefixes,
-            data_version_summary=backend.data_version_summary() or "",
+            data_version_summary=backend._summary_data_version() or "",
         )
         if call.expired(pack_id):
             break
@@ -350,17 +349,16 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.link import names_an_entity
     from resolvekit.core.parse.spelling import build_or_get_index
-    from resolvekit.core.registry.parsing import parse_policy_for
 
     backend, context = call.backend, document.scope.context
-    policy = parse_policy_for(backend, pack_id)
+    policy = backend._parse_policy_for(pack_id)
     types = policy.spelling_types
     if types and context is not None and context.entity_types:
         types &= _with_compatible(context.entity_types, policy)
     if not types or not document.raw.strip() or call.expired(pack_id):
         return []
     try:
-        store = backend.store_for(pack_id)
+        store = backend._runner.store_for_domain(pack_id)
     except ValueError:  # The pack has no store, which detect() has recorded.
         return []
     # A fault here is raised, as for the exact names, because no span could tell.
@@ -370,7 +368,7 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
         pack_id=pack_id,
         entity_types=types,
         rival_types=policy.spelling_rivals,
-        data_version_summary=backend.data_version_summary() or "",
+        data_version_summary=backend._summary_data_version() or "",
     )
     taken = {(span.start, span.end) for span in document.linked}
     taken |= {
@@ -567,8 +565,6 @@ def _link_unaccented(documents: Sequence[Document], call: ParseCall) -> None:
 
 def _take_turn(group: _Unaccented, call: ParseCall) -> list[_Mention]:
     """Gate the waiting names that no waiting name before them overlaps."""
-    from resolvekit.core.registry.parsing import parse_policy_for
-
     turn: list[_Mention] = []
     waiting = []
     reach = 0
@@ -576,7 +572,7 @@ def _take_turn(group: _Unaccented, call: ParseCall) -> list[_Mention]:
         if hit.start < reach:
             waiting.append((hit, kinds))
         else:
-            policy = parse_policy_for(call.backend, hit.pack_id)
+            policy = call.backend._parse_policy_for(hit.pack_id)
             gated = _gate(
                 group.document, hit, policy, kinds, call, corrected_to=hit.entity_ids
             )
@@ -794,7 +790,7 @@ def _unconfirmed(mention: _Mention, link: _LinkedSpan, call: ParseCall) -> str |
 
     owners = set(mention.corrected_to or ())
     if mention.hit.folded:
-        store = call.backend.store_for(mention.hit.pack_id)
+        store = call.backend._runner.store_for_domain(mention.hit.pack_id)
         owners |= {
             *follow_successors(
                 mention.hit.entity_ids, store=store, as_of=mention.context.as_of
@@ -1020,7 +1016,7 @@ def target_packs(domain: str | list[str] | None, backend: ParseBackend) -> list[
     packs, keeping the caller's order and naming each pack once. Unknown domains are skipped without an
     error, such as ``"org"`` on a geo-only resolver.
     """
-    available = backend.available_packs
+    available = backend._runner.available_packs
     if domain is None:
         return sorted(available)
     requested = [domain] if isinstance(domain, str) else list(domain)
