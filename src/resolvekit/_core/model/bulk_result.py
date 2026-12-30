@@ -151,6 +151,20 @@ class ResolutionSummary(NamedTuple):
     error: int
 
 
+def _shown_name(result: ResolutionResult) -> str:
+    """Return the name of the match, or no text when it can no longer be read."""
+    from resolvekit._core.errors import ResolutionError
+
+    winner = winning_candidate(result)
+    if winner is not None and winner.canonical_name:
+        return winner.canonical_name
+    # A match by a code of one system has no candidates.
+    try:
+        return result.name or ""
+    except ResolutionError:
+        return ""
+
+
 @dataclass(slots=True, frozen=True)
 class BulkResult:
     """The result of every row of a ``bulk()`` call.
@@ -574,7 +588,7 @@ class BulkResult:
         for r in display_rows:
             eid = escape(r.entity_id or "")
             score = f"{r.score:.2f}" if r.score is not None else ""
-            name = escape((r.entity.canonical_name if r.entity else "") or "")
+            name = escape(_shown_name(r))
             pack = escape(r.pack_id or "")
             sv = r.status.value
             row_htmls.append(

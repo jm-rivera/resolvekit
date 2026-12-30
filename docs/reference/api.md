@@ -57,6 +57,7 @@ Resolve a text string or code against all loaded modules.
 
 - [`OutputMissingError`](#outputmissingerror) when the entity has no value for the requested output.
 - [`UnknownOutputError`](#unknownoutputerror) when nothing loaded has a code system or attribute named in `to`. The name is checked before the lookup, so the text need not match.
+- [`AmbiguousResolutionError`](#ambiguousresolutionerror) when `to` is set and the result is ambiguous, and without `to` when several entities have the code in `from_system` and `prefer_types` does not choose one. `bulk()` gives such a row the status `ambiguous`.
 - [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed. Exceeding `timeout` raises its subclass [`ResolutionTimeoutError`](#resolutiontimeouterror).
 
 **Example — full result**

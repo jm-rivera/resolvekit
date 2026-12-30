@@ -46,6 +46,8 @@
 
 **Fixed.** `from_records()` and `augment()` read files that start with a byte order mark, as Excel writes them. The name of the first column used to keep the mark, so `augment()` could skip every row. A JSONL file can hold the characters U+2028, U+2029 and U+0085 in its strings, and an error in it gives the line number. Rows that are not dicts raise `RecordsError` with their positions, where they used to raise an `AttributeError` or `TypeError` without one, or `ValueError` in a recipe. In a dict of records, a list of pairs in place of a record is refused too.
 
+**Fixed.** The table that a notebook shows for `bulk()` has the name of each match. The column used to be empty.
+
 **Added.** `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods accept attributes in `to=`, as `resolve()` does, and `snap()` accepts a fallback list. In `related()` and `within()`, an entity without the code or attribute gives `None`. It used to raise `UnknownCodeSystemError`. `Group` methods return the values of attributes as text.
 
 **Changed behaviour.** An `EntityStore` of your own must implement `code_systems()` and `attribute_names()`. A name that they leave out raises `UnknownOutputError` in `to=`, also when an entity has it.
