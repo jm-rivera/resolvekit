@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from functools import partial
 from typing import TYPE_CHECKING, Literal
 
@@ -299,4 +300,8 @@ def _compute_highlight_ranges(
         pos = text.find(query_text)
     if pos == -1:
         return []
-    return [(offsets[pos], offsets[pos + len(query_text) - 1] + 1)]
+    end = offsets[pos + len(query_text) - 1] + 1
+    # The accents of the last letter can be separate characters, which folding drops.
+    while end < len(display) and unicodedata.category(display[end]) == "Mn":
+        end += 1
+    return [(offsets[pos], end)]
