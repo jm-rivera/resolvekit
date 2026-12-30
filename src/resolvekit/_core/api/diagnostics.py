@@ -134,13 +134,8 @@ class _DiagnosticsNamespace:
         with Operation(self._resolver):
             self._resolver._resolve_flow.check_options(domain, None)
             # A dict is outside this signature and is not checked.
-            if (
-                isinstance(context, ResolutionContext)
-                and isinstance(text, str)
-                and self._resolver._context_checks.warn_unmatchable(context, text)
-                and context.parent_ids
-            ):
-                self._resolver._context_checks.warn_parent_terms(context.parent_ids)
+            if isinstance(context, ResolutionContext) and isinstance(text, str):
+                self._resolver._context_checks.warn(context, text)
             return self._resolver._search_internal(
                 text, top_k=top_k, domain=domain, context=context
             )

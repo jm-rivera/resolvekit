@@ -13,7 +13,6 @@ groups:
 - id: groups/Eurozone
   name: Euro area
   names: [Euro zone, Euro area countries, Eurozone countries]
-  entities: [undata-geo/G00500270]
   members:
   - {iso3: AUT, from: 1999-01-01}
   - {iso3: BEL, from: 1999-01-01}

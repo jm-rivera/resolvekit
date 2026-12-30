@@ -175,6 +175,16 @@ class TestAvailableEntityTypes:
         finally:
             r.close()
 
+    def test_lists_only_types_that_a_record_has(self) -> None:
+        import resolvekit as rk
+
+        with rk.Resolver.from_modules(module_ids=["org.companies"]) as resolver:
+            assert resolver.available_entity_types() == {"org.company"}
+            with pytest.warns(UserWarning, match="org.corporation") as caught:
+                resolver.resolve("x", context={"entity_types": ["org.corporation"]})
+        # The type is in no module, so the warning must not name one to load.
+        assert "org.companies" not in str(caught[0].message)
+
     def test_values_accepted_by_entity_types_filter(self) -> None:
         from resolvekit import ResolutionContext, Resolver
 
