@@ -1,5 +1,6 @@
 """SymSpell-based typo-tolerant source for geo entities."""
 
+from collections.abc import Iterator
 from typing import override
 
 from rapidfuzz.distance import OSA
@@ -38,6 +39,16 @@ def _is_small_only_entity_types(entity_types: frozenset[str] | None) -> bool:
     index for queries that are typed exclusively to small-tier entities.
     """
     return small_place_scope(entity_types) is not None
+
+
+def _starts(name: str) -> Iterator[str]:
+    """Yield *name*, then its first words, longest first.
+
+    "Chernihv" is a misspelt "Chernihiv", the first word of "Chernihiv Oblast".
+    """
+    while name:
+        yield name
+        name = name.rpartition(" ")[0]
 
 
 class GeoSymSpellSource(SymSpellSource):
@@ -93,8 +104,12 @@ class GeoSymSpellSource(SymSpellSource):
         for entity_id, score, rank in results:
             edit_score = score * _PREFIX_SCORE_FACTOR
             closest = min(
-                (name.value_norm for name in entities[entity_id].names),
-                key=lambda name: OSA.distance(text_norm, name),
+                (
+                    start
+                    for name in entities[entity_id].names
+                    for start in _starts(name.value_norm)
+                ),
+                key=lambda start: OSA.distance(text_norm, start),
             )
 
             evidence.append(

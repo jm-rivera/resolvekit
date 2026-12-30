@@ -181,6 +181,9 @@ def places() -> Iterator[Resolver]:
     [
         ("Chernihiv", "Chernihiv Oblast"),
         ("Uasin Gishu", "Uasin Gishu County"),
+        # Misspelt as well.
+        ("Chernihv", "Chernihiv Oblast"),
+        ("Uasin Gisu", "Uasin Gishu County"),
         # "City" is not a kind of area that people leave out.
         ("Kansas", None),
         ("District", None),
