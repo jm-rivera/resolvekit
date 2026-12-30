@@ -1,21 +1,13 @@
-"""The ``resolvekit`` namespace of Polars expressions.
-
-``import resolvekit.polars`` registers it::
-
-    import resolvekit.polars
-    df.with_columns(
-        pl.col("country").resolvekit.resolve(to="iso3")
-    )
-"""
+"""Registers the ``resolvekit`` namespaces of Polars expressions and Series."""
 
 from __future__ import annotations
 
+import threading
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from resolvekit._core.api.output_spec import UNSET
 from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
-from resolvekit._core.errors import ResolverError
+from resolvekit._core.config import UNSET
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -27,9 +19,11 @@ if TYPE_CHECKING:
         OnNoValue,
     )
     from resolvekit._core.api.query.match_policy import MinTier, TypePreference
+    from resolvekit._core.api.resolver import Resolver
+    from resolvekit._core.errors import ResolverError
     from resolvekit._core.model import ResolutionContext
 
-_REGISTERED: bool = False
+_lock = threading.Lock()
 
 
 def _rebuildable(error: ResolverError) -> ResolverError:
@@ -62,6 +56,8 @@ def _rebuildable(error: ResolverError) -> ResolverError:
 
 @contextmanager
 def _errors_for_polars() -> Iterator[None]:
+    from resolvekit._core.errors import ResolverError
+
     try:
         yield
     except ResolverError as error:
@@ -69,11 +65,7 @@ def _errors_for_polars() -> Iterator[None]:
 
 
 def register() -> None:
-    """Register the ``resolvekit`` polars Expr namespace (idempotent)."""
-    global _REGISTERED
-    if _REGISTERED:
-        return
-
+    """Register the ``resolvekit`` Polars namespaces (idempotent)."""
     try:
         import polars as pl
     except ImportError as exc:  # pragma: no cover
@@ -82,19 +74,16 @@ def register() -> None:
             "Install it with: pip install 'resolvekit[polars]'"
         ) from exc
 
-    @pl.api.register_expr_namespace("resolvekit")
+    from resolvekit._series_accessor import SeriesAccessor
+
     class _ResolveKitExprNamespace:
         """Polars Expr namespace for resolvekit operations.
 
-        Registered under ``pl.Expr.resolvekit``.  Activate by importing
-        ``resolvekit.polars`` once at the top of your module.
+        Registered under ``pl.Expr.resolvekit``.
 
         Examples::
 
-            import resolvekit.polars
-            df.with_columns(
-                pl.col("country").resolvekit.resolve(to="iso3").alias("iso3")
-            )
+            df.with_columns(iso3=pl.col("country").resolvekit.resolve("iso3"))
         """
 
         def __init__(self, expr: pl.Expr) -> None:
@@ -103,8 +92,9 @@ def register() -> None:
         @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
         def resolve(
             self,
-            *,
             to: str | list[str],
+            *,
+            resolver: Resolver | None = None,
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
@@ -128,6 +118,8 @@ def register() -> None:
             Args:
                 to: Output of each row (e.g. ``"iso3"``, ``"flag"``, ``"name"``), or a
                     fallback list such as ``["iso3", "name"]``.
+                resolver: The resolver to use. ``None`` uses the one that is the
+                    default when the expression is written.
                 domain: Optional domain filter.
                 context: Resolution hints. A ``pl.Expr`` or a materialized column
                     such as a ``pl.Series`` has one value for each row, and a list is
@@ -182,7 +174,8 @@ def register() -> None:
                 check_timeout(timeout)
             if isinstance(to, type):
                 raise TypeError("to= must be a string or a list of strings here")
-            resolver = _get_default()
+            if resolver is None:
+                resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
             resolver._output_target(to)
@@ -265,4 +258,8 @@ def register() -> None:
             # streaming collection, together for positional context columns.
             return source.map_batches(_apply, return_dtype=pl.String)
 
-    _REGISTERED = True
+    with _lock:
+        if "resolvekit" not in vars(pl.Series):
+            pl.api.register_series_namespace("resolvekit")(SeriesAccessor)
+        if "resolvekit" not in vars(pl.Expr):
+            pl.api.register_expr_namespace("resolvekit")(_ResolveKitExprNamespace)

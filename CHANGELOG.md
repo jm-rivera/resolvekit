@@ -16,6 +16,10 @@
 
 **Changed.** `bulk()` and `parse_bulk()` take the column as their first argument, as in `rk.bulk(df["country"], to="iso3")`. This includes `rk.to(...).bulk()` and the methods of `Resolver`. `values=` still works.
 
+**Changed.** The pandas and Polars accessors need no import of their own in most programs. `import resolvekit` adds `.resolvekit` if pandas or Polars is already imported. `import resolvekit.pandas` and `import resolvekit.polars` still add it whatever the order. A Polars Series now has the accessor too. `resolve()` takes the output as its first argument, as in `df["country"].resolvekit.resolve("iso3")`, and `resolver=` for a resolver other than the default one. Without an output, `resolve()` on a Series returns a `BulkResult`.
+
+**Removed.** `bulk()` of the pandas accessor. `resolve()` takes the same arguments, and the error says so.
+
 **Fixed.** `ResolutionResult.to_dict()` gives only JSON values, with dates as ISO 8601 text. `json.dumps()` used to raise a `TypeError` for entities with a date, such as South Sudan.
 
 **Fixed.** A text with half of a surrogate pair, which JSON escapes and undecoded bytes can produce, is read with U+FFFD in its place. It used to raise a `ValidationError`, so one such value stopped `bulk()`. This covers names of groups and entities too, as in `group()`, `related()` and `within()`.

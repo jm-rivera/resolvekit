@@ -94,7 +94,7 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
         lambda r: r.bulk(values=["France"], timeout=1e-12),
         lambda r: rk.bulk(values=["France"], timeout=1e-12),
         lambda r: r.to("iso3").bulk(values=["France"], timeout=1e-12),
-        lambda r: pd.Series(["France"]).resolvekit.bulk(timeout=1e-12),
+        lambda r: pd.Series(["France"]).resolvekit.resolve(timeout=1e-12),
         lambda r: pd.Series(["France"]).resolvekit.resolve(to="iso3", timeout=1e-12),
         lambda r: r.snap(query="France", candidates=["country/FRA"], timeout=1e-12),
         lambda r: r.snap(query="France", candidates=["France"], timeout=1e-12),

@@ -184,7 +184,6 @@ def test_every_surface_warns_at_the_line_of_the_caller(birds: Resolver) -> None:
         lambda: birds.to("code").bulk(values=texts),
         lambda: rk.bulk(values=texts, to="code"),
         lambda: rk.to("code").bulk(values=texts),
-        lambda: series.resolvekit.bulk(to="code"),
         lambda: series.resolvekit.resolve(to="code"),
         lambda: frame.select(expression.resolve(to="code"))["q"],
     ]
@@ -318,7 +317,6 @@ def test_removed_arguments_name_their_replacement(birds: Resolver, name: str) ->
             lambda **old: birds.bulk(values=values, to="code", **old),
             lambda **old: birds.to("code").bulk(values=values, **old),
             lambda **old: rk.bulk(values=values, to="code", **old),
-            lambda **old: accessor.bulk(to="code", **old),
             lambda **old: accessor.resolve(to="code", **old),
             lambda **old: expression.resolve(to="code", **old),
         ):

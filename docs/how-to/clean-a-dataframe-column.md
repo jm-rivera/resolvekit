@@ -46,6 +46,42 @@ df["iso3"] = rk.bulk(df["country"], to="iso3")
 
 `to="iso3"` returns a `pd.Series` in the same order as the input, with `None` for any row that didn't resolve. Other valid pivots: `"iso2"`, `"name"`, `"flag"`, `"dcid"`, `"aliases"`.
 
+## Call it on the column
+
+The same resolution is a method of the column. `resolve()` of `.resolvekit` takes the arguments of `rk.bulk()` and gives the same values and warnings:
+
+```python
+import pandas as pd
+import resolvekit as rk
+
+df["iso3"] = df["country"].resolvekit.resolve("iso3")
+```
+
+In Polars it is a method of a Series, and of an expression, so it also works on a `LazyFrame`:
+
+```python
+import polars as pl
+import resolvekit.polars
+
+frame = pl.DataFrame({"country": ["United States", "Brasil"]})
+frame = frame.with_columns(iso3=pl.col("country").resolvekit.resolve("iso3"))
+```
+
+Name the new column, as `iso3=` does here. Without a name, the codes replace the column that they come from.
+
+`resolver=` takes a resolver of your own. Without `to`, the method of a Series returns the `BulkResult` of the column, as in [Inspect failures](#inspect-failures). An expression always needs `to`, and gives text.
+
+`import resolvekit` adds `.resolvekit` to pandas and Polars if they are already imported. If you get `'Series' object has no attribute 'resolvekit'`, the library was imported later. Import `resolvekit.pandas` or `resolvekit.polars`, which adds it whatever the order:
+
+```python
+import resolvekit.pandas
+import resolvekit.polars
+```
+
+A linter can remove these imports from a file that uses only the accessor, because they look unused. Add `# noqa: F401` to keep them.
+
+Type checkers do not know `.resolvekit`, so use `rk.bulk()` in code that you check.
+
 ## Use `bulk`, not `apply`
 
 Avoid `.apply` for country columns:
@@ -140,28 +176,6 @@ When you have looked at the result, `to` reads the column from it without resolv
 df["iso3"] = result.to("iso3")
 ```
 
-## Use the Series accessor
-
-Install the extras (`resolvekit[pandas]` or `resolvekit[polars]`) to get a `.resolvekit` accessor directly on Series and Expr objects:
-
-```python
-import pandas as pd
-import resolvekit.pandas          # registers the accessor
-
-df["iso3"] = df["country"].resolvekit.resolve(to="iso3")
-```
-
-```python
-import polars as pl
-import resolvekit.polars          # registers the namespace
-
-df = df.with_columns(
-    pl.col("country").resolvekit.resolve(to="iso3").alias("iso3")
-)
-```
-
-The accessor accepts the same parameters as `rk.bulk()`, including `timeout=`, except `values`. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
-
 ### Limit the time spent
 
 `timeout=` sets a budget in seconds for the whole column. Rows not reached in time are errors, so combine it with `on_error="null"` or `"keep"` to get the rows that were:
@@ -185,7 +199,7 @@ With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a 
 
 ```python
 # Silently drop failed rows instead of raising
-df["iso3"] = df["country"].resolvekit.resolve(to="iso3", on_error="null")
+df["iso3"] = df["country"].resolvekit.resolve("iso3", on_error="null")
 ```
 
 A missing match follows `on_no_match`. Polars expressions use a String output column, so `"keep"` represents a retained non-string input as text there.
@@ -215,28 +229,14 @@ df["city_id"] = rk.bulk(
 !!! warning "Heads up"
     City-level resolution requires the remote geo data packs. The default resolver holds the bundled packs only, so city names return `None`. Call `rk.download("geo.cities")` once, open `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`, and call `bulk()` on that resolver.
 
-The same form works with the pandas accessor and with polars:
+The accessor of a Series takes the same context:
 
 ```python
-import resolvekit.pandas  # registers accessor
-
-df["city_id"] = df["city"].resolvekit.bulk(
-    context={"country": df["country"]},
-    to=None,
-).unnest()["entity_id"]
-```
-
-For polars, pass the Series directly to `rk.bulk()` — the Expr namespace exposes `resolve` but not `bulk`:
-
-```python
-import polars as pl
-import resolvekit as rk
-
-city_ids = rk.bulk(
-    df["city"],                                # polars Series
-    context={"country": df["country"]},        # per-row country constraint
-    to=None,
-).unnest()["entity_id"]
+df["city_id"] = (
+    df["city"]
+    .resolvekit.resolve(context={"country": df["country"]})
+    .unnest()["entity_id"]
+)
 ```
 
 A context value can be a pandas `Series`, a polars `Series` or a NumPy array of the same length as the input values. A `list` is one value for every row. Rows are paired by position. If the values and the context are both pandas `Series` and their indexes differ, `bulk()` raises `ValueError`. Take both from the same frame, or pass the context column as `.to_numpy()` if the positions already match.

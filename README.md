@@ -59,6 +59,8 @@ df["iso3"] = rk.bulk(df["country"], to="iso3")
 #           n/a  None
 ```
 
+After `import resolvekit.pandas`, the same call is a method of the column: `df["country"].resolvekit.resolve("iso3")`. `import resolvekit.polars` adds it to Polars.
+
 ## What you can do with it
 
 ### Every match carries a score

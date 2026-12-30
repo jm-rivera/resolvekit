@@ -1,9 +1,8 @@
-"""Tests for the opt-in polars accessor."""
+"""Tests for the Polars accessors."""
 
 from __future__ import annotations
 
 import pickle
-import sys
 import warnings
 
 import pytest
@@ -16,36 +15,6 @@ cs = pytest.importorskip("polars.selectors")
 np = pytest.importorskip("numpy")
 
 
-def test_namespace_not_available_before_import():
-    if (
-        "resolvekit.polars" in sys.modules
-        or "resolvekit._polars_integration" in sys.modules
-    ):
-        from resolvekit._polars_integration import _REGISTERED
-
-        assert _REGISTERED
-        pytest.skip("namespace already registered from a previous test")
-
-    expr = pl.col("country")
-    with pytest.raises(AttributeError):
-        _ = expr.resolvekit  # type: ignore[attr-defined]
-
-
-def test_namespace_available_after_import():
-    import resolvekit.polars  # noqa: F401
-
-    expr = pl.col("country")
-    ns = expr.resolvekit
-    assert ns is not None
-
-
-def test_namespace_has_resolve():
-    import resolvekit.polars  # noqa: F401
-
-    expr = pl.col("country")
-    assert hasattr(expr.resolvekit, "resolve")
-
-
 def test_register_idempotent():
     from resolvekit._polars_integration import register
 
@@ -55,6 +24,28 @@ def test_register_idempotent():
     expr = pl.col("country")
     ns = expr.resolvekit
     assert ns is not None
+
+
+def test_series_resolves_with_the_default_or_a_given_resolver():
+    import resolvekit as rk
+    import resolvekit.polars
+
+    column = pl.Series("country", ["France"])
+    assert column.resolvekit.resolve().source[0].entity_id == "country/FRA"
+    assert column.resolvekit.resolve("iso3").equals(pl.Series("country", ["FRA"]))
+    with rk.Resolver.from_records(
+        [{"name": "France", "ref": "R1"}],
+        name="name",
+        codes=["ref"],
+        entity_type="office",
+        cache=False,
+        warm=False,
+    ) as offices:
+        expected = pl.Series("country", ["R1"])
+        assert column.resolvekit.resolve("ref", resolver=offices).equals(expected)
+        lazy = column.to_frame().lazy()
+        chosen = pl.col("country").resolvekit.resolve("ref", resolver=offices)
+        assert lazy.select(chosen).collect()["country"].equals(expected)
 
 
 def test_resolve_returns_expr():

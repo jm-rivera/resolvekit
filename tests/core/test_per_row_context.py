@@ -320,13 +320,13 @@ def countries() -> Iterator[Resolver]:
 
 
 class TestPandasAccessorPerRowContext:
-    def test_bulk_applies_labels_in_each_row(self, countries: Resolver) -> None:
+    def test_resolve_applies_labels_in_each_row(self, countries: Resolver) -> None:
         import resolvekit.pandas  # noqa: F401
 
         with override(countries):
             values = pd.Series(["France", "France"], index=[11, 12])
             hints = pd.Series([["geo.country"], ["geo.city"]], index=values.index)
-            result = values.resolvekit.bulk(context={"entity_types": hints})
+            result = values.resolvekit.resolve(context={"entity_types": hints})
 
         assert result.values.index.equals(values.index)
         assert [row.entity_id for row in result.source] == ["country/FRA", None]

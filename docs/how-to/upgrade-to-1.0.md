@@ -90,6 +90,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | `on_missing=` | `on_no_value=` |
 | `bulk(not_found="null")` | `bulk(on_no_match="null")` |
 | `bulk(not_found="UNKNOWN")` | `bulk(fill_value="UNKNOWN")`, which also fills ambiguous rows |
+| `df["country"].resolvekit.bulk(...)` | `df["country"].resolvekit.resolve(...)`, with the same arguments |
 | `bulk(output="frame")` or `"record"` | `result = bulk(...)`, then `result.unnest()` for the columns and `result.to("iso3")` for the values |
 | `Resolver.auto(routing_mode=...)` | Leave it out. Every loaded domain is searched, and `domain=` limits a call |
 | `context={"languages": [...]}` | Leave it out. Names in every language are searched |
@@ -176,7 +177,7 @@ resolver.bulk(["Congo", "France"], to="iso3")
 
 A crosswalk also held the exact matches of the first run, so a later data release did not change them. A review file does not hold them. To keep an answer fixed, write it in the file. `Corrections` does not distinguish capitals, so an answer for "congo" also applies to "Congo", unless that text has its own.
 
-To use the corrections in `rk.bulk()` and in the pandas and polars accessors, open a block with `rk.override(resolver)`. The answers also change `parse()`, so read prose with a resolver that has none.
+To use the corrections in `rk.bulk()`, open a block with `rk.override(resolver)`. The pandas and Polars accessors also take `resolver=`. The answers also change `parse()`, so read prose with a resolver that has none.
 
 `to_review()` now also lists spelling corrections and other matches that are not exact, and keeps the rows that a person filled in. [How to reconcile a column](reconcile-a-column-with-review.md) has all the steps.
 

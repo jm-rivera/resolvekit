@@ -68,10 +68,7 @@ In `suggest()`, the context holds only hints for your own [rerankers](rerank-can
 The pandas and polars accessors also accept it:
 
 ```python
-import resolvekit.pandas   # or resolvekit.polars
-
-df["country"].resolvekit.bulk(context={"entity_types": {"geo.country"}})
-df["country"].resolvekit.resolve(context={"entity_types": {"geo.country"}})
+df["country"].resolvekit.resolve("iso3", context={"entity_types": {"geo.country"}})
 ```
 
 `ResolutionContext` objects continue to work everywhere — the dict form is a shortcut for the common case:

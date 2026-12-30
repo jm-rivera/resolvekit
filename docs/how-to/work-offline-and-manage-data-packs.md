@@ -120,7 +120,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 resolver.resolve_id("São Paulo")
 ```
 
-To use them in module-level functions and the dataframe accessors, [override the default resolver](override-the-default-resolver.md):
+To use them in module-level functions, and in the dataframe accessors without `resolver=`, [override the default resolver](override-the-default-resolver.md):
 
 ```python
 with rk.override(resolver):

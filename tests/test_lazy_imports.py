@@ -51,6 +51,48 @@ def test_import_loads_neither_pydantic_nor_the_engine() -> None:
     ]
 
 
+@pytest.mark.parametrize("library", ["pandas", "polars"])
+@pytest.mark.parametrize(
+    "order", ["{0}, resolvekit", "resolvekit, {0}, resolvekit.{0}"]
+)
+def test_import_registers_the_accessors(library: str, order: str) -> None:
+    pytest.importorskip(library)
+    assert (
+        _run(
+            f"import sys, {order.format(library)};"
+            f"print({library}.Series.resolvekit.__name__, 'pydantic' in sys.modules)"
+        )
+        == "SeriesAccessor False"
+    )
+
+
+def test_threads_can_import_the_package_and_an_accessor_together() -> None:
+    pytest.importorskip("pandas")
+    pytest.importorskip("polars")
+    assert (
+        _run(
+            "from concurrent.futures import ThreadPoolExecutor;"
+            "from importlib import import_module;"
+            "from threading import Barrier;"
+            "names = ['pandas', 'resolvekit.polars', 'resolvekit'];"
+            "start = Barrier(3);"
+            "load = lambda name: (start.wait(), import_module(name));"
+            "print(len([*ThreadPoolExecutor(3).map(load, names)]))"
+        )
+        == "3"
+    )
+
+
+@pytest.mark.parametrize("module", ["None", "types.ModuleType('stub')"])
+def test_import_ignores_a_blocked_or_stubbed_library(module: str) -> None:
+    code = (
+        "import sys, types;"
+        f"sys.modules['pandas'] = sys.modules['polars'] = {module};"
+        "import resolvekit; print('ok')"
+    )
+    assert _run(code) == "ok"
+
+
 def test_first_resolve_skips_modules_it_does_not_use() -> None:
     loaded = _run(
         "import sys, resolvekit;"

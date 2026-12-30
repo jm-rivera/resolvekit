@@ -45,7 +45,7 @@ Bring-your-own-data:
 Engineering surface:
 
 - Calibrated score on every result (Platt/isotonic calibrators).
-- pandas Series accessor and polars Expr namespace (`resolvekit[pandas]`, `resolvekit[polars]`).
+- Accessors of pandas and Polars Series and of Polars expressions (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
 - `Capability` in `resolvekit.capabilities` is the supported way to add your own matching. [Stability](reference/stability.md) lists what can change in a release.
 - Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~9.5 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
