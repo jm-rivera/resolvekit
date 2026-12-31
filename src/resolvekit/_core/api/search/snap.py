@@ -1,7 +1,7 @@
 """The implementation of ``snap()``.
 
-Ranks *query* within the eligible candidate identities. Returns the best match
-at or above ``1 - max_distance`` or ``None``.
+Asks ``resolve()`` which candidate *query* names, first among the candidates and then in
+all the data. The list decides only between entities that ``resolve()`` cannot tell apart.
 
 The public surface lives at :func:`resolvekit.snap` (convenience layer)
 and :meth:`Resolver.snap`; both delegate here.
@@ -10,10 +10,9 @@ and :meth:`Resolver.snap`; both delegate here.
 from __future__ import annotations
 
 import re
-import sys
 import unicodedata
 from functools import partial
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 from resolvekit._core.api.output_spec import apply_output, apply_target
 from resolvekit._core.api.query.context import _normalize_domain
@@ -24,11 +23,16 @@ from resolvekit._core.engine.tier_utils import is_exact
 from resolvekit._core.errors import _resolution_error
 from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.linking.retired import replacement_of
-from resolvekit._core.model import MatchTier, ResolutionContext, ResolutionStatus
+from resolvekit._core.model import (
+    ReasonCode,
+    ResolutionContext,
+    ResolutionStatus,
+)
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import plain_text
 from resolvekit._core.util.name_words import (
-    has_number_or_direction,
+    is_part_of_name,
+    is_shortened_name,
     other_word,
     replaced_part,
     with_capital_letters,
@@ -39,6 +43,8 @@ from resolvekit._core.util.normalization import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from resolvekit._core.api.output_spec import OutputSpec
     from resolvekit._core.api.resolver import Resolver
     from resolvekit._core.model import (
@@ -56,17 +62,8 @@ _ISO2 = re.compile("[A-Z]{2}")
 # The default ``max_distance``. A caller who passes a larger one has asked for
 # loose matches, so only the score floor applies.
 _DEFAULT_MAX_DISTANCE = 0.5
-
-# "republic" is 0.73 similar to "czech republic"; "amber trail" is 0.88 similar
-# to "amber trail 74".
-_MIN_NAME_SIMILARITY = 0.75
-
-# "USSA" is one letter from "USA". Text of three letters is as close to codes that
-# it has nothing to do with: "RSG" is 0.8 similar to "rs".
-_MIN_SIMILAR_LETTERS = 4
-
-# resolve() needs the same score. "Insulin" leads to "Cookinseln" with 0.53.
-_MIN_CORRECTED_LEAD_SCORE = 0.7
+# How many names to look at for others that hold the text.
+_MOST_HOLDERS = 20
 
 
 def _entity_for_hit(
@@ -170,12 +167,20 @@ def _resolve_label(
 
 
 def _read_label(
-    resolver: Resolver, label: str, **scope: Any
+    resolver: Resolver, label: str, *, as_written: bool, **scope: Any
 ) -> tuple[_Identity | None, list[_Identity]]:
-    """Return the entity of a label, and the entities that an ambiguous one can mean."""
+    """Return the entity of a label, and the entities that an ambiguous one can mean.
+
+    With *as_written*, the answer is the label itself. A label such as "Ministry of
+    Commerce" then stands for the only entity that has the name, of whatever country.
+    """
     result = _resolve_label(resolver, label, **scope)
     if result.is_resolved and result.entity_id is not None:
         return (result.pack_id, result.entity_id), []
+    if as_written and ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
+        owners = _named(resolver, label, **scope)
+        if len(owners) == 1:
+            return owners[0], []
     if result.is_ambiguous:
         # The result lists a few of the entities that have the name.
         possible = _named(resolver, label, **scope)
@@ -187,7 +192,7 @@ def _read_label(
 
 
 def _candidate_identity(
-    resolver: Resolver, candidate: str, **scope: Any
+    resolver: Resolver, candidate: str, *, as_written: bool, **scope: Any
 ) -> tuple[_Identity | None, list[_Identity]]:
     """Return what :func:`_read_label` does, for a label or an entity ID.
 
@@ -196,7 +201,7 @@ def _candidate_identity(
     ID that no store has or that the caller's filter excludes.
     """
     if "/" not in candidate:
-        return _read_label(resolver, candidate, **scope)
+        return _read_label(resolver, candidate, as_written=as_written, **scope)
     if replacement_of(candidate) is not None:
         entity = resolver._runner.get_entity(candidate)
         candidate = candidate if entity is None else entity.entity_id
@@ -284,85 +289,11 @@ def _equal_match(
     return equal, identity
 
 
-def _query_and_names(
-    resolver: Resolver, query: str, hit: CandidateSummary
-) -> tuple[str, set[str]]:
-    """Return *query* as the hit's pack normalizes it, and the hit's own names."""
-    entity = _entity_for_hit(resolver, hit.entity_id, hit.pack_id)
-    # Packs normalize the output of the resolver's own normalizer.
-    prepared = resolver._normalize(query).normalized
-    query_norm = resolver._normalize(prepared, hit.pack_id).normalized
-    if entity is None:
-        return query_norm, set()
-    return query_norm, {
-        entity.canonical_name_norm,
-        *(name.value_norm for name in entity.names),
-    }
-
-
-def _is_similar(query_norm: str, names: set[str]) -> bool:
-    """Return whether any of *names* is close to the whole query."""
-    from rapidfuzz import fuzz, process, utils
-
-    if sum(map(str.isalpha, query_norm)) < _MIN_SIMILAR_LETTERS:
-        return False
-    return (
-        process.extractOne(
-            query_norm,
-            names,
-            scorer=fuzz.token_sort_ratio,
-            processor=utils.default_process,
-            score_cutoff=100 * _MIN_NAME_SIMILARITY,
-        )
-        is not None
-    )
-
-
-def _is_named(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
-    """Return whether the query is a code or name of the hit."""
-    if is_exact(hit):
-        return True
-    # The hit may report a weaker tier when another entity shares the name.
-    query_norm, names = _query_and_names(resolver, query, hit)
-    return query_norm in names
-
-
-def _names_several(
-    resolver: Resolver,
-    query: str,
-    best: CandidateSummary,
-    ranked: list[CandidateSummary],
-) -> str | None:
-    """Return the text that is a code or name of *best* and of another hit.
-
-    For a spelling correction, it is one of the texts that *best* matched.
-    """
-    rivals = [
-        hit
-        for hit in ranked
-        if hit.entity_id != best.entity_id
-        and (is_exact(hit) or hit.match_tier is best.match_tier)
-    ]
-    texts = (
-        [item.matched_value for item in best.top_evidence if item.matched_value]
-        if best.is_spelling_correction
-        else [query]
-    )
-    return next(
-        (
-            text
-            for text in dict.fromkeys(texts if rivals else ())
-            if _is_named(resolver, text, best)
-            and any(_is_named(resolver, text, hit) for hit in rivals)
-        ),
-        None,
-    )
-
-
 def _identities(
     resolver: Resolver,
     candidates: list[str],
     *,
+    as_written: bool,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
     deadline: float | None,
@@ -381,7 +312,12 @@ def _identities(
             continue
         labels.add(label)
         identity, possible = _candidate_identity(
-            resolver, label, domains=domains, context=context, deadline=deadline
+            resolver,
+            label,
+            as_written=as_written,
+            domains=domains,
+            context=context,
+            deadline=deadline,
         )
         if identity is not None:
             written.setdefault(identity, candidate)
@@ -393,7 +329,7 @@ def _identities(
     return written
 
 
-def _decide_as_resolve(
+def _decide_among_candidates(
     resolver: Resolver,
     query: str,
     *,
@@ -401,11 +337,8 @@ def _decide_as_resolve(
     domain: str | list[str] | None,
     context: ResolutionContext | None,
     deadline: float | None,
-) -> ResolutionResult | None:
-    """Return what ``resolve()`` would answer if only the candidates existed.
-
-    Returns None for a backend that cannot limit its search.
-    """
+) -> ResolutionResult:
+    """Return what ``resolve()`` would answer if only the candidates existed."""
     result = decide_among(
         resolver._runner,
         resolver._query_preparer,
@@ -415,8 +348,8 @@ def _decide_as_resolve(
         allowed_identities=candidates,
         deadline=deadline,
     )
-    if result is None:
-        return None
+    assert result is not None  # Every other backend cannot limit its search.
+    result = result._unless_undecided()
     if result.status is ResolutionStatus.ERROR:
         raise _resolution_error(query, result)
     policy = resolver._match_rules(None, UNSET).get("policy")
@@ -425,213 +358,12 @@ def _decide_as_resolve(
     return policy.apply(result, get_entity=resolver._code_lookup.get_entity)
 
 
-class _Reading(NamedTuple):
-    """What ``resolve()`` finds for a query, without a limit to the candidates."""
-
-    #: Entities that have the query, or another form of it, as a name or code.
-    named: list[CandidateSummary]
-    #: The entity that ``resolve()`` returns.
-    entity_id: str | None = None
-    #: Whether only the date of the context keeps out a record with that name.
-    is_out_of_date: bool = False
-    #: Entities that the query matches only as a misspelt name.
-    corrected: tuple[CandidateSummary, ...] = ()
-
-
-def _read_as_resolve(
-    resolver: Resolver,
-    query: str,
-    *,
-    domain: str | list[str] | None,
-    context: ResolutionContext | None,
-    deadline: float | None,
-) -> _Reading:
-    """Read *query* as ``resolve()`` does, which knows other forms of a name.
-
-    "S. Africa" is South Africa there. The search among the candidates reads the text
-    only as typed.
-    """
-    if not isinstance(resolver._runner, MultiPackRunner):
-        return _Reading([])
-    try:
-        decision = decide_among(
-            resolver._runner,
-            resolver._query_preparer,
-            query,
-            domain=domain,
-            context=context,
-            allowed_identities=None,
-            deadline=deadline,
-        )
-    except NormalizationError:
-        return _Reading([])
-    if decision is None or decision.status is ResolutionStatus.ERROR:
-        return _Reading([])
-    is_out_of_date = bool(decision._out_of_date)
-    corrected = tuple(
-        hit
-        for hit in decision.candidates
-        if hit.is_spelling_correction
-        and decision.status is not ResolutionStatus.NO_MATCH
-    )
-    policy = resolver._match_rules(None, UNSET).get("policy")
-    if policy is not None:
-        decision = policy.apply(decision, get_entity=resolver._code_lookup.get_entity)
-    named = [hit for hit in decision.candidates if is_exact(hit)]
-    return _Reading(named, decision.entity_id, is_out_of_date, corrected)
-
-
 def _is_candidate(
-    hit: CandidateSummary, candidates: frozenset[tuple[str | None, str]]
+    hit: ResolutionResult | CandidateSummary, listed: frozenset[_Identity]
 ) -> bool:
-    return not candidates.isdisjoint(
+    return hit.entity_id is not None and not listed.isdisjoint(
         {(hit.pack_id, hit.entity_id), (None, hit.entity_id)}
     )
-
-
-def _with_another_part(
-    resolver: Resolver, query: str, ranked: list[CandidateSummary]
-) -> frozenset[str]:
-    """Return the inexact hits whose name has another number, direction or word.
-
-    Another word counts for the caller's own records. Text search finds only names that
-    hold every word typed, so it can only be in a match by similarity.
-    """
-    has_part = has_number_or_direction(query)
-    runner = resolver._runner
-
-    def is_another(hit: CandidateSummary) -> bool:
-        may_have_word = (
-            hit.match_tier is MatchTier.FUZZY
-            and isinstance(runner, MultiPackRunner)
-            and hit.pack_id is not None
-            and runner._is_own_record(hit.pack_id, hit.entity_id)
-        )
-        if not has_part and not may_have_word:
-            return False
-        query_norm, names = _query_and_names(resolver, query, hit)
-        return bool(has_part and replaced_part(query_norm, names)) or (
-            may_have_word
-            and all(
-                other_word(with_capital_letters(query_norm, query), name, may_cut=True)
-                for name in names
-            )
-        )
-
-    return frozenset(
-        hit.entity_id
-        for hit in ranked
-        if hit.match_tier is not None and not is_exact(hit) and is_another(hit)
-    )
-
-
-def _is_plausible(
-    query_norm: str,
-    names: set[str],
-    hit: CandidateSummary,
-    *,
-    unrestricted: list[CandidateSummary],
-    candidates: frozenset[tuple[str | None, str]],
-    must_resemble: bool,
-) -> bool:
-    """Judge an inexact hit against the search without the candidate restriction.
-
-    Score reflects rank among the candidates, so a lone candidate scores
-    well on one shared word. A query equal to one of the hit's own names passes.
-    Any other must not name another entity exactly, and must resemble the hit's
-    name or, without *must_resemble*, lead to it in an ordinary search, with a fair
-    score if it is misspelt.
-    """
-    from resolvekit._core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
-
-    # The hit may report a weaker tier when another entity shares the name.
-    if query_norm in names:
-        return True
-    if any(
-        is_exact(other) and not _is_candidate(other, candidates)
-        for other in unrestricted
-    ):
-        return False
-    if _is_similar(query_norm, names):
-        return True
-    if must_resemble:
-        return False
-    same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
-    preview = same_pack[:MAX_CANDIDATES_PER_PACK]
-    return any(
-        other.entity_id == hit.entity_id
-        and (
-            not other.is_spelling_correction
-            or (other.score or 0.0) >= _MIN_CORRECTED_LEAD_SCORE
-        )
-        for other in preview
-    )
-
-
-def _misspells_another(
-    resolver: Resolver,
-    query: str,
-    hit: CandidateSummary,
-    corrected: tuple[CandidateSummary, ...],
-    candidates: frozenset[tuple[str | None, str]],
-) -> bool:
-    """Return whether the query is a misspelt name of an entity outside *candidates*.
-
-    It may be a misspelt name of *hit* instead, if that has a name as close to it.
-    """
-    from rapidfuzz.distance import OSA
-
-    def edits(one: CandidateSummary) -> int:
-        query_norm, names = _query_and_names(resolver, query, one)
-        return min(
-            (OSA.distance(query_norm, name) for name in names), default=sys.maxsize
-        )
-
-    others = [one for one in corrected if not _is_candidate(one, candidates)]
-    return bool(others) and edits(hit) > min(map(edits, others))
-
-
-def _word_similarity(query_norm: str, names: set[str]) -> float:
-    """Add up how close each word of the query is to a word of the best name."""
-    from rapidfuzz import fuzz
-
-    return max(
-        (
-            sum(
-                max(fuzz.ratio(word, other) for other in name.split())
-                for word in query_norm.split()
-            )
-            for name in names
-            if name.split()
-        ),
-        default=0.0,
-    )
-
-
-def _closest_of_equals(
-    resolver: Resolver,
-    query: str,
-    best: CandidateSummary,
-    ranked: list[CandidateSummary],
-) -> CandidateSummary | None:
-    """Return the closest name among the inexact hits that score as *best* does.
-
-    Hits with equal scores come in the order of the catalogue. Returns None if two
-    names are equally close.
-    """
-    equals = {
-        hit.entity_id: hit
-        for hit in reversed(ranked)
-        if hit.match_tier is best.match_tier and hit.score == best.score
-    }
-    if is_exact(best) or len(equals) < 2:
-        return best
-    similarity = {
-        entity_id: _word_similarity(*_query_and_names(resolver, query, hit))
-        for entity_id, hit in equals.items()
-    }
-    closest, second = sorted(similarity, key=similarity.__getitem__, reverse=True)[:2]
-    return None if similarity[closest] == similarity[second] else equals[closest]
 
 
 def _snap_dispatch(
@@ -655,9 +387,9 @@ def _snap_dispatch(
             A candidate that equals the query is the answer. Other labels are
             resolved to entity IDs; unresolvable labels and missing values are
             skipped. A number is read as its text.
-        max_distance: How loose the match may be, from 0 to 1. A match needs a
-            score of at least ``1 - max_distance``. Up to the default, an inexact
-            match must also pass :func:`_is_plausible`.
+        max_distance: How loose the match may be, from 0 to 1. A match needs a score
+            of at least ``1 - max_distance``. Above the default, the closest candidate
+            is accepted although ``resolve()`` would not answer.
         to: Output to read from the match. ``None`` returns the candidate.
         domain: Optional domain filter.
         context: Optional resolution context.
@@ -687,6 +419,7 @@ def _snap_dispatch(
             _identities(
                 resolver,
                 candidates,
+                as_written=as_written,
                 domains=domains,
                 context=context,
                 deadline=deadline,
@@ -738,7 +471,114 @@ def _written_as(
     return None if candidate is None else (candidate, (pack_id, entity_id))
 
 
-def _closest(
+def _query_and_names(
+    resolver: Resolver, query: str, hit: ResolutionResult | CandidateSummary
+) -> tuple[str, set[str]]:
+    """Return *query* as the hit's pack normalizes it, and the hit's own names."""
+    entity = _entity_for_hit(resolver, hit.entity_id or "", hit.pack_id)
+    # Packs normalize the output of the resolver's own normalizer.
+    prepared = resolver._normalize(query).normalized
+    text = resolver._normalize(prepared, hit.pack_id).normalized
+    return text, {name.value_norm for name in entity.names} if entity else set()
+
+
+def _is_named(resolver: Resolver, query: str, among: ResolutionResult) -> bool:
+    """Return whether *query* is a name of the match.
+
+    Text search finds the acronym of a national agency, such as "FIN", which many share.
+    """
+    if not among.is_resolved:
+        return False
+    text, names = _query_and_names(resolver, query, among)
+    return text in names
+
+
+def _is_abbreviated(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
+    """Return whether *query* is a name of the caller's own record with words cut off.
+
+    "Univ of Nairobi" and "Univ. of Nairboi" are University of Nairobi. ``resolve()``
+    counts the letters that are left out as wrong ones.
+    """
+    runner = resolver._runner
+    if (
+        hit.pack_id is None
+        or not isinstance(runner, MultiPackRunner)
+        or not runner._is_own_record(hit.pack_id, hit.entity_id)
+    ):
+        return False
+    text, names = _query_and_names(resolver, query, hit)
+    typed = with_capital_letters(text, query)
+    return any(
+        len(text.split()) == len(name.split())
+        and not other_word(typed, name, may_cut=True)
+        and replaced_part(text, [name]) is None
+        for name in names
+    )
+
+
+def _is_part(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
+    """Return whether a name of the hit has every word of *query*."""
+    text, names = _query_and_names(resolver, query, hit)
+    return any(is_part_of_name(text, name) for name in names)
+
+
+def _edits(query: str, hit: CandidateSummary) -> int:
+    """Return how many letters of *query* are wrong for the name that found the hit."""
+    from rapidfuzz.distance import OSA
+
+    text = _as_text(query)
+    names = [item.matched_value for item in hit.top_evidence if item.matched_value]
+    if not hit.is_spelling_correction or any(
+        is_shortened_name(query, name) for name in names
+    ):
+        return 0
+    return min(
+        (OSA.distance(text, _as_text(name)) for name in names), default=len(text)
+    )
+
+
+def _only_listed(
+    resolver: Resolver,
+    query: str,
+    result: ResolutionResult,
+    among: ResolutionResult,
+    holders: Callable[[], list[CandidateSummary]],
+) -> CandidateSummary | None:
+    """Return the one candidate among the entities that ``resolve()`` cannot tell apart.
+
+    The list is evidence that the entities outside it are not meant. It is none against
+    a name outside it that is closer to a misspelt text, nor for a word that several
+    loaded names hold and none is known by.
+
+    Args:
+        resolver: The resolver.
+        query: The text.
+        result: What ``resolve()`` answers.
+        among: What it would answer if only the candidates existed.
+        holders: Searches all the data for names that hold the text.
+    """
+    rivals, hits = list(result.candidates), list(among.candidates)
+    if result.is_ambiguous:
+        rivals = [h for h in rivals if h.entity_id not in result._rejected_ids]
+        hits = [h for h in hits if h.entity_id not in among._rejected_ids]
+        # "Homa" is part of several names, and is not read as a misspelt "Mombasa".
+        tiers = {hit.match_tier for hit in rivals}
+        hits = [hit for hit in hits if hit.match_tier in tiers]
+        fewest = min((_edits(query, hit) for hit in (*rivals, *hits)), default=0)
+        hits = [hit for hit in hits if _edits(query, hit) == fewest]
+    elif ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
+        return None  # The text names a record that is out of date.
+    elif abbreviated := [h for h in hits if _is_abbreviated(resolver, query, h)]:
+        hits = abbreviated
+    elif ReasonCode.PARTIAL_NAME in result.reasons:
+        held = {h.entity_id for h in holders() if _is_part(resolver, query, h)}
+        hits = [h for h in hits if held == {h.entity_id}]
+    else:
+        return None
+    return hits[0] if len(hits) == 1 else None
+
+
+def _closest(  # noqa: PLR0911 (one return for each kind of answer)
     resolver: Resolver,
     query: str,
     written: dict[_Identity, str | None],
@@ -748,124 +588,99 @@ def _closest(
     context: ResolutionContext | None,
     deadline: float | None,
 ) -> tuple[str, _Identity] | None:
-    """Return the candidate that the search among *written* accepts, and its entity.
+    """Return the candidate that ``resolve()`` finds for *query*, and its entity.
+
+    A candidate that has the text as its name or code comes first, also if ``resolve()``
+    would choose a namesake that is not listed. Of several entities that ``resolve()``
+    cannot tell apart, the only one listed is the answer.
 
     Warns if it was found by correcting the spelling of *query*.
     """
+    flow = resolver._resolve_flow
     if not written:
         return None
-    candidate_set = frozenset(written)
+    listed = frozenset(written)
 
-    min_score = 1.0 - max_distance
-
-    failed: list[ResolutionResult] = []
-    # Use the search path to get ranked candidates without a hard decision cut-off.
-    ranked = resolver._search_internal(
-        query,
-        # A rejected leader must not hide the next candidate. An ID can match
-        # once per pack.
-        top_k=len(candidate_set) * max(1, len(resolver._runner.available_packs)),
-        domain=domain,
-        context=context,
-        allowed_identities=candidate_set,
-        with_records=False,
-        deadline=deadline,
-        failed=failed,
-    )
-    checked = max_distance <= _DEFAULT_MAX_DISTANCE
-    reading = _Reading([])
-    if not any(is_exact(hit) and _is_candidate(hit, candidate_set) for hit in ranked):
-        reading = _read_as_resolve(
-            resolver, query, domain=domain, context=context, deadline=deadline
-        )
-        meant = [
-            hit
-            for hit in reading.named
-            if _is_candidate(hit, candidate_set) and (hit.score or 0.0) >= min_score
-        ]
-        if len(meant) > 1:
-            meant = [hit for hit in meant if hit.entity_id == reading.entity_id]
-            if not meant:
-                return None
-        if meant:
-            return _written_as(written, meant[0].entity_id, meant[0].pack_id)
-        if checked and reading.is_out_of_date:
-            ranked = []
-    others = _with_another_part(resolver, query, ranked) if checked else frozenset()
-    # A name with another number or direction is no rival of the others either.
-    rivals = [hit for hit in ranked if hit.entity_id not in others]
-    must_resemble = False
-    best = None
-    unrestricted: list[CandidateSummary] | None = None
-    for hit in ranked:
-        if not _is_candidate(hit, candidate_set):
-            continue
-        if (hit.score or 0.0) < min_score:
-            continue
-        # A backend outside the package may not report a tier.
-        if checked and hit.match_tier is not None and not is_exact(hit):
-            if hit.entity_id in others:
-                # The search may lead to the next candidate only because it shares
-                # the number or direction.
-                must_resemble = True
-                continue
-            if hit.is_spelling_correction and _misspells_another(
-                resolver, query, hit, reading.corrected, candidate_set
-            ):
-                continue
-            query_norm, names = _query_and_names(resolver, query, hit)
-            if unrestricted is None:
-                unrestricted = resolver._search_internal(
-                    query,
-                    top_k=sys.maxsize,
-                    domain=domain,
-                    context=context,
-                    with_records=False,
-                    deadline=deadline,
-                    failed=failed,
-                )
-                unrestricted += reading.named
-            if not _is_plausible(
-                query_norm,
-                names,
-                hit,
-                unrestricted=unrestricted,
-                candidates=candidate_set,
-                must_resemble=must_resemble,
-            ):
-                continue
-        best = _closest_of_equals(resolver, query, hit, rivals)
-        break
-
-    if best is None:
-        if failed:
-            raise _resolution_error(query, failed[0])
-        return None
-    entity_id, pack_id = best.entity_id, best.pack_id
-    shared = _names_several(resolver, query, best, rivals)
-    if shared is not None:
-        decision = _decide_as_resolve(
-            resolver,
-            shared,
-            candidates=candidate_set,
-            domain=domain,
-            context=context,
-            deadline=deadline,
-        )
+    def accept(
+        hit: ResolutionResult | CandidateSummary | None,
+    ) -> tuple[str, _Identity] | None:
         if (
-            decision is None
-            or decision.is_ambiguous
-            or (decision.is_resolved and (decision.score or 0.0) < min_score)
+            hit is None
+            or hit.entity_id is None
+            or (hit.score or 0.0) < 1.0 - max_distance
         ):
             return None
-        if decision.entity_id is not None:
-            entity_id, pack_id = decision.entity_id, decision.pack_id
+        found = _written_as(written, hit.entity_id, hit.pack_id)
+        if found is not None and hit.is_spelling_correction:
+            resolver._warn_corrected(query, hit.entity_id)
+        return found
 
-    found = _written_as(written, entity_id, pack_id)
-    if (
-        found is not None
-        and best.is_spelling_correction
-        and not _is_named(resolver, query, best)
-    ):
-        resolver._warn_corrected(query, entity_id)
-    return found
+    scope: dict[str, Any] = {"context": context, "deadline": deadline}
+    if isinstance(resolver._runner, MultiPackRunner):
+        domains = _normalize_domain(domain)
+        if flow.names_nothing(query, domains):
+            return None
+        try:
+            among = _decide_among_candidates(
+                resolver, query, candidates=listed, domain=domain, **scope
+            )
+        except NormalizationError:
+            return None
+        needs_country = ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in among.reasons
+        if (is_exact(among) and not needs_country) or _is_named(resolver, query, among):
+            return accept(among)
+        result = flow.resolve_row(
+            query,
+            normalized_domain=domains,
+            use_capabilities=False,
+            **scope,
+            **resolver._match_rules(None, UNSET),
+        )
+        if result.status is ResolutionStatus.ERROR:
+            raise _resolution_error(query, result)
+        check_deadline(deadline)
+        if is_exact(result):
+            # Another form of a name, such as "S. Africa", which only resolve() reads.
+            named = {
+                hit.entity_id: hit
+                for hit in (*result.candidates, *result._unlisted_exact)
+                if is_exact(hit) and _is_candidate(hit, listed)
+            }
+            only = next(iter(named.values())) if len(named) == 1 else None
+            hit = named.get(result.entity_id or "", only)
+            if hit is not None or max_distance <= _DEFAULT_MAX_DISTANCE:
+                return accept(hit)
+        elif result.is_resolved and _is_candidate(result, listed):
+            return accept(result)
+        else:
+            holders = partial(
+                resolver._search_internal,
+                query,
+                top_k=_MOST_HOLDERS,
+                domain=domain,
+                with_records=False,
+                **scope,
+            )
+            only = accept(_only_listed(resolver, query, result, among, holders))
+            if only is not None or max_distance <= _DEFAULT_MAX_DISTANCE:
+                return only
+    # The caller asked for loose matches, or the backend cannot limit its search.
+    ranked = [
+        hit
+        for hit in resolver._search_internal(
+            query,
+            top_k=len(listed) * max(1, len(resolver._runner.available_packs)),
+            domain=domain,
+            allowed_identities=listed,
+            with_records=False,
+            **scope,
+        )
+        if _is_candidate(hit, listed)
+    ]
+    # Hits with equal scores come in the order of the catalogue.
+    tied = {
+        hit.entity_id
+        for hit in ranked
+        if (hit.score, hit.match_tier) == (ranked[0].score, ranked[0].match_tier)
+    }
+    return accept(ranked[0]) if len(tied) == 1 else None

@@ -73,6 +73,7 @@ for name, old in before.items():
 | `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list with a warning, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
 | `snap(query="Congo", candidates=["Congo-Brazzaville", "Congo-Kinshasa"])` | One of them | `None`, because the query names both |
 | `snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` | `"country/TZA"` | `"Tanzania"`, as in your list. For the ID, pass `to=EntityRecord` and read `entity_id`. A candidate given as an ID still returns that ID, also when it is an old one |
+| `snap()` with a text that `resolve()` does not match, such as "united" with `["country/USA"]` or "Gbon" with `["country/GAB"]` | The closest candidate | `None`. For the closest one, pass `max_distance=0.6` |
 | `snap(query="Congo", candidates=["Congo", "DR Congo"])` | "DR Congo" | `"Congo"`, because the query equals it |
 | `snap(query="Other", candidates=["Germany", "Other"])` | `None` | `"Other"`. With `to=` the answer is still `None`, because "Other" names no entity |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |

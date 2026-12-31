@@ -3075,12 +3075,11 @@ class Resolver:
                 equals the query, letter case and spaces aside, is the answer, even if
                 it names no entity.
             max_distance: How loose the match may be, from 0 to 1. A match needs a
-                score of at least ``1 - max_distance``. Up to the default, an inexact
-                match faces a further check. It passes when the query equals one of
-                the candidate's names. Any other query must resemble one of those
-                names or lead to the candidate in an unrestricted search. It must not
-                exactly name an entity outside *candidates*, or be closer to the name
-                of one when it is misspelt. A larger value accepts looser matches.
+                score of at least ``1 - max_distance``. Up to the default, the
+                match must also be the answer of :meth:`resolve`, or the only
+                candidate among the entities that it cannot tell apart. A part of a
+                name counts if a search finds it in no other loaded name. A larger value gives
+                the closest candidate although :meth:`resolve` would not.
             to: Output of the match, a string, a fallback list or ``EntityRecord``.
                 ``None`` (default) returns the candidate. For the entity ID, pass
                 ``EntityRecord`` and read ``entity_id``.

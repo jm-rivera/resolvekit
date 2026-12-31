@@ -497,12 +497,10 @@ def snap(
             query, letter case and spaces aside, is the answer, even if it names no
             entity.
         max_distance: How loose the match may be, from 0 to 1. A match needs a
-            score of at least ``1 - max_distance``. Up to the default, an inexact
-            match faces a further check. It passes when the query equals one of the
-            candidate's names. Any other query must resemble one of those names or
-            lead to the candidate in an unrestricted search, and must not exactly
-            name an entity outside *candidates*. A larger value accepts looser
-            matches.
+            score of at least ``1 - max_distance``. Up to the default, the match
+            must also be the answer of :func:`resolve`, or the only candidate among
+            the entities that it cannot tell apart. A larger value gives the closest
+            candidate although :func:`resolve` would not.
         to: Optional pivot, as in :func:`resolve`. Omit for the candidate. For the
             entity ID, pass ``EntityRecord`` and read ``entity_id``.
         domain: Optional domain filter.
