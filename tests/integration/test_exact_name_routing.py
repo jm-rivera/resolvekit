@@ -847,6 +847,13 @@ def test_a_name_is_found_behind_a_mark_at_the_end(bundled, text, expected):
     assert (card.entity_id, card.query_text) == (expected, text)
 
 
+@pytest.mark.parametrize("text", ["Kenya*", "Republic of Slovakia.", "Middle East*"])
+def test_explain_agrees_on_a_marked_name_with_match_rules(bundled, text):
+    for rules in ({"min_tier": "exact"}, {"prefer_types": "geo.region"}):
+        result = bundled.resolve(text, **rules)
+        assert result.explain().query_text == text
+
+
 def test_snap_reads_a_mark_at_the_end_as_typed(bundled):
     names = ["Ethiopia", "Netherlands", "Ukraine"]
     assert bundled.snap(query="Ukr.", candidates=names) == "Ukraine"

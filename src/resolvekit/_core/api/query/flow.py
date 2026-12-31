@@ -379,28 +379,26 @@ class ResolveFlow:
             built=built,
             policy=policy,
         )
-        # The cache holds the decision itself, so each call applies its own rules.
-        decision = result
-        if policy is not None:
-            result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
         if (
             closing_marks
             and from_system is None
             and result.status in {ResolutionStatus.NO_MATCH, ResolutionStatus.AMBIGUOUS}
-            and (
-                named := self._named_without_marks(
-                    text,
-                    result,
-                    normalized_domain=normalized_domain,
-                    context=context,
-                    deadline=deadline,
-                    on_detailed=on_detailed,
-                    trace_sink=trace_sink,
-                    policy=policy,
-                )
-            )
         ):
-            decision, result = named
+            # This comes before the policy, because explain() repeats the decision
+            # without it.
+            result = self._named_without_marks(
+                text,
+                result,
+                normalized_domain=normalized_domain,
+                context=context,
+                deadline=deadline,
+                on_detailed=on_detailed,
+                trace_sink=trace_sink,
+            )
+        # The cache holds the decision itself, so each call applies its own rules.
+        decision = result
+        if policy is not None:
+            result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
         changed = result is not decision
         try:
             # The decision stands if it finished inside the budget. Hydration is
@@ -455,18 +453,19 @@ class ResolveFlow:
         text: str,
         found: ResolutionResult,
         *,
-        policy: MatchPolicy | None,
         on_detailed: Callable[[Query, PipelineResult], None] | None,
         trace_sink: TraceSink | None,
         **options: Any,
-    ) -> tuple[ResolutionResult, ResolutionResult] | None:
-        """Return the match by name of *text* without the marks at its end.
+    ) -> ResolutionResult:
+        """Return the match by name of *text* without the marks at its end, or *found*.
 
-        "Egypt*" is Egypt, and "Republic of Slovakia (a)" is Slovakia. The result comes
-        with the decision before *policy*. A code does not count, because "CO²" is not
-        Colombia. *found* is the result of the whole text. A mark can tell the
-        caller's own records apart, so none of them may be a candidate.
+        "Egypt*" is Egypt, and "Republic of Slovakia (a)" is Slovakia. A code does not
+        count, because "CO²" is not Colombia. *found* is the result of the whole text.
+        A mark can tell the caller's own records apart, so none of them may be a
+        candidate.
         """
+        if len(text) > self._max_query_length:
+            return found
         plain, runner = without_closing_marks(text), self._runner
         if (
             plain in {"", unwrapped(text)}
@@ -474,18 +473,16 @@ class ResolveFlow:
             or not isinstance(runner, MultiPackRunner)
             or self.is_blocked(plain)
         ):
-            return None
+            return found
         decide = partial(self.decide, plain, from_system=None, **options)
-        decision = result = decide()
-        if policy is not None:
-            result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
+        result = decide()
         if not _is_named(result) or any(
             runner._is_own_record(pack_id, candidate.entity_id)
             for one in (found, result)
             for candidate in one.candidates
             if (pack_id := candidate.pack_id or one.pack_id) is not None
         ):
-            return None
+            return found
         if on_detailed is not None:
 
             def collect(query: Query, details: PipelineResult) -> None:
@@ -493,8 +490,7 @@ class ResolveFlow:
                 on_detailed(query, details)
 
             decide(on_detailed=collect, trace_sink=trace_sink)
-        typed = {"query_text": text}
-        return decision.model_copy(update=typed), result.model_copy(update=typed)
+        return result.model_copy(update={"query_text": text})
 
     def hydrate(
         self,
