@@ -201,7 +201,7 @@ def _read_at_once(
     """Return the rows of ``SELECT {columns} FROM {source}``, read as one value.
 
     ``sqlite3`` releases the interpreter lock for each row that it reads. With
-    several threads, waiting for the lock again takes longer than the search.
+    several threads, waiting for the lock again can take longer than the search.
     """
     (rows,) = conn.execute(
         f"SELECT json_group_array(json_array({columns})) FROM {source}", parameters
