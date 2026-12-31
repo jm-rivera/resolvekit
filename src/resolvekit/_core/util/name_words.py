@@ -243,7 +243,12 @@ def _held(typed: list[str], needed: set[str]) -> set[str]:
 
 
 def identifies_owner(
-    text: str, name: str, *, kinds: Collection[str] = (), in_full: bool = False
+    text: str,
+    name: str,
+    *,
+    kinds: Collection[str] = (),
+    in_full: bool = False,
+    with_gaps: bool = False,
 ) -> bool:
     """Tell whether *text*, which consists of words of *name*, identifies its owner.
 
@@ -253,17 +258,49 @@ def identifies_owner(
     Civil Aviation" identifies the Croatian Civil Aviation Agency, and "Aviation" does
     not. With *in_full*, every identifying word is needed, and none may be cut short.
 
+    Identifying words may be missing only at the start or end of the name, unless
+    *with_gaps* is true, and none of them may be a direction. "Asian Development Fund"
+    is not the South Asian Development Fund. A word may not occur more often than in the
+    name, because "Sudan, South Sudan" names two countries. A text that only repeats
+    itself, as "Luxembourg, Luxembourg" does, counts once.
+
     The last word of *text* may be cut short, as in "European Uni". *kinds* are more
     words that identify nothing, in lower case and without accents.
     """
     needed = identifying_words(name, kinds)
-    typed = _words(text)
+    typed, stored = _without_repetition(_words(text)), _words(name)
+    if any(typed.count(word) > stored.count(word) for word in needed & {*typed}):
+        return False
     if in_full:
         return bool(needed) and needed.issubset(typed)
     held = _held(typed, needed)
     if held == needed:
         return bool(needed)
-    return len(held) >= _PART_OF_NAME_WORDS and 2 * len(held) >= len(needed)
+    return (
+        len(held) >= _PART_OF_NAME_WORDS
+        and 2 * len(held) >= len(needed)
+        and _DIRECTIONS.keys().isdisjoint(needed - held)
+        and (with_gaps or _are_neighbours(held, [w for w in stored if w in needed]))
+    )
+
+
+def _without_repetition(words: list[str]) -> list[str]:
+    """Return the words that *words* repeats, or all of them if they do not repeat."""
+    size = len(words)
+    return next(
+        (
+            words[:part]
+            for part in range(1, size // 2 + 1)
+            if size % part == 0 and words == words[:part] * (size // part)
+        ),
+        words,
+    )
+
+
+def _are_neighbours(held: set[str], stored: list[str]) -> bool:
+    """Tell whether no other word stands between the *held* words of *stored*."""
+    places = [place for place, word in enumerate(stored) if word in held]
+    return held.issuperset(stored[places[0] : places[-1] + 1])
 
 
 def _number(text: str) -> float:
