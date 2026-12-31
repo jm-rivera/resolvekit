@@ -607,15 +607,15 @@ class EntityStore(ABC):
             "iter_suggest_names not implemented for this store type"
         )
 
-    def _iter_whole_names(self) -> Iterator[tuple[str, str]]:
-        """Yield the normalized form and the entity ID of each ``WHOLE_NAME``.
+    def _iter_whole_names(self) -> Iterator[tuple[str, str, str, str]]:
+        """Yield each ``WHOLE_NAME``, as ``iter_suggest_names`` does the others.
 
         Backends override this to skip reading the other names.
         """
         try:
             for row in self.iter_names(with_name_meta=True):
-                if row[2:3] == (WHOLE_NAME,):
-                    yield row[0], row[1]
+                if len(row) == 4 and row[2] == WHOLE_NAME:
+                    yield row
         except NotImplementedError:
             # A custom store does not have to list its names.
             return

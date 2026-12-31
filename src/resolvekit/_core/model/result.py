@@ -87,6 +87,8 @@ class SuggestionResult(BaseModel):
         highlight_ranges: Unicode **code-point** offsets (NOT UTF-16),
             end-exclusive, into ``display``; JS/browser callers must convert.
             Empty list when no reliable span is available (e.g. fuzzy matches).
+        matched_name: The stored name that the text matched, such as "Holland" for the
+            Netherlands. None if it is not known.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -100,6 +102,7 @@ class SuggestionResult(BaseModel):
     ranking_quality: Literal["ranked", "unranked"]
     display: str | None = None
     highlight_ranges: list[tuple[int, int]] = Field(default_factory=list)
+    matched_name: str | None = None
 
 
 class ResolutionStatus(StrEnum):

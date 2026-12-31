@@ -66,9 +66,18 @@ for s in r.suggest("unit", top_k=5):
 ```
 
 Mexico and Venezuela match because one of their aliases starts with
-`"unit"`, such as "United Mexican States". The
-`match_class` reflects the matched name, which isn't always the
-`canonical_name` you display.
+`"unit"`. `matched_name` holds the name that the text matched, and `match_class`
+says how it matched. Show both names, so that users see why an entity is in the list:
+
+```python
+for s in r.suggest("holl", top_k=2):
+    shown = s.canonical_name
+    if s.matched_name != s.canonical_name:
+        shown += f" ({s.matched_name})"
+    print(shown)
+# Netherlands (Holland)
+# Australia (New Holland)
+```
 
 Accents do not have to be typed: "cote" suggests Côte d'Ivoire. The same holds for
 the hamza of an Arabic alef, so "ايران" suggests إيران, for ه typed in place of ة,
@@ -89,10 +98,18 @@ right entity:
 ```python
 for s in r.suggest("germny", top_k=3):
     print(s.canonical_name, s.match_class.value, s.fuzzy_score)
-# Germany   fuzzy   83.33333333333334
-# Greece    fuzzy   80.0
-# Guernsey  fuzzy   72.72727272727273
+# Germany                      fuzzy  83.33333333333334
+# German Democratic Republic   fuzzy  83.33333333333334
+# Federal Republic of Germany  fuzzy  83.33333333333334
 ```
+
+In a fuzzy match, the text is a misspelt name, or the misspelt start of a name or of a
+word in it. One typo needs at least four letters or digits, two need eight, and three
+need sixteen. Two typos in a whole name, as in "Gemrnay", need six. Two letters that
+changed places are one typo. If no such name is found, the list is empty.
+
+Formal and former names, such as "Transjordan" for Jordan, match only as a whole, also
+when misspelt. While one of them is typed, the list can be empty until its last letters.
 
 `fuzzy_score` is the raw RapidFuzz `partial_ratio` (0–100), set only on fuzzy
 matches. It's a similarity score, not a calibrated score — don't threshold
@@ -239,9 +256,9 @@ for s in r.suggest("new", top_k=4, entity_type="geo.country"):
     for start, end in s.highlight_ranges:
         print(f"{s.display!r:20} match {s.display[start:end]!r} at [{start}:{end}]")
     if not s.highlight_ranges:
-        print(f"{s.display!r:20} (no span — matched on an alias)")
+        print(f"{s.display!r:20} matched on the alias {s.matched_name!r}")
 # 'New Zealand'        match 'New' at [0:3]
-# 'Australia'          (no span — matched on an alias)
+# 'Australia'          matched on the alias 'New Holland'
 # 'New Caledonia'      match 'New' at [0:3]
 # 'Papua New Guinea'   match 'New' at [6:9]
 ```

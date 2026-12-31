@@ -445,3 +445,58 @@ def test_suggest_puts_an_institution_before_longer_names(resolver: Resolver) -> 
     # The OECD's record holds its own name as an alias.
     results = resolver.suggest("World Health", top_k=1)
     assert [result.entity_id for result in results] == ["org/oecd:provider:928"]
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        ("irna", "country/IRN"),
+        ("gemrnay", "country/DEU"),
+        ("sao t", "country/STP"),
+        ("untied sta", "country/USA"),
+        ("soouth af", "country/ZAF"),
+        ("republc of kenia", "country/KEN"),
+        ("democratik republc of the cong", "country/COD"),
+        # Names that match only as a whole
+        ("Trasnjordan", "country/JOR"),
+        ("Dem. Rep. Cong", "country/COD"),
+    ],
+)
+def test_misspelt_starts_of_names_are_suggested(
+    resolver: Resolver, typed: str, expected: str
+) -> None:
+    assert expected in [hit.entity_id for hit in resolver.suggest(typed)]
+
+
+@pytest.mark.parametrize(
+    ("typed", "absent"),
+    [
+        # Two wrong letters from the start of "union"
+        ("reunion", {"Japan", "Soviet Union"}),
+        ("sao t", {"Angola", "Samoa", "United States"}),
+        ("germny", {"Greece", "Guernsey"}),
+    ],
+)
+@pytest.mark.parametrize("fuzzy", ["auto", "always"])
+def test_names_that_do_not_resemble_the_text_are_left_out(
+    resolver: Resolver, typed: str, absent: set[str], fuzzy: str
+) -> None:
+    found = {hit.canonical_name for hit in resolver.suggest(typed, fuzzy=fuzzy)}
+    assert not found & absent
+
+
+@pytest.mark.parametrize(
+    ("typed", "entity_id", "name"),
+    [
+        ("holl", "country/NLD", "Holland"),
+        ("germ", "country/DEU", "Germany"),
+        # Misspelt
+        ("deutshland", "country/DEU", "Deutschland"),
+        ("trasnjordan", "country/JOR", "Transjordan"),
+    ],
+)
+def test_the_matched_name_is_given_as_stored(
+    resolver: Resolver, typed: str, entity_id: str, name: str
+) -> None:
+    hits = {hit.entity_id: hit for hit in resolver.suggest(typed, to="iso3")}
+    assert hits[entity_id].matched_name == name

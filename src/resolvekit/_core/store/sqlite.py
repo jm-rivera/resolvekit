@@ -1777,14 +1777,15 @@ class SQLiteEntityStore(EntityStore):
                     yield row[0], row[1], row[2], row[3]
 
     @override
-    def _iter_whole_names(self) -> Iterator[tuple[str, str]]:
+    def _iter_whole_names(self) -> Iterator[tuple[str, str, str, str]]:
         with self._connection() as conn:
             rows = conn.execute(
-                "SELECT value_norm, entity_id FROM names WHERE name_kind = ?",
+                "SELECT value_norm, entity_id, name_kind, value"
+                " FROM names WHERE name_kind = ?",
                 (WHOLE_NAME,),
             ).fetchall()
         for row in rows:
-            yield row[0], row[1]
+            yield row[0], row[1], row[2], row[3]
 
     @override
     def search_token_infix(

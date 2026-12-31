@@ -433,7 +433,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`domain`** (`str | list[str] | None`, default: `None`) — Domain (`"geo"`, `"org"`), as in [`resolve`](api.md#resolve). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity types to return, with their subtypes (`"geo.country"`, `["geo.country", "geo.region"]`, `"geo"`). A type that no loaded module has matches nothing and raises a `ResolvekitWarning`.
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), an attribute, or a list of them as a fallback chain. `None` renders `display` from the `canonical_name`. When an entity lacks the output, `display` is `None`.
-- **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5` in the `geo` domain (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
+- **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5` in the `geo` domain (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only. Fuzzy matches are misspelt names or misspelt starts of names, with [one to three typos](../how-to/build-typeahead-autocomplete.md#tolerate-typos) depending on the length of the text.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
 
@@ -464,8 +464,8 @@ for s in r.suggest("unit", top_k=3):
 # Typo-tolerant under fuzzy="auto":
 for s in r.suggest("germny", top_k=2):
     print(s.canonical_name, s.match_class.value, s.fuzzy_score)
-# Germany   fuzzy   83.33333333333334
-# Greece    fuzzy   80.0
+# Germany                     fuzzy  83.33333333333334
+# German Democratic Republic  fuzzy  83.33333333333334
 
 # Filter to countries and render display as ISO-3:
 for s in r.suggest("united", top_k=3, entity_type="geo.country", to="iso3"):
