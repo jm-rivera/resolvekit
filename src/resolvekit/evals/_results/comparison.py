@@ -390,7 +390,7 @@ class Comparison(_Evidence):
             rows = report.rows
             if rows and all(row.observed.status is Status.ERROR for row in rows):
                 text += f"\nEvery {arm} case failed. The first: {rows[0].reason}"
-            elif issues := report._issue_lines():
+            elif issues := report._absent_lines():
                 text += f"\nThe gates refuse the {arm}:"
                 text += "".join(f"\n  {issue}" for issue in issues)
         return text

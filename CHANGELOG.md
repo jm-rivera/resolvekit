@@ -36,7 +36,7 @@
 
 **Changed behaviour.** The text of `UnknownCodeSystemError` and `UnknownOutputError` names what was probably meant, so that a log line shows it: "ISO3" and "alpha3" suggest `iso3`, and "country_code" suggests `iso3` and `iso2`. The names were only in `.hint`, or missing.
 
-**Changed behaviour.** The errors of `augment()` give the value that was looked up beside the position of its row, as in `record 1 ('Siemens Ltd'): No match for any link key`.
+**Changed behaviour.** The errors of `augment()` give the values that were looked up beside the position of its row, as in `record 1 (name='Siemens Ltd'): No match for any link key`.
 
 **Fixed.** A result with the status `error` prints its reason, such as `timeout`, and `Resolver.profile` can be pickled. The warning of `bulk(to=, on_error="warn")` counts the rows that ran out of time apart from other errors. The guide to cleaning a column recommends that setting for `timeout=`. It recommended `"null"`, which gives no warning.
 

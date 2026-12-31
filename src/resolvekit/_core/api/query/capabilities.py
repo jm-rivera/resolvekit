@@ -456,9 +456,7 @@ class CapabilityCall:
             try:
                 self._check_system(system)
             except UnknownCodeSystemError as error:
-                fault = (
-                    f"the answer has the code system {system!r}, which is not loaded"
-                )
+                fault = f"an answer names a code system of no loaded domain: {error}"
                 if error.hint:
                     fault += f"; {error.hint}"
                 logger.warning(_INVALID, method.name, fault)

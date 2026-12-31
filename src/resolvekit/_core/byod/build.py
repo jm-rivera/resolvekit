@@ -146,12 +146,14 @@ def _period_text(period: Period) -> str:
 
 
 def _asked(record: ByodRecord, link_on: Sequence[str]) -> str:
-    """Return the first value of a row that ``augment()`` looks up, in brackets."""
+    """Return the values of a row that ``augment()`` looks up, in brackets."""
     codes = {**record.codes, **(record.lookup_codes or {})}
-    values = (
-        record.canonical_name if key == "name" else codes.get(key) for key in link_on
-    )
-    return next((f" ({value!r})" for value in values if value), "")
+    values = {
+        key: record.canonical_name if key == "name" else codes.get(key)
+        for key in link_on
+    }
+    shown = ", ".join(f"{key}={value!r}" for key, value in values.items() if value)
+    return f" ({shown})" if shown else ""
 
 
 def _listed(values: Sequence[str]) -> str:

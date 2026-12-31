@@ -858,7 +858,7 @@ def _close_names(name: str, available: Sequence[str]) -> list[str]:
     that the name is another word for. Without any, they are the most similar names.
     """
     plain = _plain_name(name)
-    same = [one for one in available if _plain_name(one) == plain]
+    same = [one for one in available if plain and _plain_name(one) == plain]
     known = [one for one in _OTHER_NAMES.get(plain, ()) if one in available]
     if same or known:
         return same or known
@@ -909,7 +909,6 @@ class UnknownCodeSystemError(ValueError, ResolverError):
             message = _unknown_name(
                 message, system, available, listing="the code systems are"
             )
-            hint = "all names are in .available"
         ResolverError.__init__(self, message, hint=hint)
 
 
@@ -937,7 +936,7 @@ class UnknownOutputError(ValueError, ResolverError):
             message = _unknown_name(
                 message, token, available, listing="the outputs are"
             )
-            hint = "all names are in .available. name:<language> gives a name"
+            hint = "name:<language> gives a name"
         ResolverError.__init__(self, message, hint=hint)
 
 

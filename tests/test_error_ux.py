@@ -77,6 +77,10 @@ def test_unknown_name_error_gives_the_names_it_could_stand_for(
     assert [one for one in available if one in message] == suggested
 
 
+def test_a_name_of_symbols_suggests_no_other() -> None:
+    assert "€, $" in str(UnknownOutputError("£", available=["€", "$"]))
+
+
 def test_unknown_code_system_error_message_style() -> None:
     """Message is uncapitalized and has no trailing period."""
     err = UnknownCodeSystemError("xyz", available=["iso3"])

@@ -1318,7 +1318,7 @@ Returned by [`Resolver.augment(..., return_report=True)`](resolver.md#resolverau
 | `minted` | `int` | Rows that matched no entity and were created as new entities (`on_miss="mint"`). |
 | `skipped` | `int` | Rows that matched no entity and were dropped (`on_miss="skip"`). |
 | `ambiguous` | `int` | Rows where the link key matched more than one entity. |
-| `errors` | `list[str]` | One message for each skipped and ambiguous row, such as `"record 2 ('Atlantis'): No match for any link key"`. Rows are counted from 0. |
+| `errors` | `list[str]` | One message for each skipped and ambiguous row, such as `"record 2 (name='Atlantis'): No match for any link key"`. Rows are counted from 0. |
 
 !!! warning "Heads up"
     `augment` requires a single-domain base. `link_on` accepts **code systems** (`iso3`, `dcid`,

@@ -498,17 +498,18 @@ class Report(_Evidence):
 
         return to_polars(self._records())
 
-    def _issue_lines(self) -> list[str]:
-        """Return the first issues that the counts do not show.
+    def _absent_lines(self) -> list[str]:
+        """Return the first cases that expect an entity which the data lacks.
 
-        A case without a verdict counts as an error or as indeterminate, and its issue
-        can hold the text of an exception.
+        The counts do not show them. Other issues can hold the text of an exception.
         """
+        from resolvekit.evals._execution.collections import absent_issue, gold_entities
+
         issues = [
             f"{row.case_id!r}: {issue}"
             for row in self.rows
-            if row.passed is not None
-            for issue in row.issues
+            for issue in map(absent_issue, gold_entities(row.expected))
+            if issue in row.issues
         ]
         if (left := len(issues) - _SHOWN_ISSUES) > 0:
             return [*issues[:_SHOWN_ISSUES], f"and {left} more"]
@@ -517,7 +518,7 @@ class Report(_Evidence):
     def __repr__(self) -> str:
         metrics = self.metrics
         text = f"Report(correct={metrics.correct}/{metrics.cases}, errors={metrics.errors}, indeterminate={metrics.indeterminate})"
-        if issues := self._issue_lines():
+        if issues := self._absent_lines():
             text += "\nThe gates refuse this report:"
             text += "".join(f"\n  {issue}" for issue in issues)
         return text
