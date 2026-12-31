@@ -19,7 +19,7 @@ from resolvekit._core.util.name_words import ABBREVIATIONS
 from resolvekit._core.util.normalization import straighten_punctuation
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from resolvekit._core.parse.automaton import _RawHit
 
@@ -50,11 +50,12 @@ _LINE_OR_CELL_END = re.compile(r"[^\S \xa0]")
 
 # A proper name with hyphens. "long-term" cannot be one.
 _HYPHENATED = re.compile(r"(?<![\w-])[^\W\d_a-z]\w*(?:-\w+)+")
-# A hyphen in a word at the end of a line. Layout may have added it.
+# A hyphen in a word at the end of a line. Layout may have added it, and then leaves at
+# least two letters on each side.
 _LINE_BREAK = re.compile(
-    r"(?<=[^\W\d_])[-\u2010\u00ad][^\S\r\n]*(?:\r\n|\n|\r)[^\S\r\n]*(?=[^\W\d_])"
+    r"(?<=[^\W\d_]{2})[-\u2010\u00ad][^\S\r\n]*(?:\r\n|\n|\r)[^\S\r\n]*"
+    r"(?=[^\W\d_]{2})"
 )
-_LAST_WORD = re.compile(r"\w+\Z")
 # How much text on each side of a hyphen can belong to the same name.
 _REACH = 50
 _AMPERSAND = re.compile(r"\s*&(?:amp;)?\s*")
@@ -104,6 +105,8 @@ class Reading(NamedTuple):
 
     def without_unseen(self) -> Reading:
         """Return the reading without unseen characters and full-width letters."""
+        if not _SHAPED.search(self.text):
+            return self
         kept = [i for i, char in enumerate(self.text) if ord(char) not in UNSEEN]
         return Reading(
             "".join(self.text[i] for i in kept).translate(NARROW),
@@ -128,6 +131,15 @@ class SourceText:
     def __init__(self, raw: str) -> None:
         self.raw = raw
         self.straight = straighten_punctuation(raw)
+
+    def others(self) -> Iterator[Reading]:
+        """Yield the other readings of the text, each made when it is asked for."""
+        if self.with_and is not None:
+            yield self.with_and
+        if self.seen is not None:
+            yield self.seen
+        yield from self.without_line_breaks
+        yield from self.without_hyphens
 
     @cached_property
     def with_and(self) -> Reading | None:
@@ -263,20 +275,8 @@ class SourceText:
         """Drop the names of which the text around them makes another name.
 
         "N. Ireland" is not Ireland, and "Korea, Dem. Rep." is not South Korea, whether
-        or not the whole is a stored name. Neither is "Niger" in "Niger-\\nian": a small
-        letter in the next line continues the word, unless its start is in capitals, as in
-        "US-\\nled".
+        or not the whole is a stored name.
         """
-        for word in self._line_breaks:
-            start = _LAST_WORD.search(
-                self.raw, max(0, word.start() - _REACH), word.start()
-            )
-            if self.raw[word.end()].islower() and not (start and start[0].isupper()):
-                hits = [
-                    hit
-                    for hit in hits
-                    if hit.end != word.start() and hit.start != word.end()
-                ]
         if self._cut_starts:
             hits = [hit for hit in hits if hit.start not in self._cut_starts]
         if not self._democratic:

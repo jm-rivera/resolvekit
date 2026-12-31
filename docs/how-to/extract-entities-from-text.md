@@ -165,11 +165,11 @@ These places show a code:
 
 - Beside a name of the same country, with a mark between them, such as a bracket, comma, quotation mark or HTML tag: "Senegal (SN)", "COL,Colombia" and "KE,KEN,Kenya".
 - In a list of at least three codes, with nothing else but numbers. The list has to fill a line or a bracket, or follow a colon. "5 KG, 3 LB, 2 MG" is no list of codes, because a number stands before a unit. Numbers can come first where each code has its own line or table cell. "GBR, FRA and DEU", with three letters each, counts anywhere.
-- In a row of at least three codes with only spaces between them, in the same places: "Members: KE TZ UG", and "KEN TZA UGA" anywhere. In any other place, a row is read like the rest of the sentence: "offices in KE TZ UGA today" gives Uganda, and "talks between US UK EU leaders" gives all three. English words that are also codes, such as "AND", "CAN" and "IT", do not count in a row and do not link in it.
+- In a row of at least three different codes with only spaces between them, in the same places: "Members: KE TZ UG", and "KEN TZA UGA" anywhere. In any other place, a row is read like the rest of the sentence: "offices in KE TZ UGA today" gives Uganda, and "talks between US UK EU leaders" gives all three. English words that are also codes, such as "AND", "CAN", "IT", "NOR" and "ARE", do not count in a row and do not link in it. The same goes for words such as "DE", so "FR DE IT ES" gives nothing.
 
 There `parse()` finds all ISO 3166-1 codes of two and three letters. Elsewhere it finds only the codes that the data stores as a name too. Those of three letters, such as "MEX", also link in a sentence. Those of two letters, such as "KE", also link in a text without other words and alone in a cell of a table with tabs or bars. "DE", "NO" and "ID" are not stored as names, so they do not link there. "NA" mostly stands for a missing value, so it is Namibia only beside the name, as in "Namibia (NA)", and not in a list. In a list or row of countries, "AU" is Australia, and in "AU, EU, UN" the African Union.
 
-A code of two letters that the text does not show as one goes to `dropped_spans` with the reason `deny_list` if the data stores it as a name. So does every code that does not link in a row of at least three. Other codes are not listed there. Short names in your own records always link.
+A code of two letters that the text does not show as one goes to `dropped_spans` with the reason `deny_list` if the data stores it as a name. So does every code that does not link in a row of at least three different codes. Other codes are not listed there. Short names in your own records always link.
 
 `parse()` still links departments in a list of their own: "Teams: HR, IT, PR" gives Croatia, Italy and Puerto Rico. A single code after a colon, as in "Country code: DE", is not found.
 
@@ -197,10 +197,8 @@ Separate codes with commas, slashes, tabs or line breaks. In "USA IT" and "USA C
 - Common abbreviations: "N. Korea", "N Korea", "Eq. Guinea", "Am. Samoa", "Czech Rep." and "EE.UU.".
 - Without its hyphens, or with hyphens for its spaces: "Guinea Bissau" and "South-Sudan".
 - With characters that are not seen, such as a soft hyphen, or in full-width letters: "Ｊａｐａｎ".
-- Broken by a hyphen at the end of a line, as in text from a PDF. "Niger-" before a line with "ia" is Nigeria, and "Guinea-" before "Bissau" is Guinea-Bissau.
+- Broken by a hyphen at the end of a line, as in text from a PDF, with at least two letters on each side. "Niger-" before a line with "ia" is Nigeria, and "Guinea-" before "Bissau" is Guinea-Bissau.
 - Without the acronym that the stored name has in brackets: "League of Arab States" for "League of Arab States (LAS)". The bracket has to hold the initials of the name, or another name of the same entity.
-
-If the line after such a hyphen starts with a small letter, the word goes on there, and a part of it is no name. "Niger-" before "ian" gives nothing, and neither does "Kenya-" before "based". A part in capitals is a whole word, so "US-" before "led" gives the United States.
 
 The letters "N", "S", "E" and "W", and "Eq.", belong to the name after them. "N. Nigeria" and "N Nigeria" give nothing, because the data has no such place. This also hides the country in "Model S Norway" and "Brown W. China's rise", and it makes "Group E Germany" East Germany. The letter of a numbered entry, as in "E. Egypt" after "D. Peru", does not count. After other abbreviations the name still links, as in "Rep. Moldova", but "Korea, Dem. Rep." does not give South Korea.
 

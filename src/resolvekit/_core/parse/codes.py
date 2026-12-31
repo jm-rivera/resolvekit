@@ -20,7 +20,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit._core.model.query import ResolutionContext
-from resolvekit._core.parse.addresses import outside_addresses
+from resolvekit._core.parse.addresses import outside_addresses, without_currency
 from resolvekit._core.parse.automaton import _RawHit
 from resolvekit._core.parse.denylist import is_word_in_capitals
 from resolvekit._core.parse.readings import without_unseen
@@ -36,6 +36,9 @@ if TYPE_CHECKING:
 _CODE = re.compile(r"(?<![\w&.-])(?<!\w')[A-Z]{2,3}(?![\w&-])(?!'\w)")
 _MOST_LETTERS = 3
 _SHORTEST_LIST = 3
+# Codes that are English words too, in "NEITHER USA NOR CHN". A list with commas has
+# no such words.
+_ROW_WORDS = frozenset({"ARE", "NOR"})
 # How far from a code to look for what is beside it, and the longest HTML tag.
 _REACH = 40
 _LONGEST_TAG = 60
@@ -195,7 +198,7 @@ def read_codes(
     beside = _beside_names(plain, tokens, hits)
     rows = _in_rows(raw, plain.text, tokens, codes)
     shown = rows | _in_lists(plain.text, tokens, codes) | beside
-    words_left = sum(map(str.isalpha, plain.text)) - sum(
+    words_left = sum(map(str.isalpha, without_currency(plain.text))) - sum(
         token.last - token.first for token in tokens
     )
     alone = {
@@ -351,10 +354,12 @@ def _in_rows(
         no_words = {
             token.text
             for token in row
-            if not is_word_in_capitals(raw, token.start, token.end)
+            if token.text not in _ROW_WORDS
+            and not is_word_in_capitals(raw, token.start, token.end)
         }
         if len(no_words) >= _SHORTEST_LIST and _is_in_place(text, row):
             found |= _meanings(row, codes)
+            found |= {token[:2]: () for token in row if token.text in _ROW_WORDS}
         else:
             found |= {token[:2]: () for token in row if token.hit is None}
     return found

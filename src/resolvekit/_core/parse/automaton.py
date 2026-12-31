@@ -726,14 +726,9 @@ class PackAutomaton:
         # The names that another reading of the text has, as they are in it.
         written_out: dict[tuple[int, int], str] = {}
         found = {match[:2] for match in matches}
-        for reading in (
-            source.with_and,
-            source.seen,
-            *source.without_line_breaks,
-            *source.without_hyphens,
-        ):
-            if reading is None:
-                continue
+        for reading in source.others():
+            if expired():
+                break
             for match, text in self._matches_in(reading, straight, expired):
                 if match[:2] not in found:
                     found.add(match[:2])

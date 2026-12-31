@@ -64,9 +64,16 @@ def address_spans(raw: str) -> list[tuple[int, int]]:
     for span in sorted(
         found.span() for form in (_ADDRESS, _CURRENCY) for found in form.finditer(raw)
     ):
-        if not spans or span[0] >= spans[-1][1]:
+        if spans and span[0] < spans[-1][1]:
+            spans[-1] = spans[-1][0], max(span[1], spans[-1][1])
+        else:
             spans.append(span)
     return spans
+
+
+def without_currency(text: str) -> str:
+    """Return *text* without its currency signs with letters."""
+    return _CURRENCY.sub("", text)
 
 
 def outside_addresses[Hit: _Span](
@@ -87,4 +94,4 @@ def outside_addresses[Hit: _Span](
     return [hit for hit in hits if is_free(hit)]
 
 
-__all__ = ["address_spans", "outside_addresses"]
+__all__ = ["address_spans", "outside_addresses", "without_currency"]

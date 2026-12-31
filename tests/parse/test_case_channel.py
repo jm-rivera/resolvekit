@@ -484,6 +484,8 @@ def test_ordinary_word_links_only_in_the_stored_capitals(
         ("offices in KE TZ UGA today", ["UGA"]),
         ("Trade between US UK EU and Japan", ["US", "UK", "EU", "Japan"]),
         ("TRADE IN US AND EU", ["US", "EU"]),
+        ("NEITHER USA NOR CHN", ["USA"]),
+        ("SWE, NOR, ARE", ["SWE", "NOR", "ARE"]),
     ],
 )
 def test_a_code_of_two_letters_links_where_the_text_shows_a_code(
