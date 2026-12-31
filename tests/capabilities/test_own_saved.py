@@ -169,6 +169,7 @@ class NarrowModel(Capability):
     ("classes", "message"),
     [
         ([Register], "Model"),
+        ([], "Register.*Model"),
         ([Register, Model, changed(Model)], "Model"),
         ([changed(Register, version="3"), Model], "Register.*version"),
         ([changed(Register, hint_keys=frozenset()), Model], "Register.*hint_keys"),

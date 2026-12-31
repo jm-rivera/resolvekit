@@ -84,6 +84,16 @@ def test_usaid_is_not_a_country_without_organizations() -> None:
         ("U.A.E", "country/ARE"),
         ("St Kitts y Nevis", "country/KNA"),
         ("Bosnia i Hercegovina", "country/BIH"),
+        # "And" in a language that the packs do not have.
+        ("Bosnia dan Herzegovina", "country/BIH"),
+        ("Trinidad og Tobago", "country/TTO"),
+        ("Antigua a Barbuda", "country/ATG"),
+        ("Trinidad e Tobago", "country/TTO"),
+        ("BOSNIA E HERZEGOVINA", "country/BIH"),
+        # str.title() writes "y" as a capital.
+        ("Sao Tome Y Principe", "country/STP"),
+        ("Turks Y Caicos Islands", "country/TCA"),
+        ("Svalbard ja Jan Mayen", "country/SJM"),
         ("S. Kitts and Navis", "country/KNA"),
         ("S Vincent and the Grenadins", "country/VCT"),
     ],
@@ -92,6 +102,25 @@ def test_misspelt_names_still_resolve(
     resolver: Resolver, query: str, expected: str
 ) -> None:
     assert resolver.resolve(query).entity_id == expected
+
+
+def test_a_capital_letter_is_a_label_and_not_a_foreign_and() -> None:
+    names = ["Vitamin and Mineral Fund", "Hepatitis and Liver Centre"]
+    names += ["Ward and Block Clinic", "Block and Tackle"]
+    queries = ["Vitamin D Mineral Fund", "Vitamin E Mineral Fund", "Block A Tackle"]
+    queries += ["Hepatitis A Liver Centre", "Ward D Block Clinic"]
+    queries += ["VITAMIN D MINERAL FUND", "BLOCK A TACKLE"]
+    rows = [{"name": name} for name in names]
+    with Resolver.from_records(rows, name="name", warm=False, cache=False) as own:
+        assert [own.resolve(query).entity_id for query in queries] == [None] * len(
+            queries
+        )
+        assert [result.entity_id for result in own.bulk(queries)] == [None] * len(
+            queries
+        )
+        found = [own.snap(query=query, candidates=names) for query in queries]
+        assert found == [None] * len(queries)
+        assert own.resolve("Vitamin e Mineral Fund").is_resolved
 
 
 @pytest.mark.parametrize(

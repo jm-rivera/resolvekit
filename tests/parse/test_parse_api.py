@@ -282,7 +282,16 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
         ("the U. S. Korea policy", {"Korea": "KOR"}),
         ("M. Peru\nin N. Kenya", {"Peru": "PER"}),
         ("\u0131s. Kenya", {"Kenya": "KEN"}),
-        ("泰国语言", {"泰国": "THA"}),
+        ("泰国语言、中国语境", {"泰国": "THA", "中国": "CHN"}),
+        ("中国语、法国语、英国英语、印度尼西亚语、意大利語、ビルマ語", {}),
+        ("美国语带威胁、中国语录", {"美国": "USA", "中国": "CHN"}),
+        ("日本語音声、日本語出来る、意大利语文学", {}),
+        ("Guinea-Bis., Mali", _MALI),
+        # In capitals, "BIS" is the Bank for International Settlements.
+        ("GUINEA-BIS., Mali", _MALI),
+        ("Guinee-Bis., Mali", _MALI),
+        ("the Bosnia-Herz. border", {"Bosnia": "BIH"}),
+        ("China-Mali.", {"China": "CHN", "Mali": "MLI"}),
         ("D. Peru\nE. Egypt", {"Peru": "PER", "Egypt": "EGY"}),
         ("in Bang\u00adladesh", {"Bang\u00adladesh": "BGD"}),
         ("\uff2a\uff41\uff50\uff41\uff4e", {"\uff2a\uff41\uff50\uff41\uff4e": "JPN"}),
@@ -302,6 +311,21 @@ def test_the_longer_form_of_a_name_wins(
     }
     assert all(text[m.start : m.end] == m.surface for m in result)
     assert not any(m.is_spelling_correction for m in result)
+
+
+def test_only_a_country_before_the_word_for_language_is_a_language() -> None:
+    rows = [{"name": "腾讯"}, {"name": "Aster"}]
+    with Resolver.from_records(rows, name="name", warm=False, cache=False) as own:
+        assert [m.surface for m in own.parse("腾讯语音助手, 腾讯语, Aster语")] == [
+            *("腾讯", "腾讯", "Aster")
+        ]
+
+
+def test_a_name_after_the_hyphen_is_no_part_that_is_cut_short() -> None:
+    rows = [{"name": n} for n in ("Kenya", "Uganda", "Kenya-Ugandan Railway")]
+    with Resolver.from_records(rows, name="name", warm=False, cache=False) as own:
+        assert [m.surface for m in own.parse("Kenya-Uganda.")] == ["Kenya", "Uganda"]
+        assert not own.parse("Kenya-Ugan.").entities
 
 
 def test_an_abbreviation_means_the_same_as_in_resolve() -> None:

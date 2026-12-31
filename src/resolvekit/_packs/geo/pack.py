@@ -107,6 +107,7 @@ _GEO_PARSE_POLICY = ParsePolicy(
             "geo.subregion",
         }
     ),
+    language_types=frozenset({"geo.country"}),
     excluded_types=UNREPORTED_PLACES,
     code_systems=("iso2", "iso3"),
     reads_as_code=_is_country_code,

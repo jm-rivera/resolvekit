@@ -1381,7 +1381,7 @@ These codes appear in `ResolutionResult.reasons`:
 | `capability_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
 | `capability_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data, or not in the domain of its `ForDomain`. With `domain="org"`, an answer in `ForDomain("geo", ...)` that names a place counts as no opinion. In a file from `to_review()`, two names after the code mean that the ID now belongs to an entity without the name in the file. The candidates of such a row are what matching finds without the answer. |
 | `capability_rejected` | `no_match` | `match()` or `rerank()` returned `Reject`, or `rerank()` took out the answer or every candidate. |
-| `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid. |
+| `capability_failed` | `error` | A method raised an error, returned `Fail` or returned something invalid, such as a code system that is not loaded. |
 
 ---
 
@@ -1470,7 +1470,7 @@ The entity that a text names, from `match()` or `rerank()`. In `rerank()`, set t
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `str \| None` | Full entity ID, e.g. `"country/KEN"`. |
-| `code` | `tuple[str, str] \| None` | Code system and value, e.g. `("iso3", "KEN")`. |
+| `code` | `tuple[str, str] \| None` | Code system and value, e.g. `("iso3", "KEN")`. If the system is not loaded, the text gets an `error` with the reason `capability_failed`. |
 | `name` | `str \| None` | A stored name of the entity. `PreferTypes` and `prefer_types` settle a name that several entities share. |
 | `reason` | `str` | Why, for the person who reads the result. `explain()` shows it. |
 
@@ -1591,6 +1591,69 @@ True
 ```
 
 Pass a custom blocklist to `Resolver.auto(sentinel_blocklist=...)`, or disable blocking entirely with `Resolver.auto(sentinel_blocklist=None)`.
+
+---
+
+### `Report` { #report }
+
+The results of `Dataset.evaluate()`, from `resolvekit.evals`. [Evaluation](../evaluation.md) shows how to use it.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `rows` | `tuple[Row, ...]` | One [`Row`](#row) for each case, in the order of the cases. |
+| `metrics` | `Metrics` | Counts over all rows: `cases`, `correct`, `incorrect`, `indeterminate`, `errors`, `matched`, `matched_correct`, `false_assignments`, `false_abstentions` and `ambiguous`. `success` is `correct / cases`, and `matched_quality` is `matched_correct / matched`. |
+| `parse_metrics`, `suggestion_metrics`, `calibration` | `ParseMetrics`, `SuggestMetrics`, `ProbabilityMetrics` | Measures of the parse cases, the suggest cases and the verified probabilities. |
+| `capabilities` | `tuple[CapabilityUse, ...]` | For each capability of your own, its `name`, `calls`, `texts`, `reused` answers and `seconds`. |
+| `resolver_id` | `str \| None` | Fingerprint of the resolver, or `None` if it could not be verified. |
+| `provenance_issue` | `str \| None` | Why the resolver could not be verified. |
+| `contract` | `Contract` | Digests of the cases, labels, tags, options and rules. Two reports can be compared if theirs agree. |
+| `evaluator_versions` | `tuple[tuple[str, str], ...]` | Name and version of each custom evaluator. |
+| `evidence_id` | `str \| None` | Digest of the whole report. It shows whether a saved report was changed. |
+| `version` | `int` | Version of the file format. |
+
+Methods: `assert_passed()`, `summary()`, `to_json(full=False)`, `to_pandas()` and `to_polars()`.
+
+---
+
+### `Row` { #row }
+
+The expected and the observed result of one case.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `case_id` | `str \| int` | The `id` of the case. |
+| `input` | `object` | The text or value of the case. |
+| `expected` | label | The label, such as `Resolved` or `NoMatch`. |
+| `observed` | `Observation` | What the resolver answered. See the table below. |
+| `passed` | `bool \| None` | Whether the answer is right. `None` if it could not be checked. |
+| `reason` | `str` | Why the row passed or not. |
+| `issues` | `tuple[str, ...]` | What is missing to check the row. |
+| `evaluators` | `tuple[EvaluatorObservation, ...]` | For each custom evaluator, its `name`, `version`, `result` and `error_detail`. |
+| `tags` | `dict[str, Scalar]` | The tags of the case. |
+| `supplied_context` | `dict[str, object] \| None` | The context of the case. |
+
+The fields that end in `_evidence` hold the saved form of the case.
+
+`row.observed` has these fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | `Status` | `resolved`, `ambiguous`, `no_match`, `invalid_input`, `blocked`, `error`, `parsed` or `suggested`. |
+| `identity` | `Resolved \| None` | The entity, with `pack_id` and `entity_id`. |
+| `candidates` | `tuple[Resolved, ...]` | The candidates of a lookup. |
+| `candidate_order` | `str \| None` | `ranked`, `unranked` or `interleaved`. |
+| `candidates_complete` | `bool` | Whether no candidate was cut off. |
+| `score` | `float \| None` | The score of the match. |
+| `verified_probability` | `float \| None` | The probability of a match, if it was validated. |
+| `spans` | `tuple[SpanObservation, ...]` | The mentions of a parse case, with `start`, `end`, `status` and `identity`. |
+| `suggestions` | `tuple[SuggestionObservation, ...]` | The entries of a suggest case, with `identity`, `ranking_quality` and `match_class`. |
+| `reasons` | `tuple[str, ...]` | The [reason codes](#resolutionresult) of the result. |
+| `effective_context` | `dict[str, object] \| None` | The context that was applied. |
+| `projection` | `object` | The output for the `to` of the case. |
+| `projection_issue` | `str \| None` | Why there is no such output. |
+| `pack_failures` | `tuple[tuple[str, tuple[str, ...]], ...]` | The domains that failed, each with its reasons. |
+| `error_detail` | `str \| None` | The error of the case. |
+| `capabilities` | `tuple[str, ...]` | Your own capabilities that answered or failed. |
 
 ---
 

@@ -411,7 +411,7 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
         register.calls.append(texts)
         if "Tern Tools" in texts:
             raise ConnectionError("down")
-        # No loaded domain has this code system, so the parse itself raises.
+        # No loaded domain has this code system, so the answer is invalid.
         unknown = Match(code=("nope", "1"))
         return [unknown if text == "Aster Boats" else None for text in texts]
 
@@ -434,9 +434,10 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
         "lost": None,
         "bad": None,
     }
-    assert rows["lost"].observed.capabilities == ("register",)
+    for failed in ("faulty", "lost"):
+        assert rows[failed].observed.status is Status.PARSED
+        assert rows[failed].observed.capabilities == ("register",)
     assert rows["bad"].observed.status is Status.ERROR
-    assert rows["faulty"].observed.status is Status.ERROR
     assert register.calls == [["Aster Boats"], ["Aster Marine"], ["Tern Tools"]]
 
 

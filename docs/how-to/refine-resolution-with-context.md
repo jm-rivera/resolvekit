@@ -69,6 +69,10 @@ In `suggest()`, the context holds only hints for your own [rerankers](rerank-can
 The pandas and polars accessors also accept it:
 
 ```python
+import pandas as pd
+import resolvekit.pandas
+
+df = pd.DataFrame({"country": ["France", "Kenya"]})
 df["country"].resolvekit.resolve("iso3", context={"entity_types": {"geo.country"}})
 ```
 

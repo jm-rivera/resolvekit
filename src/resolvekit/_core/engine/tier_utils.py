@@ -20,7 +20,7 @@ from resolvekit._core.model import (
     MatchTier,
     ResolutionResult,
 )
-from resolvekit._core.util.name_words import as_abbreviated_in, other_word
+from resolvekit._core.util.name_words import as_written_in, other_word
 from resolvekit._core.util.normalization import without_accents
 
 MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
@@ -226,7 +226,7 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
                 edits <= allowed
                 or OSA.distance(compared, letters_of_name) <= allowed
                 or OSA.distance(
-                    _letters_and_digits(as_abbreviated_in(typed, name)), letters_of_name
+                    _letters_and_digits(as_written_in(typed, name)), letters_of_name
                 )
                 <= allowed
             ) and other_word(typed, name) is None:

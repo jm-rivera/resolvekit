@@ -29,7 +29,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import cache, cached_property, partial
-from itertools import repeat
+from itertools import accumulate, repeat
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -260,6 +260,7 @@ def detect(
     source = SourceText(raw)
     document.addresses = address_spans(raw)
     backend = call.backend
+    all_phrases: list[_RawHit] = []
     for pack_id in scope.packs:
         if call.expired(pack_id):
             break
@@ -284,6 +285,7 @@ def detect(
             small_or_full="small" if small_prefixes is not None else "full",
             small_prefixes=small_prefixes,
             data_version_summary=backend._summary_data_version() or "",
+            language_types=policy.language_types,
         )
         if call.expired(pack_id):
             break
@@ -305,6 +307,7 @@ def detect(
         if call.correct_spelling:
             document.exact_hits.extend(hit for hit in hits if not hit.folded)
         phrases = [hit for hit in hits if hit.is_phrase]
+        all_phrases += phrases
         # A document can repeat the same surface thousands of times. Read
         # only the type column, once per distinct ID in this pack.
         types = None
@@ -356,8 +359,36 @@ def detect(
         for hit in _stored_names(hits):
             document.spans.append(_gate(document, hit, policy, kinds(hit), call))
         document.unaccented[pack_id] = [(h, kinds(h)) for h in hits if h.folded]
+    _hide_in_phrases(document, all_phrases)
     _share_names(document, call)
     return document
+
+
+def _hide_in_phrases(document: Document, phrases: list[_RawHit]) -> None:
+    """Drop the names that start inside a phrase that any pack found.
+
+    "BIS" in "GUINEA-BIS." is the name of a bank in ``org``, and part of the name of a
+    country in ``geo``.
+    """
+    if not phrases:
+        return
+    phrases = sorted(phrases, key=lambda phrase: phrase.start)
+    starts = [phrase.start for phrase in phrases]
+    ends = [*accumulate((phrase.end for phrase in phrases), max)]
+
+    def is_inside(start: int, end: int) -> bool:
+        before = bisect_left(starts, start)
+        return before > 0 and end <= ends[before - 1]
+
+    document.spans = [
+        span
+        for span in document.spans
+        if not is_inside(_place(span).start, _place(span).end)
+    ]
+    for pack_id, found in document.unaccented.items():
+        document.unaccented[pack_id] = [
+            (hit, types) for hit, types in found if not is_inside(hit.start, hit.end)
+        ]
 
 
 def _with_one_meaning(

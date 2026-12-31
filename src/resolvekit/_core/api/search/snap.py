@@ -31,6 +31,7 @@ from resolvekit._core.util.name_words import (
     has_number_or_direction,
     other_word,
     replaced_part,
+    with_capital_letters,
 )
 from resolvekit._core.util.normalization import (
     NormalizationError,
@@ -477,7 +478,10 @@ def _with_another_part(
         query_norm, names = _query_and_names(resolver, query, hit)
         return bool(has_part and replaced_part(query_norm, names)) or (
             may_have_word
-            and all(other_word(query_norm, name, may_cut=True) for name in names)
+            and all(
+                other_word(with_capital_letters(query_norm, query), name, may_cut=True)
+                for name in names
+            )
         )
 
     return frozenset(

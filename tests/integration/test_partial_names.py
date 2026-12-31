@@ -62,6 +62,13 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         # Only a company matches on its first words.
         ("org", "Alaskan", "politicalParty/AlaskanIndependenceParty"),
         ("geo", "African", "groups/AU"),
+        # An ordinary word, a first name and a place are not the first word of a company.
+        ("org", "first", "figi/BBG001SHJKW9"),
+        ("org", "Philip", "figi/BBG001STP9N1"),
+        ("org", "Ningbo", "figi/BBG001S7MT76"),
+        ("org", "Indian", "figi/BBG001SKFSQ6"),
+        # "In" is part of the name.
+        ("org", "write", "politicalParty/WriteIn"),
         # A corrected text is only part of the name too.
         ("geo", "Afrcian", "country/CAF"),
         # Part of a country's name, as typed and corrected.
@@ -135,6 +142,9 @@ def test_a_partial_name_is_listed_and_does_not_match(
         ("org", "Samsung", "figi/BBG001S6K037"),
         ("org", "Goldman", "figi/BBG001SC07Z6"),
         ("org", "SKF", "figi/BBG001S69HN1"),
+        # An ordinary word that is the whole name but for the legal form.
+        ("org", "apple", "figi/BBG001S5N8V8"),
+        ("org", "Target", "figi/BBG001SC0K41"),
         # A name without the bracket at its end.
         ("org", "Resources for the Future", "dc/s/ResourcesForTheFutureRff"),
         ("org", "Fond souverain", "org/oecd:agency:KAZ:4"),
@@ -356,11 +366,14 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         "Ministry of Health (Kenya)",
         "The Group",
         "SAS Institute",
+        "First Bank of Kisumu",
     ]
     data = [{"name": name} for name in names]
     with Resolver.from_records(data, name="name", domain="org") as resolver:
         found = [resolver.resolve_id(q) for q in ("Danone", "Müller")]
         assert None not in found
+        # The list of ordinary words does not know this data.
+        assert resolver.resolve_id("First") is not None
         assert resolver.resolve_id("Ministry of Health") is not None
         assert resolver.resolve_id("Health") is None
         assert resolver.resolve_id("Danone Ltd") == resolver.resolve_id("Danone")

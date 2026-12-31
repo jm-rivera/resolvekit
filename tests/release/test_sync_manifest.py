@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from resolvekit.builder.module_catalog import module_entry
+from scripts.data_maintenance import build_other_meanings
 from scripts.release import sync_manifest
 from scripts.release.sync_manifest import SyncManifestSettings, run
 
@@ -78,3 +81,23 @@ def test_unbuilt_module_with_a_pack_stops_the_sync(
     monkeypatch.setattr(sync_manifest, "UNBUILT_MODULE_IDS", frozenset({_BUNDLED}))
     with pytest.raises(RuntimeError, match=_BUNDLED):
         run(settings=SyncManifestSettings())
+
+
+def test_other_meanings_are_built_only_with_a_current_manifest(
+    data_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "other_meanings.json"
+    monkeypatch.setattr(build_other_meanings, "OUTPUT", output)
+    monkeypatch.setattr(build_other_meanings, "build", lambda cache: {"texts": {}})
+    monkeypatch.setattr("sys.argv", ["build_other_meanings"])
+    with closing(sqlite3.connect(data_root / "org/companies/entities.sqlite")) as db:
+        db.execute("PRAGMA user_version = 99")
+        db.commit()
+
+    with pytest.raises(SystemExit, match=r"scripts\.release\.sync_manifest"):
+        build_other_meanings.main()
+    assert not output.exists()
+
+    run(settings=SyncManifestSettings())
+    build_other_meanings.main()
+    assert output.exists()

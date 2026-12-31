@@ -86,6 +86,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_INVALID = "Capability %r gave an invalid answer: %s"
+
 _CAPABILITY_REASONS = (
     (ReasonCode.CAPABILITY_MATCH,),
     (ReasonCode.CAPABILITY_SUGGESTION,),
@@ -194,7 +196,7 @@ def read_replies(
             exc_info=_explained(raised[0].error),
         )
     for fault in sorted({r.reason for r in replies if isinstance(r, _Invalid)}):
-        logger.warning("Capability %r gave an invalid answer: %s", name, fault)
+        logger.warning(_INVALID, name, fault)
     return replies
 
 
@@ -331,14 +333,20 @@ class CapabilityCall:
         methods: What to ask.
         is_blocked: Whether a text is blocklisted. As for a code given with its system,
             only the overriding methods are asked about it.
+        check_system: Raises for a code system that no loaded domain has.
     """
 
     def __init__(
-        self, methods: Sequence[BoundMethod], *, is_blocked: Callable[[str], bool]
+        self,
+        methods: Sequence[BoundMethod],
+        *,
+        is_blocked: Callable[[str], bool],
+        check_system: Callable[[str], None],
     ) -> None:
         # An overriding answer leaves nothing to ask the others.
         self._methods = sorted(methods, key=lambda method: not method.overrides)
         self._is_blocked = is_blocked
+        self._check_system = check_system
         self._replies: dict[tuple[str, str], dict[Hashable, Reply]] = {}
 
     @property
@@ -422,9 +430,31 @@ class CapabilityCall:
             for batch in batched(new.items(), capability.batch_size):
                 check_deadline(deadline)
                 keys, questions = zip(*batch, strict=True)
-                replies.update(zip(keys, _call(method, list(questions)), strict=True))
+                replies.update(
+                    zip(keys, self._call(method, list(questions)), strict=True)
+                )
             for ranking, question, key in asked:
                 ranking.apply(method.name, question, cast(Judged, replies[key]))
+
+    def _call(self, method: BoundMethod, questions: list[Question]) -> list[Reply]:
+        """Ask once, and fail each answer whose code system no loaded domain has."""
+        replies = _call(method, questions)
+        faults: dict[str, _Invalid] = {}
+        for system in sorted({s for reply in replies for s in _code_systems(reply)}):
+            try:
+                self._check_system(system)
+            except UnknownCodeSystemError as error:
+                fault = (
+                    f"the answer has the code system {system!r}, which is not loaded"
+                )
+                if error.hint:
+                    fault += f"; {error.hint}"
+                logger.warning(_INVALID, method.name, fault)
+                faults[system] = _Invalid(fault)
+        return [
+            next((faults[s] for s in _code_systems(reply) if s in faults), reply)
+            for reply in replies
+        ]
 
     def _add_answers(
         self, method: BoundMethod, questions: Iterator[_Asked], deadline: float | None
@@ -438,7 +468,7 @@ class CapabilityCall:
         def answered() -> Iterator[_Asked]:
             if batch:
                 check_deadline(deadline)
-                reply = _call(method, list(batch.values()))
+                reply = self._call(method, list(batch.values()))
                 replies.update(zip(batch, reply, strict=True))
                 batch.clear()
             for (question, known), key in waiting:
@@ -474,6 +504,18 @@ class CapabilityCall:
             if not batch or len(batch) == method.declared.capability.batch_size:
                 yield from answered()
         yield from answered()
+
+
+def _code_systems(reply: Reply) -> list[str]:
+    """Return the code system of each entity in *reply* that is named by a code."""
+    named = (reply,) if isinstance(reply, Match) else reply
+    if not isinstance(named, tuple):
+        return []
+    return [
+        one.code[0]
+        for one in named
+        if isinstance(one, (Match, Candidate)) and one.code is not None
+    ]
 
 
 def _with_reply(known: RowAnswers, method: BoundMethod, reply: Answered) -> RowAnswers:
@@ -601,7 +643,11 @@ class CapabilityStep:
 
     def start(self) -> CapabilityCall:
         """Return the questions of one public call, which start empty."""
-        return CapabilityCall(self.methods, is_blocked=self._is_blocked)
+        return CapabilityCall(
+            self.methods,
+            is_blocked=self._is_blocked,
+            check_system=self._code_lookup.validate_system,
+        )
 
     def ask(
         self,
@@ -745,8 +791,6 @@ class CapabilityStep:
                     details = self.decide(row, known, deadline=deadline)
                 except (ResolverClosedError, TimeoutError):
                     raise
-                except UnknownCodeSystemError:
-                    continue  # The row is matched again, which raises it.
                 except Exception as error:
                     emit_pipeline_error(self.trace_sink, error)
                     answers[index] = RowAnswers(unreadable=Cause(error))
@@ -1030,8 +1074,6 @@ class CapabilityStep:
 
         Raises:
             TimeoutError: If a lookup has to start after *deadline*.
-            UnknownCodeSystemError: If an answer uses a code system that no loaded
-                domain has.
         """
         match = match or partial(self.match, row, deadline=deadline)
 
@@ -1068,8 +1110,6 @@ class CapabilityStep:
 
         Raises:
             TimeoutError: If a lookup has to start after *deadline*.
-            UnknownCodeSystemError: If an answer uses a code system that no loaded
-                domain has.
         """
         if not answers.answered:
             return match()
@@ -1261,16 +1301,8 @@ class CapabilityStep:
         check_deadline(deadline)
         named = answer.named
         if named.code is not None:
-            system, value = named.code
-            try:
-                self._code_lookup.validate_system(system)
-            except UnknownCodeSystemError as error:
-                error.add_note(
-                    f"Capability {answer.capability!r} answered with code={named.code!r}"
-                )
-                raise
             found, _ = self._code_lookup._matches(
-                system, value, context, domains=packs, deadline=deadline
+                *named.code, context, domains=packs, deadline=deadline
             )
             return [(pack_id, eid) for pack_id, eid in found if pack_id is not None]
         if not packs:

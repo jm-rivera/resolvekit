@@ -27,6 +27,7 @@ from resolvekit._core.util.name_forms import name_and_short_name
 from resolvekit._core.util.name_words import (
     identifies_owner,
     identifying_words,
+    is_whole_name,
     starts_name,
     without_end_bracket,
 )
@@ -38,6 +39,7 @@ from resolvekit._packs.org._donor import (
     donors_by_word,
     is_country,
 )
+from resolvekit._shared.sources.other_meanings import has_other_meaning
 
 DEFAULT_SCORE_THRESHOLD = 0.7
 # Those of the OECD's lists, in which most of the words of a name may identify it.
@@ -94,6 +96,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
     ) -> bool:
         """Refuse "Aviation" for an aviation agency, and accept "Samsung".
 
+        A listed ordinary word or first name has to be the whole name, except in the
+        caller's own data: "first" is not First Abu Dhabi Bank, and "Apple" is Apple Inc.
+
         A company is known by the first words of its name. "Canon Ltd" may be Canon,
         but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
         holds an acronym or a remark, and may be left out.
@@ -107,6 +112,12 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             return False
         stored = names_with_parts(entity, _LANGUAGES)
         names = names_for(typed, list(stored), entity.entity_type)
+        if has_other_meaning(text) and not any(
+            is_whole_name(text, without_end_bracket(name))
+            or entity.entity_id in store.lookup_user_name_exact(name)
+            for name in names
+        ):
+            return False
         forms = [
             (form, stored[name])
             for name in names

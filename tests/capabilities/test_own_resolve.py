@@ -21,7 +21,6 @@ from resolvekit import Resolver, ResolverSpec
 from resolvekit._core.errors import (
     AmbiguousResolutionError,
     ResolutionError,
-    UnknownCodeSystemError,
     UnknownDomainError,
 )
 from resolvekit._core.errors_base import FingerprintError
@@ -764,9 +763,8 @@ def test_references_report_how_they_matched(world):
 
     result = ask(world.base, UNKNOWN, exact(Match(name=world.typo)))
     assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
-    with pytest.raises(UnknownCodeSystemError) as raised:
-        ask(world.base, UNKNOWN, exact(Match(code=("nope", "1"))))
-    assert "register" in "".join(raised.value.__notes__)
+    result = ask(world.base, UNKNOWN, exact(Match(code=("nope", "1"))))
+    assert result.reasons == (ReasonCode.CAPABILITY_FAILED,)
 
 
 def test_names_follow_the_built_in_rules(world):

@@ -9,7 +9,6 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import Resolver
-from resolvekit._core.errors import UnknownCodeSystemError
 from resolvekit._core.model import (
     MatchTier,
     ReasonCode,
@@ -563,10 +562,12 @@ def test_no_warning_without_a_failure(base):
         parse(base, TEXTS[0], exact(), inexact())
 
 
-def test_an_unloaded_code_system_is_reported(base):
+def test_an_unloaded_code_system_fails_only_its_own_mention(base):
     known = {"Kenya": Match(code=("nope", "1"))}
-    with pytest.raises(UnknownCodeSystemError):
-        parse(base, "Aid to Kenya", exact(known))
+    with pytest.warns(ResolvekitWarning, match="1 mention"):
+        parsed = parse(base, "Aid to Kenya and Mali", exact(known))
+    assert links(parsed) == {"Mali": "country/MLI"}
+    assert dropped(parsed, "Kenya") == {"capability_failed"}
 
 
 def test_capability_time_counts_towards_the_timeout(base):

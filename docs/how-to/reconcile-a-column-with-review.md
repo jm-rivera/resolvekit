@@ -53,10 +53,10 @@ result.to_review("review.csv")
 value,status,match_tier,match_reason,cand_1_id,cand_1_name,cand_1_score,cand_2_id,cand_2_name,cand_2_score,cand_3_id,cand_3_name,cand_3_score,chosen,note
 Congo,ambiguous,,,country/COD,Democratic Republic of the Congo,0.9409,country/COG,Republic of the Congo,0.9343,,,,,
 Frnace,resolved,fuzzy,,country/FRA,France,0.9415,,,,,,,,
-Atlantis,no_match,,,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,groups/NATO,North Atlantic Treaty Organization,0.5894,,
+Atlantis,no_match,,partial_name,country/FRO,Faroe Islands,0.7428,country/BMU,Bermuda,0.6727,groups/NATO,North Atlantic Treaty Organization,0.5894,,
 ```
 
-`match_tier` says how a resolved value was matched, and its first candidate is the current match. A value with no match lists the closest names. For an ambiguous value, candidates that cannot be the answer, such as one whose name holds more words than the text, come after the others whatever their score. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
+`match_tier` says how a resolved value was matched, and its first candidate is the current match. A value with no match lists the closest names, and `match_reason` says why the first one was refused. For an ambiguous value, candidates that cannot be the answer, such as one whose name holds more words than the text, come after the others whatever their score. See [score and match tiers](../explanation/scores.md). `France` is not in the file, because it matched a name exactly. If no value needs a decision, the file holds only the header.
 
 If several candidates have the same name, their country, parent or type follows in brackets, such as `Ministry of Health (Azerbaijan)`.
 

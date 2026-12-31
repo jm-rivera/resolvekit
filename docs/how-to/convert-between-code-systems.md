@@ -168,6 +168,7 @@ For countries, the `dcid` has the form `country/<ISO3>`. Use `rk.bulk()` to
 create a join key column:
 
 ```python
+df = pd.DataFrame({"country_name": ["Tanzania", "France"]})
 df["dcid"] = rk.bulk(df["country_name"], to="dcid")
 ```
 

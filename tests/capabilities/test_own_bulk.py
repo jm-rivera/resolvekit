@@ -222,14 +222,22 @@ def test_a_failed_batch_fails_only_its_own_rows():
             resolver.bulk(values=values, on_error="raise")
 
 
-@pytest.mark.parametrize("on_error", ["raise", "null", "keep"])
-def test_an_unloaded_code_system_is_reported_whatever_the_policy(on_error):
-    function = Function({"zzqx": Match(code=("nope", "1"))})
-    with (
-        catalogue(exact(function)) as resolver,
-        pytest.raises(UnknownCodeSystemError),
-    ):
-        resolver.bulk(values=["zzqx"], on_error=on_error)
+@pytest.mark.parametrize("kind", [Exact, Inexact])
+def test_an_unloaded_code_system_fails_only_its_own_row(kind):
+    unloaded = {"code": ("iso2", "KE")}
+    answer = Match(**unloaded) if kind is Exact else [near(0.9, **unloaded)]
+    values = ["zzqx", "Aster Marine"]
+    with catalogue(kind("register", Function({"zzqx": answer}))) as resolver:
+        failed, found = resolver.bulk(values=values, on_error="null").source
+        assert failed.reasons == (ReasonCode.CAPABILITY_FAILED,)
+        assert found.entity_id == "co/A17"
+        with pytest.raises(ResolutionError) as raised:
+            resolver.bulk(values=values, on_error="raise")
+        for part in ("register", "iso2", "geo.countries"):
+            assert part in raised.value.hint
+        # The caller's own argument is still an error of the call.
+        with pytest.raises(UnknownCodeSystemError):
+            resolver.bulk(values=values, from_system="nope", on_error="null")
 
 
 def test_capability_time_is_not_charged_to_rows():
