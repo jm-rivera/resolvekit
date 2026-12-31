@@ -22,7 +22,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from functools import cached_property
-from itertools import chain, product
+from itertools import chain, pairwise, product
 from operator import attrgetter
 from typing import NamedTuple, cast
 
@@ -1105,13 +1105,20 @@ def _is_list(hits: list[_RawHit], start: int, end: int, raw: str) -> bool:
     "China, Taiwan" and "Taiwan - China" are. "Congo, Democratic Republic of" is one
     name.
     """
-    surface = raw[start:end]
-    if not _ITEM_GAP.search(surface) or _OF.search(surface):
+    if _OF.search(raw, start, end) or not _ITEM_GAP.search(raw, start, end):
         return False
     first = bisect_left(hits, start, key=attrgetter("start"))
     last = bisect_left(hits, end, key=attrgetter("start"))
-    return _are_several_names(
-        [hit for hit in hits[first:last] if hit.end <= end and not hit.is_phrase]
+    names = [
+        hit
+        for hit in hits[first:last]
+        if hit.end <= end and not hit.is_phrase and not hit.code_shaped
+    ]
+    stored = [hit for hit in names if not hit.folded]
+    return any(
+        _ITEM_GAP.search(raw, one.end, other.start)
+        for items in (names, stored)
+        for one, other in pairwise(leftmost_longest(items))
     )
 
 

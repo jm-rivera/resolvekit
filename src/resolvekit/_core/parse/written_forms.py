@@ -2,7 +2,8 @@
 
 import re
 from array import array
-from collections.abc import Iterator
+from collections.abc import Iterator, Set
+from functools import lru_cache
 from itertools import pairwise
 from typing import NamedTuple
 
@@ -116,7 +117,11 @@ class WrittenForms:
                 row
                 for row in self._rows_of(said)
                 if _keeps_marks(text, start, end, self._names[row])
-                and _places_of(text[start:end]) <= _places_of(self._names[row])
+                and _keeps_of(
+                    _places_of(text[start:end]),
+                    self._names[row],
+                    all_of_them="\n" in text[start:end],
+                )
             ]
             if any(_ENDS_IN_OF.search(self._names[row]) for row in rows):
                 for last in range(at + 1, min(at + 3, len(words))):
@@ -181,13 +186,18 @@ class WrittenForms:
             word = words[at]
             if word.says:
                 said = [*opening, word.says, *said[len(opening) :]]
-                if not in_line or _begins_line(text, word.start):
+                rows = self._rows_of(said)
+                if rows and (not in_line or _begins_line(text, word.start)):
                     rest = text[word.start : words[first - 1].end]
                     used = places | {len(opening) + at for at in _places_of(rest)}
                     rows = [
                         row
-                        for row in self._rows_of(said)
-                        if used <= _places_of(self._names[row])
+                        for row in rows
+                        if _keeps_of(
+                            used,
+                            self._names[row],
+                            all_of_them="\n" in text[word.start : end],
+                        )
                     ]
                     yield from _form(text, word.start, end, rows)
             if not joined[at] or len(said) == _MOST_WORDS:
@@ -203,34 +213,46 @@ def _keeps_marks(text: str, start: int, end: int, name: str) -> bool:
 
     A comma that the name does not have stands between two names. One that the text does
     not have can do so too, if a single word follows it: "Samoa, American", as in "In
-    Samoa American tourists". A whole line or cell is a name with or without it.
+    Samoa American tourists". A whole line or cell is a name with or without it. Over
+    two lines, a name has all its marks, because each line can be an item of its own.
     """
-    is_line = _begins_line(text, start) and _EDGE.match(text, end)
-    if is_line and "\n" not in text[start:end]:
+    on_one_line = "\n" not in text[start:end]
+    if on_one_line and _begins_line(text, start) and _EDGE.match(text, end):
         return True
     marks = [mark.end() for mark in _MARK.finditer(name)]
     missing = len(marks) - len(_MARK.findall(text, start, end))
     if missing < 0 or name.count(",") < text.count(",", start, end):
         return False
-    return (
-        not missing
-        or len(name[marks[-1] :].split()) > 1
-        or (is_legal_form(name[marks[-1] :]) or _missing_mark(text, start, end) == 1)
+    return not missing or (
+        on_one_line
+        and (
+            len(name[marks[-1] :].split()) > 1
+            or is_legal_form(name[marks[-1] :])
+            or _missing_mark(text, start, end) == 1
+        )
     )
 
 
-def _places_of(name: str) -> set[int]:
-    """Return after how many words of *name* it has an "of".
+def _keeps_of(places: Set[int], name: str, *, all_of_them: bool) -> bool:
+    """Whether each "of" of a text, which stands at *places*, is one of *name*.
 
-    A text may leave it out, but the "South of Sudan" is not South Sudan.
+    A text may leave it out, but the "South of Sudan" is not South Sudan. With
+    *all_of_them* it may not, because "Republic" can end a line before "Sudan".
     """
+    stored = _places_of(name)
+    return places == stored if all_of_them else places <= stored
+
+
+@lru_cache(maxsize=1024)
+def _places_of(name: str) -> frozenset[int]:
+    """Return after how many words of *name* it has an "of"."""
     places = set()
     count = 0
     for start, end, says in words_of(name):
         count += bool(says)
         if name[start:end].casefold() == "of":
             places.add(count)
-    return places
+    return frozenset(places)
 
 
 def _form(text: str, start: int, end: int, rows: list[int]) -> Iterator[Form]:
@@ -275,12 +297,13 @@ def _goes_on(text: str, word: _Word, following: _Word) -> bool:
     """Whether *following* can be a word of the same name as *word* before it.
 
     A full stop ends the name, unless it is that of an abbreviation. Neither it nor a
-    comma can end the line, because the next one can begin another row.
+    comma can end the line, because the next one can begin another row. A tab stands
+    between two cells.
     """
     gap = text[word.end : following.start]
     if gap == " ":
         return True
-    if not _GAP.fullmatch(gap) or _BLANK_LINE.search(gap):
+    if not _GAP.fullmatch(gap) or "\t" in gap or _BLANK_LINE.search(gap):
         return False
     if "\n" in gap and ("," in gap or "." in gap):
         return False

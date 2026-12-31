@@ -58,6 +58,12 @@ def test_parse_finds_the_forms_that_resolve_reads(resolver, form, entity_id):
         ("DATA_COMMONS and UN_Children_Fund", ""),
         ("Japan\nTaiwan\nChina", "Japan|Taiwan|China"),
         ("Korea\nNorth\nSouth", "Korea"),
+        (
+            "Virgin Islands\tUnited States\nU.S.\tSamoa",
+            "Virgin Islands|United States|U.S.|Samoa",
+        ),
+        ("Kenya: Republic\nSudan: Republic\nGuinea", "Kenya|Sudan|Guinea"),
+        ("Congo, Democratic\nRepublic of", "Congo, Democratic\nRepublic of"),
         ("Hong Kong - China", "Hong Kong|China"),
         ("Kenya|Hong Kong/China|Mali", "Kenya|Hong Kong|China|Mali"),
         ("Talks opened in the South of Sudan.", "Sudan"),
