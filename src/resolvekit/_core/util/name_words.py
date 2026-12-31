@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from functools import lru_cache, partial
 from itertools import dropwhile, groupby, product
 from typing import Final, Literal
@@ -190,6 +190,8 @@ _DIRECTIONS: Final = {
 _POINT_LETTERS: Final = {point[0]: point for point in _DIRECTION_WORDS}
 _POINT_LETTER: Final = re.compile(r"(?<![\w.'\u2019])[nsewNSEW](?=\s+[^\W\d_]{2})")
 
+_AROUND_NAME: Final = " ,;:/|()[]-\N{EN DASH}\N{EM DASH}"
+
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
 _CUT_WORD_LETTERS: Final = 3
 _PART_OF_NAME_WORDS: Final = 3
@@ -226,11 +228,15 @@ def identifying_words(name: str, kinds: Collection[str] = ()) -> set[str]:
     """Return the words of *name* that identify its owner, without those in *kinds*.
 
     Some names have only common words. All of them count then, as in "E.ON SE", and
-    with a single one the legal form counts too, as in "On AG".
+    with a single one the legal form counts too, as in "On AG". A last "sur" is the
+    Spanish word for south, as in "Sudán del Sur", and no French "on".
     """
     words = _words(_LEGAL_SUFFIX.sub("", name))
     return {
-        word for word in words if word not in _COMMON_WORDS and word not in kinds
+        word
+        for place, word in enumerate(words, start=1)
+        if word not in kinds
+        and (word not in _COMMON_WORDS or (word == "sur" and place == len(words)))
     } or set(words if len(words) > 1 else _words(name))
 
 
@@ -243,7 +249,12 @@ def _held(typed: list[str], needed: set[str]) -> set[str]:
 
 
 def identifies_owner(
-    text: str, name: str, *, kinds: Collection[str] = (), in_full: bool = False
+    text: str,
+    name: str,
+    *,
+    kinds: Collection[str] = (),
+    in_full: bool = False,
+    with_gaps: bool = False,
 ) -> bool:
     """Tell whether *text*, which consists of words of *name*, identifies its owner.
 
@@ -253,17 +264,65 @@ def identifies_owner(
     Civil Aviation" identifies the Croatian Civil Aviation Agency, and "Aviation" does
     not. With *in_full*, every identifying word is needed, and none may be cut short.
 
+    Identifying words may be missing only at the start or end of the name, unless
+    *with_gaps* is true, and none of them may be a direction. "Asian Development Fund"
+    is not the South Asian Development Fund. A word may not occur more often than in the
+    name, because "Sudan, South Sudan" names two countries.
+
     The last word of *text* may be cut short, as in "European Uni". *kinds* are more
     words that identify nothing, in lower case and without accents.
     """
     needed = identifying_words(name, kinds)
-    typed = _words(text)
+    typed, stored = _words(text), _words(name)
+    if any(typed.count(word) > stored.count(word) for word in needed & {*typed}):
+        return False
     if in_full:
         return bool(needed) and needed.issubset(typed)
     held = _held(typed, needed)
     if held == needed:
         return bool(needed)
-    return len(held) >= _PART_OF_NAME_WORDS and 2 * len(held) >= len(needed)
+    return (
+        len(held) >= _PART_OF_NAME_WORDS
+        and 2 * len(held) >= len(needed)
+        and _DIRECTIONS.keys().isdisjoint(needed - held)
+        and (with_gaps or _are_neighbours(held, [w for w in stored if w in needed]))
+    )
+
+
+def identifies_each_time(
+    text: str,
+    identifies: Callable[[str], bool],
+    *,
+    is_shared: Callable[[str], bool] = lambda _: False,
+) -> bool:
+    """Tell whether *text* identifies an owner, or consists of texts that all do.
+
+    "The Gambia, Gambia" and "Germany, Federal Republic of Germany" give one country
+    twice. "Sudan, South Sudan" gives two, because "Sudan" does not identify South Sudan.
+    So does "Congo, DR Congo", because *is_shared* tells that "Congo" has other owners.
+    """
+    if identifies(text):
+        return True
+    if len({*_words(text)}) == len(_words(text)):
+        return False
+    words = text.split()
+    ends = {0}  # The places up to which the words are such texts.
+    for end in range(1, len(words) + 1):
+        for start in ends:
+            part = " ".join(words[start:end]).strip(_AROUND_NAME)
+            name = " ".join(dropwhile(_ALL_FUNCTION_WORDS.__contains__, part.split()))
+            if name and identifies(part) and not is_shared(name):
+                ends.add(end)
+                break
+    return len(words) in ends
+
+
+def _are_neighbours(held: set[str], stored: list[str]) -> bool:
+    """Tell whether *stored* has every *held* word in one unbroken run."""
+    return any(
+        is_held and held.issubset(run)
+        for is_held, run in groupby(stored, held.__contains__)
+    )
 
 
 def _number(text: str) -> float:

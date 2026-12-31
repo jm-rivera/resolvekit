@@ -25,6 +25,7 @@ from resolvekit._core.model import (
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.name_forms import name_and_short_name
 from resolvekit._core.util.name_words import (
+    identifies_each_time,
     identifies_owner,
     identifying_words,
     is_whole_name,
@@ -106,7 +107,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         A national agency needs a word that no agency of another donor country has, as
         in "Croatian Civil Aviation", or its whole name. "National Development Bank"
         could be the bank of any country. When the context has another country, it needs
-        both.
+        both. When it has the agency's own country, a word may also be missing inside the
+        name: "Ministry for Development Cooperation" is the Federal Ministry for Economic
+        Cooperation and Development.
         """
         if corrects_chinese(typed, text):
             return False
@@ -124,11 +127,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             for form in (name, without_end_bracket(name))
         ]
         donor = agency_donor(entity.entity_id)
-        if (
-            donor is not None
-            and donor.isalpha()
-            and not context_names_donor(donor, context)
-        ):
+        is_national = donor is not None and donor.isalpha()
+        in_own_country = is_national and context_names_donor(donor, context)
+        if is_national and not in_own_country:
             words = identifying_words(text)
             # "KfW Bankengruppe (KfW banking group)" has a whole name in the bracket too.
             forms += [
@@ -142,14 +143,19 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 return False
             if context.country or not is_named:
                 forms = [(form, False) for form, _ in forms]
-        if entity.entity_type in COMPANY_TYPES and any(
-            starts_name(text, name) for name in names
-        ):
-            return True
-        return any(
-            identifies_owner(text, form, in_full=not may_be_part)
-            for form, may_be_part in forms
-        )
+        is_company = entity.entity_type in COMPANY_TYPES
+
+        def identifies(part: str) -> bool:
+            return (
+                is_company and any(starts_name(part, name) for name in names)
+            ) or any(
+                identifies_owner(
+                    part, form, in_full=not may_be_part, with_gaps=in_own_country
+                )
+                for form, may_be_part in forms
+            )
+
+        return identifies_each_time(text, identifies)
 
     @override
     def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:
