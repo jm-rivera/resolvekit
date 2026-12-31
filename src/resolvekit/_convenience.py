@@ -496,8 +496,8 @@ def snap(
         candidates: Candidate entity IDs or names to match against. One that equals the
             query, letter case and spaces aside, is the answer, even if it names no
             entity.
-        max_distance: Score floor; below this threshold returns ``None``.
-            Up to the default, an inexact match faces a further check. It passes
+        max_distance: How loose the match may be, from 0 to 1. A match needs a
+            score of at least ``1 - max_distance``. Up to the default, an inexact match faces a further check. It passes
             when the query equals one of the candidate's names. Any other query
             must resemble one of those names or lead to the candidate in an
             unrestricted search, and must not exactly name an entity outside

@@ -8,6 +8,20 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Added.** More names of countries as published tables write them: "Afghanistan, I.R. of", "Iran, I.R. of", "St. Vincent & Grens.", "Venezuela, Rep. Bolivariana de", "Occupied Palestinian Territories", "Territoires palestiniens occupés", "Territoire palestinien occupé", "Sahrawi Arab Democratic Republic", "Kosovo (UNSCR 1244)", "Kosovo (under UNSC res. 1244)" and "Kosovo (in accordance with UN Security Council resolution 1244 (1999))".
+
+**Added.** Kosovo has the ISO2 code `XK`, which ISO leaves to users. `to="iso2"` and `to="flag"` used to give no value for it. Puerto Rico has its FIPS 10-4 code `RQ`, with `from_system="fips104"`.
+
+**Added.** The euro area of 19 and of 20 countries, as `group("EA19")` and `group("EA20")`. `group()` also finds "OECD members", and the regions of the WHO by names such as "WHO African Region" and "AFRO".
+
+**Changed behaviour.** The IHME GBD regions include "South Asia" and "North Africa and Middle East", which are regions and super-regions. `group_of()` gave no region for 26 countries, such as India and Egypt. `group("South Asia", source="IHME")` now raises `AmbiguousGroupError`, because two lists have the name. Pass `source="IHME GBD regions"` or `source="IHME GBD super-regions"`.
+
+**Changed behaviour.** `from_records()` raises `ValueError` when the records lack the column that `id=` or `aliases=` names, as it does for the other columns. It used to warn and leave the column out. A row with a blank ID still gives a warning.
+
+**Fixed.** The documentation of `snap()` said that `max_distance` is the lowest score to accept. A match needs a score of at least `1 - max_distance`.
+
+**Documentation.** The `Resolver` reference has `from_records()`, `augment()`, `parse()` and `parse_bulk()`. The guide to cleaning a column shows how to read cells such as "DRC (Goma)", and what "Micronesia" gives in a table of regions. The guide to codes lists codes of the UN, Eurostat and humanitarian data that match no country.
+
 **Changed behaviour.** `resolve(to=)`, `resolve_id()`, `require_id()`, `snap()` and the same calls of `Resolver.to()` issue a `ResolvekitWarning` when the text was read by correcting its spelling: "'Germny' was read as Germany by correcting the spelling." Their output did not show it. `resolve()` without `to=` still says so in `is_spelling_correction`, without a warning, and `bulk(to=)` already warned once for all rows.
 
 **Changed behaviour.** `suggest()` no longer fills the list with names that do not resemble the text. "sao t" gave Angola, Samoa and the United States after São Tomé and Príncipe, and "germny" gave Greece and Guernsey. A fuzzy match is now a misspelt name, or the misspelt start of a name or of a word in it. One typo needs at least four letters or digits, two need eight, or six in a whole name, and three need sixteen. If no such name is found, the list is empty. Misspelt formal and former names that match only as a whole, such as "Trasnjordan" for Jordan, are found too.

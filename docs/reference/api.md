@@ -248,7 +248,7 @@ A candidate that equals the query is the answer, without a look-up. Letter case,
 |---|---|
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). `None` and NaN are skipped, and a number is read as its text. |
-| `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. The query may be another form of that name, as in `resolve()`: "N Korea" is North Korea. Otherwise it is rejected when the query names an entity outside `candidates` or is misspelt and closer to the name of one, when it has another number or point of the compass than the candidate's name, such as "Ward 4" for "Ward 3", when it has a word that the name of a record of your own lacks, such as "Vitamin A" for "Vitamin C", or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Text of fewer than four letters resembles no name, and misspelt text leads to a candidate only with a score of 0.7 or more. |
+| `max_distance` | How loose the match may be, from 0 to 1. Default `0.5`. A match needs a score of at least `1 - max_distance`, so a larger value accepts looser matches. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. The query may be another form of that name, as in `resolve()`: "N Korea" is North Korea. Otherwise it is rejected when the query names an entity outside `candidates` or is misspelt and closer to the name of one, when it has another number or point of the compass than the candidate's name, such as "Ward 4" for "Ward 3", when it has a word that the name of a record of your own lacks, such as "Vitamin A" for "Vitamin C", or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Text of fewer than four letters resembles no name, and misspelt text leads to a candidate only with a score of 0.7 or more. |
 | `to` | Output of the matched entity (same semantics as `resolve`). Omit it for the candidate. For the entity ID, pass [`EntityRecord`](#entityrecord) and read `entity_id`. |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
@@ -1194,6 +1194,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
+| `entities` | `list[ParsedEntity]` | The mentions, in the order of the rows and of the text. |
 | `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `capability_failed` when a [`Capability`](#capability) failed, `capability_rejected` when one rejected the text, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
 | `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
@@ -1203,6 +1204,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 |---|---|---|
 | `__iter__` | `Iterator[ParsedEntity]` | Iterate over linked entities. |
 | `__len__` | `int` | Number of linked entities. |
+| `.summary()` | `ResolutionSummary` | Number of mentions by status, with the fields of [`BulkResult.summary()`](#bulkresult). |
 | `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `score`, `start`, `end`, `to` and `is_spelling_correction`. `row_idx` is left out for `parse()`. Requires `pandas`. |
 
 ---
@@ -1305,7 +1307,7 @@ The four values, in ranking order (best first):
 
 ### `AugmentResult` { #augmentresult }
 
-Returned by `Resolver.augment(..., return_report=True)`, and for each overlay by `Resolver.from_spec(..., return_report=True)`. [Bring your own data](../how-to/bring-your-own-data.md) shows how to use `augment`.
+Returned by [`Resolver.augment(..., return_report=True)`](resolver.md#resolveraugment), and for each overlay by `Resolver.from_spec(..., return_report=True)`. [Bring your own data](../how-to/bring-your-own-data.md) shows how to use `augment`.
 
 **Fields**
 
@@ -1346,7 +1348,7 @@ report.linked, report.minted, report.skipped, report.ambiguous   # 1, 0, 0, 0
 report.resolver.entity("Kenya").attributes["pop_m"]              # 55
 ```
 
-`Resolver.from_records` and `Resolver.augment` are methods on `Resolver`, not module-level functions. See the [`Resolver` reference](resolver.md) for their full signatures.
+`Resolver.from_records` and `Resolver.augment` are methods on `Resolver`, not module-level functions. See [`from_records()`](resolver.md#resolverfrom_records) and [`augment()`](resolver.md#resolveraugment) for their parameters.
 
 ---
 
@@ -1661,6 +1663,38 @@ The fields that end in `_evidence` hold the saved form of the case.
 | `pack_failures` | `tuple[tuple[str, tuple[str, ...]], ...]` | The domains that failed, each with its reasons. |
 | `error_detail` | `str \| None` | The error of the case. |
 | `capabilities` | `tuple[str, ...]` | Your own capabilities that answered or failed. |
+
+---
+
+### Other classes { #other-classes }
+
+These classes are parts of the results and settings above. Import them for annotations.
+
+| `resolvekit.types` | Meaning |
+|---|---|
+| `CandidateEvidenceSummary` | One item of `CandidateSummary.top_evidence`: the source, field and value that matched. |
+| `CandidateScorecard` | One candidate of a `Scorecard`, in `winner` and `alternatives`. |
+| `PipelineTiming` | `Scorecard.timing`: `generation_ms` and `total_ms`. |
+| `InspectMatch` | One match of an `InspectionReport`, from [`diagnostics.inspect()`](resolver.md#diagnostics). |
+| `MatchTier` | Enum of the kinds of match, with the values of [`match_tier`](#resolutionresult). |
+| `NormalizedText` | A text in `original` and `normalized` form, as `TextNormalizer` returns it. |
+| `SQLiteTuning` | `pool_size`, `cache_size_mb` and `mmap_size_mb` of the [`sqlite_tuning` option](resolver.md#shared-options). |
+| `TraceSink` | Base class of a receiver for the [`trace` option](resolver.md#shared-options). Write `emit(event)` in a subclass. |
+| `LoggingTraceSink` | A `TraceSink` that writes each event to a Python logger. Takes `logger_name`, `level` and `output_format`, which is `"text"` or `"json"`. |
+| `TraceEvent` | One event, with `event_type`, `source`, `data` and `timestamp`. |
+| `EventType` | Enum of the kinds of event, such as `candidates_generated` and `decided`. |
+
+| `resolvekit.capabilities` | Meaning |
+|---|---|
+| `ExactMatching`, `FullTextSearch`, `FuzzyMatching`, `DefaultMatching` | [Declarations of the built-in matching](../how-to/configure-matching.md). They take no arguments. |
+| `ResolverProfile` | `resolver.profile`: a `DomainProfile` for each domain in `domains`, the `settings`, and a `Feature` for parsing, code lookup, suggestions and custom capabilities. |
+| `DomainProfile` | The matching and the decision rules of one domain. |
+| `Feature` | Whether a feature is `supported`, available with the loaded data (`availability`) and `enabled`, with a `reason`. |
+
+| `resolvekit.specs` | Meaning |
+|---|---|
+| `EntityType` | One entity type for every row of a `RecordSource`. |
+| `Overlay` | A table that a recipe [adds to its data](../how-to/rebuild-a-resolver.md), with the options of [`augment()`](resolver.md#resolveraugment). |
 
 ---
 

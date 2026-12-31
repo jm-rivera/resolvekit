@@ -102,6 +102,23 @@ set on your install (50+ systems with the default geo + org packs), call
 
 FIPS 10-4 codes match a country only with `from_system="fips104"`. Without it, "SW" is not Sweden and "WA" is not Namibia.
 
+ISO 3166 has no code for Kosovo. The data has the codes that publishers use for it, `XK` and `XKX`, from the range that ISO leaves to users. `to="iso2"` gives "XK" and `to="iso3"` gives "XKX". The World Bank uses `XKX`, and the OECD uses `XKV`.
+
+### Codes that match no country
+
+Some publishers have codes that resolvekit does not have. Change them before you convert the column:
+
+| Codes | Example | What to do |
+| --- | --- | --- |
+| Place codes of humanitarian data (P-codes) | "SD01", "SY02", "AF0101" | Many countries' codes start with the ISO 3166-1 alpha-2 code. For these, convert the first two letters with `from_system="iso2"`. |
+| Numbers of UN Comtrade that differ from ISO 3166 | "842" for the United States | Replace 251 with 250 (France), 579 with 578 (Norway), 699 with 356 (India), 757 with 756 (Switzerland), and 842 with 840 (United States). |
+| Codes of Eurostat | "EL" for Greece | Replace "EL" with "GR", and "UK" with "GB". |
+
+```python
+rk.bulk([code[:2] for code in ["SD01", "SY02", "AF0101"]], from_system="iso2", to="iso3")
+# ["SDN", "SYR", "AFG"]
+```
+
 ## Converting a whole column
 
 `rk.bulk()` takes a list, pandas Series, or polars Series and returns the same

@@ -148,6 +148,9 @@ overrides:
   - State of Vatican City
   PSE:
   - State of Palestine
+  # GOV.UK country and territory register,
+  # https://github.com/alphagov/govuk-country-and-territory-autocomplete
+  - Occupied Palestinian Territories
   DZA:
   - People's Democratic Republic of Algeria
   BGD:
@@ -555,8 +558,8 @@ overrides:
 # Three Portuguese names of today are here too. "Barém" and "Maiote" are close to "harém"
 # and "malote", and the third holds "São Martinho", the name of another territory.
 #
-# A language model wrote these names, except those marked "CLDR", and nobody has compared
-# them with a source.
+# A language model wrote these names, except those marked "CLDR" and those with a source
+# beside them, and nobody has compared them with a source.
 #
 # A former name is listed if it was that of a country in this pack. South Vietnam and the
 # United Arab Republic were other states and are left out. So is a former name that means
@@ -567,6 +570,9 @@ overrides:
 # names mean Serbia and Montenegro from that day on.
 whole_names:
   AFG:
+    en:
+      # IMF, short name in the country list of its data
+      - Afghanistan, I.R. of
     ar:
       - جمهورية أفغانستان الإسلامية
     es:
@@ -1089,6 +1095,11 @@ whole_names:
       - Государство Эритрея
     zh:
       - 厄立特里亚国
+  ESH:
+    en:
+      # The member of the African Union, Wikidata Q40362. The Spanish name is on the
+      # same record.
+      - Sahrawi Arab Democratic Republic
   ESP:
     ar:
       - مملكة إسبانيا
@@ -1322,6 +1333,9 @@ whole_names:
       - Irish Free State
       - Eire
   IRN:
+    en:
+      # IMF, short name in the country list of its data
+      - Iran, I.R. of
     ar:
       - جمهورية إيران الإسلامية
     es:
@@ -1939,6 +1953,10 @@ whole_names:
   PSE:
     ar:
       - دولة فلسطين
+    fr:
+      # Names on Wikidata, Q407199
+      - Territoires palestiniens occupés
+      - Territoire palestinien occupé
     ru:
       - Государство Палестина
     zh:
@@ -2325,7 +2343,14 @@ whole_names:
       - Республика Узбекистан
     zh:
       - 乌兹别克斯坦共和国
+  VCT:
+    en:
+      # IMF, short name in the country list of its data
+      - St. Vincent & Grens.
   VEN:
+    en:
+      # IMF, Coordinated Portfolio Investment Survey
+      - Venezuela, Rep. Bolivariana de
     ar:
       - جمهورية فنزويلا البوليفارية
     fr:
@@ -2366,6 +2391,14 @@ whole_names:
       - Независимое Государство Самоа
     zh:
       - 萨摩亚独立国
+  XKS:
+    en:
+      # UNICEF, https://github.com/unicef-drp/unicefData
+      - Kosovo (UNSCR 1244)
+      # UN World Population Prospects
+      - Kosovo (under UNSC res. 1244)
+      # WHO, http://smart.who.int/refmart/CodeSystems/REF_COUNTRY
+      - Kosovo (in accordance with UN Security Council resolution 1244 (1999))
   YEM:
     en:
       - Yemen Arab Republic

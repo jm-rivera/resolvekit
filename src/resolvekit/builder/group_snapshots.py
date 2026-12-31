@@ -156,7 +156,8 @@ class GroupSnapshot(SourceModel):
     """One group of a list.
 
     ``shared_names`` find the group too, but other lists use them for other countries,
-    so the list is not the default for them.
+    so the list is not the default for them. They hold ``name`` as well if another list
+    of the publisher has a group of that name.
     ``defines`` is the region in the packs that the group gives a definition of.
     ``entities`` are records in the packs that are the same thing as the group.
     """
@@ -531,6 +532,8 @@ def _name_problems(
         for group in snapshot.groups:
             own = {normalize(name) for name in names[group.id]}
             others = {normalize(name) for name in group.shared_names}
+            # Two lists of a publisher can have a group of one name.
+            own -= others & {normalize(group.name)}
             shared |= others
             for name in own & others:
                 yield (

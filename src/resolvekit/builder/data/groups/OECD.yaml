@@ -9,9 +9,11 @@ licence: CC BY 4.0
 reuse: open
 history_from: 1961-09-30
 check_after: 2027-12-20
+note: '"OECD members" is the name in the World Bank''s World Development Indicators (code OED).'
 groups:
 - id: groups/OECD
   name: Organisation for Economic Co-operation and Development
+  names: [OECD members]
   members:
   - {iso3: AUS, from: 1971-06-07}
   - {iso3: AUT, from: 1961-09-29}

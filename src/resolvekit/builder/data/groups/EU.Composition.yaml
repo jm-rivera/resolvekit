@@ -1,13 +1,14 @@
 id: EU.Composition
 publisher: EU
 name: Past and present compositions
-edition: 1986 to 2020
+edition: 1986 to 2023
 read: 2026-12-20
 url: https://www.wikidata.org/wiki/Q458
 via: Wikidata
 licence: CC0 1.0
 reuse: open
 fixed: true
+note: 'The codes and names of the euro area are those in Eurostat''s code list GEO, version 28.1. "Euro area (19)" is the name in WTO data. The members are those of the list Eurozone on 1 January 2015 and 1 January 2023: https://economy-finance.ec.europa.eu/euro/eu-countries-and-euro_en.'
 groups:
 - id: groups/EU27_2020
   code: EU27_2020
@@ -173,3 +174,52 @@ groups:
   - {iso3: LUX}
   - {iso3: NLD}
   - {iso3: PRT}
+- id: groups/EU.Composition.EA20
+  code: EA20
+  name: Euro area (20 countries, 2023–2025)
+  names: [EA20, Euro area - 20 countries (2023-2025)]
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: CYP}
+  - {iso3: DEU}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: PRT}
+  - {iso3: SVK}
+  - {iso3: SVN}
+- id: groups/EU.Composition.EA19
+  code: EA19
+  name: Euro area (19 countries, 2015–2022)
+  names: [EA19, Euro area (19 countries), Euro area (19), Euro area - 19 countries (2015-2022)]
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: CYP}
+  - {iso3: DEU}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GRC}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: PRT}
+  - {iso3: SVK}
+  - {iso3: SVN}

@@ -3,17 +3,13 @@
 from __future__ import annotations
 
 import shutil
-import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from resolvekit._core.errors_base import (
-    ResolvekitWarning,
-)
 from resolvekit._core.registry import record_rules_for
+from resolvekit._core.util.row_notes import UNSTABLE_IDS
 from resolvekit._core.util.user_warnings import warn_user
 from resolvekit.specs import Column, EntityType
 
@@ -22,8 +18,6 @@ if TYPE_CHECKING:
     from resolvekit._core.byod.intake import RecordSchema
     from resolvekit._core.datapack import LoadedDataPack
     from resolvekit._core.store.interface import EntityStore
-
-_PACKAGE = str(Path(__file__).parents[2])
 
 
 @contextmanager
@@ -94,8 +88,8 @@ def prepare_standalone_pack(
     Raises:
         RecordsError: If a record has no name, a repeated ID or a value that
             cannot be stored.
-        ValueError: If *domain* or *namespace* contains disallowed characters, or
-            *entity_type* is blank.
+        ValueError: If *domain* or *namespace* contains disallowed characters,
+            *entity_type* is blank, or the records lack a named column.
     """
     from resolvekit._core.byod.build import build_byod_pack
     from resolvekit._core.byod.intake import (
@@ -149,35 +143,6 @@ def prepare_standalone_pack(
             valid_until,
         ),
     )
-    missing_ids = missing_declared_ids(records, id) if id is not None else []
-    if missing_ids:
-        first = missing_ids[0]
-        warnings.warn(
-            f"record {first.row}: {first.message} ({len(missing_ids)} of "
-            f"{len(records)} records have no ID). Resolver.from_records will require a valid "
-            "ID in every row when id= is specified in a future release.",
-            ResolvekitWarning,
-            skip_file_prefixes=(_PACKAGE,),
-        )
-    if aliases:
-        alias_columns = [aliases] if isinstance(aliases, str) else aliases
-        unseen_aliases = set(alias_columns)
-        for row in records:
-            unseen_aliases.difference_update(row)
-            if not unseen_aliases:
-                break
-        missing_aliases = [
-            column for column in alias_columns if column in unseen_aliases
-        ]
-        if records and missing_aliases:
-            warnings.warn(
-                f"Alias columns {missing_aliases!r} are missing from the record "
-                "schema. Resolver.from_records will require declared alias "
-                "columns in a future release.",
-                ResolvekitWarning,
-                skip_file_prefixes=(_PACKAGE,),
-            )
-
     entity_type_is_literal = None
     if isinstance(entity_type, EntityType):
         entity_type_is_literal = True
@@ -201,6 +166,13 @@ def prepare_standalone_pack(
         valid_from=valid_from,
         valid_until=valid_until,
     )
+    missing_ids = missing_declared_ids(records, id) if id is not None else []
+    if missing_ids:
+        first = missing_ids[0]
+        warn_user(
+            f"record {first.row}: {first.message} ({len(missing_ids)} of "
+            f"{len(records)} records have no ID). For these records, {UNSTABLE_IDS}"
+        )
 
     outcome = build_byod_pack(
         records=records,

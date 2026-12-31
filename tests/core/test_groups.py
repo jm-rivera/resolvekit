@@ -86,6 +86,13 @@ def _keys(group, as_of=None):
         ("SSA", "World Bank", "groups/WB.Region.SSF"),
         ("LMIC", "World Bank income groups", "groups/WB.IncomeGroup.LowerMiddle"),
         ("LMICs", "WB aggregates", "groups/WB.Aggregate.LMY"),
+        ("OECD members", None, "groups/OECD"),
+        ("WHO African Region", None, "groups/WHO.Region.AFR"),
+        ("AFRO", None, "groups/WHO.Region.AFR"),
+        ("EA19", None, "groups/EU.Composition.EA19"),
+        ("Euro area (19)", None, "groups/EU.Composition.EA19"),
+        # A super-region that no region divides is also a region.
+        ("South Asia", "IHME GBD regions", "groups/IHME.Region.SAS"),
     ],
 )
 def test_group_by_name_and_source(name, source, group_id):

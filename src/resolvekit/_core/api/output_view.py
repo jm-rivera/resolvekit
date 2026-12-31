@@ -201,7 +201,8 @@ class OutputView:
         Args:
             query: Fuzzy query string.
             candidates: List of candidate strings to snap against.
-            max_distance: Score floor (0-1). See :meth:`Resolver.snap`.
+            max_distance: How loose the match may be, from 0 to 1. See
+                :meth:`Resolver.snap`.
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
             timeout: Time budget in seconds for the whole call. See

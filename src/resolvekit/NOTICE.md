@@ -264,7 +264,7 @@ resolvekit changes what it reads: it matches members to its own entity IDs, adds
 
 [Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). These lists are read from [Wikidata](https://www.wikidata.org/).
 
-`AES`, African Union (`AU`), `AMU`, Andean Community (`AndeanCommunity`), `APEC`, Arab League (`ArabLeague`), `ASEAN`, `BRIC`, `BRICS`, `CARICOM`, `CEMAC`, `CIS`, `COMESA`, `Commonwealth`, Council of Europe (`CoE`), `CPLP`, `EAC`, `EAEU`, `ECCAS`, `ECOWAS`, the past and present compositions of the European Union (`EU.Composition`), `G7`, `G8`, `G20`, `MERCOSUR`, `NATO`, `OPEC`, `OSCE`, `SACU`, `SADC`, `SCO`, and the Member States of the United Nations (`UN`).
+`AES`, African Union (`AU`), `AMU`, Andean Community (`AndeanCommunity`), `APEC`, Arab League (`ArabLeague`), `ASEAN`, `BRIC`, `BRICS`, `CARICOM`, `CEMAC`, `CIS`, `COMESA`, `Commonwealth`, Council of Europe (`CoE`), `CPLP`, `EAC`, `EAEU`, `ECCAS`, `ECOWAS`, the past and present compositions of the European Union and the euro area (`EU.Composition`), `G7`, `G8`, `G20`, `MERCOSUR`, `NATO`, `OPEC`, `OSCE`, `SACU`, `SADC`, `SCO`, and the Member States of the United Nations (`UN`).
 
 ### Open: works of the United States Government
 
