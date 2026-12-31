@@ -509,17 +509,30 @@ def _is_abbreviated(resolver: Resolver, query: str, hit: CandidateSummary) -> bo
     text, names = _query_and_names(resolver, query, hit)
     typed = with_capital_letters(text, query)
     return any(
-        len(text.split()) == len(name.split())
+        _word_count(text) == _word_count(name)
         and not other_word(typed, name, may_cut=True)
         and replaced_part(text, [name]) is None
         for name in names
     )
 
 
+def _word_count(text: str) -> int:
+    """Return the number of words in *text*. A mark such as "*" is none."""
+    return sum(any(map(str.isalnum, word)) for word in text.split())
+
+
 def _is_part(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
     """Return whether a name of the hit has every word of *query*."""
     text, names = _query_and_names(resolver, query, hit)
     return any(is_part_of_name(text, name) for name in names)
+
+
+def _is_cut_short(query: str, hit: CandidateSummary) -> bool:
+    return any(
+        is_shortened_name(query, item.matched_value)
+        for item in hit.top_evidence
+        if item.matched_value
+    )
 
 
 def _edits(query: str, hit: CandidateSummary) -> int:
@@ -531,8 +544,10 @@ def _edits(query: str, hit: CandidateSummary) -> int:
 
     text = _as_text(query).replace(" ", "")
     names = [item.matched_value for item in hit.top_evidence if item.matched_value]
-    if not hit.is_spelling_correction or any(
-        is_shortened_name(query, name) for name in names
+    if (
+        is_exact(hit)
+        or _is_cut_short(query, hit)
+        or any(is_part_of_name(query, name) for name in names)
     ):
         return 0
     return min(
@@ -566,7 +581,7 @@ def _only_listed(
     if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons and not result.is_ambiguous:
         return None  # The text names a record that is out of date.
     if result.is_ambiguous and (
-        cut := [hit for hit in abbreviated if _edits(query, hit) == 0]
+        cut := [hit for hit in abbreviated if _is_cut_short(query, hit)]
     ):
         hits = cut
     elif result.is_ambiguous:

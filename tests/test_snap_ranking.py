@@ -306,6 +306,9 @@ def test_snap_chooses_the_name_with_the_fewest_wrong_letters():
         # "Port" begins the word, which does not make it the closest.
         assert own.snap(query="Portel Clinic", candidates=names) is None
         assert own.snap(query="Kisumu Cli", candidates=["Kisumu Clinic"]) == names[5]
+        # A mark is no word that could stand for the 4.
+        assert own.snap(query="Garissa Clinic *", candidates=names) == names[0]
+        assert own.snap(query="Garissa Clinic 4B", candidates=names) == names[1]
 
 
 def test_snap_does_not_choose_by_the_order_of_the_catalogue():
